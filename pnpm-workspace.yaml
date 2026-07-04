@@ -1,0 +1,6 @@
+packages:
+  - 'packages/core'
+  - 'packages/ui'
+  - 'packages/cli'
+  - 'packages/plugins/*'
+  - 'docs'

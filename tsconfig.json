@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "module": "node16",
+    "moduleResolution": "node16",
+    "lib": ["ES2017"],
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "paths": {
+      "@wearjs/core": ["./packages/core/src"],
+      "@wearjs/ui": ["./packages/ui/src"],
+      "@wearjs/cli": ["./packages/cli/src"],
+      "@wearjs/plugin-*": ["./packages/plugins/*/src"]
+    }
+  },
+  "exclude": ["node_modules", "**/dist", "coverage", "docs"]
+}

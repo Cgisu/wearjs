@@ -1,0 +1,33 @@
+// Tests compile to CommonJS so jest's VM can execute dynamic import() calls
+// (the packages themselves build with module node16).
+const transform = {
+  '^.+\\.ts$': [
+    'ts-jest',
+    { tsconfig: { module: 'commonjs', moduleResolution: 'node', isolatedModules: true } },
+  ],
+}
+
+const moduleNameMapper = {
+  '^@wearjs/core$': '<rootDir>/packages/core/src',
+  '^@wearjs/ui$': '<rootDir>/packages/ui/src',
+  // node16 builds use explicit .js extensions; map them back to .ts sources.
+  '^(\\.{1,2}/.*)\\.js$': '$1',
+}
+
+const project = (displayName, roots) => ({
+  displayName,
+  testEnvironment: 'node',
+  testMatch: roots.map(root => `<rootDir>/packages/${root}/**/*.spec.ts`),
+  transform,
+  moduleNameMapper,
+})
+
+/** @type {import('jest').Config} */
+module.exports = {
+  projects: [
+    project('core', ['core']),
+    project('ui', ['ui']),
+    project('cli', ['cli']),
+    project('plugins', ['plugins']),
+  ],
+}

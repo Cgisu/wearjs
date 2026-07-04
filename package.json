@@ -1,0 +1,53 @@
+{
+  "name": "wearjs",
+  "private": true,
+  "description": "Cross-platform runtime for smartwatch apps. One JavaScript codebase, rendered natively on Apple watchOS and Google Wear OS.",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "wearable",
+    "watchos",
+    "apple-watch",
+    "wear-os",
+    "galaxy-watch",
+    "cross-platform",
+    "runtime"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.12.4",
+  "scripts": {
+    "build": "pnpm -r --filter './packages/**' run build",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "lint": "eslint packages",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --filter './packages/**' exec tsc --noEmit",
+    "docs:dev": "pnpm --dir docs run docs:dev",
+    "docs:build": "pnpm --dir docs run docs:build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.30.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.7",
+    "@typescript-eslint/eslint-plugin": "^8.35.0",
+    "@typescript-eslint/parser": "^8.35.0",
+    "eslint": "^9.30.0",
+    "eslint-config-prettier": "^10.1.5",
+    "jest": "^30.0.3",
+    "prettier": "^3.6.2",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.8.3"
+  }
+}
