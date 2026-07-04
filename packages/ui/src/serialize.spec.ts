@@ -1,0 +1,92 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { button, list, metric, progressRing, screen, spacer, text } from './builders'
+import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
+import { SCHEMA_VERSION } from './schema/nodes'
+
+const goldenFixture = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'fixtures/workouts-home.json'), 'utf8'),
+)
+
+describe('builders', () => {
+  it('stringifies metric values and clamps progress', () => {
+    expect(metric({ label: 'HR', value: 72 }).value).toBe('72')
+    expect(progressRing({ value: 1.4 }).value).toBe(1)
+    expect(progressRing({ value: -0.2 }).value).toBe(0)
+  })
+
+  it('builds text with role and color', () => {
+    expect(text('Hello', { role: 'title', color: 'muted' })).toEqual({
+      type: 'text',
+      value: 'Hello',
+      role: 'title',
+      color: 'muted',
+    })
+  })
+})
+
+describe('serializeScreen', () => {
+  it('swaps interaction functions for registry ids', () => {
+    const registry = new HandlerRegistry()
+    const onSelect = jest.fn()
+    const onTap = jest.fn()
+
+    const tree = serializeScreen(
+      screen({
+        body: [
+          list({ items: [{ id: 'a', label: 'A' }], onSelect }),
+          button({ label: 'Go', onTap }),
+        ],
+      }),
+      registry,
+    )
+
+    const [listNode, buttonNode] = tree.body as [{ onSelect?: string }, { onTap: string }]
+    expect(listNode.onSelect).toBe('h1')
+    expect(buttonNode.onTap).toBe('h2')
+    expect(registry.size()).toBe(2)
+
+    registry.dispatch('h1', 'a')
+    expect(onSelect).toHaveBeenCalledWith('a')
+    registry.dispatch('h2')
+    expect(onTap).toHaveBeenCalled()
+    expect(registry.dispatch('missing')).toBe(false)
+  })
+
+  it('leaves lists without onSelect handler-free', () => {
+    const registry = new HandlerRegistry()
+    const tree = serializeScreen(
+      screen({ body: [list({ items: [{ id: 'a', label: 'A' }] }), spacer()] }),
+      registry,
+    )
+    expect((tree.body[0] as { onSelect?: string }).onSelect).toBeUndefined()
+    expect(registry.size()).toBe(0)
+  })
+
+  it('matches the golden render payload for the demo screen', () => {
+    const registry = new HandlerRegistry()
+    const tree = serializeScreen(
+      screen({
+        title: 'Workouts',
+        body: [
+          metric({ label: 'Heart rate', value: 72, unit: 'bpm', color: 'accent' }),
+          progressRing({ value: 0.65, label: 'Daily goal', color: 'positive' }),
+          list({
+            items: [
+              { id: 'run', label: 'Outdoor Run', detail: '5.2 km' },
+              { id: 'swim', label: 'Pool Swim' },
+            ],
+            onSelect: () => undefined,
+          }),
+          spacer(),
+          button({ label: 'Start workout', role: 'primary', onTap: () => undefined }),
+        ],
+      }),
+      registry,
+    )
+
+    const payload = JSON.parse(JSON.stringify(renderPayload(tree, false)))
+    expect(payload).toEqual(goldenFixture)
+    expect(payload.version).toBe(SCHEMA_VERSION)
+  })
+})

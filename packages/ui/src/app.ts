@@ -1,0 +1,141 @@
+import { getBridge, getPlatform, isWatch } from '@wearjs/core'
+import type { AuthoredScreen } from './builders'
+import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
+import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
+import { Store } from './store'
+
+/** What a screen function receives. */
+export interface ScreenContext<S extends object> {
+  state: Readonly<S>
+  /** Merge state; triggers a re-render of the current screen. */
+  set(partial: Partial<S>): void
+  /** Push another screen onto the navigation stack. */
+  navigate(screenId: string): void
+  /** Pop the navigation stack (no-op at the root). */
+  back(): void
+}
+
+export type ScreenFn<S extends object> = (ctx: ScreenContext<S>) => AuthoredScreen
+
+export interface AppDefinition<S extends object> {
+  /** Initial state. */
+  state: S
+  /** Screen functions by id; `home` is required and is the root screen. */
+  screens: Record<string, ScreenFn<S>> & { home: ScreenFn<S> }
+}
+
+/**
+ * Where render payloads go. On a watch this is the native `Ui` plugin via
+ * the bridge; tests and dev tooling inject their own host.
+ */
+export interface UiHost {
+  render(payload: RenderPayload): void
+  /** Wire native → JS actions; returns an unsubscribe. */
+  onAction(listener: (action: ActionPayload) => void): () => void
+}
+
+const bridgeHost = (): UiHost => {
+  const bridge = getBridge(getPlatform())
+  return {
+    render: payload => {
+      void bridge.call('Ui', 'render', payload)
+    },
+    onAction: listener => {
+      const handle = bridge.addListener('Ui', 'action', data => {
+        listener(data as ActionPayload)
+      })
+      return () => handle.remove()
+    },
+  }
+}
+
+export class WearApp<S extends object> {
+  private store: Store<S>
+  private stack: string[] = ['home']
+  private registry = new HandlerRegistry()
+  private host?: UiHost
+  private unsubscribeStore?: () => void
+  private unsubscribeActions?: () => void
+
+  constructor(private definition: AppDefinition<S>) {
+    this.store = new Store(definition.state)
+  }
+
+  /** Start rendering. Uses the native bridge on watches unless a host is injected. */
+  start(host?: UiHost): void {
+    if (this.host) {
+      return
+    }
+    this.host = host ?? (isWatch() ? bridgeHost() : consoleHost())
+    this.unsubscribeStore = this.store.subscribe(() => this.render())
+    this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
+    this.render()
+  }
+
+  stop(): void {
+    this.unsubscribeStore?.()
+    this.unsubscribeActions?.()
+    this.host = undefined
+  }
+
+  navigate(screenId: string): void {
+    if (!this.definition.screens[screenId]) {
+      throw new Error(`Unknown screen "${screenId}"`)
+    }
+    this.stack.push(screenId)
+    this.render()
+  }
+
+  back(): void {
+    if (this.stack.length > 1) {
+      this.stack.pop()
+      this.render()
+    }
+  }
+
+  /** Current screen id (top of the navigation stack). */
+  currentScreen(): string {
+    return this.stack[this.stack.length - 1]
+  }
+
+  private context(): ScreenContext<S> {
+    return {
+      state: this.store.get(),
+      set: partial => this.store.set(partial),
+      navigate: screenId => this.navigate(screenId),
+      back: () => this.back(),
+    }
+  }
+
+  private render(): void {
+    if (!this.host) {
+      return
+    }
+    const screenFn = this.definition.screens[this.currentScreen()]
+    // Rebuild the registry per render so stale handler ids cannot fire.
+    this.registry = new HandlerRegistry()
+    const screen = serializeScreen(screenFn(this.context()), this.registry)
+    this.host.render(renderPayload(screen, this.stack.length > 1))
+  }
+
+  private dispatch(action: ActionPayload): void {
+    if (action.handlerId === BACK_ACTION) {
+      this.back()
+      return
+    }
+    this.registry.dispatch(action.handlerId, action.value)
+  }
+}
+
+/** Define a wear.js app. Call `.start()` from your entry file. */
+export function defineApp<S extends object>(definition: AppDefinition<S>): WearApp<S> {
+  return new WearApp(definition)
+}
+
+/* Dev fallback host: logs payloads so `node app/app.js` runs anywhere. */
+const consoleHost = (): UiHost => ({
+  render: payload => {
+    console.log(JSON.stringify(payload, null, 2))
+  },
+  onAction: () => () => undefined,
+})

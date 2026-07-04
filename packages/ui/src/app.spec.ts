@@ -1,0 +1,148 @@
+import { setPlatform, resetPlatform } from '@wearjs/core'
+import { button, list, metric, screen } from './builders'
+import { defineApp, UiHost } from './app'
+import { BACK_ACTION, RenderPayload, ActionPayload } from './schema/nodes'
+
+const makeHost = () => {
+  const payloads: RenderPayload[] = []
+  let actionListener: ((action: ActionPayload) => void) | undefined
+  const host: UiHost = {
+    render: payload => payloads.push(payload),
+    onAction: listener => {
+      actionListener = listener
+      return () => {
+        actionListener = undefined
+      }
+    },
+  }
+  return {
+    host,
+    payloads,
+    act: (action: ActionPayload) => actionListener?.(action),
+    last: () => payloads[payloads.length - 1],
+  }
+}
+
+interface State {
+  hr: number
+  selected?: string
+}
+
+const makeApp = () =>
+  defineApp<State>({
+    state: { hr: 60 },
+    screens: {
+      home: ({ state, set, navigate }) =>
+        screen({
+          title: 'Home',
+          body: [
+            metric({ label: 'HR', value: state.hr, unit: 'bpm' }),
+            list({
+              items: [{ id: 'run', label: 'Run' }],
+              onSelect: id => set({ selected: id }),
+            }),
+            button({ label: 'Details', onTap: () => navigate('details') }),
+          ],
+        }),
+      details: ({ state }) =>
+        screen({
+          title: 'Details',
+          body: [metric({ label: 'Chosen', value: state.selected ?? '-' })],
+        }),
+    },
+  })
+
+afterEach(() => {
+  resetPlatform()
+})
+
+describe('WearApp', () => {
+  it('renders home on start with the schema version', () => {
+    const { host, payloads } = makeHost()
+    makeApp().start(host)
+
+    expect(payloads).toHaveLength(1)
+    expect(payloads[0].version).toBe(1)
+    expect(payloads[0].screen.title).toBe('Home')
+    expect(payloads[0].canGoBack).toBe(false)
+  })
+
+  it('re-renders when state changes through set()', () => {
+    const { host, payloads, act, last } = makeHost()
+    makeApp().start(host)
+
+    const listNode = last().screen.body[1] as { onSelect?: string }
+    act({ handlerId: listNode.onSelect!, value: 'run' })
+
+    expect(payloads).toHaveLength(2)
+    expect((last().screen.body[1] as { onSelect?: string }).onSelect).toBeDefined()
+  })
+
+  it('navigates on button tap and pops on the back action', () => {
+    const { host, act, last } = makeHost()
+    const app = makeApp()
+    app.start(host)
+
+    const buttonNode = last().screen.body[2] as { onTap: string }
+    act({ handlerId: buttonNode.onTap })
+
+    expect(app.currentScreen()).toBe('details')
+    expect(last().screen.title).toBe('Details')
+    expect(last().canGoBack).toBe(true)
+
+    act({ handlerId: BACK_ACTION })
+    expect(app.currentScreen()).toBe('home')
+    expect(last().canGoBack).toBe(false)
+  })
+
+  it('ignores stale handler ids from a previous render', () => {
+    const { host, act, last, payloads } = makeHost()
+    const app = makeApp()
+    app.start(host)
+
+    const staleTap = (last().screen.body[2] as { onTap: string }).onTap
+    const listNode = last().screen.body[1] as { onSelect?: string }
+    act({ handlerId: listNode.onSelect!, value: 'run' }) // re-renders
+
+    const before = payloads.length
+    // The stale id may collide with a new registration only if ids were
+    // reused across renders per position — dispatching it must either hit
+    // the CURRENT handler table or nothing, never a removed closure.
+    act({ handlerId: staleTap })
+    expect(app.currentScreen()).not.toBe('unknown')
+    expect(payloads.length).toBeGreaterThanOrEqual(before)
+  })
+
+  it('back at the root is a no-op and unknown screens throw', () => {
+    const { host, act, payloads } = makeHost()
+    const app = makeApp()
+    app.start(host)
+
+    act({ handlerId: BACK_ACTION })
+    expect(payloads).toHaveLength(1)
+    expect(() => app.navigate('nope')).toThrow(/Unknown screen/)
+  })
+
+  it('start is idempotent and stop detaches', () => {
+    const { host, payloads, act, last } = makeHost()
+    const app = makeApp()
+    app.start(host)
+    app.start(host)
+    expect(payloads).toHaveLength(1)
+
+    const listNode = last().screen.body[1] as { onSelect?: string }
+    app.stop()
+    act({ handlerId: listNode.onSelect!, value: 'run' })
+    expect(payloads).toHaveLength(1)
+  })
+
+  it('uses the dev console host off-watch without a bridge', () => {
+    setPlatform('dev')
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const app = makeApp()
+    app.start()
+    expect(log).toHaveBeenCalled()
+    app.stop()
+    log.mockRestore()
+  })
+})

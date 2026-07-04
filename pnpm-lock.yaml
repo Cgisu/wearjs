@@ -42,6 +42,14 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  packages/core: {}
+
+  packages/ui:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../core
+
 packages:
 
   '@babel/code-frame@7.29.7':

@@ -1,0 +1,96 @@
+/**
+ * The render-tree schema — the contract between the Glance DSL and every
+ * native renderer (SwiftUI on watchOS, Compose on Wear OS).
+ *
+ * RULES OF CHANGE
+ * - This file is the single source of truth. New node types or props start
+ *   here, then the DSL builder, the golden fixtures, BOTH shell renderers,
+ *   and the docs table land in the same commit.
+ * - Renderers must ignore unknown props and render a placeholder for
+ *   unknown node types (forward compatibility), and `version` bumps on any
+ *   breaking change.
+ */
+
+export const SCHEMA_VERSION = 1
+
+/** Semantic colors — each renderer maps them to platform palettes. */
+export type GlanceColor = 'default' | 'accent' | 'positive' | 'warning' | 'critical' | 'muted'
+
+/** Text roles — mapped to platform type scales, never raw font sizes. */
+export type TextRole = 'title' | 'body' | 'caption'
+
+export interface TextNode {
+  type: 'text'
+  value: string
+  role?: TextRole
+  color?: GlanceColor
+}
+
+/** A labelled value — the workhorse of glanceable watch UIs. */
+export interface MetricNode {
+  type: 'metric'
+  label: string
+  value: string
+  unit?: string
+  color?: GlanceColor
+}
+
+export interface ListItem {
+  id: string
+  label: string
+  detail?: string
+}
+
+export interface ListNode {
+  type: 'list'
+  items: ListItem[]
+  /** Handler id; native sends an action with the selected item id. */
+  onSelect?: string
+}
+
+export interface ButtonNode {
+  type: 'button'
+  label: string
+  /** Handler id; native sends an action when tapped. */
+  onTap: string
+  role?: 'primary' | 'destructive'
+}
+
+export interface ProgressRingNode {
+  type: 'progressRing'
+  /** 0..1 */
+  value: number
+  label?: string
+  color?: GlanceColor
+}
+
+export interface SpacerNode {
+  type: 'spacer'
+}
+
+export type BodyNode = TextNode | MetricNode | ListNode | ButtonNode | ProgressRingNode | SpacerNode
+
+export interface ScreenNode {
+  type: 'screen'
+  title?: string
+  body: BodyNode[]
+}
+
+/** The payload sent to the native renderer on every render. */
+export interface RenderPayload {
+  version: number
+  screen: ScreenNode
+  /** True when the JS navigation stack has somewhere to pop to. */
+  canGoBack: boolean
+}
+
+/** The payload native sends back when the user acts. */
+export interface ActionPayload {
+  /** Handler id from the tree, or the reserved `__back` action. */
+  handlerId: string
+  /** e.g. the selected list item id. */
+  value?: string
+}
+
+/** Reserved handler id native uses for the platform back gesture/button. */
+export const BACK_ACTION = '__back'

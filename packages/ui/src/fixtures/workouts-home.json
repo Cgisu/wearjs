@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "screen": {
+    "type": "screen",
+    "title": "Workouts",
+    "body": [
+      {
+        "type": "metric",
+        "label": "Heart rate",
+        "value": "72",
+        "unit": "bpm",
+        "color": "accent"
+      },
+      {
+        "type": "progressRing",
+        "value": 0.65,
+        "label": "Daily goal",
+        "color": "positive"
+      },
+      {
+        "type": "list",
+        "items": [
+          { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+          { "id": "swim", "label": "Pool Swim" }
+        ],
+        "onSelect": "h1"
+      },
+      { "type": "spacer" },
+      {
+        "type": "button",
+        "label": "Start workout",
+        "role": "primary",
+        "onTap": "h2"
+      }
+    ]
+  },
+  "canGoBack": false
+}

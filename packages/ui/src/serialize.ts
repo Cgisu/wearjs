@@ -1,0 +1,62 @@
+import type { RenderPayload, ScreenNode } from './schema/nodes'
+import { SCHEMA_VERSION } from './schema/nodes'
+import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
+
+/**
+ * Handlers live in JS; the render tree carries stable string ids for them.
+ * A registry is rebuilt on every render so stale handlers cannot leak
+ * across renders.
+ */
+export class HandlerRegistry {
+  private handlers = new Map<string, (value?: string) => void>()
+  private nextId = 0
+
+  register(handler: SelectHandler | TapHandler): string {
+    const id = `h${++this.nextId}`
+    this.handlers.set(id, handler as (value?: string) => void)
+    return id
+  }
+
+  dispatch(handlerId: string, value?: string): boolean {
+    const handler = this.handlers.get(handlerId)
+    if (!handler) {
+      return false
+    }
+    handler(value)
+    return true
+  }
+
+  size(): number {
+    return this.handlers.size
+  }
+}
+
+const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry) => {
+  switch (node.type) {
+    case 'list':
+      return {
+        ...node,
+        onSelect: node.onSelect ? registry.register(node.onSelect) : undefined,
+      }
+    case 'button':
+      return { ...node, onTap: registry.register(node.onTap) }
+    default:
+      return node
+  }
+}
+
+/**
+ * Turn an authored screen into a JSON-safe schema screen, registering its
+ * interaction handlers into `registry`.
+ */
+export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode {
+  return {
+    type: 'screen',
+    title: authored.title,
+    body: authored.body.map(node => serializeNode(node, registry)) as ScreenNode['body'],
+  }
+}
+
+export function renderPayload(screen: ScreenNode, canGoBack: boolean): RenderPayload {
+  return { version: SCHEMA_VERSION, screen, canGoBack }
+}
