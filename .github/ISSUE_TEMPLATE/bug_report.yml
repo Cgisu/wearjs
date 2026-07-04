@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in wear.js is broken
+labels: ['type: bug', 'needs triage']
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - '@wearjs/core'
+        - '@wearjs/ui'
+        - '@wearjs/cli'
+        - '@wearjs/plugin-haptics'
+        - '@wearjs/plugin-storage'
+        - other / unsure
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Watch platform
+      multiple: true
+      options:
+        - Apple watchOS
+        - Wear OS (incl. Galaxy Watch 4+)
+        - Dev (node/browser)
+        - Not platform specific
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: Current behavior
+      description: What happens, including full error output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Commands run, config, and device/simulator/OS version.
+      placeholder: |
+        1. wear init …
+        2. wear add watchos
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Output of `wear doctor` plus OS and Node versions.
+      render: shell

@@ -40,7 +40,7 @@ struct ListItem: Codable, Identifiable {
   let detail: String?
 }
 
-enum BodyNode: Codable, Identifiable {
+enum BodyNode: Codable {
   case text(value: String, role: String?, color: String?)
   case metric(label: String, value: String, unit: String?, color: String?)
   case list(items: [ListItem], onSelect: String?)
@@ -48,8 +48,6 @@ enum BodyNode: Codable, Identifiable {
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case unknown(type: String)
-
-  var id: UUID { UUID() }
 
   private enum CodingKeys: String, CodingKey {
     case type, value, role, color, label, unit, items, onSelect, onTap
@@ -423,7 +421,9 @@ struct RenderTreeView: View {
       NavigationStack {
         ScrollView {
           VStack(alignment: .leading, spacing: 8) {
-            ForEach(payload.screen.body) { node in
+            // Stable positional identity keeps SwiftUI diffing effective
+            // across re-renders of the (small) glance tree.
+            ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
               render(node)
             }
           }

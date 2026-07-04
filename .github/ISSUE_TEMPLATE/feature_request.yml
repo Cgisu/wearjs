@@ -1,0 +1,25 @@
+name: Feature request
+description: Propose a new capability, plugin, DSL node, or platform behavior
+labels: ['type: feature', 'needs triage']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the watch-app use case, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behavior
+      description: >
+        Sketch the config, CLI command, DSL node, or plugin API. New DSL
+        nodes need a story for BOTH renderers (SwiftUI and Compose).
+  - type: textarea
+    id: platforms
+    attributes:
+      label: Platform notes
+      description: >
+        How would this work on watchOS and Wear OS? Link vendor
+        documentation if you have it.
