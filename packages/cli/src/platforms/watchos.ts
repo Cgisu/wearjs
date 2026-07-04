@@ -8,7 +8,7 @@ import {
   wearAppSwift,
   wearRuntimeSwift,
 } from './watchos-swift'
-import { bootstrapJs } from './watchos-bootstrap'
+import { makeBootstrapJs } from './shell-bootstrap'
 
 const targetName = (ctx: PlatformContext): string =>
   ctx.config.appName.replace(/[^a-zA-Z0-9]/g, '') || 'App'
@@ -77,7 +77,7 @@ export const watchosPlatform: PlatformDefinition = {
     { path: 'Sources/WearShim.h', content: wearShimH },
     { path: 'Sources/WearShim.c', content: wearShimC },
     { path: 'Sources/WearBridging.h', content: bridgingHeader },
-    { path: 'Resources/bootstrap.js', content: bootstrapJs },
+    { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
     ...quickjsFiles(),
     { path: '.gitignore', content: '*.xcodeproj/\nInfo.plist\nbuild/\nDerivedData/\n' },
   ],

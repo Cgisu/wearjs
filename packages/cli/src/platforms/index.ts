@@ -1,10 +1,12 @@
 import type { PlatformDefinition, PlatformName } from './types'
 import { watchosPlatform } from './watchos'
+import { wearosPlatform } from './wearos'
 
 export * from './types'
 
 const platforms: Partial<Record<PlatformName, PlatformDefinition>> = {
   watchos: watchosPlatform,
+  wearos: wearosPlatform,
 }
 
 export function getPlatformDefinition(name: string): PlatformDefinition {

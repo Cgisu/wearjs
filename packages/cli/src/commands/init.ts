@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_FILE, WearConfig, validateConfig, writeConfig } from '../config'
 import { writeFileEnsuring } from '../fsutil'
-import { starterAppJs } from '../platforms/watchos-bootstrap'
+import { starterAppJs } from '../platforms/shell-bootstrap'
 
 export interface InitOptions {
   projectDir: string

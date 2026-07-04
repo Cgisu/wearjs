@@ -1,0 +1,435 @@
+/**
+ * Kotlin sources for the Wear OS host shell: Rhino-backed JS runtime and a
+ * Compose for Wear OS renderer for @wearjs/ui render-tree schema v1.
+ * Rhino runs interpreted (optimizationLevel -1) — Android has no JVM
+ * bytecode generation, and glance-sized apps do not need a JIT.
+ */
+
+export const mainActivityKt = (packageName: string): string => `package ${packageName}
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+
+class MainActivity : ComponentActivity() {
+
+  private lateinit var runtime: WearRuntime
+  private val model = RenderModel()
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    runtime = WearRuntime(this, model)
+    setContent { RenderTreeScreen(model) }
+    runtime.start()
+  }
+
+  override fun onDestroy() {
+    runtime.shutdown()
+    super.onDestroy()
+  }
+}
+`
+
+export const wearRuntimeKt = (packageName: string): string => `package ${packageName}
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import org.json.JSONObject
+import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.Scriptable
+import org.mozilla.javascript.ScriptableObject
+import java.net.HttpURLConnection
+import java.net.URL
+import org.mozilla.javascript.Context as RhinoContext
+
+/** A plugin method handler. Completes with (dataJson, errorMessage). */
+typealias WearPluginHandler =
+  (method: String, argsJson: String, complete: (String?, String?) -> Unit) -> Unit
+
+/**
+ * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
+ * dedicated thread (Rhino contexts are thread-bound); host operations are
+ * multiplexed through the single __wearHost(op, payload) funnel that
+ * bootstrap.js uses, mirroring the watchOS shell.
+ */
+class WearRuntime(private val appContext: Context, private val model: RenderModel) {
+
+  private val jsThread = HandlerThread("wear-js").apply { start() }
+  private val jsHandler = Handler(jsThread.looper)
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private lateinit var rhino: RhinoContext
+  private lateinit var scope: ScriptableObject
+  private val timers = mutableMapOf<Int, Runnable>()
+  private val plugins = mutableMapOf<String, WearPluginHandler>()
+
+  init {
+    registerPlugin("Ui") { method, argsJson, complete ->
+      if (method == "render") {
+        val payload = RenderPayload.parse(argsJson)
+        if (payload != null) {
+          mainHandler.post { model.update(payload) }
+          complete(null, null)
+        } else {
+          complete(null, "invalid render payload")
+        }
+      } else {
+        complete(null, "Ui.$method is not supported")
+      }
+    }
+  }
+
+  fun start() {
+    jsHandler.post {
+      rhino = RhinoContext.enter()
+      rhino.optimizationLevel = -1
+      rhino.languageVersion = RhinoContext.VERSION_ES6
+      scope = rhino.initStandardObjects()
+
+      val host = object : BaseFunction() {
+        override fun call(
+          cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
+        ): Any? {
+          val op = args.getOrNull(0)?.toString() ?: return null
+          val payload = args.getOrNull(1)?.toString() ?: ""
+          return handleHost(op, payload)
+        }
+      }
+      ScriptableObject.putProperty(scope, "__wearHost", host)
+
+      evaluateAsset("bootstrap.js")
+      if (!evaluateAsset("app/app.js")) {
+        android.util.Log.w("wear", "no app/app.js asset — run \\"wear sync\\"")
+      }
+    }
+  }
+
+  fun shutdown() {
+    jsHandler.post { RhinoContext.exit() }
+    jsThread.quitSafely()
+  }
+
+  /** Register a native plugin so JS calls through @wearjs/core reach it. */
+  fun registerPlugin(name: String, handler: WearPluginHandler) {
+    plugins[name] = handler
+  }
+
+  private fun evaluateAsset(name: String): Boolean {
+    return try {
+      val source = appContext.assets.open(name).bufferedReader().use { it.readText() }
+      evaluateOnJsThread(source, name)
+      true
+    } catch (error: Exception) {
+      false
+    }
+  }
+
+  private fun evaluateOnJsThread(code: String, filename: String) {
+    try {
+      rhino.evaluateString(scope, code, filename, 1, null)
+    } catch (error: Exception) {
+      android.util.Log.e("wear", "js error in $filename: \${error.message}")
+    }
+  }
+
+  private fun evaluate(code: String, filename: String = "<eval>") {
+    jsHandler.post { evaluateOnJsThread(code, filename) }
+  }
+
+  /** Call a JS global with JSON-encoded arguments (safe quoting). */
+  private fun callGlobal(name: String, args: List<Any?>) {
+    val encoded = args.joinToString(",") { arg ->
+      when (arg) {
+        null -> "null"
+        is String -> JSONObject.quote(arg)
+        is Boolean, is Number -> arg.toString()
+        else -> JSONObject.quote(arg.toString())
+      }
+    }
+    evaluate("typeof $name === 'function' && $name($encoded)")
+  }
+
+  /** Forward a UI action (tap/select/back) into the JS app. */
+  fun sendAction(handlerId: String, value: String?) {
+    val action = JSONObject().put("handlerId", handlerId)
+    if (value != null) {
+      action.put("value", value)
+    }
+    callGlobal("__wearNativeEvent", listOf("Ui", "action", action.toString()))
+  }
+
+  // ---- host operations (called from JS via __wearHost) ----
+
+  private fun handleHost(op: String, payload: String): String? {
+    when (op) {
+      "console" -> android.util.Log.i("wear js", payload)
+      "bridge" -> handleBridgeMessage(payload)
+      "timer.set" -> scheduleTimer(payload)
+      "timer.clear" -> payload.toIntOrNull()?.let { id ->
+        timers.remove(id)?.let { jsHandler.removeCallbacks(it) }
+      }
+      "fetch" -> startFetch(payload)
+    }
+    return null
+  }
+
+  private fun scheduleTimer(payload: String) {
+    val spec = try { JSONObject(payload) } catch (error: Exception) { return }
+    val id = spec.optInt("id", -1)
+    if (id < 0) return
+    val ms = spec.optLong("ms", 0)
+    val repeats = spec.optBoolean("repeat", false)
+    val task = object : Runnable {
+      override fun run() {
+        if (repeats) {
+          jsHandler.postDelayed(this, ms)
+        } else {
+          timers.remove(id)
+        }
+        evaluateOnJsThread("typeof __wearTimerFire === 'function' && __wearTimerFire($id)", "<timer>")
+      }
+    }
+    timers[id] = task
+    jsHandler.postDelayed(task, ms)
+  }
+
+  private fun startFetch(payload: String) {
+    val spec = try { JSONObject(payload) } catch (error: Exception) { return }
+    val id = spec.optInt("id", -1)
+    Thread {
+      var status = 0
+      var body = ""
+      var errorMessage = ""
+      try {
+        val connection = URL(spec.getString("url")).openConnection() as HttpURLConnection
+        connection.requestMethod = spec.optString("method", "GET")
+        val headers = spec.optJSONObject("headers")
+        headers?.keys()?.forEach { key -> connection.setRequestProperty(key, headers.getString(key)) }
+        if (spec.has("body")) {
+          connection.doOutput = true
+          connection.outputStream.use { it.write(spec.getString("body").toByteArray()) }
+        }
+        status = connection.responseCode
+        val stream = if (status >= 400) connection.errorStream else connection.inputStream
+        body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+      } catch (error: Exception) {
+        errorMessage = error.message ?: "network error"
+      }
+      callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage))
+    }.start()
+  }
+
+  // ---- plugin bridge (protocol shared with @wearjs/core) ----
+
+  private fun handleBridgeMessage(message: String) {
+    val request = try { JSONObject(message) } catch (error: Exception) { return }
+    val callbackId = request.optString("callbackId")
+    val plugin = request.optString("plugin")
+    val method = request.optString("method")
+    val argsJson = request.opt("args")?.toString() ?: "{}"
+
+    val handler = plugins[plugin]
+    if (handler == null) {
+      respond(callbackId, null, "$plugin.$method is not implemented on wearos")
+      return
+    }
+    handler(method, argsJson) { dataJson, errorMessage ->
+      respond(callbackId, dataJson, errorMessage)
+    }
+  }
+
+  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?) {
+    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", errorMessage ?: ""))
+  }
+}
+`
+
+export const renderModelKt = (packageName: string): string => `package ${packageName}
+
+import androidx.compose.runtime.mutableStateOf
+import org.json.JSONObject
+
+/** Parsed mirror of the @wearjs/ui render-tree schema v1 (org.json based). */
+data class ListEntry(val id: String, val label: String, val detail: String?)
+
+sealed class BodyNode {
+  data class Text(val value: String, val role: String?, val color: String?) : BodyNode()
+  data class Metric(val label: String, val value: String, val unit: String?, val color: String?) :
+    BodyNode()
+  data class ListView(val items: List<ListEntry>, val onSelect: String?) : BodyNode()
+  data class Button(val label: String, val onTap: String, val role: String?) : BodyNode()
+  data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
+  object Spacer : BodyNode()
+  data class Unknown(val type: String) : BodyNode()
+}
+
+data class RenderPayload(
+  val version: Int,
+  val title: String?,
+  val body: List<BodyNode>,
+  val canGoBack: Boolean,
+) {
+  companion object {
+    fun parse(json: String): RenderPayload? {
+      return try {
+        val root = JSONObject(json)
+        val screen = root.getJSONObject("screen")
+        val bodyJson = screen.getJSONArray("body")
+        val body = mutableListOf<BodyNode>()
+        for (index in 0 until bodyJson.length()) {
+          val node = bodyJson.getJSONObject(index)
+          body.add(
+            when (node.getString("type")) {
+              "text" -> BodyNode.Text(
+                node.getString("value"),
+                node.optString("role", null),
+                node.optString("color", null),
+              )
+              "metric" -> BodyNode.Metric(
+                node.getString("label"),
+                node.getString("value"),
+                node.optString("unit", null),
+                node.optString("color", null),
+              )
+              "list" -> {
+                val itemsJson = node.getJSONArray("items")
+                val items = mutableListOf<ListEntry>()
+                for (itemIndex in 0 until itemsJson.length()) {
+                  val item = itemsJson.getJSONObject(itemIndex)
+                  items.add(
+                    ListEntry(
+                      item.getString("id"),
+                      item.getString("label"),
+                      item.optString("detail", null),
+                    )
+                  )
+                }
+                BodyNode.ListView(items, node.optString("onSelect", null))
+              }
+              "button" -> BodyNode.Button(
+                node.getString("label"),
+                node.getString("onTap"),
+                node.optString("role", null),
+              )
+              "progressRing" -> BodyNode.ProgressRing(
+                node.getDouble("value"),
+                node.optString("label", null),
+                node.optString("color", null),
+              )
+              "spacer" -> BodyNode.Spacer
+              else -> BodyNode.Unknown(node.getString("type"))
+            }
+          )
+        }
+        RenderPayload(
+          root.getInt("version"),
+          screen.optString("title", null),
+          body,
+          root.optBoolean("canGoBack", false),
+        )
+      } catch (error: Exception) {
+        null
+      }
+    }
+  }
+}
+
+/** Observable state driving the Compose renderer, updated by WearRuntime. */
+class RenderModel {
+  val payload = mutableStateOf<RenderPayload?>(null)
+  var runtime: WearRuntime? = null
+
+  fun update(next: RenderPayload) {
+    payload.value = next
+  }
+
+  fun send(handlerId: String, value: String? = null) {
+    runtime?.sendAction(handlerId, value)
+  }
+}
+`
+
+export const renderTreeScreenKt = (packageName: string): string => `package ${packageName}
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+
+/** Renders the @wearjs/ui render tree with Wear OS idioms. */
+@Composable
+fun RenderTreeScreen(model: RenderModel) {
+  val payload = model.payload.value ?: return
+
+  ScalingLazyColumn {
+    payload.title?.let { title ->
+      item { Text(text = title, style = MaterialTheme.typography.title3) }
+    }
+    payload.body.forEach { node ->
+      when (node) {
+        is BodyNode.Text -> item {
+          Text(text = node.value, color = glanceColor(node.color))
+        }
+        is BodyNode.Metric -> item {
+          Text(
+            text = node.label + ": " + node.value + (node.unit?.let { " " + it } ?: ""),
+            color = glanceColor(node.color),
+          )
+        }
+        is BodyNode.ListView -> items(node.items) { entry ->
+          Chip(
+            modifier = Modifier.fillMaxWidth(),
+            colors = ChipDefaults.secondaryChipColors(),
+            label = { Text(entry.label) },
+            secondaryLabel = entry.detail?.let { { Text(it) } },
+            onClick = { node.onSelect?.let { model.send(it, entry.id) } },
+          )
+        }
+        is BodyNode.Button -> item {
+          Button(onClick = { model.send(node.onTap) }) { Text(node.label) }
+        }
+        is BodyNode.ProgressRing -> item {
+          CircularProgressIndicator(
+            progress = node.value.toFloat(),
+            modifier = Modifier.size(48.dp),
+            indicatorColor = glanceColor(node.color),
+          )
+        }
+        BodyNode.Spacer -> item {
+          androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
+        }
+        is BodyNode.Unknown -> item {
+          Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
+        }
+      }
+    }
+    if (payload.canGoBack) {
+      item {
+        Button(onClick = { model.send("__back") }) { Text("Back") }
+      }
+    }
+  }
+}
+
+@Composable
+private fun glanceColor(name: String?): Color = when (name) {
+  "accent" -> MaterialTheme.colors.primary
+  "positive" -> Color(0xFF4CAF50)
+  "warning" -> Color(0xFFFFC107)
+  "critical" -> Color(0xFFF44336)
+  "muted" -> MaterialTheme.colors.onSurfaceVariant
+  else -> MaterialTheme.colors.onSurface
+}
+`

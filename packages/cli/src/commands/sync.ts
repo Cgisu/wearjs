@@ -39,7 +39,9 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
     write: false,
     format: 'iife',
     platform: 'neutral',
-    target: 'es2020',
+    // ES2017: QuickJS handles it fully and Rhino (Wear OS) lacks newer
+    // syntax like optional chaining, which esbuild transforms away here.
+    target: 'es2017',
     mainFields: ['module', 'main'],
     absWorkingDir: projectDir,
     logLevel: 'silent',

@@ -1,14 +1,18 @@
 /**
- * bootstrap.js — evaluated in QuickJS before app code. Provides the small
- * web-standard surface @wearjs packages expect, all multiplexed through the
- * single native funnel `__wearHost(op, payload)`.
+ * bootstrap.js — evaluated in the shell's JS engine (QuickJS on watchOS,
+ * Rhino on Wear OS) before app code. Provides the small web-standard
+ * surface @wearjs packages expect, all multiplexed through the single
+ * native funnel `__wearHost(op, payload)`. One template, both shells —
+ * only the platform name and bridge global differ.
  */
-export const bootstrapJs = `// wear.js watchOS runtime prelude. Runs before app code inside QuickJS.
+export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
+  const bridgeGlobal = platform === 'watchos' ? 'WearWatchosBridge' : 'WearAndroidBridge'
+  return `// wear.js runtime prelude. Runs before app code inside the shell's JS engine.
 ;(function (global) {
   'use strict'
 
-  global.WEAR_PLATFORM = 'watchos'
-  global.WearWatchosBridge = {
+  global.WEAR_PLATFORM = '${platform}'
+  global.${bridgeGlobal} = {
     postMessage: function (message) {
       __wearHost('bridge', message)
     },
@@ -124,6 +128,7 @@ export const bootstrapJs = `// wear.js watchOS runtime prelude. Runs before app 
   }
 })(globalThis)
 `
+}
 
 /** Starter Glance app written by `wear init` into `<appDir>/app.js`. */
 export const starterAppJs = `import { defineApp, screen, metric, list, button, progressRing } from '@wearjs/ui'

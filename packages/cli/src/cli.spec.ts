@@ -103,6 +103,58 @@ describe('watchos template', () => {
   })
 })
 
+describe('wearos template', () => {
+  const ctx = () => ({
+    projectDir: '/project',
+    platformDir: '/project/platforms/wearos',
+    config: { appId: 'com.example.mywatch', appName: 'My Watch App', appDir: 'app' },
+  })
+
+  it('generates a standalone compose project with the rhino engine', () => {
+    const files = getPlatformDefinition('wearos').generate(ctx())
+    const paths = files.map(f => f.path)
+
+    expect(paths).toContain('app/src/main/java/com/example/mywatch/MainActivity.kt')
+    expect(paths).toContain('app/src/main/java/com/example/mywatch/WearRuntime.kt')
+    expect(paths).toContain('app/src/main/java/com/example/mywatch/RenderTreeScreen.kt')
+    expect(paths).toContain('app/src/main/assets/bootstrap.js')
+
+    const manifest = files.find(f => f.path.endsWith('AndroidManifest.xml'))!.content as string
+    expect(manifest).toContain('com.google.android.wearable.standalone')
+    expect(manifest).toContain('android.hardware.type.watch')
+
+    const gradle = files.find(f => f.path === 'app/build.gradle')!.content as string
+    expect(gradle).toContain("implementation 'org.mozilla:rhino:")
+    expect(gradle).toContain('androidx.wear.compose:compose-material')
+    expect(gradle).toContain("applicationId 'com.example.mywatch'")
+
+    const bootstrap = files.find(f => f.path === 'app/src/main/assets/bootstrap.js')!
+      .content as string
+    expect(bootstrap).toContain("WEAR_PLATFORM = 'wearos'")
+    expect(bootstrap).toContain('WearAndroidBridge')
+
+    const runtime = files.find(f => f.path.endsWith('WearRuntime.kt'))!.content as string
+    expect(runtime).toContain('package com.example.mywatch')
+    expect(runtime).toContain('__wearNativeResponse')
+    // Kotlin string interpolation must survive template escaping.
+    expect(runtime).toContain('"js error in $filename: ${error.message}"')
+  })
+
+  it('both shells share one bootstrap contract', () => {
+    const watchosBootstrap = getPlatformDefinition('watchos')
+      .generate({ ...ctx(), platformDir: '/project/platforms/watchos' })
+      .find(f => f.path === 'Resources/bootstrap.js')!.content as string
+    const wearosBootstrap = getPlatformDefinition('wearos')
+      .generate(ctx())
+      .find(f => f.path === 'app/src/main/assets/bootstrap.js')!.content as string
+
+    // Identical except platform name and bridge global.
+    const normalize = (s: string) =>
+      s.replace(/watchos|wearos/g, 'X').replace(/WearWatchosBridge|WearAndroidBridge/g, 'B')
+    expect(normalize(wearosBootstrap)).toBe(normalize(watchosBootstrap))
+  })
+})
+
 describe('add and sync', () => {
   it('generates the watchos project and bundles the app into it', () => {
     const dir = makeProject()

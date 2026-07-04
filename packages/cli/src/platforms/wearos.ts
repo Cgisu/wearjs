@@ -1,0 +1,150 @@
+import type { PlatformContext, PlatformDefinition } from './types'
+import { makeBootstrapJs } from './shell-bootstrap'
+import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
+
+const applicationIdFor = (ctx: PlatformContext): string =>
+  ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
+
+const androidManifest = (appName: string): string => `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-feature android:name="android.hardware.type.watch" />
+
+  <application
+      android:label="${appName}"
+      android:theme="@android:style/Theme.DeviceDefault">
+
+    <!-- Watch apps must declare standalone for the Play Store
+         (developer.android.com/training/wearables/packaging). -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+
+    <activity
+        android:name=".MainActivity"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
+`
+
+const appBuildGradle = (ctx: PlatformContext): string => {
+  const applicationId = applicationIdFor(ctx)
+  const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
+  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 34
+  return `plugins {
+  id 'com.android.application'
+  id 'org.jetbrains.kotlin.android'
+}
+
+android {
+  namespace '${applicationId}'
+  compileSdk ${targetSdk}
+
+  defaultConfig {
+    applicationId '${applicationId}'
+    minSdk ${minSdk}
+    targetSdk ${targetSdk}
+    versionCode 1
+    versionName '1.0.0'
+  }
+
+  buildFeatures {
+    compose true
+  }
+  composeOptions {
+    kotlinCompilerExtensionVersion '1.5.14'
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+}
+
+dependencies {
+  implementation 'androidx.activity:activity-compose:1.9.3'
+  implementation 'androidx.wear.compose:compose-material:1.4.0'
+  implementation 'androidx.wear.compose:compose-foundation:1.4.0'
+  // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
+  // isolates it behind WearRuntime so a QuickJS/Hermes NDK build can
+  // replace it without touching app code.
+  implementation 'org.mozilla:rhino:1.7.15'
+}
+`
+}
+
+export const wearosPlatform: PlatformDefinition = {
+  name: 'wearos',
+  displayName: 'Google Wear OS',
+  docsUrl: 'https://developer.android.com/training/wearables/get-started/creating',
+  appAssetDir: 'app/src/main/assets/app',
+  generate: ctx => {
+    const applicationId = applicationIdFor(ctx)
+    const packagePath = applicationId.replace(/\./g, '/')
+    const sourceDir = `app/src/main/java/${packagePath}`
+    return [
+      {
+        path: 'settings.gradle',
+        content: `pluginManagement {
+  repositories {
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+  }
+}
+dependencyResolutionManagement {
+  repositories {
+    google()
+    mavenCentral()
+  }
+}
+rootProject.name = '${ctx.config.appName.replace(/'/g, '')}'
+include ':app'
+`,
+      },
+      {
+        path: 'build.gradle',
+        content: `plugins {
+  id 'com.android.application' version '8.5.2' apply false
+  id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+}
+`,
+      },
+      { path: 'gradle.properties', content: 'android.useAndroidX=true\n' },
+      { path: 'app/build.gradle', content: appBuildGradle(ctx) },
+      { path: 'app/src/main/AndroidManifest.xml', content: androidManifest(ctx.config.appName) },
+      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(applicationId) },
+      { path: `${sourceDir}/WearRuntime.kt`, content: wearRuntimeKt(applicationId) },
+      { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
+      { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
+      { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
+      { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
+    ]
+  },
+  manifests: () => [],
+  buildCommands: () => [{ command: 'gradle', args: ['assembleDebug'] }],
+  runCommands: ctx => {
+    const applicationId = applicationIdFor(ctx)
+    return [
+      { command: 'gradle', args: ['installDebug'] },
+      {
+        command: 'adb',
+        args: ['shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
+      },
+    ]
+  },
+  tools: [
+    { command: 'gradle', hint: 'Gradle — https://gradle.org/install (or use Android Studio)' },
+    { command: 'adb', hint: 'Android SDK platform-tools — https://developer.android.com/studio' },
+  ],
+  notes: [
+    'Wear OS has no WebView, so the shell runs your bundled app in Rhino and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
+    'Open platforms/wearos in Android Studio to add a Gradle wrapper, launcher icon, and signing config before release.',
+  ],
+}
