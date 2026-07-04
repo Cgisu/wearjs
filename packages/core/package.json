@@ -1,0 +1,45 @@
+{
+  "name": "@wearjs/core",
+  "version": "0.1.0",
+  "description": "wear.js core runtime: platform detection, plugin registry, and the native bridge for smartwatch host shells",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "wearable",
+    "watchos",
+    "wear-os",
+    "runtime"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
