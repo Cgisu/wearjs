@@ -143,28 +143,37 @@ final class WearRuntime {
   static var shared: WearRuntime?
 
   private let model: RenderModel
+  /// All engine access happens on this serial queue — QuickJS is not
+  /// thread-safe, and long-running app JS must never block the UI thread.
+  private let jsQueue = DispatchQueue(label: "wear-js")
   private var engine: UnsafeMutableRawPointer?
-  private var timers: [Int: Timer] = [:]
+  private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
 
   init(model: RenderModel) {
     self.model = model
     WearRuntime.shared = self
     wear_set_host(wearHostTrampoline)
-    engine = wear_engine_new()
 
     registerUiPlugin()
     registerHapticsPlugin()
     registerStoragePlugin()
-    loadBundledScript(name: "bootstrap", subdirectory: nil)
-    if !loadBundledScript(name: "app", subdirectory: "app") {
-      print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
+
+    jsQueue.async { [self] in
+      engine = wear_engine_new()
+      loadBundledScript(name: "bootstrap", subdirectory: nil)
+      if !loadBundledScript(name: "app", subdirectory: "app") {
+        print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
+      }
     }
   }
 
   deinit {
-    if let engine = engine {
-      wear_engine_free(engine)
+    let engine = self.engine
+    jsQueue.async {
+      if let engine = engine {
+        wear_engine_free(engine)
+      }
     }
   }
 
@@ -173,17 +182,26 @@ final class WearRuntime {
     plugins[name] = handler
   }
 
+  /// Must be called on jsQueue.
   @discardableResult
-  func loadBundledScript(name: String, subdirectory: String?) -> Bool {
+  private func loadBundledScript(name: String, subdirectory: String?) -> Bool {
     guard
       let url = Bundle.main.url(forResource: name, withExtension: "js", subdirectory: subdirectory),
       let source = try? String(contentsOf: url, encoding: .utf8)
     else { return false }
-    evaluate(source, filename: url.lastPathComponent)
+    evaluateNow(source, filename: url.lastPathComponent)
     return true
   }
 
+  /// Thread-safe: hops to the JS queue.
   func evaluate(_ code: String, filename: String = "<eval>") {
+    jsQueue.async { [self] in
+      evaluateNow(code, filename: filename)
+    }
+  }
+
+  /// Must be called on jsQueue.
+  private func evaluateNow(_ code: String, filename: String = "<eval>") {
     guard let engine = engine else { return }
     if let error = wear_engine_eval(engine, code, filename) {
       print("[wear js error] \\(String(cString: error))")
@@ -226,7 +244,7 @@ final class WearRuntime {
       return nil
     case "timer.clear":
       if let id = Int(payload) {
-        timers.removeValue(forKey: id)?.invalidate()
+        timers.removeValue(forKey: id)?.cancel()
       }
       return nil
     case "fetch":
@@ -237,7 +255,7 @@ final class WearRuntime {
     }
   }
 
-  // MARK: - timers
+  // MARK: - timers (jsQueue only — scheduleTimer is called during eval)
 
   private func scheduleTimer(_ payload: String) {
     guard
@@ -245,16 +263,22 @@ final class WearRuntime {
       let spec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let id = spec["id"] as? Int
     else { return }
-    let ms = (spec["ms"] as? Double) ?? 0
-    let repeats = (spec["repeat"] as? Bool) ?? false
-    let timer = Timer.scheduledTimer(withTimeInterval: max(ms, 0) / 1000, repeats: repeats) {
-      [weak self] _ in
-      if !repeats {
-        self?.timers.removeValue(forKey: id)
+    armTimer(id: id, ms: (spec["ms"] as? Double) ?? 0, repeats: (spec["repeat"] as? Bool) ?? false)
+  }
+
+  /// Arms one cycle; repeating timers re-arm with a fresh work item.
+  private func armTimer(id: Int, ms: Double, repeats: Bool) {
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self, self.timers[id] != nil else { return }
+      if repeats {
+        self.armTimer(id: id, ms: ms, repeats: true)
+      } else {
+        self.timers.removeValue(forKey: id)
       }
-      self?.callGlobal("__wearTimerFire", [id])
+      self.evaluateNow("typeof __wearTimerFire === 'function' && __wearTimerFire(\\(id))")
     }
-    timers[id] = timer
+    timers[id] = work
+    jsQueue.asyncAfter(deadline: .now() + max(ms, 0) / 1000, execute: work)
   }
 
   // MARK: - fetch
@@ -280,9 +304,8 @@ final class WearRuntime {
     URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
       let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-      DispatchQueue.main.async {
-        self?.callGlobal("__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""])
-      }
+      // callGlobal hops to the JS queue itself; no main-thread detour.
+      self?.callGlobal("__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""])
     }.resume()
   }
 
@@ -309,9 +332,8 @@ final class WearRuntime {
       return
     }
     handler(method, argsJson) { [weak self] dataJson, errorMessage in
-      DispatchQueue.main.async {
-        self?.respond(callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage)
-      }
+      // respond → callGlobal is thread-safe (hops to the JS queue).
+      self?.respond(callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage)
     }
   }
 

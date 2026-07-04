@@ -30,18 +30,15 @@ native rendering) — translated to watch-class devices.
 
 ## Known architectural debts (tracked, not hidden)
 
-- **watchOS JS scheduling**: QuickJS currently evaluates on the main
-  thread; the Wear OS shell already runs JS on a dedicated thread. Move
-  watchOS evaluation to a serial queue with main-thread hops only for
-  UI/model updates.
-- **Bridge call timeouts**: a native handler that never completes leaves a
-  pending promise forever. Add an optional per-call timeout with a typed
-  error.
 - **Render diffing**: every state change re-serializes and repaints the
   full tree. Fine at glance scale; large lists need keyed diffing before
   the DSL grows list-heavy nodes.
 - **No native-side unit tests**: shell logic (bridge parsing, storage
   handlers) is verified by compilation and JS-side contract tests only.
+
+Paid since first written: watchOS JS now runs on a dedicated serial queue
+(main thread only for UI/haptics), and bridge calls support an opt-in
+timeout with a typed error.
 
 ## v0.3+
 

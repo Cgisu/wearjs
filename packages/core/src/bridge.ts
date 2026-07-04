@@ -42,13 +42,49 @@ export class NativeBridge {
 
   constructor(private transport: BridgeTransport) {}
 
-  call<R = unknown>(plugin: string, method: string, args: unknown = {}): Promise<R> {
+  /**
+   * Call a native plugin method. `timeoutMs` (opt-in) rejects with a
+   * TIMEOUT WearError if the host never answers, so a broken native
+   * handler cannot leak a pending promise forever.
+   */
+  call<R = unknown>(
+    plugin: string,
+    method: string,
+    args: unknown = {},
+    options: { timeoutMs?: number } = {},
+  ): Promise<R> {
     const callbackId = `${plugin}.${method}.${++this.nextId}`
     return new Promise<R>((resolve, reject) => {
-      this.pending.set(callbackId, { resolve: resolve as (value: unknown) => void, reject })
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const settle = (fn: (value: never) => void) => (value: never) => {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+        }
+        this.pending.delete(callbackId)
+        fn(value)
+      }
+      this.pending.set(callbackId, {
+        resolve: settle(resolve as (value: never) => void) as (value: unknown) => void,
+        reject: settle(reject as (value: never) => void),
+      })
+      if (options.timeoutMs !== undefined) {
+        timer = setTimeout(() => {
+          if (this.pending.delete(callbackId)) {
+            reject(
+              new WearError(
+                `${plugin}.${method} timed out after ${options.timeoutMs}ms`,
+                'TIMEOUT',
+              ),
+            )
+          }
+        }, options.timeoutMs)
+      }
       try {
         this.transport.post(JSON.stringify({ callbackId, plugin, method, args }))
       } catch (error) {
+        if (timer !== undefined) {
+          clearTimeout(timer)
+        }
         this.pending.delete(callbackId)
         reject(error instanceof Error ? error : new Error(String(error)))
       }

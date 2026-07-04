@@ -44,6 +44,25 @@ describe('NativeBridge', () => {
     await expect(call).rejects.toBeInstanceOf(WearError)
   })
 
+  it('rejects with TIMEOUT when the host never answers', async () => {
+    jest.useFakeTimers()
+    const { bridge } = makeBridge()
+    const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
+    jest.advanceTimersByTime(600)
+    await expect(call).rejects.toMatchObject({ code: 'TIMEOUT' })
+    jest.useRealTimers()
+  })
+
+  it('clears the timeout when the host answers in time', async () => {
+    jest.useFakeTimers()
+    const { bridge, posted } = makeBridge()
+    const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
+    bridge.handleResponse(posted[0].callbackId, JSON.stringify({ value: 'x' }))
+    jest.advanceTimersByTime(1000)
+    await expect(call).resolves.toEqual({ value: 'x' })
+    jest.useRealTimers()
+  })
+
   it('ignores responses for unknown callback ids', () => {
     const { bridge } = makeBridge()
     expect(() => bridge.handleResponse('missing', '{}')).not.toThrow()
