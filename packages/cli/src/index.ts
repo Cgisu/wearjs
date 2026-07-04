@@ -1,0 +1,138 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { Command } from 'commander'
+import pc from 'picocolors'
+import { initProject } from './commands/init'
+import { addPlatform } from './commands/add'
+import { syncProject } from './commands/sync'
+import { buildPlatform, doctor, openPlatform, runPlatform } from './commands/vendor'
+import { commandExists, runCommand } from './exec'
+import { log } from './log'
+import { PLATFORM_NAMES } from './platforms'
+
+export * from './config'
+export * from './platforms'
+export { initProject } from './commands/init'
+export { addPlatform, addedPlatforms } from './commands/add'
+export { syncProject } from './commands/sync'
+export { buildPlatform, runPlatform, openPlatform, doctor } from './commands/vendor'
+
+const deps = { runner: runCommand, checker: commandExists }
+const platformList = PLATFORM_NAMES.join(' | ')
+
+const cliVersion = (): string => {
+  try {
+    const pkg = fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')
+    return (JSON.parse(pkg) as { version: string }).version
+  } catch {
+    return '0.0.0'
+  }
+}
+
+export function buildProgram(cwd = process.cwd()): Command {
+  const program = new Command()
+  program
+    .name('wear')
+    .description(
+      'Build smartwatch apps for Apple watchOS and Google Wear OS from one JavaScript codebase',
+    )
+    .version(cliVersion())
+
+  program
+    .command('init')
+    .description('Create wear.config.json and a starter Glance app')
+    .argument('<appName>', 'human readable app name, e.g. "My Watch App"')
+    .argument('<appId>', 'reverse-DNS id, e.g. com.example.mywatchapp')
+    .option('--app-dir <dir>', 'directory of the app source', 'app')
+    .action((appName: string, appId: string, options: { appDir: string }) => {
+      const { configPath } = initProject({
+        projectDir: cwd,
+        appName,
+        appId,
+        appDir: options.appDir,
+      })
+      log.success(`Created ${configPath}`)
+      log.info(`Next: npm install @wearjs/core @wearjs/ui, then wear add <${platformList}>`)
+    })
+
+  program
+    .command('add')
+    .description('Add a watch platform project under platforms/')
+    .argument('<platform>', platformList)
+    .action((platform: string) => {
+      const result = addPlatform(cwd, platform)
+      for (const file of result.files) {
+        log.step(`created ${file}`)
+      }
+      log.success(`Added ${platform}. Run "wear sync" to bundle your app into it.`)
+      for (const note of result.notes) {
+        log.warn(note)
+      }
+    })
+
+  program
+    .command('sync')
+    .description('Bundle the app and copy it into added platforms')
+    .argument('[platform]', `optional: only sync one of ${platformList}`)
+    .action((platform?: string) => {
+      for (const result of syncProject(cwd, platform)) {
+        log.success(
+          `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+            (result.manifests.length ? `, refreshed ${result.manifests.join(', ')}` : ''),
+        )
+      }
+    })
+
+  program
+    .command('build')
+    .description('Build with the vendor toolchain (xcodebuild, gradle)')
+    .argument('<platform>', platformList)
+    .action(async (platform: string) => {
+      const executed = await buildPlatform(cwd, platform, deps)
+      log.success(`${platform} build finished (${executed.length} steps)`)
+    })
+
+  program
+    .command('run')
+    .description('Install and launch on a simulator/emulator or paired watch')
+    .argument('<platform>', platformList)
+    .action(async (platform: string) => {
+      const { executed, notes } = await runPlatform(cwd, platform, deps)
+      if (executed.length > 0) {
+        log.success(`${platform} launched`)
+      }
+      for (const note of notes) {
+        log.warn(note)
+      }
+    })
+
+  program
+    .command('open')
+    .description('Open the platform project in the vendor IDE')
+    .argument('<platform>', platformList)
+    .action(async (platform: string) => {
+      await openPlatform(cwd, platform, deps)
+    })
+
+  program
+    .command('doctor')
+    .description('Check that platform toolchains are installed')
+    .action(() => {
+      const report = doctor(commandExists)
+      log.info(
+        `${report.node.ok ? pc.green('✔') : pc.red('✖')} node ${report.node.version} (>= 20 required)`,
+      )
+      for (const check of report.checks) {
+        const mark = check.ok ? pc.green('✔') : pc.yellow('○')
+        log.info(
+          `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`,
+        )
+      }
+    })
+
+  return program
+}
+
+export async function main(argv: string[]): Promise<void> {
+  await buildProgram().parseAsync(argv)
+}

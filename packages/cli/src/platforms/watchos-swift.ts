@@ -1,0 +1,450 @@
+/**
+ * Swift sources for the watchOS host shell: QuickJS runtime wrapper, the
+ * render-tree model (Codable mirror of @wearjs/ui schema v1), and the
+ * SwiftUI renderer.
+ */
+
+export const wearAppSwift = `import SwiftUI
+
+@main
+struct WearShellApp: App {
+  @StateObject private var model = RenderModel()
+
+  var body: some Scene {
+    WindowGroup {
+      RenderTreeView(model: model)
+        .onAppear { model.startRuntimeIfNeeded() }
+    }
+  }
+}
+`
+
+export const renderModelSwift = `import Foundation
+
+/// Codable mirror of the @wearjs/ui render-tree schema v1. Unknown node
+/// types decode as .unknown so newer apps degrade instead of crashing.
+struct RenderPayload: Codable {
+  let version: Int
+  let screen: ScreenNode
+  let canGoBack: Bool
+}
+
+struct ScreenNode: Codable {
+  let title: String?
+  let body: [BodyNode]
+}
+
+struct ListItem: Codable, Identifiable {
+  let id: String
+  let label: String
+  let detail: String?
+}
+
+enum BodyNode: Codable, Identifiable {
+  case text(value: String, role: String?, color: String?)
+  case metric(label: String, value: String, unit: String?, color: String?)
+  case list(items: [ListItem], onSelect: String?)
+  case button(label: String, onTap: String, role: String?)
+  case progressRing(value: Double, label: String?, color: String?)
+  case spacer
+  case unknown(type: String)
+
+  var id: UUID { UUID() }
+
+  private enum CodingKeys: String, CodingKey {
+    case type, value, role, color, label, unit, items, onSelect, onTap
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let type = try container.decode(String.self, forKey: .type)
+    switch type {
+    case "text":
+      self = .text(
+        value: try container.decode(String.self, forKey: .value),
+        role: try container.decodeIfPresent(String.self, forKey: .role),
+        color: try container.decodeIfPresent(String.self, forKey: .color)
+      )
+    case "metric":
+      self = .metric(
+        label: try container.decode(String.self, forKey: .label),
+        value: try container.decode(String.self, forKey: .value),
+        unit: try container.decodeIfPresent(String.self, forKey: .unit),
+        color: try container.decodeIfPresent(String.self, forKey: .color)
+      )
+    case "list":
+      self = .list(
+        items: try container.decode([ListItem].self, forKey: .items),
+        onSelect: try container.decodeIfPresent(String.self, forKey: .onSelect)
+      )
+    case "button":
+      self = .button(
+        label: try container.decode(String.self, forKey: .label),
+        onTap: try container.decode(String.self, forKey: .onTap),
+        role: try container.decodeIfPresent(String.self, forKey: .role)
+      )
+    case "progressRing":
+      self = .progressRing(
+        value: try container.decode(Double.self, forKey: .value),
+        label: try container.decodeIfPresent(String.self, forKey: .label),
+        color: try container.decodeIfPresent(String.self, forKey: .color)
+      )
+    case "spacer":
+      self = .spacer
+    default:
+      self = .unknown(type: type)
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    // The shell only decodes; encoding is unused.
+  }
+}
+
+/// Observable state driving the SwiftUI renderer, updated by WearRuntime.
+final class RenderModel: ObservableObject {
+  @Published var payload: RenderPayload?
+  private var runtime: WearRuntime?
+
+  func startRuntimeIfNeeded() {
+    if runtime == nil {
+      runtime = WearRuntime(model: self)
+    }
+  }
+
+  func send(handlerId: String, value: String? = nil) {
+    runtime?.sendAction(handlerId: handlerId, value: value)
+  }
+}
+`
+
+export const wearRuntimeSwift = `import Foundation
+
+/// Trampoline for the C host callback (C function pointers cannot capture).
+private func wearHostTrampoline(
+  op: UnsafePointer<CChar>?, payload: UnsafePointer<CChar>?
+) -> UnsafeMutablePointer<CChar>? {
+  guard let op = op else { return nil }
+  let opString = String(cString: op)
+  let payloadString = payload.map { String(cString: $0) } ?? ""
+  guard let result = WearRuntime.shared?.handleHost(op: opString, payload: payloadString) else {
+    return nil
+  }
+  return strdup(result)
+}
+
+/// A plugin method handler. Completes with (dataJson, errorMessage).
+typealias WearPluginHandler =
+  (_ method: String, _ argsJson: String, _ complete: @escaping (String?, String?) -> Void) -> Void
+
+/// The JavaScript runtime for the wear.js watchOS shell: a vendored QuickJS
+/// engine plus the host operations bootstrap.js multiplexes through
+/// __wearHost (console, timers, fetch, the plugin bridge).
+final class WearRuntime {
+  static var shared: WearRuntime?
+
+  private let model: RenderModel
+  private var engine: UnsafeMutableRawPointer?
+  private var timers: [Int: Timer] = [:]
+  private var plugins: [String: WearPluginHandler] = [:]
+
+  init(model: RenderModel) {
+    self.model = model
+    WearRuntime.shared = self
+    wear_set_host(wearHostTrampoline)
+    engine = wear_engine_new()
+
+    registerUiPlugin()
+    loadBundledScript(name: "bootstrap", subdirectory: nil)
+    if !loadBundledScript(name: "app", subdirectory: "app") {
+      print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
+    }
+  }
+
+  deinit {
+    if let engine = engine {
+      wear_engine_free(engine)
+    }
+  }
+
+  /// Register a native plugin so JS calls through @wearjs/core reach it.
+  func registerPlugin(_ name: String, handler: @escaping WearPluginHandler) {
+    plugins[name] = handler
+  }
+
+  @discardableResult
+  func loadBundledScript(name: String, subdirectory: String?) -> Bool {
+    guard
+      let url = Bundle.main.url(forResource: name, withExtension: "js", subdirectory: subdirectory),
+      let source = try? String(contentsOf: url, encoding: .utf8)
+    else { return false }
+    evaluate(source, filename: url.lastPathComponent)
+    return true
+  }
+
+  func evaluate(_ code: String, filename: String = "<eval>") {
+    guard let engine = engine else { return }
+    if let error = wear_engine_eval(engine, code, filename) {
+      print("[wear js error] \\(String(cString: error))")
+      free(error)
+    }
+  }
+
+  /// Call a JS global with JSON-encoded arguments (safe quoting).
+  func callGlobal(_ name: String, _ args: [Any]) {
+    let encoded = args.map { argument -> String in
+      let data = try? JSONSerialization.data(withJSONObject: argument, options: [.fragmentsAllowed])
+      return data.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+    }
+    evaluate("typeof \\(name) === 'function' && \\(name)(\\(encoded.joined(separator: ",")))")
+  }
+
+  /// Forward a UI action (tap/select/back) into the JS app.
+  func sendAction(handlerId: String, value: String?) {
+    var action: [String: Any] = ["handlerId": handlerId]
+    if let value = value {
+      action["value"] = value
+    }
+    let data = try? JSONSerialization.data(withJSONObject: action)
+    let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    callGlobal("__wearNativeEvent", ["Ui", "action", json])
+  }
+
+  // MARK: - host operations (called from JS via __wearHost)
+
+  func handleHost(op: String, payload: String) -> String? {
+    switch op {
+    case "console":
+      print("[wear js] \\(payload)")
+      return nil
+    case "bridge":
+      handleBridgeMessage(payload)
+      return nil
+    case "timer.set":
+      scheduleTimer(payload)
+      return nil
+    case "timer.clear":
+      if let id = Int(payload) {
+        timers.removeValue(forKey: id)?.invalidate()
+      }
+      return nil
+    case "fetch":
+      startFetch(payload)
+      return nil
+    default:
+      return nil
+    }
+  }
+
+  // MARK: - timers
+
+  private func scheduleTimer(_ payload: String) {
+    guard
+      let data = payload.data(using: .utf8),
+      let spec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let id = spec["id"] as? Int
+    else { return }
+    let ms = (spec["ms"] as? Double) ?? 0
+    let repeats = (spec["repeat"] as? Bool) ?? false
+    let timer = Timer.scheduledTimer(withTimeInterval: max(ms, 0) / 1000, repeats: repeats) {
+      [weak self] _ in
+      if !repeats {
+        self?.timers.removeValue(forKey: id)
+      }
+      self?.callGlobal("__wearTimerFire", [id])
+    }
+    timers[id] = timer
+  }
+
+  // MARK: - fetch
+
+  private func startFetch(_ payload: String) {
+    guard
+      let data = payload.data(using: .utf8),
+      let spec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let id = spec["id"] as? Int,
+      let urlString = spec["url"] as? String,
+      let url = URL(string: urlString)
+    else { return }
+    var request = URLRequest(url: url)
+    request.httpMethod = (spec["method"] as? String) ?? "GET"
+    if let headers = spec["headers"] as? [String: String] {
+      for (name, value) in headers {
+        request.setValue(value, forHTTPHeaderField: name)
+      }
+    }
+    if let body = spec["body"] as? String {
+      request.httpBody = body.data(using: .utf8)
+    }
+    URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+      DispatchQueue.main.async {
+        self?.callGlobal("__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""])
+      }
+    }.resume()
+  }
+
+  // MARK: - plugin bridge (protocol shared with @wearjs/core)
+
+  private func handleBridgeMessage(_ message: String) {
+    guard
+      let data = message.data(using: .utf8),
+      let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let callbackId = request["callbackId"] as? String,
+      let plugin = request["plugin"] as? String,
+      let method = request["method"] as? String
+    else {
+      print("[wear] malformed bridge message")
+      return
+    }
+    let argsJson = (request["args"] as Any?)
+      .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }
+      .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+
+    guard let handler = plugins[plugin] else {
+      respond(callbackId: callbackId, dataJson: nil,
+              errorMessage: "\\(plugin).\\(method) is not implemented on watchos")
+      return
+    }
+    handler(method, argsJson) { [weak self] dataJson, errorMessage in
+      DispatchQueue.main.async {
+        self?.respond(callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage)
+      }
+    }
+  }
+
+  private func respond(callbackId: String, dataJson: String?, errorMessage: String?) {
+    callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""])
+  }
+
+  // MARK: - built-in Ui plugin (render-tree sink)
+
+  private func registerUiPlugin() {
+    registerPlugin("Ui") { [weak self] method, argsJson, complete in
+      guard method == "render", let data = argsJson.data(using: .utf8) else {
+        complete(nil, "Ui.\\(method) is not supported")
+        return
+      }
+      do {
+        let payload = try JSONDecoder().decode(RenderPayload.self, from: data)
+        DispatchQueue.main.async {
+          self?.model.payload = payload
+          complete(nil, nil)
+        }
+      } catch {
+        complete(nil, "invalid render payload: \\(error.localizedDescription)")
+      }
+    }
+  }
+}
+`
+
+export const renderTreeViewSwift = `import SwiftUI
+
+/// Renders the @wearjs/ui render tree with native watch idioms.
+struct RenderTreeView: View {
+  @ObservedObject var model: RenderModel
+
+  var body: some View {
+    if let payload = model.payload {
+      NavigationStack {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(payload.screen.body) { node in
+              render(node)
+            }
+          }
+          .padding(.horizontal, 4)
+        }
+        .navigationTitle(payload.screen.title ?? "")
+        .toolbar {
+          if payload.canGoBack {
+            ToolbarItem(placement: .cancellationAction) {
+              Button("Back") { model.send(handlerId: "__back") }
+            }
+          }
+        }
+      }
+    } else {
+      ProgressView()
+    }
+  }
+
+  @ViewBuilder
+  private func render(_ node: BodyNode) -> some View {
+    switch node {
+    case let .text(value, role, color):
+      Text(value)
+        .font(font(for: role))
+        .foregroundStyle(style(for: color))
+    case let .metric(label, value, unit, color):
+      VStack(alignment: .leading, spacing: 2) {
+        Text(label).font(.caption2).foregroundStyle(.secondary)
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+          Text(value).font(.title2).foregroundStyle(style(for: color))
+          if let unit = unit {
+            Text(unit).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+    case let .list(items, onSelect):
+      VStack(spacing: 4) {
+        ForEach(items) { item in
+          Button {
+            if let onSelect = onSelect {
+              model.send(handlerId: onSelect, value: item.id)
+            }
+          } label: {
+            VStack(alignment: .leading) {
+              Text(item.label)
+              if let detail = item.detail {
+                Text(detail).font(.caption2).foregroundStyle(.secondary)
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+      }
+    case let .button(label, onTap, role):
+      Button(role: role == "destructive" ? .destructive : nil) {
+        model.send(handlerId: onTap)
+      } label: {
+        Text(label).frame(maxWidth: .infinity)
+      }
+      .tint(role == "primary" ? .accentColor : nil)
+    case let .progressRing(value, label, color):
+      Gauge(value: value) {
+        if let label = label {
+          Text(label)
+        }
+      }
+      .gaugeStyle(.accessoryCircularCapacity)
+      .tint(style(for: color))
+    case .spacer:
+      Spacer(minLength: 12)
+    case let .unknown(type):
+      Text("unsupported: \\(type)").font(.caption2).foregroundStyle(.secondary)
+    }
+  }
+
+  private func font(for role: String?) -> Font {
+    switch role {
+    case "title": return .headline
+    case "caption": return .caption2
+    default: return .body
+    }
+  }
+
+  private func style(for color: String?) -> Color {
+    switch color {
+    case "accent": return .accentColor
+    case "positive": return .green
+    case "warning": return .yellow
+    case "critical": return .red
+    case "muted": return .secondary
+    default: return .primary
+    }
+  }
+}
+`
