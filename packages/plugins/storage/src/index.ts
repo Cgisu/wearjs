@@ -1,0 +1,64 @@
+import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+
+/**
+ * Key-value storage backed natively: UserDefaults on watchOS,
+ * SharedPreferences on Wear OS, in-memory in dev.
+ */
+export interface StoragePlugin {
+  get(options: { key: string }): Promise<{ value: string | null }>
+  set(options: { key: string; value: string }): Promise<void>
+  remove(options: { key: string }): Promise<void>
+  clear(): Promise<void>
+}
+
+/** Watch implementation: bridge calls handled by the shell natively. */
+class BridgeStorage implements StoragePlugin {
+  private call<R>(method: string, args: unknown = {}): Promise<R> {
+    return getBridge(getPlatform()).call<R>('Storage', method, args)
+  }
+
+  get(options: { key: string }): Promise<{ value: string | null }> {
+    return this.call('get', options)
+  }
+
+  async set(options: { key: string; value: string }): Promise<void> {
+    await this.call('set', options)
+  }
+
+  async remove(options: { key: string }): Promise<void> {
+    await this.call('remove', options)
+  }
+
+  async clear(): Promise<void> {
+    await this.call('clear')
+  }
+}
+
+/** Dev fallback so app code and tests run without a watch. */
+export class DevStorage implements StoragePlugin {
+  private values = new Map<string, string>()
+
+  async get(options: { key: string }): Promise<{ value: string | null }> {
+    return { value: this.values.get(options.key) ?? null }
+  }
+
+  async set(options: { key: string; value: string }): Promise<void> {
+    this.values.set(options.key, options.value)
+  }
+
+  async remove(options: { key: string }): Promise<void> {
+    this.values.delete(options.key)
+  }
+
+  async clear(): Promise<void> {
+    this.values.clear()
+  }
+}
+
+export { BridgeStorage }
+
+export const Storage = registerPlugin<StoragePlugin>('Storage', {
+  watchos: () => new BridgeStorage(),
+  wearos: () => new BridgeStorage(),
+  dev: () => new DevStorage(),
+})

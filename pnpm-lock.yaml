@@ -56,6 +56,18 @@ importers:
 
   packages/core: {}
 
+  packages/plugins/haptics:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
+  packages/plugins/storage:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/ui:
     devDependencies:
       '@wearjs/core':

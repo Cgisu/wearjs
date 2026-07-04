@@ -1,0 +1,35 @@
+import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+
+/**
+ * Semantic haptic types, mapped natively:
+ * watchOS `WKHapticType` / Wear OS `VibrationEffect` predefined effects.
+ */
+export type HapticType = 'success' | 'warning' | 'failure' | 'click' | 'start' | 'stop'
+
+export interface HapticsPlugin {
+  play(options: { type: HapticType }): Promise<void>
+}
+
+/** Watch implementation: one bridge call, handled by the shell natively. */
+class BridgeHaptics implements HapticsPlugin {
+  async play(options: { type: HapticType }): Promise<void> {
+    await getBridge(getPlatform()).call('Haptics', 'play', options)
+  }
+}
+
+/** Dev fallback so app code and tests run without a watch. */
+export class DevHaptics implements HapticsPlugin {
+  played: HapticType[] = []
+
+  async play(options: { type: HapticType }): Promise<void> {
+    this.played.push(options.type)
+  }
+}
+
+export { BridgeHaptics }
+
+export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
+  watchos: () => new BridgeHaptics(),
+  wearos: () => new BridgeHaptics(),
+  dev: () => new DevHaptics(),
+})

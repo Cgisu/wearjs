@@ -78,6 +78,68 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
         complete(null, "Ui.$method is not supported")
       }
     }
+    registerHapticsPlugin()
+    registerStoragePlugin()
+  }
+
+  // ---- built-in Haptics plugin (@wearjs/plugin-haptics) ----
+
+  private fun registerHapticsPlugin() {
+    registerPlugin("Haptics") { method, argsJson, complete ->
+      if (method != "play") {
+        complete(null, "Haptics.$method is not supported")
+        return@registerPlugin
+      }
+      val type = try { JSONObject(argsJson).optString("type", "click") } catch (e: Exception) { "click" }
+      val vibrator = appContext.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+      val effect = when (type) {
+        "success", "start" -> android.os.VibrationEffect.createPredefined(
+          android.os.VibrationEffect.EFFECT_CLICK
+        )
+        "warning", "failure" -> android.os.VibrationEffect.createPredefined(
+          android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+        )
+        "stop" -> android.os.VibrationEffect.createPredefined(
+          android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+        )
+        else -> android.os.VibrationEffect.createPredefined(
+          android.os.VibrationEffect.EFFECT_TICK
+        )
+      }
+      vibrator.vibrate(effect)
+      complete(null, null)
+    }
+  }
+
+  // ---- built-in Storage plugin (@wearjs/plugin-storage) ----
+
+  private fun registerStoragePlugin() {
+    val prefs = appContext.getSharedPreferences("wear", Context.MODE_PRIVATE)
+    registerPlugin("Storage") { method, argsJson, complete ->
+      val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+      val key = args.optString("key", "")
+      when (method) {
+        "get" -> {
+          val value = prefs.getString(key, null)
+          val result = JSONObject()
+          result.put("value", value ?: JSONObject.NULL)
+          complete(result.toString(), null)
+        }
+        "set" -> {
+          prefs.edit().putString(key, args.optString("value", "")).apply()
+          complete(null, null)
+        }
+        "remove" -> {
+          prefs.edit().remove(key).apply()
+          complete(null, null)
+        }
+        "clear" -> {
+          prefs.edit().clear().apply()
+          complete(null, null)
+        }
+        else -> complete(null, "Storage.$method is not supported")
+      }
+    }
   }
 
   fun start() {

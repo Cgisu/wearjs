@@ -119,6 +119,7 @@ final class RenderModel: ObservableObject {
 `
 
 export const wearRuntimeSwift = `import Foundation
+import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
 private func wearHostTrampoline(
@@ -155,6 +156,8 @@ final class WearRuntime {
     engine = wear_engine_new()
 
     registerUiPlugin()
+    registerHapticsPlugin()
+    registerStoragePlugin()
     loadBundledScript(name: "bootstrap", subdirectory: nil)
     if !loadBundledScript(name: "app", subdirectory: "app") {
       print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
@@ -316,6 +319,75 @@ final class WearRuntime {
 
   private func respond(callbackId: String, dataJson: String?, errorMessage: String?) {
     callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""])
+  }
+
+  // MARK: - built-in Haptics plugin (@wearjs/plugin-haptics)
+
+  private func registerHapticsPlugin() {
+    registerPlugin("Haptics") { method, argsJson, complete in
+      guard method == "play" else {
+        complete(nil, "Haptics.\\(method) is not supported")
+        return
+      }
+      let type = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any])
+        .flatMap { $0["type"] as? String } ?? "click"
+      let haptic: WKHapticType
+      switch type {
+      case "success": haptic = .success
+      case "warning": haptic = .retry
+      case "failure": haptic = .failure
+      case "start": haptic = .start
+      case "stop": haptic = .stop
+      default: haptic = .click
+      }
+      DispatchQueue.main.async {
+        WKInterfaceDevice.current().play(haptic)
+        complete(nil, nil)
+      }
+    }
+  }
+
+  // MARK: - built-in Storage plugin (@wearjs/plugin-storage)
+
+  private func registerStoragePlugin() {
+    let prefix = "wear."
+    let defaults = UserDefaults.standard
+    registerPlugin("Storage") { method, argsJson, complete in
+      let args = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
+      let key = (args["key"] as? String).map { prefix + $0 }
+      switch method {
+      case "get":
+        guard let key = key else {
+          complete(nil, "Storage.get needs a key")
+          return
+        }
+        let value = defaults.string(forKey: key)
+        let jsonValue: Any = value.map { $0 as Any } ?? (NSNull() as Any)
+        let data = try? JSONSerialization.data(withJSONObject: ["value": jsonValue])
+        complete(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}", nil)
+      case "set":
+        guard let key = key, let value = args["value"] as? String else {
+          complete(nil, "Storage.set needs key and value")
+          return
+        }
+        defaults.set(value, forKey: key)
+        complete(nil, nil)
+      case "remove":
+        guard let key = key else {
+          complete(nil, "Storage.remove needs a key")
+          return
+        }
+        defaults.removeObject(forKey: key)
+        complete(nil, nil)
+      case "clear":
+        for storedKey in defaults.dictionaryRepresentation().keys where storedKey.hasPrefix(prefix) {
+          defaults.removeObject(forKey: storedKey)
+        }
+        complete(nil, nil)
+      default:
+        complete(nil, "Storage.\\(method) is not supported")
+      }
+    }
   }
 
   // MARK: - built-in Ui plugin (render-tree sink)
