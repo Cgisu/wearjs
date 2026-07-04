@@ -3,4 +3,3 @@ packages:
   - 'packages/ui'
   - 'packages/cli'
   - 'packages/plugins/*'
-  - 'docs'

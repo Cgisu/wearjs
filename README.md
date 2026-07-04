@@ -1,0 +1,89 @@
+# wear.js
+
+**One JavaScript codebase. Every smartwatch.**
+
+wear.js is an open-source cross-platform runtime for watch apps — what
+Capacitor is for mobile and what a WebView would be for watches if watches
+had one. They don't: **watchOS has no WKWebView and no JavaScriptCore, and
+Wear OS has no WebView.** So wear.js ships what the web runtime would have
+provided:
+
+- a **bundled JS engine** per platform (QuickJS on watchOS, Rhino on Wear OS)
+- a **Glance UI DSL** rendered natively (SwiftUI on Apple Watch, Compose on
+  Wear OS) from one declarative render tree
+- a **plugin bridge** for device APIs with one protocol on every platform
+
+```sh
+npx wear init "My Watch App" com.example.mywatchapp
+npm install @wearjs/core @wearjs/ui
+npx wear add watchos && npx wear add wearos
+npx wear sync                 # bundles your app into both shells
+npx wear build watchos        # xcodegen + xcodebuild
+npx wear open wearos          # Android Studio
+```
+
+## The app model
+
+```js
+import { defineApp, screen, metric, list, button } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { hr: 72 },
+  screens: {
+    home: ({ state, set, navigate }) =>
+      screen({
+        title: 'Workouts',
+        body: [
+          metric({ label: 'Heart rate', value: state.hr, unit: 'bpm', color: 'accent' }),
+          list({
+            items: [{ id: 'run', label: 'Outdoor Run' }],
+            onSelect: id => navigate('detail'),
+          }),
+        ],
+      }),
+    detail: ({ state }) => screen({ title: 'Workout', body: [/* … */] }),
+  },
+})
+
+app.start()
+```
+
+State changes re-render a small JSON tree that each shell paints with real
+native widgets — platform back gestures, type scales, and haptics stay
+native. Custom native screens and APIs drop down through the plugin bridge.
+
+## Packages
+
+| Package                                              | Description                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------- |
+| [`@wearjs/core`](packages/core)                      | Runtime: platform detection, plugin registry, native bridge |
+| [`@wearjs/ui`](packages/ui)                          | Glance DSL, reactive store, render-tree schema v1           |
+| [`@wearjs/cli`](packages/cli)                        | `wear` command: init, add, sync, build, run, open, doctor   |
+| [`@wearjs/plugin-haptics`](packages/plugins/haptics) | Semantic haptics (WKHapticType / VibrationEffect)           |
+| [`@wearjs/plugin-storage`](packages/plugins/storage) | Key-value storage (UserDefaults / SharedPreferences)        |
+
+## Platform support
+
+| Platform                           | Engine                                   | Renderer            | Status         |
+| ---------------------------------- | ---------------------------------------- | ------------------- | -------------- |
+| Apple watchOS 9+                   | QuickJS (vendored, bundled scripts only) | SwiftUI             | ✅ v0.1        |
+| Wear OS 3+ (incl. Galaxy Watch 4+) | Rhino                                    | Compose for Wear OS | ✅ v0.1        |
+| Huawei Lite Wearable               | JS-native (HML)                          | —                   | 🗺 planned v0.2 |
+
+Tizen Galaxy Watches are EOL and intentionally unsupported.
+
+## Development
+
+```sh
+pnpm install
+pnpm test        # jest across all packages
+pnpm build
+pnpm lint
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md).
+
+## License
+
+[MIT](LICENSE). Bundled QuickJS is MIT (see
+`packages/cli/assets/quickjs/PROVENANCE.md`).

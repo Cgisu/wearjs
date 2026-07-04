@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+  wearos-shell:
+    # The generated Wear OS project must compile; macOS runners cover the
+    # watchOS shell in a later lane.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Generate and build the Wear OS shell
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
+          cd platforms/wearos
+          gradle wrapper --gradle-version 8.7 --quiet
+          ./gradlew assembleDebug --no-daemon
+
+  watchos-shell:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Generate and compile the watchOS shell
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
+          cd platforms/watchos
+          xcrun -sdk watchsimulator clang -c -target arm64-apple-watchos9.0-simulator \
+            -DCONFIG_VERSION='"2024-01-13"' -DCONFIG_BIGNUM -D_GNU_SOURCE \
+            -I Vendor/quickjs Vendor/quickjs/*.c Sources/WearShim.c
+          xcrun -sdk watchsimulator swiftc -typecheck \
+            -target arm64-apple-watchos9.0-simulator \
+            -import-objc-header Sources/WearBridging.h -I Vendor/quickjs Sources/*.swift
+          node --check Resources/bootstrap.js
+          node --check app/app.js
