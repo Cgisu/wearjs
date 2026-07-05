@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { transformSync } from 'esbuild'
 import { ConfigError, loadConfig, validateConfig } from './config'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
@@ -174,6 +175,34 @@ describe('add and sync', () => {
     expect(result.bundleBytes).toBeGreaterThan(0)
     const bundled = fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
     expect(bundled).toContain('hello watch')
+  })
+
+  it('lowers the bundle to ES5 for Rhino (no default/destructured params, no arrows)', () => {
+    const dir = makeProject()
+    // The syntax Rhino 1.7.15 rejects at parse time even in ES6 mode:
+    fs.writeFileSync(
+      path.join(dir, 'app/app.js'),
+      [
+        'const make = (value, props = {}) => Object.assign({ value }, props)',
+        'const pick = ({ state, set }) => set(state?.selected ?? make(1))',
+        'pick({ state: {}, set: x => console.log(`got ${x.value}`) })',
+      ].join('\n'),
+    )
+    addPlatform(dir, 'wearos')
+
+    const [result] = syncProject(dir)
+    expect(result.platform).toBe('wearos')
+    const bundled = fs.readFileSync(
+      path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'),
+      'utf8',
+    )
+    expect(bundled).not.toMatch(/=>/)
+    expect(bundled).not.toMatch(/\?\./)
+    expect(bundled).toContain('void 0') // tsc's lowered default-parameter guard
+    // esbuild errors on anything it cannot lower to ES5 (const, destructuring,
+    // default params) — the same set Rhino cannot parse — so a clean transform
+    // proves the bundle is ES5.
+    expect(() => transformSync(bundled, { target: 'es5' })).not.toThrow()
   })
 
   it('refuses to regenerate and reports missing platforms', () => {

@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { buildSync } from 'esbuild'
+import * as ts from 'typescript'
 import { loadConfig } from '../config'
 import { writeFileEnsuring } from '../fsutil'
 import { getPlatformDefinition } from '../platforms'
@@ -39,14 +40,27 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
     write: false,
     format: 'iife',
     platform: 'neutral',
-    // ES2017: QuickJS handles it fully and Rhino (Wear OS) lacks newer
-    // syntax like optional chaining, which esbuild transforms away here.
+    // Stage 1 of 2: esbuild bundles and strips ES2018+ (optional chaining,
+    // nullish coalescing). It cannot lower const/destructuring/default
+    // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
     absWorkingDir: projectDir,
     logLevel: 'silent',
   })
-  const appJs = bundle.outputFiles[0].text
+  // Stage 2: lower to ES5 with tsc. Rhino 1.7.15 (Wear OS) rejects
+  // ES2015 syntax even at VERSION_ES6 — default and destructured
+  // parameters fail to parse with "missing formal parameter"
+  // (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle
+  // ships to every shell; QuickJS (watchOS) executes ES5 identically.
+  const appJs = ts.transpileModule(bundle.outputFiles[0].text, {
+    fileName: 'app.js',
+    compilerOptions: {
+      allowJs: true,
+      target: ts.ScriptTarget.ES5,
+      module: ts.ModuleKind.None,
+    },
+  }).outputText
 
   const results: SyncResult[] = []
   for (const name of targets) {

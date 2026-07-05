@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `@wearjs/cli`: `sync` now lowers the app bundle to ES5 (esbuild bundles at
+  ES2017, then tsc finishes the lowering). Rhino 1.7.15 rejects ES2015
+  default and destructured parameters at parse time with "missing formal
+  parameter", even at `VERSION_ES6`; QuickJS executes ES5 identically.
+  Found on the first live Wear OS emulator boot.
+
 ## [0.1.0-alpha.1] - 2026-07-05
 
 First public alpha. Experimental: APIs will change before 0.1.0.
