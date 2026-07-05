@@ -1,3 +1,4 @@
+import type { CommandCapturer } from '../exec'
 import type { WearConfig } from '../config'
 
 export type PlatformName = 'watchos' | 'wearos'
@@ -27,6 +28,12 @@ export interface CommandSpec {
   cwd?: string
 }
 
+/** What a run plan may query before deciding which commands to execute. */
+export interface RunQueryDeps {
+  /** Run a command and capture stdout (device lists, simulator state). */
+  capture: CommandCapturer
+}
+
 export interface ToolCheck {
   command: string
   /** Where the tool comes from, shown by `wear doctor`. */
@@ -46,8 +53,13 @@ export interface PlatformDefinition {
   manifests(ctx: PlatformContext): GeneratedFile[]
   /** Vendor commands executed by `wear build`. */
   buildCommands(ctx: PlatformContext): CommandSpec[]
-  /** Vendor commands executed by `wear run`. Empty means "manual" (see notes). */
-  runCommands(ctx: PlatformContext): CommandSpec[]
+  /**
+   * Vendor commands executed by `wear run`: build, then deploy to a
+   * simulator/emulator/device and launch. Plans may query device state
+   * through `deps.capture` and must throw a friendly error when no
+   * target exists.
+   */
+  runCommands(ctx: PlatformContext, deps: RunQueryDeps): Promise<CommandSpec[]>
   /** Tools `wear doctor` verifies. */
   tools: ToolCheck[]
   /** Extra guidance printed after add/run. */

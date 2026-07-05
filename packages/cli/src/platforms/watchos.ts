@@ -1,6 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import type { GeneratedFile, PlatformContext, PlatformDefinition } from './types'
+import type { CommandSpec, GeneratedFile, PlatformContext, PlatformDefinition } from './types'
 import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
 import {
   renderModelSwift,
@@ -54,6 +54,33 @@ targets:
 `
 }
 
+export interface WatchSimulator {
+  udid: string
+  name: string
+  state: string
+}
+
+/**
+ * Pick the simulator `wear run watchos` targets from `simctl list devices
+ * available --json` output: a booted watch first, else the first available
+ * one. Returns undefined when none exist (or the JSON is unreadable).
+ */
+export const pickWatchSimulator = (simctlJson: string): WatchSimulator | undefined => {
+  let parsed: {
+    devices?: Record<string, { udid: string; name: string; state: string; isAvailable?: boolean }[]>
+  }
+  try {
+    parsed = JSON.parse(simctlJson) as typeof parsed
+  } catch {
+    return undefined
+  }
+  const watches = Object.entries(parsed.devices ?? {})
+    .filter(([runtime]) => runtime.includes('watchOS'))
+    .flatMap(([, devices]) => devices)
+    .filter(device => device.isAvailable !== false)
+  return watches.find(device => device.state === 'Booted') ?? watches[0]
+}
+
 /** The vendored QuickJS sources shipped inside the CLI package. */
 const quickjsAssetDir = (): string => path.join(__dirname, '..', '..', 'assets', 'quickjs')
 
@@ -101,18 +128,70 @@ export const watchosPlatform: PlatformDefinition = {
           name,
           '-destination',
           'generic/platform=watchOS Simulator',
+          // Deterministic output path so `wear run` can find the .app
+          // (the default DerivedData location is per-user and hashed).
+          '-derivedDataPath',
+          'build',
           'build',
         ],
       },
     ]
   },
-  runCommands: () => [],
+  runCommands: async (ctx, deps) => {
+    const name = targetName(ctx)
+    const bundleId = ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
+    const list = await deps.capture('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])
+    if (list.code !== 0) {
+      throw new Error('"xcrun simctl list" failed — is Xcode installed with the watchOS platform?')
+    }
+    const simulator = pickWatchSimulator(list.stdout)
+    if (!simulator) {
+      throw new Error(
+        'No watchOS simulator available. Add one in Xcode > Settings > Components, or Window > Devices and Simulators.',
+      )
+    }
+
+    const specs: CommandSpec[] = [
+      { command: 'xcodegen', args: ['generate'] },
+      {
+        command: 'xcodebuild',
+        args: [
+          '-project',
+          `${name}.xcodeproj`,
+          '-scheme',
+          name,
+          '-destination',
+          `platform=watchOS Simulator,id=${simulator.udid}`,
+          '-derivedDataPath',
+          'build',
+          'build',
+        ],
+      },
+    ]
+    if (simulator.state !== 'Booted') {
+      specs.push({ command: 'xcrun', args: ['simctl', 'boot', simulator.udid] })
+    }
+    specs.push(
+      { command: 'open', args: ['-a', 'Simulator'] },
+      {
+        command: 'xcrun',
+        args: [
+          'simctl',
+          'install',
+          simulator.udid,
+          `build/Build/Products/Debug-watchsimulator/${name}.app`,
+        ],
+      },
+      { command: 'xcrun', args: ['simctl', 'launch', simulator.udid, bundleId] },
+    )
+    return specs
+  },
   tools: [
     { command: 'xcodebuild', hint: 'Xcode — https://developer.apple.com/xcode/' },
     { command: 'xcodegen', hint: 'XcodeGen — brew install xcodegen' },
   ],
   notes: [
     'watchOS has no WKWebView and no JavaScriptCore, so the shell runs your bundled app in a vendored QuickJS engine (bundled scripts only — no downloaded code).',
-    'Run "wear build watchos" to generate the Xcode project, then open it in Xcode to run on a simulator or paired watch.',
+    '"wear run watchos" builds, boots a watch simulator, installs, and launches; use "wear open watchos" for Xcode.',
   ],
 }

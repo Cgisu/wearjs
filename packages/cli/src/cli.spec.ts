@@ -220,8 +220,20 @@ describe('add and sync', () => {
   })
 })
 
+const simctlJson = (state: string) =>
+  JSON.stringify({
+    devices: {
+      'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
+        { udid: 'PHONE-1', name: 'iPhone 17', state: 'Booted', isAvailable: true },
+      ],
+      'com.apple.CoreSimulator.SimRuntime.watchOS-26-2': [
+        { udid: 'WATCH-1', name: 'Apple Watch Series 11 (46mm)', state, isAvailable: true },
+      ],
+    },
+  })
+
 describe('vendor commands', () => {
-  const okDeps = () => {
+  const okDeps = (captured: Record<string, string> = {}) => {
     const calls: { command: string; args: string[]; cwd?: string }[] = []
     return {
       calls,
@@ -231,6 +243,7 @@ describe('vendor commands', () => {
           return { code: 0 }
         },
         checker: () => true,
+        capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
       },
     }
   }
@@ -248,15 +261,62 @@ describe('vendor commands', () => {
     expect(calls[0].cwd).toBe(path.join(dir, 'platforms/watchos'))
   })
 
-  it('run returns manual notes for watchos', async () => {
+  it('run watchos builds, installs, and launches on a booted simulator', async () => {
     const dir = makeProject()
     selfContainedApp(dir)
     addPlatform(dir, 'watchos')
-    const { deps } = okDeps()
+    const { calls, deps } = okDeps({ xcrun: simctlJson('Booted') })
 
-    const { executed, notes } = await runPlatform(dir, 'watchos', deps)
-    expect(executed).toHaveLength(0)
-    expect(notes.join(' ')).toMatch(/Xcode/)
+    const { executed } = await runPlatform(dir, 'watchos', deps)
+    expect(executed.map(c => c.command)).toEqual([
+      'xcodegen',
+      'xcodebuild',
+      'open',
+      'xcrun',
+      'xcrun',
+    ])
+    const xcodebuild = calls.find(c => c.command === 'xcodebuild')!
+    expect(xcodebuild.args).toContain('platform=watchOS Simulator,id=WATCH-1')
+    expect(xcodebuild.args).toContain('-derivedDataPath')
+    const install = calls.filter(c => c.command === 'xcrun')[0]
+    expect(install.args).toEqual([
+      'simctl',
+      'install',
+      'WATCH-1',
+      'build/Build/Products/Debug-watchsimulator/MyWatchApp.app',
+    ])
+    const launch = calls.filter(c => c.command === 'xcrun')[1]
+    expect(launch.args).toEqual(['simctl', 'launch', 'WATCH-1', 'com.example.mywatch'])
+  })
+
+  it('run watchos boots a shutdown simulator first and fails without one', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'watchos')
+
+    const shutdown = okDeps({ xcrun: simctlJson('Shutdown') })
+    const { executed } = await runPlatform(dir, 'watchos', shutdown.deps)
+    const boot = shutdown.calls.filter(c => c.command === 'xcrun')[0]
+    expect(boot.args).toEqual(['simctl', 'boot', 'WATCH-1'])
+    expect(executed).toHaveLength(6)
+
+    const none = okDeps({ xcrun: JSON.stringify({ devices: {} }) })
+    await expect(runPlatform(dir, 'watchos', none.deps)).rejects.toThrow(/No watchOS simulator/)
+  })
+
+  it('run wearos requires a connected device and then installs and launches', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'wearos')
+
+    const connected = okDeps({ adb: 'List of devices attached\nemulator-5554\tdevice\n' })
+    const { executed } = await runPlatform(dir, 'wearos', connected.deps)
+    expect(executed.map(c => c.command)).toEqual(['gradle', 'adb'])
+    const start = connected.calls.find(c => c.command === 'adb')!
+    expect(start.args.join(' ')).toContain('com.example.mywatch/.MainActivity')
+
+    const offline = okDeps({ adb: 'List of devices attached\nemulator-5554\toffline\n' })
+    await expect(runPlatform(dir, 'wearos', offline.deps)).rejects.toThrow(/No Wear OS device/)
   })
 
   it('open generates and opens the xcode project on macos', async () => {
@@ -274,7 +334,11 @@ describe('vendor commands', () => {
     const dir = makeProject()
     selfContainedApp(dir)
     addPlatform(dir, 'watchos')
-    const deps = { runner: async () => ({ code: 0 }), checker: () => false }
+    const deps = {
+      runner: async () => ({ code: 0 }),
+      checker: () => false,
+      capture: async () => ({ code: 0, stdout: '' }),
+    }
 
     await expect(buildPlatform(dir, 'watchos', deps)).rejects.toThrow(/XcodeGen/)
   })

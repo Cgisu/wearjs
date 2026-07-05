@@ -6,7 +6,7 @@ import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import { buildPlatform, doctor, openPlatform, runPlatform } from './commands/vendor'
-import { commandExists, runCommand } from './exec'
+import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
 
@@ -17,7 +17,7 @@ export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
 export { buildPlatform, runPlatform, openPlatform, doctor } from './commands/vendor'
 
-const deps = { runner: runCommand, checker: commandExists }
+const deps = { runner: runCommand, checker: commandExists, capture: captureCommand }
 const platformList = PLATFORM_NAMES.join(' | ')
 
 const cliVersion = (): string => {
@@ -94,9 +94,14 @@ export function buildProgram(cwd = process.cwd()): Command {
 
   program
     .command('run')
-    .description('Install and launch on a simulator/emulator or paired watch')
+    .description('Sync, build, and launch on a simulator/emulator')
     .argument('<platform>', platformList)
     .action(async (platform: string) => {
+      // Like Capacitor's `cap run`: sync first so the deployed app always
+      // carries the latest bundle, then build + deploy + launch.
+      for (const result of syncProject(cwd, platform)) {
+        log.step(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
+      }
       const { executed, notes } = await runPlatform(cwd, platform, deps)
       if (executed.length > 0) {
         log.success(`${platform} launched`)

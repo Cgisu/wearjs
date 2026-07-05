@@ -130,7 +130,20 @@ include ':app'
   },
   manifests: () => [],
   buildCommands: () => [{ command: 'gradle', args: ['assembleDebug'] }],
-  runCommands: ctx => {
+  runCommands: async (ctx, deps) => {
+    const devices = await deps.capture('adb', ['devices'])
+    // "adb devices" output: a header line, then "<serial>\t<state>" rows.
+    const attached = devices.stdout
+      .split('\n')
+      .slice(1)
+      .map(line => line.trim().split('\t'))
+      .filter(([serial, state]) => serial !== '' && state === 'device')
+    if (attached.length === 0) {
+      throw new Error(
+        'No Wear OS device or emulator connected ("adb devices" lists none). ' +
+          'Start one from Android Studio > Device Manager, then rerun.',
+      )
+    }
     const applicationId = applicationIdFor(ctx)
     return [
       { command: 'gradle', args: ['installDebug'] },

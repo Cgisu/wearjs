@@ -1,12 +1,14 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { CommandChecker, CommandRunner } from '../exec'
+import { CommandCapturer, CommandChecker, CommandRunner } from '../exec'
 import { allPlatforms, CommandSpec, getPlatformDefinition, PlatformDefinition } from '../platforms'
 import { platformContext, platformDirFor } from './add'
 
 export interface VendorCommandDeps {
   runner: CommandRunner
   checker: CommandChecker
+  /** Used by `wear run` for device/simulator discovery. */
+  capture: CommandCapturer
 }
 
 export interface ExecutedCommand {
@@ -60,7 +62,7 @@ export function buildPlatform(
   return runSpecs(projectDir, definition, definition.buildCommands(ctx), deps)
 }
 
-/** Install and launch on a connected device/emulator for one platform. */
+/** Build, deploy, and launch on a simulator/emulator for one platform. */
 export async function runPlatform(
   projectDir: string,
   name: string,
@@ -68,7 +70,7 @@ export async function runPlatform(
 ): Promise<{ executed: ExecutedCommand[]; notes: string[] }> {
   const definition = getPlatformDefinition(name)
   const ctx = platformContext(projectDir, definition)
-  const specs = definition.runCommands(ctx)
+  const specs = await definition.runCommands(ctx, { capture: deps.capture })
   const executed = await runSpecs(projectDir, definition, specs, deps)
   return { executed, notes: specs.length === 0 ? (definition.notes ?? []) : [] }
 }

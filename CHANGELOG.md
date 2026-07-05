@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `@wearjs/cli`: `wear run` now drives the device end to end — it syncs,
+  builds, then deploys and launches: on watchOS it picks a booted watch
+  simulator (booting one when needed) and installs via `simctl`; on
+  Wear OS it checks `adb devices` and fails with guidance when nothing is
+  connected. `wear build watchos` writes to a deterministic
+  `-derivedDataPath build` so run can locate the .app.
+
 ### Fixed
 
 - `@wearjs/cli`: `sync` now lowers the app bundle to ES5 (esbuild bundles at
