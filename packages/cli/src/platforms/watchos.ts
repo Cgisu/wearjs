@@ -29,19 +29,25 @@ targets:
       - Sources
       - path: Vendor/quickjs
         includes: ['*.c', '*.h']
-    resources:
-      - Resources
+      - path: Resources
+        buildPhase: resources
+      # Folder reference so the bundle keeps the app/ subdirectory.
       - path: app
         type: folder
+        buildPhase: resources
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
       SWIFT_OBJC_BRIDGING_HEADER: Sources/WearBridging.h
-      OTHER_CFLAGS: '-DCONFIG_VERSION="2024-01-13" -DCONFIG_BIGNUM -D_GNU_SOURCE'
+      # Xcode strips plain quotes from build settings; escape them so the
+      # macro stays a C string literal.
+      OTHER_CFLAGS: -DCONFIG_VERSION=\\"2024-01-13\\" -DCONFIG_BIGNUM -D_GNU_SOURCE
       HEADER_SEARCH_PATHS: Vendor/quickjs
     info:
       path: Info.plist
       properties:
         WKApplication: true
+        # Independent watch app with no iOS companion.
+        WKWatchOnly: true
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
