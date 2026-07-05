@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default and destructured parameters at parse time with "missing formal
   parameter", even at `VERSION_ES6`; QuickJS executes ES5 identically.
   Found on the first live Wear OS emulator boot.
+- Wear OS shell: `WearRuntime` now assigns itself to `RenderModel.runtime`,
+  so Compose taps reach the JS handlers. Previously rendering worked
+  one-way and every tap silently no-oped through the null reference.
 
 ## [0.1.0-alpha.1] - 2026-07-05
 

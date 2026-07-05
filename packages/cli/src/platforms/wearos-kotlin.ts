@@ -65,6 +65,8 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
   private val plugins = mutableMapOf<String, WearPluginHandler>()
 
   init {
+    // Compose click handlers reach JS through model.send → runtime.sendAction.
+    model.runtime = this
     registerPlugin("Ui") { method, argsJson, complete ->
       if (method == "render") {
         val payload = RenderPayload.parse(argsJson)

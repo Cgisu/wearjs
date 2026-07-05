@@ -144,6 +144,8 @@ describe('wearos template', () => {
     expect(runtime).toContain('__wearNativeResponse')
     // Kotlin string interpolation must survive template escaping.
     expect(runtime).toContain('"js error in $filename: ${error.message}"')
+    // Without this wiring, Compose taps silently never reach JS.
+    expect(runtime).toContain('model.runtime = this')
   })
 
   it('both shells share one bootstrap contract', () => {
