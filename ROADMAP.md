@@ -9,19 +9,25 @@ native rendering) — translated to watch-class devices.
 - Core runtime, Glance DSL + render-tree schema v1, CLI with both shells
   (watchOS/QuickJS + SwiftUI, Wear OS/Rhino + Compose), haptics and storage
   plugins, dev fallbacks.
+- Both shells verified live: watchOS 26.2 simulator and a Wear OS emulator
+  run the same demo app end to end, including the full interaction
+  round-trip (tap → handler → state → navigate → back).
 
 ## v0.2
 
-1. **Huawei Lite Wearable target** — compile the Glance render tree to the
+1. **Dev loop** — `wear run` driving simulators (xcrun simctl / adb):
+   boot-if-needed, install, launch; dev-build live reload of the bundled
+   app. First because every other item's verification runs through it —
+   both v0.1 shell defects were found only by hand-driving the emulator.
+2. **Huawei Lite Wearable target** — compile the Glance render tree to the
    JS+HML+CSS stack (the DSL was designed as a transpile source).
-2. **Health & sensors plugin** — HealthKit workout sessions / Health
+3. **Health & sensors plugin** — HealthKit workout sessions / Health
    Services exercise API; heart-rate stream as bridge events.
-3. **Phone-link plugin** — WatchConnectivity / Data Layer MessageClient with
-   one message API.
-4. **Complications & tiles from the DSL** — WidgetKit complication and
+4. **Phone-link plugin** — WatchConnectivity / Data Layer MessageClient with
+   one message API. A plugin, not core: apps that never talk to the phone
+   should not carry the glue in their bundle.
+5. **Complications & tiles from the DSL** — WidgetKit complication and
    ProtoLayout tile generated from a `glance()` declaration.
-5. **Dev loop** — `wear run` driving simulators (xcrun simctl / adb),
-   dev-build live reload of the bundled app.
 6. **create-wear starter** — `npm create wear@latest` with TS, bundler, and
    plugins pre-wired.
 7. **Documentation site** — VitePress guides (get-started, DSL reference
@@ -35,16 +41,27 @@ native rendering) — translated to watch-class devices.
   the DSL grows list-heavy nodes.
 - **No native-side unit tests**: shell logic (bridge parsing, storage
   handlers) is verified by compilation and JS-side contract tests only.
+  This debt has already bitten once: the Wear OS shell shipped with its
+  action wiring unset (`model.runtime` never assigned), so taps silently
+  never reached JS — exactly the class of defect a native test catches.
+- **Renderer visual parity**: the same render tree paints differently —
+  buttons are circles on Compose but pills on SwiftUI. Node roles need a
+  shared style contract both renderers implement, without flattening
+  platform identity.
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
-(main thread only for UI/haptics), and bridge calls support an opt-in
-timeout with a typed error.
+(main thread only for UI/haptics), bridge calls support an opt-in
+timeout with a typed error, and the app bundle is lowered to ES5
+(esbuild, then tsc) because Rhino 1.7.15 rejects ES2015 parameter syntax
+at parse time.
 
 ## v0.3+
 
 - Engine adapters: QuickJS via NDK (or Hermes) replacing Rhino when
   measurements justify it; shared engine benchmarks in CI — the
   Rhino-first choice is a pragmatic default, not a measured one yet.
+  Replacing Rhino also lifts the ES5 bundle constraint, dropping the tsc
+  lowering stage from `wear sync`.
 - Render-tree schema v2: forms/inputs, images, per-node animation hints.
 - Always-on display states and background refresh conventions.
 - Watch-face complications marketplace guides; App Store / Play submission
