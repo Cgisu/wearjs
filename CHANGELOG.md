@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-07-05
+
+First public alpha. Experimental: APIs will change before 0.1.0.
+Runtime verified live on the watchOS 26.2 simulator; the generated Wear OS
+project builds to an APK in CI.
+
 ### Added
 
 - `@wearjs/core`: platform detection (watchos/wearos/dev), lazy plugin
