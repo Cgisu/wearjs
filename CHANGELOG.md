@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-phone-link`: one message API for the paired phone over
+  WatchConnectivity (watchOS) and the Wear OS Data Layer — `send`
+  (interactive), `updateContext` (coalesced state), `isReachable`, and
+  `message`/`context`/`reachabilityChange` events, with a dev fallback.
+  Opt-in: needs a companion phone app and a native handler (contract in the
+  package README).
 - `@wearjs/cli`: `wear run` now drives the device end to end — it syncs,
   builds, then deploys and launches: on watchOS it picks a booted watch
   simulator (booting one when needed) and installs via `simctl`; on

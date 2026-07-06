@@ -61,6 +61,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | [`@wearjs/cli`](packages/cli)                        | `wear` command: init, add, sync, build, run, open, doctor   |
 | [`@wearjs/plugin-haptics`](packages/plugins/haptics) | Semantic haptics (WKHapticType / VibrationEffect)           |
 | [`@wearjs/plugin-storage`](packages/plugins/storage) | Key-value storage (UserDefaults / SharedPreferences)        |
+| [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer) |
 
 ## Platform support
 

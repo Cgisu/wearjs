@@ -1,0 +1,53 @@
+{
+  "name": "@wearjs/plugin-phone-link",
+  "version": "0.1.0-alpha.1",
+  "description": "wear.js phone-link plugin: one message API for the paired phone on watchOS and Wear OS",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git",
+    "directory": "packages/plugins/phone-link"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "phone",
+    "connectivity",
+    "watchconnectivity",
+    "data-layer",
+    "watchos",
+    "wear-os"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@wearjs/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@wearjs/core": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

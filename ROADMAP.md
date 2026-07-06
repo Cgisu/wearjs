@@ -16,16 +16,21 @@ native rendering) — translated to watch-class devices.
 ## v0.2
 
 1. **Dev loop** — `wear run` driving simulators (xcrun simctl / adb):
-   boot-if-needed, install, launch; dev-build live reload of the bundled
-   app. First because every other item's verification runs through it —
-   both v0.1 shell defects were found only by hand-driving the emulator.
-2. **Huawei Lite Wearable target** — compile the Glance render tree to the
+   boot-if-needed, install, launch ✅; dev-build live reload of the bundled
+   app is the remaining half. First because every other item's verification
+   runs through it — both v0.1 shell defects were found only by hand-driving
+   the emulator.
+2. **Phone-link plugin** ✅ — `@wearjs/plugin-phone-link` ships the JS API
+   and dev fallback (`send` / `updateContext` / `isReachable` + events) over
+   WatchConnectivity and the Wear OS Data Layer. A plugin, not core: apps
+   that never talk to the phone should not carry the glue. Remaining: wire
+   the native `WCSession` / Data Layer handlers into the shells behind an
+   opt-in flag (contract documented in the package README).
+3. **Huawei Lite Wearable target** — compile the Glance render tree to the
    JS+HML+CSS stack (the DSL was designed as a transpile source).
-3. **Health & sensors plugin** — HealthKit workout sessions / Health
-   Services exercise API; heart-rate stream as bridge events.
-4. **Phone-link plugin** — WatchConnectivity / Data Layer MessageClient with
-   one message API. A plugin, not core: apps that never talk to the phone
-   should not carry the glue in their bundle.
+4. **Health & sensors plugin** — HealthKit workout sessions / Health
+   Services exercise API; heart-rate stream as bridge events. The phone-link
+   plugin is the template: bridge methods plus `__wearNativeEvent` streams.
 5. **Complications & tiles from the DSL** — WidgetKit complication and
    ProtoLayout tile generated from a `glance()` declaration.
 6. **create-wear starter** — `npm create wear@latest` with TS, bundler, and
