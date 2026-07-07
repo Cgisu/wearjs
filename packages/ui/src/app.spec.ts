@@ -78,6 +78,18 @@ describe('WearApp', () => {
     expect((last().screen.body[1] as { onSelect?: string }).onSelect).toBeDefined()
   })
 
+  it('re-renders when state changes through setState (async sources)', () => {
+    const { host, payloads, last } = makeHost()
+    const app = makeApp()
+    app.start(host)
+
+    // A sensor stream / timer would call this from outside any screen handler.
+    app.setState({ hr: 88 })
+
+    expect(payloads).toHaveLength(2)
+    expect((last().screen.body[0] as { value: string }).value).toBe('88')
+  })
+
   it('navigates on button tap and pops on the back action', () => {
     const { host, act, last } = makeHost()
     const app = makeApp()

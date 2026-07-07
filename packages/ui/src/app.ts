@@ -93,6 +93,15 @@ export class WearApp<S extends object> {
     }
   }
 
+  /**
+   * Merge state from outside a screen handler and re-render — for async
+   * sources like sensor streams, timers, and fetch. Inside a screen use the
+   * `set` from its context; this is the same store, reachable anywhere.
+   */
+  setState(partial: Partial<S>): void {
+    this.store.set(partial)
+  }
+
   /** Current screen id (top of the navigation stack). */
   currentScreen(): string {
     return this.stack[this.stack.length - 1]
