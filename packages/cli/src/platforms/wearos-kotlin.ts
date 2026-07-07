@@ -477,73 +477,166 @@ class RenderModel {
 
 export const renderTreeScreenKt = (packageName: string): string => `package ${packageName}
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
+
+// Brand palette — the single green accent shared with the wear.js site.
+private val BrandGreen = Color(0xFF4DF08C)
+private val BrandGreenOn = Color(0xFF04120A)
+private val BrandSurface = Color(0xFF16181C)
+private val BrandMuted = Color(0xFF9A9AA2)
+
+private val wearColors = Colors(
+  primary = BrandGreen,
+  onPrimary = BrandGreenOn,
+  surface = BrandSurface,
+  onSurface = Color(0xFFEDEDF0),
+  onSurfaceVariant = BrandMuted,
+  background = Color.Black,
+  onBackground = Color(0xFFEDEDF0),
+)
 
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
   val payload = model.payload.value ?: return
 
-  ScalingLazyColumn {
-    payload.title?.let { title ->
-      item { Text(text = title, style = MaterialTheme.typography.title3) }
-    }
-    payload.body.forEach { node ->
-      when (node) {
-        is BodyNode.Text -> item {
-          Text(text = node.value, color = glanceColor(node.color))
-        }
-        is BodyNode.Metric -> item {
+  MaterialTheme(colors = wearColors) {
+    ScalingLazyColumn(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
+    ) {
+      payload.title?.let { title ->
+        item {
           Text(
-            text = node.label + ": " + node.value + (node.unit?.let { " " + it } ?: ""),
-            color = glanceColor(node.color),
+            text = title,
+            style = MaterialTheme.typography.title2,
+            color = MaterialTheme.colors.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 6.dp),
           )
         }
-        is BodyNode.ListView -> items(node.items) { entry ->
-          Chip(
-            modifier = Modifier.fillMaxWidth(),
-            colors = ChipDefaults.secondaryChipColors(),
-            label = { Text(entry.label) },
-            secondaryLabel = entry.detail?.let { { Text(it) } },
-            onClick = { node.onSelect?.let { model.send(it, entry.id) } },
-          )
+      }
+      payload.body.forEach { node ->
+        when (node) {
+          is BodyNode.Text -> item {
+            Text(
+              text = node.value,
+              color = glanceColor(node.color),
+              textAlign = TextAlign.Center,
+              modifier = Modifier.padding(vertical = 4.dp),
+            )
+          }
+          is BodyNode.Metric -> item { MetricTile(node) }
+          is BodyNode.ListView -> items(node.items) { entry ->
+            Chip(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+              colors = ChipDefaults.secondaryChipColors(),
+              label = { Text(entry.label) },
+              secondaryLabel = entry.detail?.let { { Text(it) } },
+              onClick = { node.onSelect?.let { model.send(it, entry.id) } },
+            )
+          }
+          is BodyNode.Button -> item {
+            Button(
+              onClick = { model.send(node.onTap) },
+              modifier = Modifier.padding(vertical = 4.dp),
+            ) { Text(node.label) }
+          }
+          is BodyNode.ProgressRing -> item { ProgressRing(node) }
+          BodyNode.Spacer -> item { Spacer(Modifier.height(12.dp)) }
+          is BodyNode.Unknown -> item {
+            Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
+          }
         }
-        is BodyNode.Button -> item {
-          Button(onClick = { model.send(node.onTap) }) { Text(node.label) }
-        }
-        is BodyNode.ProgressRing -> item {
-          CircularProgressIndicator(
-            progress = node.value.toFloat(),
-            modifier = Modifier.size(48.dp),
-            indicatorColor = glanceColor(node.color),
-          )
-        }
-        BodyNode.Spacer -> item {
-          androidx.compose.foundation.layout.Spacer(Modifier.height(12.dp))
-        }
-        is BodyNode.Unknown -> item {
-          Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
+      }
+      if (payload.canGoBack) {
+        item {
+          Button(
+            onClick = { model.send("__back") },
+            colors = androidx.wear.compose.material.ButtonDefaults.secondaryButtonColors(),
+            modifier = Modifier.padding(top = 4.dp),
+          ) { Text("Back") }
         }
       }
     }
-    if (payload.canGoBack) {
-      item {
-        Button(onClick = { model.send("__back") }) { Text("Back") }
+  }
+}
+
+/** A labelled value: caption label, large value, small unit — the watch stat tile. */
+@Composable
+private fun MetricTile(node: BodyNode.Metric) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+  ) {
+    Text(
+      text = node.label.uppercase(),
+      style = MaterialTheme.typography.caption2,
+      color = MaterialTheme.colors.onSurfaceVariant,
+    )
+    Row(verticalAlignment = Alignment.Bottom) {
+      Text(
+        text = node.value,
+        style = MaterialTheme.typography.display2,
+        color = glanceColor(node.color),
+      )
+      node.unit?.let {
+        Text(
+          text = " " + it,
+          style = MaterialTheme.typography.caption1,
+          color = MaterialTheme.colors.onSurfaceVariant,
+          modifier = Modifier.padding(bottom = 4.dp),
+        )
       }
+    }
+  }
+}
+
+/** A progress ring with its label centered inside, matching the watchOS Gauge. */
+@Composable
+private fun ProgressRing(node: BodyNode.ProgressRing) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = Modifier.size(74.dp).padding(vertical = 6.dp),
+  ) {
+    CircularProgressIndicator(
+      progress = node.value.toFloat(),
+      modifier = Modifier.fillMaxSize(),
+      indicatorColor = glanceColor(node.color),
+      trackColor = Color(0x22FFFFFF),
+      strokeWidth = 6.dp,
+    )
+    node.label?.let {
+      Text(
+        text = it,
+        style = MaterialTheme.typography.caption3,
+        color = MaterialTheme.colors.onBackground,
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }
@@ -551,10 +644,10 @@ fun RenderTreeScreen(model: RenderModel) {
 @Composable
 private fun glanceColor(name: String?): Color = when (name) {
   "accent" -> MaterialTheme.colors.primary
-  "positive" -> Color(0xFF4CAF50)
-  "warning" -> Color(0xFFFFC107)
-  "critical" -> Color(0xFFF44336)
+  "positive" -> BrandGreen
+  "warning" -> Color(0xFFF0BE3C)
+  "critical" -> Color(0xFFF0645A)
   "muted" -> MaterialTheme.colors.onSurfaceVariant
-  else -> MaterialTheme.colors.onSurface
+  else -> MaterialTheme.colors.onBackground
 }
 `

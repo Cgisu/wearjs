@@ -51,10 +51,12 @@ native rendering) — translated to watch-class devices.
   This debt has already bitten once: the Wear OS shell shipped with its
   action wiring unset (`model.runtime` never assigned), so taps silently
   never reached JS — exactly the class of defect a native test catches.
-- **Renderer visual parity**: the same render tree paints differently —
-  buttons are circles on Compose but pills on SwiftUI. Node roles need a
-  shared style contract both renderers implement, without flattening
-  platform identity.
+- **Renderer visual parity**: mostly paid — both renderers now share one
+  brand design system (green accent, metric stat tile with large value +
+  unit, progress ring with a centered label, consistent spacing and type).
+  Remaining: richer node treatments as the schema grows (v2 forms/images),
+  and closer-to-mockup polish without flattening each platform's native
+  feel (Wear chips, watchOS crown scrolling).
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
 (main thread only for UI/haptics), bridge calls support an opt-in

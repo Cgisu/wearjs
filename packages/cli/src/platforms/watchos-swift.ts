@@ -497,6 +497,9 @@ ${
 
 export const renderTreeViewSwift = `import SwiftUI
 
+// The single green accent shared with the wear.js site and the Wear OS shell.
+private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
+
 /// Renders the @wearjs/ui render tree with native watch idioms.
 struct RenderTreeView: View {
   @ObservedObject var model: RenderModel
@@ -505,14 +508,15 @@ struct RenderTreeView: View {
     if let payload = model.payload {
       NavigationStack {
         ScrollView {
-          VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .center, spacing: 12) {
             // Stable positional identity keeps SwiftUI diffing effective
             // across re-renders of the (small) glance tree.
             ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
               render(node)
             }
           }
-          .padding(.horizontal, 4)
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, 6)
         }
         .navigationTitle(payload.screen.title ?? "")
         .toolbar {
@@ -536,40 +540,50 @@ struct RenderTreeView: View {
         .font(font(for: role))
         .foregroundStyle(style(for: color))
     case let .metric(label, value, unit, color):
-      VStack(alignment: .leading, spacing: 2) {
-        Text(label).font(.caption2).foregroundStyle(.secondary)
+      VStack(alignment: .center, spacing: 2) {
+        Text(label.uppercased())
+          .font(.caption2)
+          .foregroundStyle(.secondary)
         HStack(alignment: .lastTextBaseline, spacing: 2) {
-          Text(value).font(.title2).foregroundStyle(style(for: color))
+          Text(value)
+            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+            .foregroundStyle(style(for: color))
           if let unit = unit {
             Text(unit).font(.caption).foregroundStyle(.secondary)
           }
         }
       }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 2)
     case let .list(items, onSelect):
-      VStack(spacing: 4) {
+      VStack(spacing: 6) {
         ForEach(items) { item in
           Button {
             if let onSelect = onSelect {
               model.send(handlerId: onSelect, value: item.id)
             }
           } label: {
-            VStack(alignment: .leading) {
-              Text(item.label)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(item.label).fontWeight(.medium)
               if let detail = item.detail {
                 Text(detail).font(.caption2).foregroundStyle(.secondary)
               }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .background(Color.white.opacity(0.12), in: Capsule())
           }
+          .buttonStyle(.plain)
         }
       }
     case let .button(label, onTap, role):
       Button(role: role == "destructive" ? .destructive : nil) {
         model.send(handlerId: onTap)
       } label: {
-        Text(label).frame(maxWidth: .infinity)
+        Text(label).fontWeight(.medium).frame(maxWidth: .infinity)
       }
-      .tint(role == "primary" ? .accentColor : nil)
+      .tint(role == "primary" ? brandGreen : nil)
     case let .progressRing(value, label, color):
       Gauge(value: value) {
         if let label = label {
@@ -578,6 +592,8 @@ struct RenderTreeView: View {
       }
       .gaugeStyle(.accessoryCircularCapacity)
       .tint(style(for: color))
+      .scaleEffect(1.15)
+      .padding(.vertical, 6)
     case .spacer:
       Spacer(minLength: 12)
     case let .unknown(type):
@@ -595,10 +611,10 @@ struct RenderTreeView: View {
 
   private func style(for color: String?) -> Color {
     switch color {
-    case "accent": return .accentColor
-    case "positive": return .green
-    case "warning": return .yellow
-    case "critical": return .red
+    case "accent": return brandGreen
+    case "positive": return brandGreen
+    case "warning": return Color(red: 240 / 255, green: 190 / 255, blue: 60 / 255)
+    case "critical": return Color(red: 240 / 255, green: 100 / 255, blue: 90 / 255)
     case "muted": return .secondary
     default: return .primary
     }
