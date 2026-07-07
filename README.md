@@ -2,6 +2,12 @@
 
 **One JavaScript codebase. Every smartwatch.**
 
+<p align="center">
+  <img src=".github/assets/wearjs-demos.png" alt="The same wear.js app running on the watchOS simulator and a Wear OS emulator side by side — each shows a Workouts screen with a live heart-rate metric and a daily-goal progress ring, rendered with native SwiftUI and Compose." width="100%">
+</p>
+
+<p align="center"><em>One <code>app.js</code>, rendered natively — SwiftUI on Apple watchOS (left), Compose on Wear OS (right).</em></p>
+
 wear.js is an open-source cross-platform runtime for watch apps — what
 Capacitor is for mobile and what a WebView would be for watches if watches
 had one. They don't: **watchOS has no WKWebView and no JavaScriptCore, and
