@@ -27,6 +27,8 @@ struct RenderPayload: Codable {
   let version: Int
   let screen: ScreenNode
   let canGoBack: Bool
+  /// Semantic color name → hex, overriding the built-in brand defaults.
+  let theme: [String: String]?
 }
 
 struct ScreenNode: Codable {
@@ -610,6 +612,10 @@ struct RenderTreeView: View {
   }
 
   private func style(for color: String?) -> Color {
+    // An app theme override wins for any semantic name; else the brand default.
+    if let color = color, let hex = model.payload?.theme?[color], let themed = Color(wearHex: hex) {
+      return themed
+    }
     switch color {
     case "accent": return brandGreen
     case "positive": return brandGreen
@@ -618,6 +624,20 @@ struct RenderTreeView: View {
     case "muted": return .secondary
     default: return .primary
     }
+  }
+}
+
+private extension Color {
+  /// Parse a "#RRGGBB" (or "RRGGBB") hex string; nil when malformed.
+  init?(wearHex: String) {
+    var s = wearHex.trimmingCharacters(in: .whitespaces)
+    if s.hasPrefix("#") { s.removeFirst() }
+    guard s.count == 6, let value = UInt32(s, radix: 16) else { return nil }
+    self.init(
+      red: Double((value >> 16) & 0xff) / 255,
+      green: Double((value >> 8) & 0xff) / 255,
+      blue: Double(value & 0xff) / 255
+    )
   }
 }
 `

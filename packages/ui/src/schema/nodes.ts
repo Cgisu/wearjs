@@ -76,12 +76,28 @@ export interface ScreenNode {
   body: BodyNode[]
 }
 
+/**
+ * App-level overrides for the semantic palette, as hex strings. Each maps a
+ * {@link GlanceColor} name to a concrete color; renderers fall back to their
+ * built-in brand defaults for any name left unset. Optional and additive —
+ * a renderer without theme support simply ignores it.
+ */
+export interface GlanceTheme {
+  accent?: string
+  positive?: string
+  warning?: string
+  critical?: string
+  muted?: string
+}
+
 /** The payload sent to the native renderer on every render. */
 export interface RenderPayload {
   version: number
   screen: ScreenNode
   /** True when the JS navigation stack has somewhere to pop to. */
   canGoBack: boolean
+  /** App theme overrides; absent means use the renderer's brand defaults. */
+  theme?: GlanceTheme
 }
 
 /** The payload native sends back when the user acts. */

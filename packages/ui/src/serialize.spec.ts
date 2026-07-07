@@ -3,6 +3,7 @@ import * as path from 'path'
 import { button, list, metric, progressRing, screen, spacer, text } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { SCHEMA_VERSION } from './schema/nodes'
+import { defineTheme, resetTheme } from './theme'
 
 const goldenFixture = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'fixtures/workouts-home.json'), 'utf8'),
@@ -88,5 +89,17 @@ describe('serializeScreen', () => {
     const payload = JSON.parse(JSON.stringify(renderPayload(tree, false)))
     expect(payload).toEqual(goldenFixture)
     expect(payload.version).toBe(SCHEMA_VERSION)
+  })
+})
+
+describe('theme', () => {
+  afterEach(() => resetTheme())
+
+  it('omits theme by default and includes it once defined', () => {
+    const tree = serializeScreen(screen({ title: 'T', body: [] }), new HandlerRegistry())
+    expect(renderPayload(tree, false).theme).toBeUndefined()
+
+    defineTheme({ accent: '#4df08c', critical: '#f0645a' })
+    expect(renderPayload(tree, false).theme).toEqual({ accent: '#4df08c', critical: '#f0645a' })
   })
 })

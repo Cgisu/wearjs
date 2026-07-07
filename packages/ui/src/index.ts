@@ -10,5 +10,6 @@ export type {
 } from './builders'
 export { HandlerRegistry, serializeScreen, renderPayload } from './serialize'
 export { Store } from './store'
+export { defineTheme } from './theme'
 export { defineApp, WearApp } from './app'
 export type { AppDefinition, ScreenContext, ScreenFn, UiHost } from './app'

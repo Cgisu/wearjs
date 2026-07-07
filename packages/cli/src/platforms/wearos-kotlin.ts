@@ -394,6 +394,8 @@ data class RenderPayload(
   val title: String?,
   val body: List<BodyNode>,
   val canGoBack: Boolean,
+  /** Semantic color name → hex, overriding the built-in brand defaults. */
+  val theme: Map<String, String> = emptyMap(),
 ) {
   companion object {
     fun parse(json: String): RenderPayload? {
@@ -447,11 +449,18 @@ data class RenderPayload(
             }
           )
         }
+        val theme = mutableMapOf<String, String>()
+        root.optJSONObject("theme")?.let { themeJson ->
+          for (name in themeJson.keys()) {
+            theme[name] = themeJson.getString(name)
+          }
+        }
         RenderPayload(
           root.getInt("version"),
           screen.optString("title", null),
           body,
           root.optBoolean("canGoBack", false),
+          theme,
         )
       } catch (error: Exception) {
         null
@@ -519,12 +528,21 @@ private val wearColors = Colors(
   onBackground = Color(0xFFEDEDF0),
 )
 
+/** Parse a "#RRGGBB" theme override, or null when absent/invalid. */
+private fun themeColor(theme: Map<String, String>, name: String): Color? =
+  theme[name]?.let { hex ->
+    try { Color(android.graphics.Color.parseColor(hex)) } catch (e: Exception) { null }
+  }
+
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
   val payload = model.payload.value ?: return
+  val theme = payload.theme
+  // The app's accent overrides the brand primary when set.
+  val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
 
-  MaterialTheme(colors = wearColors) {
+  MaterialTheme(colors = colors) {
     ScalingLazyColumn(
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
@@ -545,12 +563,12 @@ fun RenderTreeScreen(model: RenderModel) {
           is BodyNode.Text -> item {
             Text(
               text = node.value,
-              color = glanceColor(node.color),
+              color = glanceColor(node.color, theme),
               textAlign = TextAlign.Center,
               modifier = Modifier.padding(vertical = 4.dp),
             )
           }
-          is BodyNode.Metric -> item { MetricTile(node) }
+          is BodyNode.Metric -> item { MetricTile(node, theme) }
           is BodyNode.ListView -> items(node.items) { entry ->
             Chip(
               modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -566,7 +584,7 @@ fun RenderTreeScreen(model: RenderModel) {
               modifier = Modifier.padding(vertical = 4.dp),
             ) { Text(node.label) }
           }
-          is BodyNode.ProgressRing -> item { ProgressRing(node) }
+          is BodyNode.ProgressRing -> item { ProgressRing(node, theme) }
           BodyNode.Spacer -> item { Spacer(Modifier.height(12.dp)) }
           is BodyNode.Unknown -> item {
             Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
@@ -588,7 +606,7 @@ fun RenderTreeScreen(model: RenderModel) {
 
 /** A labelled value: caption label, large value, small unit — the watch stat tile. */
 @Composable
-private fun MetricTile(node: BodyNode.Metric) {
+private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>) {
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -602,7 +620,7 @@ private fun MetricTile(node: BodyNode.Metric) {
       Text(
         text = node.value,
         style = MaterialTheme.typography.display2,
-        color = glanceColor(node.color),
+        color = glanceColor(node.color, theme),
       )
       node.unit?.let {
         Text(
@@ -618,7 +636,7 @@ private fun MetricTile(node: BodyNode.Metric) {
 
 /** A progress ring with its label centered inside, matching the watchOS Gauge. */
 @Composable
-private fun ProgressRing(node: BodyNode.ProgressRing) {
+private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>) {
   Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier.size(74.dp).padding(vertical = 6.dp),
@@ -626,7 +644,7 @@ private fun ProgressRing(node: BodyNode.ProgressRing) {
     CircularProgressIndicator(
       progress = node.value.toFloat(),
       modifier = Modifier.fillMaxSize(),
-      indicatorColor = glanceColor(node.color),
+      indicatorColor = glanceColor(node.color, theme),
       trackColor = Color(0x22FFFFFF),
       strokeWidth = 6.dp,
     )
@@ -642,12 +660,16 @@ private fun ProgressRing(node: BodyNode.ProgressRing) {
 }
 
 @Composable
-private fun glanceColor(name: String?): Color = when (name) {
-  "accent" -> MaterialTheme.colors.primary
-  "positive" -> BrandGreen
-  "warning" -> Color(0xFFF0BE3C)
-  "critical" -> Color(0xFFF0645A)
-  "muted" -> MaterialTheme.colors.onSurfaceVariant
-  else -> MaterialTheme.colors.onBackground
+private fun glanceColor(name: String?, theme: Map<String, String>): Color {
+  // An app theme override wins for any semantic name; else the brand default.
+  if (name != null) themeColor(theme, name)?.let { return it }
+  return when (name) {
+    "accent" -> MaterialTheme.colors.primary
+    "positive" -> BrandGreen
+    "warning" -> Color(0xFFF0BE3C)
+    "critical" -> Color(0xFFF0645A)
+    "muted" -> MaterialTheme.colors.onSurfaceVariant
+    else -> MaterialTheme.colors.onBackground
+  }
 }
 `

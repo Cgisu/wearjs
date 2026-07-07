@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: `defineTheme` sets an app's semantic palette (accent,
+  positive, warning, critical, muted) as hex overrides that ride the render
+  payload to both native renderers; unset colors fall back to the built-in
+  brand defaults. The render-tree schema gains an optional, additive
+  `theme` field (renderers ignore it when absent, so no version bump).
 - `@wearjs/wearx`: explicit, selector-based global state for cross-screen
   state — `createStore` with `select`, `setState`, computed values (lazy
   getters), and bound actions, all `Proxy`-free. Screens that `select` from a

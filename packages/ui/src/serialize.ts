@@ -1,6 +1,7 @@
 import type { RenderPayload, ScreenNode } from './schema/nodes'
 import { SCHEMA_VERSION } from './schema/nodes'
 import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
+import { currentTheme } from './theme'
 
 /**
  * Handlers live in JS; the render tree carries stable string ids for them.
@@ -58,5 +59,6 @@ export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegis
 }
 
 export function renderPayload(screen: ScreenNode, canGoBack: boolean): RenderPayload {
-  return { version: SCHEMA_VERSION, screen, canGoBack }
+  const theme = currentTheme()
+  return { version: SCHEMA_VERSION, screen, canGoBack, ...(theme ? { theme } : {}) }
 }
