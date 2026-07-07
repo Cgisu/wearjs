@@ -1,0 +1,87 @@
+import { beginCollect, createStore, endCollect } from './index'
+
+interface Session {
+  workoutId: string | undefined
+  hr: number
+}
+
+const makeStore = () =>
+  createStore({
+    state: { workoutId: undefined, hr: 0 } as Session,
+    computed: {
+      inWorkout: (s: Session) => s.workoutId !== undefined,
+    },
+    actions: {
+      startWorkout(set, id: string) {
+        set({ workoutId: id })
+      },
+      setHr(set, hr: number) {
+        set({ hr })
+      },
+    },
+  })
+
+describe('createStore', () => {
+  it('reads state and merges partials through setState', () => {
+    const store = makeStore()
+    expect(store.getState()).toEqual({ workoutId: undefined, hr: 0 })
+    store.setState({ hr: 72 })
+    expect(store.getState().hr).toBe(72)
+    // Functional updater sees current state.
+    store.setState(s => ({ hr: s.hr + 1 }))
+    expect(store.getState().hr).toBe(73)
+  })
+
+  it('recomputes computed getters lazily from current state', () => {
+    const store = makeStore()
+    expect(store.computed.inWorkout).toBe(false)
+    store.setState({ workoutId: 'run' })
+    expect(store.computed.inWorkout).toBe(true)
+  })
+
+  it('runs actions with set injected ahead of caller args', () => {
+    const store = makeStore()
+    store.actions.startWorkout('swim')
+    store.actions.setHr(88)
+    expect(store.getState()).toEqual({ workoutId: 'swim', hr: 88 })
+  })
+
+  it('notifies subscribers on change and stops after unsubscribe', () => {
+    const store = makeStore()
+    let calls = 0
+    const unsubscribe = store.subscribe(() => {
+      calls++
+    })
+    store.setState({ hr: 1 })
+    store.setState({ hr: 2 })
+    expect(calls).toBe(2)
+    unsubscribe()
+    store.setState({ hr: 3 })
+    expect(calls).toBe(2)
+  })
+
+  it('select reads a slice and registers the store with an active collector', () => {
+    const store = makeStore()
+    store.setState({ hr: 65 })
+
+    // Outside a render: reads, tracks nothing.
+    expect(store.select(s => s.hr)).toBe(65)
+
+    // During a render: the store is collected so the screen can subscribe.
+    beginCollect()
+    const value = store.select(s => s.hr)
+    const tracked = endCollect()
+    expect(value).toBe(65)
+    expect(tracked).toContain(store)
+  })
+
+  it('collects only the stores a render actually reads', () => {
+    const a = makeStore()
+    const b = makeStore()
+    beginCollect()
+    a.select(s => s.hr)
+    const tracked = endCollect()
+    expect(tracked).toContain(a)
+    expect(tracked).not.toContain(b)
+  })
+})

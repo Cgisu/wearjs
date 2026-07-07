@@ -1,4 +1,5 @@
 import { setPlatform, resetPlatform } from '@wearjs/core'
+import { createStore } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
 import { defineApp, UiHost } from './app'
 import { BACK_ACTION, RenderPayload, ActionPayload } from './schema/nodes'
@@ -88,6 +89,40 @@ describe('WearApp', () => {
 
     expect(payloads).toHaveLength(2)
     expect((last().screen.body[0] as { value: string }).value).toBe('88')
+  })
+
+  it('re-renders when a wearx store the screen reads changes', () => {
+    const vitals = createStore({
+      state: { hr: 60 },
+      actions: {
+        setHr(set, hr: number) {
+          set({ hr })
+        },
+      },
+    })
+    const app = defineApp<{ x: number }>({
+      state: { x: 0 },
+      screens: {
+        home: () =>
+          screen({
+            title: 'Vitals',
+            body: [metric({ label: 'HR', value: vitals.select(s => s.hr), unit: 'bpm' })],
+          }),
+      },
+    })
+    const { host, payloads, last } = makeHost()
+    app.start(host)
+    expect((last().screen.body[0] as { value: string }).value).toBe('60')
+
+    // A wearx action from outside any screen handler updates the store.
+    vitals.actions.setHr(91)
+    expect(payloads).toHaveLength(2)
+    expect((last().screen.body[0] as { value: string }).value).toBe('91')
+
+    // After stop(), the store no longer drives renders.
+    app.stop()
+    vitals.actions.setHr(45)
+    expect(payloads).toHaveLength(2)
   })
 
   it('navigates on button tap and pops on the back action', () => {

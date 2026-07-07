@@ -88,6 +88,11 @@ importers:
       '@wearjs/core':
         specifier: workspace:^
         version: link:../core
+      '@wearjs/wearx':
+        specifier: workspace:^
+        version: link:../wearx
+
+  packages/wearx: {}
 
 packages:
 

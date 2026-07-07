@@ -1,4 +1,5 @@
 import { getBridge, getPlatform, isWatch } from '@wearjs/core'
+import { beginCollect, endCollect } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
@@ -56,6 +57,8 @@ export class WearApp<S extends object> {
   private host?: UiHost
   private unsubscribeStore?: () => void
   private unsubscribeActions?: () => void
+  // Re-subscribed each render to exactly the wearx stores the screen read.
+  private wearxUnsubs: (() => void)[] = []
 
   constructor(private definition: AppDefinition<S>) {
     this.store = new Store(definition.state)
@@ -75,6 +78,10 @@ export class WearApp<S extends object> {
   stop(): void {
     this.unsubscribeStore?.()
     this.unsubscribeActions?.()
+    for (const unsub of this.wearxUnsubs) {
+      unsub()
+    }
+    this.wearxUnsubs = []
     this.host = undefined
   }
 
@@ -123,8 +130,20 @@ export class WearApp<S extends object> {
     const screenFn = this.definition.screens[this.currentScreen()]
     // Rebuild the registry per render so stale handler ids cannot fire.
     this.registry = new HandlerRegistry()
-    const screen = serializeScreen(screenFn(this.context()), this.registry)
+    // Track which wearx stores the screen reads, then subscribe to exactly
+    // those so an unrelated store's change never re-renders this screen.
+    beginCollect()
+    const authored = screenFn(this.context())
+    this.resubscribeWearx(endCollect())
+    const screen = serializeScreen(authored, this.registry)
     this.host.render(renderPayload(screen, this.stack.length > 1))
+  }
+
+  private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {
+    for (const unsub of this.wearxUnsubs) {
+      unsub()
+    }
+    this.wearxUnsubs = stores.map(store => store.subscribe(() => this.render()))
   }
 
   private dispatch(action: ActionPayload): void {

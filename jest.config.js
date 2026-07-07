@@ -9,6 +9,7 @@ const transform = {
 
 const moduleNameMapper = {
   '^@wearjs/core$': '<rootDir>/packages/core/src',
+  '^@wearjs/wearx$': '<rootDir>/packages/wearx/src',
   '^@wearjs/ui$': '<rootDir>/packages/ui/src',
   // node16 builds use explicit .js extensions; map them back to .ts sources.
   '^(\\.{1,2}/.*)\\.js$': '$1',
@@ -26,6 +27,7 @@ const project = (displayName, roots) => ({
 module.exports = {
   projects: [
     project('core', ['core']),
+    project('wearx', ['wearx']),
     project('ui', ['ui']),
     project('cli', ['cli']),
     project('plugins', ['plugins']),

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/wearx`: explicit, selector-based global state for cross-screen
+  state — `createStore` with `select`, `setState`, computed values (lazy
+  getters), and bound actions, all `Proxy`-free. Screens that `select` from a
+  store auto-subscribe, so exactly those screens re-render when it changes,
+  including from async sources (sensor streams, timers, fetch).
+
 - `@wearjs/plugin-health`: one heart-rate and workout API over HealthKit
   (watchOS) and Health Services (Wear OS) — `requestPermissions`,
   `startUpdates` / `stopUpdates`, `startWorkout` / `endWorkout`, and

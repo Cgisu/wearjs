@@ -38,10 +38,12 @@
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
-    "@wearjs/core": "workspace:^"
+    "@wearjs/core": "workspace:^",
+    "@wearjs/wearx": "workspace:^"
   },
   "devDependencies": {
-    "@wearjs/core": "workspace:^"
+    "@wearjs/core": "workspace:^",
+    "@wearjs/wearx": "workspace:^"
   },
   "engines": {
     "node": ">=20"

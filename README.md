@@ -64,6 +64,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | ---------------------------------------------------- | ----------------------------------------------------------- |
 | [`@wearjs/core`](packages/core)                      | Runtime: platform detection, plugin registry, native bridge |
 | [`@wearjs/ui`](packages/ui)                          | Glance DSL, reactive store, render-tree schema v1           |
+| [`@wearjs/wearx`](packages/wearx)                    | Global state: explicit, selector-based, computed values     |
 | [`@wearjs/cli`](packages/cli)                        | `wear` command: init, add, sync, build, run, open, doctor   |
 | [`@wearjs/plugin-haptics`](packages/plugins/haptics) | Semantic haptics (WKHapticType / VibrationEffect)           |
 | [`@wearjs/plugin-storage`](packages/plugins/storage) | Key-value storage (UserDefaults / SharedPreferences)        |

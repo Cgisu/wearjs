@@ -1,5 +1,6 @@
 packages:
   - 'packages/core'
+  - 'packages/wearx'
   - 'packages/ui'
   - 'packages/cli'
   - 'packages/plugins/*'
