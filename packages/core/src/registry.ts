@@ -1,5 +1,5 @@
 import type { PluginImplementation, PluginImplementations, RegisterPluginOptions } from './types'
-import { UnimplementedError } from './errors'
+import { UnimplementedError, WearError } from './errors'
 import { getPlatform } from './platform'
 
 const resolveImplementation = async <T>(candidate: PluginImplementation<T>): Promise<T> => {
@@ -31,14 +31,35 @@ export function registerPlugin<T extends object>(
   implementations: PluginImplementations<T>,
   options: RegisterPluginOptions<T> = {},
 ): T {
-  let resolved: Promise<T> | undefined
+  const pick = (): PluginImplementation<T> | undefined =>
+    implementations[getPlatform()] ?? options.fallback ?? implementations.dev
 
+  // Rhino (Wear OS) has no ES2015 Proxy. When it is unavailable, resolve the
+  // platform implementation eagerly and return it directly — the watch
+  // factories are synchronous (`() => new BridgeX()`), so a plain instance
+  // with real async methods preserves the promise-returning API. Async
+  // factories (lazy dev imports) only run where Proxy exists.
+  if (typeof Proxy === 'undefined') {
+    const candidate = pick()
+    if (candidate === undefined) {
+      throw new UnimplementedError(name, getPlatform())
+    }
+    const impl = typeof candidate === 'function' ? (candidate as () => T)() : candidate
+    if (impl instanceof Promise) {
+      throw new WearError(
+        `Plugin "${name}" needs a synchronous implementation on ${getPlatform()} (no Proxy)`,
+        'ASYNC_IMPL',
+      )
+    }
+    return impl
+  }
+
+  let resolved: Promise<T> | undefined
   const resolve = (): Promise<T> => {
     if (!resolved) {
-      const platform = getPlatform()
-      const candidate = implementations[platform] ?? options.fallback ?? implementations.dev
+      const candidate = pick()
       if (candidate === undefined) {
-        return Promise.reject(new UnimplementedError(name, platform))
+        return Promise.reject(new UnimplementedError(name, getPlatform()))
       }
       resolved = resolveImplementation(candidate)
     }

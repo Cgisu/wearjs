@@ -1,7 +1,12 @@
 import type { WearPlatform } from './types'
 
 export type WearErrorCode =
-  'UNAVAILABLE' | 'UNIMPLEMENTED' | 'BRIDGE_NOT_FOUND' | 'INVALID_RESPONSE' | 'TIMEOUT'
+  | 'UNAVAILABLE'
+  | 'UNIMPLEMENTED'
+  | 'BRIDGE_NOT_FOUND'
+  | 'INVALID_RESPONSE'
+  | 'TIMEOUT'
+  | 'ASYNC_IMPL'
 
 /** Base error for everything thrown by wear.js. */
 export class WearError extends Error {

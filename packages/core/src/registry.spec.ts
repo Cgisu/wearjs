@@ -62,4 +62,28 @@ describe('registerPlugin', () => {
     const plugin = registerPlugin<EchoPlugin>('Echo', { dev: {} as EchoPlugin })
     await expect(plugin.echo('hi')).rejects.toBeInstanceOf(UnimplementedError)
   })
+
+  describe('without Proxy (Rhino / Wear OS)', () => {
+    const RealProxy = globalThis.Proxy
+    beforeEach(() => {
+      // Rhino 1.7.15 has no ES2015 Proxy; simulate that environment.
+      ;(globalThis as { Proxy?: unknown }).Proxy = undefined
+    })
+    afterEach(() => {
+      globalThis.Proxy = RealProxy
+    })
+
+    it('resolves a synchronous factory eagerly and returns a real instance', async () => {
+      setPlatform('wearos')
+      const plugin = registerPlugin<EchoPlugin>('Echo', {
+        wearos: () => ({ echo: async value => `wearos:${value}` }),
+      })
+      await expect(plugin.echo('hi')).resolves.toBe('wearos:hi')
+    })
+
+    it('throws UnimplementedError at registration when no implementation exists', () => {
+      setPlatform('wearos')
+      expect(() => registerPlugin<EchoPlugin>('Echo', {})).toThrow(UnimplementedError)
+    })
+  })
 })
