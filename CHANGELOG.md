@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-health`: one heart-rate and workout API over HealthKit
+  (watchOS) and Health Services (Wear OS) — `requestPermissions`,
+  `startUpdates` / `stopUpdates`, `startWorkout` / `endWorkout`, and
+  `sample` / `workout` events with normalized units (bpm, count, kcal).
+  Dev fallback grants permissions and simulates the sample stream. Opt-in:
+  needs platform capabilities/permissions and a native handler (contract in
+  the package README).
 - `@wearjs/plugin-phone-link`: one message API for the paired phone over
   WatchConnectivity (watchOS) and the Wear OS Data Layer — `send`
   (interactive), `updateContext` (coalesced state), `isReachable`, and

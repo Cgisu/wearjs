@@ -62,6 +62,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | [`@wearjs/plugin-haptics`](packages/plugins/haptics) | Semantic haptics (WKHapticType / VibrationEffect)           |
 | [`@wearjs/plugin-storage`](packages/plugins/storage) | Key-value storage (UserDefaults / SharedPreferences)        |
 | [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer) |
+| [`@wearjs/plugin-health`](packages/plugins/health)   | Heart rate & workouts (HealthKit / Health Services)         |
 
 ## Platform support
 

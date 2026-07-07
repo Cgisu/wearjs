@@ -26,11 +26,13 @@ native rendering) — translated to watch-class devices.
    that never talk to the phone should not carry the glue. Remaining: wire
    the native `WCSession` / Data Layer handlers into the shells behind an
    opt-in flag (contract documented in the package README).
-3. **Huawei Lite Wearable target** — compile the Glance render tree to the
+3. **Health & sensors plugin** ✅ — `@wearjs/plugin-health` ships the JS API
+   and dev fallback: `requestPermissions`, heart-rate/steps/energy sample
+   streams, and workout sessions over HealthKit and Health Services.
+   Remaining: the native `HKAnchoredObjectQuery` / `MeasureClient` handlers
+   behind an opt-in flag (contract in the package README).
+4. **Huawei Lite Wearable target** — compile the Glance render tree to the
    JS+HML+CSS stack (the DSL was designed as a transpile source).
-4. **Health & sensors plugin** — HealthKit workout sessions / Health
-   Services exercise API; heart-rate stream as bridge events. The phone-link
-   plugin is the template: bridge methods plus `__wearNativeEvent` streams.
 5. **Complications & tiles from the DSL** — WidgetKit complication and
    ProtoLayout tile generated from a `glance()` declaration.
 6. **create-wear starter** — `npm create wear@latest` with TS, bundler, and
