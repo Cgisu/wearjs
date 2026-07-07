@@ -17,6 +17,11 @@ const projectYml = (ctx: PlatformContext): string => {
   const bundleId = ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
   const name = targetName(ctx)
+  // HealthKit requires a usage-description string or the app is rejected;
+  // added only when the health capability is on.
+  const healthUsage = ctx.config.capabilities?.health
+    ? `        NSHealthShareUsageDescription: ${ctx.config.appName} reads your heart rate during workouts.\n`
+    : ''
   return `name: ${name}
 options:
   bundleIdPrefix: ${bundleId.split('.').slice(0, -1).join('.') || bundleId}
@@ -51,7 +56,7 @@ targets:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-`
+${healthUsage}`
 }
 
 export interface WatchSimulator {
@@ -105,7 +110,10 @@ export const watchosPlatform: PlatformDefinition = {
     { path: 'project.yml', content: projectYml(ctx) },
     { path: 'Sources/WearApp.swift', content: wearAppSwift },
     { path: 'Sources/RenderModel.swift', content: renderModelSwift },
-    { path: 'Sources/WearRuntime.swift', content: wearRuntimeSwift },
+    {
+      path: 'Sources/WearRuntime.swift',
+      content: wearRuntimeSwift(ctx.config.capabilities?.health ?? false),
+    },
     { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
     { path: 'Sources/WearShim.h', content: wearShimH },
     { path: 'Sources/WearShim.c', content: wearShimC },

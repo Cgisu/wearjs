@@ -5,12 +5,12 @@ import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from
 const applicationIdFor = (ctx: PlatformContext): string =>
   ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
 
-const androidManifest = (appName: string): string => `<?xml version="1.0" encoding="utf-8"?>
+const androidManifest = (appName: string, health = false): string => `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.VIBRATE" />
-  <uses-feature android:name="android.hardware.type.watch" />
+${health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />\n' : ''}  <uses-feature android:name="android.hardware.type.watch" />
 
   <application
       android:label="${appName}"
@@ -89,6 +89,7 @@ export const wearosPlatform: PlatformDefinition = {
     const applicationId = applicationIdFor(ctx)
     const packagePath = applicationId.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
+    const health = ctx.config.capabilities?.health ?? false
     return [
       {
         path: 'settings.gradle',
@@ -119,9 +120,12 @@ include ':app'
       },
       { path: 'gradle.properties', content: 'android.useAndroidX=true\n' },
       { path: 'app/build.gradle', content: appBuildGradle(ctx) },
-      { path: 'app/src/main/AndroidManifest.xml', content: androidManifest(ctx.config.appName) },
+      {
+        path: 'app/src/main/AndroidManifest.xml',
+        content: androidManifest(ctx.config.appName, health),
+      },
       { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(applicationId) },
-      { path: `${sourceDir}/WearRuntime.kt`, content: wearRuntimeKt(applicationId) },
+      { path: `${sourceDir}/WearRuntime.kt`, content: wearRuntimeKt(applicationId, health) },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },

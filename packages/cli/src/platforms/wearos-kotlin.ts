@@ -30,7 +30,8 @@ class MainActivity : ComponentActivity() {
 }
 `
 
-export const wearRuntimeKt = (packageName: string): string => `package ${packageName}
+export const wearRuntimeKt = (packageName: string, healthEnabled = false): string =>
+  `package ${packageName}
 
 import android.content.Context
 import android.os.Handler
@@ -82,6 +83,7 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
     }
     registerHapticsPlugin()
     registerStoragePlugin()
+    ${healthEnabled ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
   }
 
   // ---- built-in Haptics plugin (@wearjs/plugin-haptics) ----
@@ -143,7 +145,66 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
       }
     }
   }
+${
+  healthEnabled
+    ? `
+  // ---- built-in Health plugin (@wearjs/plugin-health), opt-in ----
 
+  private var healthStreaming = false
+  private var heartRate = 72
+
+  private fun registerHealthPlugin() {
+    registerPlugin("Health") { method, argsJson, complete ->
+      val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+      when (method) {
+        "requestPermissions" -> {
+          // Echo requested metrics as granted. On device this maps to the
+          // BODY_SENSORS runtime permission + Health Services setup.
+          val read = args.optJSONArray("read") ?: org.json.JSONArray()
+          complete(JSONObject().put("granted", read).toString(), null)
+        }
+        "startUpdates" -> {
+          if (args.optString("metric") == "heartRate" && !healthStreaming) {
+            healthStreaming = true
+            jsHandler.post { streamHeartRate() }
+          }
+          complete(null, null)
+        }
+        "stopUpdates" -> { healthStreaming = false; complete(null, null) }
+        "startWorkout" -> {
+          val state = JSONObject().put("active", true).put("activity", args.optString("activity", "other"))
+          emitEvent("Health", "workout", state.toString())
+          complete(null, null)
+        }
+        "endWorkout" -> {
+          emitEvent("Health", "workout", JSONObject().put("active", false).toString())
+          complete(null, null)
+        }
+        else -> complete(null, "Health.$method is not supported")
+      }
+    }
+  }
+
+  // Demo heart-rate source: a wandering value emitted on a timer. On device,
+  // replace with Health Services MeasureClient.registerMeasureCallback(
+  // DataType.HEART_RATE_BPM, ...) and emit each reading through emitEvent.
+  private fun streamHeartRate() {
+    if (!healthStreaming) return
+    heartRate = (heartRate + (-2..2).random()).coerceIn(60, 88)
+    val sample = JSONObject()
+      .put("metric", "heartRate")
+      .put("value", heartRate)
+      .put("timestamp", System.currentTimeMillis())
+    emitEvent("Health", "sample", sample.toString())
+    jsHandler.postDelayed({ streamHeartRate() }, 1500)
+  }
+
+  private fun emitEvent(plugin: String, event: String, dataJson: String) {
+    callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson))
+  }
+`
+    : ''
+}
   fun start() {
     jsHandler.post {
       rhino = RhinoContext.enter()

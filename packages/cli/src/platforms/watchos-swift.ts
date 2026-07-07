@@ -116,7 +116,7 @@ final class RenderModel: ObservableObject {
 }
 `
 
-export const wearRuntimeSwift = `import Foundation
+export const wearRuntimeSwift = (healthEnabled = false): string => `import Foundation
 import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
@@ -158,6 +158,7 @@ final class WearRuntime {
     registerUiPlugin()
     registerHapticsPlugin()
     registerStoragePlugin()
+    ${healthEnabled ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
 
     jsQueue.async { [self] in
       engine = wear_engine_new()
@@ -409,7 +410,69 @@ final class WearRuntime {
       }
     }
   }
+${
+  healthEnabled
+    ? `
+  // MARK: - built-in Health plugin (@wearjs/plugin-health), opt-in
 
+  private var healthStreaming = false
+  private var heartRate = 72
+
+  private func registerHealthPlugin() {
+    registerPlugin("Health") { [weak self] method, argsJson, complete in
+      guard let self = self else { return }
+      let args = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
+      switch method {
+      case "requestPermissions":
+        // Echo requested metrics as granted. On device this maps to
+        // HKHealthStore.requestAuthorization for the mapped quantity types.
+        let read = args["read"] as? [Any] ?? []
+        let data = try? JSONSerialization.data(withJSONObject: ["granted": read])
+        complete(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\\"granted\\":[]}", nil)
+      case "startUpdates":
+        if (args["metric"] as? String) == "heartRate", !self.healthStreaming {
+          self.healthStreaming = true
+          self.jsQueue.async { self.streamHeartRate() }
+        }
+        complete(nil, nil)
+      case "stopUpdates":
+        self.healthStreaming = false
+        complete(nil, nil)
+      case "startWorkout":
+        let activity = (args["activity"] as? String) ?? "other"
+        self.emitEvent("Health", "workout", ["active": true, "activity": activity])
+        complete(nil, nil)
+      case "endWorkout":
+        self.emitEvent("Health", "workout", ["active": false])
+        complete(nil, nil)
+      default:
+        complete(nil, "Health.\\(method) is not supported")
+      }
+    }
+  }
+
+  // Demo heart-rate source: a wandering value emitted on a timer. On device,
+  // replace with an HKAnchoredObjectQuery on HKQuantityType(.heartRate) and
+  // emit each sample through emitEvent instead.
+  private func streamHeartRate() {
+    guard healthStreaming else { return }
+    heartRate = min(88, max(60, heartRate + Int.random(in: -2...2)))
+    emitEvent("Health", "sample", [
+      "metric": "heartRate",
+      "value": heartRate,
+      "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+    ])
+    jsQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.streamHeartRate() }
+  }
+
+  private func emitEvent(_ plugin: String, _ event: String, _ data: [String: Any]) {
+    let json = (try? JSONSerialization.data(withJSONObject: data))
+      .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    callGlobal("__wearNativeEvent", [plugin, event, json])
+  }
+`
+    : ''
+}
   // MARK: - built-in Ui plugin (render-tree sink)
 
   private func registerUiPlugin() {

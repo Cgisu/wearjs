@@ -46,6 +46,14 @@ export interface WearConfig {
   appDir: string
   watchos?: WatchosConfig
   wearos?: WearosConfig
+  /** Opt-in platform capabilities; each gates a native handler + permissions. */
+  capabilities?: WearCapabilities
+}
+
+/** Opt-in native capabilities, off by default. */
+export interface WearCapabilities {
+  /** Heart-rate / workout streaming via @wearjs/plugin-health. */
+  health?: boolean
 }
 
 /** Apple watchOS settings (developer.apple.com/watchos). */

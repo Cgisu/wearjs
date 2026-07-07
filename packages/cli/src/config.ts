@@ -16,6 +16,15 @@ export interface WearConfig {
     minSdkVersion?: number
     targetSdkVersion?: number
   }
+  /**
+   * Opt-in platform capabilities. Each flag gates both the native handler
+   * registration in the shell and the permissions/entitlements a real build
+   * needs — off by default so apps carry only what they use.
+   */
+  capabilities?: {
+    /** Heart-rate / workout streaming via @wearjs/plugin-health. */
+    health?: boolean
+  }
 }
 
 export const CONFIG_FILE = 'wear.config.json'

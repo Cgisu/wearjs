@@ -163,6 +163,48 @@ describe('wearos template', () => {
   })
 })
 
+describe('health capability', () => {
+  const config = (health?: boolean) => ({
+    appId: 'com.example.mywatch',
+    appName: 'My Watch App',
+    appDir: 'app',
+    ...(health === undefined ? {} : { capabilities: { health } }),
+  })
+  const wearosFile = (health: boolean | undefined, path: string) =>
+    getPlatformDefinition('wearos')
+      .generate({ projectDir: '/p', platformDir: '/p/platforms/wearos', config: config(health) })
+      .find(f => f.path === path)!.content as string
+  const watchosFile = (health: boolean | undefined, path: string) =>
+    getPlatformDefinition('watchos')
+      .generate({ projectDir: '/p', platformDir: '/p/platforms/watchos', config: config(health) })
+      .find(f => f.path === path)!.content as string
+
+  it('is off by default: no handler, permission, or usage string', () => {
+    expect(wearosFile(undefined, 'app/src/main/java/com/example/mywatch/WearRuntime.kt')).not.toMatch(
+      /registerHealthPlugin\(\)/,
+    )
+    expect(wearosFile(undefined, 'app/src/main/AndroidManifest.xml')).not.toContain('BODY_SENSORS')
+    expect(watchosFile(undefined, 'project.yml')).not.toContain('NSHealthShareUsageDescription')
+  })
+
+  it('wires the wearos handler and BODY_SENSORS permission when enabled', () => {
+    const runtime = wearosFile(true, 'app/src/main/java/com/example/mywatch/WearRuntime.kt')
+    expect(runtime).toContain('registerHealthPlugin()')
+    expect(runtime).toContain('__wearNativeEvent')
+    expect(runtime).toContain('"metric"')
+    expect(wearosFile(true, 'app/src/main/AndroidManifest.xml')).toContain(
+      'android.permission.BODY_SENSORS',
+    )
+  })
+
+  it('wires the watchos handler and HealthKit usage string when enabled', () => {
+    const runtime = watchosFile(true, 'Sources/WearRuntime.swift')
+    expect(runtime).toContain('registerHealthPlugin()')
+    expect(runtime).toContain('streamHeartRate')
+    expect(watchosFile(true, 'project.yml')).toContain('NSHealthShareUsageDescription')
+  })
+})
+
 describe('add and sync', () => {
   it('generates the watchos project and bundles the app into it', () => {
     const dir = makeProject()
