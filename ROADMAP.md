@@ -1,8 +1,9 @@
 # Roadmap
 
-wear.js measures itself against the frameworks it draws from — Capacitor
-(runtime/CLI/plugins), Ionic (UI layer), React Native/Flutter (declarative
-native rendering) — translated to watch-class devices.
+wear.js is a runtime for smartwatch apps: one JavaScript codebase — logic
+plus a declarative Glance UI — rendered natively on Apple watchOS (SwiftUI)
+and Google Wear OS (Compose). The state and reactivity model is explicit by
+design, so it runs on the most constrained engine we target.
 
 ## v0.1 (current)
 
@@ -12,34 +13,62 @@ native rendering) — translated to watch-class devices.
 - Both shells verified live: watchOS 26.2 simulator and a Wear OS emulator
   run the same demo app end to end, including the full interaction
   round-trip (tap → handler → state → navigate → back).
+- `wear run` drives simulators end to end (boot-if-needed, install, launch);
+  phone-link and health plugins with live event streams; a shared brand
+  design system across both renderers.
 
-## v0.2
+## v0.2 — maturing the authoring surface
 
-1. **Dev loop** — `wear run` driving simulators (xcrun simctl / adb):
-   boot-if-needed, install, launch ✅; dev-build live reload of the bundled
-   app is the remaining half. First because every other item's verification
-   runs through it — both v0.1 shell defects were found only by hand-driving
-   the emulator.
-2. **Phone-link plugin** ✅ — `@wearjs/plugin-phone-link` ships the JS API
-   and dev fallback (`send` / `updateContext` / `isReachable` + events) over
-   WatchConnectivity and the Wear OS Data Layer. A plugin, not core: apps
-   that never talk to the phone should not carry the glue. Remaining: wire
-   the native `WCSession` / Data Layer handlers into the shells behind an
-   opt-in flag (contract documented in the package README).
-3. **Health & sensors plugin** ✅ — `@wearjs/plugin-health` ships the JS API
-   and dev fallback: `requestPermissions`, heart-rate/steps/energy sample
-   streams, and workout sessions over HealthKit and Health Services.
-   Remaining: the native `HKAnchoredObjectQuery` / `MeasureClient` handlers
-   behind an opt-in flag (contract in the package README).
-4. **Huawei Lite Wearable target** — compile the Glance render tree to the
-   JS+HML+CSS stack (the DSL was designed as a transpile source).
-5. **Complications & tiles from the DSL** — WidgetKit complication and
-   ProtoLayout tile generated from a `glance()` declaration.
-6. **create-wear starter** — `npm create wear@latest` with TS, bundler, and
-   plugins pre-wired.
-7. **Documentation site** — VitePress guides (get-started, DSL reference
-   generated from the schema, per-platform guides, plugin authoring),
-   extending what the package READMEs cover today.
+The foundation (dual native rendering, engines, bridge, CLI loop, plugins)
+is done. v0.2 grows the surface developers actually write against, and lands
+before going public — a thin surface shouldn't ship wide.
+
+1. **Theming + wearx** — `defineTheme` lets an app set its accent, palette,
+   and type scale as semantic tokens that flow to both renderers (no raw
+   hex/px in app code). **wearx** is the global state store: explicit,
+   selector-based, with computed values, for cross-screen state beyond a
+   single screen's `set`.
+2. **Schema v2 components** — the watch-appropriate set beyond today's seven
+   nodes: `image`, `icon`, `toggle`, `slider`, `stepper`, `chip`,
+   `sectionHeader`, `card`, `input`, `divider`. Each lands schema → DSL →
+   both renderers → generated docs in one commit.
+3. **wear-router** — typed routes with params and navigation guards over the
+   existing screen stack; the platform back gesture keeps feeding the same
+   stack.
+4. **Docs generated from source** — the API/DSL reference is emitted from the
+   TypeScript types and the render-tree schema so it cannot drift from the
+   code; guide prose stays hand-written. Plus interactive examples and copy
+   buttons throughout.
+5. **`W*` authoring layer** — `@wearjs/jsx` exposes `WScreen`, `WMetric`,
+   `WList`, … that compile to the same render tree, for authors who prefer
+   tags to builder functions.
+6. **Dev loop → create-wear → publish** — live reload of the bundled app
+   completes `wear run`; `npm create wear@latest` scaffolds a pre-wired
+   project; then publish the matured alpha.
+
+### Opt-in native handlers (carried from v0.1 plugins)
+
+- **phone-link** — wire the native `WCSession` / Data Layer handlers into the
+  shells behind an opt-in flag (JS API + dev fallback already ship; contract
+  in the package README).
+- **health** — wire the native `HKAnchoredObjectQuery` / `MeasureClient`
+  handlers behind the existing `capabilities.health` flag (synthetic sample
+  source ships today; contract in the package README).
+
+## v0.3+ — new targets & surfaces
+
+- **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
+  stack (the DSL was designed as a transpile source).
+- **Complications & tiles from the DSL** — WidgetKit complication and
+  ProtoLayout tile generated from a `glance()` declaration.
+- **Engine adapters** — swap the Wear OS engine when measurements justify it;
+  shared engine benchmarks in CI. The current choice is a pragmatic default,
+  not a measured one, and swapping it lifts the ES5 bundle constraint and
+  drops the lowering stage from `wear sync`.
+- **Per-node animation hints** in the schema.
+- **Always-on display states** and background refresh conventions.
+- **Submission guides** — App Store / Play packaging and review docs per
+  platform; watch-face complication marketplace guidance.
 
 ## Known architectural debts (tracked, not hidden)
 
@@ -63,18 +92,6 @@ Paid since first written: watchOS JS now runs on a dedicated serial queue
 timeout with a typed error, and the app bundle is lowered to ES5
 (esbuild, then tsc) because Rhino 1.7.15 rejects ES2015 parameter syntax
 at parse time.
-
-## v0.3+
-
-- Engine adapters: QuickJS via NDK (or Hermes) replacing Rhino when
-  measurements justify it; shared engine benchmarks in CI — the
-  Rhino-first choice is a pragmatic default, not a measured one yet.
-  Replacing Rhino also lifts the ES5 bundle constraint, dropping the tsc
-  lowering stage from `wear sync`.
-- Render-tree schema v2: forms/inputs, images, per-node animation hints.
-- Always-on display states and background refresh conventions.
-- Watch-face complications marketplace guides; App Store / Play submission
-  documentation per platform.
 
 ## Non-goals
 
