@@ -37,6 +37,12 @@ export interface WearxStore<S extends object> {
   setState: SetState<S>
   /** Read a slice; during a render it also subscribes the screen to changes. */
   select<R>(selector: (state: Readonly<S>) => R): R
+  /**
+   * Run a side effect when the selected slice changes (by `Object.is`),
+   * receiving the new and previous values. For reacting to state — start a
+   * stream, buzz a haptic — not for rendering. Returns an unsubscribe.
+   */
+  whenever<R>(selector: (state: Readonly<S>) => R, callback: (next: R, prev: R) => void): () => void
   /** Subscribe to any change; returns an unsubscribe. */
   subscribe(listener: Listener): () => void
 }
@@ -92,6 +98,21 @@ export function createStore<S extends object, C = object, A = object>(
       activeCollector.add(store)
     }
     return selector(state)
+  }
+
+  store.whenever = <R>(
+    selector: (state: Readonly<S>) => R,
+    callback: (next: R, prev: R) => void,
+  ): (() => void) => {
+    let prev = selector(state)
+    return subscribe(() => {
+      const next = selector(state)
+      if (!Object.is(next, prev)) {
+        const old = prev
+        prev = next
+        callback(next, old)
+      }
+    })
   }
 
   // Computed: lazy getters (ES5, Proxy-free) recomputed from current state.

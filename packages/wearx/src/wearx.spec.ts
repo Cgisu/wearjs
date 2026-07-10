@@ -60,6 +60,28 @@ describe('createStore', () => {
     expect(calls).toBe(2)
   })
 
+  it('whenever fires only when the selected slice changes, with next and prev', () => {
+    const store = makeStore()
+    const calls: Array<[number, number]> = []
+    const stop = store.whenever(
+      s => s.hr,
+      (next, prev) => calls.push([next, prev]),
+    )
+
+    store.actions.setHr(70)
+    store.actions.startWorkout('run') // hr unchanged — must not fire
+    store.actions.setHr(70) // same value — must not fire
+    store.actions.setHr(74)
+    expect(calls).toEqual([
+      [70, 0],
+      [74, 70],
+    ])
+
+    stop()
+    store.actions.setHr(99)
+    expect(calls).toHaveLength(2)
+  })
+
   it('select reads a slice and registers the store with an active collector', () => {
     const store = makeStore()
     store.setState({ hr: 65 })
