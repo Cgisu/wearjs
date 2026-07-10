@@ -1,6 +1,17 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { button, divider, list, metric, progressRing, screen, sectionHeader, spacer, text } from './builders'
+import {
+  button,
+  divider,
+  list,
+  metric,
+  progressRing,
+  screen,
+  sectionHeader,
+  spacer,
+  text,
+  toggle,
+} from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { SCHEMA_VERSION } from './schema/nodes'
 import { defineTheme, resetTheme } from './theme'
@@ -57,6 +68,22 @@ describe('serializeScreen', () => {
     registry.dispatch('h2')
     expect(onTap).toHaveBeenCalled()
     expect(registry.dispatch('missing')).toBe(false)
+  })
+
+  it('registers toggle onChange and converts the string value to a boolean', () => {
+    const registry = new HandlerRegistry()
+    const onChange = jest.fn()
+    const tree = serializeScreen(
+      screen({ body: [toggle({ label: 'Alerts', value: false, onChange })] }),
+      registry,
+    )
+    const toggleNode = tree.body[0] as { type: string; value: boolean; onChange: string }
+    expect(toggleNode).toMatchObject({ type: 'toggle', value: false, onChange: 'h1' })
+
+    registry.dispatch('h1', 'true')
+    expect(onChange).toHaveBeenCalledWith(true)
+    registry.dispatch('h1', 'false')
+    expect(onChange).toHaveBeenLastCalledWith(false)
   })
 
   it('leaves lists without onSelect handler-free', () => {

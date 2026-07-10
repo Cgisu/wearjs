@@ -1,6 +1,9 @@
 import type { RenderPayload, ScreenNode } from './schema/nodes'
 import { SCHEMA_VERSION } from './schema/nodes'
 import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
+
+/** A handler stored in the registry; native may pass a string value back. */
+type ValueHandler = (value?: string) => void
 import { currentTheme } from './theme'
 
 /**
@@ -12,9 +15,9 @@ export class HandlerRegistry {
   private handlers = new Map<string, (value?: string) => void>()
   private nextId = 0
 
-  register(handler: SelectHandler | TapHandler): string {
+  register(handler: SelectHandler | TapHandler | ValueHandler): string {
     const id = `h${++this.nextId}`
-    this.handlers.set(id, handler as (value?: string) => void)
+    this.handlers.set(id, handler as ValueHandler)
     return id
   }
 
@@ -41,6 +44,11 @@ const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry) => {
       }
     case 'button':
       return { ...node, onTap: registry.register(node.onTap) }
+    case 'toggle':
+      return {
+        ...node,
+        onChange: registry.register((value?: string) => node.onChange(value === 'true')),
+      }
     default:
       return node
   }

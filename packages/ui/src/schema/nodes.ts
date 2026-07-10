@@ -68,6 +68,15 @@ export interface SpacerNode {
   type: 'spacer'
 }
 
+/** An on/off switch row. */
+export interface ToggleNode {
+  type: 'toggle'
+  label: string
+  value: boolean
+  /** Handler id; native sends the new boolean (as a string) on flip. */
+  onChange: string
+}
+
 /** A group heading above a run of items — the list-section label. */
 export interface SectionHeaderNode {
   type: 'sectionHeader'
@@ -86,6 +95,7 @@ export type BodyNode =
   | ButtonNode
   | ProgressRingNode
   | SpacerNode
+  | ToggleNode
   | SectionHeaderNode
   | DividerNode
 

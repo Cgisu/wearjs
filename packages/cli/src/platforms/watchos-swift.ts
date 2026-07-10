@@ -49,12 +49,13 @@ enum BodyNode: Codable {
   case button(label: String, onTap: String, role: String?)
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
+  case toggle(label: String, value: Bool, onChange: String)
   case sectionHeader(label: String)
   case divider
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
-    case type, value, role, color, label, unit, items, onSelect, onTap
+    case type, value, role, color, label, unit, items, onSelect, onTap, onChange
   }
 
   init(from decoder: Decoder) throws {
@@ -93,6 +94,12 @@ enum BodyNode: Codable {
       )
     case "spacer":
       self = .spacer
+    case "toggle":
+      self = .toggle(
+        label: try container.decode(String.self, forKey: .label),
+        value: try container.decode(Bool.self, forKey: .value),
+        onChange: try container.decode(String.self, forKey: .onChange)
+      )
     case "sectionHeader":
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
     case "divider":
@@ -604,6 +611,15 @@ struct RenderTreeView: View {
       .padding(.vertical, 6)
     case .spacer:
       Spacer(minLength: 12)
+    case let .toggle(label, value, onChange):
+      Toggle(
+        label,
+        isOn: Binding(
+          get: { value },
+          set: { model.send(handlerId: onChange, value: String($0)) }
+        )
+      )
+      .tint(brandGreen)
     case let .sectionHeader(label):
       Text(label.uppercased())
         .font(.caption2)

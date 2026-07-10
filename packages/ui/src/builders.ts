@@ -12,6 +12,7 @@ import type {
   SpacerNode,
   TextNode,
   TextRole,
+  ToggleNode,
 } from './schema/nodes'
 
 /**
@@ -22,6 +23,7 @@ import type {
 
 export type SelectHandler = (itemId: string) => void
 export type TapHandler = () => void
+export type ChangeHandler = (value: boolean) => void
 
 export interface AuthoredList extends Omit<ListNode, 'onSelect'> {
   onSelect?: SelectHandler
@@ -31,6 +33,10 @@ export interface AuthoredButton extends Omit<ButtonNode, 'onTap'> {
   onTap: TapHandler
 }
 
+export interface AuthoredToggle extends Omit<ToggleNode, 'onChange'> {
+  onChange: ChangeHandler
+}
+
 export type AuthoredBodyNode =
   | TextNode
   | MetricNode
@@ -38,6 +44,7 @@ export type AuthoredBodyNode =
   | AuthoredButton
   | ProgressRingNode
   | SpacerNode
+  | AuthoredToggle
   | SectionHeaderNode
   | DividerNode
 
@@ -95,6 +102,12 @@ export const progressRing = (props: {
 })
 
 export const spacer = (): SpacerNode => ({ type: 'spacer' })
+
+export const toggle = (props: {
+  label: string
+  value: boolean
+  onChange: ChangeHandler
+}): AuthoredToggle => ({ type: 'toggle', ...props })
 
 export const sectionHeader = (label: string): SectionHeaderNode => ({ type: 'sectionHeader', label })
 

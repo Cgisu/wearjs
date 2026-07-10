@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: `toggle({ label, value, onChange })` — an on/off switch row.
+  `onChange` receives the new boolean; native round-trips through the same
+  handler registry as list/button. Renders as a state-colored chip on
+  Wear OS and a native `Toggle` on watchOS.
 - `@wearjs/ui`: `sectionHeader(label)` and `divider()` structural nodes for
   grouping list-heavy screens — a muted uppercase group label and a hairline
   separator, rendered natively on both platforms. First of the schema v2

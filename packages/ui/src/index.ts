@@ -7,6 +7,7 @@ export {
   button,
   progressRing,
   spacer,
+  toggle,
   sectionHeader,
   divider,
 } from './builders'

@@ -386,6 +386,7 @@ sealed class BodyNode {
   data class Button(val label: String, val onTap: String, val role: String?) : BodyNode()
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
   object Spacer : BodyNode()
+  data class Toggle(val label: String, val value: Boolean, val onChange: String) : BodyNode()
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
   data class Unknown(val type: String) : BodyNode()
@@ -447,6 +448,11 @@ data class RenderPayload(
                 node.optString("color", null),
               )
               "spacer" -> BodyNode.Spacer
+              "toggle" -> BodyNode.Toggle(
+                node.getString("label"),
+                node.getBoolean("value"),
+                node.getString("onChange"),
+              )
               "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
               "divider" -> BodyNode.Divider
               else -> BodyNode.Unknown(node.getString("type"))
@@ -591,6 +597,18 @@ fun RenderTreeScreen(model: RenderModel) {
           }
           is BodyNode.ProgressRing -> item { ProgressRing(node, theme) }
           BodyNode.Spacer -> item { Spacer(Modifier.height(12.dp)) }
+          is BodyNode.Toggle -> item {
+            // A Chip that flips on tap, colored when on — reliable across
+            // Wear Compose versions and clear at a glance.
+            Chip(
+              modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+              colors = if (node.value) ChipDefaults.primaryChipColors()
+              else ChipDefaults.secondaryChipColors(),
+              label = { Text(node.label) },
+              secondaryLabel = { Text(if (node.value) "On" else "Off") },
+              onClick = { model.send(node.onChange, (!node.value).toString()) },
+            )
+          }
           is BodyNode.SectionHeader -> item {
             Text(
               text = node.label.uppercase(),
