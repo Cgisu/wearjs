@@ -504,6 +504,8 @@ export const renderTreeScreenKt = (packageName: string): string => `package ${pa
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -526,6 +528,7 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 
 // Brand palette — the single green accent shared with the wear.js site.
@@ -618,13 +621,23 @@ private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<Str
     ) { Text(node.label) }
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
-    is BodyNode.Toggle -> Chip(
+    is BodyNode.Toggle -> ToggleChip(
       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-      colors = if (node.value) ChipDefaults.primaryChipColors()
-      else ChipDefaults.secondaryChipColors(),
+      checked = node.value,
+      onCheckedChange = { model.send(node.onChange, it.toString()) },
       label = { Text(node.label) },
-      secondaryLabel = { Text(if (node.value) "On" else "Off") },
-      onClick = { model.send(node.onChange, (!node.value).toString()) },
+      // A real switch (track + thumb) so it reads as a toggle, not a button.
+      toggleControl = {
+        Box(
+          Modifier.width(34.dp).height(20.dp).background(
+            if (node.value) MaterialTheme.colors.primary else Color(0x40FFFFFF),
+            RoundedCornerShape(10.dp),
+          ),
+          contentAlignment = if (node.value) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+          Box(Modifier.padding(2.dp).size(16.dp).background(Color.White, CircleShape))
+        }
+      },
     )
     is BodyNode.Card -> Column(
       horizontalAlignment = Alignment.CenterHorizontally,
