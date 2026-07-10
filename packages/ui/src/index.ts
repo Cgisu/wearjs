@@ -20,6 +20,20 @@ export type {
   TapHandler,
 } from './builders'
 export { HandlerRegistry, serializeScreen, renderPayload } from './serialize'
+export {
+  WScreen,
+  WText,
+  WMetric,
+  WList,
+  WButton,
+  WProgressRing,
+  WSpacer,
+  WToggle,
+  WSectionHeader,
+  WDivider,
+  defineGlance,
+} from './components'
+export type { GlanceOptions } from './components'
 export { Store } from './store'
 export { defineTheme } from './theme'
 export { defineApp, WearApp } from './app'

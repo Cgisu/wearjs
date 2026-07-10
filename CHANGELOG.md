@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: the Glance component model — `defineGlance({ render })` makes
+  a reusable component (props in, render tree out, composed by nesting), and
+  the built-in `W*` layer (`WScreen`, `WMetric`, `WList`, …) is the blessed
+  authoring surface over the nodes. Components are stateless; state stays in
+  wearx or the screen.
+- `@wearjs/wearx`: `whenever(selector, (next, prev) => …)` runs a side effect
+  when a state slice changes (by `Object.is`) — for reacting to state, not
+  rendering. Returns an unsubscribe.
+
 - `@wearjs/ui`: `toggle({ label, value, onChange })` — an on/off switch row.
   `onChange` receives the new boolean; native round-trips through the same
   handler registry as list/button. Renders as a state-colored chip on
