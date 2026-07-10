@@ -50,12 +50,13 @@ enum BodyNode: Codable {
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
+  case card(body: [BodyNode])
   case sectionHeader(label: String)
   case divider
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
-    case type, value, role, color, label, unit, items, onSelect, onTap, onChange
+    case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body
   }
 
   init(from decoder: Decoder) throws {
@@ -100,6 +101,8 @@ enum BodyNode: Codable {
         value: try container.decode(Bool.self, forKey: .value),
         onChange: try container.decode(String.self, forKey: .onChange)
       )
+    case "card":
+      self = .card(body: try container.decode([BodyNode].self, forKey: .body))
     case "sectionHeader":
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
     case "divider":
@@ -527,7 +530,7 @@ struct RenderTreeView: View {
             // Stable positional identity keeps SwiftUI diffing effective
             // across re-renders of the (small) glance tree.
             ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
-              render(node)
+              NodeView(node: node, model: model)
             }
           }
           .frame(maxWidth: .infinity)
@@ -547,8 +550,16 @@ struct RenderTreeView: View {
     }
   }
 
+}
+
+/// Renders one node. A struct (not a some-View function) so it can recurse
+/// into itself for container nodes like a card.
+private struct NodeView: View {
+  let node: BodyNode
+  let model: RenderModel
+
   @ViewBuilder
-  private func render(_ node: BodyNode) -> some View {
+  var body: some View {
     switch node {
     case let .text(value, role, color):
       Text(value)
@@ -611,6 +622,15 @@ struct RenderTreeView: View {
       .padding(.vertical, 6)
     case .spacer:
       Spacer(minLength: 12)
+    case let .card(children):
+      VStack(alignment: .center, spacing: 8) {
+        ForEach(Array(children.enumerated()), id: \\.offset) { _, child in
+          NodeView(node: child, model: model)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(12)
+      .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
     case let .toggle(label, value, onChange):
       Toggle(
         label,

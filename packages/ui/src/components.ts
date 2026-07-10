@@ -1,5 +1,6 @@
 import {
   button,
+  card,
   divider,
   list,
   metric,
@@ -25,6 +26,7 @@ export const WButton = button
 export const WProgressRing = progressRing
 export const WSpacer = spacer
 export const WToggle = toggle
+export const WCard = card
 export const WSectionHeader = sectionHeader
 export const WDivider = divider
 

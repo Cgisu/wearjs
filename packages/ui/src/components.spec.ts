@@ -1,5 +1,5 @@
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
-import { WScreen, WMetric, WList, defineGlance } from './components'
+import { WScreen, WMetric, WList, WCard, WToggle, defineGlance } from './components'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -34,6 +34,31 @@ describe('defineGlance', () => {
       { type: 'metric', label: 'Heart rate', value: '72', unit: 'bpm', color: 'accent' },
       { type: 'metric', label: 'Resting', value: '58', unit: 'bpm', color: 'accent' },
     ])
+  })
+
+  it('serializes nested card children recursively, registering their handlers', () => {
+    const onChange = jest.fn()
+    const registry = new HandlerRegistry()
+    const tree = serializeScreen(
+      WScreen({
+        body: [
+          WCard({
+            body: [
+              WMetric({ label: 'HR', value: 72, unit: 'bpm' }),
+              WToggle({ label: 'Alerts', value: true, onChange }),
+            ],
+          }),
+        ],
+      }),
+      registry,
+    )
+    const cardNode = tree.body[0] as { type: string; body: Array<{ type: string; onChange?: string }> }
+    expect(cardNode.type).toBe('card')
+    expect(cardNode.body[0]).toMatchObject({ type: 'metric', label: 'HR', value: '72' })
+    // The nested toggle's handler was registered during recursion.
+    expect(cardNode.body[1]).toMatchObject({ type: 'toggle', onChange: 'h1' })
+    registry.dispatch('h1', 'false')
+    expect(onChange).toHaveBeenCalledWith(false)
   })
 
   it('preserves event handlers through composition', () => {

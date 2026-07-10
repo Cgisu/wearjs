@@ -387,6 +387,7 @@ sealed class BodyNode {
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
   object Spacer : BodyNode()
   data class Toggle(val label: String, val value: Boolean, val onChange: String) : BodyNode()
+  data class Card(val body: List<BodyNode>) : BodyNode()
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
   data class Unknown(val type: String) : BodyNode()
@@ -405,60 +406,7 @@ data class RenderPayload(
       return try {
         val root = JSONObject(json)
         val screen = root.getJSONObject("screen")
-        val bodyJson = screen.getJSONArray("body")
-        val body = mutableListOf<BodyNode>()
-        for (index in 0 until bodyJson.length()) {
-          val node = bodyJson.getJSONObject(index)
-          body.add(
-            when (node.getString("type")) {
-              "text" -> BodyNode.Text(
-                node.getString("value"),
-                node.optString("role", null),
-                node.optString("color", null),
-              )
-              "metric" -> BodyNode.Metric(
-                node.getString("label"),
-                node.getString("value"),
-                node.optString("unit", null),
-                node.optString("color", null),
-              )
-              "list" -> {
-                val itemsJson = node.getJSONArray("items")
-                val items = mutableListOf<ListEntry>()
-                for (itemIndex in 0 until itemsJson.length()) {
-                  val item = itemsJson.getJSONObject(itemIndex)
-                  items.add(
-                    ListEntry(
-                      item.getString("id"),
-                      item.getString("label"),
-                      item.optString("detail", null),
-                    )
-                  )
-                }
-                BodyNode.ListView(items, node.optString("onSelect", null))
-              }
-              "button" -> BodyNode.Button(
-                node.getString("label"),
-                node.getString("onTap"),
-                node.optString("role", null),
-              )
-              "progressRing" -> BodyNode.ProgressRing(
-                node.getDouble("value"),
-                node.optString("label", null),
-                node.optString("color", null),
-              )
-              "spacer" -> BodyNode.Spacer
-              "toggle" -> BodyNode.Toggle(
-                node.getString("label"),
-                node.getBoolean("value"),
-                node.getString("onChange"),
-              )
-              "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
-              "divider" -> BodyNode.Divider
-              else -> BodyNode.Unknown(node.getString("type"))
-            }
-          )
-        }
+        val body = parseBody(screen.getJSONArray("body"))
         val theme = mutableMapOf<String, String>()
         root.optJSONObject("theme")?.let { themeJson ->
           for (name in themeJson.keys()) {
@@ -475,6 +423,63 @@ data class RenderPayload(
       } catch (error: Exception) {
         null
       }
+    }
+
+    private fun parseBody(bodyJson: org.json.JSONArray): List<BodyNode> {
+      val body = mutableListOf<BodyNode>()
+      for (index in 0 until bodyJson.length()) {
+        body.add(parseNode(bodyJson.getJSONObject(index)))
+      }
+      return body
+    }
+
+    private fun parseNode(node: JSONObject): BodyNode = when (node.getString("type")) {
+      "text" -> BodyNode.Text(
+        node.getString("value"),
+        node.optString("role", null),
+        node.optString("color", null),
+      )
+      "metric" -> BodyNode.Metric(
+        node.getString("label"),
+        node.getString("value"),
+        node.optString("unit", null),
+        node.optString("color", null),
+      )
+      "list" -> {
+        val itemsJson = node.getJSONArray("items")
+        val items = mutableListOf<ListEntry>()
+        for (itemIndex in 0 until itemsJson.length()) {
+          val item = itemsJson.getJSONObject(itemIndex)
+          items.add(
+            ListEntry(
+              item.getString("id"),
+              item.getString("label"),
+              item.optString("detail", null),
+            )
+          )
+        }
+        BodyNode.ListView(items, node.optString("onSelect", null))
+      }
+      "button" -> BodyNode.Button(
+        node.getString("label"),
+        node.getString("onTap"),
+        node.optString("role", null),
+      )
+      "progressRing" -> BodyNode.ProgressRing(
+        node.getDouble("value"),
+        node.optString("label", null),
+        node.optString("color", null),
+      )
+      "spacer" -> BodyNode.Spacer
+      "toggle" -> BodyNode.Toggle(
+        node.getString("label"),
+        node.getBoolean("value"),
+        node.getString("onChange"),
+      )
+      "card" -> BodyNode.Card(parseBody(node.getJSONArray("body")))
+      "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
+      "divider" -> BodyNode.Divider
+      else -> BodyNode.Unknown(node.getString("type"))
     }
   }
 }
@@ -507,6 +512,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -521,7 +527,6 @@ import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.foundation.lazy.items
 
 // Brand palette — the single green accent shared with the wear.js site.
 private val BrandGreen = Color(0xFF4DF08C)
@@ -570,63 +575,7 @@ fun RenderTreeScreen(model: RenderModel) {
         }
       }
       payload.body.forEach { node ->
-        when (node) {
-          is BodyNode.Text -> item {
-            Text(
-              text = node.value,
-              color = glanceColor(node.color, theme),
-              textAlign = TextAlign.Center,
-              modifier = Modifier.padding(vertical = 4.dp),
-            )
-          }
-          is BodyNode.Metric -> item { MetricTile(node, theme) }
-          is BodyNode.ListView -> items(node.items) { entry ->
-            Chip(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-              colors = ChipDefaults.secondaryChipColors(),
-              label = { Text(entry.label) },
-              secondaryLabel = entry.detail?.let { { Text(it) } },
-              onClick = { node.onSelect?.let { model.send(it, entry.id) } },
-            )
-          }
-          is BodyNode.Button -> item {
-            Button(
-              onClick = { model.send(node.onTap) },
-              modifier = Modifier.padding(vertical = 4.dp),
-            ) { Text(node.label) }
-          }
-          is BodyNode.ProgressRing -> item { ProgressRing(node, theme) }
-          BodyNode.Spacer -> item { Spacer(Modifier.height(12.dp)) }
-          is BodyNode.Toggle -> item {
-            // A Chip that flips on tap, colored when on — reliable across
-            // Wear Compose versions and clear at a glance.
-            Chip(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-              colors = if (node.value) ChipDefaults.primaryChipColors()
-              else ChipDefaults.secondaryChipColors(),
-              label = { Text(node.label) },
-              secondaryLabel = { Text(if (node.value) "On" else "Off") },
-              onClick = { model.send(node.onChange, (!node.value).toString()) },
-            )
-          }
-          is BodyNode.SectionHeader -> item {
-            Text(
-              text = node.label.uppercase(),
-              style = MaterialTheme.typography.caption2,
-              color = MaterialTheme.colors.onSurfaceVariant,
-              modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
-            )
-          }
-          BodyNode.Divider -> item {
-            Box(
-              Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp)
-                .background(Color(0x22FFFFFF))
-            )
-          }
-          is BodyNode.Unknown -> item {
-            Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
-          }
-        }
+        item { RenderNodeContent(node, model, theme) }
       }
       if (payload.canGoBack) {
         item {
@@ -638,6 +587,66 @@ fun RenderTreeScreen(model: RenderModel) {
         }
       }
     }
+  }
+}
+
+/** Renders one node's content (no lazy-list item wrapper), so cards can nest. */
+@Composable
+private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<String, String>) {
+  when (node) {
+    is BodyNode.Text -> Text(
+      text = node.value,
+      color = glanceColor(node.color, theme),
+      textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
+    is BodyNode.Metric -> MetricTile(node, theme)
+    is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
+      node.items.forEach { entry ->
+        Chip(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+          colors = ChipDefaults.secondaryChipColors(),
+          label = { Text(entry.label) },
+          secondaryLabel = entry.detail?.let { { Text(it) } },
+          onClick = { node.onSelect?.let { model.send(it, entry.id) } },
+        )
+      }
+    }
+    is BodyNode.Button -> Button(
+      onClick = { model.send(node.onTap) },
+      modifier = Modifier.padding(vertical = 4.dp),
+    ) { Text(node.label) }
+    is BodyNode.ProgressRing -> ProgressRing(node, theme)
+    BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
+    is BodyNode.Toggle -> Chip(
+      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+      colors = if (node.value) ChipDefaults.primaryChipColors()
+      else ChipDefaults.secondaryChipColors(),
+      label = { Text(node.label) },
+      secondaryLabel = { Text(if (node.value) "On" else "Off") },
+      onClick = { model.send(node.onChange, (!node.value).toString()) },
+    )
+    is BodyNode.Card -> Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+        .padding(12.dp),
+    ) {
+      node.body.forEach { child -> RenderNodeContent(child, model, theme) }
+    }
+    is BodyNode.SectionHeader -> Text(
+      text = node.label.uppercase(),
+      style = MaterialTheme.typography.caption2,
+      color = MaterialTheme.colors.onSurfaceVariant,
+      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+    )
+    BodyNode.Divider -> Box(
+      Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
+    )
+    is BodyNode.Unknown -> Text(
+      text = "unsupported: " + node.type,
+      style = MaterialTheme.typography.caption3,
+    )
   }
 }
 

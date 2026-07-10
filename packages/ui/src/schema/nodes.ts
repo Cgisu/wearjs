@@ -68,6 +68,13 @@ export interface SpacerNode {
   type: 'spacer'
 }
 
+/** A grouped container that holds child nodes — the layout building block. */
+export interface CardNode {
+  type: 'card'
+  /** Child nodes (the default slot). */
+  body: BodyNode[]
+}
+
 /** An on/off switch row. */
 export interface ToggleNode {
   type: 'toggle'
@@ -96,6 +103,7 @@ export type BodyNode =
   | ProgressRingNode
   | SpacerNode
   | ToggleNode
+  | CardNode
   | SectionHeaderNode
   | DividerNode
 

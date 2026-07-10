@@ -1,4 +1,4 @@
-import type { RenderPayload, ScreenNode } from './schema/nodes'
+import type { BodyNode, RenderPayload, ScreenNode } from './schema/nodes'
 import { SCHEMA_VERSION } from './schema/nodes'
 import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
 
@@ -35,7 +35,7 @@ export class HandlerRegistry {
   }
 }
 
-const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry) => {
+const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry): BodyNode => {
   switch (node.type) {
     case 'list':
       return {
@@ -49,6 +49,9 @@ const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry) => {
         ...node,
         onChange: registry.register((value?: string) => node.onChange(value === 'true')),
       }
+    case 'card':
+      // Recurse so nested children register their handlers too.
+      return { ...node, body: node.body.map(child => serializeNode(child, registry)) }
     default:
       return node
   }

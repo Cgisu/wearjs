@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: `WCard` (`card({ body })`) — a container node that holds
+  child nodes and nests. The serializer and both renderers recurse into it,
+  so cards can contain any nodes, including other cards. The watchOS renderer
+  moved to a recursive `NodeView`, the Wear OS renderer to a reusable
+  `RenderNodeContent`.
 - `@wearjs/ui`: the Glance component model — `defineGlance({ render })` makes
   a reusable component (props in, render tree out, composed by nesting), and
   the built-in `W*` layer (`WScreen`, `WMetric`, `WList`, …) is the blessed

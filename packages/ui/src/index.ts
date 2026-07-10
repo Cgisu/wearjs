@@ -8,6 +8,7 @@ export {
   progressRing,
   spacer,
   toggle,
+  card,
   sectionHeader,
   divider,
 } from './builders'
@@ -29,6 +30,7 @@ export {
   WProgressRing,
   WSpacer,
   WToggle,
+  WCard,
   WSectionHeader,
   WDivider,
   defineGlance,

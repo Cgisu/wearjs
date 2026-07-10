@@ -1,6 +1,7 @@
 import type {
   BodyNode,
   ButtonNode,
+  CardNode,
   DividerNode,
   GlanceColor,
   ListItem,
@@ -37,6 +38,11 @@ export interface AuthoredToggle extends Omit<ToggleNode, 'onChange'> {
   onChange: ChangeHandler
 }
 
+/** A card whose children are authored nodes (serialized recursively). */
+export interface AuthoredCard extends Omit<CardNode, 'body'> {
+  body: AuthoredBodyNode[]
+}
+
 export type AuthoredBodyNode =
   | TextNode
   | MetricNode
@@ -45,6 +51,7 @@ export type AuthoredBodyNode =
   | ProgressRingNode
   | SpacerNode
   | AuthoredToggle
+  | AuthoredCard
   | SectionHeaderNode
   | DividerNode
 
@@ -108,6 +115,11 @@ export const toggle = (props: {
   value: boolean
   onChange: ChangeHandler
 }): AuthoredToggle => ({ type: 'toggle', ...props })
+
+export const card = (props: { body: AuthoredBodyNode[] }): AuthoredCard => ({
+  type: 'card',
+  ...props,
+})
 
 export const sectionHeader = (label: string): SectionHeaderNode => ({ type: 'sectionHeader', label })
 
