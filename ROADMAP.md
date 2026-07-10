@@ -23,26 +23,38 @@ The foundation (dual native rendering, engines, bridge, CLI loop, plugins)
 is done. v0.2 grows the surface developers actually write against, and lands
 before going public — a thin surface shouldn't ship wide.
 
+A component is a **Glance** — a reusable unit, not a stateful instance. Its
+API is **props** (typed inputs), **events** (`onX` callback props that
+round-trip through the bridge), and **slots** (child-node arrays via `body`
+on container components). There are no per-component methods or lifecycle —
+imperative needs are declarative props or plugin calls, and lifecycle lives
+at app and screen level (below).
+
 1. **Theming + wearx** — `defineTheme` lets an app set its accent, palette,
    and type scale as semantic tokens that flow to both renderers (no raw
    hex/px in app code). **wearx** is the global state store: explicit,
    selector-based, with computed values, for cross-screen state beyond a
-   single screen's `set`.
+   single screen's `set`. ✅ Next: `wearx.whenever(selector, cb)` to run a
+   side effect when a state slice changes.
 2. **Schema v2 components** — the watch-appropriate set beyond today's seven
-   nodes: `image`, `icon`, `toggle`, `slider`, `stepper`, `chip`,
-   `sectionHeader`, `card`, `input`, `divider`. Each lands schema → DSL →
+   nodes: `image`, `icon`, `toggle` ✅, `slider`, `stepper`, `chip`,
+   `sectionHeader` ✅, `card`, `input`, `divider` ✅. Each lands schema → DSL →
    both renderers → generated docs in one commit.
-3. **wear-router** — typed routes with params and navigation guards over the
-   existing screen stack; the platform back gesture keeps feeding the same
-   stack.
-4. **Docs generated from source** — the API/DSL reference is emitted from the
+3. **Glance components** — `defineGlance({ props, render })` for composable,
+   reusable units, and a built-in **`W*`** component layer (`WScreen`,
+   `WMetric`, `WList`, …) as the blessed authoring surface over the nodes.
+   Components are stateless (props in, tree out); state stays in `wearx` or
+   the screen. Views are plain builder calls, not markup.
+4. **wear-router** — typed routes with params, navigation guards, and screen
+   lifecycle (`onEnter` / `onLeave`) over the existing screen stack; the
+   platform back gesture keeps feeding the same stack.
+5. **App lifecycle** — `onResume` / `onPause` for the foreground and
+   wrist-down transitions, alongside the existing `start` / `stop`.
+6. **Docs generated from source** — the API/DSL reference is emitted from the
    TypeScript types and the render-tree schema so it cannot drift from the
    code; guide prose stays hand-written. Plus interactive examples and copy
    buttons throughout.
-5. **`W*` authoring layer** — `@wearjs/jsx` exposes `WScreen`, `WMetric`,
-   `WList`, … that compile to the same render tree, for authors who prefer
-   tags to builder functions.
-6. **Dev loop → create-wear → publish** — live reload of the bundled app
+7. **Dev loop → create-wear → publish** — live reload of the bundled app
    completes `wear run`; `npm create wear@latest` scaffolds a pre-wired
    project; then publish the matured alpha.
 
