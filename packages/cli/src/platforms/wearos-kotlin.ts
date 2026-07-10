@@ -386,6 +386,8 @@ sealed class BodyNode {
   data class Button(val label: String, val onTap: String, val role: String?) : BodyNode()
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
   object Spacer : BodyNode()
+  data class SectionHeader(val label: String) : BodyNode()
+  object Divider : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 }
 
@@ -445,6 +447,8 @@ data class RenderPayload(
                 node.optString("color", null),
               )
               "spacer" -> BodyNode.Spacer
+              "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
+              "divider" -> BodyNode.Divider
               else -> BodyNode.Unknown(node.getString("type"))
             }
           )
@@ -486,6 +490,7 @@ class RenderModel {
 
 export const renderTreeScreenKt = (packageName: string): string => `package ${packageName}
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -586,6 +591,20 @@ fun RenderTreeScreen(model: RenderModel) {
           }
           is BodyNode.ProgressRing -> item { ProgressRing(node, theme) }
           BodyNode.Spacer -> item { Spacer(Modifier.height(12.dp)) }
+          is BodyNode.SectionHeader -> item {
+            Text(
+              text = node.label.uppercase(),
+              style = MaterialTheme.typography.caption2,
+              color = MaterialTheme.colors.onSurfaceVariant,
+              modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+            )
+          }
+          BodyNode.Divider -> item {
+            Box(
+              Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp)
+                .background(Color(0x22FFFFFF))
+            )
+          }
           is BodyNode.Unknown -> item {
             Text(text = "unsupported: " + node.type, style = MaterialTheme.typography.caption3)
           }

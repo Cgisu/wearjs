@@ -49,6 +49,8 @@ enum BodyNode: Codable {
   case button(label: String, onTap: String, role: String?)
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
+  case sectionHeader(label: String)
+  case divider
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
@@ -91,6 +93,10 @@ enum BodyNode: Codable {
       )
     case "spacer":
       self = .spacer
+    case "sectionHeader":
+      self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
+    case "divider":
+      self = .divider
     default:
       self = .unknown(type: type)
     }
@@ -598,6 +604,14 @@ struct RenderTreeView: View {
       .padding(.vertical, 6)
     case .spacer:
       Spacer(minLength: 12)
+    case let .sectionHeader(label):
+      Text(label.uppercased())
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6)
+    case .divider:
+      Divider().padding(.vertical, 4)
     case let .unknown(type):
       Text("unsupported: \\(type)").font(.caption2).foregroundStyle(.secondary)
     }

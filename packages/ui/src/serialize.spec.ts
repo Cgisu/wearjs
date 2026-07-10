@@ -1,6 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { button, list, metric, progressRing, screen, spacer, text } from './builders'
+import { button, divider, list, metric, progressRing, screen, sectionHeader, spacer, text } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { SCHEMA_VERSION } from './schema/nodes'
 import { defineTheme, resetTheme } from './theme'
@@ -23,6 +23,11 @@ describe('builders', () => {
       role: 'title',
       color: 'muted',
     })
+  })
+
+  it('builds structural nodes', () => {
+    expect(sectionHeader('Workouts')).toEqual({ type: 'sectionHeader', label: 'Workouts' })
+    expect(divider()).toEqual({ type: 'divider' })
   })
 })
 

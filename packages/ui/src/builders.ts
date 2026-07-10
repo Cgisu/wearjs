@@ -1,12 +1,14 @@
 import type {
   BodyNode,
   ButtonNode,
+  DividerNode,
   GlanceColor,
   ListItem,
   ListNode,
   MetricNode,
   ProgressRingNode,
   ScreenNode,
+  SectionHeaderNode,
   SpacerNode,
   TextNode,
   TextRole,
@@ -30,7 +32,14 @@ export interface AuthoredButton extends Omit<ButtonNode, 'onTap'> {
 }
 
 export type AuthoredBodyNode =
-  TextNode | MetricNode | AuthoredList | AuthoredButton | ProgressRingNode | SpacerNode
+  | TextNode
+  | MetricNode
+  | AuthoredList
+  | AuthoredButton
+  | ProgressRingNode
+  | SpacerNode
+  | SectionHeaderNode
+  | DividerNode
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -86,5 +95,9 @@ export const progressRing = (props: {
 })
 
 export const spacer = (): SpacerNode => ({ type: 'spacer' })
+
+export const sectionHeader = (label: string): SectionHeaderNode => ({ type: 'sectionHeader', label })
+
+export const divider = (): DividerNode => ({ type: 'divider' })
 
 export type BodyNodes = BodyNode[]

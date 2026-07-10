@@ -68,7 +68,26 @@ export interface SpacerNode {
   type: 'spacer'
 }
 
-export type BodyNode = TextNode | MetricNode | ListNode | ButtonNode | ProgressRingNode | SpacerNode
+/** A group heading above a run of items — the list-section label. */
+export interface SectionHeaderNode {
+  type: 'sectionHeader'
+  label: string
+}
+
+/** A hairline separator between items. */
+export interface DividerNode {
+  type: 'divider'
+}
+
+export type BodyNode =
+  | TextNode
+  | MetricNode
+  | ListNode
+  | ButtonNode
+  | ProgressRingNode
+  | SpacerNode
+  | SectionHeaderNode
+  | DividerNode
 
 export interface ScreenNode {
   type: 'screen'

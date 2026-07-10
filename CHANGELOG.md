@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: `sectionHeader(label)` and `divider()` structural nodes for
+  grouping list-heavy screens — a muted uppercase group label and a hairline
+  separator, rendered natively on both platforms. First of the schema v2
+  component set.
 - `@wearjs/ui`: `defineTheme` sets an app's semantic palette (accent,
   positive, warning, critical, muted) as hex overrides that ride the render
   payload to both native renderers; unset colors fall back to the built-in

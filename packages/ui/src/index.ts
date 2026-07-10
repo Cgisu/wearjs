@@ -1,5 +1,15 @@
 export * from './schema/nodes'
-export { screen, text, metric, list, button, progressRing, spacer } from './builders'
+export {
+  screen,
+  text,
+  metric,
+  list,
+  button,
+  progressRing,
+  spacer,
+  sectionHeader,
+  divider,
+} from './builders'
 export type {
   AuthoredScreen,
   AuthoredBodyNode,
