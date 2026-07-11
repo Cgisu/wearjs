@@ -525,31 +525,50 @@ struct RenderTreeView: View {
   var body: some View {
     if let payload = model.payload {
       NavigationStack {
-        ScrollView {
-          VStack(alignment: .center, spacing: 12) {
-            // Stable positional identity keeps SwiftUI diffing effective
-            // across re-renders of the (small) glance tree.
-            ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
-              NodeView(node: node, model: model)
+        ScreenScroll(payload: payload, model: model)
+          .toolbar {
+            if payload.canGoBack {
+              // A native chevron in the leading nav slot — reliable and it
+              // reads as back, unlike a text pill. (True edge-swipe-back
+              // needs real push navigation, which the JS-owned stack drives
+              // from one payload at a time.)
+              ToolbarItem(placement: .cancellationAction) {
+                Button {
+                  model.send(handlerId: "__back")
+                } label: {
+                  Image(systemName: "chevron.backward")
+                }
+              }
             }
           }
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, 6)
-        }
-        .navigationTitle(payload.screen.title ?? "")
-        .toolbar {
-          if payload.canGoBack {
-            ToolbarItem(placement: .cancellationAction) {
-              Button("Back") { model.send(handlerId: "__back") }
-            }
-          }
-        }
       }
     } else {
       ProgressView()
     }
   }
+}
 
+/// One screen's scrollable content plus its title. Rendered at both the
+/// navigation root and the pushed destination so the current screen shows
+/// with a working native back affordance.
+private struct ScreenScroll: View {
+  let payload: RenderPayload
+  let model: RenderModel
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .center, spacing: 12) {
+        // Stable positional identity keeps SwiftUI diffing effective across
+        // re-renders of the (small) glance tree.
+        ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
+          NodeView(node: node, model: model)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.horizontal, 6)
+    }
+    .navigationTitle(payload.screen.title ?? "")
+  }
 }
 
 /// Renders one node. A struct (not a some-View function) so it can recurse
