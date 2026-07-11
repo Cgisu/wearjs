@@ -9,11 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Native tests: generated Wear OS shells now ship JVM unit tests for the
+- Native tests: generated Wear OS shells now ship (1) JVM unit tests for the
   render-tree parser (`RenderPayload.parse`), run by `gradle
-  testDebugUnitTest` with no emulator. CI runs them, closing the gap where
-  the native side was only compile-checked. This is the native counterpart
-  to the `@wearjs/ui` serializer tests — the two ends of the schema.
+  testDebugUnitTest` with no emulator, and (2) an on-device Compose
+  interaction test that taps a control and asserts the tap round-trips
+  through the bridge to JS and back to a new screen (`gradle
+  connectedDebugAndroidTest`). CI runs both, closing the gap where the
+  native side was only compile-checked — the interaction test catches
+  exactly the class of bug (a tap that never reaches JS) that previously
+  shipped and was caught only by hand.
 
 - `@wearjs/ui`: `WCard` (`card({ body })`) — a container node that holds
   child nodes and nests. The serializer and both renderers recurse into it,

@@ -154,6 +154,14 @@ describe('wearos template', () => {
     const parseTest = files.find(f => f.path.endsWith('RenderTreeParseTest.kt'))!.content as string
     expect(parseTest).toContain('RenderPayload.parse')
     expect(parseTest).toContain('parsesEveryNodeType')
+
+    // Ships the on-device interaction test (gradle connectedDebugAndroidTest).
+    expect(paths).toContain('app/src/androidTest/java/com/example/mywatch/RenderInteractionTest.kt')
+    expect(gradle).toContain('testInstrumentationRunner')
+    expect(gradle).toContain("androidTestImplementation 'androidx.compose.ui:ui-test-junit4:")
+    const interaction = files.find(f => f.path.endsWith('RenderInteractionTest.kt'))!.content as string
+    expect(interaction).toContain('createAndroidComposeRule<MainActivity>')
+    expect(interaction).toContain('performClick')
   })
 
   it('both shells share one bootstrap contract', () => {

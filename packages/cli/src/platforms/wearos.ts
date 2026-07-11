@@ -1,7 +1,7 @@
 import type { PlatformContext, PlatformDefinition } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
-import { renderTreeParseTestKt } from './wearos-kotlin-tests'
+import { renderInteractionTestKt, renderTreeParseTestKt } from './wearos-kotlin-tests'
 
 const applicationIdFor = (ctx: PlatformContext): string =>
   ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
@@ -52,6 +52,7 @@ android {
     targetSdk ${targetSdk}
     versionCode 1
     versionName '1.0.0'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   }
 
   buildFeatures {
@@ -82,6 +83,12 @@ dependencies {
   // org.json overrides the android.jar stub so JSONObject works off-device.
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
+
+  // On-device interaction test (gradle connectedDebugAndroidTest): drives a
+  // real tap through Compose → bridge → Rhino → JS and back.
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+  androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.7.5'
+  debugImplementation 'androidx.compose.ui:ui-test-manifest:1.7.5'
 }
 `
 }
@@ -96,6 +103,7 @@ export const wearosPlatform: PlatformDefinition = {
     const packagePath = applicationId.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
     const testDir = `app/src/test/java/${packagePath}`
+    const androidTestDir = `app/src/androidTest/java/${packagePath}`
     const health = ctx.config.capabilities?.health ?? false
     return [
       {
@@ -136,6 +144,10 @@ include ':app'
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt(applicationId) },
+      {
+        path: `${androidTestDir}/RenderInteractionTest.kt`,
+        content: renderInteractionTestKt(applicationId),
+      },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
       { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
     ]

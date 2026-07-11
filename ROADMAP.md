@@ -87,13 +87,13 @@ at app and screen level (below).
 - **Render diffing**: every state change re-serializes and repaints the
   full tree. Fine at glance scale; large lists need keyed diffing before
   the DSL grows list-heavy nodes.
-- **Native-side testing** (paying down): the Wear OS shell now ships JVM
-  unit tests for the render-tree parser, run in CI without an emulator —
-  the first native behavioral tests. This debt has bitten repeatedly (the
-  `model.runtime` wiring that killed taps; the toggle that rendered as a
-  button; a navigation regression), all caught only by hand. Remaining: the
-  watchOS decoder tests, renderer (Compose/SwiftUI) render tests, and an
-  emulator/simulator interaction test (tap → assert the action reached JS).
+- **Native-side testing** (largely paying down): the Wear OS shell now ships
+  JVM parser unit tests *and* an on-device Compose interaction test that
+  drives a real tap through the bridge to JS and back — both run in CI, and
+  the interaction test provably catches the `model.runtime` tap-wiring bug
+  that previously shipped. Remaining: the same interaction coverage for
+  watchOS (harder to automate — the sim can't be tapped headlessly here yet),
+  and Swift decoder unit tests.
 - **Renderer visual parity**: mostly paid — both renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).

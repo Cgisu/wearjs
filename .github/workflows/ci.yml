@@ -72,6 +72,48 @@ jobs:
           # Native render-tree parser tests (JVM, no emulator), then compile.
           ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
+  wearos-interaction:
+    # Drives a real tap through Compose → bridge → Rhino → JS and back, on an
+    # emulator. Catches the interaction bugs compile checks and unit tests
+    # can't — e.g. a tap that never reaches JS.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Generate the Wear OS shell
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
+          cd platforms/wearos && gradle wrapper --gradle-version 8.7 --quiet
+      - name: Run the on-device interaction test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: wearos_small_round
+          working-directory: /tmp/smoke/platforms/wearos
+          script: ./gradlew connectedDebugAndroidTest --no-daemon
+
   watchos-shell:
     runs-on: macos-14
     steps:

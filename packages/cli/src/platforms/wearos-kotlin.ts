@@ -519,6 +519,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
@@ -563,6 +564,7 @@ fun RenderTreeScreen(model: RenderModel) {
 
   MaterialTheme(colors = colors) {
     ScalingLazyColumn(
+      modifier = Modifier.testTag("wearRenderTree"),
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
     ) {
