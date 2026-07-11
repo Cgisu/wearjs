@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native tests: generated Wear OS shells now ship JVM unit tests for the
+  render-tree parser (`RenderPayload.parse`), run by `gradle
+  testDebugUnitTest` with no emulator. CI runs them, closing the gap where
+  the native side was only compile-checked. This is the native counterpart
+  to the `@wearjs/ui` serializer tests — the two ends of the schema.
+
 - `@wearjs/ui`: `WCard` (`card({ body })`) — a container node that holds
   child nodes and nests. The serializer and both renderers recurse into it,
   so cards can contain any nodes, including other cards. The watchOS renderer

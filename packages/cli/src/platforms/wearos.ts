@@ -1,6 +1,7 @@
 import type { PlatformContext, PlatformDefinition } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
+import { renderTreeParseTestKt } from './wearos-kotlin-tests'
 
 const applicationIdFor = (ctx: PlatformContext): string =>
   ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
@@ -76,6 +77,11 @@ dependencies {
   // isolates it behind WearRuntime so a QuickJS/Hermes NDK build can
   // replace it without touching app code.
   implementation 'org.mozilla:rhino:1.7.15'
+
+  // Local JVM tests for the render-tree parser (no emulator needed).
+  // org.json overrides the android.jar stub so JSONObject works off-device.
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20240303'
 }
 `
 }
@@ -89,6 +95,7 @@ export const wearosPlatform: PlatformDefinition = {
     const applicationId = applicationIdFor(ctx)
     const packagePath = applicationId.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
+    const testDir = `app/src/test/java/${packagePath}`
     const health = ctx.config.capabilities?.health ?? false
     return [
       {
@@ -128,6 +135,7 @@ include ':app'
       { path: `${sourceDir}/WearRuntime.kt`, content: wearRuntimeKt(applicationId, health) },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
+      { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt(applicationId) },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
       { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
     ]

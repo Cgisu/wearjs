@@ -146,6 +146,14 @@ describe('wearos template', () => {
     expect(runtime).toContain('"js error in $filename: ${error.message}"')
     // Without this wiring, Compose taps silently never reach JS.
     expect(runtime).toContain('model.runtime = this')
+
+    // Ships native render-tree parser tests (run by `gradle testDebugUnitTest`).
+    expect(paths).toContain('app/src/test/java/com/example/mywatch/RenderTreeParseTest.kt')
+    expect(gradle).toContain("testImplementation 'junit:junit:")
+    expect(gradle).toContain("testImplementation 'org.json:json:")
+    const parseTest = files.find(f => f.path.endsWith('RenderTreeParseTest.kt'))!.content as string
+    expect(parseTest).toContain('RenderPayload.parse')
+    expect(parseTest).toContain('parsesEveryNodeType')
   })
 
   it('both shells share one bootstrap contract', () => {

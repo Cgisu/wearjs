@@ -37,8 +37,8 @@ jobs:
         run: pnpm build
 
   wearos-shell:
-    # The generated Wear OS project must compile; macOS runners cover the
-    # watchOS shell in a later lane.
+    # The generated Wear OS project must pass its native render-tree parser
+    # tests and compile; macOS runners cover the watchOS shell in a later lane.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +57,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
-      - name: Generate and build the Wear OS shell
+      - name: Generate, test, and build the Wear OS shell
         run: |
           pnpm install --frozen-lockfile
           pnpm build
@@ -69,7 +69,8 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos
           gradle wrapper --gradle-version 8.7 --quiet
-          ./gradlew assembleDebug --no-daemon
+          # Native render-tree parser tests (JVM, no emulator), then compile.
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
 
   watchos-shell:
     runs-on: macos-14
