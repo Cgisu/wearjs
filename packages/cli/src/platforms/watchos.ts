@@ -8,6 +8,7 @@ import {
   wearAppSwift,
   wearRuntimeSwift,
 } from './watchos-swift'
+import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { makeBootstrapJs } from './shell-bootstrap'
 
 const targetName = (ctx: PlatformContext): string =>
@@ -56,7 +57,28 @@ targets:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-${healthUsage}`
+${healthUsage}  ${name}UITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    deploymentTarget: '${deploymentTarget}'
+    sources:
+      - UITests
+    dependencies:
+      - target: ${name}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.uitests
+      TEST_TARGET_NAME: ${name}
+      GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ${name}:
+    build:
+      targets:
+        ${name}: all
+        ${name}UITests: [test]
+    test:
+      targets:
+        - ${name}UITests
+`
 }
 
 export interface WatchSimulator {
@@ -119,6 +141,10 @@ export const watchosPlatform: PlatformDefinition = {
     { path: 'Sources/WearShim.c', content: wearShimC },
     { path: 'Sources/WearBridging.h', content: bridgingHeader },
     { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
+    {
+      path: 'UITests/RenderInteractionUITests.swift',
+      content: renderInteractionUITestsSwift,
+    },
     ...quickjsFiles(),
     { path: '.gitignore', content: '*.xcodeproj/\nInfo.plist\nbuild/\nDerivedData/\n' },
   ],

@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   native side was only compile-checked — the interaction test catches
   exactly the class of bug (a tap that never reaches JS) that previously
   shipped and was caught only by hand.
+- Native tests: generated watchOS shells now ship an on-device XCUITest
+  (`RenderInteractionUITests`) that launches the app and drives the same
+  round-trip — tap a list row → `navigate('detail')` → tap the detail's Done
+  button → `app.back()` pops to the list — asserting each tap reaches JS and
+  re-renders. XcodeGen emits a `bundle.ui-testing` target and a scheme, so
+  `xcodebuild test` runs it on a watch simulator; CI adds a `watchos-interaction`
+  lane. watchOS gained XCUITest support in the Xcode 26 toolchain, so the
+  interaction coverage that previously existed only on Wear OS now covers both
+  renderers.
 
 - `@wearjs/ui`: `WCard` (`card({ body })`) — a container node that holds
   child nodes and nests. The serializer and both renderers recurse into it,

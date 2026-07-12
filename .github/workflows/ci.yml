@@ -145,3 +145,40 @@ jobs:
             -import-objc-header Sources/WearBridging.h -I Vendor/quickjs Sources/*.swift
           node --check Resources/bootstrap.js
           node --check app/app.js
+
+  watchos-interaction:
+    # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a
+    # watch simulator. watchOS gained XCUITest support in the Xcode 26
+    # toolchain, so this runs via `xcodebuild test` (the Wear OS counterpart is
+    # `wearos-interaction`). Needs a runner image that provides Xcode 26+.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Select the latest Xcode (XCUITest needs the Xcode 26 toolchain)
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26* 2>/dev/null | sort -V | tail -n1 || echo /Applications/Xcode.app)/Contents/Developer"
+      - name: Generate the watchOS shell
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          brew install xcodegen
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
+          cd platforms/watchos && xcodegen generate
+      - name: Run the on-device interaction test
+        run: |
+          cd /tmp/smoke/platforms/watchos
+          UDID=$(xcrun simctl list devices available --json \
+            | jq -r '.devices | to_entries[] | select(.key | test("watchOS")) | .value[0].udid' \
+            | head -n1)
+          echo "Using watch simulator $UDID"
+          xcodebuild test -project CIWatch.xcodeproj -scheme CIWatch \
+            -destination "platform=watchOS Simulator,id=$UDID"

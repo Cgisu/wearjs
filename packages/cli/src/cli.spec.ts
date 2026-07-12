@@ -64,6 +64,7 @@ describe('watchos template', () => {
       'Sources/WearShim.c',
       'Sources/WearBridging.h',
       'Resources/bootstrap.js',
+      'UITests/RenderInteractionUITests.swift',
       'Vendor/quickjs/quickjs.c',
       'Vendor/quickjs/quickjs.h',
       'Vendor/quickjs/libregexp.c',
@@ -102,6 +103,26 @@ describe('watchos template', () => {
     expect(bootstrap).toContain("WEAR_PLATFORM = 'watchos'")
     expect(bootstrap).toContain('WearWatchosBridge')
     expect(bootstrap).toContain('__wearHost')
+  })
+
+  it('ships an on-device UI interaction test with a UI-testing target', () => {
+    const files = getPlatformDefinition('watchos').generate(ctx())
+    const yml = files.find(f => f.path === 'project.yml')!.content as string
+    // A dedicated ui-testing target + a scheme whose test action runs it, or
+    // `xcodebuild test` has nothing to launch.
+    expect(yml).toContain('MyWatchAppUITests:')
+    expect(yml).toContain('type: bundle.ui-testing')
+    expect(yml).toContain('TEST_TARGET_NAME: MyWatchApp')
+    // The ui-testing target has no Info.plist of its own; codesign needs one.
+    expect(yml).toContain('GENERATE_INFOPLIST_FILE: YES')
+    expect(yml).toContain('schemes:')
+
+    const uitest = files.find(f => f.path === 'UITests/RenderInteractionUITests.swift')!
+      .content as string
+    expect(uitest).toContain('XCUIApplication()')
+    // Drives the starter app's navigation round-trip through the bridge to JS.
+    expect(uitest).toContain('Outdoor Run')
+    expect(uitest).toContain('list tap did not round-trip to JS')
   })
 
   it('rejects unknown platforms', () => {
