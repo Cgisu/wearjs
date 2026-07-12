@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: route params on the navigation stack — a screen hands data to
+  the next via `navigate(screenId, params)`, read back through `ctx.params` in
+  the screen function. Params live on the stack frame, so they're restored when
+  the back gesture returns to a screen. This replaces the "stash the hand-off
+  value in global state" workaround; the starter app now passes the tapped
+  workout as `navigate('detail', { workout: id })`. Untyped for now
+  (`RouteParams` is `Record<string, unknown>`); typed routes, guards, and
+  screen lifecycle (`onEnter`/`onLeave`) follow as the rest of `wear-router`.
+
 - Native tests: generated Wear OS shells now ship (1) JVM unit tests for the
   render-tree parser (`RenderPayload.parse`), run by `gradle
   testDebugUnitTest` with no emulator, and (2) an on-device Compose

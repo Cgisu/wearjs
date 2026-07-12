@@ -142,6 +142,62 @@ describe('WearApp', () => {
     expect(last().canGoBack).toBe(false)
   })
 
+  it('passes route params to the navigated screen and restores them on back', () => {
+    const app = defineApp<Record<string, never>>({
+      state: {},
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [
+              button({ label: 'Run', onTap: () => navigate('detail', { workout: 'run' }) }),
+              button({ label: 'Swim', onTap: () => navigate('detail', { workout: 'swim' }) }),
+            ],
+          }),
+        detail: ({ params }) =>
+          screen({
+            title: 'Detail',
+            body: [metric({ label: 'Workout', value: String(params.workout ?? '-') })],
+          }),
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+
+    // Navigate with params; the detail screen reads ctx.params, not global state.
+    act({ handlerId: (last().screen.body[0] as { onTap: string }).onTap })
+    expect(app.currentScreen()).toBe('detail')
+    expect((last().screen.body[0] as { value: string }).value).toBe('run')
+
+    // Back to home, then navigate the other row: params are per-frame.
+    act({ handlerId: BACK_ACTION })
+    act({ handlerId: (last().screen.body[1] as { onTap: string }).onTap })
+    expect((last().screen.body[0] as { value: string }).value).toBe('swim')
+  })
+
+  it('defaults params to an empty object when navigating without them', () => {
+    const app = defineApp<Record<string, never>>({
+      state: {},
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [button({ label: 'Go', onTap: () => navigate('detail') })],
+          }),
+        detail: ({ params }) =>
+          screen({
+            title: 'Detail',
+            body: [metric({ label: 'Workout', value: String(params.workout ?? '-') })],
+          }),
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+
+    act({ handlerId: (last().screen.body[0] as { onTap: string }).onTap })
+    expect((last().screen.body[0] as { value: string }).value).toBe('-')
+  })
+
   it('ignores stale handler ids from a previous render', () => {
     const { host, act, last, payloads } = makeHost()
     const app = makeApp()

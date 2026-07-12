@@ -137,10 +137,9 @@ const app = defineApp({
   state: {
     heartRate: 72,
     goal: 0.65,
-    selected: undefined,
   },
   screens: {
-    home: ({ state, set, navigate }) =>
+    home: ({ state, navigate }) =>
       screen({
         title: 'Workouts',
         body: [
@@ -151,18 +150,17 @@ const app = defineApp({
               { id: 'run', label: 'Outdoor Run' },
               { id: 'swim', label: 'Pool Swim' },
             ],
-            onSelect: id => {
-              set({ selected: id })
-              navigate('detail')
-            },
+            // Hand the tapped workout to the detail screen as a route param —
+            // no need to stash it in global state.
+            onSelect: id => navigate('detail', { workout: id }),
           }),
         ],
       }),
-    detail: ({ state }) =>
+    detail: ({ params }) =>
       screen({
         title: 'Workout',
         body: [
-          metric({ label: 'Selected', value: state.selected ?? '-' }),
+          metric({ label: 'Selected', value: params.workout ?? '-' }),
           button({ label: 'Done', onTap: () => app.back(), role: 'primary' }),
         ],
       }),

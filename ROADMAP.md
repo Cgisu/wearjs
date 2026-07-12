@@ -45,9 +45,12 @@ at app and screen level (below).
    `WMetric`, `WList`, …) as the blessed authoring surface over the nodes.
    Components are stateless (props in, tree out); state stays in `wearx` or
    the screen. Views are plain builder calls, not markup.
-4. **wear-router** — typed routes with params, navigation guards, and screen
+4. **wear-router** — routes with params, navigation guards, and screen
    lifecycle (`onEnter` / `onLeave`) over the existing screen stack; the
-   platform back gesture keeps feeding the same stack.
+   platform back gesture keeps feeding the same stack. ✅ Stack params:
+   `navigate(id, params)` carries data to the next screen (read via
+   `ctx.params`), restored per frame on back — no more stashing hand-off data
+   in global state. Next: typed route definitions, then guards and lifecycle.
 5. **App lifecycle** — `onResume` / `onPause` for the foreground and
    wrist-down transitions, alongside the existing `start` / `stop`.
 6. **Docs generated from source** — the API/DSL reference is emitted from the

@@ -5,15 +5,33 @@ import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
 import { Store } from './store'
 
+/**
+ * Route params carried on a navigation stack frame — the data one screen
+ * hands the next. Untyped for now; typed routes come with `wear-router`.
+ */
+export type RouteParams = Record<string, unknown>
+
 /** What a screen function receives. */
 export interface ScreenContext<S extends object> {
   state: Readonly<S>
+  /**
+   * Route params passed to this screen by the `navigate` that pushed it —
+   * `{}` at the root and whenever a screen is entered without params. Restored
+   * from the stack frame on back, so a screen sees the same params each visit.
+   */
+  params: Readonly<RouteParams>
   /** Merge state; triggers a re-render of the current screen. */
   set(partial: Partial<S>): void
-  /** Push another screen onto the navigation stack. */
-  navigate(screenId: string): void
+  /** Push a screen onto the navigation stack, optionally with route params. */
+  navigate(screenId: string, params?: RouteParams): void
   /** Pop the navigation stack (no-op at the root). */
   back(): void
+}
+
+/** One entry on the navigation stack: which screen, and the params it got. */
+interface StackFrame {
+  screenId: string
+  params: RouteParams
 }
 
 export type ScreenFn<S extends object> = (ctx: ScreenContext<S>) => AuthoredScreen
@@ -52,7 +70,7 @@ const bridgeHost = (): UiHost => {
 
 export class WearApp<S extends object> {
   private store: Store<S>
-  private stack: string[] = ['home']
+  private stack: StackFrame[] = [{ screenId: 'home', params: {} }]
   private registry = new HandlerRegistry()
   private host?: UiHost
   private unsubscribeStore?: () => void
@@ -85,11 +103,11 @@ export class WearApp<S extends object> {
     this.host = undefined
   }
 
-  navigate(screenId: string): void {
+  navigate(screenId: string, params: RouteParams = {}): void {
     if (!this.definition.screens[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
-    this.stack.push(screenId)
+    this.stack.push({ screenId, params })
     this.render()
   }
 
@@ -111,14 +129,19 @@ export class WearApp<S extends object> {
 
   /** Current screen id (top of the navigation stack). */
   currentScreen(): string {
+    return this.currentFrame().screenId
+  }
+
+  private currentFrame(): StackFrame {
     return this.stack[this.stack.length - 1]
   }
 
   private context(): ScreenContext<S> {
     return {
       state: this.store.get(),
+      params: this.currentFrame().params,
       set: partial => this.store.set(partial),
-      navigate: screenId => this.navigate(screenId),
+      navigate: (screenId, params) => this.navigate(screenId, params),
       back: () => this.back(),
     }
   }
@@ -127,7 +150,7 @@ export class WearApp<S extends object> {
     if (!this.host) {
       return
     }
-    const screenFn = this.definition.screens[this.currentScreen()]
+    const screenFn = this.definition.screens[this.currentFrame().screenId]
     // Rebuild the registry per render so stale handler ids cannot fire.
     this.registry = new HandlerRegistry()
     // Track which wearx stores the screen reads, then subscribe to exactly
