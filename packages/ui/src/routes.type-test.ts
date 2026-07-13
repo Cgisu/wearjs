@@ -1,0 +1,60 @@
+/**
+ * Compile-time test for typed routes. This file is never run and never
+ * shipped — it is excluded from the build and checked by `pnpm typecheck`
+ * (tsconfig.typecheck.json). The `@ts-expect-error` lines are the assertions:
+ * if the type they guard stops being an error, tsc reports the directive as
+ * unused and the check fails. It imports the public barrel so it exercises the
+ * types a consumer actually sees.
+ */
+import { defineApp, screen, metric } from './index'
+
+interface Routes {
+  home: undefined
+  detail: { workout: string }
+}
+
+interface State {
+  n: number
+}
+
+export const typedApp = defineApp<State, Routes>({
+  state: { n: 0 },
+  screens: {
+    home: ({ navigate }) => {
+      navigate('detail', { workout: 'run' }) // ok
+      navigate('home') // ok — param-less route
+      // @ts-expect-error missing required params
+      navigate('detail')
+      // @ts-expect-error wrong param type
+      navigate('detail', { workout: 5 })
+      // @ts-expect-error unknown screen id
+      navigate('nope', {})
+      // @ts-expect-error params passed to a param-less route
+      navigate('home', { x: 1 })
+      return screen({ title: 'Home', body: [] })
+    },
+    detail: ({ params }) => {
+      const w: string = params.workout // params.workout is typed string
+      // @ts-expect-error param not declared on this route
+      params.nope
+      return screen({ title: 'Detail', body: [metric({ label: 'W', value: w })] })
+    },
+  },
+})
+
+// Backward compatibility: untyped defineApp keeps params untyped (unknown) and
+// navigate permissive — existing apps compile unchanged.
+export const untypedApp = defineApp<State>({
+  state: { n: 0 },
+  screens: {
+    home: ({ navigate }) => {
+      navigate('anywhere', { any: 1 }) // ok
+      navigate('anywhere') // ok
+      return screen({ title: 'H', body: [] })
+    },
+    other: ({ params }) => {
+      const x: unknown = params.whatever // untyped params -> unknown
+      return screen({ title: 'O', body: [metric({ label: 'x', value: String(x) })] })
+    },
+  },
+})

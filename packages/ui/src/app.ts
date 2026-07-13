@@ -5,25 +5,56 @@ import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
 import { Store } from './store'
 
-/**
- * Route params carried on a navigation stack frame — the data one screen
- * hands the next. Untyped for now; typed routes come with `wear-router`.
- */
+/** Route params — the data one screen hands the next through `navigate`. */
 export type RouteParams = Record<string, unknown>
 
+/**
+ * A routes map: each screen id to the params it receives (`undefined` for a
+ * param-less screen). Pass one as the second type arg to `defineApp` for typed
+ * navigation. `home` is required — it is the root screen.
+ *
+ *     interface Routes {
+ *       home: undefined
+ *       detail: { workout: string }
+ *     }
+ *     defineApp<State, Routes>({ ... })
+ */
+export type RoutesBase = { home: RouteParams | undefined }
+
+/** Default when no routes are declared: any id, untyped params. */
+export type DefaultRoutes = RoutesBase & Record<string, RouteParams | undefined>
+
+// navigate() args for target K: params are required when the route declares
+// them, optional (and untyped) in the default/unknown case, and forbidden when
+// the route is param-less (`undefined`).
+type NavigateArgs<R, K extends keyof R> = undefined extends R[K]
+  ? [screenId: K, params?: Extract<R[K], RouteParams>]
+  : [screenId: K, params: R[K]]
+
+/** `navigate` as seen by a screen — typed against the app's routes map. */
+export type NavigateFn<R> = <K extends keyof R & string>(...args: NavigateArgs<R, K>) => void
+
+// The params a screen K receives: the route's declared shape, `RouteParams`
+// in the untyped default, or an empty object for a param-less route.
+type ParamsOf<R, K extends keyof R> = RouteParams extends R[K]
+  ? RouteParams
+  : R[K] extends RouteParams
+    ? R[K]
+    : Record<string, never>
+
 /** What a screen function receives. */
-export interface ScreenContext<S extends object> {
+export interface ScreenContext<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> {
   state: Readonly<S>
   /**
    * Route params passed to this screen by the `navigate` that pushed it —
    * `{}` at the root and whenever a screen is entered without params. Restored
    * from the stack frame on back, so a screen sees the same params each visit.
    */
-  params: Readonly<RouteParams>
+  params: Readonly<ParamsOf<R, K>>
   /** Merge state; triggers a re-render of the current screen. */
   set(partial: Partial<S>): void
   /** Push a screen onto the navigation stack, optionally with route params. */
-  navigate(screenId: string, params?: RouteParams): void
+  navigate: NavigateFn<R>
   /** Pop the navigation stack (no-op at the root). */
   back(): void
 }
@@ -34,7 +65,9 @@ interface StackFrame {
   params: RouteParams
 }
 
-export type ScreenFn<S extends object> = (ctx: ScreenContext<S>) => AuthoredScreen
+export type ScreenFn<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> = (
+  ctx: ScreenContext<S, R, K>,
+) => AuthoredScreen
 
 /**
  * A screen with lifecycle hooks. `onEnter` fires when the screen is pushed
@@ -44,20 +77,26 @@ export type ScreenFn<S extends object> = (ctx: ScreenContext<S>) => AuthoredScre
  * `onLeave` to tear down what it started. Returning to a screen via back does
  * not re-fire `onEnter`: it was never left, only covered.
  */
-export interface ScreenDefinition<S extends object> {
-  render: ScreenFn<S>
-  onEnter?(ctx: ScreenContext<S>): void
-  onLeave?(ctx: ScreenContext<S>): void
+export interface ScreenDefinition<
+  S extends object,
+  R = DefaultRoutes,
+  K extends keyof R = keyof R,
+> {
+  render: ScreenFn<S, R, K>
+  onEnter?(ctx: ScreenContext<S, R, K>): void
+  onLeave?(ctx: ScreenContext<S, R, K>): void
 }
 
 /** A screen is a bare render function, or one with lifecycle hooks. */
-export type Screen<S extends object> = ScreenFn<S> | ScreenDefinition<S>
+export type Screen<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> =
+  ScreenFn<S, R, K> | ScreenDefinition<S, R, K>
 
-export interface AppDefinition<S extends object> {
+export interface AppDefinition<S extends object, R extends RoutesBase = DefaultRoutes> {
   /** Initial state. */
   state: S
-  /** Screens by id; `home` is required and is the root screen. */
-  screens: Record<string, Screen<S>> & { home: Screen<S> }
+  /** Screens by id; `home` is required and is the root screen. Each screen's
+   * context is typed against its own route params. */
+  screens: { [K in keyof R]: Screen<S, R, K> }
 }
 
 /**
@@ -85,7 +124,7 @@ const bridgeHost = (): UiHost => {
   }
 }
 
-export class WearApp<S extends object> {
+export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private store: Store<S>
   private stack: StackFrame[] = [{ screenId: 'home', params: {} }]
   private registry = new HandlerRegistry()
@@ -95,7 +134,7 @@ export class WearApp<S extends object> {
   // Re-subscribed each render to exactly the wearx stores the screen read.
   private wearxUnsubs: (() => void)[] = []
 
-  constructor(private definition: AppDefinition<S>) {
+  constructor(private definition: AppDefinition<S, R>) {
     this.store = new Store(definition.state)
   }
 
@@ -123,7 +162,7 @@ export class WearApp<S extends object> {
   }
 
   navigate(screenId: string, params: RouteParams = {}): void {
-    if (!this.definition.screens[screenId]) {
+    if (!(this.definition.screens as Record<string, unknown>)[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
     this.stack.push({ screenId, params })
@@ -162,17 +201,23 @@ export class WearApp<S extends object> {
   }
 
   /** Normalize a screen (bare fn or object) to its definition form. */
-  private screenDef(screenId: string): ScreenDefinition<S> {
-    const screen = this.definition.screens[screenId]
+  private screenDef(screenId: string): ScreenDefinition<S, R, keyof R> {
+    const screens = this.definition.screens as unknown as Record<string, Screen<S, R, keyof R>>
+    const screen = screens[screenId]
     return typeof screen === 'function' ? { render: screen } : screen
   }
 
-  private context(): ScreenContext<S> {
+  // The routes generic is enforced at the authoring boundary (the screens
+  // object); the engine runs on string ids, so context is built loosely and
+  // presented at the screen's typed shape.
+  private context(): ScreenContext<S, R, keyof R> {
+    const navigate = ((screenId: string, params?: RouteParams) =>
+      this.navigate(screenId, params ?? {})) as NavigateFn<R>
     return {
       state: this.store.get(),
-      params: this.currentFrame().params,
+      params: this.currentFrame().params as Readonly<ParamsOf<R, keyof R>>,
       set: partial => this.store.set(partial),
-      navigate: (screenId, params) => this.navigate(screenId, params),
+      navigate,
       back: () => this.back(),
     }
   }
@@ -210,7 +255,9 @@ export class WearApp<S extends object> {
 }
 
 /** Define a wear.js app. Call `.start()` from your entry file. */
-export function defineApp<S extends object>(definition: AppDefinition<S>): WearApp<S> {
+export function defineApp<S extends object, R extends RoutesBase = DefaultRoutes>(
+  definition: AppDefinition<S, R>,
+): WearApp<S, R> {
   return new WearApp(definition)
 }
 

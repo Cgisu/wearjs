@@ -33,6 +33,12 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Typecheck type-tests
+        # Compile-time tests (e.g. typed routes) that assert on the public
+        # types via @ts-expect-error — the build excludes them so they ship
+        # nowhere; this lane is where they're enforced.
+        run: pnpm -r run typecheck
+
       - name: Build
         run: pnpm build
 

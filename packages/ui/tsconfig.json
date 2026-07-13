@@ -6,5 +6,5 @@
     "paths": {}
   },
   "include": ["src"],
-  "exclude": ["**/*.spec.ts", "dist", "node_modules"]
+  "exclude": ["**/*.spec.ts", "**/*.type-test.ts", "dist", "node_modules"]
 }

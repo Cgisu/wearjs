@@ -51,8 +51,10 @@ at app and screen level (below).
    to the next screen (read via `ctx.params`), restored per frame on back — no
    more stashing hand-off data in global state. ✅ Screen lifecycle: a screen
    can be `{ render, onEnter, onLeave }` — `onEnter` fires on push (load the
-   screen's data), `onLeave` on pop (tear it down). Next: typed route
-   definitions, then navigation guards.
+   screen's data), `onLeave` on pop (tear it down). ✅ Typed routes:
+   `defineApp<State, Routes>` compile-checks `navigate(id, params)` and types
+   each screen's `ctx.params`; omit the routes map to stay untyped. Next:
+   navigation guards.
 5. **App lifecycle** — `onResume` / `onPause` for the foreground and
    wrist-down transitions, alongside the existing `start` / `stop`.
 6. **Docs generated from source** — the API/DSL reference is emitted from the

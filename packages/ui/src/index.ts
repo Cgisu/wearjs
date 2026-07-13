@@ -47,4 +47,7 @@ export type {
   Screen,
   UiHost,
   RouteParams,
+  RoutesBase,
+  DefaultRoutes,
+  NavigateFn,
 } from './app'

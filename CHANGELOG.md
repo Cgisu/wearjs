@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: typed routes. `defineApp` takes an optional routes map as its
+  second type argument — `defineApp<State, Routes>(...)` where `Routes` maps
+  each screen id to its params (`undefined` for a param-less screen). With it,
+  `navigate(id, params)` is compile-time checked (unknown id, missing params,
+  wrong param type, or params passed to a param-less route are all errors), and
+  each screen reads its own params fully typed via `ctx.params`. Omitting the
+  routes map keeps the previous untyped behavior, so existing apps are
+  unaffected. Verified by a compile-time type-test (`routes.type-test.ts`,
+  `@ts-expect-error` assertions) run in CI via a new `typecheck` lane; the file
+  is excluded from the build so it ships nowhere.
+
 - `@wearjs/ui`: screen lifecycle hooks. A screen can now be
   `{ render, onEnter?, onLeave? }` instead of a bare render function — `onEnter`
   fires when the screen is pushed onto the stack (and once for `home` on
