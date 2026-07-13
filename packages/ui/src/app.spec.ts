@@ -198,6 +198,66 @@ describe('WearApp', () => {
     expect((last().screen.body[0] as { value: string }).value).toBe('-')
   })
 
+  it('fires screen lifecycle hooks on enter and leave, not on cover/reveal', () => {
+    const events: string[] = []
+    const app = defineApp<Record<string, never>>({
+      state: {},
+      screens: {
+        home: {
+          onEnter: () => events.push('home:enter'),
+          onLeave: () => events.push('home:leave'),
+          render: ({ navigate }) =>
+            screen({
+              title: 'Home',
+              body: [button({ label: 'Go', onTap: () => navigate('detail', { id: 'run' }) })],
+            }),
+        },
+        detail: {
+          onEnter: ({ params }) => events.push(`detail:enter:${String(params.id)}`),
+          onLeave: () => events.push('detail:leave'),
+          render: () => screen({ title: 'Detail', body: [] }),
+        },
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+    // home entered on start.
+    expect(events).toEqual(['home:enter'])
+
+    // Push detail: its onEnter fires with the route params; home is covered,
+    // not left, so home:leave does NOT fire.
+    act({ handlerId: (last().screen.body[0] as { onTap: string }).onTap })
+    expect(events).toEqual(['home:enter', 'detail:enter:run'])
+
+    // Back: detail is popped (onLeave), home is revealed but not re-entered.
+    act({ handlerId: BACK_ACTION })
+    expect(events).toEqual(['home:enter', 'detail:enter:run', 'detail:leave'])
+  })
+
+  it('lets onEnter load data that the screen renders after it shows', () => {
+    const app = defineApp<{ label: string }>({
+      state: { label: 'loading' },
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [button({ label: 'Go', onTap: () => navigate('detail') })],
+          }),
+        detail: {
+          // A real screen would fetch here; set() re-renders via the store.
+          onEnter: ({ set }) => set({ label: 'loaded' }),
+          render: ({ state }) =>
+            screen({ title: 'Detail', body: [metric({ label: 'X', value: state.label })] }),
+        },
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+
+    act({ handlerId: (last().screen.body[0] as { onTap: string }).onTap })
+    expect((last().screen.body[0] as { value: string }).value).toBe('loaded')
+  })
+
   it('ignores stale handler ids from a previous render', () => {
     const { host, act, last, payloads } = makeHost()
     const app = makeApp()

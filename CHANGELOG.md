@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: screen lifecycle hooks. A screen can now be
+  `{ render, onEnter?, onLeave? }` instead of a bare render function — `onEnter`
+  fires when the screen is pushed onto the stack (and once for `home` on
+  start), `onLeave` when it is popped by the back gesture. Both get the same
+  context as `render`, so `onEnter` loads the screen's data (a `set()` inside
+  re-renders after the screen is shown) and `onLeave` tears down what it
+  started. Returning to a covered screen does not re-fire its `onEnter`. Bare
+  render functions keep working unchanged. Part of `wear-router`, alongside
+  route params.
+
 - `@wearjs/ui`: route params on the navigation stack — a screen hands data to
   the next via `navigate(screenId, params)`, read back through `ctx.params` in
   the screen function. Params live on the stack frame, so they're restored when

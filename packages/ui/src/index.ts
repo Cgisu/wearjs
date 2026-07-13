@@ -39,4 +39,12 @@ export type { GlanceOptions } from './components'
 export { Store } from './store'
 export { defineTheme } from './theme'
 export { defineApp, WearApp } from './app'
-export type { AppDefinition, ScreenContext, ScreenFn, UiHost, RouteParams } from './app'
+export type {
+  AppDefinition,
+  ScreenContext,
+  ScreenFn,
+  ScreenDefinition,
+  Screen,
+  UiHost,
+  RouteParams,
+} from './app'

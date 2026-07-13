@@ -36,11 +36,28 @@ interface StackFrame {
 
 export type ScreenFn<S extends object> = (ctx: ScreenContext<S>) => AuthoredScreen
 
+/**
+ * A screen with lifecycle hooks. `onEnter` fires when the screen is pushed
+ * onto the stack (and once for `home` on start); `onLeave` fires when it is
+ * popped off by `back` (including the platform back gesture). Both receive the
+ * same context as `render` — use `onEnter` to load the screen's data and
+ * `onLeave` to tear down what it started. Returning to a screen via back does
+ * not re-fire `onEnter`: it was never left, only covered.
+ */
+export interface ScreenDefinition<S extends object> {
+  render: ScreenFn<S>
+  onEnter?(ctx: ScreenContext<S>): void
+  onLeave?(ctx: ScreenContext<S>): void
+}
+
+/** A screen is a bare render function, or one with lifecycle hooks. */
+export type Screen<S extends object> = ScreenFn<S> | ScreenDefinition<S>
+
 export interface AppDefinition<S extends object> {
   /** Initial state. */
   state: S
-  /** Screen functions by id; `home` is required and is the root screen. */
-  screens: Record<string, ScreenFn<S>> & { home: ScreenFn<S> }
+  /** Screens by id; `home` is required and is the root screen. */
+  screens: Record<string, Screen<S>> & { home: Screen<S> }
 }
 
 /**
@@ -91,6 +108,8 @@ export class WearApp<S extends object> {
     this.unsubscribeStore = this.store.subscribe(() => this.render())
     this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
     this.render()
+    // home is entered on start, symmetric with a pushed screen's onEnter.
+    this.screenDef(this.currentFrame().screenId).onEnter?.(this.context())
   }
 
   stop(): void {
@@ -109,10 +128,16 @@ export class WearApp<S extends object> {
     }
     this.stack.push({ screenId, params })
     this.render()
+    // Render first so the screen shows immediately, then let onEnter load its
+    // data (a set() inside re-renders through the store subscription).
+    this.screenDef(screenId).onEnter?.(this.context())
   }
 
   back(): void {
     if (this.stack.length > 1) {
+      // The leaving screen's onLeave runs with its own context, before the pop.
+      const leaving = this.currentFrame()
+      this.screenDef(leaving.screenId).onLeave?.(this.context())
       this.stack.pop()
       this.render()
     }
@@ -136,6 +161,12 @@ export class WearApp<S extends object> {
     return this.stack[this.stack.length - 1]
   }
 
+  /** Normalize a screen (bare fn or object) to its definition form. */
+  private screenDef(screenId: string): ScreenDefinition<S> {
+    const screen = this.definition.screens[screenId]
+    return typeof screen === 'function' ? { render: screen } : screen
+  }
+
   private context(): ScreenContext<S> {
     return {
       state: this.store.get(),
@@ -150,7 +181,7 @@ export class WearApp<S extends object> {
     if (!this.host) {
       return
     }
-    const screenFn = this.definition.screens[this.currentFrame().screenId]
+    const screenFn = this.screenDef(this.currentFrame().screenId).render
     // Rebuild the registry per render so stale handler ids cannot fire.
     this.registry = new HandlerRegistry()
     // Track which wearx stores the screen reads, then subscribe to exactly
