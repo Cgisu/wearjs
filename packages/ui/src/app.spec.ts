@@ -258,6 +258,55 @@ describe('WearApp', () => {
     expect((last().screen.body[0] as { value: string }).value).toBe('loaded')
   })
 
+  it('runs entry guards: block, redirect, and allow', () => {
+    const app = defineApp<{ unlocked: boolean }>({
+      state: { unlocked: false },
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [
+              button({ label: 'Vault', onTap: () => navigate('vault') }),
+              button({ label: 'Settings', onTap: () => navigate('settings') }),
+            ],
+          }),
+        // Blocked entirely while locked.
+        vault: {
+          canEnter: ({ state }) => state.unlocked,
+          render: () => screen({ title: 'Vault', body: [] }),
+        },
+        // Redirected to the lock screen while locked.
+        settings: {
+          canEnter: ({ state }) => (state.unlocked ? true : { redirect: 'lock' }),
+          render: () => screen({ title: 'Settings', body: [] }),
+        },
+        lock: () => screen({ title: 'Lock', body: [] }),
+      },
+    })
+    const { host, act, last, payloads } = makeHost()
+    app.start(host)
+    const vaultTap = () => (last().screen.body[0] as { onTap: string }).onTap
+    const settingsTap = () => (last().screen.body[1] as { onTap: string }).onTap
+
+    // Locked: the vault guard returns false — navigation is blocked with no
+    // push and no render.
+    const before = payloads.length
+    act({ handlerId: vaultTap() })
+    expect(app.currentScreen()).toBe('home')
+    expect(payloads.length).toBe(before)
+
+    // Locked: the settings guard redirects to lock (settings is never pushed).
+    act({ handlerId: settingsTap() })
+    expect(app.currentScreen()).toBe('lock')
+    expect(last().screen.title).toBe('Lock')
+
+    // Unlock, return home, and the settings guard now allows entry.
+    app.setState({ unlocked: true })
+    app.back()
+    act({ handlerId: settingsTap() })
+    expect(app.currentScreen()).toBe('settings')
+  })
+
   it('ignores stale handler ids from a previous render', () => {
     const { host, act, last, payloads } = makeHost()
     const app = makeApp()

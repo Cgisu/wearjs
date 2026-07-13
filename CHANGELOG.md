@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: navigation guards. A screen definition can add `canEnter(ctx)`,
+  which runs before the screen is pushed by `navigate` (with the target's
+  params in context) and either allows it (`true`/nothing), blocks it
+  (`false`), or redirects with `{ redirect, params }`. The redirect target is
+  type-checked against the routes map, and the redirect runs the target's own
+  guard. This is the last `wear-router` piece: stack params, screen lifecycle,
+  typed routes, and now guards.
+
 - `@wearjs/ui`: typed routes. `defineApp` takes an optional routes map as its
   second type argument — `defineApp<State, Routes>(...)` where `Routes` maps
   each screen id to its params (`undefined` for a param-less screen). With it,

@@ -50,4 +50,5 @@ export type {
   RoutesBase,
   DefaultRoutes,
   NavigateFn,
+  GuardResult,
 } from './app'

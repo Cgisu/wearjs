@@ -70,12 +70,21 @@ export type ScreenFn<S extends object, R = DefaultRoutes, K extends keyof R = ke
 ) => AuthoredScreen
 
 /**
- * A screen with lifecycle hooks. `onEnter` fires when the screen is pushed
- * onto the stack (and once for `home` on start); `onLeave` fires when it is
- * popped off by `back` (including the platform back gesture). Both receive the
- * same context as `render` — use `onEnter` to load the screen's data and
- * `onLeave` to tear down what it started. Returning to a screen via back does
- * not re-fire `onEnter`: it was never left, only covered.
+ * What a `canEnter` guard returns: allow (`true`/`undefined`), block the
+ * navigation (`false`), or redirect to another screen with optional params.
+ */
+export type GuardResult<R> = boolean | void | { redirect: keyof R & string; params?: RouteParams }
+
+/**
+ * A screen with lifecycle hooks and an optional entry guard. `canEnter` runs
+ * before the screen is pushed by `navigate` (with the target's params in
+ * context) and can block or redirect the navigation. `onEnter` fires when the
+ * screen is pushed onto the stack (and once for `home` on start); `onLeave`
+ * fires when it is popped off by `back` (including the platform back gesture).
+ * `onEnter`/`onLeave` receive the same context as `render` — use `onEnter` to
+ * load the screen's data and `onLeave` to tear down what it started. Returning
+ * to a screen via back does not re-fire `onEnter`: it was never left, only
+ * covered.
  */
 export interface ScreenDefinition<
   S extends object,
@@ -83,6 +92,7 @@ export interface ScreenDefinition<
   K extends keyof R = keyof R,
 > {
   render: ScreenFn<S, R, K>
+  canEnter?(ctx: ScreenContext<S, R, K>): GuardResult<R>
   onEnter?(ctx: ScreenContext<S, R, K>): void
   onLeave?(ctx: ScreenContext<S, R, K>): void
 }
@@ -165,11 +175,24 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (!(this.definition.screens as Record<string, unknown>)[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
+    const def = this.screenDef(screenId)
+    // The entry guard sees the target's params and can block or redirect
+    // before anything is pushed.
+    if (def.canEnter) {
+      const verdict = def.canEnter(this.contextFor(params))
+      if (verdict === false) {
+        return
+      }
+      if (verdict && typeof verdict === 'object') {
+        this.navigate(verdict.redirect, verdict.params ?? {})
+        return
+      }
+    }
     this.stack.push({ screenId, params })
     this.render()
     // Render first so the screen shows immediately, then let onEnter load its
     // data (a set() inside re-renders through the store subscription).
-    this.screenDef(screenId).onEnter?.(this.context())
+    def.onEnter?.(this.context())
   }
 
   back(): void {
@@ -207,15 +230,20 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     return typeof screen === 'function' ? { render: screen } : screen
   }
 
+  private context(): ScreenContext<S, R, keyof R> {
+    return this.contextFor(this.currentFrame().params)
+  }
+
   // The routes generic is enforced at the authoring boundary (the screens
   // object); the engine runs on string ids, so context is built loosely and
-  // presented at the screen's typed shape.
-  private context(): ScreenContext<S, R, keyof R> {
-    const navigate = ((screenId: string, params?: RouteParams) =>
-      this.navigate(screenId, params ?? {})) as NavigateFn<R>
+  // presented at the screen's typed shape. `params` is passed in so a guard
+  // can see the target screen's params before it is pushed.
+  private contextFor(params: RouteParams): ScreenContext<S, R, keyof R> {
+    const navigate = ((screenId: string, next?: RouteParams) =>
+      this.navigate(screenId, next ?? {})) as NavigateFn<R>
     return {
       state: this.store.get(),
-      params: this.currentFrame().params as Readonly<ParamsOf<R, keyof R>>,
+      params: params as Readonly<ParamsOf<R, keyof R>>,
       set: partial => this.store.set(partial),
       navigate,
       back: () => this.back(),

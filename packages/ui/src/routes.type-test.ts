@@ -7,10 +7,12 @@
  * types a consumer actually sees.
  */
 import { defineApp, screen, metric } from './index'
+import type { GuardResult } from './index'
 
 interface Routes {
   home: undefined
   detail: { workout: string }
+  settings: undefined
 }
 
 interface State {
@@ -38,6 +40,17 @@ export const typedApp = defineApp<State, Routes>({
       // @ts-expect-error param not declared on this route
       params.nope
       return screen({ title: 'Detail', body: [metric({ label: 'W', value: w })] })
+    },
+    settings: {
+      // Redirect target is checked against the routes map.
+      canEnter: ({ state }): GuardResult<Routes> => {
+        if (state.n < 0) {
+          // @ts-expect-error redirect target must be a known screen id
+          return { redirect: 'nope' }
+        }
+        return state.n > 0 ? { redirect: 'home' } : true
+      },
+      render: () => screen({ title: 'Settings', body: [] }),
     },
   },
 })
