@@ -90,14 +90,23 @@ around it. In order:
    - _A green baseline._ Lint, formatting, type-tests, and unit tests pass
      on `main`, and every CI lane passes on hosted runners — the two
      on-device interaction lanes have not run there yet.
-   - _Store-ready generated projects._ Wear OS: target API 35 or higher
-     (required by Google Play for Wear OS apps since 2026-08-31 —
+   - _Store-ready generated projects._ In place: Wear OS projects target
+     API 35 (required by Google Play for Wear OS apps since 2026-08-31 —
      [target API requirements](https://developer.android.com/google/play/requirements/target-sdk)),
-     a launcher icon, and a pinned Gradle wrapper so the build does not
-     depend on the system Gradle. watchOS: an app icon, and a build with the
-     Xcode 26 / watchOS 26 SDK that App Store uploads have required since
-     2026-04-28
-     ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)).
+     with an adaptive launcher icon, a
+     [splash screen](https://developer.android.com/training/wearables/apps/splash-screen),
+     and a pinned Gradle version; watchOS projects carry an
+     [app icon](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
+     and a
+     [privacy manifest](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api);
+     both take `version`, `build`, and `icon` from `wear.config.json`.
+     Remaining: the Gradle wrapper scripts are created by running
+     `gradle wrapper` once rather than generated; a release signing
+     configuration for Wear OS; an upload of each generated project to its
+     store's validation; and a build with the Xcode 26 / watchOS 26 SDK that
+     App Store uploads have required since 2026-04-28
+     ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))
+     checked in CI.
    - _Verified on real hardware._ Both shells run on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the

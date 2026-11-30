@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Store-ready generated projects.
+  - `wear.config.json` accepts `version` (default `1.0.0`), `build` (a
+    positive integer, default `1`) and `icon`, a path to a 1024×1024 opaque
+    PNG. Both shells take their version and build number from it. Without
+    `icon` a default icon is generated; an icon of the wrong size or with
+    transparency is rejected.
+  - watchOS: an asset catalog with the app icon set, and a privacy manifest
+    (`PrivacyInfo.xcprivacy`) that declares the storage plugin's use of
+    `UserDefaults` when `capabilities.storage` is on.
+  - Wear OS: an adaptive launcher icon, a splash screen showing the icon on
+    black, and `gradle/wrapper/gradle-wrapper.properties` pinning the Gradle
+    version. `wear build` and `wear run` use `./gradlew` when the wrapper
+    scripts exist.
+
 - `@wearjs/preview`: draws a render payload in a browser, with a watchOS and
   a Wear OS skin and device frames for common watch sizes. A pure
   `renderPreview` / `toHtml` pair carries node paths and action descriptors
@@ -42,12 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The network policy applies to redirects: the watchOS session checks every
   redirect target, and the Wear OS shell follows at most five redirects
   itself, checking each hop.
-
-### Changed
-
-- Wear OS shell sources are generated under the fixed package `wearjs.shell`
-  instead of the application id's package, so changing `wearos.applicationId`
-  no longer moves source files. The activity is `wearjs.shell.MainActivity`.
 
 - `@wearjs/ui`: the render-tree schema is machine-readable. `NODE_SPECS`,
   `PAYLOAD_SPEC`, and `ACTION_SPEC` describe every node, prop, and payload
@@ -118,8 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `wear devices` lists watches, simulators, and emulators with their
   readiness. Missing pairing, Developer Mode, or team id each fail with the
   step to take. A platform added after `teamId` is set also carries the team
-  in its generated Xcode project, so running from Xcode signs with it too; for
-  a platform added earlier, re-add it or pick the team in Xcode. Native builds
+  in its generated Xcode project, so running from Xcode signs with it too.
+  Native builds
   now stop early when less than 4 GB of disk is free, and use fewer parallel
   jobs on Macs with 8 GB of memory. On Wear OS, `--device` targets a connected
   physical watch by serial and never an emulator.
@@ -233,6 +241,14 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   Wear OS it checks `adb devices` and fails with guidance when nothing is
   connected. `wear build watchos` writes to a deterministic
   `-derivedDataPath build` so run can locate the .app.
+
+### Changed
+
+- Wear OS projects target API 35 by default (required by Google Play for
+  Wear OS apps) and build with Android Gradle Plugin 8.6.0.
+- Wear OS shell sources are generated under the fixed package `wearjs.shell`
+  instead of the application id's package, so changing `wearos.applicationId`
+  no longer moves source files. The activity is `wearjs.shell.MainActivity`.
 
 ### Fixed
 

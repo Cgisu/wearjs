@@ -44,6 +44,12 @@ export interface WearConfig {
   appName: string
   /** Directory containing the app source; its `app.js` bundle is the entry. */
   appDir: string
+  /** Marketing version (dotted numbers). Default `1.0.0`. */
+  version?: string
+  /** Build number, a positive integer. Default 1. */
+  build?: number
+  /** Path, relative to the project, to a 1024x1024 opaque PNG app icon. */
+  icon?: string
   watchos?: WatchosConfig
   wearos?: WearosConfig
   /** Opt-in platform capabilities; each gates a native handler + permissions. */

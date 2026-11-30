@@ -1,7 +1,10 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
 import { withGeneratedMarkers } from './marker'
 import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
+import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import {
   appPluginsKt,
@@ -76,8 +79,10 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
 
   <application
       android:label="${xmlAttr(appName)}"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
       android:usesCleartextTraffic="\${usesCleartextTraffic}"
-      android:theme="@android:style/Theme.DeviceDefault">
+      android:theme="@style/Theme.App">
 
     <!-- Watch apps must declare standalone for the Play Store
          (developer.android.com/training/wearables/packaging). -->
@@ -85,7 +90,8 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
 
     <activity
         android:name="${ACTIVITY_CLASS}"
-        android:exported="true">
+        android:exported="true"
+        android:theme="@style/Theme.App.Starting">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -95,10 +101,70 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
 </manifest>
 `
 
+const GRADLE_VERSION = '8.7'
+
+const GRADLE_WRAPPER_PROPERTIES = `distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+`
+
+const iconBackgroundXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ic_launcher_background">#000000</color>
+</resources>
+`
+
+const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/ic_launcher_background" />
+  <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
+`
+
+/**
+ * Splash image: the launcher icon at 48dp, centered
+ * (developer.android.com/training/wearables/apps/splash-screen).
+ */
+const splashScreenXml = `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item
+    android:width="48dp"
+    android:height="48dp"
+    android:drawable="@mipmap/ic_launcher"
+    android:gravity="center" />
+</layer-list>
+`
+
+/**
+ * Splash theme: the app icon on black, then the regular app theme
+ * (developer.android.com/training/wearables/apps/splash-screen).
+ */
+const themesXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="Theme.App" parent="@android:style/Theme.DeviceDefault" />
+
+  <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@android:color/black</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/splash_screen</item>
+    <item name="postSplashScreenTheme">@style/Theme.App</item>
+  </style>
+</resources>
+`
+
+/** The generated wrapper script, when "gradle wrapper" has been run in the project. */
+const gradleCommand = (ctx: PlatformContext): string =>
+  fs.existsSync(path.join(ctx.platformDir, 'gradlew')) ? './gradlew' : 'gradle'
+
 const appBuildGradle = (ctx: PlatformContext): string => {
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
-  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 34
+  // Google Play requires Wear OS apps to target API 35 or higher:
+  // developer.android.com/google/play/requirements/target-sdk
+  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 35
+  const versionCode = ctx.config.build ?? 1
+  const versionName = ctx.config.version ?? '1.0.0'
   return `plugins {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
@@ -112,8 +178,8 @@ android {
     applicationId '${applicationId}'
     minSdk ${minSdk}
     targetSdk ${targetSdk}
-    versionCode 1
-    versionName '1.0.0'
+    versionCode ${versionCode}
+    versionName '${versionName}'
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   }
 
@@ -144,6 +210,9 @@ android {
 
 dependencies {
   implementation 'androidx.activity:activity-compose:1.9.3'
+  // Splash screen showing the app icon on black (Wear OS quality WO-V15):
+  // developer.android.com/training/wearables/apps/splash-screen
+  implementation 'androidx.core:core-splashscreen:1.2.0'
   implementation 'androidx.wear.compose:compose-material:1.4.0'
   implementation 'androidx.wear.compose:compose-foundation:1.4.0'
   // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
@@ -176,6 +245,8 @@ export const wearosPlatform: PlatformDefinition = {
     const sourceDir = `app/src/main/java/${packagePath}`
     const testDir = `app/src/test/java/${packagePath}`
     const androidTestDir = `app/src/androidTest/java/${packagePath}`
+    const resDir = 'app/src/main/res'
+    const icon = resolveIcon(ctx)
     return withGeneratedMarkers([
       {
         path: 'settings.gradle',
@@ -199,13 +270,29 @@ include ':app'
       {
         path: 'build.gradle',
         content: `plugins {
-  id 'com.android.application' version '8.5.2' apply false
+  id 'com.android.application' version '8.6.0' apply false
   id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
 }
 `,
       },
       { path: 'gradle.properties', content: 'android.useAndroidX=true\n' },
+      // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
+      // developer.android.com/build/releases/about-agp. The wrapper JAR and
+      // scripts come from "gradle wrapper" (docs.gradle.org/current/userguide/gradle_wrapper.html).
+      { path: 'gradle/wrapper/gradle-wrapper.properties', content: GRADLE_WRAPPER_PROPERTIES },
       { path: 'app/build.gradle', content: appBuildGradle(ctx) },
+      { path: `${resDir}/values/themes.xml`, content: themesXml },
+      { path: `${resDir}/drawable/splash_screen.xml`, content: splashScreenXml },
+      { path: `${resDir}/values/ic_launcher_background.xml`, content: iconBackgroundXml },
+      { path: `${resDir}/mipmap-anydpi-v26/ic_launcher.xml`, content: adaptiveIconXml },
+      { path: `${resDir}/mipmap-anydpi-v26/ic_launcher_round.xml`, content: adaptiveIconXml },
+      {
+        path: `${resDir}/drawable/ic_launcher_foreground.xml`,
+        content: icon.configured ? bitmapForegroundInset : defaultForegroundVector,
+      },
+      ...(icon.configured
+        ? [{ path: `${resDir}/drawable-nodpi/ic_launcher_art.png`, content: icon.png }]
+        : []),
       {
         path: 'app/src/main/AndroidManifest.xml',
         content: androidManifest(ctx.config.appName, caps),
@@ -231,7 +318,7 @@ include ':app'
       { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
     ])
   },
-  buildCommands: () => [{ command: 'gradle', args: ['assembleDebug'] }],
+  buildCommands: ctx => [{ command: gradleCommand(ctx), args: ['assembleDebug'] }],
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const devices = await deps.capture('adb', ['devices', '-l'])
     const attached = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
@@ -244,7 +331,7 @@ include ':app'
         )
       }
       return [
-        { command: 'gradle', args: ['installDebug'] },
+        { command: gradleCommand(ctx), args: ['installDebug'] },
         {
           command: 'adb',
           args: ['shell', 'am', 'start', '-n', `${applicationId}/${ACTIVITY_CLASS}`],
@@ -265,7 +352,7 @@ include ':app'
     // ANDROID_SERIAL is not available here, so install with adb directly to
     // reach exactly this watch rather than every connected device.
     return [
-      { command: 'gradle', args: ['assembleDebug'] },
+      { command: gradleCommand(ctx), args: ['assembleDebug'] },
       {
         command: 'adb',
         args: ['-s', watch.serial, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
@@ -303,6 +390,7 @@ include ':app'
   ],
   notes: [
     'Wear OS has no WebView, so the shell runs your bundled app in Rhino and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
-    'Open platforms/wearos in Android Studio to add a Gradle wrapper, launcher icon, and signing config before release.',
+    `The project pins Gradle ${GRADLE_VERSION} in gradle/wrapper/gradle-wrapper.properties and "wear sync" keeps that pin. The wrapper scripts and JAR are not generated: run "gradle wrapper" in platforms/wearos once and commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. "wear build" and "wear run" use ./gradlew when it exists.`,
+    'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. A signing config is still needed for a release build.',
   ],
 }

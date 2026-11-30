@@ -27,6 +27,7 @@ import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { resolveCapabilities } from './capabilities'
 import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
+import { resolveIcon } from './icon'
 
 export const targetName = (ctx: PlatformContext): string =>
   ctx.config.appName.replace(/[^a-zA-Z0-9]/g, '') || 'App'
@@ -86,6 +87,42 @@ const deviceXcodebuild = (ctx: PlatformContext, destination: string): CommandSpe
   }
 }
 
+/**
+ * App Store Connect requires a privacy manifest declaring required-reason
+ * API use; UserDefaults (the storage plugin) needs reason CA92.1 -
+ * developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+ */
+export const privacyManifest = (
+  usesUserDefaults: boolean,
+): string => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key>
+  <false/>
+  <key>NSPrivacyTrackingDomains</key>
+  <array/>
+  <key>NSPrivacyCollectedDataTypes</key>
+  <array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+${
+  usesUserDefaults
+    ? `  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>CA92.1</string>
+      </array>
+    </dict>
+  </array>`
+    : '  <array/>'
+}
+</dict>
+</plist>
+`
+
 /** A YAML double-quoted scalar (JSON string syntax is valid YAML). */
 export const yamlString = (value: string): string => JSON.stringify(value)
 
@@ -118,6 +155,9 @@ targets:
         includes: ['*.c', '*.h']
       - path: Resources
         buildPhase: resources
+      # App icon set (AppIcon) and the catalog it lives in.
+      - path: Assets.xcassets
+        buildPhase: resources
       # Folder reference so the bundle keeps the app/ subdirectory.
       - path: app
         type: folder
@@ -129,10 +169,15 @@ targets:
       # macro stays a C string literal.
       OTHER_CFLAGS: -DCONFIG_VERSION=\\"2024-01-13\\" -DCONFIG_BIGNUM -D_GNU_SOURCE
       HEADER_SEARCH_PATHS: Vendor/quickjs
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
+      CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
 ${team}    info:
       path: Info.plist
       properties:
         CFBundleDisplayName: ${yamlString(ctx.config.appName)}
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         # Independent watch app with no iOS companion.
         WKWatchOnly: true
@@ -225,6 +270,28 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/WearShim.c', content: wearShimC },
       { path: 'Sources/WearBridging.h', content: bridgingHeader },
       { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
+      {
+        path: 'Resources/PrivacyInfo.xcprivacy',
+        content: privacyManifest(resolveCapabilities(ctx.config).storage),
+      },
+      {
+        path: 'Assets.xcassets/Contents.json',
+        content: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`,
+      },
+      {
+        path: 'Assets.xcassets/AppIcon.appiconset/Contents.json',
+        content: `${JSON.stringify(
+          {
+            images: [
+              { filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' },
+            ],
+            info: { author: 'xcode', version: 1 },
+          },
+          null,
+          2,
+        )}\n`,
+      },
+      { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
       {
         path: 'UITests/RenderInteractionUITests.swift',
         content: renderInteractionUITestsSwift,

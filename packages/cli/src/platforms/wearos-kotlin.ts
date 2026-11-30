@@ -38,6 +38,7 @@ export const mainActivityKt = (
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
   private val model = RenderModel()
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Must run before the superclass onCreate (developer.android.com/training/wearables/apps/splash-screen).
+    installSplashScreen()
     super.onCreate(savedInstanceState)
     runtime = WearRuntime(this, model)
     setContent { RenderTreeScreen(model) }

@@ -8,6 +8,12 @@ export interface WearConfig {
   appName: string
   /** Directory with the app source; `<appDir>/app.js` is the entry. */
   appDir: string
+  /** Marketing version shown in the stores, dotted numbers. Default `1.0.0`. */
+  version?: string
+  /** Build number, a positive integer that must grow with each upload. Default 1. */
+  build?: number
+  /** Path, relative to the project, to a 1024x1024 opaque PNG app icon. */
+  icon?: string
   watchos?: {
     bundleId?: string
     deploymentTarget?: string
@@ -67,6 +73,9 @@ const BUNDLE_ID_PATTERN = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
 /** Android application ids and Kotlin packages: segments start with a letter; no hyphens. */
 const ANDROID_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
 
+/** CFBundleShortVersionString allows up to three dot-separated integers. */
+const VERSION_PATTERN = /^\d+(\.\d+){0,2}$/
+
 const CAPABILITY_KEYS = ['haptics', 'storage', 'health']
 
 export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test(id)
@@ -88,6 +97,23 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       `appId "${config.appId}" must be reverse-DNS, e.g. "com.example.mywatchapp"`,
     )
+  }
+  const version = config.version as unknown
+  if (version !== undefined && (typeof version !== 'string' || !VERSION_PATTERN.test(version))) {
+    throw new ConfigError(
+      `version "${String(version)}" must be dotted numbers with up to three parts, e.g. "1.0.0"`,
+    )
+  }
+  const build = config.build as unknown
+  if (
+    build !== undefined &&
+    (typeof build !== 'number' || !Number.isSafeInteger(build) || build < 1)
+  ) {
+    throw new ConfigError(`build "${String(build)}" must be a positive integer, e.g. 1`)
+  }
+  const icon = config.icon as unknown
+  if (icon !== undefined && (typeof icon !== 'string' || icon.trim() === '')) {
+    throw new ConfigError('icon must be a path to a 1024x1024 PNG, relative to the project')
   }
   const teamId = config.watchos?.teamId
   if (teamId !== undefined && !TEAM_ID_PATTERN.test(teamId)) {

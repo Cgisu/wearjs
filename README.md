@@ -42,9 +42,20 @@ npx wear devices              # paired watches, simulators, emulators
 npx wear run watchos --device # build signed, install, and launch on the watch
 ```
 
-Set `teamId` before `wear add watchos` so the generated Xcode project uses
-the same team; for a platform added earlier, re-add it or choose the team in
-Xcode's Signing & Capabilities.
+`wear sync` writes the team into the generated Xcode project, so a build
+from Xcode signs with it too.
+
+The app's store metadata also lives in `wear.config.json`:
+
+```json
+{ "version": "1.2.0", "build": 7, "icon": "assets/icon.png" }
+```
+
+`version` and `build` become the marketing version and build number on both
+platforms. `icon` is a 1024×1024 PNG without transparency; it becomes the
+watchOS app icon and the Wear OS launcher and splash icon. Without it a
+default icon is generated. The generated projects are managed by the CLI —
+change the configuration and run `wear sync` rather than editing them.
 
 > **Status: pre-release.** The packages are not on npm yet — the first
 > published version will be the v0.2 alpha (see the [roadmap](ROADMAP.md)).
