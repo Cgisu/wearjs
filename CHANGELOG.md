@@ -272,6 +272,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- watchOS shell: a screen scrolls in a system list, with one row per node and
+  per list item, so the Digital Crown plays a haptic detent as rows pass.
+  The appearance of nodes is unchanged, and a screen keeps its scroll position
+  while it re-renders and while another screen covers it.
 - `@wearjs/cli`: values that are written into generated build files are
   validated: `watchos.deploymentTarget` must be a watchOS version of 9 or
   later, `wearos.minSdkVersion` and `wearos.targetSdkVersion` must be API

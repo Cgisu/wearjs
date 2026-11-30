@@ -128,6 +128,29 @@ describe('watchos template', () => {
     expect(bootstrap).toContain('__wearHost')
   })
 
+  it('scrolls a screen in a list so the Digital Crown ticks per row', () => {
+    const files = getPlatformDefinition('watchos').generate(ctx())
+    const view = files.find(f => f.path === 'Sources/RenderTreeView.swift')!.content as string
+    const screen = view.slice(
+      view.indexOf('private struct ScreenScroll'),
+      view.indexOf('private struct ListItemButton'),
+    )
+    // The system plays crown detents for list rows, not for a scroll view.
+    expect(screen).toContain('List {')
+    expect(screen).not.toContain('ScrollView {')
+    // The items of a top-level list are rows of their own.
+    expect(view).toContain(
+      'rows.append(contentsOf: items.map { ScreenRow.item($0, onSelect: onSelect) })',
+    )
+    // Positional identity survives the template escaping.
+    expect(screen).toContain('id: \\.offset')
+    // Rows keep their own backgrounds and heights.
+    expect(screen).toContain('.listRowBackground(Color.clear)')
+    expect(screen).toContain('.environment(\\.defaultMinListRowHeight, 1)')
+    // A button keeps its own style inside a list row.
+    expect(view).toContain('.buttonStyle(.bordered)')
+  })
+
   it('ships an on-device UI interaction test with a UI-testing target', () => {
     const files = getPlatformDefinition('watchos').generate(ctx())
     const yml = files.find(f => f.path === 'project.yml')!.content as string

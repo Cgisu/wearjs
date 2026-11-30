@@ -781,6 +781,25 @@ private struct LevelView: View {
   }
 }
 
+/// One row of a screen. The items of a top-level list are rows of their own,
+/// so the Digital Crown ticks once per item, as it does in a system list.
+private enum ScreenRow {
+  case node(BodyNode)
+  case item(ListItem, onSelect: String?)
+}
+
+private func screenRows(_ body: [BodyNode]) -> [ScreenRow] {
+  var rows: [ScreenRow] = []
+  for node in body {
+    if case let .list(items, onSelect) = node {
+      rows.append(contentsOf: items.map { ScreenRow.item($0, onSelect: onSelect) })
+    } else {
+      rows.append(.node(node))
+    }
+  }
+  return rows
+}
+
 /// One screen's scrollable content plus its title. Rendered at both the
 /// navigation root and the pushed destination so the current screen shows
 /// with a working native back affordance.
@@ -789,18 +808,68 @@ private struct ScreenScroll: View {
   let model: RenderModel
 
   var body: some View {
-    ScrollView {
-      VStack(alignment: .center, spacing: 12) {
-        // Stable positional identity keeps SwiftUI diffing effective across
-        // re-renders of the (small) glance tree.
-        ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
-          NodeView(node: node, model: model, renderId: payload.renderId)
+    // A List rather than a ScrollView: the system plays Digital Crown detents
+    // as list rows scroll by, and plays none for a plain scroll view
+    // (developer.apple.com/design/human-interface-guidelines/digital-crown).
+    List {
+      // Stable positional identity keeps SwiftUI diffing effective across
+      // re-renders of the (small) glance tree.
+      ForEach(Array(screenRows(payload.screen.body).enumerated()), id: \\.offset) { _, row in
+        rowContent(row)
+          .frame(maxWidth: .infinity)
+          // Rows draw their own backgrounds, the same as inside a card.
+          .listRowBackground(Color.clear)
+          .listRowInsets(insets(for: row))
+      }
+    }
+    // Short rows (a divider, a caption) keep their own height.
+    .environment(\\.defaultMinListRowHeight, 1)
+    .navigationTitle(payload.screen.title ?? "")
+  }
+
+  @ViewBuilder
+  private func rowContent(_ row: ScreenRow) -> some View {
+    switch row {
+    case let .node(node):
+      NodeView(node: node, model: model, renderId: payload.renderId)
+    case let .item(item, onSelect):
+      ListItemButton(item: item, onSelect: onSelect, model: model, renderId: payload.renderId)
+    }
+  }
+
+  private func insets(for row: ScreenRow) -> EdgeInsets {
+    switch row {
+    case .item: return EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6)
+    case .node: return EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+    }
+  }
+}
+
+/// One list item: a full-width capsule that sends its id when tapped.
+private struct ListItemButton: View {
+  let item: ListItem
+  let onSelect: String?
+  let model: RenderModel
+  let renderId: Int?
+
+  var body: some View {
+    Button {
+      if let onSelect = onSelect {
+        model.send(handlerId: onSelect, value: item.id, renderId: renderId)
+      }
+    } label: {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(item.label).fontWeight(.medium)
+        if let detail = item.detail {
+          Text(detail).font(.caption2).foregroundStyle(.secondary)
         }
       }
-      .frame(maxWidth: .infinity)
-      .padding(.horizontal, 6)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, 10)
+      .padding(.horizontal, 14)
+      .background(Color.white.opacity(0.12), in: Capsule())
     }
-    .navigationTitle(payload.screen.title ?? "")
+    .buttonStyle(.plain)
   }
 }
 
@@ -836,25 +905,10 @@ private struct NodeView: View {
       .frame(maxWidth: .infinity)
       .padding(.vertical, 2)
     case let .list(items, onSelect):
+      // A list inside a container (a card) stays one block of rows.
       VStack(spacing: 6) {
         ForEach(items) { item in
-          Button {
-            if let onSelect = onSelect {
-              model.send(handlerId: onSelect, value: item.id, renderId: renderId)
-            }
-          } label: {
-            VStack(alignment: .leading, spacing: 1) {
-              Text(item.label).fontWeight(.medium)
-              if let detail = item.detail {
-                Text(detail).font(.caption2).foregroundStyle(.secondary)
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 14)
-            .background(Color.white.opacity(0.12), in: Capsule())
-          }
-          .buttonStyle(.plain)
+          ListItemButton(item: item, onSelect: onSelect, model: model, renderId: renderId)
         }
       }
     case let .button(label, onTap, role):
@@ -863,6 +917,9 @@ private struct NodeView: View {
       } label: {
         Text(label).fontWeight(.medium).frame(maxWidth: .infinity)
       }
+      // Explicit, because a button in a list row would otherwise take the
+      // row's style and lose its own background.
+      .buttonStyle(.bordered)
       .tint(role == "primary" ? style(for: "accent") : nil)
     case let .progressRing(value, label, color):
       Gauge(value: value) {

@@ -107,6 +107,15 @@ around it. In order:
      App Store uploads have required since 2026-04-28
      ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))
      checked in CI.
+   - _An App Store upload of the watch app._ A Release archive of the
+     generated single-target project is accepted for development and
+     release-testing export but not for App Store Connect; that method is
+     offered once an iOS container target embeds the watch app, as in
+     Xcode's own watch-only template. The generator needs that target, the
+     bundle identifiers that go with it (the container takes the app id,
+     the watch app a suffix of it), and `wear build --release` for both
+     platforms: an archive and export on watchOS, a signed app bundle on
+     Wear OS.
    - _Verified on real hardware._ Both shells run on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the
@@ -168,9 +177,13 @@ around it. In order:
    position survive wrist-down and returning to the app, so the user comes
    back to where they were (scroll position is already kept while a screen
    is covered by another).
-5. **Digital Crown haptics** — a tick as the crown scrolls a list or steps a
-   value, as native watch apps do. A renderer-level default (on, with an opt-out) rather than a
-   per-node prop; lands with `slider` and `stepper`, which are crown-driven.
+5. **Digital Crown haptics** — scrolling is in place: a watchOS screen
+   scrolls in a system list, which plays a detent per row
+   ([Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/digital-crown)),
+   and the Wear OS list handles rotary input with haptics by default
+   ([Wear Compose 1.4](https://developer.android.com/jetpack/androidx/releases/wear-compose)).
+   Remaining: a tick as the crown steps a value, which lands with `slider`
+   and `stepper`, and a check of rotary haptics on a physical Wear OS watch.
 6. **Device capabilities** — the native side of the two opt-in plugins.
    - **health**: replace the synthetic source with
      [`HKWorkoutSession` and `HKLiveWorkoutBuilder`](https://developer.apple.com/documentation/healthkit/running-workout-sessions)
