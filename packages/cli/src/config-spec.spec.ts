@@ -174,6 +174,11 @@ describe('config spec defaults', () => {
     'watchos.deploymentTarget': () => {
       expect(yml()).toContain(`deploymentTarget: '${def('watchos.deploymentTarget')}'`)
     },
+    'watchos.usesNonExemptEncryption': () => {
+      expect(yml()).toContain(
+        `ITSAppUsesNonExemptEncryption: ${def('watchos.usesNonExemptEncryption')}`,
+      )
+    },
     'wearos.minSdkVersion': () => {
       expect(gradle()).toContain(`minSdk ${def('wearos.minSdkVersion')}`)
     },

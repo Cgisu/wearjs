@@ -28,12 +28,27 @@ import { resolveCapabilities } from './capabilities'
 import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { resolveIcon } from './icon'
+import { releaseCommands } from './watchos-release'
 
 export const targetName = (ctx: PlatformContext): string =>
   ctx.config.appName.replace(/[^a-zA-Z0-9]/g, '') || 'App'
 
+/** The identifier of the app in the store: the container's, and the prefix of the watch app's. */
 const bundleIdFor = (ctx: PlatformContext): string =>
   ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
+
+/**
+ * Identifier of the watch app itself, the one `simctl launch` and `devicectl`
+ * take. A watch app embedded in a container must use the container's
+ * identifier plus a dot as its prefix; `.watchkitapp` is Apple's convention.
+ */
+export const watchAppBundleId = (ctx: PlatformContext): string => `${bundleIdFor(ctx)}.watchkitapp`
+
+/** Name of the iOS container target, and of the scheme that archives it. */
+export const containerName = (ctx: PlatformContext): string => `${targetName(ctx)}Container`
+
+/** Where a release build writes its archive and export, relative to the platform directory. */
+export const RELEASE_DIR = 'build/release'
 
 /** Device builds live apart from simulator builds so one is never installed as the other. */
 const DEVICE_BUILD_DIR = 'build-device'
@@ -45,11 +60,15 @@ const DEVICE_BUILD_DIR = 'build-device'
 export const parallelJobsArgs = (totalMemBytes = os.totalmem()): string[] =>
   totalMemBytes <= 8 * 1024 ** 3 ? ['-jobs', '2'] : []
 
-const requireTeamId = (ctx: PlatformContext): string => {
+const requireTeamId = (
+  ctx: PlatformContext,
+  purpose = 'Building for a real Apple Watch',
+): string => {
   const teamId = ctx.config.watchos?.teamId
   if (!teamId) {
     throw new Error(
-      'Building for a real Apple Watch needs your Apple Developer team id. Add it to wear.config.json ' +
+      purpose +
+        ' needs your Apple Developer team id. Add it to wear.config.json ' +
         'as "watchos": { "teamId": "ABCDE12345" } — find it in Xcode › Settings › Accounts or at ' +
         'developer.apple.com › Account › Membership details.',
     )
@@ -128,6 +147,13 @@ export const yamlString = (value: string): string => JSON.stringify(value)
 
 const projectYml = (ctx: PlatformContext): string => {
   const bundleId = bundleIdFor(ctx)
+  const watchId = watchAppBundleId(ctx)
+  const container = containerName(ctx)
+  // Declared once so the store is not asked the export-compliance questions
+  // on every upload; false covers apps that use no encryption or only exempt
+  // forms such as HTTPS through URLSession:
+  // developer.apple.com/documentation/security/complying-with-encryption-export-regulations
+  const encryption = ctx.config.watchos?.usesNonExemptEncryption === true
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
   const name = targetName(ctx)
   // HealthKit requires a usage-description string or the app is rejected;
@@ -163,7 +189,7 @@ targets:
         type: folder
         buildPhase: resources
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
+      PRODUCT_BUNDLE_IDENTIFIER: ${watchId}
       SWIFT_OBJC_BRIDGING_HEADER: Sources/WearBridging.h
       # Xcode strips plain quotes from build settings; escape them so the
       # macro stays a C string literal.
@@ -181,6 +207,7 @@ ${team}    info:
         WKApplication: true
         # Independent watch app with no iOS companion.
         WKWatchOnly: true
+        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -196,6 +223,27 @@ ${healthUsage}  ${name}UITests:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.uitests
       TEST_TARGET_NAME: ${name}
       GENERATE_INFOPLIST_FILE: YES
+${team}  # xcodebuild exports for App Store Connect only when the watch app sits in
+  # an iOS container: archiving the watch app alone yields no distributable
+  # app (XcodeGen sets SKIP_INSTALL for it), and with SKIP_INSTALL off
+  # "xcodebuild -exportArchive" offers no app-store-connect method for it
+  # (observed with Xcode 27). Xcode's own watch-only template has the same
+  # shape: this target embeds the watch app and Xcode marks it
+  # ITSWatchOnlyContainer. It has no sources.
+  ${container}:
+    type: application.watchapp2-container
+    platform: iOS
+    deploymentTarget: '16.0'
+    dependencies:
+      - target: ${name}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
+      PRODUCT_NAME: ${name}
+      MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
+      CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
+      INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
 ${team}schemes:
   ${name}:
     build:
@@ -205,6 +253,11 @@ ${team}schemes:
     test:
       targets:
         - ${name}UITests
+  # "wear build watchos --release" archives this scheme.
+  ${container}:
+    build:
+      targets:
+        ${container}: all
 `
 }
 
@@ -299,11 +352,26 @@ export const watchosPlatform: PlatformDefinition = {
       ...quickjsFiles(),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\n`,
+        content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {
     const name = targetName(ctx)
+    if (options.release) {
+      if (options.device) {
+        throw new Error(
+          '--release builds for App Store Connect and cannot be combined with --device; use --device without --release for a real watch.',
+        )
+      }
+      return releaseCommands({
+        name,
+        scheme: containerName(ctx),
+        teamId: requireTeamId(ctx, 'A release build'),
+        releaseDir: RELEASE_DIR,
+        jobsArgs: parallelJobsArgs(),
+        env: options.env ?? process.env,
+      })
+    }
     if (options.device) {
       return [
         { command: 'xcodegen', args: ['generate'] },
@@ -332,7 +400,7 @@ export const watchosPlatform: PlatformDefinition = {
   },
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const name = targetName(ctx)
-    const bundleId = bundleIdFor(ctx)
+    const bundleId = watchAppBundleId(ctx)
     if (options.device) {
       requireTeamId(ctx)
       const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
@@ -419,6 +487,10 @@ export const watchosPlatform: PlatformDefinition = {
     )
     return specs
   },
+  releaseSummary: () => [
+    `Exported to platforms/watchos/${RELEASE_DIR}/export`,
+    'Upload it with Transporter, the Organizer in Xcode, or "xcrun altool --upload-app"; see https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds',
+  ],
   listDevices: async deps => {
     const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
     if (listed.code !== 0) {
@@ -440,6 +512,7 @@ export const watchosPlatform: PlatformDefinition = {
   ],
   notes: [
     'watchOS has no WKWebView and no JavaScriptCore, so the shell runs your bundled app in a vendored QuickJS engine (bundled scripts only — no downloaded code).',
+    '"wear build watchos --release" archives the iOS container that holds the watch app and exports it for App Store Connect (set watchos.teamId first); the app is uploaded separately.',
     '"wear run watchos" builds, boots a watch simulator, installs, and launches; "wear run watchos --device" does the same on a paired Apple Watch (set watchos.teamId first). Use "wear open watchos" for Xcode.',
   ],
 }

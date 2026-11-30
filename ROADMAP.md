@@ -101,21 +101,21 @@ around it. In order:
      [privacy manifest](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api);
      both take `version`, `build`, and `icon` from `wear.config.json`.
      Remaining: the Gradle wrapper scripts are created by running
-     `gradle wrapper` once rather than generated; a release signing
-     configuration for Wear OS; an upload of each generated project to its
-     store's validation; and a build with the Xcode 26 / watchOS 26 SDK that
-     App Store uploads have required since 2026-04-28
+     `gradle wrapper` once rather than generated; and a build with the
+     Xcode 26 / watchOS 26 SDK that App Store uploads have required since
+     2026-04-28
      ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))
      checked in CI.
-   - _An App Store upload of the watch app._ A Release archive of the
-     generated single-target project is accepted for development and
-     release-testing export but not for App Store Connect; that method is
-     offered once an iOS container target embeds the watch app, as in
-     Xcode's own watch-only template. The generator needs that target, the
-     bundle identifiers that go with it (the container takes the app id,
-     the watch app a suffix of it), and `wear build --release` for both
-     platforms: an archive and export on watchOS, a signed app bundle on
-     Wear OS.
+   - _Store artifacts._ In place: `wear build watchos --release` archives
+     an iOS container that embeds the watch app and exports it for App
+     Store Connect (`xcodebuild` offers that method only for this shape),
+     and `wear build wearos --release` builds an Android App Bundle signed
+     with the developer's
+     [upload key](https://developer.android.com/studio/publish/app-signing).
+     Remaining: an export signed for distribution and an upload accepted by
+     each store, which need a store account and an app record; code
+     shrinking on Wear OS stays off until keep rules for the script engine
+     are verified.
    - _Verified on real hardware._ Both shells run on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the

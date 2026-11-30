@@ -157,6 +157,63 @@ const themesXml = `<?xml version="1.0" encoding="utf-8"?>
 const gradleCommand = (ctx: PlatformContext): string =>
   fs.existsSync(path.join(ctx.platformDir, 'gradlew')) ? './gradlew' : 'gradle'
 
+/** Keys of `keystore.properties`, as in the signing setup at developer.android.com/studio/publish/app-signing. */
+export const KEYSTORE_KEYS = ['storePassword', 'keyPassword', 'keyAlias', 'storeFile'] as const
+
+export const KEYSTORE_PROPERTIES = 'keystore.properties'
+
+/** The signed bundle `bundleRelease` writes (developer.android.com/build/building-cmdline). */
+export const RELEASE_BUNDLE = 'app/build/outputs/bundle/release/app-release.aab'
+
+/** Keys with a value in a Java properties file; only names are ever reported. */
+const propertyKeys = (text: string): Set<string> => {
+  const keys = new Set<string>()
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (line === '' || line.startsWith('#') || line.startsWith('!')) {
+      continue
+    }
+    const match = /^([^=:\s]+)\s*[=:]\s*(.*)$/.exec(line)
+    if (match && match[2].trim() !== '') {
+      keys.add(match[1])
+    }
+  }
+  return keys
+}
+
+const keystoreHelp = (): string =>
+  'Create an upload key once, keep it outside source control, and describe it in ' +
+  `platforms/wearos/${KEYSTORE_PROPERTIES}:\n\n` +
+  '  keytool -genkey -v -keystore my-release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias my-alias\n\n' +
+  `  ${KEYSTORE_PROPERTIES}:\n` +
+  '    storePassword=<keystore password>\n' +
+  '    keyPassword=<key password>\n' +
+  '    keyAlias=my-alias\n' +
+  '    storeFile=<path to my-release-key.jks, absolute or relative to platforms/wearos>\n\n' +
+  'Google Play signs the apps it distributes with its own key (Play App Signing); this one is the upload key. ' +
+  'See https://developer.android.com/studio/publish/app-signing'
+
+/**
+ * Fail before Gradle when the release signing settings are absent or
+ * incomplete. The CLI never creates the keystore or the file and never
+ * prints a value from it.
+ */
+const requireKeystoreProperties = (ctx: PlatformContext): void => {
+  const file = path.join(ctx.platformDir, KEYSTORE_PROPERTIES)
+  if (!fs.existsSync(file)) {
+    throw new Error(
+      `A release build is signed, and platforms/wearos/${KEYSTORE_PROPERTIES} was not found.\n${keystoreHelp()}`,
+    )
+  }
+  const present = propertyKeys(fs.readFileSync(file, 'utf8'))
+  const missing = KEYSTORE_KEYS.filter(key => !present.has(key))
+  if (missing.length > 0) {
+    throw new Error(
+      `platforms/wearos/${KEYSTORE_PROPERTIES} has no value for: ${missing.join(', ')}.\n${keystoreHelp()}`,
+    )
+  }
+}
+
 const appBuildGradle = (ctx: PlatformContext): string => {
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
@@ -169,6 +226,17 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
 }
+
+// Release signing comes from keystore.properties next to settings.gradle,
+// which stays out of source control (developer.android.com/studio/publish/app-signing).
+// Without a complete file the project still configures and debug builds work.
+def keystorePropertiesFile = rootProject.file('${KEYSTORE_PROPERTIES}')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def hasReleaseSigning = keystorePropertiesFile.exists() &&
+    [${KEYSTORE_KEYS.map(k => `'${k}'`).join(', ')}].every { keystoreProperties[it] }
 
 android {
   namespace '${applicationId}'
@@ -183,6 +251,17 @@ android {
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   }
 
+  signingConfigs {
+    if (hasReleaseSigning) {
+      release {
+        storeFile rootProject.file(keystoreProperties['storeFile'])
+        storePassword keystoreProperties['storePassword']
+        keyAlias keystoreProperties['keyAlias']
+        keyPassword keystoreProperties['keyPassword']
+      }
+    }
+  }
+
   buildTypes {
     // Cleartext HTTP is for a local development server only.
     debug {
@@ -190,6 +269,13 @@ android {
     }
     release {
       manifestPlaceholders = [usesCleartextTraffic: 'false']
+      // Google recommends R8 shrinking for release builds but nothing
+      // requires it (developer.android.com/build/shrink-code), and no keep
+      // rules for the Rhino engine have been verified, so it stays off.
+      minifyEnabled false
+      if (hasReleaseSigning) {
+        signingConfig signingConfigs.release
+      }
     }
   }
 
@@ -315,10 +401,29 @@ include ':app'
         scaffold: true,
       },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
-      { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
+      {
+        path: '.gitignore',
+        // The signing settings and keys must never be committed.
+        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n`,
+      },
     ])
   },
-  buildCommands: ctx => [{ command: gradleCommand(ctx), args: ['assembleDebug'] }],
+  buildCommands: (ctx, options: TargetOptions = {}) => {
+    if (options.release) {
+      if (options.device) {
+        throw new Error(
+          '--release builds the Play Store bundle and cannot be combined with --device.',
+        )
+      }
+      requireKeystoreProperties(ctx)
+      return [{ command: gradleCommand(ctx), args: ['bundleRelease'] }]
+    }
+    return [{ command: gradleCommand(ctx), args: ['assembleDebug'] }]
+  },
+  releaseSummary: () => [
+    `Signed app bundle: platforms/wearos/${RELEASE_BUNDLE}`,
+    'Upload it to a release in the Play Console; see https://developer.android.com/studio/publish/upload-bundle',
+  ],
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const devices = await deps.capture('adb', ['devices', '-l'])
     const attached = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
@@ -391,6 +496,6 @@ include ':app'
   notes: [
     'Wear OS has no WebView, so the shell runs your bundled app in Rhino and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
     `The project pins Gradle ${GRADLE_VERSION} in gradle/wrapper/gradle-wrapper.properties and "wear sync" keeps that pin. The wrapper scripts and JAR are not generated: run "gradle wrapper" in platforms/wearos once and commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. "wear build" and "wear run" use ./gradlew when it exists.`,
-    'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. A signing config is still needed for a release build.',
+    'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. "wear build wearos --release" produces a signed app bundle for Google Play once platforms/wearos/keystore.properties describes your upload key; the command prints how when it is missing.',
   ],
 }

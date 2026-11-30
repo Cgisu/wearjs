@@ -60,7 +60,12 @@ export const FULL_CONFIG: DeepRequired<Config> = {
   version: '1.2.0',
   build: 7,
   icon: 'assets/icon.png',
-  watchos: { bundleId: 'com.example.mywatchapp', deploymentTarget: '10.0', teamId: 'ABCDE12345' },
+  watchos: {
+    bundleId: 'com.example.mywatchapp',
+    deploymentTarget: '10.0',
+    teamId: 'ABCDE12345',
+    usesNonExemptEncryption: true,
+  },
   wearos: { applicationId: 'com.example.mywatchapp', minSdkVersion: 33, targetSdkVersion: 35 },
   capabilities: { health: true, haptics: true, storage: true },
   network: { allow: ['api.example.com'] },

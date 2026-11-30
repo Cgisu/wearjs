@@ -4,8 +4,9 @@ import { configWarnings } from './config'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
+import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
-import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
+import { doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
@@ -17,6 +18,8 @@ export * from './platforms'
 export { initProject } from './commands/init'
 export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
+export { runBuild } from './commands/build'
+export type { BuildOptions, BuildResult } from './commands/build'
 export { startDevServer } from './commands/dev'
 export type { DevServer, DevServerOptions } from './commands/dev'
 export { buildPlatform, runPlatform, openPlatform, doctor, listDevices } from './commands/vendor'
@@ -125,18 +128,27 @@ export function buildProgram(cwd = process.cwd()): Command {
     .argument('<platform>', platformList)
     .option('--device', 'build a signed app for a real watch instead of a simulator')
     .option('--dev', 'build with developer-tools hooks enabled')
-    .action(async (platform: string, options: { device?: boolean; dev?: boolean }) => {
-      // The native project is generated: build what the current CLI and
-      // wear.config.json produce, never a stale shell or bundle.
-      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
-        log.step(
-          `${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
-            refreshedNote(result.refreshed.length),
-        )
-      }
-      const executed = await buildPlatform(cwd, platform, deps, { device: options.device })
-      log.success(`${platform} build finished (${executed.length} steps)`)
-    })
+    .option(
+      '--release',
+      'build the store artifact: an App Store Connect export (watchOS) or a signed app bundle (Wear OS)',
+    )
+    .action(
+      async (platform: string, options: { device?: boolean; dev?: boolean; release?: boolean }) => {
+        // The native project is generated: build what the current CLI and
+        // wear.config.json produce, never a stale shell or bundle.
+        const result = await runBuild(cwd, platform, options, deps)
+        for (const synced of result.synced) {
+          log.step(
+            `${synced.platform}: synced app.js (${(synced.bundleBytes / 1024).toFixed(1)} kB)` +
+              refreshedNote(synced.refreshed.length),
+          )
+        }
+        log.success(`${platform} build finished (${result.executed.length} steps)`)
+        for (const line of result.summary) {
+          log.info(line)
+        }
+      },
+    )
 
   program
     .command('run')

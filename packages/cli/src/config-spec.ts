@@ -85,7 +85,7 @@ export const CONFIG_SPEC = {
         type: 'string',
         derivedDefault: '`appId` in lower case',
         description:
-          'Bundle identifier of the watchOS app; the UI test target appends `.uitests` to it.',
+          'Bundle identifier of the app in App Store Connect. The watch app inside it appends `.watchkitapp` and the UI test target appends `.uitests`.',
         pattern: '^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*$',
         example: 'com.example.mywatchapp',
       },
@@ -103,6 +103,13 @@ export const CONFIG_SPEC = {
           'Apple Developer team that signs builds for a real watch; `--device` requires it and the CLI never picks a team on its own.',
         pattern: '^[A-Z0-9]{10}$',
         example: 'ABCDE12345',
+      },
+      usesNonExemptEncryption: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Whether the app uses encryption that Apple does not exempt; HTTPS through URLSession is exempt. It is written as `ITSAppUsesNonExemptEncryption`, which spares the export-compliance questions on each upload.',
+        example: false,
       },
     },
   },

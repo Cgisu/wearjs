@@ -460,7 +460,7 @@ describe('vendor commands', () => {
       'build/Build/Products/Debug-watchsimulator/MyWatchApp.app',
     ])
     const launch = calls.filter(c => c.command === 'xcrun')[1]
-    expect(launch.args).toEqual(['simctl', 'launch', 'WATCH-1', 'com.example.mywatch'])
+    expect(launch.args).toEqual(['simctl', 'launch', 'WATCH-1', 'com.example.mywatch.watchkitapp'])
   })
 
   it('run watchos boots a shutdown simulator first and fails without one', async () => {
@@ -684,7 +684,7 @@ describe('deploying to a real watch', () => {
         'launch',
         '--terminate-existing',
         'CORE-WATCH',
-        'com.example.mywatch',
+        'com.example.mywatch.watchkitapp',
       ]),
     )
   })
@@ -722,8 +722,8 @@ describe('deploying to a real watch', () => {
         },
       })
     const yml = (teamId?: string) => files(teamId).find(f => f.path === 'project.yml')!.content
-    // Both the app and its UI-test target are signed by the same team.
-    expect((yml('ABCDE12345') as string).match(/DEVELOPMENT_TEAM: ABCDE12345/g)).toHaveLength(2)
+    // The watch app, its UI-test target and the container are signed by the same team.
+    expect((yml('ABCDE12345') as string).match(/DEVELOPMENT_TEAM: ABCDE12345/g)).toHaveLength(3)
     expect(yml()).not.toContain('DEVELOPMENT_TEAM')
     expect(files().find(f => f.path === '.gitignore')!.content).toContain('build-device/')
   })

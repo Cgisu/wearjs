@@ -27,6 +27,11 @@ export interface WearConfig {
      * `--device`; the CLI never picks a team on its own.
      */
     teamId?: string
+    /**
+     * Whether the app uses encryption beyond what Apple exempts (HTTPS through
+     * URLSession is exempt). Written as ITSAppUsesNonExemptEncryption.
+     */
+    usesNonExemptEncryption?: boolean
   }
   wearos?: {
     applicationId?: string
@@ -158,6 +163,10 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       `watchos.teamId "${teamId}" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"`,
     )
+  }
+  const encryption = config.watchos?.usesNonExemptEncryption as unknown
+  if (encryption !== undefined && typeof encryption !== 'boolean') {
+    throw new ConfigError('watchos.usesNonExemptEncryption must be true or false')
   }
   const bundleId = config.watchos?.bundleId as unknown
   if (

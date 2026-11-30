@@ -97,10 +97,11 @@ Sync, then build with the vendor toolchain (xcodebuild, gradle).
 | ------------ | ----------------- |
 | `<platform>` | watchos \| wearos |
 
-| Option     | Default | Description                                                |
-| ---------- | ------- | ---------------------------------------------------------- |
-| `--device` |         | build a signed app for a real watch instead of a simulator |
-| `--dev`    |         | build with developer-tools hooks enabled                   |
+| Option      | Default | Description                                                                                      |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `--device`  |         | build a signed app for a real watch instead of a simulator                                       |
+| `--dev`     |         | build with developer-tools hooks enabled                                                         |
+| `--release` |         | build the store artifact: an App Store Connect export (watchOS) or a signed app bundle (Wear OS) |
 
 ### `wear run <platform>`
 
@@ -161,11 +162,12 @@ Check that platform toolchains are installed.
 
 ### `watchos`
 
-| Key                        | Type   | Default               | Description                                                                                                                |
-| -------------------------- | ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `watchos.bundleId`         | string | `appId` in lower case | Bundle identifier of the watchOS app; the UI test target appends `.uitests` to it.                                         |
-| `watchos.deploymentTarget` | string | `"9.0"`               | Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 9 or later.                       |
-| `watchos.teamId`           | string |                       | Apple Developer team that signs builds for a real watch; `--device` requires it and the CLI never picks a team on its own. |
+| Key                               | Type    | Default               | Description                                                                                                                                                                                                    |
+| --------------------------------- | ------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watchos.bundleId`                | string  | `appId` in lower case | Bundle identifier of the app in App Store Connect. The watch app inside it appends `.watchkitapp` and the UI test target appends `.uitests`.                                                                   |
+| `watchos.deploymentTarget`        | string  | `"9.0"`               | Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 9 or later.                                                                                                           |
+| `watchos.teamId`                  | string  |                       | Apple Developer team that signs builds for a real watch; `--device` requires it and the CLI never picks a team on its own.                                                                                     |
+| `watchos.usesNonExemptEncryption` | boolean | `false`               | Whether the app uses encryption that Apple does not exempt; HTTPS through URLSession is exempt. It is written as `ITSAppUsesNonExemptEncryption`, which spares the export-compliance questions on each upload. |
 
 ### `wearos`
 

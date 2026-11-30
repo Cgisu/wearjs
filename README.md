@@ -64,6 +64,19 @@ watchOS app icon and the Wear OS launcher and splash icon. Without it a
 default icon is generated. The generated projects are managed by the CLI —
 change the configuration and run `wear sync` rather than editing them.
 
+For the stores:
+
+```sh
+npx wear build watchos --release   # archive and export for App Store Connect
+npx wear build wearos --release    # signed Android App Bundle for Google Play
+```
+
+The watchOS build signs with `watchos.teamId` and leaves the export in
+`platforms/watchos/build/release/export`; upload it with Transporter or
+Xcode. The Wear OS build reads the upload key from
+`platforms/wearos/keystore.properties` and prints how to create one when the
+file is missing. Neither command uploads.
+
 > **Status: pre-release.** The packages are not on npm yet — the first
 > published version will be the v0.2 alpha (see the [roadmap](ROADMAP.md)).
 > Install the CLI before running `npx wear`: the bare name `wear` on npm

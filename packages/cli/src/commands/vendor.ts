@@ -1,5 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import { writeFileEnsuring } from '../fsutil'
 import { CommandCapturer, CommandChecker, CommandRunner } from '../exec'
 import {
   allPlatforms,
@@ -62,15 +63,23 @@ async function runSpecs(
   }
   const executed: ExecutedCommand[] = []
   for (const spec of specs) {
-    if (!deps.checker(spec.command)) {
+    const cwd = path.join(platformDir, spec.cwd ?? '')
+    // A command written as a path (./gradlew) is a file of the project, run
+    // from the command's directory; only bare names are looked up on PATH.
+    const isPath = spec.command.includes('/')
+    if (isPath ? !fs.existsSync(path.resolve(cwd, spec.command)) : !deps.checker(spec.command)) {
       const tool = definition.tools.find(t => t.command === spec.command)
       throw new Error(
-        `"${spec.command}" was not found on your PATH.` +
+        (isPath
+          ? `"${spec.command}" was not found in platforms/${definition.name}.`
+          : `"${spec.command}" was not found on your PATH.`) +
           (tool ? ` Install it: ${tool.hint}` : '') +
           ` See ${definition.docsUrl}`,
       )
     }
-    const cwd = path.join(platformDir, spec.cwd ?? '')
+    if (spec.write) {
+      writeFileEnsuring(path.join(platformDir, spec.write.path), spec.write.content)
+    }
     const result = await deps.runner(spec.command, spec.args, { cwd })
     executed.push({ command: spec.command, args: spec.args })
     if (result.code !== 0) {
@@ -80,6 +89,13 @@ async function runSpecs(
     }
   }
   return executed
+}
+
+/** Where a release build left its artifact, as lines for the user; empty without `--release`. */
+export function releaseSummary(projectDir: string, name: string): string[] {
+  const definition = getPlatformDefinition(name)
+  const ctx = platformContext(projectDir, definition)
+  return definition.releaseSummary?.(ctx) ?? []
 }
 
 /** Run the vendor build for one platform (xcodegen/xcodebuild, gradle). */

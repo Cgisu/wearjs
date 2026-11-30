@@ -30,6 +30,8 @@ export interface GeneratedFile {
 export interface CommandSpec {
   command: string
   args: string[]
+  /** A file written, relative to the platform directory, just before the command runs. */
+  write?: { path: string; content: string }
   /** Working directory relative to the platform directory ('' = platform dir). */
   cwd?: string
 }
@@ -47,6 +49,10 @@ export interface RunQueryDeps {
  */
 export interface TargetOptions {
   device?: boolean | string
+  /** `wear build --release`: the artifact a store accepts instead of a development build. */
+  release?: boolean
+  /** Environment read for release credentials; defaults to `process.env`. */
+  env?: Readonly<Record<string, string | undefined>>
 }
 
 /** One development target, as listed by `wear devices`. */
@@ -88,6 +94,8 @@ export interface PlatformDefinition {
     deps: RunQueryDeps,
     options?: TargetOptions,
   ): Promise<CommandSpec[]>
+  /** Where a release build left its artifact and what to do with it, one line each. */
+  releaseSummary?(ctx: PlatformContext): string[]
   /** Development targets for `wear devices`; empty when the tools are missing. */
   listDevices(deps: RunQueryDeps): Promise<DeviceListing[]>
   /** Tools `wear doctor` verifies. */

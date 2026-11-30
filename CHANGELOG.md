@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear build watchos --release`: archives the app and exports it for App
+  Store Connect into `platforms/watchos/build/release/export`. It signs with
+  `watchos.teamId` through the account signed in to Xcode, or through an App
+  Store Connect API key given as `WEAR_ASC_KEY_PATH`, `WEAR_ASC_KEY_ID`, and
+  `WEAR_ASC_ISSUER_ID`. The command does not upload.
+- `wear build wearos --release`: builds a signed Android App Bundle
+  (`app/build/outputs/bundle/release/app-release.aab`). Signing settings are
+  read from `platforms/wearos/keystore.properties`, which the CLI never
+  creates and the generated `.gitignore` excludes; without a complete file
+  the command stops with the steps to create an upload key.
+- `watchos.usesNonExemptEncryption` (default `false`), written as
+  `ITSAppUsesNonExemptEncryption`, so an upload is not asked the
+  export-compliance questions.
+
 - `@wearjs/devtools`: the inspector. A framework-free session model
   (`@wearjs/devtools/model`) turns developer-tools events into the render
   tree outline, console, actions, navigation, state, bridge calls, and
@@ -282,6 +296,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- **Breaking:** the generated watchOS project has a second target, an iOS
+  container that embeds the watch app, because `xcodebuild` exports for App
+  Store Connect only in that shape. The container takes the configured bundle
+  identifier and the watch app becomes `<bundle id>.watchkitapp`. A
+  development build installed under the earlier identifier is a separate app;
+  remove it from the watch or simulator.
 - `@wearjs/cli` depends on esbuild 0.28. Earlier releases are subject to
   GHSA-67mh-4wv8-2f99, which concerns esbuild's own development server; the
   CLI does not use that server. Development dependencies are updated within
@@ -303,6 +323,9 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `wear build wearos` and `wear run wearos` failed with "./gradlew was not
+  found on your PATH" once the project had Gradle wrapper scripts. A command
+  given as a path is now looked up in the project.
 - `@wearjs/ui`: guards that redirect to each other fail after 10 redirects,
   with the chain in the message, instead of overflowing the stack.
 - watchOS shell: primary buttons and toggles use the theme accent. Wear OS
