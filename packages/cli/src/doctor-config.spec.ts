@@ -1,0 +1,392 @@
+import { execFileSync } from 'child_process'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { buildProgram } from './index'
+import type { WearConfig } from './config'
+import {
+  ENCRYPTION_DOCS_URL,
+  Finding,
+  isBroadAllowEntry,
+  NO_FINDINGS_LINE,
+  NOT_CHECKED_LINE,
+  reviewConfig,
+  ReviewInput,
+  runDoctor,
+} from './commands/doctor-config'
+
+const COMPLETE: WearConfig = {
+  appId: 'com.example.app',
+  appName: 'App',
+  appDir: 'app',
+  version: '1.0.0',
+  build: 1,
+  icon: 'assets/icon.png',
+  network: { allow: ['api.example.com'] },
+}
+
+const review = (
+  overrides: Partial<Omit<ReviewInput, 'config'>> & { config?: Partial<WearConfig> } = {},
+): Finding[] => {
+  const { config, ...rest } = overrides
+  return reviewConfig({
+    config: { ...COMPLETE, ...config },
+    dependencies: [],
+    platforms: { watchos: false, wearos: false },
+    trackedFiles: [],
+    unknownKeys: [],
+    ...rest,
+  })
+}
+
+const ids = (findings: Finding[]): string[] => findings.map(finding => finding.id)
+const find = (findings: Finding[], id: string): Finding => {
+  const found = findings.find(finding => finding.id === id)
+  if (!found) throw new Error(`no finding ${id} in ${ids(findings).join(', ')}`)
+  return found
+}
+
+describe('reviewConfig', () => {
+  it('has no findings for a complete, consistent project', () => {
+    expect(review()).toEqual([])
+  })
+
+  describe('network', () => {
+    it('warns when there is no allow list, absent or empty', () => {
+      const missing = review({ config: { network: undefined } })
+      expect(find(missing, 'network-allow-missing')).toMatchObject({ level: 'warning' })
+      expect(find(missing, 'network-allow-missing').fix).toContain('network.allow')
+      expect(ids(review({ config: { network: { allow: [] } } }))).toEqual(['network-allow-missing'])
+    })
+
+    it('flags wildcards with fewer than two suffix labels, at any depth', () => {
+      expect(['*.com', '*', '*.', '*.COM', ' *.io '].map(isBroadAllowEntry)).toEqual(
+        Array(5).fill(true),
+      )
+      expect(
+        ['*.example.com', '*.a.example.com', 'api.example.com', 'com', '*.co.uk'].map(
+          isBroadAllowEntry,
+        ),
+      ).toEqual([false, false, false, false, false])
+    })
+
+    it('reports broad entries once, naming them', () => {
+      const findings = review({
+        config: { network: { allow: ['*.com', '*.example.org', '*.io'] } },
+      })
+      expect(ids(findings)).toEqual(['network-allow-broad'])
+      expect(findings[0]).toMatchObject({ level: 'warning' })
+      expect(findings[0].message).toContain('"*.com", "*.io"')
+      expect(findings[0].message).not.toContain('example.org')
+      expect(findings[0].fix).toContain('network.allow')
+    })
+  })
+
+  describe('capabilities and plugins', () => {
+    it('warns when health or secureStorage is on without its plugin', () => {
+      const findings = review({
+        config: { capabilities: { health: true, secureStorage: true } },
+        dependencies: [],
+      })
+      expect(find(findings, 'capability-without-plugin-health')).toMatchObject({ level: 'warning' })
+      expect(find(findings, 'capability-without-plugin-health').fix).toContain(
+        '@wearjs/plugin-health',
+      )
+      expect(find(findings, 'capability-without-plugin-secure-storage').fix).toContain(
+        'capabilities.secureStorage',
+      )
+    })
+
+    it('reports haptics and storage without a plugin only when explicitly true', () => {
+      expect(review({ config: { capabilities: {} } })).toEqual([])
+      expect(
+        review({ config: { capabilities: { haptics: true, storage: true } } }).map(f => f.id),
+      ).toEqual(['capability-without-plugin-haptics', 'capability-without-plugin-storage'])
+    })
+
+    it('does not warn when the capability is explicitly false or the plugin is present', () => {
+      expect(review({ config: { capabilities: { health: false, haptics: false } } })).toEqual([])
+      expect(
+        review({
+          config: { capabilities: { health: true } },
+          dependencies: ['@wearjs/plugin-health'],
+        }),
+      ).toEqual([])
+    })
+
+    it('is a problem when the plugin is a dependency and the capability is off', () => {
+      const findings = review({ dependencies: ['@wearjs/plugin-health'] })
+      expect(find(findings, 'plugin-without-capability-health')).toMatchObject({ level: 'problem' })
+      expect(find(findings, 'plugin-without-capability-health').fix).toContain(
+        '"capabilities.health" to true',
+      )
+      const secure = review({ dependencies: ['@wearjs/plugin-secure-storage'] })
+      expect(find(secure, 'plugin-without-capability-secure-storage').fix).toContain(
+        'capabilities.secureStorage',
+      )
+    })
+
+    it('treats an explicit false for a default-on capability as off', () => {
+      const findings = review({
+        config: { capabilities: { haptics: false } },
+        dependencies: ['@wearjs/plugin-haptics'],
+      })
+      expect(ids(findings)).toEqual(['plugin-without-capability-haptics'])
+      // absent means on, so the plugin is not reported
+      expect(review({ dependencies: ['@wearjs/plugin-haptics'] })).toEqual([])
+    })
+
+    it('skips the dependency rules when package.json is unreadable', () => {
+      expect(
+        review({ dependencies: undefined, config: { capabilities: { health: true } } }),
+      ).toEqual([])
+    })
+
+    it('notes that plain storage is unencrypted unless secure storage is on', () => {
+      const findings = review({ dependencies: ['@wearjs/plugin-storage'] })
+      expect(find(findings, 'storage-not-encrypted')).toMatchObject({ level: 'note' })
+      expect(find(findings, 'storage-not-encrypted').fix).toContain('plugin-secure-storage')
+      expect(
+        ids(
+          review({
+            dependencies: ['@wearjs/plugin-storage', '@wearjs/plugin-secure-storage'],
+            config: { capabilities: { secureStorage: true } },
+          }),
+        ),
+      ).toEqual([])
+      expect(review({ dependencies: [] })).toEqual([])
+    })
+  })
+
+  describe('store metadata', () => {
+    it('notes version, build and icon left at their defaults', () => {
+      const findings = review({
+        config: { version: undefined, build: undefined, icon: undefined },
+      })
+      expect(ids(findings)).toEqual(['store-version-default', 'store-icon-default'])
+      expect(findings.every(f => f.level === 'note')).toBe(true)
+      expect(findings[0].message).toBe(
+        'version is not set (1.0.0 is used); build is not set (1 is used).',
+      )
+      expect(findings[0].fix).toContain('"version" and "build"')
+      expect(findings[1].fix).toContain('"icon"')
+    })
+
+    it('names only the missing one', () => {
+      const findings = review({ config: { build: undefined } })
+      expect(findings.map(f => f.message)).toEqual(['build is not set (1 is used).'])
+    })
+  })
+
+  describe('signing material', () => {
+    it('is a problem when keystore.properties or a key file is tracked', () => {
+      const findings = review({
+        trackedFiles: [
+          'app/app.js',
+          'platforms/wearos/keystore.properties',
+          'keys/upload.JKS',
+          'a.keystore',
+        ],
+      })
+      expect(ids(findings)).toEqual(['signing-material-tracked'])
+      expect(findings[0].level).toBe('problem')
+      expect(findings[0].message).toContain('platforms/wearos/keystore.properties')
+      expect(findings[0].message).toContain('keys/upload.JKS')
+      expect(findings[0].message).toContain('a.keystore')
+      expect(findings[0].fix).toContain('git rm --cached')
+    })
+
+    it('ignores other files, and says nothing outside a git repository', () => {
+      expect(review({ trackedFiles: ['keystore.properties', 'app/jks.js'] })).toEqual([])
+      expect(review({ trackedFiles: undefined })).toEqual([])
+    })
+
+    it('notes a missing team id only when the watchOS project exists', () => {
+      const withProject = review({ platforms: { watchos: true, wearos: false } })
+      expect(find(withProject, 'watchos-team-missing')).toMatchObject({ level: 'note' })
+      expect(find(withProject, 'watchos-team-missing').fix).toContain('watchos.teamId')
+      expect(review({ platforms: { watchos: false, wearos: true } })).toEqual([])
+      expect(
+        review({
+          platforms: { watchos: true, wearos: false },
+          config: { watchos: { teamId: 'ABCDE12345' } },
+        }),
+      ).toEqual([])
+    })
+  })
+
+  describe('encryption declaration', () => {
+    it('notes a true declaration with the documentation link, and not false or absent', () => {
+      const findings = review({ config: { watchos: { usesNonExemptEncryption: true } } })
+      expect(find(findings, 'watchos-encryption-declared')).toMatchObject({ level: 'note' })
+      expect(find(findings, 'watchos-encryption-declared').fix).toContain(ENCRYPTION_DOCS_URL)
+      expect(review({ config: { watchos: { usesNonExemptEncryption: false } } })).toEqual([])
+    })
+  })
+
+  it('folds unknown keys in as warnings', () => {
+    const findings = review({ unknownKeys: ['a.b is not a known wear.config.json key'] })
+    expect(findings).toEqual([
+      expect.objectContaining({ id: 'unknown-config-key', level: 'warning' }),
+    ])
+  })
+
+  it('orders problems, then warnings, then notes, keeping the rule order inside a level', () => {
+    const findings = review({
+      config: { network: undefined, icon: undefined },
+      dependencies: ['@wearjs/plugin-health'],
+      trackedFiles: ['platforms/wearos/keystore.properties'],
+      unknownKeys: ['x is not a known wear.config.json key'],
+    })
+    expect(ids(findings)).toEqual([
+      'plugin-without-capability-health',
+      'signing-material-tracked',
+      'network-allow-missing',
+      'unknown-config-key',
+      'store-icon-default',
+    ])
+    expect(findings.map(f => f.level)).toEqual(['problem', 'problem', 'warning', 'warning', 'note'])
+  })
+
+  it('gives every finding a kebab-case id and a one-line message and fix', () => {
+    const findings = review({
+      config: {
+        network: { allow: ['*.com'] },
+        version: undefined,
+        icon: undefined,
+        capabilities: { health: true, haptics: true },
+        watchos: { usesNonExemptEncryption: true },
+      },
+      dependencies: ['@wearjs/plugin-storage', '@wearjs/plugin-secure-storage'],
+      platforms: { watchos: true, wearos: true },
+      trackedFiles: ['a.jks'],
+      unknownKeys: ['x is not a known wear.config.json key'],
+    })
+    expect(findings.length).toBeGreaterThan(8)
+    for (const finding of findings) {
+      expect(finding.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+      expect(finding.message).not.toContain('\n')
+      expect(finding.fix).not.toContain('\n')
+    }
+  })
+})
+
+describe('wear doctor', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-doctor-'))
+  })
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const writeProject = (config: object, pkg: object = { name: 'x', dependencies: {} }): void => {
+    fs.writeFileSync(path.join(dir, 'wear.config.json'), JSON.stringify(config))
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg))
+  }
+  const run = (options: { json?: boolean } = {}, tracked: string[] | undefined = []) =>
+    runDoctor(
+      dir,
+      {
+        checker: command => command === 'gradle',
+        nodeVersion: 'v22.1.0',
+        listTracked: () => tracked,
+      },
+      options,
+    )
+
+  it('prints the toolchain checks, then the Configuration section', () => {
+    writeProject({ ...COMPLETE })
+    const { lines, exitCode } = run()
+    expect(lines[0]).toContain('node v22.1.0 (>= 20 required)')
+    expect(lines.some(line => line.includes('[wearos] gradle'))).toBe(true)
+    const at = lines.indexOf('Configuration')
+    expect(at).toBeGreaterThan(1)
+    expect(lines.slice(at)).toEqual(['Configuration', NO_FINDINGS_LINE])
+    expect(exitCode).toBe(0)
+  })
+
+  it('groups findings by level, each with a fix line', () => {
+    writeProject(
+      { ...COMPLETE, network: undefined, icon: undefined, capabilities: { health: true } },
+      { dependencies: { '@wearjs/plugin-secure-storage': '*' } },
+    )
+    const { lines } = run()
+    const section = lines.slice(lines.indexOf('Configuration'))
+    const headings = section.filter(line => /^(Problems|Warnings|Notes) \(\d+\)$/.test(line))
+    expect(headings).toEqual(['Problems (1)', 'Warnings (2)', 'Notes (1)'])
+    const fixes = section.filter(line => line.trimStart().startsWith('fix: '))
+    expect(fixes).toHaveLength(4)
+    expect(section[section.indexOf('Problems (1)') + 1]).toContain(
+      '[plugin-without-capability-secure-storage]',
+    )
+  })
+
+  it('exits 1 for a problem finding only', () => {
+    writeProject(COMPLETE)
+    expect(run({}, ['platforms/wearos/keystore.properties']).exitCode).toBe(1)
+    writeProject({ ...COMPLETE, network: undefined, icon: undefined })
+    expect(run().exitCode).toBe(0)
+  })
+
+  it('does not change the exit code for a missing toolchain', () => {
+    writeProject(COMPLETE)
+    const result = runDoctor(dir, { checker: () => false, nodeVersion: 'v18.0.0' }, {})
+    expect(result.lines[0]).toContain('node v18.0.0')
+    expect(result.exitCode).toBe(0)
+  })
+
+  it('reports an invalid configuration as a problem', () => {
+    fs.writeFileSync(path.join(dir, 'wear.config.json'), '{ "appId": 1 }')
+    const { lines, exitCode } = run()
+    expect(lines.join('\n')).toContain('[config-invalid]')
+    expect(exitCode).toBe(1)
+  })
+
+  it('says so when there is no wear.config.json', () => {
+    const { lines, exitCode } = run()
+    expect(lines.slice(-2)).toEqual(['Configuration', NOT_CHECKED_LINE])
+    expect(exitCode).toBe(0)
+  })
+
+  it('prints only { tools, config } with --json', () => {
+    writeProject({ ...COMPLETE, network: undefined })
+    const { lines } = run({ json: true })
+    expect(lines).toHaveLength(1)
+    const parsed = JSON.parse(lines[0])
+    expect(Object.keys(parsed)).toEqual(['tools', 'config'])
+    expect(parsed.tools[0]).toMatchObject({ platform: 'node', command: 'node', ok: true })
+    expect(parsed.tools.some((t: { command: string }) => t.command === 'gradle')).toBe(true)
+    expect(parsed.config).toEqual([
+      expect.objectContaining({
+        id: 'network-allow-missing',
+        level: 'warning',
+        message: expect.any(String),
+        fix: expect.any(String),
+      }),
+    ])
+  })
+
+  it('reads dependencies and tracked files from the project, with git injected or real', () => {
+    writeProject(COMPLETE, { devDependencies: { '@wearjs/plugin-health': '*' } })
+    expect(run().lines.join('\n')).toContain('[plugin-without-capability-health]')
+    // Real git: not a repository gives no rule, a tracked keystore gives the problem.
+    const real = (): string[] =>
+      runDoctor(dir, { checker: () => true, nodeVersion: 'v22.0.0' }, { json: true }).lines
+    const gitless = JSON.parse(real()[0]).config.map((f: Finding) => f.id)
+    expect(gitless).not.toContain('signing-material-tracked')
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: dir, stdio: 'ignore' })
+    }
+    git('init', '-q')
+    fs.mkdirSync(path.join(dir, 'platforms', 'wearos'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'platforms', 'wearos', 'keystore.properties'), 'x=y\n')
+    git('add', '.')
+    expect(JSON.parse(real()[0]).config.map((f: Finding) => f.id)).toContain(
+      'signing-material-tracked',
+    )
+  })
+
+  it('registers the command with a --json option', () => {
+    const command = buildProgram(dir).commands.find(c => c.name() === 'doctor')
+    expect(command?.options.map(o => o.long)).toEqual(['--json'])
+  })
+})

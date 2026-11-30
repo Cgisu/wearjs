@@ -1,0 +1,356 @@
+import { execFileSync } from 'child_process'
+import * as fs from 'fs'
+import * as path from 'path'
+import pc from 'picocolors'
+import { CONFIG_FILE, ConfigError, loadConfig, WearConfig } from '../config'
+import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
+import type { CommandChecker } from '../exec'
+import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
+import { doctor, DoctorReport } from './vendor'
+
+/**
+ * The configuration review of `wear doctor`: findings about the project's own
+ * settings that matter for security and store review. `reviewConfig` is a pure
+ * function of `ReviewInput`; `gatherReviewInput` reads that input from disk
+ * and from git.
+ */
+
+export type FindingLevel = 'problem' | 'warning' | 'note'
+
+export interface Finding {
+  /** Stable, kebab-case. Several findings can share an id (one per unknown key). */
+  id: string
+  /** `problem` will fail or leak; `warning` is to be decided before release; `note` informs. */
+  level: FindingLevel
+  /** What was found, one sentence. */
+  message: string
+  /** What to do, one sentence naming the key or command. */
+  fix: string
+}
+
+export interface ReviewInput {
+  config: WearConfig
+  /** Names in `dependencies` and `devDependencies`; undefined when there is no readable package.json. */
+  dependencies: readonly string[] | undefined
+  /** Which platform projects exist under `platforms/`. */
+  platforms: { watchos: boolean; wearos: boolean }
+  /** Paths tracked by git, relative to the project; undefined when it is not a git repository. */
+  trackedFiles: readonly string[] | undefined
+  /** `describeUnknownKey` text for each key the configuration spec does not describe. */
+  unknownKeys: readonly string[]
+}
+
+/** The documentation the code cites for `ITSAppUsesNonExemptEncryption`. */
+export const ENCRYPTION_DOCS_URL =
+  'https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations'
+
+const PLUGIN_PACKAGE: Record<keyof ShellCapabilities, string> = {
+  haptics: '@wearjs/plugin-haptics',
+  storage: '@wearjs/plugin-storage',
+  health: '@wearjs/plugin-health',
+  secureStorage: '@wearjs/plugin-secure-storage',
+}
+
+const KEBAB: Record<keyof ShellCapabilities, string> = {
+  haptics: 'haptics',
+  storage: 'storage',
+  health: 'health',
+  secureStorage: 'secure-storage',
+}
+
+const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof ShellCapabilities)[]
+
+/**
+ * Entries that can reach more than one registrable name. Without a
+ * public-suffix list the check is structural: a wildcard whose suffix has
+ * fewer than two labels (`*.com`, `*`). A suffix such as `co.uk` has two
+ * labels and is not detected.
+ */
+export const isBroadAllowEntry = (entry: string): boolean => {
+  const value = entry.trim().toLowerCase()
+  if (!value.startsWith('*')) return false
+  const suffix = value.replace(/^\*\.?/, '')
+  return suffix.split('.').filter(label => label !== '').length < 2
+}
+
+const isSigningFile = (file: string): boolean => {
+  const normalized = file.replace(/\\/g, '/')
+  const lower = normalized.toLowerCase()
+  return (
+    normalized === 'platforms/wearos/keystore.properties' ||
+    lower.endsWith('.jks') ||
+    lower.endsWith('.keystore')
+  )
+}
+
+const LEVEL_ORDER: FindingLevel[] = ['problem', 'warning', 'note']
+
+export function reviewConfig(input: ReviewInput): Finding[] {
+  const { config, dependencies, platforms, trackedFiles, unknownKeys } = input
+  const findings: Finding[] = []
+  const add = (id: string, level: FindingLevel, message: string, fix: string): void => {
+    findings.push({ id, level, message, fix })
+  }
+
+  // Network policy.
+  const allow = config.network?.allow ?? []
+  if (allow.length === 0) {
+    add(
+      'network-allow-missing',
+      'warning',
+      'network.allow is not set, so release builds can reach any HTTPS host.',
+      'List the hosts the app uses in "network.allow" in wear.config.json.',
+    )
+  }
+  const broad = allow.filter(isBroadAllowEntry)
+  if (broad.length > 0) {
+    add(
+      'network-allow-broad',
+      'warning',
+      `network.allow has ${broad.length === 1 ? 'an entry' : 'entries'} that cover${broad.length === 1 ? 's' : ''} a whole top-level domain: ${broad.map(entry => `"${entry}"`).join(', ')}.`,
+      'Replace each wildcard in "network.allow" with the host or the "*.<domain>" of the service the app uses.',
+    )
+  }
+
+  // Capabilities against the project's dependencies.
+  const resolved = resolveCapabilities(config)
+  if (dependencies !== undefined) {
+    for (const capability of CAPABILITIES) {
+      const pkg = PLUGIN_PACKAGE[capability]
+      const key = KEBAB[capability]
+      const has = dependencies.includes(pkg)
+      // haptics and storage are on by default; only an explicit true is a decision.
+      const explicitOn = config.capabilities?.[capability] === true
+      if (resolved[capability] && !has && explicitOn) {
+        add(
+          `capability-without-plugin-${key}`,
+          'warning',
+          `capabilities.${capability} is true but ${pkg} is not in package.json, so the app ships a handler${capability === 'health' ? ' and permissions' : ''} it does not use.`,
+          `Add ${pkg} to the dependencies, or set "capabilities.${capability}" to false in wear.config.json.`,
+        )
+      }
+      if (!resolved[capability] && has) {
+        add(
+          `plugin-without-capability-${key}`,
+          'problem',
+          `${pkg} is a dependency but capabilities.${capability} is off, so its calls fail at run time.`,
+          `Set "capabilities.${capability}" to true in wear.config.json and run "wear sync".`,
+        )
+      }
+    }
+    if (dependencies.includes(PLUGIN_PACKAGE.storage) && !resolved.secureStorage) {
+      add(
+        'storage-not-encrypted',
+        'note',
+        '@wearjs/plugin-storage keeps values unencrypted (UserDefaults, SharedPreferences).',
+        'Keep credentials in @wearjs/plugin-secure-storage and set "capabilities.secureStorage" to true.',
+      )
+    }
+  }
+
+  // Store metadata at defaults.
+  if (config.version === undefined || config.build === undefined) {
+    const parts = [
+      config.version === undefined && 'version is not set (1.0.0 is used)',
+      config.build === undefined && 'build is not set (1 is used)',
+    ].filter(Boolean)
+    add(
+      'store-version-default',
+      'note',
+      `${parts.join('; ')}.`,
+      'Set "version" and "build" in wear.config.json; "build" has to grow with each store upload.',
+    )
+  }
+  if (config.icon === undefined) {
+    add(
+      'store-icon-default',
+      'note',
+      'icon is not set, so the generated default icon is used.',
+      'Set "icon" in wear.config.json to a 1024x1024 PNG without an alpha channel.',
+    )
+  }
+
+  // Signing material.
+  if (trackedFiles !== undefined) {
+    const signing = trackedFiles.filter(isSigningFile)
+    if (signing.length > 0) {
+      add(
+        'signing-material-tracked',
+        'problem',
+        `git tracks signing material: ${signing.join(', ')}.`,
+        `Run "git rm --cached" on ${signing.length === 1 ? 'it' : 'each file'}, keep the file in .gitignore, and replace the key if it was ever pushed.`,
+      )
+    }
+  }
+  if (platforms.watchos && config.watchos?.teamId === undefined) {
+    add(
+      'watchos-team-missing',
+      'note',
+      'watchos.teamId is not set; a real watch and a release build need it.',
+      'Set "watchos.teamId" in wear.config.json to the 10-character Apple Developer team id.',
+    )
+  }
+
+  // Encryption declaration.
+  if (config.watchos?.usesNonExemptEncryption === true) {
+    add(
+      'watchos-encryption-declared',
+      'note',
+      'watchos.usesNonExemptEncryption is true, so uploads declare encryption beyond the exempt forms.',
+      `Check the declaration against Apple's export-compliance documentation: ${ENCRYPTION_DOCS_URL}`,
+    )
+  }
+
+  for (const message of unknownKeys) {
+    add(
+      'unknown-config-key',
+      'warning',
+      message,
+      'Correct or remove the key in wear.config.json; the CLI ignores it.',
+    )
+  }
+
+  return LEVEL_ORDER.flatMap(level => findings.filter(finding => finding.level === level))
+}
+
+/** `git ls-files` for the project, or undefined when it is not inside a git repository. */
+export type TrackedFiles = (projectDir: string) => string[] | undefined
+
+export const gitTrackedFiles: TrackedFiles = projectDir => {
+  try {
+    const out = execFileSync('git', ['ls-files', '-z'], {
+      cwd: projectDir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    }).toString('utf8')
+    return out.split('\0').filter(file => file !== '')
+  } catch {
+    return undefined
+  }
+}
+
+const readDependencies = (projectDir: string): string[] | undefined => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+      devDependencies?: Record<string, string>
+    }
+    return [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]
+  } catch {
+    return undefined
+  }
+}
+
+export type ConfigReview = { state: 'missing' } | { state: 'reviewed'; findings: Finding[] }
+
+/** Reads the project and reviews it; an invalid configuration is itself a problem finding. */
+export function reviewProject(
+  projectDir: string,
+  listTracked: TrackedFiles = gitTrackedFiles,
+): ConfigReview {
+  const file = path.join(projectDir, CONFIG_FILE)
+  if (!fs.existsSync(file)) return { state: 'missing' }
+  let config: WearConfig
+  try {
+    config = loadConfig(projectDir)
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error
+    return {
+      state: 'reviewed',
+      findings: [
+        {
+          id: 'config-invalid',
+          level: 'problem',
+          message: error.message,
+          fix: `Correct ${CONFIG_FILE}; every wear command reads it.`,
+        },
+      ],
+    }
+  }
+  const raw: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
+  return {
+    state: 'reviewed',
+    findings: reviewConfig({
+      config,
+      dependencies: readDependencies(projectDir),
+      platforms: {
+        watchos: fs.existsSync(path.join(projectDir, 'platforms', 'watchos')),
+        wearos: fs.existsSync(path.join(projectDir, 'platforms', 'wearos')),
+      },
+      trackedFiles: listTracked(projectDir),
+      unknownKeys: unknownConfigKeys(raw).map(describeUnknownKey),
+    }),
+  }
+}
+
+const GROUPS: { level: FindingLevel; title: string; mark: () => string }[] = [
+  { level: 'problem', title: 'Problems', mark: () => pc.red('✖') },
+  { level: 'warning', title: 'Warnings', mark: () => pc.yellow('○') },
+  { level: 'note', title: 'Notes', mark: () => pc.dim('·') },
+]
+
+export const NO_FINDINGS_LINE = 'No configuration findings.'
+export const NOT_CHECKED_LINE = `Not checked: no ${CONFIG_FILE} in this directory.`
+
+/** The printed section: a heading, then findings grouped by level with their fix lines. */
+export function formatConfigSection(review: ConfigReview): string[] {
+  const lines = ['', 'Configuration']
+  if (review.state === 'missing') return [...lines, NOT_CHECKED_LINE]
+  if (review.findings.length === 0) return [...lines, NO_FINDINGS_LINE]
+  for (const group of GROUPS) {
+    const items = review.findings.filter(finding => finding.level === group.level)
+    if (items.length === 0) continue
+    lines.push(`${group.title} (${items.length})`)
+    for (const item of items) {
+      lines.push(`  ${group.mark()} [${item.id}] ${item.message}`, `      fix: ${item.fix}`)
+    }
+  }
+  return lines
+}
+
+export interface DoctorRun {
+  /** Lines for stdout; one JSON line with `json`. */
+  lines: string[]
+  /** 1 when a `problem` finding exists; toolchain results do not change it. */
+  exitCode: number
+}
+
+export interface DoctorDeps {
+  checker: CommandChecker
+  nodeVersion?: string
+  listTracked?: TrackedFiles
+}
+
+const toolchainLines = (report: DoctorReport): string[] => [
+  `${report.node.ok ? pc.green('✔') : pc.red('✖')} node ${report.node.version} (>= 20 required)`,
+  ...report.checks.map(check => {
+    const mark = check.ok ? pc.green('✔') : pc.yellow('○')
+    return `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`
+  }),
+]
+
+/** `wear doctor`: the toolchain checks, then the configuration review. */
+export function runDoctor(
+  projectDir: string,
+  deps: DoctorDeps,
+  { json = false }: { json?: boolean } = {},
+): DoctorRun {
+  const report = doctor(deps.checker, deps.nodeVersion)
+  const review = reviewProject(projectDir, deps.listTracked)
+  const findings = review.state === 'reviewed' ? review.findings : []
+  const exitCode = findings.some(finding => finding.level === 'problem') ? 1 : 0
+  if (json) {
+    const tools = [
+      {
+        platform: 'node',
+        command: 'node',
+        version: report.node.version,
+        ok: report.node.ok,
+        hint: 'Node.js 20 or later is required.',
+      },
+      ...report.checks,
+    ]
+    return { lines: [JSON.stringify({ tools, config: findings })], exitCode }
+  }
+  return { lines: [...toolchainLines(report), ...formatConfigSection(review)], exitCode }
+}

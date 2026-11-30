@@ -10,6 +10,7 @@ This guide takes a reader who has not seen the project to a working watch app, a
 | [State with wearx](guide/state.md)                 | Stores, `select`, computed values, actions, `whenever`, and named stores.                                     |
 | [Plugins](guide/plugins.md)                        | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin.                  |
 | [Configuration](guide/configuration.md)            | The keys of `wear.config.json`, the network policy, and the JSON Schema.                                      |
+| [Security](guide/security.md)                      | What the runtime enforces, what stays with the author, and the configuration review in `wear doctor`.         |
 | [Developer tools](guide/developer-tools.md)        | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.                            |
 | [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                                 |
 | [Shipping](guide/shipping.md)                      | Version, build, icon, the privacy manifest, `wear build --release`, and signing.                              |

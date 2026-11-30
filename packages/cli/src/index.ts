@@ -9,13 +9,8 @@ import type { SyncResult } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
-import {
-  doctor,
-  formatDevicesJson,
-  listDevices,
-  openPlatform,
-  runPlatform,
-} from './commands/vendor'
+import { runDoctor } from './commands/doctor-config'
+import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand, spawnStream } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
@@ -38,6 +33,8 @@ export {
 export type { DevServer, DevServerOptions } from './commands/dev'
 export { startDevTarget, parseConsoleLine, createConsoleParser } from './commands/dev-target'
 export type { DevTargetOptions, DevTargetSession, ConsoleMessage } from './commands/dev-target'
+export { reviewConfig, runDoctor } from './commands/doctor-config'
+export type { Finding, FindingLevel, ReviewInput } from './commands/doctor-config'
 export {
   buildPlatform,
   runPlatform,
@@ -303,21 +300,12 @@ export function buildProgram(cwd = process.cwd()): Command {
 
   program
     .command('doctor')
-    .description('Check that platform toolchains are installed')
-    .action(() => {
-      const report = doctor(commandExists)
-      log.info(
-        `${report.node.ok ? pc.green('✔') : pc.red('✖')} node ${report.node.version} (>= 20 required)`,
-      )
-      for (const check of report.checks) {
-        const mark = check.ok ? pc.green('✔') : pc.yellow('○')
-        log.info(
-          `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`,
-        )
-      }
-      for (const warning of configWarnings(cwd)) {
-        log.info(`${pc.yellow('○')} [config] ${warning}`)
-      }
+    .description('Check platform toolchains and review the project configuration')
+    .option('--json', 'print { tools, config } as JSON and nothing else')
+    .action((options: { json?: boolean }) => {
+      const run = runDoctor(cwd, { checker: commandExists }, { json: options.json })
+      run.lines.forEach(line => log.info(line))
+      if (run.exitCode !== 0) process.exitCode = run.exitCode
     })
 
   return program

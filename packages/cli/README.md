@@ -138,7 +138,11 @@ Open the platform project in the vendor IDE.
 
 ### `wear doctor`
 
-Check that platform toolchains are installed.
+Check platform toolchains and review the project configuration.
+
+| Option   | Default | Description                                      |
+| -------- | ------- | ------------------------------------------------ |
+| `--json` |         | print { tools, config } as JSON and nothing else |
 
 ### Global options
 

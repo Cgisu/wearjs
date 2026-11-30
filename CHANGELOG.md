@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear doctor` reviews the project configuration after the toolchain checks:
+  findings with an id, a level (`problem`, `warning`, `note`), what was found
+  and what to do, covering the network allow list, capabilities against the
+  plugin dependencies, signing files tracked by git, and store metadata left
+  at defaults. It exits with 1 when there is a `problem` finding, and
+  `wear doctor --json` prints `{ tools, config }`.
+- Security guide for app authors (`docs/guide/security.md`).
 - `image` node (`image`, `WImage`): a picture bundled with the app, from
   `<appDir>/assets/` (`assets/<path>.png`, `.jpg` or `.jpeg`), with `alt`,
   `height` (16 to 200), `fit` (`contain` or `cover`) and `radius` (0 to 32).

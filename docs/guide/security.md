@@ -1,0 +1,125 @@
+# Security
+
+This page is for the author of a watch app. It lists what the runtime enforces, what it does not, and what stays with the author. The control list and the way to report a vulnerability are in [SECURITY.md](../../SECURITY.md). Nothing here is a guarantee about a device that is compromised.
+
+## What runs where
+
+- The app is one script, bundled by `wear sync` from `<appDir>/app.js` and everything it imports, and copied into each platform project as a file (`platforms/watchos/app/app.js`, `platforms/wearos/app/src/main/assets/app/app.js`). The watchOS shell executes only that bundled script; there is no path for downloading code ([Engines](engines.md#execution-limits)).
+- Release bundles define `__WEAR_DEV__` as `false`, so the developer-tools hook and the code that only development builds take are removed ([Engines](engines.md#the-bundle-pipeline)).
+- The script is the author's own code. It handles untrusted data (network responses, phone messages), and nothing in the runtime inspects that data for it.
+
+## What the engines prevent
+
+- **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), so scripts cannot reach Java classes. The watchOS engine is QuickJS with the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
+- **Execution time.** An evaluation that runs longer than 10 seconds is aborted on both platforms and the runtime stays usable.
+- **Memory.** The watchOS engine heap is capped at 64 MB.
+
+The limits are listed with their messages in [Engines](engines.md#execution-limits).
+
+## Network policy
+
+`fetch` is checked natively before a request is sent. Release builds reach HTTPS URLs only, and the check is applied to every redirect hop. Debug builds also allow plain HTTP to loopback hosts. With `network.allow` set, only the listed hosts can be reached; without it, any HTTPS host can be.
+
+```json wear.config.json fragment
+{ "network": { "allow": ["api.example.com", "*.example.org"] } }
+```
+
+A wildcard `*.example.org` matches subdomains and not `example.org` itself. List the hosts the app uses and no more. `wear doctor` warns when the list is missing, and when a wildcard covers a whole top-level domain such as `*.com`. It cannot tell that `*.co.uk` is broad, because that needs a public-suffix list. A blocked request rejects the `fetch` promise ([Configuration](configuration.md#network-policy)).
+
+## Capabilities
+
+A native handler, and the permission or manifest entry it needs, is generated only for an enabled capability. A call to a plugin whose capability is off fails; it does not fall back to anything.
+
+| Capability                   | Default | What it adds to the generated projects                                                            |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                    |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                   |
+| `capabilities.health`        | `false` | The synthetic health handler, the HealthKit usage description, and the `BODY_SENSORS` permission. |
+| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.        |
+
+Turn off what the app does not use. The plugins are covered in [Plugins](plugins.md#capabilities).
+
+## Storage and secure storage
+
+`@wearjs/plugin-storage` keeps strings in UserDefaults (watchOS) and SharedPreferences (Wear OS). The values are not encrypted, so it is not a place for credentials.
+
+`@wearjs/plugin-secure-storage` keeps values in Keychain Services on watchOS and under a non-exportable Android Keystore key on Wear OS, and excludes the values file from backup and device transfer ([Plugins](plugins.md#secure-storage)). Its limits:
+
+- It does not protect against a compromised device or a debugger attached to the app.
+- In a debug build with the developer tools attached, the inspector shows bridge arguments and results, including stored values. Release builds do not attach the tools.
+- In development outside a watch, the fallback keeps values in memory only.
+
+## The development channel
+
+`wear dev` and device sessions exist for development builds.
+
+- The dev server listens on `127.0.0.1` only, accepts loopback `Host` headers, and refuses requests a browser marks as cross-site.
+- The event and log routes need a per-start token. Device sessions use a separate per-start token that is not part of the page, and `--embed` prints a third token that only lets an editor frame the page ([Developer tools](developer-tools.md)).
+- The shells' side of the channel is compiled into debug builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS. It does nothing in an app launched without its configuration.
+- Cleartext HTTP is allowed in Wear OS debug builds only.
+
+Do not hand a `wear dev --devices` line or a development bundle to anyone outside the project; the token in it is valid until the server stops.
+
+## What stays with the author
+
+- **Validate input.** Treat every network response and phone message as untrusted: check its shape before it reaches state or the screen.
+- **Keep secrets out of the bundle.** The bundle is a file in the app package. It is minified, not encrypted, so a key or token written in the source can be read by anyone who has the app. Fetch a user's credential at sign-in and keep it in secure storage.
+- **Keep signing material out of source control.** The Wear OS upload key (`*.jks`, `*.keystore`) and `platforms/wearos/keystore.properties` are excluded by the generated `.gitignore`. A file that was added to git before, or by force, stays tracked, and `wear doctor` reports it. See [Shipping](shipping.md#wear-os).
+- **Review `wear doctor` before a release.** It prints the review below.
+
+## The configuration review in wear doctor
+
+After the toolchain checks, `wear doctor` prints a `Configuration` section: findings about `wear.config.json`, `package.json`, the platform projects, and (when the project is in a git repository) the files git tracks. Each finding has an id, a level, what was found, and what to do.
+
+```text message
+network.allow is not set, so release builds can reach any HTTPS host.
+```
+
+| Level     | Meaning                               | Exit code                   |
+| --------- | ------------------------------------- | --------------------------- |
+| `problem` | Something that will fail or leak.     | `wear doctor` exits with 1. |
+| `warning` | Something to decide before a release. | Unchanged.                  |
+| `note`    | Information, for example a default.   | Unchanged.                  |
+
+| Id                                            | Level   | Raised when                                                                                                                          |
+| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `network-allow-missing`                       | warning | `network.allow` is absent or empty.                                                                                                  |
+| `network-allow-broad`                         | warning | An entry is a wildcard whose suffix has fewer than two labels (`*.com`).                                                             |
+| `capability-without-plugin-<name>`            | warning | A capability is explicitly `true` and its plugin package is in neither `dependencies` nor `devDependencies`.                         |
+| `plugin-without-capability-<name>`            | problem | The plugin package is a dependency and its capability is off (an explicit `false`, or the default for `health` and `secureStorage`). |
+| `storage-not-encrypted`                       | note    | `@wearjs/plugin-storage` is a dependency and `capabilities.secureStorage` is off.                                                    |
+| `store-version-default`, `store-icon-default` | note    | `version` or `build`, or `icon`, is not set.                                                                                         |
+| `signing-material-tracked`                    | problem | git tracks `platforms/wearos/keystore.properties`, a `.jks` file, or a `.keystore` file.                                             |
+| `watchos-team-missing`                        | note    | `platforms/watchos` exists and `watchos.teamId` is not set.                                                                          |
+| `watchos-encryption-declared`                 | note    | `watchos.usesNonExemptEncryption` is `true`.                                                                                         |
+| `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                            |
+| `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                 |
+
+The review cannot find a secret that the app stores in plain storage or in its source. The signing rule is skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI.
+
+A configuration that passes the review:
+
+```json wear.config.json
+{
+  "$schema": "./node_modules/@wearjs/cli/schema/wear.config.schema.json",
+  "appId": "com.example.workouts",
+  "appName": "Workouts",
+  "appDir": "app",
+  "version": "1.2.0",
+  "build": 7,
+  "icon": "assets/icon.png",
+  "watchos": { "teamId": "ABCDE12345" },
+  "capabilities": { "haptics": true, "storage": false, "secureStorage": true },
+  "network": { "allow": ["api.example.com"] }
+}
+```
+
+This one needs `@wearjs/plugin-haptics` and `@wearjs/plugin-secure-storage` in `package.json`; it leaves the storage handler out.
+
+## How the packages are released
+
+The release workflow publishes the packages with `pnpm publish --provenance` and grants the job `id-token: write`, which npm needs to sign the provenance statement. The workflow's own comment notes that provenance needs a public source repository. The repository is private and nothing is published to npm yet, so no release carries provenance so far.
+
+## Reporting a vulnerability
+
+Do not open a public issue. Use GitHub's private vulnerability reporting on the repository, as [SECURITY.md](../../SECURITY.md#reporting-a-vulnerability) describes.
