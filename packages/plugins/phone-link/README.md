@@ -83,8 +83,11 @@ and `CapabilityClient`/`NodeClient` reachability callbacks.
 
 Phone-link is **not** registered in the generated shells by default: it
 requires a companion phone app and, on watchOS, the WatchConnectivity
-capability. Add the native handler above to your shell (or a native module)
-to enable it. The JS API and dev fallback work everywhere in the meantime.
+capability. Register the native handler above from the app-owned files
+`platforms/watchos/Native/AppPlugins.swift` and
+`platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` to enable it.
+Generated shell sources are overwritten by `wear sync`; those two files are
+not. The JS API and dev fallback work everywhere in the meantime.
 
 ## License
 

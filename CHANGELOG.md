@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- App-owned native code. `wear add` writes `Native/AppPlugins.swift` (watchOS)
+  and `wearjs/app/AppPlugins.kt` (Wear OS), each with a `registerAppPlugins`
+  hook the runtime calls after its built-in plugins. `wear sync` creates them
+  when missing and never overwrites them, so custom native plugin handlers
+  survive shell regeneration.
+- Capability-gated plugins. `capabilities.haptics` and `capabilities.storage`
+  (default on) join `capabilities.health`; a native handler, and on Wear OS the
+  `VIBRATE` permission, is generated only for an enabled capability. A call to
+  a disabled built-in plugin fails with the setting to enable, and
+  `capabilities` is validated.
+- The network policy applies to redirects: the watchOS session checks every
+  redirect target, and the Wear OS shell follows at most five redirects
+  itself, checking each hop.
+
+### Changed
+
+- Wear OS shell sources are generated under the fixed package `wearjs.shell`
+  instead of the application id's package, so changing `wearos.applicationId`
+  no longer moves source files. The activity is `wearjs.shell.MainActivity`.
+
 - `@wearjs/ui`: the render-tree schema is machine-readable. `NODE_SPECS`,
   `PAYLOAD_SPEC`, and `ACTION_SPEC` describe every node, prop, and payload
   field; they are exposed as `@wearjs/ui/schema` and stay out of app bundles.
@@ -41,8 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request is sent: release builds accept only HTTPS, and only listed hosts
   when a list is present; debug builds also allow HTTP to loopback hosts.
   Wear OS requests have 30-second connect and read timeouts, and cleartext
-  traffic is enabled only in debug builds. Redirect targets are not checked
-  against the list yet.
+  traffic is enabled only in debug builds.
 
 - `@wearjs/ui`: actions are tied to the render they came from. Each payload
   carries a `renderId` that the shells echo with every action. An action runs

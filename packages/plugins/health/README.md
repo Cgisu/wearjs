@@ -91,8 +91,13 @@ manifest permission.
 ## Opt-in
 
 Health is **not** registered in the generated shells by default: it needs
-platform capabilities/permissions and user consent. Add the native handler
-above to your shell to enable it. The JS API and dev fallback work
+platform capabilities/permissions and user consent. Setting
+`"capabilities": { "health": true }` in `wear.config.json` generates a
+synthetic handler for development. Register the real native handler above
+from the app-owned files `platforms/watchos/Native/AppPlugins.swift` and
+`platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` (a handler
+registered there replaces the generated one). Generated shell sources are
+overwritten by `wear sync`; those two files are not. The JS API and dev fallback work
 everywhere in the meantime — including driving the sample stream that the
 starter app's heart-rate metric displays.
 

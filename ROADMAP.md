@@ -58,7 +58,10 @@ at app and screen level (below).
 - **Engine sandbox and network policy** ✅ — scripts have no access to
   host-language APIs, evaluations are time-limited, the watchOS engine heap
   is capped, and `fetch` is HTTPS-only in release builds with an optional
-  host allow list (`network.allow`).
+  host allow list (`network.allow`) that also covers redirects. Native
+  plugin handlers exist only for declared capabilities.
+- **App-owned native code** ✅ — `registerAppPlugins` entry points that
+  `wear sync` never overwrites, for custom native plugin handlers.
 - **Machine-readable schema** ✅ — one descriptor per node drives a
   payload validator, golden fixtures for every node, a parity test over both
   renderers, and the generated node reference in the `@wearjs/ui` README.
@@ -104,11 +107,6 @@ around it. In order:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
      Wear OS needs the same pass on a physical watch.
-   - _Network policy on redirects._ A redirect can still lead `fetch` to a
-     host outside `network.allow`; redirect targets need the same check.
-   - _App-owned native code._ Generated shell sources are overwritten by
-     `wear sync`; custom native plugin handlers need a location that sync
-     leaves alone.
    - _Docs that get a newcomer to a working app._ Someone outside the
      project can follow the guide end to end: install (which needs the
      packages on npm), a first app running on a real watch (signing,

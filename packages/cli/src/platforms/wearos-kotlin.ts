@@ -6,8 +6,34 @@
  */
 
 import { normalizeAllowList } from '../network-policy'
+import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
 
-export const mainActivityKt = (packageName: string): string => `package ${packageName}
+/** Package of every generated Wear OS source; independent of the application id. */
+export const SHELL_PACKAGE = 'wearjs.shell'
+
+/** Package of the app-owned sources `wear sync` never overwrites. */
+export const APP_PACKAGE = 'wearjs.app'
+
+export const appPluginsKt = `package ${APP_PACKAGE}
+
+import wearjs.shell.WearRuntime
+
+/**
+ * App-owned native code: \`wear sync\` never overwrites this file. Called
+ * once from WearRuntime after the built-in plugins are registered. Register a
+ * handler for a plugin that calls into the bridge, for example:
+ *
+ *   runtime.registerPlugin("Greeter") { method, argsJson, complete ->
+ *     complete("{\\"greeting\\":\\"hello\\"}", null) // or complete(null, "error message")
+ *   }
+ */
+fun registerAppPlugins(runtime: WearRuntime) {
+}
+`
+
+export const mainActivityKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -33,8 +59,8 @@ class MainActivity : ComponentActivity() {
 `
 
 export const wearRuntimeKt = (
-  packageName: string,
-  healthEnabled = false,
+  packageName: string = SHELL_PACKAGE,
+  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
   allowedHosts: string[] = [],
 ): string =>
   `package ${packageName}
@@ -60,6 +86,15 @@ typealias WearPluginHandler =
 private val NETWORK_ALLOW: List<String> = listOf(${normalizeAllowList(allowedHosts)
     .map(h => JSON.stringify(h))
     .join(', ')})
+
+/** Known plugins whose handler is not generated, with the capability that enables each. */
+private val DISABLED_PLUGINS: Map<String, String> = mapOf(${disabledPlugins(capabilities)
+    .map(([plugin, capability]) => `${JSON.stringify(plugin)} to ${JSON.stringify(capability)}`)
+    .join(', ')})
+
+/** Redirect statuses followed manually so every hop is checked against the network policy. */
+private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+private const val MAX_REDIRECTS = 5
 
 /** Thrown from the instruction observer; an Error so script try/catch cannot swallow it. */
 class WearScriptTimeout(message: String) : Error(message)
@@ -127,11 +162,16 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
         complete(null, "Ui.$method is not supported")
       }
     }
-    registerHapticsPlugin()
-    registerStoragePlugin()
-    ${healthEnabled ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
+    ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
+    ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+    wearjs.app.registerAppPlugins(this)
   }
 
+${
+  capabilities.haptics
+    ? `
   // ---- built-in Haptics plugin (@wearjs/plugin-haptics) ----
 
   private fun registerHapticsPlugin() {
@@ -161,6 +201,11 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
     }
   }
 
+`
+    : ''
+}${
+    capabilities.storage
+      ? `
   // ---- built-in Storage plugin (@wearjs/plugin-storage) ----
 
   private fun registerStoragePlugin() {
@@ -191,9 +236,11 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
       }
     }
   }
-${
-  healthEnabled
-    ? `
+`
+      : ''
+  }${
+    capabilities.health
+      ? `
   // ---- built-in Health plugin (@wearjs/plugin-health), opt-in ----
 
   private var healthStreaming = false
@@ -249,8 +296,8 @@ ${
     callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson))
   }
 `
-    : ''
-}
+      : ''
+  }
   fun start() {
     jsHandler.post {
       rhino = contextFactory.enterContext()
@@ -404,24 +451,58 @@ ${
       var body = ""
       var errorMessage = ""
       try {
-        val url = URL(spec.getString("url"))
-        val violation = networkViolation(url)
-        if (violation != null) {
-          throw SecurityException("blocked by network policy: $violation")
+        var url = URL(spec.getString("url"))
+        var method = spec.optString("method", "GET").uppercase()
+        var requestBody: String? = if (spec.has("body")) spec.getString("body") else null
+        var sendCredentials = true
+        var redirects = 0
+        while (true) {
+          // Every hop is checked, so a redirect cannot leave the allow list or downgrade to http.
+          val violation = networkViolation(url)
+          if (violation != null) {
+            throw SecurityException("blocked by network policy: $violation")
+          }
+          val connection = url.openConnection() as HttpURLConnection
+          connection.instanceFollowRedirects = false
+          connection.connectTimeout = 30_000
+          connection.readTimeout = 30_000
+          connection.requestMethod = method
+          val headers = spec.optJSONObject("headers")
+          headers?.keys()?.forEach { key ->
+            val name = key.lowercase()
+            val bodyHeader = name == "content-type" || name == "content-length"
+            val credential = name == "authorization" || name == "cookie"
+            if ((requestBody != null || !bodyHeader) && (sendCredentials || !credential)) {
+              connection.setRequestProperty(key, headers.getString(key))
+            }
+          }
+          val bytes = requestBody?.toByteArray()
+          if (bytes != null) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(bytes) }
+          }
+          status = connection.responseCode
+          val location = connection.getHeaderField("Location")
+          if (status in REDIRECT_STATUSES && location != null) {
+            if (redirects >= MAX_REDIRECTS) {
+              connection.disconnect()
+              throw java.io.IOException("too many redirects")
+            }
+            redirects++
+            val next = URL(url, location)
+            if (next.host != url.host) sendCredentials = false
+            if (status == 303 || ((status == 301 || status == 302) && method != "GET" && method != "HEAD")) {
+              if (method != "HEAD") method = "GET"
+              requestBody = null
+            }
+            url = next
+            connection.disconnect()
+            continue
+          }
+          val stream = if (status >= 400) connection.errorStream else connection.inputStream
+          body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+          break
         }
-        val connection = url.openConnection() as HttpURLConnection
-        connection.connectTimeout = 30_000
-        connection.readTimeout = 30_000
-        connection.requestMethod = spec.optString("method", "GET")
-        val headers = spec.optJSONObject("headers")
-        headers?.keys()?.forEach { key -> connection.setRequestProperty(key, headers.getString(key)) }
-        if (spec.has("body")) {
-          connection.doOutput = true
-          connection.outputStream.use { it.write(spec.getString("body").toByteArray()) }
-        }
-        status = connection.responseCode
-        val stream = if (status >= 400) connection.errorStream else connection.inputStream
-        body = stream?.bufferedReader()?.use { it.readText() } ?: ""
       } catch (error: Exception) {
         errorMessage = error.message ?: "network error"
       }
@@ -440,7 +521,13 @@ ${
 
     val handler = plugins[plugin]
     if (handler == null) {
-      respond(callbackId, null, "$plugin.$method is not implemented on wearos")
+      val capability = DISABLED_PLUGINS[plugin]
+      val message = if (capability != null) {
+        "$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync"
+      } else {
+        "$plugin.$method is not implemented on wearos"
+      }
+      respond(callbackId, null, message)
       return
     }
     handler(method, argsJson) { dataJson, errorMessage ->
@@ -454,7 +541,9 @@ ${
 }
 `
 
-export const renderModelKt = (packageName: string): string => `package ${packageName}
+export const renderModelKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
 
 import androidx.compose.runtime.mutableStateOf
 import org.json.JSONObject
@@ -616,7 +705,9 @@ class RenderModel {
 }
 `
 
-export const renderTreeScreenKt = (packageName: string): string => `package ${packageName}
+export const renderTreeScreenKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

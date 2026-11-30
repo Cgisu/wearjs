@@ -58,10 +58,14 @@ export interface WearNetworkConfig {
   allow?: string[]
 }
 
-/** Opt-in native capabilities, off by default. */
+/** Native capabilities: `health` is opt-in; `haptics` and `storage` default to on. */
 export interface WearCapabilities {
-  /** Heart-rate / workout streaming via @wearjs/plugin-health. */
+  /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
   health?: boolean
+  /** Vibration via @wearjs/plugin-haptics. Default on. */
+  haptics?: boolean
+  /** Key-value storage via @wearjs/plugin-storage. Default on. */
+  storage?: boolean
 }
 
 /** Apple watchOS settings (developer.apple.com/watchos). */

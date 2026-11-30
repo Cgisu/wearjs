@@ -25,13 +25,17 @@ export interface WearConfig {
     targetSdkVersion?: number
   }
   /**
-   * Opt-in platform capabilities. Each flag gates both the native handler
+   * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
-   * needs — off by default so apps carry only what they use.
+   * needs. `haptics` and `storage` default to on; `health` is opt-in.
    */
   capabilities?: {
-    /** Heart-rate / workout streaming via @wearjs/plugin-health. */
+    /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
     health?: boolean
+    /** Vibration via @wearjs/plugin-haptics (and the Wear OS VIBRATE permission). Default on. */
+    haptics?: boolean
+    /** Key-value storage via @wearjs/plugin-storage. Default on. */
+    storage?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -62,6 +66,8 @@ const BUNDLE_ID_PATTERN = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
 
 /** Android application ids and Kotlin packages: segments start with a letter; no hyphens. */
 const ANDROID_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
+
+const CAPABILITY_KEYS = ['haptics', 'storage', 'health']
 
 export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test(id)
 
@@ -101,6 +107,22 @@ export function validateConfig(raw: unknown): WearConfig {
       `wearos.applicationId "${applicationId}" must have dot-separated segments of letters, digits and underscores, each starting with a letter` +
         ` (no hyphens), e.g. "${suggestAndroidId(applicationId)}"`,
     )
+  }
+  const capabilities = config.capabilities as unknown
+  if (capabilities !== undefined) {
+    if (typeof capabilities !== 'object' || capabilities === null || Array.isArray(capabilities)) {
+      throw new ConfigError('capabilities must be an object of boolean flags')
+    }
+    for (const [key, value] of Object.entries(capabilities)) {
+      if (!CAPABILITY_KEYS.includes(key)) {
+        throw new ConfigError(
+          `capabilities.${key} is not a known capability (known: ${CAPABILITY_KEYS.join(', ')})`,
+        )
+      }
+      if (typeof value !== 'boolean') {
+        throw new ConfigError(`capabilities.${key} must be true or false`)
+      }
+    }
   }
   const allow = config.network?.allow
   if (allow !== undefined) {

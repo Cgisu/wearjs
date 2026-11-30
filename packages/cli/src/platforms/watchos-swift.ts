@@ -5,6 +5,7 @@
  */
 
 import { normalizeAllowList } from '../network-policy'
+import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
 
 export const wearAppSwift = `import SwiftUI
 
@@ -194,8 +195,21 @@ final class RenderModel: ObservableObject {
 }
 `
 
+export const appPluginsSwift = `import Foundation
+
+// App-owned native code: "wear sync" never overwrites this file. Called once
+// from WearRuntime.init after the built-in plugins are registered. Register a
+// handler for a plugin that calls into the bridge, for example:
+//
+//   runtime.registerPlugin("Greeter") { method, argsJson, complete in
+//     complete("{\\"greeting\\":\\"hello\\"}", nil) // or complete(nil, "error message")
+//   }
+func registerAppPlugins(_ runtime: WearRuntime) {
+}
+`
+
 export const wearRuntimeSwift = (
-  healthEnabled = false,
+  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
   allowedHosts: string[] = [],
 ): string => `import Foundation
 import WatchKit
@@ -242,6 +256,38 @@ private func wearNetworkViolation(_ url: URL) -> String? {
   return "host \\(host) is not in network.allow"
 }
 
+/// Known plugins whose handler is not generated, with the capability that enables each.
+private let wearDisabledPlugins: [String: String] = ${
+  disabledPlugins(capabilities).length === 0
+    ? '[:]'
+    : `[${disabledPlugins(capabilities)
+        .map(([plugin, capability]) => `${JSON.stringify(plugin)}: ${JSON.stringify(capability)}`)
+        .join(', ')}]`
+}
+
+/// Applies the network policy to every redirect target. A rejected redirect is
+/// not followed: the reason is kept so the fetch reports it as a policy error.
+private final class WearRedirectGuard: NSObject, URLSessionTaskDelegate {
+  private(set) var violation: String?
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    if let url = request.url, let reason = wearNetworkViolation(url) {
+      violation = reason
+      completionHandler(nil)
+    } else if request.url == nil {
+      violation = "redirect has no URL"
+      completionHandler(nil)
+    } else {
+      completionHandler(request)
+    }
+  }
+}
+
 /// A plugin method handler. Completes with (dataJson, errorMessage).
 typealias WearPluginHandler =
   (_ method: String, _ argsJson: String, _ complete: @escaping (String?, String?) -> Void) -> Void
@@ -266,9 +312,11 @@ final class WearRuntime {
     wear_set_host(wearHostTrampoline)
 
     registerUiPlugin()
-    registerHapticsPlugin()
-    registerStoragePlugin()
-    ${healthEnabled ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
+    ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
+    ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    // App-owned handlers (Native/AppPlugins.swift).
+    registerAppPlugins(self)
 
     jsQueue.async { [self] in
       engine = wear_engine_new()
@@ -419,12 +467,20 @@ final class WearRuntime {
     if let body = spec["body"] as? String {
       request.httpBody = body.data(using: .utf8)
     }
-    URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+    // One session per request so its delegate can vet each redirect target.
+    let redirectGuard = WearRedirectGuard()
+    let session = URLSession(configuration: .default, delegate: redirectGuard, delegateQueue: nil)
+    session.dataTask(with: request) { [weak self] data, response, error in
+      // callGlobal hops to the JS queue itself; no main-thread detour.
+      if let reason = redirectGuard.violation {
+        self?.callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"])
+        return
+      }
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
       let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-      // callGlobal hops to the JS queue itself; no main-thread detour.
       self?.callGlobal("__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""])
     }.resume()
+    session.finishTasksAndInvalidate()
   }
 
   // MARK: - plugin bridge (protocol shared with @wearjs/core)
@@ -445,8 +501,13 @@ final class WearRuntime {
       .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
 
     guard let handler = plugins[plugin] else {
-      respond(callbackId: callbackId, dataJson: nil,
-              errorMessage: "\\(plugin).\\(method) is not implemented on watchos")
+      let message: String
+      if let capability = wearDisabledPlugins[plugin] {
+        message = "\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync"
+      } else {
+        message = "\\(plugin).\\(method) is not implemented on watchos"
+      }
+      respond(callbackId: callbackId, dataJson: nil, errorMessage: message)
       return
     }
     handler(method, argsJson) { [weak self] dataJson, errorMessage in
@@ -459,6 +520,9 @@ final class WearRuntime {
     callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""])
   }
 
+${
+  capabilities.haptics
+    ? `
   // MARK: - built-in Haptics plugin (@wearjs/plugin-haptics)
 
   private func registerHapticsPlugin() {
@@ -485,6 +549,11 @@ final class WearRuntime {
     }
   }
 
+`
+    : ''
+}${
+  capabilities.storage
+    ? `
   // MARK: - built-in Storage plugin (@wearjs/plugin-storage)
 
   private func registerStoragePlugin() {
@@ -527,8 +596,10 @@ final class WearRuntime {
       }
     }
   }
-${
-  healthEnabled
+`
+    : ''
+}${
+  capabilities.health
     ? `
   // MARK: - built-in Health plugin (@wearjs/plugin-health), opt-in
 

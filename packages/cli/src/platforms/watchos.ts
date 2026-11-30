@@ -17,12 +17,14 @@ import {
 } from './watchos-device'
 import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
 import {
+  appPluginsSwift,
   renderModelSwift,
   renderTreeViewSwift,
   wearAppSwift,
   wearRuntimeSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
+import { resolveCapabilities } from './capabilities'
 import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
 
@@ -110,6 +112,8 @@ targets:
     deploymentTarget: '${deploymentTarget}'
     sources:
       - Sources
+      # App-owned native code; "wear sync" never overwrites it.
+      - Native
       - path: Vendor/quickjs
         includes: ['*.c', '*.h']
       - path: Resources
@@ -213,11 +217,9 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/RenderModel.swift', content: renderModelSwift },
       {
         path: 'Sources/WearRuntime.swift',
-        content: wearRuntimeSwift(
-          ctx.config.capabilities?.health ?? false,
-          ctx.config.network?.allow ?? [],
-        ),
+        content: wearRuntimeSwift(resolveCapabilities(ctx.config), ctx.config.network?.allow ?? []),
       },
+      { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
       { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
       { path: 'Sources/WearShim.h', content: wearShimH },
       { path: 'Sources/WearShim.c', content: wearShimC },

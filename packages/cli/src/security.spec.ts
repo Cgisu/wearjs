@@ -7,11 +7,19 @@ import { wearRuntimeSwift } from './platforms/watchos-swift'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
-const generate = (platform: 'watchos' | 'wearos', network?: { allow?: string[] }) =>
+const generate = (
+  platform: 'watchos' | 'wearos',
+  network?: { allow?: string[] },
+  capabilities?: Record<string, boolean>,
+) =>
   getPlatformDefinition(platform).generate({
     projectDir: '/p',
     platformDir: `/p/platforms/${platform}`,
-    config: { ...base, ...(network ? { network } : {}) },
+    config: {
+      ...base,
+      ...(network ? { network } : {}),
+      ...(capabilities ? { capabilities } : {}),
+    },
   })
 
 const fileContent = (files: ReturnType<typeof generate>, suffix: string): string => {
@@ -165,5 +173,128 @@ describe('cleartext traffic', () => {
     const gradle = fileContent(files, 'app/build.gradle')
     expect(gradle).toMatch(/debug \{\s+manifestPlaceholders = \[usesCleartextTraffic: 'true'\]/)
     expect(gradle).toMatch(/release \{\s+manifestPlaceholders = \[usesCleartextTraffic: 'false'\]/)
+  })
+})
+
+describe('redirects', () => {
+  it('are vetted by the watchos session delegate with the same policy function', () => {
+    const swift = wearRuntimeSwift()
+    expect(swift).toContain('willPerformHTTPRedirection')
+    expect(swift).toMatch(/wearNetworkViolation\(url\)[\s\S]*completionHandler\(nil\)/)
+    expect(swift).toContain('URLSession(configuration: .default, delegate: redirectGuard')
+    expect(swift).not.toContain('URLSession.shared')
+    expect(swift).toContain('blocked by network policy: \\(reason)')
+  })
+
+  it('are followed manually on wearos, checking every hop', () => {
+    const kt = wearRuntimeKt()
+    expect(kt).toContain('connection.instanceFollowRedirects = false')
+    expect(kt).toContain('setOf(301, 302, 303, 307, 308)')
+    expect(kt).toContain('MAX_REDIRECTS = 5')
+    expect(kt).toContain('too many redirects')
+    expect(kt.indexOf('networkViolation(url)')).toBeLessThan(kt.indexOf('url.openConnection()'))
+    expect(kt).toContain('status == 303 ||')
+    expect(kt).toContain('requestBody = null')
+  })
+
+  it('check the policy inside the redirect loop, not only before it', () => {
+    const kt = wearRuntimeKt()
+    expect(kt.indexOf('while (true)')).toBeLessThan(kt.indexOf('networkViolation(url)'))
+  })
+})
+
+describe('capability-gated bridge', () => {
+  const runtime = (platform: 'watchos' | 'wearos', caps?: Record<string, boolean>) =>
+    fileContent(
+      generate(platform, undefined, caps),
+      platform === 'watchos' ? 'WearRuntime.swift' : 'WearRuntime.kt',
+    )
+  const manifest = (caps?: Record<string, boolean>) =>
+    fileContent(generate('wearos', undefined, caps), 'AndroidManifest.xml')
+
+  it('generates haptics and storage handlers by default, health only on request', () => {
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const source = runtime(platform)
+      expect(source).toContain('registerHapticsPlugin()')
+      expect(source).toContain('registerStoragePlugin()')
+      expect(source).toMatch(/private fun(c)? registerHapticsPlugin\(\)/)
+      expect(source).toMatch(/private fun(c)? registerStoragePlugin\(\)/)
+      expect(source).not.toContain('registerHealthPlugin()')
+    }
+    expect(manifest()).toContain('android.permission.VIBRATE')
+  })
+
+  it('omits a handler, and the VIBRATE permission, when its capability is off', () => {
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const source = runtime(platform, { haptics: false, storage: false })
+      expect(source).not.toMatch(/registerHapticsPlugin\(\)|registerStoragePlugin\(\)/)
+      expect(source).not.toContain('Haptics.')
+      expect(source).not.toContain('UserDefaults')
+      expect(source).not.toContain('getSharedPreferences')
+      expect(source).not.toContain('VIBRATOR_SERVICE')
+    }
+    expect(manifest({ haptics: false })).not.toContain('VIBRATE')
+    expect(manifest({ storage: false })).toContain('VIBRATE')
+    expect(manifest({ haptics: false })).toContain('android.permission.INTERNET')
+  })
+
+  it('keeps one handler when only the other is off', () => {
+    const swift = runtime('watchos', { storage: false })
+    expect(swift).toContain('registerHapticsPlugin()')
+    expect(swift).not.toMatch(/registerStoragePlugin\(\)/)
+  })
+
+  it('names the fix when a known plugin is disabled', () => {
+    const swift = runtime('watchos', { storage: false, health: true })
+    expect(swift).toContain('wearDisabledPlugins: [String: String] = ["Storage": "storage"]')
+    expect(swift).toContain(
+      '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
+    )
+    const kotlin = runtime('wearos', { storage: false, health: true })
+    expect(kotlin).toContain('mapOf("Storage" to "storage")')
+    expect(kotlin).toContain(
+      '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
+    )
+  })
+
+  it('lists health as disabled by default and nothing disabled when all are on', () => {
+    expect(runtime('watchos')).toContain(
+      'wearDisabledPlugins: [String: String] = ["Health": "health"]',
+    )
+    expect(runtime('wearos', { health: true })).toContain('mapOf()')
+  })
+
+  it('keeps the plain not-implemented message for unknown plugins', () => {
+    expect(runtime('watchos')).toContain('is not implemented on watchos')
+    expect(runtime('wearos')).toContain('is not implemented on wearos')
+  })
+
+  it('exposes registerPlugin to app-owned code in both shells', () => {
+    expect(runtime('watchos')).toMatch(/\n {2}func registerPlugin\(/)
+    expect(runtime('wearos')).toMatch(/\n {2}fun registerPlugin\(/)
+    expect(runtime('wearos')).toMatch(/\ntypealias WearPluginHandler/)
+  })
+})
+
+describe('capabilities validation', () => {
+  const check = (capabilities: unknown) => () => validateConfig({ ...base, capabilities })
+
+  it('accepts the known boolean flags', () => {
+    expect(check({ haptics: false, storage: true, health: true })).not.toThrow()
+    expect(check({})).not.toThrow()
+  })
+
+  it('rejects an unknown key and names it', () => {
+    expect(check({ haptic: true })).toThrow(ConfigError)
+    expect(check({ haptic: true })).toThrow('capabilities.haptic')
+  })
+
+  it.each([['yes'], [1], [null]])('rejects the non-boolean value %p and names the key', value => {
+    expect(check({ storage: value })).toThrow(ConfigError)
+    expect(check({ storage: value })).toThrow('capabilities.storage')
+  })
+
+  it.each([[true], ['x'], [['health']], [null]])('rejects a non-object %p', value => {
+    expect(check(value)).toThrow(ConfigError)
   })
 })

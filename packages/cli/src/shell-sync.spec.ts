@@ -2,7 +2,9 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { initProject } from './commands/init'
-import { addPlatform } from './commands/add'
+import { addPlatform, platformContext } from './commands/add'
+import { applyShell } from './commands/shell'
+import { getPlatformDefinition } from './platforms'
 import { syncProject } from './commands/sync'
 import { CONFIG_FILE, loadConfig, writeConfig } from './config'
 
@@ -58,7 +60,7 @@ describe('wear sync keeps the shell current', () => {
     addPlatform(dir, 'watchos')
     addPlatform(dir, 'wearos')
     const swift = 'platforms/watchos/Sources/WearRuntime.swift'
-    const kotlin = 'platforms/wearos/app/src/main/java/com/example/mywatch/WearRuntime.kt'
+    const kotlin = 'platforms/wearos/app/src/main/java/wearjs/shell/WearRuntime.kt'
     const manifest = 'platforms/wearos/app/src/main/AndroidManifest.xml'
     const yml = 'platforms/watchos/project.yml'
     const swiftBefore = read(dir, swift)
@@ -96,31 +98,37 @@ describe('wear sync keeps the shell current', () => {
     expect(read(dir, 'platforms/watchos/project.yml')).toContain('"Renamed Watch"')
   })
 
-  it('moves Kotlin sources when wearos.applicationId changes', () => {
+  it('moves no source when wearos.applicationId changes', () => {
     const dir = makeProject()
     addPlatform(dir, 'wearos')
-    const oldDir = 'platforms/wearos/app/src/main/java/com/example/mywatch'
-    expect(exists(dir, `${oldDir}/MainActivity.kt`)).toBe(true)
+    syncProject(dir)
+    const main = 'platforms/wearos/app/src/main/java/wearjs/shell'
+    const sourcesBefore = walk(path.join(dir, 'platforms/wearos/app/src'))
+    expect(exists(dir, `${main}/MainActivity.kt`)).toBe(true)
+    expect(read(dir, `${main}/MainActivity.kt`)).toContain('package wearjs.shell')
 
     updateConfig(dir, c => {
       c.wearos = { applicationId: 'org.acme.clock' }
     })
     const [result] = syncProject(dir)
 
-    expect(exists(dir, 'platforms/wearos/app/src/main/java/org/acme/clock/MainActivity.kt')).toBe(
-      true,
+    const gradle = read(dir, 'platforms/wearos/app/build.gradle')
+    expect(gradle).toContain("applicationId 'org.acme.clock'")
+    expect(gradle).toContain("namespace 'org.acme.clock'")
+    expect(read(dir, 'platforms/wearos/app/src/main/AndroidManifest.xml')).toContain(
+      'android:name="wearjs.shell.MainActivity"',
     )
-    expect(read(dir, 'platforms/wearos/app/build.gradle')).toContain("'org.acme.clock'")
-    expect(exists(dir, `${oldDir}/MainActivity.kt`)).toBe(false)
-    expect(exists(dir, 'platforms/wearos/app/src/main/java/com')).toBe(false)
-    expect(exists(dir, 'platforms/wearos/app/src/test/java/com')).toBe(false)
-    expect(result.refreshed).toContain('app/src/main/java/com/example/mywatch/MainActivity.kt')
+    expect(Object.keys(walk(path.join(dir, 'platforms/wearos/app/src')))).toEqual(
+      Object.keys(sourcesBefore),
+    )
+    expect(exists(dir, 'platforms/wearos/app/src/main/java/org')).toBe(false)
+    expect(result.refreshed).toEqual(['app/build.gradle'])
   })
 
   it('keeps files the user created in the platform directory', () => {
     const dir = makeProject()
     addPlatform(dir, 'wearos')
-    const mine = 'platforms/wearos/app/src/main/java/com/example/mywatch/Mine.kt'
+    const mine = 'platforms/wearos/app/src/main/java/wearjs/shell/Mine.kt'
     const icon = 'platforms/wearos/app/src/main/res/mipmap/ic.png'
     fs.mkdirSync(path.dirname(path.join(dir, icon)), { recursive: true })
     fs.writeFileSync(path.join(dir, mine), 'class Mine\n')
@@ -184,11 +192,78 @@ describe('wear sync keeps the shell current', () => {
     expect(firstLine('platforms/watchos/.gitignore')).toMatch(/^# .*wear sync/)
     expect(firstLine('platforms/wearos/settings.gradle')).toMatch(/^\/\/ .*wear sync/)
     expect(firstLine('platforms/wearos/gradle.properties')).toMatch(/^# .*wear sync/)
-    expect(
-      firstLine('platforms/wearos/app/src/main/java/com/example/mywatch/MainActivity.kt'),
-    ).toMatch(/^\/\/ .*wear sync/)
+    expect(firstLine('platforms/wearos/app/src/main/java/wearjs/shell/MainActivity.kt')).toMatch(
+      /^\/\/ .*wear sync/,
+    )
     expect(firstLine('platforms/wearos/app/src/main/AndroidManifest.xml')).toMatch(/^<\?xml/)
     expect(firstLine('platforms/watchos/Vendor/quickjs/quickjs.c')).not.toMatch(/wear sync/)
+  })
+
+  describe('app-owned scaffold files', () => {
+    const swiftFile = 'platforms/watchos/Native/AppPlugins.swift'
+    const kotlinFile = 'platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt'
+
+    it('are written once by add with the registration hook', () => {
+      const dir = makeProject()
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      expect(read(dir, swiftFile)).toContain('func registerAppPlugins(_ runtime: WearRuntime) {')
+      expect(read(dir, kotlinFile)).toContain('package wearjs.app')
+      expect(read(dir, kotlinFile)).toContain('fun registerAppPlugins(runtime: WearRuntime)')
+      expect(read(dir, 'platforms/watchos/project.yml')).toMatch(/- Native\n/)
+      expect(read(dir, 'platforms/watchos/Sources/WearRuntime.swift')).toContain(
+        'registerAppPlugins(self)',
+      )
+      expect(read(dir, 'platforms/wearos/app/src/main/java/wearjs/shell/WearRuntime.kt')).toContain(
+        'wearjs.app.registerAppPlugins(this)',
+      )
+      const listed = JSON.parse(read(dir, 'platforms/watchos/.wear/generated.json')).files
+      expect(listed).not.toContain('Native/AppPlugins.swift')
+    })
+
+    it('are never overwritten by sync', () => {
+      const dir = makeProject()
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      fs.writeFileSync(path.join(dir, swiftFile), '// mine\n')
+      fs.writeFileSync(path.join(dir, kotlinFile), '// mine\n')
+      updateConfig(dir, c => {
+        c.capabilities = { health: true }
+      })
+      const results = syncProject(dir)
+      expect(read(dir, swiftFile)).toBe('// mine\n')
+      expect(read(dir, kotlinFile)).toBe('// mine\n')
+      for (const result of results) {
+        expect(result.refreshed.some(file => file.includes('AppPlugins'))).toBe(false)
+      }
+    })
+
+    it('are created by sync when missing, once', () => {
+      const dir = makeProject()
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      fs.rmSync(path.join(dir, swiftFile))
+      fs.rmSync(path.join(dir, kotlinFile))
+      syncProject(dir)
+      expect(read(dir, swiftFile)).toContain('registerAppPlugins')
+      expect(read(dir, kotlinFile)).toContain('registerAppPlugins')
+
+      fs.writeFileSync(path.join(dir, swiftFile), '// edited\n')
+      syncProject(dir)
+      expect(read(dir, swiftFile)).toBe('// edited\n')
+    })
+
+    it('are reported by applyShell as created, only when missing', () => {
+      const dir = makeProject()
+      addPlatform(dir, 'watchos')
+      const definition = getPlatformDefinition('watchos')
+      const ctx = platformContext(dir, definition)
+      expect(applyShell(ctx, definition, { fresh: false }).created).toEqual([])
+      fs.rmSync(path.join(dir, swiftFile))
+      expect(applyShell(ctx, definition, { fresh: false }).created).toEqual([
+        'Native/AppPlugins.swift',
+      ])
+    })
   })
 
   it('does not regenerate on add when the platform exists', () => {
@@ -196,5 +271,29 @@ describe('wear sync keeps the shell current', () => {
     addPlatform(dir, 'wearos')
     expect(() => addPlatform(dir, 'wearos')).toThrow(/already exists/)
     expect(exists(dir, CONFIG_FILE)).toBe(true)
+  })
+})
+
+describe('generated paths on a case-insensitive file system', () => {
+  it.each(['watchos', 'wearos'])('%s paths do not collide when case is ignored', platform => {
+    const files = getPlatformDefinition(platform).generate({
+      projectDir: '/p',
+      platformDir: `/p/platforms/${platform}`,
+      config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
+    })
+    // The bundle directory counts too: sync writes app.js into it.
+    const dirs = new Set<string>([getPlatformDefinition(platform).appAssetDir])
+    for (const file of files) {
+      const parts = file.path.split('/')
+      for (let depth = 1; depth < parts.length; depth++) {
+        dirs.add(parts.slice(0, depth).join('/'))
+      }
+    }
+    const lower = new Map<string, string>()
+    for (const dir of dirs) {
+      const seen = lower.get(dir.toLowerCase())
+      expect(seen === undefined || seen === dir).toBe(true)
+      lower.set(dir.toLowerCase(), dir)
+    }
   })
 })

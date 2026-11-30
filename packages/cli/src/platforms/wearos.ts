@@ -2,7 +2,15 @@ import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
 import { withGeneratedMarkers } from './marker'
 import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
-import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
+import { resolveCapabilities, type ShellCapabilities } from './capabilities'
+import {
+  appPluginsKt,
+  mainActivityKt,
+  renderModelKt,
+  renderTreeScreenKt,
+  SHELL_PACKAGE,
+  wearRuntimeKt,
+} from './wearos-kotlin'
 import { renderInteractionTestKt, renderTreeParseTestKt } from './wearos-kotlin-tests'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
@@ -54,15 +62,17 @@ const applicationIdFor = (ctx: PlatformContext): string => {
   return derived
 }
 
+/** Fully qualified so the manifest does not depend on the application id. */
+const ACTIVITY_CLASS = `${SHELL_PACKAGE}.MainActivity`
+
 const androidManifest = (
   appName: string,
-  health = false,
+  caps: ShellCapabilities,
 ): string => `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <uses-permission android:name="android.permission.INTERNET" />
-  <uses-permission android:name="android.permission.VIBRATE" />
-${health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />\n' : ''}  <uses-feature android:name="android.hardware.type.watch" />
+${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" />\n' : ''}${caps.health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />\n' : ''}  <uses-feature android:name="android.hardware.type.watch" />
 
   <application
       android:label="${xmlAttr(appName)}"
@@ -74,7 +84,7 @@ ${health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />
     <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
 
     <activity
-        android:name=".MainActivity"
+        android:name="${ACTIVITY_CLASS}"
         android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -161,12 +171,11 @@ export const wearosPlatform: PlatformDefinition = {
   docsUrl: 'https://developer.android.com/training/wearables/get-started/creating',
   appAssetDir: 'app/src/main/assets/app',
   generate: ctx => {
-    const applicationId = applicationIdFor(ctx)
-    const packagePath = applicationId.replace(/\./g, '/')
+    const caps = resolveCapabilities(ctx.config)
+    const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
     const testDir = `app/src/test/java/${packagePath}`
     const androidTestDir = `app/src/androidTest/java/${packagePath}`
-    const health = ctx.config.capabilities?.health ?? false
     return withGeneratedMarkers([
       {
         path: 'settings.gradle',
@@ -199,19 +208,24 @@ include ':app'
       { path: 'app/build.gradle', content: appBuildGradle(ctx) },
       {
         path: 'app/src/main/AndroidManifest.xml',
-        content: androidManifest(ctx.config.appName, health),
+        content: androidManifest(ctx.config.appName, caps),
       },
-      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(applicationId) },
+      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt() },
       {
         path: `${sourceDir}/WearRuntime.kt`,
-        content: wearRuntimeKt(applicationId, health, ctx.config.network?.allow ?? []),
+        content: wearRuntimeKt(SHELL_PACKAGE, caps, ctx.config.network?.allow ?? []),
       },
-      { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
-      { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
-      { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt(applicationId) },
+      { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
+      { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
+      { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
       {
         path: `${androidTestDir}/RenderInteractionTest.kt`,
-        content: renderInteractionTestKt(applicationId),
+        content: renderInteractionTestKt(),
+      },
+      {
+        path: 'app/src/main/java/wearjs/app/AppPlugins.kt',
+        content: appPluginsKt,
+        scaffold: true,
       },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
       { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
@@ -233,7 +247,7 @@ include ':app'
         { command: 'gradle', args: ['installDebug'] },
         {
           command: 'adb',
-          args: ['shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
+          args: ['shell', 'am', 'start', '-n', `${applicationId}/${ACTIVITY_CLASS}`],
         },
       ]
     }
@@ -258,7 +272,15 @@ include ':app'
       },
       {
         command: 'adb',
-        args: ['-s', watch.serial, 'shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
+        args: [
+          '-s',
+          watch.serial,
+          'shell',
+          'am',
+          'start',
+          '-n',
+          `${applicationId}/${ACTIVITY_CLASS}`,
+        ],
       },
     ]
   },

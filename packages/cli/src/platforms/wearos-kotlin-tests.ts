@@ -4,7 +4,11 @@
  * contract without an emulator. This is the native counterpart to the
  * @wearjs/ui serializer tests: the two ends of the render-tree schema.
  */
-export const renderTreeParseTestKt = (packageName: string): string => `package ${packageName}
+import { SHELL_PACKAGE } from './wearos-kotlin'
+
+export const renderTreeParseTestKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -185,7 +189,9 @@ class RenderTreeParseTest {
  * navigation (Outdoor Run → Workout detail); adapt it when you change the
  * app's screens.
  */
-export const renderInteractionTestKt = (packageName: string): string => `package ${packageName}
+export const renderInteractionTestKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule

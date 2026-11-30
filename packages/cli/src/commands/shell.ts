@@ -17,6 +17,8 @@ export interface ShellResult {
   files: string[]
   /** Managed files written because they were new or their content changed. */
   written: string[]
+  /** Scaffold files created because they were missing (never overwritten). */
+  created: string[]
   /** Previously generated files deleted because they are no longer generated. */
   removed: string[]
 }
@@ -70,7 +72,8 @@ function pruneEmptyDirs(platformDir: string, from: string): void {
 /**
  * Bring the platform directory in line with what the CLI generates now.
  * Managed files are rewritten when their content changed; scaffold files
- * are written only on `fresh` (add) and never overwritten afterwards.
+ * are written once, when missing (on `add`, or on a later sync for a
+ * platform generated before the file existed), and never overwritten.
  * Files recorded by the previous run but no longer generated are deleted;
  * nothing outside that record is ever deleted.
  */
@@ -84,6 +87,7 @@ export function applyShell(
   const previous = readPreviousList(platformDir)
 
   const written: string[] = []
+  const created: string[] = []
   const managed: string[] = []
   for (const file of generated) {
     const target = inside(platformDir, file.path)
@@ -91,8 +95,9 @@ export function applyShell(
       throw new Error(`Generated path "${file.path}" escapes the platform directory`)
     }
     if (file.scaffold) {
-      if (options.fresh) {
+      if (options.fresh || !fs.existsSync(target)) {
         writeFileEnsuring(target, file.content)
+        created.push(file.path)
       }
       continue
     }
@@ -116,5 +121,5 @@ export function applyShell(
   const list: GeneratedList = { cliVersion: cliVersion(), files: [...managed].sort() }
   writeIfChanged(path.join(platformDir, GENERATED_LIST), `${JSON.stringify(list, null, 2)}\n`)
 
-  return { files: generated.map(f => f.path), written, removed }
+  return { files: generated.map(f => f.path), written, created, removed }
 }

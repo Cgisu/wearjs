@@ -164,14 +164,16 @@ describe('wearos template', () => {
     const files = getPlatformDefinition('wearos').generate(ctx())
     const paths = files.map(f => f.path)
 
-    expect(paths).toContain('app/src/main/java/com/example/mywatch/MainActivity.kt')
-    expect(paths).toContain('app/src/main/java/com/example/mywatch/WearRuntime.kt')
-    expect(paths).toContain('app/src/main/java/com/example/mywatch/RenderTreeScreen.kt')
+    expect(paths).toContain('app/src/main/java/wearjs/shell/MainActivity.kt')
+    expect(paths).toContain('app/src/main/java/wearjs/shell/WearRuntime.kt')
+    expect(paths).toContain('app/src/main/java/wearjs/shell/RenderTreeScreen.kt')
     expect(paths).toContain('app/src/main/assets/bootstrap.js')
 
     const manifest = files.find(f => f.path.endsWith('AndroidManifest.xml'))!.content as string
     expect(manifest).toContain('com.google.android.wearable.standalone')
     expect(manifest).toContain('android.hardware.type.watch')
+    expect(manifest).toContain('android:name="wearjs.shell.MainActivity"')
+    expect(paths).toContain('app/src/main/java/wearjs/app/AppPlugins.kt')
 
     const gradle = files.find(f => f.path === 'app/build.gradle')!.content as string
     expect(gradle).toContain("implementation 'org.mozilla:rhino:")
@@ -184,7 +186,7 @@ describe('wearos template', () => {
     expect(bootstrap).toContain('WearAndroidBridge')
 
     const runtime = files.find(f => f.path.endsWith('WearRuntime.kt'))!.content as string
-    expect(runtime).toContain('package com.example.mywatch')
+    expect(runtime).toContain('package wearjs.shell')
     expect(runtime).toContain('__wearNativeResponse')
     // Kotlin string interpolation must survive template escaping.
     expect(runtime).toContain('"js error in $filename: ${error.message}"')
@@ -192,7 +194,7 @@ describe('wearos template', () => {
     expect(runtime).toContain('model.runtime = this')
 
     // Ships native render-tree parser tests (run by `gradle testDebugUnitTest`).
-    expect(paths).toContain('app/src/test/java/com/example/mywatch/RenderTreeParseTest.kt')
+    expect(paths).toContain('app/src/test/java/wearjs/shell/RenderTreeParseTest.kt')
     expect(gradle).toContain("testImplementation 'junit:junit:")
     expect(gradle).toContain("testImplementation 'org.json:json:")
     const parseTest = files.find(f => f.path.endsWith('RenderTreeParseTest.kt'))!.content as string
@@ -200,7 +202,7 @@ describe('wearos template', () => {
     expect(parseTest).toContain('parsesEveryNodeType')
 
     // Ships the on-device interaction test (gradle connectedDebugAndroidTest).
-    expect(paths).toContain('app/src/androidTest/java/com/example/mywatch/RenderInteractionTest.kt')
+    expect(paths).toContain('app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt')
     expect(gradle).toContain('testInstrumentationRunner')
     expect(gradle).toContain("androidTestImplementation 'androidx.compose.ui:ui-test-junit4:")
     const interaction = files.find(f => f.path.endsWith('RenderInteractionTest.kt'))!
@@ -241,15 +243,15 @@ describe('health capability', () => {
       .find(f => f.path === path)!.content as string
 
   it('is off by default: no handler, permission, or usage string', () => {
-    expect(
-      wearosFile(undefined, 'app/src/main/java/com/example/mywatch/WearRuntime.kt'),
-    ).not.toMatch(/registerHealthPlugin\(\)/)
+    expect(wearosFile(undefined, 'app/src/main/java/wearjs/shell/WearRuntime.kt')).not.toMatch(
+      /registerHealthPlugin\(\)/,
+    )
     expect(wearosFile(undefined, 'app/src/main/AndroidManifest.xml')).not.toContain('BODY_SENSORS')
     expect(watchosFile(undefined, 'project.yml')).not.toContain('NSHealthShareUsageDescription')
   })
 
   it('wires the wearos handler and BODY_SENSORS permission when enabled', () => {
-    const runtime = wearosFile(true, 'app/src/main/java/com/example/mywatch/WearRuntime.kt')
+    const runtime = wearosFile(true, 'app/src/main/java/wearjs/shell/WearRuntime.kt')
     expect(runtime).toContain('registerHealthPlugin()')
     expect(runtime).toContain('__wearNativeEvent')
     expect(runtime).toContain('"metric"')
@@ -462,7 +464,7 @@ describe('vendor commands', () => {
     const { executed } = await runPlatform(dir, 'wearos', connected.deps)
     expect(executed.map(c => c.command)).toEqual(['gradle', 'adb'])
     const start = connected.calls.find(c => c.command === 'adb')!
-    expect(start.args.join(' ')).toContain('com.example.mywatch/.MainActivity')
+    expect(start.args.join(' ')).toContain('com.example.mywatch/wearjs.shell.MainActivity')
 
     const offline = okDeps({ adb: 'List of devices attached\nemulator-5554\toffline\n' })
     await expect(runPlatform(dir, 'wearos', offline.deps)).rejects.toThrow(/No Wear OS device/)
