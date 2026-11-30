@@ -16,6 +16,26 @@ export interface SyncResult {
 }
 
 /**
+ * The app entry file for a project, or an error that says how to fix it.
+ * Shared by `wear sync` and `wear dev`.
+ */
+export function resolveAppEntry(projectDir: string): string {
+  const config = loadConfig(projectDir)
+  const entry = path.join(projectDir, config.appDir, 'app.js')
+  if (!fs.existsSync(entry)) {
+    throw new Error(
+      `App entry "${config.appDir}/app.js" does not exist. Run "wear init" or fix appDir in wear.config.json.`,
+    )
+  }
+  return entry
+}
+
+/** The compile-time constants every bundle defines; release bundles fold the dev hooks away. */
+export const bundleDefine = (dev: boolean): Record<string, string> => ({
+  __WEAR_DEV__: dev ? 'true' : 'false',
+})
+
+/**
  * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
  * every added platform (or one platform), regenerating the native shell when the CLI or
  * wear.config.json changed it.
@@ -29,13 +49,7 @@ export function syncProject(
   only?: string,
   options: { dev?: boolean } = {},
 ): SyncResult[] {
-  const config = loadConfig(projectDir)
-  const entry = path.join(projectDir, config.appDir, 'app.js')
-  if (!fs.existsSync(entry)) {
-    throw new Error(
-      `App entry "${config.appDir}/app.js" does not exist. Run "wear init" or fix appDir in wear.config.json.`,
-    )
-  }
+  const entry = resolveAppEntry(projectDir)
 
   const targets = only ? [only] : addedPlatforms(projectDir)
   if (targets.length === 0) {
@@ -53,7 +67,7 @@ export function syncProject(
     // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
-    define: { __WEAR_DEV__: options.dev ? 'true' : 'false' },
+    define: bundleDefine(Boolean(options.dev)),
     absWorkingDir: projectDir,
     logLevel: 'silent',
   })

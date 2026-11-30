@@ -24,7 +24,7 @@ messages). The controls below limit what a script-level fault can reach.
 | 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects              | in place                                          |
 | 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability         | in place                                          |
 | 4   | Secure storage backed by the platform keystore; generated privacy manifest                     | privacy manifest in place; secure storage planned |
-| 5   | Development channels authenticated and compiled out of release builds                          | planned                                           |
+| 5   | Development channels authenticated and compiled out of release builds                          | dev server in place; device channel planned       |
 | 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | planned                                           |
 | 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor` | planned                                           |
 
@@ -40,6 +40,11 @@ Notes for researchers:
 - `fetch` is subject to a network policy enforced natively: HTTPS only in
   release builds, with an optional host allow list (`network.allow` in
   `wear.config.json`), applied to every redirect hop.
+- `wear dev` listens on `127.0.0.1` only. It accepts loopback `Host`
+  headers, rejects requests a browser marks as cross-site, and requires a
+  per-start token on the routes that carry events and logs. The
+  developer-tools hook exists only in development bundles
+  (`__WEAR_DEV__`); release bundles never attach it.
 - The vendored QuickJS version and checksum are recorded in
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
   vendoring a patched release.

@@ -135,18 +135,19 @@ around it. In order:
      CI. Provenance needs a public source repository
      ([npm docs](https://docs.npmjs.com/generating-provenance-statements)),
      so the repository goes public before the release tag is pushed. Every
-     package ships a README and a license file (`@wearjs/ui` and
-     `@wearjs/cli` have no README yet; the CLI has no license file).
-1. **Dev loop** — the developer-tools protocol and the runtime hook that
-   emits it are in place (`@wearjs/core/devtools`, development bundles via
-   `--dev`), and so is the browser preview renderer (`@wearjs/preview`).
-   Remaining: live reload of the bundled app completes `wear run`:
-   watch the app sources, re-sync, and relaunch on the simulator or
-   emulator, with the app's console output and errors streamed back to the
-   terminal and mapped to source lines. The single biggest friction in
-   daily use; everything after this is easier to build and to demo. Loading
-   a bundle from the development machine is a debug-build-only path —
-   release builds keep running the bundled script only (see Non-goals).
+     package ships a README and a license file (`@wearjs/cli` has neither
+     yet).
+1. **Dev loop** — in place: the developer-tools protocol and the runtime
+   hook that emits it (`@wearjs/core/devtools`, development bundles via
+   `--dev`), the browser preview renderer (`@wearjs/preview`), and
+   `wear dev`, which runs the app in a browser preview with rebuild, reload,
+   a build-error overlay, and logs in the page and the terminal.
+   Remaining: the same loop on a device — `wear run` watches the app
+   sources, re-syncs, and relaunches on the simulator, emulator, or watch,
+   with the app's console output and errors streamed back to the terminal
+   and mapped to source lines. Loading a bundle from the development machine
+   is a debug-build-only path — release builds keep running the bundled
+   script only (see Non-goals).
 2. **Docs generated from source** — the node reference is generated from
    the schema descriptors. Remaining: the same for the JS API (from the
    TypeScript types), guide prose in the docs site, and wiring the generated

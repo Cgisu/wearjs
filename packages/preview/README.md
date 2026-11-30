@@ -83,6 +83,46 @@ are independent: a watchOS skin can be drawn at a round size.
   server-rendered page can inline it. Under a strict Content-Security-Policy
   the DOM layer sets sizes and colors through the style API, not attributes.
 
+## Page module
+
+`createPreviewPage(root, options)` builds a small development page inside
+`root`: a toolbar (skin, device size, Reload, status), the preview stage and a
+console panel. `PAGE_CSS` is a dark, neutral stylesheet for it (preview on the
+left, console on the right, stacked below 720 px); inline it next to
+`PREVIEW_CSS`.
+
+```ts
+import { createPreviewPage } from '@wearjs/preview'
+
+const page = createPreviewPage(document.getElementById('root')!, {
+  skin: 'wearos',
+  session: { eventsUrl: '/events?token=…', logUrl: '/log?token=…' },
+})
+page.setStatus('ready', 'ok')
+```
+
+- It sets `globalThis.__WEAR_HOST__` to a preview host. An app that calls
+  `start()` without a host and is not running on a watch renders into the page.
+  Load the app script after the page is created.
+- The console panel shows one line per developer-tools event (`action`,
+  `navigation`, `bridge`, `render`, `error`) read from
+  `globalThis.__WEAR_DEVTOOLS__`, which a development bundle exposes. The
+  panel attaches when the hook exists and replays its buffer. The runtime emits
+  no `log` events, so the page wraps `console.log/info/warn/error/debug`
+  (calling the originals) and records `window` `error` and `unhandledrejection`.
+- `showBuildError(text)` and `clearBuildError()` toggle an overlay over the
+  stage. Skin and size choices persist in `localStorage` when it is available.
+- With `session`, the page opens an `EventSource`: a `reload` message reloads
+  the page, `build-error` and `build-ok` show and clear the overlay. `log` and
+  `error` lines are posted as JSON to `logUrl`, at most one request per 250 ms
+  with a bounded queue.
+- The pure parts (`eventToEntry`, `parseSessionMessage`, `normalizePageOptions`,
+  `BoundedQueue`) have no DOM access.
+
+`wear dev` serves this page. Its bundle runs in the browser's engine and is
+not lowered to ES5, so the preview does not enforce the limits of the watch
+engines (Rhino on Wear OS, QuickJS on watchOS). `wear sync` enforces them.
+
 ## Not covered
 
 Native navigation transitions, haptics, the digital crown, system fonts that

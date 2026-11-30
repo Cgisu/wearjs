@@ -24,10 +24,17 @@ npm install --save-dev @wearjs/cli   # provides the `wear` command
 npm install @wearjs/core @wearjs/ui
 npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
+npx wear dev                  # preview in a browser, reloads on save
 npx wear sync                 # bundles your app into both shells
 npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
+
+`wear dev` draws the app with a watchOS or a Wear OS skin and shows renders,
+actions, navigation, logs, and errors as they happen. It is an approximation
+that runs in the browser's JavaScript engine: plugins use their development
+fallbacks, and the layout, the engines' limits, and device APIs are only
+exercised on a simulator, an emulator, or a watch.
 
 To run on a real Apple Watch, pair it in Xcode once (Product › Destination ›
 Manage Devices…, then + › Pair Nearby Device…, with Developer Mode on), add

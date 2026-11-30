@@ -3,6 +3,7 @@ import pc from 'picocolors'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
+import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
@@ -14,6 +15,8 @@ export * from './platforms'
 export { initProject } from './commands/init'
 export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
+export { startDevServer } from './commands/dev'
+export type { DevServer, DevServerOptions } from './commands/dev'
 export { buildPlatform, runPlatform, openPlatform, doctor, listDevices } from './commands/vendor'
 
 const refreshedNote = (count: number): string =>
@@ -76,6 +79,40 @@ export function buildProgram(cwd = process.cwd()): Command {
         )
       }
     })
+
+  program
+    .command('dev')
+    .description('Serve the app in a browser preview that rebuilds and reloads on change')
+    .option('--port <n>', 'port on 127.0.0.1', String(DEFAULT_DEV_PORT))
+    .option('--skin <skin>', 'watchos | wearos')
+    .option('--size <id>', 'device size, e.g. watchos-45 or wearos-large')
+    .option('--open', 'open the page in the default browser')
+    .action(
+      async (options: {
+        port: string
+        skin?: 'watchos' | 'wearos'
+        size?: string
+        open?: boolean
+      }) => {
+        if (!/^\d+$/.test(options.port)) {
+          throw new Error(`Invalid port "${options.port}". Use --port <0-65535>.`)
+        }
+        const server = await startDevServer(cwd, {
+          port: Number(options.port),
+          skin: options.skin,
+          size: options.size,
+          open: options.open,
+          log: line => log.info(line),
+        })
+        log.info('Press Ctrl+C to stop.')
+        await new Promise<void>(resolve => {
+          const stop = (): void => resolve()
+          process.once('SIGINT', stop)
+          process.once('SIGTERM', stop)
+        })
+        await server.close()
+      },
+    )
 
   program
     .command('build')

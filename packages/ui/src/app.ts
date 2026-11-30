@@ -134,11 +134,25 @@ export interface AppDefinition<S extends object, R extends RoutesBase = DefaultR
 /**
  * Where render payloads go. On a watch this is the native `Ui` plugin via
  * the bridge; tests and dev tooling inject their own host.
+ *
+ * `start(host?)` picks the host in this order: the argument; on a watch, the
+ * bridge host; otherwise a host a page injected as `globalThis.__WEAR_HOST__`
+ * (an object with `render` and `onAction` functions); otherwise the console
+ * host. A watch never reads the global.
  */
 export interface UiHost {
   render(payload: RenderPayload): void
   /** Wire native → JS actions; returns an unsubscribe. */
   onAction(listener: (action: ActionPayload) => void): () => void
+}
+
+const injectedHost = (): UiHost | undefined => {
+  const candidate = (globalThis as { __WEAR_HOST__?: Partial<UiHost> | null }).__WEAR_HOST__
+  return candidate &&
+    typeof candidate.render === 'function' &&
+    typeof candidate.onAction === 'function'
+    ? (candidate as UiHost)
+    : undefined
 }
 
 const bridgeHost = (): UiHost => {
@@ -187,7 +201,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (this.host) {
       return
     }
-    this.host = host ?? (isWatch() ? bridgeHost() : consoleHost())
+    this.host = host ?? (isWatch() ? bridgeHost() : (injectedHost() ?? consoleHost()))
     this.unsubscribeStore = this.store.subscribe(() => {
       if (devtoolsEnabled()) {
         this.emitState()

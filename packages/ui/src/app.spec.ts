@@ -986,3 +986,56 @@ describe('developer tools', () => {
     expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
   })
 })
+
+describe('injected host', () => {
+  const g = globalThis as { __WEAR_HOST__?: unknown; WearWatchosBridge?: unknown }
+  afterEach(() => {
+    delete g.__WEAR_HOST__
+    delete g.WearWatchosBridge
+  })
+
+  it('renders into a host a page injected and dispatches its actions', () => {
+    const { host, payloads, act, last } = makeHost()
+    g.__WEAR_HOST__ = host
+    const app = makeApp()
+    app.start()
+    expect(payloads).toHaveLength(1)
+    const listNode = last().screen.body[1] as { onSelect?: string }
+    act({ handlerId: listNode.onSelect!, value: 'run' })
+    expect(payloads.length).toBeGreaterThan(1)
+    app.stop()
+  })
+
+  it('ignores a malformed global and falls back to the console host', () => {
+    g.__WEAR_HOST__ = { render: 'nope', onAction: () => () => undefined }
+    setPlatform('dev')
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const app = makeApp()
+    app.start()
+    expect(log).toHaveBeenCalledTimes(1)
+    app.stop()
+    log.mockRestore()
+  })
+
+  it('prefers an explicit argument', () => {
+    const injected = makeHost()
+    const explicit = makeHost()
+    g.__WEAR_HOST__ = injected.host
+    const app = makeApp()
+    app.start(explicit.host)
+    expect(explicit.payloads).toHaveLength(1)
+    expect(injected.payloads).toHaveLength(0)
+    app.stop()
+  })
+
+  it('never reads the global on a watch', () => {
+    const injected = makeHost()
+    g.__WEAR_HOST__ = injected.host
+    g.WearWatchosBridge = { postMessage: () => undefined }
+    setPlatform('watchos')
+    const app = makeApp()
+    app.start()
+    expect(injected.payloads).toHaveLength(0)
+    app.stop()
+  })
+})

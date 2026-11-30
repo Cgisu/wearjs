@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear dev`: runs the app in a browser preview on `127.0.0.1`, rebuilds when
+  a source file changes, and reloads the page. Build errors are shown over
+  the preview while the last working build keeps running; runtime errors and
+  `console` output appear in the page's console panel and in the terminal,
+  next to one line per render, action, and navigation. `--port`, `--skin`,
+  `--size`, and `--open` set the port, the initial skin and device size, and
+  whether a browser is opened. The preview runs in the browser's JavaScript
+  engine; the watch engines' limits are applied by `wear sync`.
+- The dev server accepts only loopback `Host` headers, rejects requests a
+  browser marks as cross-site, requires a per-start token on its event and
+  log routes, and requires a matching `Origin` on `POST`.
+- `@wearjs/preview`: `createPreviewPage` builds the preview page (toolbar,
+  device frame, console panel, build-error overlay) and can attach to a dev
+  session.
+- `@wearjs/ui`: outside a watch, `start()` renders into a host that a page
+  provided as `globalThis.__WEAR_HOST__`, so the same bundle runs in a
+  preview without code changes.
+
 - Store-ready generated projects.
   - `wear.config.json` accepts `version` (default `1.0.0`), `build` (a
     positive integer, default `1`) and `icon`, a path to a 1024×1024 opaque
