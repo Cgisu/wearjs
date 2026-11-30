@@ -1,6 +1,6 @@
 # What the watch engines support
 
-A wear.js app does not run in a browser or in Node.js. The watchOS shell runs the bundled script in QuickJS, and the Wear OS shell runs it in Rhino 1.7.15, interpreted. The script talks to the watch through globals that each shell defines before the app starts, and through the plugin bridge ([Plugins](plugins.md)). Neither engine has a DOM, `window`, `localStorage`, or a web view.
+A wear.js app does not run in a browser or in Node.js. The watchOS shell runs the bundled script in QuickJS, and the Wear OS shell runs it in Rhino 1.7.15.1, interpreted. The script talks to the watch through globals that each shell defines before the app starts, and through the plugin bridge ([Plugins](plugins.md)). Neither engine has a DOM, `window`, `localStorage`, or a web view.
 
 ## The bundle pipeline
 

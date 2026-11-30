@@ -414,8 +414,10 @@ dependencies {
   implementation 'androidx.compose.material:material-icons-core:1.7.0'
   // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
   // isolates it behind WearRuntime so a QuickJS/Hermes NDK build can
-  // replace it without touching app code.
-  implementation 'org.mozilla:rhino:1.7.15'
+  // replace it without touching app code. 1.7.15.1 is the patch release of
+  // the 1.7.15 line that fixes GHSA-3w8q-xq97-5j7x (slow number formatting):
+  // github.com/mozilla/rhino/security/advisories/GHSA-3w8q-xq97-5j7x
+  implementation 'org.mozilla:rhino:1.7.15.1'
 
   // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.

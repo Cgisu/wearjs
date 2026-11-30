@@ -422,6 +422,9 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- The Wear OS shell uses Rhino 1.7.15.1, the patch release that fixes
+  GHSA-3w8q-xq97-5j7x (slow number formatting). Language support is
+  unchanged.
 - **Breaking:** the generated watchOS project has a second target, an iOS
   container that embeds the watch app, because `xcodebuild` exports for App
   Store Connect only in that shape. The container takes the configured bundle
