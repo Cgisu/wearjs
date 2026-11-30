@@ -11,6 +11,25 @@ private vulnerability reporting on this repository
 (Security → Report a vulnerability). You will receive an acknowledgment
 within 72 hours and a status update within 14 days.
 
+## Security model
+
+A wear.js app is a bundled script that the developer wrote, running in an
+embedded engine and reaching device APIs only through the plugin bridge. The
+script is trusted code that handles untrusted data (network responses, phone
+messages). The controls below limit what a script-level fault can reach.
+
+| #   | Control                                                                                        | Status                      |
+| --- | ---------------------------------------------------------------------------------------------- | --------------------------- |
+| 1   | Engine sandbox: no host-language APIs from scripts; memory and execution limits                | in place                    |
+| 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects              | in place, redirects pending |
+| 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability         | partial                     |
+| 4   | Secure storage backed by the platform keystore; generated privacy manifest                     | planned                     |
+| 5   | Development channels authenticated and compiled out of release builds                          | planned                     |
+| 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | planned                     |
+| 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor` | planned                     |
+
+All seven are required before 1.0.
+
 Notes for researchers:
 
 - The watchOS shell executes only JavaScript bundled with the app; there is

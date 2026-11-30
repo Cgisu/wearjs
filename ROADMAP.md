@@ -182,12 +182,8 @@ around it. In order:
    routes work out of the box — `sync` accepts only `app.js` today); then
    publish the matured alpha and go public.
 
-## v0.3+ — new targets & surfaces
+## Later in 0.x — remaining framework surface
 
-- **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
-  stack (the DSL was designed as a transpile source).
-- **Complications & tiles from the DSL** — WidgetKit complication and
-  ProtoLayout tile generated from a `glance()` declaration.
 - **Engine adapters** — swap the Wear OS engine when measurements justify it;
   shared engine benchmarks in CI. The current choice is a pragmatic default,
   not a measured one, and swapping it lifts the ES5 bundle constraint and
@@ -230,15 +226,22 @@ of the following hold.
   performance. It attaches to the browser preview or, through the dev
   server, to an app running on a simulator, emulator, or watch.
 
-- **Security** — a documented threat model and the controls that follow
-  from it: the JS engines run sandboxed, with no access to host-language
-  APIs from scripts and with memory and execution limits; plugin access is
-  limited to the capabilities an app declares; release builds allow only
-  HTTPS requests to a declared set of hosts; a secure-storage plugin backed
-  by the platform keystore; development channels are authenticated and
-  compiled out of release builds; the bundled engines track patched
-  upstream releases; and releases are published with provenance from an
-  audited dependency set.
+- **Security** — a documented threat model and seven controls
+  ([SECURITY.md](SECURITY.md)):
+  1. an engine sandbox — no host-language APIs from scripts, memory and
+     execution limits;
+  2. a network policy — HTTPS only in release builds, a declared host allow
+     list, applied to redirects as well;
+  3. a capability-gated bridge — a plugin's native handler exists only when
+     the app declares the capability;
+  4. a secure-storage plugin backed by the platform keystore, and a
+     generated privacy manifest;
+  5. development channels that are authenticated and compiled out of
+     release builds;
+  6. bundled engines on patched upstream releases, with a dependency audit
+     in CI;
+  7. releases published with provenance, a security guide for app authors,
+     and a configuration check in `wear doctor`.
 - **Docs** — a generated reference, guides, one complete example app, and
   `create-wear`.
 
@@ -248,6 +251,13 @@ the parity check, the preview renderer, and the inspector all read it);
 VS Code and Chrome hosts; then the remaining framework items above.
 Security controls land with the component they protect, starting with the
 engine sandbox in release hardening.
+
+## After 1.0
+
+- **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
+  stack (the DSL was designed as a transpile source).
+- **Complications & tiles from the DSL** — WidgetKit complication and
+  ProtoLayout tile generated from a `glance()` declaration.
 
 ## Known architectural debts (tracked, not hidden)
 
