@@ -1,0 +1,20 @@
+{
+  "name": "wearjs-example-workouts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A small workout tracker built with wear.js",
+  "scripts": {
+    "dev": "wear dev",
+    "sync": "wear sync"
+  },
+  "dependencies": {
+    "@wearjs/core": "^0.1.0-alpha.1",
+    "@wearjs/plugin-haptics": "^0.1.0-alpha.1",
+    "@wearjs/plugin-storage": "^0.1.0-alpha.1",
+    "@wearjs/ui": "^0.1.0-alpha.1",
+    "@wearjs/wearx": "^0.1.0-alpha.1"
+  },
+  "devDependencies": {
+    "@wearjs/cli": "^0.1.0-alpha.1"
+  }
+}

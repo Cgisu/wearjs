@@ -15,6 +15,8 @@ export default [
   {
     ignores: ['**/dist/', '**/node_modules/', 'coverage/', 'docs/', '**/*.d.ts'],
   },
+  // The guide's test file lives in docs/; everything else there is Markdown.
+  { ignores: ['!docs/', 'docs/*', '!docs/guide.spec.ts'] },
   js.configs.recommended,
   {
     files: ['packages/cli/bin/**/*.js'],
@@ -93,6 +95,13 @@ export default [
     languageOptions: {
       sourceType: 'module',
       globals: { console: 'readonly', process: 'readonly' },
+    },
+  },
+  {
+    files: ['examples/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { console: 'readonly' },
     },
   },
   {

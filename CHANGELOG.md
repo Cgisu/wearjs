@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A user guide under `docs/`: getting started, the app model, screens, state,
+  plugins, configuration, developer tools, engine limits, shipping,
+  troubleshooting, and a tutorial, with `examples/workouts` as the tutorial's
+  finished app. A `docs` test project executes the guide's examples, bundles
+  the example through the ES5 pipeline, and checks the guide's links,
+  commands, flags, configuration keys, and quoted messages against the code.
+- Shells: `runtime.emitPluginEvent(plugin, event, dataJson)` lets app-owned
+  native code send an event to a plugin's JavaScript listeners from any
+  thread. Before, only the built-in health source could emit events.
+
 - Device sessions in `wear dev`. A device-side client says hello, posts
   developer-tools events in batches, and fetches commands by long-poll over
   plain HTTP, authenticated by a per-start device token
@@ -231,7 +241,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer recent or its screen is no longer on top, so a double tap cannot
   repeat a navigation. Shells that send no id keep working.
 - `@wearjs/ui`: writes made by one handler (`set`, store writes, `navigate`)
-  are sent as a single render instead of one per write.
+  are sent as a single render instead of one per write, for the writes it
+  makes before it returns; writes after an `await` render on their own.
 - `@wearjs/core`: `reportError` and `setErrorReporter`. Errors thrown by event
   listeners, by tap/select/change handlers, and by screen render functions are
   reported as `[wear] <context>: <Name>: <message>` with the stack; a failing
@@ -405,6 +416,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- The install steps (README, CLI README, the hint printed by `wear init`)
+  list `@wearjs/wearx`, which `@wearjs/ui` needs as a peer.
+- Documentation corrected where it disagreed with the code: wearx's README
+  on what `set` changes, the health plugin's README on the starter app, and
+  the mirror configuration type in `@wearjs/core`.
+- The unused `docs:dev` and `docs:build` scripts and their ignore entries
+  are removed; `pnpm lint` covers `docs/` and `examples/`.
 - `wear build wearos` and `wear run wearos` failed with "./gradlew was not
   found on your PATH" once the project had Gradle wrapper scripts. A command
   given as a path is now looked up in the project.

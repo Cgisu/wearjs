@@ -6,5 +6,3 @@ coverage/
 pnpm-lock.yaml
 *.min.js
 .DS_Store
-docs/.vitepress/cache/
-docs/.vitepress/dist/

@@ -52,8 +52,9 @@ to `false` (no phone off-device) and is settable.
 
 ## Native handler contract
 
-Both shells must register a `PhoneLink` handler for these methods and push
-the events above through `__wearNativeEvent("PhoneLink", <event>, <json>)`.
+Both shells must register a `PhoneLink` handler for these methods and send
+the events above with `runtime.emitPluginEvent("PhoneLink", <event>, <json>)`,
+which calls the script's `__wearNativeEvent`.
 
 | Method          | Args                   | Result                    |
 | --------------- | ---------------------- | ------------------------- |

@@ -26,6 +26,10 @@ import wearjs.shell.WearRuntime
  *   runtime.registerPlugin("Greeter") { method, argsJson, complete ->
  *     complete("{\\"greeting\\":\\"hello\\"}", null) // or complete(null, "error message")
  *   }
+ *
+ * and send an event to the plugin's JS listeners at any time with
+ *
+ *   runtime.emitPluginEvent("Greeter", "greeted", "{\\"name\\":\\"Ada\\"}")
  */
 fun registerAppPlugins(runtime: WearRuntime) {
 }
@@ -354,6 +358,14 @@ ${
   /** Register a native plugin so JS calls through @wearjs/core reach it. */
   fun registerPlugin(name: String, handler: WearPluginHandler) {
     plugins[name] = handler
+  }
+
+  /**
+   * Send a plugin event to its JS listeners. \`dataJson\` is a JSON object as
+   * text. May be called from any thread.
+   */
+  fun emitPluginEvent(plugin: String, event: String, dataJson: String) {
+    jsHandler.post { callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson)) }
   }
 
   private fun evaluateAsset(name: String): Boolean {

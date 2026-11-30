@@ -125,15 +125,15 @@ around it. In order:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
      Wear OS needs the same pass on a physical watch.
-   - _Docs that get a newcomer to a working app._ Someone outside the
-     project can follow the guide end to end: install (which needs the
-     packages on npm), a first app running on a real watch (signing,
-     Developer Mode), every shipped API (nodes and `W*`, theming, wearx,
-     routing, plugins, `wear.config.json`, the CLI), where logs and errors
-     appear, what the engines do not support, and one complete example app
-     built from scratch. Every statement and code sample is true of the
-     released version — today's guide predates v0.2 and describes behaviour
-     that does not exist yet (the native back gesture, real health sensors).
+   - _Docs that get a newcomer to a working app._ In place: a guide in
+     [`docs/`](docs/README.md) — getting started, the app model, screens,
+     state, plugins, configuration, developer tools, engine limits,
+     shipping, troubleshooting, and a tutorial whose finished app is
+     [`examples/workouts`](examples/workouts). A test executes its
+     examples, runs the example through the bundle pipeline, and checks
+     its links, commands, flags, configuration keys, and quoted messages
+     against the code. Remaining: the install steps need the packages on
+     npm, and the documentation site still carries the earlier guide.
    - _A publish pipeline that works._ The alpha tag's publish run failed.
      Before the next tag: the npm organization for the scope exists; each
      package's first publish is done by hand, because
@@ -161,8 +161,7 @@ around it. In order:
    references from the registered commands and the configuration spec.
    Remaining: the same for the JS API (from the
    TypeScript types), guide prose in the docs site, and wiring the generated
-   pages into it. (The root `docs:dev` / `docs:build` scripts point at a
-   missing `docs/` dir — fix or remove when this lands.)
+   pages into it.
 3. **Schema v2, second wave** — `icon` and `image` first (real apps need a
    visual surface beyond text and metrics), then `slider`, `stepper`,
    `chip`. Each lands schema → DSL → both renderers → docs in one commit.

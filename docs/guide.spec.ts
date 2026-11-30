@@ -1,0 +1,1243 @@
+/**
+ * The guide's checks. The Markdown under `docs/` and the example's README are
+ * parsed here, and what they claim is run against the packages:
+ *
+ * - every `js` block whose first line is `// run` is executed and must render
+ *   payloads that pass `validatePayload`;
+ * - the tutorial's steps run in order, and the last one is the example app;
+ * - the example is bundled the way `wear sync` bundles it and evaluated in `vm`;
+ * - links, anchors, commands, flags and `wear.config.json` keys must exist.
+ */
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import * as vm from 'vm'
+import * as ts from 'typescript'
+import { validatePayload } from '@wearjs/ui/schema'
+import {
+  addPlatform,
+  buildProgram,
+  initProject,
+  specAt,
+  syncProject,
+  unknownConfigKeys,
+  validateConfig,
+} from '@wearjs/cli'
+
+const ROOT = path.resolve(__dirname, '..')
+const DOCS = __dirname
+const EXAMPLE = path.join(ROOT, 'examples', 'workouts')
+
+/* ------------------------------------------------------------------ */
+/* Markdown                                                            */
+/* ------------------------------------------------------------------ */
+
+interface Fence {
+  /** Path of the Markdown file relative to the repository. */
+  file: string
+  /** 1-based line of the opening fence. */
+  line: number
+  lang: string
+  /** Words after the language on the fence line. */
+  info: string[]
+  code: string
+}
+
+interface TextLine {
+  line: number
+  text: string
+}
+
+interface MarkdownFile {
+  file: string
+  abs: string
+  fences: Fence[]
+  /** Lines outside fenced blocks. */
+  prose: TextLine[]
+}
+
+const listFiles = (dir: string, accept: (file: string) => boolean): string[] =>
+  fs
+    .readdirSync(dir, { withFileTypes: true })
+    .flatMap(entry =>
+      entry.name === 'node_modules'
+        ? []
+        : entry.isDirectory()
+          ? listFiles(path.join(dir, entry.name), accept)
+          : accept(path.join(dir, entry.name))
+            ? [path.join(dir, entry.name)]
+            : [],
+    )
+    .sort()
+
+function parseMarkdown(abs: string): MarkdownFile {
+  const lines = fs.readFileSync(abs, 'utf8').split('\n')
+  const fences: Fence[] = []
+  const prose: TextLine[] = []
+  let open: { marker: string; line: number; lang: string; info: string[]; code: string[] } | null =
+    null
+  lines.forEach((text, index) => {
+    const line = index + 1
+    if (open) {
+      const close = /^\s*(`{3,}|~{3,})\s*$/.exec(text)
+      if (close && close[1][0] === open.marker[0] && close[1].length >= open.marker.length) {
+        fences.push({
+          file: path.relative(ROOT, abs),
+          line: open.line,
+          lang: open.lang,
+          info: open.info,
+          code: open.code.join('\n'),
+        })
+        open = null
+      } else {
+        open.code.push(text)
+      }
+      return
+    }
+    const start = /^\s*(`{3,}|~{3,})\s*(\S*)\s*(.*)$/.exec(text)
+    if (start) {
+      open = {
+        marker: start[1],
+        line,
+        lang: start[2],
+        info: start[3].split(/\s+/).filter(Boolean),
+        code: [],
+      }
+      return
+    }
+    prose.push({ line, text })
+  })
+  if (open) {
+    throw new Error(
+      `${path.relative(ROOT, abs)}: the fence opened on line ${(open as any).line} never closes`,
+    )
+  }
+  return { file: path.relative(ROOT, abs), abs, fences, prose }
+}
+
+const docFiles = listFiles(DOCS, file => file.endsWith('.md'))
+const exampleReadmes = listFiles(
+  path.join(ROOT, 'examples'),
+  file => path.basename(file) === 'README.md',
+)
+const markdown = [...docFiles, ...exampleReadmes].map(parseMarkdown)
+const allFences = markdown.flatMap(doc => doc.fences)
+
+const fenceId = (fence: Fence): string => `${fence.file}:${fence.line}`
+
+/* ------------------------------------------------------------------ */
+/* Running programs                                                    */
+/* ------------------------------------------------------------------ */
+
+type Json = any
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 6; i++) {
+    await new Promise<void>(resolve => setImmediate(resolve))
+  }
+}
+
+/** The injected UI host: records every payload as the bridge would carry it. */
+class TestHost {
+  payloads: Json[] = []
+  private listener?: (action: { handlerId: string; value?: string; renderId?: number }) => void
+
+  render(payload: Json): void {
+    this.payloads.push(JSON.parse(JSON.stringify(payload)))
+  }
+
+  onAction(listener: (action: { handlerId: string; value?: string; renderId?: number }) => void) {
+    this.listener = listener
+    return () => {
+      this.listener = undefined
+    }
+  }
+
+  get last(): Json {
+    return this.payloads[this.payloads.length - 1]
+  }
+
+  /** Send an action the way a shell does, stamped with the render it came from. */
+  send(handlerId: string, value?: string): void {
+    if (!this.listener) throw new Error('the app has not started')
+    this.listener({ handlerId, value, renderId: this.last.renderId })
+  }
+
+  /** Send an action stamped with a chosen render id, as a delayed tap would be. */
+  sendStamped(handlerId: string, renderId: number): void {
+    if (!this.listener) throw new Error('the app has not started')
+    this.listener({ handlerId, renderId })
+  }
+
+  back(): void {
+    this.send('__back')
+  }
+
+  /** First node of a type in the last render, searching cards. */
+  find(type: string, match: (node: Json) => boolean = () => true): Json {
+    const walk = (nodes: Json[]): Json | undefined => {
+      for (const node of nodes) {
+        if (node.type === type && match(node)) return node
+        if (node.type === 'card') {
+          const inner = walk(node.body)
+          if (inner) return inner
+        }
+      }
+      return undefined
+    }
+    const found = walk(this.last.screen.body)
+    if (!found) throw new Error(`no ${type} node in the last render`)
+    return found
+  }
+
+  select(itemId: string): void {
+    this.send(this.find('list').onSelect, itemId)
+  }
+
+  tap(label: string): void {
+    this.send(this.find('button', node => node.label === label).onTap)
+  }
+
+  flip(label: string): void {
+    const node = this.find('toggle', n => n.label === label)
+    this.send(node.onChange, String(!node.value))
+  }
+}
+
+const toCommonJs = (source: string, fileName: string): string =>
+  ts.transpileModule(source, {
+    fileName,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+
+interface Program {
+  host: TestHost
+  logs: { level: string; text: string }[]
+  /** `require` of the isolated module registry the program runs in. */
+  hostRequire: (id: string) => any
+  /** Exports of a program file, loading it when it has not run yet. */
+  load: (file: string) => any
+  flush: () => Promise<void>
+}
+
+/**
+ * Run virtual files as CommonJS in an isolated module registry. Relative
+ * imports resolve among the files; everything else goes through the jest
+ * module map to the workspace sources. The developer-tools hook is off
+ * (`__WEAR_DEV__` is not defined) and plugins use their dev fallbacks.
+ */
+async function withProgram(
+  files: Record<string, string>,
+  entry: string,
+  body: (program: Program) => Promise<void> | void,
+  setup: (program: Program) => Promise<void> | void = () => undefined,
+): Promise<void> {
+  const host = new TestHost()
+  const logs: Program['logs'] = []
+  const timers: { handle: any; clear: (handle: any) => void }[] = []
+  const track =
+    (set: (fn: any, ms?: number) => any, clear: (handle: any) => void) =>
+    (fn: any, ms?: number): any => {
+      const handle = set(fn, ms)
+      timers.push({ handle, clear })
+      return handle
+    }
+  const consoleShim = Object.fromEntries(
+    ['log', 'info', 'warn', 'error', 'debug'].map(level => [
+      level,
+      (...args: unknown[]) => logs.push({ level, text: args.map(String).join(' ') }),
+    ]),
+  )
+  const cache = new Map<string, { exports: any }>()
+  // The jest module map and the isolated registry apply to this `require`.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const hostRequire = (id: string): any => require(id)
+
+  const load = (file: string): any => {
+    const cached = cache.get(file)
+    if (cached) return cached.exports
+    const source = files[file]
+    if (source === undefined) throw new Error(`no such file in the program: ${file}`)
+    const module = { exports: {} as any }
+    cache.set(file, module)
+    const localRequire = (id: string): any => {
+      if (!id.startsWith('.')) return hostRequire(id)
+      const base = path.posix.join(path.posix.dirname(file), id)
+      const resolved = [base, `${base}.js`].find(candidate => files[candidate] !== undefined)
+      if (!resolved) throw new Error(`${file}: cannot find "${id}"`)
+      return load(resolved)
+    }
+    const run = new Function(
+      'require',
+      'module',
+      'exports',
+      'console',
+      'setTimeout',
+      'setInterval',
+      'clearTimeout',
+      'clearInterval',
+      'fetch',
+      `return (async () => {\n${toCommonJs(source, file)}\n})()`,
+    )
+    const done = run(
+      localRequire,
+      module,
+      module.exports,
+      consoleShim,
+      track(setTimeout, clearTimeout),
+      track(setInterval, clearInterval),
+      clearTimeout,
+      clearInterval,
+      () => Promise.reject(new Error('fetch is not available in the guide tests')),
+    ) as Promise<void>
+    pending.push(done)
+    return module.exports
+  }
+  const pending: Promise<void>[] = []
+  const program: Program = { host, logs, hostRequire, load, flush }
+
+  ;(globalThis as any).__WEAR_HOST__ = host
+  try {
+    await jest.isolateModulesAsync(async () => {
+      await setup(program)
+      load(entry)
+      await flush()
+      await Promise.all(pending)
+      await body(program)
+    })
+  } finally {
+    delete (globalThis as any).__WEAR_HOST__
+    for (const { handle, clear } of timers) clear(handle)
+  }
+}
+
+const assertValidRenders = (host: TestHost): void => {
+  expect(host.payloads.length).toBeGreaterThan(0)
+  host.payloads.forEach(payload => expect(validatePayload(payload)).toEqual([]))
+}
+
+/* ------------------------------------------------------------------ */
+/* Executed blocks                                                     */
+/* ------------------------------------------------------------------ */
+
+const isFile = (fence: Fence): boolean => fence.info.some(word => word.startsWith('file='))
+
+const runBlocks = allFences.filter(
+  fence =>
+    fence.file.startsWith('docs') &&
+    fence.lang === 'js' &&
+    !isFile(fence) &&
+    fence.code.split('\n')[0].trim() === '// run',
+)
+
+describe('executed blocks', () => {
+  it('finds blocks to run', () => {
+    expect(runBlocks.length).toBeGreaterThan(0)
+  })
+
+  test.each(runBlocks.map(fence => [fenceId(fence), fence] as const))('%s', async (_id, fence) => {
+    await withProgram({ 'block.js': fence.code }, 'block.js', ({ host, logs }) => {
+      assertValidRenders(host)
+      expect(logs.filter(entry => entry.level === 'error')).toEqual([])
+      const expected = /^\/\/ expect: (.*)$/m.exec(fence.code.split('\n').slice(-2).join('\n'))
+      if (expected) {
+        expect(host.last.screen.title).toBe(expected[1])
+      }
+    })
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* The tutorial                                                        */
+/* ------------------------------------------------------------------ */
+
+interface Step {
+  number: number
+  expect?: string
+  /** The files this step shows in full, by project path. */
+  files: Record<string, string>
+}
+
+const tutorial = markdown.find(doc => doc.file === path.join('docs', 'guide', 'tutorial.md'))
+
+function tutorialSteps(): Step[] {
+  if (!tutorial) throw new Error('docs/guide/tutorial.md is missing')
+  const steps: Step[] = []
+  let current: Step | undefined
+  const stepStarts = tutorial.prose
+    .map(entry => ({ entry, match: /^##\s+Step\s+(\d+)\b/.exec(entry.text) }))
+    .filter(item => item.match)
+    .map(item => ({ line: item.entry.line, number: Number(item.match![1]) }))
+  for (const entry of tutorial.prose) {
+    const heading = /^##\s+Step\s+(\d+)\b/.exec(entry.text)
+    if (heading) {
+      current = { number: Number(heading[1]), files: {} }
+      steps.push(current)
+    }
+    const expectation = /<!--\s*expect:\s*(.*?)\s*-->/.exec(entry.text)
+    if (expectation && current) current.expect = expectation[1]
+  }
+  for (const fence of tutorial.fences) {
+    const owner = stepStarts.filter(start => start.line < fence.line).pop()
+    const word = fence.info.find(w => w.startsWith('file='))
+    if (!owner || !word) continue
+    steps.find(step => step.number === owner.number)!.files[word.slice(5)] = fence.code + '\n'
+  }
+  return steps
+}
+
+const accumulate = (steps: Step[], upTo: number): Record<string, string> =>
+  Object.assign({}, ...steps.slice(0, upTo + 1).map(step => step.files))
+
+const jsOnly = (files: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(files).filter(([name]) => name.endsWith('.js')))
+
+describe('tutorial', () => {
+  const steps = tutorial ? tutorialSteps() : []
+
+  it('numbers its steps from 1 without gaps', () => {
+    expect(steps.length).toBeGreaterThan(1)
+    expect(steps.map(step => step.number)).toEqual(steps.map((_, index) => index + 1))
+  })
+
+  it('shows what "wear init" writes in step 1', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-init-'))
+    try {
+      initProject({ projectDir: dir, appName: 'Workouts', appId: 'com.example.workouts' })
+      const shown = steps[0].files
+      expect(shown['app/app.js']).toBe(fs.readFileSync(path.join(dir, 'app/app.js'), 'utf8'))
+      expect(JSON.parse(shown['wear.config.json'])).toEqual(
+        JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8')),
+      )
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test.each(steps.map((step, index) => [`step ${step.number}`, index] as const))(
+    '%s runs and renders',
+    async (_name, index) => {
+      const files = jsOnly(accumulate(steps, index))
+      await withProgram(files, 'app/app.js', ({ host, logs }) => {
+        assertValidRenders(host)
+        expect(logs.filter(entry => entry.level === 'error')).toEqual([])
+        const expected = steps[index].expect
+        expect(expected).toBeDefined()
+        expect(host.last.screen.title).toBe(expected)
+      })
+    },
+  )
+
+  it('ends with exactly the files of examples/workouts', () => {
+    const finalFiles = accumulate(steps, steps.length - 1)
+    const onDisk = listFiles(EXAMPLE, file => !/README\.md$/.test(file)).map(file =>
+      path.relative(EXAMPLE, file).split(path.sep).join('/'),
+    )
+    expect(Object.keys(finalFiles).sort()).toEqual(onDisk.sort())
+    for (const [name, content] of Object.entries(finalFiles)) {
+      expect({ name, content }).toEqual({
+        name,
+        content: fs.readFileSync(path.join(EXAMPLE, name), 'utf8'),
+      })
+    }
+  })
+
+  describe('the finished app', () => {
+    const finalFiles = (): Record<string, string> =>
+      jsOnly(
+        Object.fromEntries(
+          listFiles(path.join(EXAMPLE, 'app'), file => file.endsWith('.js')).map(file => [
+            path.relative(EXAMPLE, file).split(path.sep).join('/'),
+            fs.readFileSync(file, 'utf8'),
+          ]),
+        ),
+      )
+
+    it('follows a workout from the list to the detail screen and back', async () => {
+      await withProgram(finalFiles(), 'app/app.js', ({ host, logs }) => {
+        const home = host.last
+        expect(home.screen.title).toBe('Workouts')
+        expect(home.canGoBack).toBe(false)
+        expect(home.depth).toBe(0)
+        expect(home.theme).toEqual({ accent: '#ff6b35', positive: '#33cc88' })
+        expect(host.find('metric').value).toBe('0')
+
+        host.select('run')
+        expect(host.last.screen.title).toBe('Outdoor Run')
+        expect(host.last.canGoBack).toBe(true)
+        expect(host.last.depth).toBe(1)
+        expect(host.find('text').value).toBe('5 km')
+
+        host.back()
+        expect(host.last.screen.title).toBe('Workouts')
+        expect(host.last.canGoBack).toBe(false)
+        assertValidRenders(host)
+        expect(logs.filter(entry => entry.level === 'error')).toEqual([])
+      })
+    })
+
+    it('changes the list when the toggle flips app state', async () => {
+      await withProgram(finalFiles(), 'app/app.js', ({ host }) => {
+        expect(host.find('list').items[0]).toEqual({
+          id: 'run',
+          label: 'Outdoor Run',
+          detail: '5 km',
+        })
+        host.flip('Show details')
+        expect(host.find('toggle').value).toBe(false)
+        expect(host.find('list').items[0]).toEqual({ id: 'run', label: 'Outdoor Run' })
+      })
+    })
+
+    it('finishes a workout: store, haptic, storage and the screen behind it', async () => {
+      await withProgram(finalFiles(), 'app/app.js', async program => {
+        const { host } = program
+        const { DevHaptics } = program.hostRequire('@wearjs/plugin-haptics')
+        const { Storage } = program.hostRequire('@wearjs/plugin-storage')
+        const play = jest.spyOn(DevHaptics.prototype, 'play')
+        try {
+          host.select('run')
+          expect(host.find('metric').value).toBe('0')
+          const rendersBefore = host.payloads.length
+
+          host.tap('Finish')
+          // The handler wrote the store, played a haptic and went back: one render.
+          expect(host.payloads.length).toBe(rendersBefore + 1)
+          expect(host.last.screen.title).toBe('Workouts')
+          expect(host.find('metric').value).toBe('1')
+          expect(host.find('progressRing').value).toBeCloseTo(1 / 3)
+
+          // The plugin proxy resolves its implementation on a later tick.
+          await program.flush()
+          expect(play).toHaveBeenCalledWith({ type: 'success' })
+          expect(await Storage.get({ key: 'workouts.done' })).toEqual({ value: '["run"]' })
+
+          // A store change from outside any handler renders the screen that read it.
+          const { log } = program.load('app/store.js')
+          log.actions.finish('swim')
+          expect(host.find('metric').value).toBe('2')
+
+          host.select('run')
+          expect(host.find('metric', n => n.label === 'Done').value).toBe('1')
+          expect(host.find('metric').unit).toBe('time')
+          assertValidRenders(host)
+        } finally {
+          play.mockRestore()
+        }
+      })
+    })
+
+    it('restores what an earlier session saved when the home screen is entered', async () => {
+      await withProgram(
+        finalFiles(),
+        'app/app.js',
+        ({ host }) => {
+          expect(host.find('metric').value).toBe('2')
+        },
+        async program => {
+          const { Storage } = program.hostRequire('@wearjs/plugin-storage')
+          await Storage.set({ key: 'workouts.done', value: '["swim","swim"]' })
+        },
+      )
+    })
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* The example through the ES5 pipeline                                */
+/* ------------------------------------------------------------------ */
+
+/** Copy a package's sources so the bundler resolves it without a build. */
+function stagePackage(project: string, name: string, from: string): void {
+  const target = path.join(project, 'node_modules', '@wearjs', name)
+  fs.cpSync(path.join(ROOT, 'packages', from, 'src'), target, {
+    recursive: true,
+    filter: source => !/\.(spec|type-test)\.ts$/.test(source),
+  })
+  fs.writeFileSync(
+    path.join(target, 'package.json'),
+    JSON.stringify({ name: `@wearjs/${name}`, version: '0.0.0', main: 'index.ts' }),
+  )
+}
+
+describe('the example through "wear sync"', () => {
+  it('bundles, lowers and minifies, then runs on a Wear OS-like engine', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-bundle-'))
+    try {
+      fs.cpSync(EXAMPLE, project, { recursive: true, filter: s => !/README\.md$/.test(s) })
+      stagePackage(project, 'core', 'core')
+      stagePackage(project, 'wearx', 'wearx')
+      stagePackage(project, 'ui', 'ui')
+      stagePackage(project, 'plugin-haptics', 'plugins/haptics')
+      stagePackage(project, 'plugin-storage', 'plugins/storage')
+
+      addPlatform(project, 'wearos')
+      const [result] = syncProject(project, 'wearos')
+      expect(result.platform).toBe('wearos')
+      const bundle = fs.readFileSync(
+        path.join(project, 'platforms/wearos/app/src/main/assets/app/app.js'),
+        'utf8',
+      )
+      // Lowered to ES5 (no arrow functions) and minified (no development names).
+      expect(bundle).not.toMatch(/=>/)
+      expect(bundle).not.toContain('celebrate')
+      expect(bundle).not.toContain('__WEAR_DEV__')
+
+      const host = new TestHost()
+      const calls: { plugin: string; method: string; args: any }[] = []
+      const errors: string[] = []
+      const answers: Record<string, unknown> = {
+        'Storage.get': { value: null },
+      }
+      const sandbox: any = {
+        WEAR_PLATFORM: 'wearos',
+        WearAndroidBridge: {
+          postMessage: (message: string) => {
+            const request = JSON.parse(message)
+            calls.push({ plugin: request.plugin, method: request.method, args: request.args })
+            if (request.plugin === 'Ui' && request.method === 'render') host.render(request.args)
+            const data = answers[`${request.plugin}.${request.method}`]
+            Promise.resolve().then(() =>
+              sandbox.__wearNativeResponse(
+                request.callbackId,
+                data === undefined ? undefined : JSON.stringify(data),
+              ),
+            )
+          },
+        },
+        console: {
+          log: () => undefined,
+          info: () => undefined,
+          warn: () => undefined,
+          error: (...a: unknown[]) => errors.push(a.join(' ')),
+        },
+        // The Wear OS engine has neither.
+        Proxy: undefined,
+        Reflect: undefined,
+      }
+      sandbox.globalThis = sandbox
+      vm.createContext(sandbox)
+      expect(vm.runInContext('typeof Proxy', sandbox)).toBe('undefined')
+      try {
+        vm.runInContext(bundle, sandbox)
+      } catch (error) {
+        // The stack of a failure inside a minified bundle quotes the whole bundle.
+        throw new Error(
+          `the bundle failed to run: ${(error as Error).name}: ${(error as Error).message}`,
+        )
+      }
+      await flush()
+
+      assertValidRenders(host)
+      expect(host.payloads[0].screen.title).toBe('Workouts')
+      expect(host.payloads[0].theme.accent).toBe('#ff6b35')
+      expect(calls.some(call => call.plugin === 'Storage' && call.method === 'get')).toBe(true)
+
+      // Actions come back through the bridge event the shell raises.
+      const action = (handlerId: string, value?: string): void =>
+        sandbox.__wearNativeEvent(
+          'Ui',
+          'action',
+          JSON.stringify({ handlerId, value, renderId: host.last.renderId }),
+        )
+      action(host.find('list').onSelect, 'swim')
+      expect(host.last.screen.title).toBe('Pool Swim')
+      action(host.find('button', n => n.label === 'Finish').onTap)
+      await flush()
+      expect(host.last.screen.title).toBe('Workouts')
+      expect(host.find('metric').value).toBe('1')
+      expect(calls.some(call => call.plugin === 'Haptics' && call.method === 'play')).toBe(true)
+      expect(
+        calls.some(
+          call =>
+            call.plugin === 'Storage' && call.method === 'set' && call.args.value === '["swim"]',
+        ),
+      ).toBe(true)
+      assertValidRenders(host)
+      expect(errors).toEqual([])
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true })
+    }
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Links                                                               */
+/* ------------------------------------------------------------------ */
+
+/** GitHub's heading anchors: lowercase, punctuation dropped, spaces to hyphens, -1 for repeats. */
+function anchorsOf(doc: MarkdownFile): Set<string> {
+  const seen = new Map<string, number>()
+  const anchors = new Set<string>()
+  for (const { text } of doc.prose) {
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(text)
+    if (!heading) continue
+    const base = heading[1]
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[`*_~]/g, match => (match === '_' ? '_' : ''))
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+      .trim()
+      .replace(/\s/g, '-')
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    anchors.add(count === 0 ? base : `${base}-${count}`)
+  }
+  return anchors
+}
+
+const withoutInlineCode = (text: string): string => text.replace(/`[^`]*`/g, '')
+
+const parsedCache = new Map<string, MarkdownFile>()
+const parsed = (abs: string): MarkdownFile => {
+  if (!parsedCache.has(abs)) parsedCache.set(abs, parseMarkdown(abs))
+  return parsedCache.get(abs)!
+}
+
+interface LinkRef {
+  doc: string
+  line: number
+  target: string
+}
+
+const links: LinkRef[] = markdown.flatMap(doc =>
+  doc.prose.flatMap(({ line, text }) =>
+    Array.from(withoutInlineCode(text).matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)).map(
+      match => ({ doc: doc.file, line, target: match[1] }),
+    ),
+  ),
+)
+const internalLinks = links.filter(link => !/^[a-z][a-z0-9+.-]*:/i.test(link.target))
+
+describe('links', () => {
+  it('finds links to check', () => {
+    expect(internalLinks.length).toBeGreaterThan(0)
+  })
+
+  test.each(internalLinks.map(link => [`${link.doc}:${link.line} ${link.target}`, link] as const))(
+    '%s',
+    (_name, link) => {
+      const [pathPart, fragment] = link.target.split('#')
+      const from = path.join(ROOT, link.doc)
+      const target = pathPart === '' ? from : path.resolve(path.dirname(from), pathPart)
+      expect(fs.existsSync(target)).toBe(true)
+      if (fragment !== undefined) {
+        expect(target.endsWith('.md')).toBe(true)
+        expect(Array.from(anchorsOf(parsed(target)))).toContain(fragment)
+      }
+    },
+  )
+})
+
+/* ------------------------------------------------------------------ */
+/* Commands and flags                                                  */
+/* ------------------------------------------------------------------ */
+
+const program = buildProgram(os.tmpdir())
+const commands = new Map(
+  program.commands.map(command => [
+    command.name(),
+    new Set([...command.options.map(option => option.long as string), '--help']),
+  ]),
+)
+const everyFlag = new Set([...commands.values()].flatMap(flags => [...flags]).concat('--version'))
+
+/** Command lines the guide shows: inline code spans and `sh` fences. */
+function commandSegments(): { where: string; text: string }[] {
+  const segments: { where: string; text: string }[] = []
+  for (const doc of markdown) {
+    for (const { line, text } of doc.prose) {
+      for (const span of text.matchAll(/`([^`]+)`/g)) {
+        segments.push({ where: `${doc.file}:${line}`, text: span[1] })
+      }
+    }
+    for (const fence of doc.fences.filter(f => ['sh', 'bash', 'shell'].includes(f.lang))) {
+      fence.code.split('\n').forEach((text, index) => {
+        segments.push({ where: `${doc.file}:${fence.line + 1 + index}`, text })
+      })
+    }
+  }
+  return segments
+}
+
+interface Invocation {
+  where: string
+  command?: string
+  flags: string[]
+}
+
+function invocations(): { calls: Invocation[]; loneFlags: { where: string; flag: string }[] } {
+  const calls: Invocation[] = []
+  const loneFlags: { where: string; flag: string }[] = []
+  for (const { where, text } of commandSegments()) {
+    const trimmed = text.trim()
+    if (/^--[a-z][a-z-]*/.test(trimmed) && !trimmed.includes('wear ')) {
+      loneFlags.push({ where, flag: /^--[a-z][a-z-]*/.exec(trimmed)![0] })
+      continue
+    }
+    for (const part of text.split(/&&|\|\||;|\|/)) {
+      const tokens = part.replace(/#.*$/, '').trim().split(/\s+/)
+      const at = tokens.indexOf('wear')
+      if (at === -1) continue
+      const rest = tokens.slice(at + 1)
+      const first = rest[0]
+      const flags = rest
+        .filter(token => /^--[a-z]/.test(token))
+        .map(token => token.replace(/=.*$/, ''))
+      calls.push({ where, command: first && !first.startsWith('-') ? first : undefined, flags })
+    }
+  }
+  return { calls, loneFlags }
+}
+
+describe('commands and flags', () => {
+  const { calls, loneFlags } = invocations()
+
+  it('finds invocations to check', () => {
+    expect(calls.length).toBeGreaterThan(0)
+    expect(loneFlags.length).toBeGreaterThan(0)
+  })
+
+  test.each(
+    calls.map(
+      call => [`${call.where} wear ${call.command ?? ''} ${call.flags.join(' ')}`, call] as const,
+    ),
+  )('%s', (_name, call) => {
+    if (call.command === undefined) {
+      call.flags.forEach(flag => expect(['--help', '--version']).toContain(flag))
+      return
+    }
+    expect(Array.from(commands.keys())).toContain(call.command)
+    const known = commands.get(call.command)!
+    call.flags.forEach(flag => expect(Array.from(known)).toContain(flag))
+  })
+
+  test.each(loneFlags.map(entry => [`${entry.where} ${entry.flag}`, entry] as const))(
+    '%s',
+    (_name, entry) => {
+      expect(Array.from(everyFlag)).toContain(entry.flag)
+    },
+  )
+})
+
+/* ------------------------------------------------------------------ */
+/* wear.config.json                                                    */
+/* ------------------------------------------------------------------ */
+
+const BASE_CONFIG = { appId: 'com.example.app', appName: 'App', appDir: 'app' }
+
+const deepMerge = (base: any, extra: any): any =>
+  Object.fromEntries(
+    Object.entries({ ...base, ...extra }).map(([key, value]) => [
+      key,
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? deepMerge(base[key] ?? {}, extra[key] ?? {})
+        : (extra[key] ?? base[key]),
+    ]),
+  )
+
+const configBlocks = allFences.filter(
+  fence =>
+    fence.lang === 'json' &&
+    (fence.info.includes('wear.config.json') || fence.info.includes('file=wear.config.json')),
+)
+
+const configSpans: { where: string; key: string }[] = []
+for (const doc of markdown) {
+  for (const { line, text } of doc.prose) {
+    for (const span of text.matchAll(/`((?:watchos|wearos|capabilities|network)\.[A-Za-z]+)`/g)) {
+      configSpans.push({ where: `${doc.file}:${line}`, key: span[1] })
+    }
+    // Tables whose first column is headed "Key" list configuration keys.
+    const row = /^\|\s*`([A-Za-z.]+)`\s*\|/.exec(text)
+    if (row && doc.file.endsWith('configuration.md')) {
+      configSpans.push({ where: `${doc.file}:${line}`, key: row[1] })
+    }
+  }
+}
+
+describe('wear.config.json', () => {
+  it('finds blocks and keys to check', () => {
+    expect(configBlocks.length).toBeGreaterThan(0)
+    expect(configSpans.length).toBeGreaterThan(0)
+  })
+
+  test.each(configBlocks.map(fence => [fenceId(fence), fence] as const))('%s', (_id, fence) => {
+    const parsedBlock = JSON.parse(fence.code)
+    const fragment = fence.info.includes('fragment')
+    const config = fragment ? deepMerge(BASE_CONFIG, parsedBlock) : parsedBlock
+    expect(() => validateConfig(config)).not.toThrow()
+    expect(unknownConfigKeys(config)).toEqual([])
+  })
+
+  test.each(configSpans.map(entry => [`${entry.where} ${entry.key}`, entry] as const))(
+    '%s',
+    (_name, entry) => {
+      expect(specAt(entry.key)).toBeDefined()
+    },
+  )
+})
+
+/* ------------------------------------------------------------------ */
+/* The example's dependencies and untagged JSON                        */
+/* ------------------------------------------------------------------ */
+
+describe('guide hygiene', () => {
+  it("names the workspace packages at their current versions in the example's package.json", () => {
+    const versions = new Map<string, string>()
+    const scan = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === 'node_modules') continue
+        const manifest = path.join(dir, entry.name, 'package.json')
+        if (fs.existsSync(manifest)) {
+          const { name, version } = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+          versions.set(name, version)
+        }
+        if (entry.name === 'plugins') scan(path.join(dir, entry.name))
+      }
+    }
+    scan(path.join(ROOT, 'packages'))
+    const manifest = JSON.parse(fs.readFileSync(path.join(EXAMPLE, 'package.json'), 'utf8'))
+    const wanted = { ...manifest.dependencies, ...manifest.devDependencies }
+    const names = Object.keys(wanted).filter(name => name.startsWith('@wearjs/'))
+    expect(names.length).toBeGreaterThan(0)
+    for (const name of names) {
+      expect({ name, range: wanted[name] }).toEqual({ name, range: `^${versions.get(name)}` })
+    }
+  })
+
+  it('tags every JSON block, so none is skipped by the checks', () => {
+    const untagged = allFences
+      .filter(fence => fence.file.startsWith('docs') && fence.lang === 'json')
+      .filter(
+        fence =>
+          !fence.info.includes('wear.config.json') &&
+          !fence.info.includes('payload') &&
+          !fence.info.some(word => word.startsWith('file=')),
+      )
+      .map(fenceId)
+    expect(untagged).toEqual([])
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Payload blocks and quoted messages                                  */
+/* ------------------------------------------------------------------ */
+
+const payloadBlocks = allFences.filter(
+  fence => fence.lang === 'json' && fence.info.includes('payload'),
+)
+
+describe('payload blocks', () => {
+  it('finds payloads to check', () => {
+    expect(payloadBlocks.length).toBeGreaterThan(0)
+  })
+
+  test.each(payloadBlocks.map(fence => [fenceId(fence), fence] as const))('%s', (_id, fence) => {
+    expect(validatePayload(JSON.parse(fence.code))).toEqual([])
+  })
+})
+
+/** Source text of the packages, with templates and string joins flattened so messages can be found in it. */
+function messageCorpus(): string {
+  const roots = [
+    ...['core', 'ui', 'wearx', 'cli', 'preview', 'devtools'].map(name =>
+      path.join(ROOT, 'packages', name, 'src'),
+    ),
+    ...fs
+      .readdirSync(path.join(ROOT, 'packages', 'plugins'))
+      .map(name => path.join(ROOT, 'packages', 'plugins', name, 'src')),
+  ]
+  const files = roots.flatMap(root =>
+    fs.existsSync(root)
+      ? listFiles(root, file => /\.(ts|vue)$/.test(file) && !/\.(spec|type-test)\.ts$/.test(file))
+      : [],
+  )
+  return files
+    .map(file => fs.readFileSync(file, 'utf8'))
+    .join('\n')
+    .replace(/\\\\"/g, '"')
+    .replace(/\\"/g, '"')
+    .replace(/\$\{CONFIG_FILE\}/g, 'wear.config.json')
+    .replace(/\$\{KEYSTORE_PROPERTIES\}/g, 'keystore.properties')
+    .replace(/(['"`])\s*\+\s*\n?\s*(['"`])/g, '')
+    .replace(/\\+\([^)]*\)/g, '<>')
+    .replace(/\$\{[^}]*\}/g, '<>')
+    .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, '<>')
+    .replace(/<[^<>\n]*>/g, '<>')
+}
+
+const messageBlocks = allFences.filter(
+  fence =>
+    fence.lang === 'text' && fence.info.includes('message') && !fence.info.includes('external'),
+)
+
+describe('quoted messages', () => {
+  const corpus = messageCorpus()
+
+  it('finds messages to check', () => {
+    expect(messageBlocks.length).toBeGreaterThan(0)
+  })
+
+  test.each(messageBlocks.map(fence => [fenceId(fence), fence] as const))('%s', (_id, fence) => {
+    // Runtime errors are printed as "[wear] <context>: <error>"; the context is
+    // a separate string in the source, so the prefix is checked on its own.
+    const message = fence.code.trim()
+    if (message.startsWith('[wear] ')) {
+      expect(corpus).toContain('[wear] <>: <>')
+    }
+    const segments = message
+      .replace(/^\[wear\] /, '')
+      .replace(/<[^<>\n]*>/g, '<>')
+      .split('<>')
+      .map(part => part.trim())
+      .filter(part => part.length >= 5)
+    expect(segments.length).toBeGreaterThan(0)
+    expect(segments.filter(segment => !corpus.includes(segment))).toEqual([])
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Behaviors the guide describes                                       */
+/* ------------------------------------------------------------------ */
+
+const HEAD = `import { defineApp, defineTheme, WScreen, WText, WButton, WList } from '@wearjs/ui'
+import { createStore } from '@wearjs/wearx'
+`
+
+describe('documented behaviors', () => {
+  it('sends one render for the synchronous writes of a handler, and one per write otherwise', async () => {
+    const source =
+      HEAD +
+      `
+const store = createStore({ state: { n: 0 } })
+const app = defineApp({
+  state: { a: 0, b: 0 },
+  screens: {
+    home: {
+      render: ({ state, set }) => WScreen({ title: 'T' + state.a + state.b + store.select(s => s.n), body: [
+        WButton({ label: 'sync', onTap: () => { set({ a: state.a + 1 }); set({ b: state.b + 1 }); store.setState({ n: 1 }) } }),
+        WButton({ label: 'async', onTap: async () => { await null; set({ a: 9 }); set({ b: 9 }) } }),
+      ] }),
+      onEnter: ({ set }) => set({ a: 0 }),
+    },
+  },
+})
+app.start()
+`
+    await withProgram({ 'a.js': source }, 'a.js', async ({ host, flush: wait }) => {
+      // start(): the first render, then home's onEnter writes and renders again.
+      expect(host.payloads.length).toBe(2)
+      const before = host.payloads.length
+      host.tap('sync')
+      expect(host.payloads.length).toBe(before + 1)
+      expect(host.last.screen.title).toBe('T111')
+      host.tap('async')
+      await wait()
+      expect(host.payloads.length).toBe(before + 1 + 2)
+    })
+  })
+
+  it('drops an action from a render older than four renders, and from a covered screen', async () => {
+    const source =
+      HEAD +
+      `
+let taps = 0
+globalThis.__taps = () => taps
+const app = defineApp({
+  state: { n: 0 },
+  screens: {
+    home: ({ state, set, navigate }) => WScreen({ title: 'Home', body: [
+      WButton({ label: 'tap', onTap: () => { taps++ } }),
+      WButton({ label: 'bump', onTap: () => set({ n: state.n + 1 }) }),
+      WButton({ label: 'go', onTap: () => navigate('next') }),
+    ] }),
+    next: () => WScreen({ title: 'Next', body: [] }),
+  },
+})
+app.start()
+`
+    await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
+      const taps = (): number => (globalThis as any).__taps()
+      const tap = host.find('button', n => n.label === 'tap').onTap
+      const firstRender = host.last.renderId
+      // Three more renders keep the first one inside the history of four.
+      for (let i = 0; i < 3; i++) host.tap('bump')
+      host.sendStamped(tap, firstRender)
+      expect(taps()).toBe(1)
+      // A fourth pushes it out: the action is dropped.
+      host.tap('bump')
+      host.sendStamped(tap, firstRender)
+      expect(taps()).toBe(1)
+      // The current render still runs.
+      host.send(tap)
+      expect(taps()).toBe(2)
+      // An action from a screen that is covered is dropped.
+      const homeRender = host.last.renderId
+      host.tap('go')
+      host.sendStamped(tap, homeRender)
+      expect(taps()).toBe(2)
+    })
+  })
+
+  it('runs guards, lifecycle hooks, and reports a redirect loop', async () => {
+    const source =
+      HEAD +
+      `
+const order = []
+globalThis.__order = order
+const app = defineApp({
+  state: {},
+  screens: {
+    home: {
+      render: ({ navigate }) => WScreen({ title: 'Home', body: [
+        WButton({ label: 'a', onTap: () => navigate('a') }),
+        WButton({ label: 'blocked', onTap: () => navigate('blocked') }),
+        WButton({ label: 'bounce', onTap: () => navigate('ping') }),
+      ] }),
+      onEnter: () => order.push('enter home'),
+    },
+    a: {
+      render: ({ navigate, back }) => WScreen({ title: 'A', body: [WButton({ label: 'deeper', onTap: () => navigate('b') }), WButton({ label: 'back', onTap: () => back() })] }),
+      onEnter: () => order.push('enter a'),
+      onLeave: () => order.push('leave a'),
+    },
+    b: { render: () => WScreen({ title: 'B', body: [] }), onEnter: () => order.push('enter b'), onLeave: () => order.push('leave b') },
+    blocked: { canEnter: () => false, render: () => WScreen({ title: 'Blocked', body: [] }) },
+    ping: { canEnter: () => ({ redirect: 'pong' }), render: () => WScreen({ title: 'Ping', body: [] }) },
+    pong: { canEnter: () => ({ redirect: 'ping' }), render: () => WScreen({ title: 'Pong', body: [] }) },
+  },
+})
+app.start()
+`
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
+        const order = (globalThis as any).__order as string[]
+        host.tap('a')
+        host.tap('deeper')
+        host.back()
+        expect(host.last.screen.title).toBe('A')
+        host.tap('back')
+        expect(order).toEqual(['enter home', 'enter a', 'enter b', 'leave b', 'leave a'])
+        host.tap('blocked')
+        expect(host.last.screen.title).toBe('Home')
+        host.tap('bounce')
+        const printed = errors.mock.calls.map(call => String(call[0])).join('\n')
+        expect(printed).toContain(
+          '[wear] handler on screen "home": Error: Guard redirect loop: more than 10 redirects (ping -> pong',
+        )
+      })
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('keeps the previous screen and reports when a render throws', async () => {
+    const source =
+      HEAD +
+      `
+defineApp({
+  state: { broken: false },
+  screens: {
+    home: ({ state, set }) => {
+      if (state.broken) throw new TypeError('boom')
+      return WScreen({ title: 'Fine', body: [WButton({ label: 'break', onTap: () => set({ broken: true }) })] })
+    },
+  },
+}).start()
+`
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
+        host.tap('break')
+        expect(host.last.screen.title).toBe('Fine')
+        expect(String(errors.mock.calls[0][0])).toContain(
+          '[wear] render of screen "home": TypeError: boom',
+        )
+      })
+    } finally {
+      errors.mockRestore()
+    }
+  })
+
+  it('subscribes a screen only to the stores it read, and whenever skips the initial value', async () => {
+    const source =
+      HEAD +
+      `
+const read = createStore({ state: { n: 0 } })
+const unread = createStore({ state: { n: 0 } })
+globalThis.__stores = { read, unread }
+const seen = []
+globalThis.__seen = seen
+read.whenever(s => s.n, (next, prev) => seen.push([prev, next]))
+defineApp({ state: {}, screens: { home: () => WScreen({ title: 'S' + read.select(s => s.n), body: [] }) } }).start()
+`
+    await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
+      const { read, unread } = (globalThis as any).__stores
+      const count = host.payloads.length
+      unread.setState({ n: 1 })
+      expect(host.payloads.length).toBe(count)
+      read.setState({ n: 0 })
+      expect(host.payloads.length).toBe(count + 1)
+      expect((globalThis as any).__seen).toEqual([])
+      read.setState({ n: 2 })
+      expect(host.last.screen.title).toBe('S2')
+      expect((globalThis as any).__seen).toEqual([[0, 2]])
+    })
+  })
+
+  it('validates and normalizes theme colors, and rejects a bad one with the quoted message', async () => {
+    await withProgram(
+      {
+        'a.js':
+          HEAD +
+          'defineApp({ state: {}, screens: { home: () => WScreen({ body: [] }) } }).start()\n',
+      },
+      'a.js',
+      ({ host, hostRequire }) => {
+        const { defineTheme } = hostRequire('@wearjs/ui')
+        defineTheme({ muted: '#ABC' })
+        expect(host.last.theme).toEqual({ muted: '#aabbcc' })
+        expect(() => defineTheme({ accent: 'red' })).toThrow(
+          'defineTheme: "accent" must be a hex color like #RRGGBB, RRGGBB or #RGB, got "red"',
+        )
+      },
+    )
+  })
+
+  it('rejects a plugin call with no implementation, and a missing method', async () => {
+    await withProgram({ 'a.js': HEAD }, 'a.js', async ({ hostRequire }) => {
+      const { registerPlugin } = hostRequire('@wearjs/core')
+      const none = registerPlugin('Nothing', {})
+      await expect(none.run()).rejects.toThrow('"Nothing" has no implementation for platform "dev"')
+      const partial = registerPlugin('Partial', { dev: {} })
+      await expect(partial.run()).rejects.toThrow(
+        '"Partial.run" has no implementation for platform "dev"',
+      )
+    })
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Summary                                                             */
+/* ------------------------------------------------------------------ */
+
+it('reports what it checked when DOCS_STATS is set', () => {
+  if (!process.env.DOCS_STATS) return
+  const { calls, loneFlags } = invocations()
+  const steps = tutorial ? tutorialSteps().length : 0
+  process.stdout.write(
+    `\nDOCS_STATS ${JSON.stringify({
+      runBlocks: runBlocks.length,
+      tutorialSteps: steps,
+      links: internalLinks.length,
+      anchors: internalLinks.filter(link => link.target.includes('#')).length,
+      commandLines: calls.length,
+      commandNames: Array.from(new Set(calls.map(call => call.command).filter(Boolean))).sort(),
+      flags: calls.reduce((sum, call) => sum + call.flags.length, 0) + loneFlags.length,
+      configBlocks: configBlocks.length,
+      configKeys: configSpans.length,
+    })}\n`,
+  )
+})

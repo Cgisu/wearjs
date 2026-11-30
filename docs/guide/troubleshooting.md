@@ -1,0 +1,377 @@
+# Troubleshooting
+
+The messages below are the ones the CLI, the runtime, and the shells produce, quoted as the code writes them; `<name>` stands for a value that varies. A test checks that each one still exists in the sources. Messages that come from other tools, such as esbuild, Xcode, and Gradle, are marked as such.
+
+## Project and configuration
+
+### The configuration file is missing
+
+```text message
+No wear.config.json found in <dir>. Run "wear init" first.
+```
+
+The command runs in the folder that holds `wear.config.json`. Run `wear init` there, or change into the project folder. `wear init` itself stops with `wear.config.json already exists in <dir>` when the file is there.
+
+### The file is not valid JSON
+
+```text message
+wear.config.json is not valid JSON: <detail>
+```
+
+The detail is the parser's message. A trailing comma and a comment are the usual causes.
+
+### A required key is missing or has the wrong shape
+
+```text message
+wear.config.json is missing required field "<field>"
+```
+
+```text message
+appId "<id>" must be reverse-DNS, e.g. "com.example.mywatchapp"
+```
+
+`appId`, `appName`, and `appDir` are required. See [Configuration](configuration.md).
+
+### The app id is not a valid Android id
+
+```text message
+appId "<id>" is not a valid Android application id (hyphens are not allowed). Set "wearos": { "applicationId": "<id>" } in wear.config.json.
+```
+
+Add `wearos.applicationId` with the suggested value. The app id can keep its hyphen for watchOS.
+
+### A value is rejected
+
+```text message
+watchos.teamId "<id>" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"
+```
+
+```text message
+capabilities.<key> is not a known capability (known: <list>)
+```
+
+```text message
+network.allow entry "<entry>" <problem>
+```
+
+The problem is one of `must be a non-empty string`, `must not include a scheme`, `must not include a path, query or fragment`, `must not include credentials`, `must not include a port`, or `must be a host name such as "api.example.com" or "*.example.com"`. Entries are host names, with `*.` for subdomains.
+
+### A key is not recognized
+
+```text message
+<key> is not a known wear.config.json key
+```
+
+```text message
+; did you mean "<key>"?
+```
+
+This is a warning from `wear sync` and `wear doctor`, not an error. It usually means a misspelled key, for example `teamID` where the key is `teamId`.
+
+### The app entry is missing
+
+```text message
+App entry "<dir>/app.js" does not exist. Run "wear init" or fix appDir in wear.config.json.
+```
+
+The entry is `<appDir>/app.js`, and nothing else is read.
+
+### The icon is rejected
+
+```text message
+icon "<path>" has an alpha channel; the App Store rejects transparent icons, so export it as an opaque PNG
+```
+
+```text message
+icon "<path>" is <width>x<height>; it must be <size>x<size> pixels
+```
+
+```text message
+icon "<path>" is not a PNG image
+```
+
+```text message
+icon "<path>" cannot be read (resolved to <file>)
+```
+
+### The bundle cannot resolve a package
+
+```text message external
+Could not resolve "@wearjs/ui"
+```
+
+This is esbuild's message, shown by `wear sync` and the dev page. Install the package in the project (`@wearjs/core`, `@wearjs/ui`, and `@wearjs/wearx` for every app; the plugins the app imports) with your package manager. `wear init` prints a hint that lists only `@wearjs/core` and `@wearjs/ui`; `@wearjs/ui` imports `@wearjs/wearx` as well.
+
+## Platforms and builds
+
+### The platform is unknown, or not added
+
+```text message
+Unknown platform "<name>". Supported platforms: <list>
+```
+
+```text message
+No platforms added yet. Run "wear add <platform>" first.
+```
+
+```text message
+platforms/<name> already exists. Remove it first to regenerate.
+```
+
+`wear add` creates the folder once. To bring an existing platform in line with the CLI or the configuration, run `wear sync`; it regenerates the managed files and keeps your own native files.
+
+### A tool is not installed
+
+```text message
+"<command>" was not found on your PATH. Install it: <hint> See <url>
+```
+
+`wear doctor` lists the tools for both platforms. The commands are `xcodebuild`, `xcodegen`, `gradle`, and `adb`.
+
+### The build command fails
+
+```text message
+"<command> <arguments>" failed with exit code <code>
+```
+
+The vendor tool printed the reason above this line; read its output. For a Wear OS project that has no wrapper, run `gradle wrapper` once in `platforms/wearos`.
+
+### Not enough disk
+
+```text message
+Only <n> GB free; a native build needs at least <limit> GB. Free some disk space and rerun.
+```
+
+### No simulator or emulator to run on
+
+```text message
+No watchOS simulator available. Add one in Xcode > Settings > Components, or Window > Devices and Simulators.
+```
+
+```text message
+No Wear OS device or emulator connected ("adb devices" lists none). Start one from Android Studio > Device Manager, then rerun.
+```
+
+`wear devices` shows what the CLI can see.
+
+## Real watches
+
+### No paired Apple Watch, or Developer Mode is off
+
+```text message
+No Apple Watch is paired with this Mac for development.
+```
+
+```text message
+Developer Mode is off on "<name>".
+```
+
+```text message
+No paired Apple Watch matches "<name>". Paired: <names>.
+```
+
+Follow [Running on an Apple Watch](getting-started.md#running-on-an-apple-watch). `wear devices` shows the state of each watch: `ready`, `paired (wake and unlock it)`, `developer mode off`, or `not paired`. A watch that is asleep or out of reach reports its Developer Mode state as unknown; `wear devices` shows it as `paired (wake and unlock it)`, and `wear run` still tries it, so wake and unlock the watch when the build waits for it.
+
+### The team id is missing
+
+```text message
+<purpose> needs your Apple Developer team id. Add it to wear.config.json as "watchos": { "teamId": "ABCDE12345" } — find it in Xcode › Settings › Accounts or at developer.apple.com › Account › Membership details.
+```
+
+`<purpose>` is the action, for example `Building for a real Apple Watch` or `A release build`.
+
+### Devicectl is missing or failed
+
+```text message
+"xcrun devicectl list devices" failed — is Xcode 15 or later installed?
+```
+
+### No physical Wear OS watch
+
+```text message
+Turn on Wireless debugging on the watch (Settings › Developer options) and pair it with "adb pair", then rerun
+```
+
+The full message starts with `No physical Wear OS watch is connected.`, and names the watch you asked for when you passed a name.
+
+## Release builds
+
+### Options that cannot be combined
+
+```text message
+--release cannot be combined with --device: a release build is for the store, not a development install.
+```
+
+```text message
+--release cannot be combined with --dev: a store build must not carry developer-tools hooks.
+```
+
+### The Wear OS upload key is not configured
+
+```text message
+A release build is signed, and platforms/wearos/keystore.properties was not found.
+```
+
+```text message
+platforms/wearos/keystore.properties has no value for: <keys>.
+```
+
+The message continues with the `keytool` command and the four keys the file needs (`storePassword`, `keyPassword`, `keyAlias`, `storeFile`). See [Shipping](shipping.md#wear-os).
+
+### The App Store Connect key is incomplete
+
+```text message
+An App Store Connect API key needs all of <variables>; missing: <names>. Set the missing variables, or unset the others to sign with the account signed in to Xcode.
+```
+
+## wear dev
+
+### The port is in use, or an option is wrong
+
+```text message
+Port <port> is already in use. Choose another with --port <n>.
+```
+
+```text message
+Invalid port "<value>". Use --port <0-65535>.
+```
+
+```text message
+Unknown skin "<skin>". Use watchos or wearos.
+```
+
+```text message
+Unknown size "<id>". Use one of: <sizes>.
+```
+
+### The inspector is not available
+
+```text message
+inspector unavailable: <reason>; using the console panel
+```
+
+The inspector is the `@wearjs/devtools` package, and its script and stylesheet exist only after it is built. In this repository run `pnpm build`.
+
+### A device target cannot start
+
+```text message
+No Wear OS emulator is running ("adb devices" lists none). Start one from Android Studio > Device Manager, or use --device for a connected watch.
+```
+
+```text message
+--device needs --target <platform>, for example --target watchos.
+```
+
+```text message
+Unknown target "<name>". Use one of: <list>.
+```
+
+```text message
+platforms/<name> not found. Run "wear add <name>" before "wear dev --target <name>".
+```
+
+## In the running app
+
+These lines appear in the terminal of `wear dev`, in the inspector's console, and in the native logs (Xcode's console, `adb logcat`).
+
+### A screen, handler, or listener threw
+
+```text message
+[wear] render of screen "<id>": <Name>: <message>
+```
+
+```text message
+[wear] handler on screen "<id>": <Name>: <message>
+```
+
+```text message
+[wear] listener for "<event>": <Name>: <message>
+```
+
+The stack follows on the next lines. After a failed render the previous screen stays on the watch. State that the handler wrote before it threw is kept, and the screen renders with it.
+
+### Navigation
+
+```text message
+Unknown screen "<id>"
+```
+
+`navigate` was called with an id that is not in `screens`.
+
+```text message
+Guard redirect loop: more than <limit> redirects (<chain>)
+```
+
+Two `canEnter` guards redirect to each other.
+
+### A theme color is invalid
+
+```text message
+defineTheme: "<key>" must be a hex color like #RRGGBB, RRGGBB or #RGB, got <value>
+```
+
+### Plugins
+
+```text message
+"<name>" has no implementation for platform "<platform>"
+```
+
+The plugin has no entry for this platform and no `dev` entry.
+
+```text message
+No native bridge available on platform "<platform>"
+```
+
+Bridge calls need a watch shell. In `wear dev` and in tests the `dev` implementation is used instead; this message means a plugin without one was called off a watch.
+
+```text message
+Plugin "<name>" needs a synchronous implementation on <platform> (no Proxy)
+```
+
+A `watchos` or `wearos` factory returned a promise. Make the factory synchronous.
+
+```text message
+<plugin>.<method> timed out after <n>ms
+```
+
+```text message
+<plugin> is disabled: set "capabilities": { "<capability>": true } in wear.config.json and run wear sync
+```
+
+```text message
+<plugin>.<method> is not implemented on watchos
+```
+
+The shell has no handler by that name. `PhoneLink` has none (see [Plugins](plugins.md#phone-link)); a custom plugin needs a handler in `AppPlugins.swift` or `AppPlugins.kt`. The same message appears with `wearos`.
+
+### The shell and the engine
+
+```text message
+This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.
+```
+
+The shell shows this instead of a partial screen when the payload's schema version is newer than the shell's.
+
+```text message
+[wear] no app/app.js in the bundle — run "wear sync"
+```
+
+```text message
+script exceeded the 10 second execution limit
+```
+
+```text message
+script failed: out of memory or uncatchable error
+```
+
+```text message
+blocked by network policy: <reason>
+```
+
+The reasons are in [Configuration](configuration.md#network-policy). An evaluation that exceeds the time limit is aborted and the app keeps running; look for a long synchronous loop.
+
+```text message
+timer error: <message>
+```
+
+A `setTimeout` or `setInterval` callback threw. The error is logged and the timer machinery continues.

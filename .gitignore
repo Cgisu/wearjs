@@ -9,8 +9,6 @@ dist/
 coverage/
 
 # Docs build
-docs/.vitepress/dist/
-docs/.vitepress/cache/
 
 # Logs
 *.log

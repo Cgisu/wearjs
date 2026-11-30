@@ -31,6 +31,20 @@ const project = (displayName, roots) => ({
   moduleNameMapper,
 })
 
+// The guide runs its examples against the workspace sources and checks its
+// links, commands and configuration against the CLI.
+const docsProject = {
+  displayName: 'docs',
+  testEnvironment: 'node',
+  testMatch: ['<rootDir>/docs/**/*.spec.ts'],
+  transform,
+  moduleNameMapper: {
+    ...moduleNameMapper,
+    '^@wearjs/cli$': '<rootDir>/packages/cli/src',
+    '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
+  },
+}
+
 /** @type {import('jest').Config} */
 module.exports = {
   projects: [
@@ -43,5 +57,6 @@ module.exports = {
     project('vscode-extension', ['vscode-extension']),
     project('cli', ['cli']),
     project('plugins', ['plugins']),
+    docsProject,
   ],
 }

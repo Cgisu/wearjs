@@ -1,0 +1,117 @@
+# State with wearx
+
+The `state` object of `defineApp`, with the `set` in each screen's context, is the app's own state, shared by all its screens. `@wearjs/wearx` is for state with a life of its own: the current workout, a signed-in user, cached data. A store is a plain object with a few functions around it. There is no `Proxy` anywhere, so wearx runs on both watch engines.
+
+## Creating a store
+
+```js
+// run
+import { defineApp, WScreen, WMetric, WButton } from '@wearjs/ui'
+import { createStore } from '@wearjs/wearx'
+
+const session = createStore({
+  name: 'session',
+  state: { workoutId: undefined, hr: 0 },
+  computed: {
+    inWorkout: state => state.workoutId !== undefined,
+  },
+  actions: {
+    start(set, id) {
+      set({ workoutId: id })
+    },
+    setHr(set, hr) {
+      set({ hr })
+    },
+  },
+})
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: session.computed.inWorkout ? 'In workout' : 'Idle',
+        body: [
+          WMetric({ label: 'Heart rate', value: session.select(state => state.hr), unit: 'bpm' }),
+          WButton({ label: 'Start', onTap: () => session.actions.start('run') }),
+        ],
+      }),
+  },
+}).start()
+// expect: Idle
+```
+
+`createStore({ state, computed, actions, name })` takes:
+
+| Option     | Meaning                                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `state`    | The initial state, a plain object.                                                                                          |
+| `computed` | Derived values. Each is a function of the state, evaluated on every read.                                                   |
+| `actions`  | Mutations. Each receives `set` first, then the caller's arguments.                                                          |
+| `name`     | Optional. Named stores can be observed and patched by [developer tools](developer-tools.md); unnamed ones are not reported. |
+
+## Reading
+
+- `store.select(state => slice)` returns the slice. Inside a screen function it also subscribes that screen to the store.
+- `store.computed.name` returns the derived value, and subscribes the screen the same way.
+- `store.getState()` returns the current state without subscribing, for logic outside a render.
+
+The runtime tracks which stores a screen read while it rendered and subscribes to exactly those. A store change renders the current screen again only when that screen's last render read the store. Reading with `select` or `computed` outside a render subscribes nothing.
+
+## Writing
+
+- `store.actions.name(...args)` calls the action with `set` injected.
+- `store.setState(partial)` merges a partial object, or `store.setState(state => partial)` merges what the function returns. The merge is shallow: `{ ...state, ...partial }`.
+- `set` inside an action is the same function as `setState`.
+
+Each write notifies subscribers, so each write renders the screens that read the store, from a handler or from outside one (a timer, a sensor stream, a `fetch` callback). Writes made in a handler that the shell dispatched are sent as one render ([The app model](app-model.md#what-a-render-is)).
+
+## whenever
+
+`store.whenever(selector, callback)` runs a side effect when the selected slice changes. The change is detected with `Object.is`, the callback receives the new and the previous value, and the initial value is not reported. It returns a function that stops watching. Use it for reactions that are not rendering: saving to storage, starting a stream, playing a haptic.
+
+```js
+// run
+import { defineApp, WScreen, WMetric, WButton } from '@wearjs/ui'
+import { createStore } from '@wearjs/wearx'
+
+const laps = createStore({ state: { count: 0, best: 0 } })
+
+const stop = laps.whenever(
+  state => state.count,
+  (next, previous) => console.log(`laps ${previous} -> ${next}`),
+)
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: 'Laps',
+        body: [
+          WMetric({ label: 'Laps', value: laps.select(state => state.count) }),
+          WButton({
+            label: 'Add lap',
+            onTap: () => laps.setState(state => ({ count: state.count + 1 })),
+          }),
+          WButton({ label: 'Stop logging', onTap: () => stop() }),
+        ],
+      }),
+  },
+}).start()
+// expect: Laps
+```
+
+A change to `best` in this store would not call the callback, because the selector returns `count`.
+
+## Several stores
+
+A screen subscribes to every store it reads, and a store change does not render a screen that did not read it. Named stores are listed by `getNamedStores()`; creating a second store with a name that is already used replaces the first one in that list.
+
+## When to use which
+
+| State                                      | Where                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| Only the app's screens read it             | `state` and `set` in `defineApp`                                    |
+| Several screens or non-screen code read it | A wearx store                                                       |
+| Must survive a restart                     | Either, saved with `@wearjs/plugin-storage` ([Plugins](plugins.md)) |

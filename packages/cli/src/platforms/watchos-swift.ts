@@ -204,6 +204,10 @@ export const appPluginsSwift = `import Foundation
 //   runtime.registerPlugin("Greeter") { method, argsJson, complete in
 //     complete("{\\"greeting\\":\\"hello\\"}", nil) // or complete(nil, "error message")
 //   }
+//
+// and send an event to the plugin's JS listeners at any time with
+//
+//   runtime.emitPluginEvent("Greeter", "greeted", dataJson: "{\\"name\\":\\"Ada\\"}")
 func registerAppPlugins(_ runtime: WearRuntime) {
 }
 `
@@ -362,6 +366,14 @@ final class WearRuntime {
   /// Register a native plugin so JS calls through @wearjs/core reach it.
   func registerPlugin(_ name: String, handler: @escaping WearPluginHandler) {
     plugins[name] = handler
+  }
+
+  /// Send a plugin event to its JS listeners. \`dataJson\` is a JSON object as
+  /// text. May be called from any thread.
+  func emitPluginEvent(_ plugin: String, _ event: String, dataJson: String) {
+    jsQueue.async { [weak self] in
+      self?.callGlobal("__wearNativeEvent", [plugin, event, dataJson])
+    }
   }
 
   /// Must be called on jsQueue.

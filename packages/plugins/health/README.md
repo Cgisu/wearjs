@@ -58,8 +58,9 @@ start/end, and lets tests simulate readings via `DevHealth.emit('sample', …)`.
 
 ## Native handler contract
 
-Both shells must register a `Health` handler for these methods and push the
-events above through `__wearNativeEvent("Health", <event>, <json>)`.
+Both shells must register a `Health` handler for these methods and send the
+events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
+calls the script's `__wearNativeEvent`.
 
 | Method               | Args                           | Result                       |
 | -------------------- | ------------------------------ | ---------------------------- |
@@ -98,8 +99,7 @@ from the app-owned files `platforms/watchos/Native/AppPlugins.swift` and
 `platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` (a handler
 registered there replaces the generated one). Generated shell sources are
 overwritten by `wear sync`; those two files are not. The JS API and dev fallback work
-everywhere in the meantime — including driving the sample stream that the
-starter app's heart-rate metric displays.
+everywhere in the meantime, including a simulated sample stream.
 
 ## License
 

@@ -151,6 +151,25 @@ describe('watchos template', () => {
     expect(view).toContain('.buttonStyle(.bordered)')
   })
 
+  it('lets app-owned native code send plugin events on both shells', () => {
+    const swift = getPlatformDefinition('watchos')
+      .generate(ctx())
+      .find(f => f.path === 'Sources/WearRuntime.swift')!.content as string
+    // Not private, and it hops to the JS queue so any thread may call it.
+    expect(swift).toMatch(
+      /\n {2}func emitPluginEvent\(_ plugin: String, _ event: String, dataJson: String\) \{\n {4}jsQueue\.async/,
+    )
+    const kotlin = getPlatformDefinition('wearos')
+      .generate(ctx())
+      .find(f => f.path.endsWith('WearRuntime.kt'))!.content as string
+    expect(kotlin).toMatch(
+      /\n {2}fun emitPluginEvent\(plugin: String, event: String, dataJson: String\) \{\n {4}jsHandler\.post/,
+    )
+    for (const source of [swift, kotlin]) {
+      expect(source).toContain('"__wearNativeEvent"')
+    }
+  })
+
   it('ships an on-device UI interaction test with a UI-testing target', () => {
     const files = getPlatformDefinition('watchos').generate(ctx())
     const yml = files.find(f => f.path === 'project.yml')!.content as string

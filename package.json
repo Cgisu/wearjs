@@ -30,13 +30,11 @@
     "build": "pnpm -r --filter './packages/**' run build",
     "test": "jest",
     "test:watch": "jest --watch",
-    "lint": "eslint packages",
+    "lint": "eslint packages docs examples",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "reference": "UPDATE_REFERENCE=1 jest --selectProjects ui cli -t reference && UPDATE_REFERENCE=1 jest --selectProjects devtools -t 'recorded session'",
-    "typecheck": "pnpm -r run typecheck",
-    "docs:dev": "pnpm --dir docs run docs:dev",
-    "docs:build": "pnpm --dir docs run docs:build"
+    "typecheck": "pnpm -r run typecheck"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

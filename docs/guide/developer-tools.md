@@ -1,0 +1,110 @@
+# Developer tools
+
+Four tools show what a running app does: the `wear dev` page, the same inspector as a panel in Chrome's DevTools, the same inspector inside Visual Studio Code, and device sessions that connect the page to an app running on a simulator, an emulator, or a watch. They all read one stream of events that the runtime publishes in development builds. Release builds define `__WEAR_DEV__` as `false`, so the hook, the console capture, and the channel code are not part of them (see [SECURITY.md](../../SECURITY.md)).
+
+## wear dev
+
+```sh
+npx wear dev
+```
+
+| Option                | Effect                                                                 |
+| --------------------- | ---------------------------------------------------------------------- |
+| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.             |
+| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                   |
+| `--size <id>`         | Initial device size.                                                   |
+| `--open`              | Opens the page in the default browser.                                 |
+| `--embed`             | Prints a second URL with a token that lets an editor frame the page.   |
+| `--devices`           | Prints the address and token a device-side client uses.                |
+| `--target <platform>` | Also builds and launches a development build on a device target.       |
+| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator. |
+
+The terminal prints the page address as a line that starts with "wear dev:" and the address, then one line per rebuild, render, action, and navigation, and the app's `console` output and errors. The server listens on the loopback interface only, accepts loopback `Host` headers, refuses requests a browser marks as cross-site, and requires a per-start token on its event and log routes and a matching `Origin` on `POST`.
+
+### The page
+
+- **Preview.** The app runs in the page's JavaScript engine and draws into a device frame. The toolbar has the skin, the device size, Reload, Inspect, and a status label. Skin and size are remembered in the browser. Escape does what the back button does.
+- **Rebuilds.** Saving a source file rebuilds the bundle and reloads the page. A build error is shown over the preview, and the last working build keeps running.
+- **Inspector.** Next to the preview, with the panels below. If `@wearjs/devtools` has not been built, the page falls back to a console panel and the terminal prints `inspector unavailable: ...; using the console panel`.
+
+The preview approximates the native renderers. Fonts, spacing, motion, and input differ from a real watch, and native navigation transitions, haptics, and the Digital Crown are not covered. The dev bundle is not lowered to ES5, so the preview does not enforce the limits of the watch engines; `wear sync` does (see [What the watch engines support](engines.md)).
+
+### Skins and sizes
+
+| Skin      | Sizes (logical, width x height)                                              | Default        |
+| --------- | ---------------------------------------------------------------------------- | -------------- |
+| `watchos` | `watchos-41` (176 x 215), `watchos-45` (198 x 242), `watchos-49` (205 x 251) | `watchos-45`   |
+| `wearos`  | `wearos-small` (192 x 192, round), `wearos-large` (227 x 227, round)         | `wearos-large` |
+
+The watchOS sizes are the point sizes Apple documents per case size, and the Wear OS sizes are the small and large round classes from the Wear OS design guidance. Skin and size are independent: a watchOS skin can be drawn at a round size. `--size` takes one of the ids above and fails with `Unknown size "<id>". Use one of: ...` otherwise.
+
+## The inspector
+
+The tabs, in order:
+
+| Panel       | What it shows and does                                                                                                                                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tree        | The outline of the latest render, with each node's props and the schema entry they come from. A control sends a node's action to the app.                                                                                              |
+| State       | The app state and each named store as a value tree, with the changed keys and a timeline of changes with diffs. Editing a value or restoring a snapshot sends the change to the app.                                                   |
+| Navigation  | The stack from the root to the current screen with its parameters, and the history with the reason for each change; a blocked navigation stands out. It can go back or navigate to a screen with JSON parameters.                      |
+| Bridge      | Plugin calls with arguments, results, and durations, plugin events, and calls that have been pending for a long time. It can emit a plugin event, which is how a handler for a native event is tried without a watch.                  |
+| Console     | `console` output and reported errors, with level and text filters, repeated entries collapsed, and stacks.                                                                                                                             |
+| Performance | Render counts, payload size and render time as charts, and warnings against thresholds: a payload over 8192 bytes, a render over 16 ms, more than 10 renders in a second, a bridge call over 1000 ms, and a call pending over 5000 ms. |
+
+A panel never keeps an optimistic copy: after a command it shows what the app reports next.
+
+### Picking a node
+
+Selecting a node in the Tree panel outlines it in the preview. The Inspect button in the toolbar works the other way: it arms the preview for one pick, the next click on a rendered node selects it in the tree instead of activating it, and the button turns off. Escape or a second click on the button cancels. Highlighting and picking need a preview made with `@wearjs/preview`, which `wear dev` and a documentation page can provide.
+
+## Device sessions
+
+A device session connects the dev page to an app that runs on a simulator, an emulator, or a watch. A device-side client, built with the developer-tools hook (`--dev`), says hello to the dev server, posts the app's events in batches, and fetches commands by long poll over plain HTTP. The client is the app itself, except for a physical Apple Watch, where the CLI speaks for the app (see the table below). Requests carry a per-start device token that is never part of the page; `wear dev --devices` prints it as `device: <base url> <token>`. An Android emulator reaches the host as `10.0.2.2` ([Android: emulator networking](https://developer.android.com/studio/run/emulator-networking)), and the server accepts that alias on the device routes only.
+
+When a session exists, the page shows a target selector. With a device selected, the stage mirrors the device's screen, taps and back in the mirror go to the device, and the inspector follows that session. When the selected session ends, the page returns to the web preview.
+
+### Targets
+
+`wear dev --target <platform>` starts the server and then builds, installs, and launches a development build.
+
+| Target                             | How the app reaches the server                                                                                                                                                                                                                       |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watchos` (simulator)              | The simulator shares the Mac's loopback, so the app talks to the server over HTTP.                                                                                                                                                                   |
+| `watchos --device [name]`          | A physical watch cannot be assumed to reach the Mac over the network. Events travel on the app's console output through `devicectl`, and commands are copied into the app's data container as files.                                                 |
+| `wearos` (emulator)                | The app is its own client and reaches the server at `10.0.2.2`.                                                                                                                                                                                      |
+| `wearos --device [name or serial]` | A physical watch, never an emulator. The CLI adds an `adb reverse` rule for the port ([Android: adb port forwarding](https://developer.android.com/tools/adb)), so the app reaches the server at `127.0.0.1`, and removes it when the command stops. |
+
+- `--device` needs `--target`, and fails with `--device needs --target <platform>, for example --target watchos.` otherwise. On watchOS it also needs `watchos.teamId`.
+- The CLI streams the app's log into the terminal as `[app] ...`. Type `r` and Enter to start the app again without rebuilding; Ctrl+C stops it.
+- On a physical Apple Watch the app is suspended while the display is off, and commands wait until it is active again.
+- The channel exists in debug builds only. On watchOS it adds no entitlements or Info.plist keys; on Wear OS the release source set holds a stand-in with no network code, and cleartext HTTP is allowed in debug builds only.
+
+Status: the Wear OS path is compiled and unit-tested and has not run on an emulator or a watch, and the watchOS simulator path has not run on a simulator; [ROADMAP.md](../../ROADMAP.md) lists both as remaining.
+
+`wear run <platform> --dev` builds and launches a development build without a session.
+
+## Chrome extension
+
+`packages/chrome-extension` shows the same inspector as a `wear.js` panel in Chrome's DevTools, for any tab whose page exposes the developer-tools hook (`globalThis.__WEAR_DEVTOOLS__`), such as a `wear dev` page. It is private and not published to npm; load it from source.
+
+```sh
+pnpm install
+pnpm build
+```
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Choose Load unpacked and select `packages/chrome-extension/dist`.
+3. Open a page with a wear.js app (for example `wear dev`), open DevTools, and choose the `wear.js` panel.
+
+The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. Details are in the [package README](../../packages/chrome-extension/README.md).
+
+## Visual Studio Code extension
+
+`packages/vscode-extension` runs the CLI from the editor, lists watches, simulators, and emulators in an Explorer view, opens the `wear dev` page and inspector in a panel beside the code (`wear.js: Open Preview` starts `wear dev --port 0 --embed`), completes and validates `wear.config.json` from the bundled schema, and adds a snippet for each Glance component. It is private and not published to npm.
+
+```sh
+pnpm install
+pnpm build
+```
+
+Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces. Build errors in the Problems panel, opening a node's source from the inspector, and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.

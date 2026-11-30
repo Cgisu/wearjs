@@ -1,0 +1,121 @@
+# Getting started
+
+wear.js is a runtime for smartwatch apps. One JavaScript codebase holds the app's logic and a declarative screen description (the Glance UI); a shell for each platform runs that code in an embedded engine and draws the screens with native widgets, SwiftUI on Apple watchOS and Compose on Google Wear OS. Neither platform has a web view or a general-purpose JavaScript engine for apps, so the shells bundle QuickJS (watchOS) and Rhino (Wear OS).
+
+The packages are not published to npm yet. The commands below show how a project uses them once they are; inside this repository, build the workspace (`pnpm install`, then `pnpm build`) and run the CLI from `packages/cli/bin/wear.js`. See [ROADMAP.md](../../ROADMAP.md) for what has to be true before the first release.
+
+## Requirements
+
+`wear doctor` checks the tools in the first rows of this table and prints how to get a missing one. It does not check for simulators, emulators, or paired watches; `wear devices` lists those.
+
+| For                | Needs                                                                                                          | Where it comes from                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| The CLI            | Node.js 20 or later                                                                                            | [nodejs.org](https://nodejs.org)                                                                 |
+| watchOS builds     | `xcodebuild`                                                                                                   | Xcode, [developer.apple.com/xcode](https://developer.apple.com/xcode/)                           |
+| watchOS builds     | `xcodegen`, which turns the generated `project.yml` into an Xcode project                                      | `brew install xcodegen`                                                                          |
+| Wear OS builds     | `gradle`, unless the project has a Gradle wrapper                                                              | [gradle.org/install](https://gradle.org/install) or Android Studio                               |
+| Wear OS installs   | `adb`                                                                                                          | Android SDK platform-tools, [developer.android.com/studio](https://developer.android.com/studio) |
+| Running            | A watchOS simulator runtime, or a Wear OS emulator or watch that `adb devices` lists                           | Xcode: Settings > Components. Android Studio: Device Manager                                     |
+| Running on a watch | Xcode 15 or later for `devicectl`, a paired Apple Watch with Developer Mode on, and an Apple Developer team id | See [Running on an Apple Watch](#running-on-an-apple-watch)                                      |
+
+The generated projects target watchOS 9 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for the two platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
+
+## Install
+
+Install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/ui` imports `@wearjs/wearx` and declares it as a peer, so install it too. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
+
+```sh
+npm install --save-dev @wearjs/cli
+npm install @wearjs/core @wearjs/ui @wearjs/wearx
+```
+
+The plugins are separate packages, installed when the app uses them: `@wearjs/plugin-haptics`, `@wearjs/plugin-storage`, `@wearjs/plugin-health`, and `@wearjs/plugin-phone-link` (see [Plugins](plugins.md)).
+
+## Create a project
+
+```sh
+npx wear init "My Watch App" com.example.mywatchapp
+```
+
+`wear init <appName> <appId>` writes two files in the current folder and nothing else. It stops if `wear.config.json` already exists.
+
+| File               | Content                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wear.config.json` | The app name and id, the app directory, and a `$schema` key that points editors at the JSON Schema (see [Configuration](configuration.md)).      |
+| `app/app.js`       | A starter app: a home screen with a metric, a progress ring, and a list, and a detail screen that receives the chosen item as a route parameter. |
+
+`--app-dir <dir>` puts the source somewhere other than `app`. The entry is always `<appDir>/app.js`; `wear sync` and `wear dev` stop with a message when it does not exist.
+
+```json wear.config.json
+{
+  "$schema": "./node_modules/@wearjs/cli/schema/wear.config.schema.json",
+  "appId": "com.example.mywatchapp",
+  "appName": "My Watch App",
+  "appDir": "app"
+}
+```
+
+## See it in a browser
+
+```sh
+npx wear dev
+```
+
+`wear dev` bundles the app and serves a page on `http://127.0.0.1:5180/` (`--port` changes the port, `--open` opens the page). The page draws the app inside a watchOS or Wear OS frame, rebuilds and reloads when a source file changes, shows build errors over the preview while the last working build keeps running, and has an inspector next to the preview with the render tree, state, navigation, bridge calls, console, and performance figures. Taps in the preview run the app's handlers. [Developer tools](developer-tools.md) describes the page.
+
+The preview runs in the browser's JavaScript engine. Plugins use their development fallbacks, and the layout, the limits of the watch engines, and device APIs are only exercised on a simulator, an emulator, or a watch.
+
+## Add the native projects
+
+```sh
+npx wear add watchos
+npx wear add wearos
+```
+
+`wear add <platform>` writes `platforms/watchos` or `platforms/wearos`. It stops when the folder exists. The projects are managed by the CLI: `wear sync` regenerates them when the CLI or `wear.config.json` changes what they contain, lists the files it manages in `platforms/<name>/.wear/generated.json`, and never overwrites the two files meant for your own native code (see [Plugins](plugins.md#writing-a-native-plugin)). Change the configuration and run `wear sync`; do not edit generated files.
+
+On Wear OS the project pins a Gradle version in `gradle/wrapper/gradle-wrapper.properties`, but the wrapper scripts are not generated. Run `gradle wrapper` once in `platforms/wearos` and commit the result; `wear build` and `wear run` use `./gradlew` when it exists.
+
+## Sync, build, run
+
+```sh
+npx wear sync
+npx wear run watchos
+npx wear run wearos
+```
+
+- `wear sync [platform]` bundles the app and copies it into the added platforms, refreshing the generated shell first. [What the watch engines support](engines.md) describes the bundle.
+- `wear build <platform>` syncs and then builds with the vendor tool (`xcodebuild`, `gradle`).
+- `wear run <platform>` syncs, builds, and launches. On watchOS it boots a watch simulator when none is booted, installs the app, and launches it. On Wear OS it needs a device or emulator that `adb devices` lists, and fails with "No Wear OS device or emulator connected" otherwise.
+- `wear open <platform>` generates the Xcode project and opens it, or opens the Wear OS project in Android Studio (on macOS; elsewhere it opens the folder).
+- `wear devices` lists watches, simulators, and emulators with their readiness; `wear devices --json` prints the same list as a JSON array.
+
+`--dev` on `sync`, `build`, and `run` produces a development bundle with the developer-tools hook enabled, which is not minified. Release bundles are minified.
+
+## Running on an Apple Watch
+
+A real watch needs a one-time setup that the CLI cannot do for you.
+
+1. Pair the watch with the Mac for development. In Xcode choose Product > Destination > Manage Devices, then `+` > Pair Nearby Device.
+2. Turn Developer Mode on, in Settings > Privacy & Security on both the iPhone and the watch ([Apple: enabling Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)). It takes effect after the restart and the confirmation on the device.
+3. Put your Apple Developer team id in `wear.config.json`. The CLI never picks a team on its own. The id is shown in Xcode > Settings > Accounts and at developer.apple.com under Account > Membership.
+
+```json wear.config.json fragment
+{ "watchos": { "teamId": "ABCDE12345" } }
+```
+
+```sh
+npx wear devices
+npx wear run watchos --device
+```
+
+`--device` builds the app signed with that team, registers the watch with the team when needed, installs it with `devicectl`, and launches it. `--device <name>` picks a watch by part of its name. `wear sync` writes the team into the generated Xcode project, so building from Xcode signs with it too. Each missing prerequisite fails with the step to take; [Troubleshooting](troubleshooting.md) lists the messages.
+
+`wear run wearos --device` does the same on a physical Wear OS watch that `adb` lists, after the watch is paired with `adb pair` over wireless debugging ([Android: debugging a Wear OS app](https://developer.android.com/training/wearables/get-started/debugging)). It never picks an emulator.
+
+What has and has not been verified on physical hardware is tracked in [ROADMAP.md](../../ROADMAP.md): the watchOS and Wear OS shells have run on simulators and an emulator, and the physical-watch checks (taps, the Digital Crown, haptics, storage, `fetch` over the watch's own network, timers with the wrist down, a long session) are listed there as remaining.
+
+## Next
+
+- [The app model](app-model.md) explains screens, state, and navigation.
+- [Tutorial: a workout tracker](tutorial.md) builds a complete app.

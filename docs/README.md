@@ -1,0 +1,39 @@
+# wear.js guide
+
+This guide takes a reader who has not seen the project to a working watch app, and then covers what the current code offers. The packages are not on npm yet, and some parts are unfinished; each page says plainly what exists. [ROADMAP.md](../ROADMAP.md) lists what is planned.
+
+| Page                                               | What it covers                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [Getting started](guide/getting-started.md)        | What wear.js is, requirements, install, `wear init`, `wear dev`, sync, run, and running on an Apple Watch.    |
+| [The app model](guide/app-model.md)                | `defineApp`, screens, navigation with parameters, typed routes, guards, lifecycle, and when a render happens. |
+| [Building screens](guide/screens.md)               | The node types and the `W*` components, `defineGlance`, and themes.                                           |
+| [State with wearx](guide/state.md)                 | Stores, `select`, computed values, actions, `whenever`, and named stores.                                     |
+| [Plugins](guide/plugins.md)                        | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin.                  |
+| [Configuration](guide/configuration.md)            | The keys of `wear.config.json`, the network policy, and the JSON Schema.                                      |
+| [Developer tools](guide/developer-tools.md)        | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.                            |
+| [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                                 |
+| [Shipping](guide/shipping.md)                      | Version, build, icon, the privacy manifest, `wear build --release`, and signing.                              |
+| [Troubleshooting](guide/troubleshooting.md)        | The messages the CLI, the runtime, and the shells produce, and what to do.                                    |
+| [Tutorial: a workout tracker](guide/tutorial.md)   | One complete app, built from an empty folder in seven steps.                                                  |
+
+The finished tutorial app is [`examples/workouts`](../examples/workouts/README.md).
+
+## References
+
+Two references are generated from the code and live in the package READMEs, so the guide links to them instead of repeating them.
+
+- [Render-tree reference](../packages/ui/README.md#render-tree-reference): every node, prop, color, and role, generated from the schema both native renderers implement.
+- [CLI reference](../packages/cli/README.md#commands): every command and option, and [every `wear.config.json` key](../packages/cli/README.md#wearconfigjson).
+
+The README of each package, [`@wearjs/core`](../packages/core/README.md), [`@wearjs/wearx`](../packages/wearx/README.md), [`@wearjs/preview`](../packages/preview/README.md), and [`@wearjs/devtools`](../packages/devtools/README.md), covers that package's API in more detail. [SECURITY.md](../SECURITY.md) describes the security model.
+
+## How the examples are kept true
+
+The guide is plain Markdown, and a test reads it. `npx jest --selectProjects docs` runs `docs/guide.spec.ts`, which
+
+- runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
+- runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;
+- bundles `examples/workouts` with the CLI's own `syncProject` (bundle, lower to ES5, minify) and runs the result in a `vm` context without `Proxy`;
+- checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
+
+Code fences carry these markers in their info string: `// run` on the first line of a runnable block, `file=<path>` for a tutorial file, `wear.config.json` (with `fragment` for a partial one) for a configuration block, `payload` for a render payload, and `message` (with `external` for another tool's text) for a quoted message.

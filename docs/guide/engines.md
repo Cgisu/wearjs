@@ -1,0 +1,68 @@
+# What the watch engines support
+
+A wear.js app does not run in a browser or in Node.js. The watchOS shell runs the bundled script in QuickJS, and the Wear OS shell runs it in Rhino 1.7.15, interpreted. The script talks to the watch through globals that each shell defines before the app starts, and through the plugin bridge ([Plugins](plugins.md)). Neither engine has a DOM, `window`, `localStorage`, or a web view.
+
+## The bundle pipeline
+
+`wear sync` turns the app into one script per platform in three stages.
+
+1. **Bundle.** esbuild bundles `<appDir>/app.js` and everything it imports, including `@wearjs/ui`, into one script (an IIFE) with the target set to ES2017. It resolves packages with the `module` field before `main`. It defines `__WEAR_DEV__` as `false`, so branches that only development builds take are removed.
+2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to both shells; QuickJS runs it identically.
+3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
+
+The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
+
+## Syntax
+
+Write modern JavaScript. Arrow functions, classes, default and destructured parameters, spread, optional chaining (`?.`), nullish coalescing (`??`), template literals, `async` and `await`, and generators are rewritten by stage 1 or 2, so they work on both engines. The starter app uses `??` (`params.workout ?? '-'`), and the tutorial app uses array spread and an `async` function.
+
+The pipeline rewrites syntax only. It adds no library functions, so what the engines provide at run time is what the script can call.
+
+## Run-time APIs
+
+- **No `Proxy` on Wear OS.** Rhino 1.7.15 has no `Proxy`. wearx, the plugin registry, and the UI runtime avoid it, and libraries that need it (reactive state built on `Proxy`, for example) cannot run there. QuickJS has `Proxy`, so code that uses it works on watchOS and fails on Wear OS.
+- **Present on both:** `Promise`, `Map`, `Set`, `Symbol` and `Symbol.iterator` (the ES5 lowering relies on the last), and `JSON`.
+- **Not established here.** The repository does not list the rest of the standard library for each engine. A library function that a package depends on should be checked on a simulator and an emulator before it is relied on. Code that uses a missing function fails when it runs, not when `wear sync` builds.
+- **No Java or Swift classes.** The Wear OS script scope is Rhino's safe standard scope, so scripts cannot reach host-language APIs. Native functionality goes through plugins.
+
+## Globals the shells define
+
+`bootstrap.js` runs before the app in both shells and defines these on the global object.
+
+| Global                                                         | Behavior                                                                                                                                                                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `console.log`, `console.info`, `console.warn`, `console.error` | Native log output. Objects are printed with `JSON.stringify`, errors with their name, message, and stack; `warn` and `error` are prefixed with `warn:` and `error:`. `console.debug` and other methods are not defined by the shells. |
+| `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval`   | Native timers. An error thrown by a callback is logged with `console.error` as `timer error: <message>` and does not stop the app.                                                                                                    |
+| `fetch(url, options)`                                          | Native HTTP. Options read: `method`, `headers`, and a string `body`. The response has `ok`, `status`, `text()`, and `json()`. There is no streaming, no `Headers`, and no `Request`.                                                  |
+| `WEAR_PLATFORM`, and the platform's bridge object              | `watchos` or `wearos`, and `WearWatchosBridge` or `WearAndroidBridge`, which `@wearjs/core` uses to detect the platform and to post bridge messages.                                                                                  |
+
+In development builds the runtime hook wraps the `console` methods that exist, so their output also reaches the inspector. Release builds leave `console` untouched. `fetch` follows the [network policy](configuration.md#network-policy).
+
+```js
+// run
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const ok = Array.from(new Set([1, 1, 2])).length === 2
+const sum = [
+  ...new Map([
+    ['a', 1],
+    ['b', 2],
+  ]).values(),
+].reduce((total, n) => total + n, 0)
+
+defineApp({
+  state: { label: `Set ok: ${ok}, sum: ${sum}` },
+  screens: { home: ({ state }) => WScreen({ title: 'Syntax', body: [WText(state.label)] }) },
+}).start()
+// expect: Syntax
+```
+
+## Execution limits
+
+- **Time.** An evaluation that runs longer than 10 seconds is aborted and the runtime stays usable. The error is `script exceeded the 10 second execution limit`. The limit is per evaluation, not per app lifetime: the script's startup is one, and each call the shell makes into the script after that is another.
+- **Memory.** The watchOS engine heap is capped at 64 MB. An evaluation that runs out of memory reports `script failed: out of memory or uncatchable error`.
+- **Threads.** Scripts run on one thread (Wear OS) or one serial queue (watchOS), so callbacks never run in parallel. A long synchronous loop delays every timer and every tap.
+- **Network.** Requests are subject to the network policy; on Wear OS, connect and read timeouts are 30 seconds.
+- **Code.** The watchOS shell executes only the JavaScript bundled with the app. There is no path for downloading code.
+
+The shells' and the CLI's code is the source for these limits; the vendor documentation for the platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).

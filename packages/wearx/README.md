@@ -64,8 +64,10 @@ outside any screen handler.
 ## Why explicit
 
 wearx is deliberately un-magical: predictable, debuggable, and portable to
-the most constrained engine wear.js targets. Screen-local state stays with
-the screen's `set`; reach for wearx only when state genuinely spans screens.
+the most constrained engine wear.js targets. An app's own state, the
+one `defineApp` holds and screens change with `set`, is already shared by
+all of its screens; reach for wearx when state should live outside the app
+definition, be derived, or be driven by something other than a screen.
 
 ## License
 

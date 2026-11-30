@@ -80,7 +80,9 @@ export function buildProgram(cwd = process.cwd()): Command {
         appDir: options.appDir,
       })
       log.success(`Created ${configPath}`)
-      log.info(`Next: npm install @wearjs/core @wearjs/ui, then wear add <${platformList}>`)
+      log.info(
+        `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx, then wear add <${platformList}>`,
+      )
     })
 
   program

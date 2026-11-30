@@ -38,6 +38,8 @@ export interface RegisterPluginOptions<T> {
 
 /** Shape of `wear.config.json` at the root of a wear.js project. */
 export interface WearConfig {
+  /** JSON Schema reference for editors; it has no effect at run time. */
+  $schema?: string
   /** Reverse-DNS application id, e.g. `com.example.mywatchapp`. */
   appId: string
   /** Human readable application name. */
@@ -76,12 +78,17 @@ export interface WearCapabilities {
 
 /** Apple watchOS settings (developer.apple.com/watchos). */
 export interface WatchosConfig {
-  /** Bundle identifier; defaults to appId. */
+  /**
+   * Bundle identifier of the app in the store; defaults to appId in lower
+   * case. The watch app itself is this identifier plus `.watchkitapp`.
+   */
   bundleId?: string
   /** Minimum watchOS version, e.g. `9.0`. */
   deploymentTarget?: string
   /** Apple Developer team that signs real-watch builds (`wear run --device`). */
   teamId?: string
+  /** Whether the app uses encryption Apple does not exempt. Default false. */
+  usesNonExemptEncryption?: boolean
 }
 
 /** Wear OS settings (developer.android.com/training/wearables). */
