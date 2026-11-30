@@ -125,6 +125,34 @@ describe('WearApp', () => {
     expect(payloads).toHaveLength(2)
   })
 
+  it('re-renders when a wearx computed value the screen reads changes', () => {
+    const session = createStore({
+      state: { workoutId: undefined as string | undefined },
+      computed: {
+        status: (s: { workoutId: string | undefined }) => (s.workoutId ? 'active' : 'idle'),
+      },
+    })
+    const app = defineApp<{ x: number }>({
+      state: { x: 0 },
+      screens: {
+        // Reads only the computed value — no select.
+        home: () =>
+          screen({
+            title: 'Session',
+            body: [metric({ label: 'Workout', value: session.computed.status })],
+          }),
+      },
+    })
+    const { host, payloads, last } = makeHost()
+    app.start(host)
+    expect((last().screen.body[0] as { value: string }).value).toBe('idle')
+
+    session.setState({ workoutId: 'run' })
+    expect(payloads).toHaveLength(2)
+    expect((last().screen.body[0] as { value: string }).value).toBe('active')
+    app.stop()
+  })
+
   it('navigates on button tap and pops on the back action', () => {
     const { host, act, last } = makeHost()
     const app = makeApp()

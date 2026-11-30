@@ -20,13 +20,19 @@ provided:
 - a **plugin bridge** for device APIs with one protocol on every platform
 
 ```sh
-npx wear init "My Watch App" com.example.mywatchapp
+npm install --save-dev @wearjs/cli   # provides the `wear` command
 npm install @wearjs/core @wearjs/ui
+npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
 npx wear sync                 # bundles your app into both shells
-npx wear build watchos        # xcodegen + xcodebuild
+npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
+
+> **Status: pre-release.** The packages are not on npm yet — the first
+> published version will be the v0.2 alpha (see the [roadmap](ROADMAP.md)).
+> Install the CLI before running `npx wear`: the bare name `wear` on npm
+> belongs to an unrelated package.
 
 ## The app model
 
@@ -60,16 +66,16 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 
 ## Packages
 
-| Package                                              | Description                                                 |
-| ---------------------------------------------------- | ----------------------------------------------------------- |
-| [`@wearjs/core`](packages/core)                      | Runtime: platform detection, plugin registry, native bridge |
-| [`@wearjs/ui`](packages/ui)                          | Glance DSL, reactive store, render-tree schema v1           |
-| [`@wearjs/wearx`](packages/wearx)                    | Global state: explicit, selector-based, computed values     |
-| [`@wearjs/cli`](packages/cli)                        | `wear` command: init, add, sync, build, run, open, doctor   |
-| [`@wearjs/plugin-haptics`](packages/plugins/haptics) | Semantic haptics (WKHapticType / VibrationEffect)           |
-| [`@wearjs/plugin-storage`](packages/plugins/storage) | Key-value storage (UserDefaults / SharedPreferences)        |
-| [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer) |
-| [`@wearjs/plugin-health`](packages/plugins/health)   | Heart rate & workouts (HealthKit / Health Services)         |
+| Package                                                    | Description                                                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------- |
+| [`@wearjs/core`](packages/core)                            | Runtime: platform detection, plugin registry, native bridge |
+| [`@wearjs/ui`](packages/ui)                                | Glance DSL, reactive store, render-tree schema v1           |
+| [`@wearjs/wearx`](packages/wearx)                          | Global state: explicit, selector-based, computed values     |
+| [`@wearjs/cli`](packages/cli)                              | `wear` command: init, add, sync, build, run, open, doctor   |
+| [`@wearjs/plugin-haptics`](packages/plugins/haptics)       | Semantic haptics (WKHapticType / VibrationEffect)           |
+| [`@wearjs/plugin-storage`](packages/plugins/storage)       | Key-value storage (UserDefaults / SharedPreferences)        |
+| [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer)     |
+| [`@wearjs/plugin-health`](packages/plugins/health)         | Heart rate & workouts (HealthKit / Health Services)         |
 
 ## Platform support
 
@@ -77,7 +83,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | ---------------------------------- | ---------------------------------------- | ------------------- | -------------- |
 | Apple watchOS 9+                   | QuickJS (vendored, bundled scripts only) | SwiftUI             | ✅ v0.1        |
 | Wear OS 3+ (incl. Galaxy Watch 4+) | Rhino                                    | Compose for Wear OS | ✅ v0.1        |
-| Huawei Lite Wearable               | JS-native (HML)                          | —                   | 🗺 planned v0.2 |
+| Huawei Lite Wearable               | JS-native (HML)                          | —                   | 🗺 planned v0.3 |
 
 Tizen Galaxy Watches are EOL and intentionally unsupported.
 

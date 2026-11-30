@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import * as vm from 'vm'
 import { transformSync } from 'esbuild'
 import { ConfigError, loadConfig, validateConfig } from './config'
 import { initProject } from './commands/init'
@@ -76,6 +77,16 @@ describe('watchos template', () => {
     const quickjs = files.find(f => f.path === 'Vendor/quickjs/quickjs.c')!
     expect(Buffer.isBuffer(quickjs.content)).toBe(true)
     expect((quickjs.content as Buffer).length).toBeGreaterThan(1_000_000)
+  })
+
+  it('re-anchors the quickjs stack top on every eval', () => {
+    const files = getPlatformDefinition('watchos').generate(ctx())
+    const shim = files.find(f => f.path === 'Sources/WearShim.c')!.content as string
+    // The JS queue is serial, not single-threaded: without this an eval that
+    // lands on another thread trips the engine's stack-overflow check.
+    const anchor = shim.indexOf('JS_UpdateStackTop(engine->rt);')
+    expect(anchor).toBeGreaterThan(-1)
+    expect(anchor).toBeLessThan(shim.indexOf('JS_Eval('))
   })
 
   it('renders project.yml with bridging header and quickjs flags', () => {
@@ -180,7 +191,8 @@ describe('wearos template', () => {
     expect(paths).toContain('app/src/androidTest/java/com/example/mywatch/RenderInteractionTest.kt')
     expect(gradle).toContain('testInstrumentationRunner')
     expect(gradle).toContain("androidTestImplementation 'androidx.compose.ui:ui-test-junit4:")
-    const interaction = files.find(f => f.path.endsWith('RenderInteractionTest.kt'))!.content as string
+    const interaction = files.find(f => f.path.endsWith('RenderInteractionTest.kt'))!
+      .content as string
     expect(interaction).toContain('createAndroidComposeRule<MainActivity>')
     expect(interaction).toContain('performClick')
   })
@@ -217,9 +229,9 @@ describe('health capability', () => {
       .find(f => f.path === path)!.content as string
 
   it('is off by default: no handler, permission, or usage string', () => {
-    expect(wearosFile(undefined, 'app/src/main/java/com/example/mywatch/WearRuntime.kt')).not.toMatch(
-      /registerHealthPlugin\(\)/,
-    )
+    expect(
+      wearosFile(undefined, 'app/src/main/java/com/example/mywatch/WearRuntime.kt'),
+    ).not.toMatch(/registerHealthPlugin\(\)/)
     expect(wearosFile(undefined, 'app/src/main/AndroidManifest.xml')).not.toContain('BODY_SENSORS')
     expect(watchosFile(undefined, 'project.yml')).not.toContain('NSHealthShareUsageDescription')
   })
@@ -239,6 +251,13 @@ describe('health capability', () => {
     expect(runtime).toContain('registerHealthPlugin()')
     expect(runtime).toContain('streamHeartRate')
     expect(watchosFile(true, 'project.yml')).toContain('NSHealthShareUsageDescription')
+  })
+
+  it('keeps the watchos sample timestamp 64-bit for arm64_32 watches', () => {
+    const runtime = watchosFile(true, 'Sources/WearRuntime.swift')
+    // Int is 32 bits on arm64_32; epoch milliseconds overflow it and trap.
+    expect(runtime).toContain('Int64(Date().timeIntervalSince1970 * 1000)')
+    expect(runtime).not.toMatch(/[^A-Za-z0-9]Int\(Date\(\)/)
   })
 })
 
@@ -284,6 +303,44 @@ describe('add and sync', () => {
     // default params) — the same set Rhino cannot parse — so a clean transform
     // proves the bundle is ES5.
     expect(() => transformSync(bundled, { target: 'es5' })).not.toThrow()
+  })
+
+  it('keeps Set, Map, and generator iteration working after ES5 lowering', () => {
+    const dir = makeProject()
+    fs.writeFileSync(
+      path.join(dir, 'app/app.js'),
+      [
+        'const set = new Set(["a", "b"])',
+        'const map = new Map([["x", 1]])',
+        'function* gen() { yield 1; yield 2 }',
+        'const seen = []',
+        'for (const value of set) seen.push(value)',
+        'for (const [key, value] of map) seen.push(key + value)',
+        'const [first] = set',
+        'globalThis.__iteration = JSON.stringify({',
+        '  seen, first, spread: [...set], keys: [...map.keys()], gen: [...gen()],',
+        '})',
+      ].join('\n'),
+    )
+    addPlatform(dir, 'wearos')
+    syncProject(dir)
+    const bundled = fs.readFileSync(
+      path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'),
+      'utf8',
+    )
+    expect(() => transformSync(bundled, { target: 'es5' })).not.toThrow()
+
+    // Lowered without iterator support, every one of these comes back empty
+    // and nothing throws — so run the bundle and compare with ES2015 semantics.
+    const sandbox: { __iteration?: string } = {}
+    vm.runInNewContext(bundled, sandbox)
+    expect(JSON.parse(sandbox.__iteration ?? '{}')).toEqual({
+      seen: ['a', 'b', 'x1'],
+      first: 'a',
+      spread: ['a', 'b'],
+      keys: ['x'],
+      gen: [1, 2],
+    })
   })
 
   it('refuses to regenerate and reports missing platforms', () => {

@@ -87,6 +87,12 @@ static void run_pending_jobs(WearEngine *engine) {
 
 char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
   WearEngine *engine = (WearEngine *)ptr;
+  /* The shell evaluates on a serial dispatch queue, which serialises work
+   * but does not pin it to one thread. QuickJS measures its stack-overflow
+   * limit from the thread that last anchored the stack top, so re-anchor on
+   * every entry; otherwise an eval that lands on another thread fails as a
+   * stack overflow (see JS_UpdateStackTop in quickjs.h). */
+  JS_UpdateStackTop(engine->rt);
   JSValue result = JS_Eval(engine->ctx, code, strlen(code), filename, JS_EVAL_TYPE_GLOBAL);
   char *error = NULL;
   if (JS_IsException(result)) {

@@ -12,16 +12,20 @@ const resolveImplementation = async <T>(candidate: PluginImplementation<T>): Pro
 /**
  * Register a cross-platform plugin.
  *
- * Returns a proxy exposing the plugin API. On the first method call the
- * implementation for the detected platform is resolved (factories may be
- * async so platform code stays lazy). When the platform has no
- * implementation the `fallback` option is used, then `dev`; if none exists
- * the call rejects with {@link UnimplementedError}.
+ * Returns the plugin API. Where `Proxy` exists (QuickJS, node, browsers) the
+ * implementation for the detected platform is resolved lazily on the first
+ * method call, and its factory may be async. The Wear OS engine has no
+ * `Proxy`, so there the implementation is resolved eagerly at registration
+ * and its factory must be synchronous — keep the `watchos` and `wearos`
+ * factories synchronous and reserve async factories for `dev`. When the
+ * platform has no implementation the `fallback` option is used, then `dev`;
+ * if none exists the call rejects with {@link UnimplementedError} (without
+ * `Proxy`, registration throws it).
  *
  * ```ts
  * const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
- *   watchos: () => import('./bridge.js').then(m => new m.BridgeHaptics()),
- *   wearos: () => import('./bridge.js').then(m => new m.BridgeHaptics()),
+ *   watchos: () => new BridgeHaptics(),
+ *   wearos: () => new BridgeHaptics(),
  *   dev: () => import('./dev.js').then(m => new m.DevHaptics()),
  * })
  * ```

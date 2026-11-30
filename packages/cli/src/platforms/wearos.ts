@@ -6,7 +6,10 @@ import { renderInteractionTestKt, renderTreeParseTestKt } from './wearos-kotlin-
 const applicationIdFor = (ctx: PlatformContext): string =>
   ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
 
-const androidManifest = (appName: string, health = false): string => `<?xml version="1.0" encoding="utf-8"?>
+const androidManifest = (
+  appName: string,
+  health = false,
+): string => `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <uses-permission android:name="android.permission.INTERNET" />

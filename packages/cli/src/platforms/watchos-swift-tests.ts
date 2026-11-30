@@ -6,8 +6,9 @@
  * back again. This is the interaction coverage a `swiftc -typecheck` lane and
  * decoder unit tests can't give: it catches a tap that never reaches JS.
  *
- * watchOS gained XCUITest support (XCUIAutomation) in the Xcode 26 toolchain,
- * so this runs on the watch simulator via `xcodebuild test`.
+ * XCTest UI testing is supported for watchOS apps (since Xcode 12.5 /
+ * watchOS 7.4), so this runs on the watch simulator via `xcodebuild test`.
+ * It was written and verified against the Xcode 26 toolchain.
  *
  * Like the Wear OS test it targets the starter app's navigation
  * (Outdoor Run -> Workout detail); adapt it when you change the app's screens.

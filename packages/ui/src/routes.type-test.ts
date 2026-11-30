@@ -38,7 +38,7 @@ export const typedApp = defineApp<State, Routes>({
     detail: ({ params }) => {
       const w: string = params.workout // params.workout is typed string
       // @ts-expect-error param not declared on this route
-      params.nope
+      void params.nope
       return screen({ title: 'Detail', body: [metric({ label: 'W', value: w })] })
     },
     settings: {

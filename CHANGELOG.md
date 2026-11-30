@@ -49,10 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Native tests: generated Wear OS shells now ship (1) JVM unit tests for the
   render-tree parser (`RenderPayload.parse`), run by `gradle
-  testDebugUnitTest` with no emulator, and (2) an on-device Compose
+testDebugUnitTest` with no emulator, and (2) an on-device Compose
   interaction test that taps a control and asserts the tap round-trips
   through the bridge to JS and back to a new screen (`gradle
-  connectedDebugAndroidTest`). CI runs both, closing the gap where the
+connectedDebugAndroidTest`). CI runs both, closing the gap where the
   native side was only compile-checked — the interaction test catches
   exactly the class of bug (a tap that never reaches JS) that previously
   shipped and was caught only by hand.
@@ -62,9 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button → `app.back()` pops to the list — asserting each tap reaches JS and
   re-renders. XcodeGen emits a `bundle.ui-testing` target and a scheme, so
   `xcodebuild test` runs it on a watch simulator; CI adds a `watchos-interaction`
-  lane. watchOS gained XCUITest support in the Xcode 26 toolchain, so the
-  interaction coverage that previously existed only on Wear OS now covers both
-  renderers.
+  lane. XCTest UI testing has been available for watchOS apps since Xcode 12.5 /
+  watchOS 7.4; with it, the interaction coverage that previously existed only on
+  Wear OS now covers both renderers.
 
 - `@wearjs/ui`: `WCard` (`card({ body })`) — a container node that holds
   child nodes and nests. The serializer and both renderers recurse into it,
@@ -121,6 +121,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `@wearjs/cli`: the ES5 lowering in `sync` no longer breaks iteration. `for…of`
+  over a `Set`, `Map`, or generator, spreading one (`[...set]`), and array
+  destructuring from one were lowered as index loops over `.length`, so they
+  silently produced nothing on both engines. The bundle now goes through the
+  iterator protocol (tsc `downlevelIteration`), at a cost of roughly 8% in
+  bundle size for the starter app.
+- watchOS shell: the QuickJS shim re-anchors the engine's stack top on every
+  evaluation (`JS_UpdateStackTop`). The shell runs JS on a serial dispatch
+  queue, which does not pin work to one thread; when an evaluation landed on a
+  different thread than the one that created the engine, the engine's
+  stack-overflow check rejected it and every later call failed with
+  "unknown js error".
+- `@wearjs/wearx`: reading `store.computed.x` inside a screen now subscribes
+  the screen to the store, as `select` does. A screen that rendered only from
+  computed values never re-rendered when the store changed.
+- `@wearjs/core`: the `registerPlugin` documentation showed async `import()`
+  factories for `watchos` and `wearos`; those are rejected on Wear OS, where
+  the implementation is resolved at registration. The docs now show
+  synchronous watch factories.
+- watchOS shell: the health sample timestamp is built as `Int64`. `Int` is 32
+  bits on arm64_32 watches (models before Series 9 and Ultra 2), so converting
+  epoch milliseconds to `Int` would have trapped on the first sample there.
 - `@wearjs/cli`: `sync` now lowers the app bundle to ES5 (esbuild bundles at
   ES2017, then tsc finishes the lowering). Rhino 1.7.15 rejects ES2015
   default and destructured parameters at parse time with "missing formal
@@ -132,7 +154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0-alpha.1] - 2026-07-05
 
-First public alpha. Experimental: APIs will change before 0.1.0.
+First alpha tag; the npm publish did not complete, so this version is not on
+the registry. Experimental: APIs will change before 0.1.0.
 Runtime verified live on the watchOS 26.2 simulator; the generated Wear OS
 project builds to an APK in CI.
 

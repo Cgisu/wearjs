@@ -5,7 +5,7 @@ plus a declarative Glance UI — rendered natively on Apple watchOS (SwiftUI)
 and Google Wear OS (Compose). The state and reactivity model is explicit by
 design, so it runs on the most constrained engine we target.
 
-## v0.1 (current)
+## v0.1 — foundation (tagged `0.1.0-alpha.1`)
 
 - Core runtime, Glance DSL + render-tree schema v1, CLI with both shells
   (watchOS/QuickJS + SwiftUI, Wear OS/Rhino + Compose), haptics and storage
@@ -13,11 +13,11 @@ design, so it runs on the most constrained engine we target.
 - Both shells verified live: watchOS 26.2 simulator and a Wear OS emulator
   run the same demo app end to end, including the full interaction
   round-trip (tap → handler → state → navigate → back).
-- `wear run` drives simulators end to end (boot-if-needed, install, launch);
-  phone-link and health plugins with live event streams; a shared brand
-  design system across both renderers.
 
-## v0.2 — maturing the authoring surface
+The tag exists, but its npm publish did not complete, so nothing is on the
+registry yet. The first published version will be the v0.2 alpha.
+
+## v0.2 — maturing the authoring surface (current)
 
 The foundation (dual native rendering, engines, bridge, CLI loop, plugins)
 is done. v0.2 grows the surface developers actually write against, and lands
@@ -30,50 +30,157 @@ on container components). There are no per-component methods or lifecycle —
 imperative needs are declarative props or plugin calls, and lifecycle lives
 at app and screen level (below).
 
-1. **Theming + wearx** — `defineTheme` lets an app set its accent, palette,
-   and type scale as semantic tokens that flow to both renderers (no raw
-   hex/px in app code). **wearx** is the global state store: explicit,
-   selector-based, with computed values, for cross-screen state beyond a
-   single screen's `set`. ✅ Next: `wearx.whenever(selector, cb)` to run a
-   side effect when a state slice changes.
-2. **Schema v2 components** — the watch-appropriate set beyond today's seven
-   nodes: `image`, `icon`, `toggle` ✅, `slider`, `stepper`, `chip`,
-   `sectionHeader` ✅, `card`, `input`, `divider` ✅. Each lands schema → DSL →
-   both renderers → generated docs in one commit.
-3. **Glance components** — `defineGlance({ props, render })` for composable,
-   reusable units, and a built-in **`W*`** component layer (`WScreen`,
-   `WMetric`, `WList`, …) as the blessed authoring surface over the nodes.
-   Components are stateless (props in, tree out); state stays in `wearx` or
-   the screen. Views are plain builder calls, not markup.
-4. **wear-router** ✅ — routes with params, navigation guards, and screen
-   lifecycle over the existing screen stack; the platform back gesture keeps
-   feeding the same stack. ✅ Stack params: `navigate(id, params)` carries data
-   to the next screen (read via `ctx.params`), restored per frame on back — no
-   more stashing hand-off data in global state. ✅ Screen lifecycle: a screen
-   can be `{ render, onEnter, onLeave }` — `onEnter` fires on push (load the
-   screen's data), `onLeave` on pop (tear it down). ✅ Typed routes:
-   `defineApp<State, Routes>` compile-checks `navigate(id, params)` and types
-   each screen's `ctx.params`; omit the routes map to stay untyped. ✅ Guards:
-   `canEnter(ctx)` runs before a push and can allow, block, or redirect (with a
-   type-checked target).
-5. **App lifecycle** — `onResume` / `onPause` for the foreground and
-   wrist-down transitions, alongside the existing `start` / `stop`.
-6. **Docs generated from source** — the API/DSL reference is emitted from the
-   TypeScript types and the render-tree schema so it cannot drift from the
-   code; guide prose stays hand-written. Plus interactive examples and copy
-   buttons throughout.
-7. **Dev loop → create-wear → publish** — live reload of the bundled app
-   completes `wear run`; `npm create wear@latest` scaffolds a pre-wired
-   project; then publish the matured alpha.
+### Landed (unreleased)
 
-### Opt-in native handlers (carried from v0.1 plugins)
+- **Theming + wearx** ✅ — `defineTheme` flows the semantic palette (accent,
+  positive, warning, critical, muted) to both renderers; **wearx** is the
+  explicit, selector-based global store with computed values and
+  `whenever(selector, cb)` for side effects on state change. A type scale is
+  not part of the theme yet.
+- **Glance components** ✅ — `defineGlance({ props, render })` plus the
+  built-in **`W*`** layer (`WScreen`, `WMetric`, `WList`, `WCard` with
+  recursive children, …) as the blessed authoring surface. Components are
+  stateless (props in, tree out); views are plain builder calls, not markup.
+- **wear-router** ✅ — stack params (`navigate(id, params)` → `ctx.params`,
+  restored per frame on back), screen lifecycle
+  (`{ render, onEnter, onLeave }`), typed routes (`defineApp<State, Routes>`
+  compile-checks navigation; omit the map to stay untyped), and guards
+  (`canEnter` allows, blocks, or redirects with a type-checked target).
+- **Schema v2, first wave** ✅ — `toggle`, `sectionHeader`, `divider`, `card`
+  landed schema → DSL → both renderers, joining the v1 seven.
+- **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
+  simulator when needed, installs, and launches; on Wear OS it installs and
+  launches on a connected device or emulator.
+- **Plugin APIs: phone-link and health** ✅ — one JS API each, with dev
+  fallbacks and live event streams. The opt-in `capabilities.health` flag
+  wires the permission and usage-description plumbing plus a _synthetic_
+  heart-rate source into both shells; the real sensor handlers are item 5
+  below.
+- **One brand design system** ✅ shared by both renderers.
 
-- **phone-link** — wire the native `WCSession` / Data Layer handlers into the
-  shells behind an opt-in flag (JS API + dev fallback already ship; contract
-  in the package README).
-- **health** — wire the native `HKAnchoredObjectQuery` / `MeasureClient`
-  handlers behind the existing `capabilities.health` flag (synthetic sample
-  source ships today; contract in the package README).
+### Remaining — the path to publishing
+
+The authoring surface is no longer thin. What stands between here and going
+public is the correctness of what exists, then the developer experience
+around it. In order:
+
+0. **Release hardening** — what must be true before anything is published.
+   - _A green baseline._ Lint, formatting, type-tests, and unit tests pass
+     on `main`, and every CI lane passes on hosted runners — the two
+     on-device interaction lanes have not run there yet.
+   - _Store-ready generated projects._ Wear OS: target API 35 or higher
+     (required by Google Play for Wear OS apps since 2026-08-31 —
+     [target API requirements](https://developer.android.com/google/play/requirements/target-sdk)),
+     a launcher icon, and a pinned Gradle wrapper so the build does not
+     depend on the system Gradle. watchOS: an app icon, and a build with the
+     Xcode 26 / watchOS 26 SDK that App Store uploads have required since
+     2026-04-28
+     ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/)).
+   - _Verified on real hardware._ Both shells run on physical watches, not
+     only simulators and emulators: taps and navigation, Digital Crown
+     scrolling, haptics, storage across a relaunch, `fetch` over the
+     watch's own network, timers with the wrist down, and a long-running
+     session. `wear build` and `wear run` target only simulators and
+     emulators today; a device run needs a signing team and a device
+     destination (Apple:
+     [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
+     [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)).
+   - _Native back._ The platform back gesture must pop the JS stack: swipe
+     to dismiss and the back button on Wear OS (quality guideline WO-V3 —
+     [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality)),
+     edge swipe and the back chevron on watchOS through a mirrored
+     [`NavigationStack`](https://developer.apple.com/documentation/swiftui/navigationstack)
+     path. Today back is an on-screen button on both platforms, and the
+     Wear OS system gesture leaves the app from any depth.
+   - _Renderer parity._ `text` roles and `button` roles are ignored on
+     Wear OS; the theme accent does not reach buttons and toggles on
+     watchOS. Close the gaps, add a parity check that fails when a schema
+     prop is unhandled by either renderer, and extend the golden fixtures to
+     every node type.
+   - _Shell upgrade path._ `wear add` writes the shell once; a later CLI
+     upgrade or `wear.config.json` change (a capability, the app name) never
+     reaches it. `wear sync` should regenerate the managed sources (runtime,
+     renderer, bootstrap, manifests) and leave app-owned files alone, and
+     the renderers should check the payload `version`.
+   - _Safe dispatch and visible errors._ Handler ids are positional per
+     render, so a tap that races a re-render can reach a different handler;
+     errors thrown in handlers and event listeners are swallowed. Tie each
+     action to the render it was made on, and report errors.
+   - _Generator input handling._ Escape the app name in the manifest and the
+     project spec; validate ids per platform (a hyphen is valid in a bundle
+     id but not in an Android package name).
+   - _Docs that get a newcomer to a working app._ Someone outside the
+     project can follow the guide end to end: install (which needs the
+     packages on npm), a first app running on a real watch (signing,
+     Developer Mode), every shipped API (nodes and `W*`, theming, wearx,
+     routing, plugins, `wear.config.json`, the CLI), where logs and errors
+     appear, what the engines do not support, and one complete example app
+     built from scratch. Every statement and code sample is true of the
+     released version — today's guide predates v0.2 and describes behaviour
+     that does not exist yet (the native back gesture, real health sensors).
+   - _A publish pipeline that works._ The alpha tag's publish run failed.
+     Before the next tag: the npm organization for the scope exists; each
+     package's first publish is done by hand, because
+     [trusted publishing](https://docs.npmjs.com/trusted-publishers) can
+     only be configured for a package that already exists, and later
+     releases move to it; prereleases publish under an explicit dist-tag
+     rather than `latest`; and the release workflow runs the same checks as
+     CI. Provenance needs a public source repository
+     ([npm docs](https://docs.npmjs.com/generating-provenance-statements)),
+     so the repository goes public before the release tag is pushed. Every
+     package ships a README and a license file (`@wearjs/ui` and
+     `@wearjs/cli` have no README yet; the CLI has no license file).
+1. **Dev loop** — live reload of the bundled app completes `wear run`:
+   watch the app sources, re-sync, and relaunch on the simulator or
+   emulator, with the app's console output and errors streamed back to the
+   terminal and mapped to source lines. The single biggest friction in
+   daily use; everything after this is easier to build and to demo. Loading
+   a bundle from the development machine is a debug-build-only path —
+   release builds keep running the bundled script only (see Non-goals).
+2. **Docs generated from source** — the API/DSL reference is emitted from
+   the TypeScript types and the render-tree schema so it cannot drift from
+   the code; guide prose stays hand-written. First step: make the schema
+   machine-readable (one descriptor per node — props, types, enums) so the
+   reference, the parity check above, and dev-time tree validation all
+   derive from it. The docs site scaffold exists as a sibling project; the
+   reference generator lands here. (The root `docs:dev` / `docs:build`
+   scripts point at a missing `docs/` dir — fix or remove when this lands.)
+3. **Schema v2, second wave** — `icon` and `image` first (real apps need a
+   visual surface beyond text and metrics), then `slider`, `stepper`,
+   `chip`. Each lands schema → DSL → both renderers → docs in one commit.
+   `slider` and `stepper` need numeric action values (actions carry strings
+   today). `input` is **deferred to v0.3**: text entry on a watch means
+   dictation / scribble on watchOS and `RemoteInput` on Wear OS — a
+   per-platform effort the publishable surface doesn't need.
+4. **App lifecycle** — `onResume` / `onPause` for foreground and wrist-down
+   transitions, alongside the existing `start` / `stop`. Small, and rounds
+   out the lifecycle story the router started. Include keeping state
+   across those transitions: each screen's scroll position and the
+   navigation stack survive wrist-down and returning to the app, so the
+   user comes back to where they were.
+5. **Digital Crown haptics** — a tick as the crown scrolls a list or steps a
+   value, as native watch apps do. A renderer-level default (on, with an opt-out) rather than a
+   per-node prop; lands with `slider` and `stepper`, which are crown-driven.
+6. **Device capabilities** — the native side of the two opt-in plugins.
+   - **health**: replace the synthetic source with
+     [`HKWorkoutSession` and `HKLiveWorkoutBuilder`](https://developer.apple.com/documentation/healthkit/running-workout-sessions)
+     on watchOS (HealthKit capability, share and update usage descriptions,
+     the workout-processing background mode) and Health Services on Wear OS
+     ([permissions](https://developer.android.com/health-and-fitness/guides/health-services/permissions):
+     `BODY_SENSORS` up to API 35, `READ_HEART_RATE` from API 36; a
+     foreground service for workouts).
+   - **phone-link**: wire the `WCSession` / Data Layer handlers behind an
+     opt-in `capabilities.phoneLink` flag, mirroring the health pattern (JS
+     API + dev fallback already ship; contract in the package README). Both
+     platforms need a companion phone app — on watchOS the app can no longer
+     be watch-only, and on Wear OS the phone app must share the package name
+     and signing key
+     ([Data Layer](https://developer.android.com/training/wearables/data/overview))
+     — so this item includes the companion-side contract and a sample.
+7. **create-wear → publish** — `npm create wear@latest` scaffolds a
+   pre-wired project (a `package.json`, and a TypeScript entry so typed
+   routes work out of the box — `sync` accepts only `app.js` today); then
+   publish the matured alpha and go public.
 
 ## v0.3+ — new targets & surfaces
 
@@ -85,6 +192,13 @@ at app and screen level (below).
   shared engine benchmarks in CI. The current choice is a pragmatic default,
   not a measured one, and swapping it lifts the ES5 bundle constraint and
   drops the lowering stage from `wear sync`.
+- **Wear OS renderer on Material 3** — the Compose for Wear OS Material
+  (2.5) library the shell uses is
+  [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose);
+  migrating also moves the shell to Kotlin 2 and a current Android Gradle
+  Plugin.
+- **`input` node** — text entry via dictation/scribble on watchOS and
+  `RemoteInput` on Wear OS (deferred from v0.2).
 - **Per-node animation hints** in the schema.
 - **Always-on display states** and background refresh conventions.
 - **Submission guides** — App Store / Play packaging and review docs per
@@ -92,33 +206,55 @@ at app and screen level (below).
 
 ## Known architectural debts (tracked, not hidden)
 
-- **Render diffing**: every state change re-serializes and repaints the
-  full tree. Fine at glance scale; large lists need keyed diffing before
-  the DSL grows list-heavy nodes.
-- **Native-side testing** (largely paid down): both shells now ship on-device
+- **Render diffing and batching**: every state change re-serializes and
+  repaints the full tree, and every write renders — three writes in one
+  handler send three payloads across the bridge. Fine at glance scale;
+  writes should coalesce into one render, and large lists need keyed
+  diffing before the DSL grows list-heavy nodes.
+- **Store-level subscriptions**: a screen that reads one slice of a wearx
+  store re-renders on any change to that store. Compare the selected values
+  before rendering once a busy store (a sensor stream) sits beside UI state.
+- **Native-side testing** (largely paid down): both shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on
-  watchOS (`xcodebuild test`), plus JVM parser unit tests on Wear OS. All run
-  in CI, and each interaction test provably catches a tap that never reaches
-  JS (the class of bug — `model.runtime` wiring — that previously shipped).
-  Remaining: Swift decoder unit tests for parity with the Kotlin parser tests.
+  watchOS (`xcodebuild test`), plus JVM parser unit tests on Wear OS. CI
+  lanes exist for all three; the interaction lanes are awaiting their first
+  hosted run. Remaining: Swift decoder unit tests for parity with the Kotlin
+  parser tests.
 - **Renderer visual parity**: mostly paid — both renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).
-  Remaining: richer node treatments as the schema grows (v2 forms/images),
-  and closer-to-mockup polish without flattening each platform's native
-  feel (Wear chips, watchOS crown scrolling).
+  Remaining: the prop-level gaps listed under release hardening, richer node
+  treatments as the schema grows (v2 forms/images), and closer-to-mockup
+  polish without flattening each platform's native feel (Wear chips, watchOS
+  crown scrolling).
+- **Engine currency and the lowering stage**: the vendored QuickJS is the
+  2024-01-13 release and the Wear OS shell pins Rhino 1.7.15; both have
+  newer upstream releases with fixes. The ES5 lowering exists because of
+  what Rhino cannot parse, and it is done with the TypeScript compiler's
+  ES5 target — which
+  [TypeScript 6 deprecated](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html)
+  and TypeScript 7 removed, so the CLI is held on TypeScript 5 for this one
+  job. Newer Rhino adds `Proxy` and default parameters but still has no
+  classes or async functions
+  ([compatibility table](https://mozilla.github.io/rhino/compat/engines.html)),
+  so ES5 stays the target while Rhino is the engine. Move the lowering to a
+  transformer that still supports ES5, and revisit it together with the
+  engine choice.
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
-(main thread only for UI/haptics), bridge calls support an opt-in
-timeout with a typed error, and the app bundle is lowered to ES5
-(esbuild, then tsc) because Rhino 1.7.15 rejects ES2015 parameter syntax
-at parse time.
+(main thread only for UI/haptics) and tolerates that queue changing threads,
+bridge calls support an opt-in timeout with a typed error, and the app
+bundle is lowered to ES5 (esbuild, then tsc) with iteration over Sets, Maps,
+and generators preserved, because Rhino 1.7.15 rejects ES2015 parameter
+syntax at parse time.
 
 ## Non-goals
 
 - Tizen Galaxy Watch (EOL platform).
 - Owning pixels via canvas — native renderers keep platform semantics
   (crown/bezel scrolling, back gestures, type scales, battery behavior).
-- Executing downloaded code on watchOS (bundled scripts only, per App
-  Review).
+- Executing downloaded code on watchOS in shipped apps (bundled scripts
+  only, per the
+  [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/),
+  2.5.2). The dev loop's reload path exists only in debug builds.

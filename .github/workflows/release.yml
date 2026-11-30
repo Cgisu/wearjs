@@ -31,8 +31,18 @@ jobs:
           pnpm format:check
           pnpm test
           pnpm build
+          pnpm -r run typecheck
 
       - name: Publish to npm
-        run: pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance
+        # A prerelease must not become `latest`: v1.2.3-alpha.1 publishes
+        # under the `alpha` dist-tag, a plain v1.2.3 under `latest`.
+        # Provenance needs a public source repository.
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          case "$version" in
+            *-*) dist_tag="${version#*-}"; dist_tag="${dist_tag%%.*}" ;;
+            *) dist_tag=latest ;;
+          esac
+          pnpm -r --filter './packages/**' publish --access public --no-git-checks --provenance --tag "$dist_tag"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

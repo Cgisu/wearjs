@@ -121,7 +121,10 @@ export const card = (props: { body: AuthoredBodyNode[] }): AuthoredCard => ({
   ...props,
 })
 
-export const sectionHeader = (label: string): SectionHeaderNode => ({ type: 'sectionHeader', label })
+export const sectionHeader = (label: string): SectionHeaderNode => ({
+  type: 'sectionHeader',
+  label,
+})
 
 export const divider = (): DividerNode => ({ type: 'divider' })
 

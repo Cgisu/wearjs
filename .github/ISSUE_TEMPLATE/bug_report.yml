@@ -9,9 +9,12 @@ body:
       options:
         - '@wearjs/core'
         - '@wearjs/ui'
+        - '@wearjs/wearx'
         - '@wearjs/cli'
         - '@wearjs/plugin-haptics'
         - '@wearjs/plugin-storage'
+        - '@wearjs/plugin-phone-link'
+        - '@wearjs/plugin-health'
         - other / unsure
     validations:
       required: true

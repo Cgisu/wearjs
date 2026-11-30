@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch or pull request supersedes the run in
+# progress — the macOS and emulator lanes are too slow to queue up.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,14 +39,15 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Build
+        run: pnpm build
+
       - name: Typecheck type-tests
         # Compile-time tests (e.g. typed routes) that assert on the public
         # types via @ts-expect-error — the build excludes them so they ship
-        # nowhere; this lane is where they're enforced.
+        # nowhere; this lane is where they're enforced. Runs after the build:
+        # the type-tests resolve sibling packages through their built types.
         run: pnpm -r run typecheck
-
-      - name: Build
-        run: pnpm build
 
   wearos-shell:
     # The generated Wear OS project must pass its native render-tree parser
@@ -114,14 +121,18 @@ jobs:
       - name: Run the on-device interaction test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          # A Wear OS system image, not a phone image wearing a watch
+          # profile: `target` defaults to a phone image, and the Wear OS 3
+          # (API 30) image has no x86_64 build.
+          api-level: 34
+          target: android-wear
           arch: x86_64
           profile: wearos_small_round
           working-directory: /tmp/smoke/platforms/wearos
           script: ./gradlew connectedDebugAndroidTest --no-daemon
 
   watchos-shell:
-    runs-on: macos-14
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -154,10 +165,11 @@ jobs:
 
   watchos-interaction:
     # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a
-    # watch simulator. watchOS gained XCUITest support in the Xcode 26
-    # toolchain, so this runs via `xcodebuild test` (the Wear OS counterpart is
-    # `wearos-interaction`). Needs a runner image that provides Xcode 26+.
-    runs-on: macos-15
+    # watch simulator via `xcodebuild test` (the Wear OS counterpart is
+    # `wearos-interaction`). The test was written against the Xcode 26
+    # toolchain; this image's default Xcode is a 26.x release with a matching
+    # watchOS simulator runtime preinstalled.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -165,8 +177,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Select the latest Xcode (XCUITest needs the Xcode 26 toolchain)
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26* 2>/dev/null | sort -V | tail -n1 || echo /Applications/Xcode.app)/Contents/Developer"
       - name: Generate the watchOS shell
         run: |
           pnpm install --frozen-lockfile

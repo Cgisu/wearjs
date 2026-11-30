@@ -32,12 +32,13 @@ export const session = createStore({
 
 - **`store.select(s => s.hr)`** — reads a slice. Called inside a screen, it
   also subscribes that screen to the store, so the screen re-renders when the
-  slice's store changes (and *only* screens that read a store re-render for
+  slice's store changes (and _only_ screens that read a store re-render for
   it).
 - **`store.getState()`** — a plain snapshot, no subscription. For logic
   outside a render.
 - **`store.computed.inWorkout`** — a derived value, recomputed from current
-  state on each read.
+  state on each read. Read inside a screen, it subscribes that screen to the
+  store just as `select` does.
 
 ```ts
 // In a screen function:

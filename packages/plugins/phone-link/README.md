@@ -55,11 +55,11 @@ to `false` (no phone off-device) and is settable.
 Both shells must register a `PhoneLink` handler for these methods and push
 the events above through `__wearNativeEvent("PhoneLink", <event>, <json>)`.
 
-| Method          | Args                     | Result                   |
-| --------------- | ------------------------ | ------------------------ |
-| `send`          | `{ "message": { … } }`   | — (reject if unreachable)|
-| `updateContext` | `{ "context": { … } }`   | —                        |
-| `isReachable`   | —                        | `{ "reachable": bool }`  |
+| Method          | Args                   | Result                    |
+| --------------- | ---------------------- | ------------------------- |
+| `send`          | `{ "message": { … } }` | — (reject if unreachable) |
+| `updateContext` | `{ "context": { … } }` | —                         |
+| `isReachable`   | —                      | `{ "reachable": bool }`   |
 
 ### watchOS (`WCSession`)
 

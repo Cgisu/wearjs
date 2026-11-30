@@ -120,7 +120,14 @@ export function createStore<S extends object, C = object, A = object>(
   if (config.computed) {
     for (const key of Object.keys(config.computed)) {
       Object.defineProperty(computed, key, {
-        get: () => (config.computed as Record<string, (s: Readonly<S>) => unknown>)[key](state),
+        get: () => {
+          // A computed value is derived from this store's state, so reading
+          // one during a render subscribes the screen exactly as `select` does.
+          if (activeCollector) {
+            activeCollector.add(store)
+          }
+          return (config.computed as Record<string, (s: Readonly<S>) => unknown>)[key](state)
+        },
         enumerable: true,
       })
     }

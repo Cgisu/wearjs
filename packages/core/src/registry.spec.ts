@@ -85,5 +85,14 @@ describe('registerPlugin', () => {
       setPlatform('wearos')
       expect(() => registerPlugin<EchoPlugin>('Echo', {})).toThrow(UnimplementedError)
     })
+
+    it('rejects an async factory at registration, since it cannot be awaited', () => {
+      setPlatform('wearos')
+      expect(() =>
+        registerPlugin<EchoPlugin>('Echo', {
+          wearos: async () => ({ echo: async value => value }),
+        }),
+      ).toThrow(/synchronous implementation/)
+    })
   })
 })

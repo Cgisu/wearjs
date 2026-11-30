@@ -15,8 +15,8 @@ export interface SyncResult {
 }
 
 /**
- * Bundle the app (esbuild, single file, ES2020) and copy it into every
- * added platform (or one platform), refreshing generated manifests.
+ * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
+ * every added platform (or one platform), refreshing generated manifests.
  * Watch engines execute plain scripts, so the bundle is an IIFE with all
  * dependencies (including @wearjs/ui) inlined.
  */
@@ -59,6 +59,12 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
       allowJs: true,
       target: ts.ScriptTarget.ES5,
       module: ts.ModuleKind.None,
+      // Without this, tsc lowers for...of, spread, and array destructuring as
+      // if every iterable were an array (an index loop over `.length`), so
+      // iterating a Set, a Map, or a generator silently yields nothing. With
+      // it, the emitted helpers go through Symbol.iterator, which both
+      // engines provide.
+      downlevelIteration: true,
     },
   }).outputText
 

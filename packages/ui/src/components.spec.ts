@@ -25,7 +25,10 @@ describe('defineGlance', () => {
     const tree = serializeScreen(
       WScreen({
         title: 'Vitals',
-        body: [WorkoutStat({ title: 'Heart rate', value: 72 }), WorkoutStat({ title: 'Resting', value: 58 })],
+        body: [
+          WorkoutStat({ title: 'Heart rate', value: 72 }),
+          WorkoutStat({ title: 'Resting', value: 58 }),
+        ],
       }),
       registry,
     )
@@ -52,7 +55,10 @@ describe('defineGlance', () => {
       }),
       registry,
     )
-    const cardNode = tree.body[0] as { type: string; body: Array<{ type: string; onChange?: string }> }
+    const cardNode = tree.body[0] as {
+      type: string
+      body: Array<{ type: string; onChange?: string }>
+    }
     expect(cardNode.type).toBe('card')
     expect(cardNode.body[0]).toMatchObject({ type: 'metric', label: 'HR', value: '72' })
     // The nested toggle's handler was registered during recursion.

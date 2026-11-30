@@ -28,11 +28,11 @@ if (granted.includes('heartRate')) {
 
 Samples carry a normalized `value` whose unit is implied by `metric`:
 
-| Metric         | Unit                | watchOS type              | Wear OS `DataType`   |
-| -------------- | ------------------- | ------------------------- | -------------------- |
-| `heartRate`    | beats per minute    | `HKQuantityType.heartRate`| `HEART_RATE_BPM`     |
-| `steps`        | cumulative count    | `HKQuantityType.stepCount`| `STEPS`              |
-| `activeEnergy` | kilocalories        | `activeEnergyBurned`      | `CALORIES`           |
+| Metric         | Unit             | watchOS type               | Wear OS `DataType` |
+| -------------- | ---------------- | -------------------------- | ------------------ |
+| `heartRate`    | beats per minute | `HKQuantityType.heartRate` | `HEART_RATE_BPM`   |
+| `steps`        | cumulative count | `HKQuantityType.stepCount` | `STEPS`            |
+| `activeEnergy` | kilocalories     | `activeEnergyBurned`       | `CALORIES`         |
 
 `requestPermissions` never rejects on denial — it resolves with the subset
 the user actually `granted`, so app code degrades gracefully.
@@ -47,10 +47,10 @@ on-demand readings.
 Subscribe with `addListener(event, cb)`; `await` the handle and call
 `handle.remove()` to stop.
 
-| Event     | Fires when                     | Data                                   |
-| --------- | ------------------------------ | -------------------------------------- |
-| `sample`  | a new reading for a live metric| `{ metric, value, timestamp }`         |
-| `workout` | the workout session changes    | `{ active, activity? }`                |
+| Event     | Fires when                      | Data                           |
+| --------- | ------------------------------- | ------------------------------ |
+| `sample`  | a new reading for a live metric | `{ metric, value, timestamp }` |
+| `workout` | the workout session changes     | `{ active, activity? }`        |
 
 The dev fallback grants requested permissions (so app flow proceeds
 off-device), records streaming/workout state, emits `workout` on
@@ -61,13 +61,13 @@ start/end, and lets tests simulate readings via `DevHealth.emit('sample', …)`.
 Both shells must register a `Health` handler for these methods and push the
 events above through `__wearNativeEvent("Health", <event>, <json>)`.
 
-| Method               | Args                         | Result                    |
-| -------------------- | ---------------------------- | ------------------------- |
-| `requestPermissions` | `{ "read": [<metric>…] }`    | `{ "granted": [<metric>…] }` |
-| `startUpdates`       | `{ "metric": "<metric>" }`   | —                         |
-| `stopUpdates`        | `{ "metric": "<metric>" }`   | —                         |
-| `startWorkout`       | `{ "activity": "<activity>" }`| —                        |
-| `endWorkout`         | —                            | —                         |
+| Method               | Args                           | Result                       |
+| -------------------- | ------------------------------ | ---------------------------- |
+| `requestPermissions` | `{ "read": [<metric>…] }`      | `{ "granted": [<metric>…] }` |
+| `startUpdates`       | `{ "metric": "<metric>" }`     | —                            |
+| `stopUpdates`        | `{ "metric": "<metric>" }`     | —                            |
+| `startWorkout`       | `{ "activity": "<activity>" }` | —                            |
+| `endWorkout`         | —                              | —                            |
 
 ### watchOS (HealthKit)
 

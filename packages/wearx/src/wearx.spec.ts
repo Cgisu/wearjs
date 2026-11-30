@@ -97,6 +97,21 @@ describe('createStore', () => {
     expect(tracked).toContain(store)
   })
 
+  it('registers the store when a render reads a computed value', () => {
+    const store = makeStore()
+
+    // Outside a render: reads, tracks nothing.
+    expect(store.computed.inWorkout).toBe(false)
+
+    // A screen that renders only from a computed value must still re-render
+    // when the store changes, so the read is collected like a select.
+    beginCollect()
+    const value = store.computed.inWorkout
+    const tracked = endCollect()
+    expect(value).toBe(false)
+    expect(tracked).toContain(store)
+  })
+
   it('collects only the stores a render actually reads', () => {
     const a = makeStore()
     const b = makeStore()

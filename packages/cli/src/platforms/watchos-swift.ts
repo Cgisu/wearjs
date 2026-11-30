@@ -478,7 +478,9 @@ ${
     emitEvent("Health", "sample", [
       "metric": "heartRate",
       "value": heartRate,
-      "timestamp": Int(Date().timeIntervalSince1970 * 1000),
+      // Int64, not Int: on arm64_32 watches Int is 32 bits and epoch
+      // milliseconds do not fit, so the conversion would trap.
+      "timestamp": Int64(Date().timeIntervalSince1970 * 1000),
     ])
     jsQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.streamHeartRate() }
   }

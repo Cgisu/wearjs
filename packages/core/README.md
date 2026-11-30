@@ -25,14 +25,17 @@ interface BatteryPlugin {
 }
 
 export const Battery = registerPlugin<BatteryPlugin>('Battery', {
-  watchos: () => import('./bridge.js').then(m => new m.BridgeBattery()),
-  wearos: () => import('./bridge.js').then(m => new m.BridgeBattery()),
+  watchos: () => new BridgeBattery(),
+  wearos: () => new BridgeBattery(),
   dev: { getLevel: async () => ({ level: 1 }) },
 })
 ```
 
-Implementations resolve lazily on first call; the `dev` entry keeps the same
-code running in node and browsers during development and testing.
+Keep the `watchos` and `wearos` factories synchronous: the Wear OS engine has
+no `Proxy`, so the implementation is resolved at registration there rather
+than lazily on first call, and an async factory is rejected. The `dev` entry
+keeps the same code running in node and browsers during development and
+testing.
 
 ## License
 
