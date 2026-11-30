@@ -336,9 +336,10 @@ engine sandbox in release hardening.
   build as CommonJS and the bundler cannot remove calls across modules.
   Minification keeps the cost small; ESM builds would remove it.
 - **Engine currency and the lowering stage**: the vendored QuickJS is the
-  2024-01-13 release, and newer upstream releases carry fixes. The Wear OS
-  shell pins Rhino 1.7.15.1, the patch release of its line; the 1.9 line
-  adds language support but needs a run on Android first. The ES5 lowering exists because of
+  2026-06-04 release and the Wear OS shell pins Rhino 1.7.15.1, the patch
+  release of its line. Both need re-checking against upstream before each
+  release. Rhino's 1.9 line adds language support but needs a run on
+  Android first. The ES5 lowering exists because of
   what Rhino cannot parse, and it is done with the TypeScript compiler's
   ES5 target — which
   [TypeScript 6 deprecated](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html)

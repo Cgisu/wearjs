@@ -195,7 +195,7 @@ targets:
       SWIFT_OBJC_BRIDGING_HEADER: Sources/WearBridging.h
       # Xcode strips plain quotes from build settings; escape them so the
       # macro stays a C string literal.
-      OTHER_CFLAGS: -DCONFIG_VERSION=\\"2024-01-13\\" -DCONFIG_BIGNUM -D_GNU_SOURCE
+      OTHER_CFLAGS: -DCONFIG_VERSION=\\"${quickjsVersion()}\\" -D_GNU_SOURCE
       HEADER_SEARCH_PATHS: Vendor/quickjs
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
@@ -292,6 +292,10 @@ export const pickWatchSimulator = (simctlJson: string): WatchSimulator | undefin
 
 /** The vendored QuickJS sources shipped inside the CLI package. */
 const quickjsAssetDir = (): string => path.join(__dirname, '..', '..', 'assets', 'quickjs')
+
+/** The release the vendored sources come from; the engine reports it as its version. */
+export const quickjsVersion = (): string =>
+  fs.readFileSync(path.join(quickjsAssetDir(), 'VERSION'), 'utf8').trim()
 
 const quickjsFiles = (): GeneratedFile[] =>
   fs

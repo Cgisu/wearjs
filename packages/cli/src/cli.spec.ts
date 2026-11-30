@@ -107,7 +107,10 @@ describe('watchos template', () => {
     expect(yml).toContain('platform: watchOS')
     expect(yml).toContain('PRODUCT_BUNDLE_IDENTIFIER: com.example.mywatch')
     expect(yml).toContain('SWIFT_OBJC_BRIDGING_HEADER: Sources/WearBridging.h')
-    expect(yml).toContain('-DCONFIG_VERSION=\\"2024-01-13\\"')
+    // The flag carries the release named in the vendored VERSION file, and
+    // nothing enables the bignum extensions, which newer releases removed.
+    expect(yml).toMatch(/-DCONFIG_VERSION=\\"\d{4}-\d{2}-\d{2}\\" -D_GNU_SOURCE\n/)
+    expect(yml).not.toContain('CONFIG_BIGNUM')
     expect(yml).toContain('WKApplication: true')
     // Independent watch app; installer rejects the bundle without it.
     expect(yml).toContain('WKWatchOnly: true')

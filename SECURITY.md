@@ -25,7 +25,7 @@ messages). The controls below limit what a script-level fault can reach.
 | 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability         | in place                                                                            |
 | 4   | Secure storage backed by the platform keystore; generated privacy manifest                     | in place; secure storage is opt-in                                                  |
 | 5   | Development channels authenticated and compiled out of release builds                          | in place                                                                            |
-| 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | audit in place; engine updates planned                                              |
+| 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | in place                                                                            |
 | 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor` | guide and `wear doctor` check in place; provenance configured, no release published |
 
 All seven are required before 1.0.

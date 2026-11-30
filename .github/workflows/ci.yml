@@ -160,11 +160,12 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
           cd platforms/watchos
           xcrun -sdk watchsimulator clang -c -target arm64-apple-watchos9.0-simulator \
-            -DCONFIG_VERSION='"2024-01-13"' -DCONFIG_BIGNUM -D_GNU_SOURCE \
+            -DCONFIG_VERSION="\"$(cat Vendor/quickjs/VERSION)\"" -D_GNU_SOURCE \
             -I Vendor/quickjs Vendor/quickjs/*.c Sources/WearShim.c
           xcrun -sdk watchsimulator swiftc -typecheck \
             -target arm64-apple-watchos9.0-simulator \
-            -import-objc-header Sources/WearBridging.h -I Vendor/quickjs Sources/*.swift
+            -import-objc-header Sources/WearBridging.h -I Vendor/quickjs \
+            Sources/*.swift Native/*.swift
           node --check Resources/bootstrap.js
           node --check app/app.js
 

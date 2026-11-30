@@ -1,17 +1,20 @@
 # Vendored QuickJS
 
 - Upstream: https://bellard.org/quickjs/ (MIT license, see LICENSE)
-- Release: quickjs-2024-01-13
-- Archive sha256: `3c4bf8f895bfa54beb486c8d1218112771ecfc5ac3be1036851ef41568212e03`
-- Files: the engine subset needed for embedding (quickjs, cutils, libregexp,
-  libunicode, libbf and their headers). `quickjs-libc` is intentionally
-  excluded — the watchOS shell provides its own host functions.
+- Release: quickjs-2026-06-04
+- Archive: https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz
+- Archive sha256: `b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a`
+  (computed from the downloaded archive; upstream publishes no checksums)
+- Files: the engine subset needed for embedding (quickjs, cutils, dtoa,
+  libregexp, libunicode and their headers), copied unmodified.
+  `quickjs-libc` is intentionally excluded — the watchOS shell provides its
+  own host functions.
 - Compile flags used by generated projects:
-  `-DCONFIG_VERSION='"2024-01-13"' -DCONFIG_BIGNUM -D_GNU_SOURCE`
-  (CONFIG_BIGNUM must be set for every file — quickjs.c and libbf.c
-  disagree on bfdec symbols otherwise and the link fails)
+  `-DCONFIG_VERSION='"<contents of VERSION>"' -D_GNU_SOURCE`. The bignum
+  extensions and `libbf` were removed upstream in the 2025-04-26 release,
+  so `CONFIG_BIGNUM` is no longer set.
 
 These files are copied verbatim into generated watchOS projects under
-`Vendor/quickjs/` by `wear add watchos`. Update by replacing the whole
-directory from a newer upstream release and re-running the verify-watchos
-compile check.
+`Vendor/quickjs/` by `wear add watchos` and `wear sync`. Update by replacing
+the whole directory from a newer upstream release, recording its checksum
+here, and re-running the compile check and the on-device tests.

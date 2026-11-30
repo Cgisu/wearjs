@@ -429,6 +429,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- The watchOS shell bundles QuickJS 2026-06-04 in place of 2024-01-13,
+  taking in the fixes of the releases in between. Upstream removed the
+  bignum extensions, so the build no longer sets `CONFIG_BIGNUM`; the
+  engine's version flag is read from the vendored `VERSION` file.
 - The Wear OS shell uses Rhino 1.7.15.1, the patch release that fixes
   GHSA-3w8q-xq97-5j7x (slow number formatting). Language support is
   unchanged.
