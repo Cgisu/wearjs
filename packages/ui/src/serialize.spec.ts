@@ -124,6 +124,16 @@ describe('serializeScreen', () => {
   })
 })
 
+describe('renderPayload depth', () => {
+  it('omits depth unless one is passed', () => {
+    const tree = serializeScreen(screen({ title: 'T', body: [] }), new HandlerRegistry())
+    expect('depth' in renderPayload(tree, false)).toBe(false)
+    expect('depth' in renderPayload(tree, false, 3)).toBe(false)
+    expect(renderPayload(tree, true, 3, 2).depth).toBe(2)
+    expect(renderPayload(tree, false, undefined, 0).depth).toBe(0)
+  })
+})
+
 describe('theme', () => {
   afterEach(() => resetTheme())
 

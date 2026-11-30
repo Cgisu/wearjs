@@ -157,6 +157,23 @@ describe('WearApp', () => {
     app.stop()
   })
 
+  it('sends the stack depth with every render', () => {
+    const { host, act, last } = makeHost()
+    const app = makeApp()
+    app.start(host)
+    expect(last().depth).toBe(0)
+
+    act({ handlerId: (last().screen.body[2] as { onTap: string }).onTap })
+    expect(last().depth).toBe(1)
+
+    act({ handlerId: BACK_ACTION })
+    expect(last().depth).toBe(0)
+
+    // Back at the root is a no-op and the depth stays 0.
+    act({ handlerId: BACK_ACTION })
+    expect(last().depth).toBe(0)
+  })
+
   it('navigates on button tap and pops on the back action', () => {
     const { host, act, last } = makeHost()
     const app = makeApp()

@@ -311,7 +311,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const renderId = ++this.renderCount
     this.registries.set(renderId, { registry, frame: this.currentFrame() })
     this.registries.delete(renderId - RENDER_HISTORY)
-    this.host.render(renderPayload(screen, this.stack.length > 1, renderId))
+    this.host.render(renderPayload(screen, this.stack.length > 1, renderId, this.stack.length - 1))
   }
 
   private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {

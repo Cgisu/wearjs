@@ -140,6 +140,12 @@ export interface RenderPayload {
    * route the action to the handlers of the tree the user actually tapped.
    */
   renderId?: number
+  /**
+   * Number of screens below this one on the navigation stack (0 at the root).
+   * Renderers use it to mirror the stack with native navigation; absent from
+   * older apps.
+   */
+  depth?: number
 }
 
 /** The payload native sends back when the user acts. */

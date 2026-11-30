@@ -73,6 +73,7 @@ export function renderPayload(
   screen: ScreenNode,
   canGoBack: boolean,
   renderId?: number,
+  depth?: number,
 ): RenderPayload {
   const theme = currentTheme()
   return {
@@ -81,5 +82,6 @@ export function renderPayload(
     canGoBack,
     ...(theme ? { theme } : {}),
     ...(renderId === undefined ? {} : { renderId }),
+    ...(depth === undefined ? {} : { depth }),
   }
 }

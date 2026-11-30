@@ -34,6 +34,9 @@ struct RenderPayload: Codable {
   /// Monotonic id of this render, echoed with every action so JS can run the
   /// handler from the tree that was tapped. Absent from older apps.
   let renderId: Int?
+  /// Screens below this one on the JS navigation stack (0 at the root). Absent
+  /// from older apps, which get the single-screen fallback.
+  let depth: Int?
 }
 
 /// The highest render-tree schema version this shell can draw.
@@ -128,7 +131,56 @@ enum BodyNode: Codable {
 /// Observable state driving the SwiftUI renderer, updated by WearRuntime.
 final class RenderModel: ObservableObject {
   @Published var payload: RenderPayload?
+  /// The last payload received for each stack depth (index = depth).
+  @Published private(set) var levels: [RenderPayload] = []
+  /// Stack levels 1...depth, mirrored by the NavigationStack path.
+  @Published private(set) var path: [Int] = []
+  /// Back actions sent for user pops whose renders have not arrived yet.
+  private var pendingBacks = 0
   private var runtime: WearRuntime?
+
+  /// Takes an incoming payload (main thread). Never sends an action: programmatic
+  /// path changes must not echo back to JS as a user pop.
+  func apply(_ incoming: RenderPayload) {
+    guard let depth = incoming.depth, depth >= 0 else {
+      payload = incoming
+      levels = []
+      path = []
+      pendingBacks = 0
+      return
+    }
+    if pendingBacks > 0 {
+      if depth > path.count {
+        // A render from before an earlier pop in a multi-level pop; the view
+        // already left that level.
+        pendingBacks -= 1
+        return
+      }
+      pendingBacks = 0
+    }
+    payload = incoming
+    var next = Array(levels.prefix(depth))
+    while next.count < depth { next.append(incoming) }
+    next.append(incoming)
+    levels = next
+    let target = depth > 0 ? Array(1...depth) : []
+    if path != target { path = target }
+  }
+
+  /// The user shortened the path (back button or edge swipe): update the
+  /// mirror immediately and tell JS to pop once per level.
+  func userSetPath(_ newPath: [Int]) {
+    guard newPath != path else { return }
+    guard newPath.count < path.count else {
+      path = newPath
+      return
+    }
+    let popped = path.count - newPath.count
+    path = newPath
+    levels = Array(levels.prefix(newPath.count + 1))
+    pendingBacks = popped
+    for _ in 0..<popped { send(handlerId: "__back") }
+  }
 
   func startRuntimeIfNeeded() {
     if runtime == nil {
@@ -551,7 +603,7 @@ ${
       do {
         let payload = try JSONDecoder().decode(RenderPayload.self, from: data)
         DispatchQueue.main.async {
-          self?.model.payload = payload
+          self?.model.apply(payload)
           complete(nil, nil)
         }
       } catch {
@@ -562,9 +614,9 @@ ${
           probe.version > supportedSchemaVersion
         {
           DispatchQueue.main.async {
-            self?.model.payload = RenderPayload(
+            self?.model.apply(RenderPayload(
               version: probe.version, screen: ScreenNode(title: nil, body: []),
-              canGoBack: false, theme: nil, renderId: nil)
+              canGoBack: false, theme: nil, renderId: nil, depth: nil))
             complete(nil, nil)
           }
           return
@@ -594,6 +646,27 @@ struct RenderTreeView: View {
       .multilineTextAlignment(.center)
       .padding()
     } else if let payload = model.payload {
+      if payload.depth != nil {
+        // Mirrors the JS stack so the system back button and edge swipe pop it.
+        NavigationStack(
+          path: Binding(get: { model.path }, set: { model.userSetPath($0) })
+        ) {
+          LevelView(model: model, level: 0)
+            .navigationDestination(for: Int.self) { level in
+              LevelView(model: model, level: level)
+            }
+        }
+      } else {
+        singleScreen(payload)
+      }
+    } else {
+      ProgressView()
+    }
+  }
+
+  /// Fallback for apps that send no stack depth: one screen with a custom
+  /// back chevron.
+  private func singleScreen(_ payload: RenderPayload) -> some View {
       NavigationStack {
         ScreenScroll(payload: payload, model: model)
           .toolbar {
@@ -612,8 +685,27 @@ struct RenderTreeView: View {
             }
           }
       }
-    } else {
-      ProgressView()
+  }
+}
+
+/// One stack level. It keeps the latest payload cached for its level and
+/// updates in place when that level re-renders, so a covered screen keeps its
+/// scroll position and a popping one does not blank during its transition.
+private struct LevelView: View {
+  @ObservedObject var model: RenderModel
+  let level: Int
+  @State private var shown: RenderPayload?
+
+  var body: some View {
+    Group {
+      if let payload = shown ?? (level < model.levels.count ? model.levels[level] : nil) {
+        ScreenScroll(payload: payload, model: model)
+      } else {
+        ProgressView()
+      }
+    }
+    .onReceive(model.$levels) { levels in
+      if level < levels.count { shown = levels[level] }
     }
   }
 }

@@ -10,6 +10,9 @@
  * watchOS 7.4), so this runs on the watch simulator via `xcodebuild test`.
  * It was written and verified against the Xcode 26 toolchain.
  *
+ * A second test covers native back: the system back button and the edge swipe
+ * both pop the native stack, and the shell forwards each pop to JS.
+ *
  * Like the Wear OS test it targets the starter app's navigation
  * (Outdoor Run -> Workout detail); adapt it when you change the app's screens.
  */
@@ -74,6 +77,33 @@ final class RenderInteractionUITests: XCTestCase {
     // And back: the detail's Done button pops to the list via app.back(),
     // so the Done control disappears.
     tap(done, until: { !done.exists }, "Done tap (app.back) did not pop to the list")
+  }
+
+  func testSystemBackAndEdgeSwipePopTheJsStack() {
+    let app = XCUIApplication()
+    app.launch()
+
+    let outdoorRun = app.buttons["Outdoor Run"]
+    var swipes = 0
+    while !outdoorRun.exists && swipes < 8 {
+      app.swipeUp()
+      swipes += 1
+    }
+    let done = app.buttons["Done"]
+
+    // The system back button pops the native stack; the shell forwards that
+    // to JS, which pops its own stack and re-renders the list.
+    tap(outdoorRun, until: { done.exists }, "list tap did not round-trip to JS")
+    let back = app.navigationBars.buttons.firstMatch
+    tap(back, until: { !done.exists }, "system back button did not pop the JS stack")
+
+    // The edge swipe is the same pop, driven by the gesture.
+    tap(outdoorRun, until: { done.exists }, "list tap after back did not round-trip to JS")
+    let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
+    let across = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+    edge.press(forDuration: 0.05, thenDragTo: across, withVelocity: .fast, thenHoldForDuration: 0)
+    XCTAssertTrue(wait(for: { !done.exists }, timeout: 8), "edge swipe did not pop the JS stack")
+    XCTAssertTrue(outdoorRun.waitForExistence(timeout: 8), "list did not return after the swipe")
   }
 }
 `

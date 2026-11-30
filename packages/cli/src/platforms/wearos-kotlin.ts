@@ -486,6 +486,8 @@ data class RenderPayload(
   val theme: Map<String, String> = emptyMap(),
   /** Monotonic id of this render, echoed with every action; null from older apps. */
   val renderId: Int? = null,
+  /** Screens below this one on the JS navigation stack (0 at the root); null from older apps. */
+  val depth: Int? = null,
 ) {
   companion object {
     /** The highest render-tree schema version this shell can draw. */
@@ -509,6 +511,7 @@ data class RenderPayload(
           root.optBoolean("canGoBack", false),
           theme,
           if (root.has("renderId") && !root.isNull("renderId")) root.getInt("renderId") else null,
+          if (root.has("depth") && !root.isNull("depth")) root.getInt("depth") else null,
         )
       } catch (error: Exception) {
         // A payload from a newer schema may not parse at all; its version is
@@ -520,6 +523,20 @@ data class RenderPayload(
           null
         }
       }
+    }
+
+    /**
+     * The per-depth payload cache after \`next\` arrives: entries above its depth are
+     * dropped, missing lower entries are filled with \`next\`, and \`next\` is stored at
+     * its depth (index = depth). A payload without a depth clears the cache.
+     */
+    fun cacheLevels(current: List<RenderPayload>, next: RenderPayload): List<RenderPayload> {
+      val depth = next.depth
+      if (depth == null || depth < 0) return emptyList()
+      val levels = current.take(depth).toMutableList()
+      while (levels.size < depth) levels.add(next)
+      levels.add(next)
+      return levels
     }
 
     private fun parseBody(bodyJson: org.json.JSONArray): List<BodyNode> {
@@ -584,9 +601,12 @@ data class RenderPayload(
 /** Observable state driving the Compose renderer, updated by WearRuntime. */
 class RenderModel {
   val payload = mutableStateOf<RenderPayload?>(null)
+  /** The last payload received for each stack depth (index = depth). */
+  val levels = mutableStateOf<List<RenderPayload>>(emptyList())
   var runtime: WearRuntime? = null
 
   fun update(next: RenderPayload) {
+    levels.value = RenderPayload.cacheLevels(levels.value, next)
     payload.value = next
   }
 
@@ -612,7 +632,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -626,9 +648,12 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 
 // Brand palette — the single green accent shared with the wear.js site.
 private val BrandGreen = Color(0xFF4DF08C)
@@ -664,6 +689,47 @@ fun RenderTreeScreen(model: RenderModel) {
     )
     return
   }
+  val depth = payload.depth
+  if (depth == null) {
+    // No stack depth: one screen with an in-list Back button.
+    RenderScreenList(payload, model, rememberScalingLazyListState(), showBackButton = true, tagged = true)
+    return
+  }
+
+  // The JS stack owns navigation; the platform back gestures pop it.
+  BackHandler(enabled = depth > 0) { model.send("__back") }
+  // One list state per depth: a covered screen keeps its scroll position and a
+  // newly pushed one starts at the top.
+  val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
+  listStates.keys.removeAll { it > depth }
+  val background = model.levels.value.getOrNull(depth - 1) ?: payload
+  SwipeToDismissBox(
+    onDismissed = { model.send("__back") },
+    backgroundKey = depth - 1,
+    contentKey = depth,
+    hasBackground = depth > 0,
+  ) { isBackground ->
+    val level = if (isBackground) depth - 1 else depth
+    val listState = listStates.getOrPut(level) { ScalingLazyListState() }
+    RenderScreenList(
+      if (isBackground) background else payload,
+      model,
+      listState,
+      showBackButton = false,
+      tagged = !isBackground,
+    )
+  }
+}
+
+/** One screen's scrollable list; the Back button is only for the no-depth fallback. */
+@Composable
+private fun RenderScreenList(
+  payload: RenderPayload,
+  model: RenderModel,
+  listState: ScalingLazyListState,
+  showBackButton: Boolean,
+  tagged: Boolean,
+) {
   val theme = payload.theme
   val renderId = payload.renderId
   // The app's accent overrides the brand primary when set.
@@ -671,7 +737,8 @@ fun RenderTreeScreen(model: RenderModel) {
 
   MaterialTheme(colors = colors) {
     ScalingLazyColumn(
-      modifier = Modifier.testTag("wearRenderTree"),
+      state = listState,
+      modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
     ) {
@@ -689,7 +756,7 @@ fun RenderTreeScreen(model: RenderModel) {
       payload.body.forEach { node ->
         item { RenderNodeContent(node, model, theme, renderId) }
       }
-      if (payload.canGoBack) {
+      if (showBackButton && payload.canGoBack) {
         item {
           Button(
             onClick = { model.send("__back", null, renderId) },

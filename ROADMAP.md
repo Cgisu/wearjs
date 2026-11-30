@@ -59,6 +59,11 @@ at app and screen level (below).
   host-language APIs, evaluations are time-limited, the watchOS engine heap
   is capped, and `fetch` is HTTPS-only in release builds with an optional
   host allow list (`network.allow`).
+- **Native back** ✅ — the shells mirror the JS stack natively: the system
+  back button and edge swipe on watchOS, system back and swipe-to-dismiss on
+  Wear OS, with scroll position kept for covered screens. Covered by an
+  on-device UI test on watchOS; the Wear OS side still needs an on-device
+  run.
 - **Safe dispatch and visible errors** ✅ — actions are tied to the render
   and screen they came from, writes in one handler render once, and errors
   in handlers, listeners, and renders are reported.
@@ -96,13 +101,6 @@ around it. In order:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
      Wear OS needs the same pass on a physical watch.
-   - _Native back._ The platform back gesture must pop the JS stack: swipe
-     to dismiss and the back button on Wear OS (quality guideline WO-V3 —
-     [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality)),
-     edge swipe and the back chevron on watchOS through a mirrored
-     [`NavigationStack`](https://developer.apple.com/documentation/swiftui/navigationstack)
-     path. Today back is an on-screen button on both platforms, and the
-     Wear OS system gesture leaves the app from any depth.
    - _Renderer parity._ A parity check that fails when a schema prop is
      unhandled by either renderer, and golden fixtures for every node type.
    - _Network policy on redirects._ A redirect can still lead `fetch` to a
@@ -156,9 +154,10 @@ around it. In order:
 4. **App lifecycle** — `onResume` / `onPause` for foreground and wrist-down
    transitions, alongside the existing `start` / `stop`. Small, and rounds
    out the lifecycle story the router started. Include keeping state
-   across those transitions: each screen's scroll position and the
-   navigation stack survive wrist-down and returning to the app, so the
-   user comes back to where they were.
+   across those transitions: the navigation stack and each screen's scroll
+   position survive wrist-down and returning to the app, so the user comes
+   back to where they were (scroll position is already kept while a screen
+   is covered by another).
 5. **Digital Crown haptics** — a tick as the crown scrolls a list or steps a
    value, as native watch apps do. A renderer-level default (on, with an opt-out) rather than a
    per-node prop; lands with `slider` and `stepper`, which are crown-driven.

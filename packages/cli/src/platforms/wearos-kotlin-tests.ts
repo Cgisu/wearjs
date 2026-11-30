@@ -121,6 +121,44 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun parsesDepthWhenPresentAndNullWhenAbsent() {
+    val deep = RenderPayload.parse(
+      """{"version": 1, "canGoBack": true, "depth": 2, "screen": {"body": []}}"""
+    )!!
+    assertEquals(2, deep.depth)
+
+    val without = RenderPayload.parse(
+      """{"version": 1, "canGoBack": false, "screen": {"body": []}}"""
+    )!!
+    assertNull(without.depth)
+  }
+
+  @Test
+  fun cacheLevelsKeepsOnePayloadPerDepth() {
+    fun at(depth: Int?, title: String) = RenderPayload(1, title, emptyList(), depth != 0, depth = depth)
+    val root = at(0, "root")
+    val pushed = at(1, "pushed")
+    val deeper = at(2, "deeper")
+
+    var levels = RenderPayload.cacheLevels(emptyList(), root)
+    assertEquals(listOf("root"), levels.map { it.title })
+    levels = RenderPayload.cacheLevels(levels, pushed)
+    levels = RenderPayload.cacheLevels(levels, deeper)
+    assertEquals(listOf("root", "pushed", "deeper"), levels.map { it.title })
+
+    // A re-render of a covered level replaces it and drops the levels above.
+    levels = RenderPayload.cacheLevels(levels, at(1, "pushed again"))
+    assertEquals(listOf("root", "pushed again"), levels.map { it.title })
+
+    // Missing lower levels are filled so indexing stays safe.
+    levels = RenderPayload.cacheLevels(emptyList(), deeper)
+    assertEquals(3, levels.size)
+    assertEquals("deeper", levels[0].title)
+
+    assertTrue(RenderPayload.cacheLevels(levels, at(null, "legacy")).isEmpty())
+  }
+
+  @Test
   fun newerVersionThatCannotBeParsedStillReportsItsVersion() {
     val payload = RenderPayload.parse("""{"version": 2, "screen": "reshaped"}""")!!
     assertEquals(2, payload.version)

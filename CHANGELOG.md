@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Native back navigation. Render payloads carry `depth`, the number of
+  screens below the current one. The watchOS shell mirrors the JS stack with a
+  `NavigationStack` path, so the system back button and the edge swipe pop it
+  and covered screens keep their scroll position. The Wear OS shell handles
+  system back and swipe-to-dismiss, keeps a scroll state per stack level, and
+  drops the in-list Back button. Apps that send no `depth` keep the previous
+  single-screen layout. The generated watchOS UI test covers the back button
+  and the edge swipe.
+
 - Shells: scripts run sandboxed and bounded. On Wear OS the engine scope
   exposes no Java classes or other host-language APIs. On both platforms an
   evaluation that runs longer than 10 seconds is aborted and the runtime stays
