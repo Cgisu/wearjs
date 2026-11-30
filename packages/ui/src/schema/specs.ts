@@ -1,5 +1,6 @@
 import { ICON_NAMES } from './icons'
-import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
+import { IMAGE_SRC_PATTERN } from './image'
+import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, IMAGE_FITS, TEXT_ROLES } from './nodes'
 
 /**
  * The render-tree schema as data. `nodes.ts` holds the TypeScript interfaces
@@ -27,6 +28,10 @@ export interface PropSpec {
   readonly values?: readonly string[]
   /** Inclusive numeric bounds `[min, max]` for `number` props. */
   readonly range?: readonly [number, number]
+  /** True for `number` props that must be whole numbers. */
+  readonly integer?: boolean
+  /** Regular expression source (no flags) a `string` prop must match in full. */
+  readonly pattern?: string
   /** For `items` props: the props of each element. */
   readonly itemProps?: Readonly<Record<string, PropSpec>>
 }
@@ -268,6 +273,47 @@ export const NODE_SPECS = {
         required: false,
         values: ICON_SIZES,
         doc: 'Glyph size, small, medium or large; medium when omitted.',
+      },
+    },
+  },
+  image: {
+    summary:
+      'A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.',
+    builder: 'image',
+    component: 'WImage',
+    interactive: false,
+    container: false,
+    props: {
+      src: {
+        kind: 'string',
+        required: true,
+        pattern: IMAGE_SRC_PATTERN,
+        doc: 'Path of a PNG or JPEG file under the app directory, written assets/<name>.png (or .jpg, .jpeg), each segment starting with a letter or digit and continuing with letters, digits, dot, underscore and hyphen.',
+      },
+      alt: {
+        kind: 'string',
+        required: false,
+        doc: 'Description for assistive technology. Without it the image is decorative and hidden from it.',
+      },
+      height: {
+        kind: 'number',
+        required: false,
+        integer: true,
+        range: [16, 200],
+        doc: 'Height in points or dp. Without it the image takes the width of the row and its own aspect ratio.',
+      },
+      fit: {
+        kind: 'enum',
+        required: false,
+        values: IMAGE_FITS,
+        doc: 'How the picture fills the box when height is set: contain (the whole picture, the default) or cover (fills the box and crops).',
+      },
+      radius: {
+        kind: 'number',
+        required: false,
+        integer: true,
+        range: [0, 32],
+        doc: 'Corner radius in points or dp; 0 when omitted.',
       },
     },
   },

@@ -7,6 +7,14 @@ import * as path from 'path'
 import { build, context, formatMessages } from 'esbuild'
 import type { BuildContext, BuildResult, Message } from 'esbuild'
 import { DEVICE_SIZES, PAGE_CSS, PREVIEW_CSS } from '@wearjs/preview'
+import {
+  ASSETS_DIR,
+  MAX_IMAGE_BYTES,
+  contentTypeOf,
+  isImageSrc,
+  kindOfName,
+  sniffImage,
+} from '../assets'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import { bundleDefine, resolveAppEntry } from './sync'
@@ -74,6 +82,13 @@ const ROUTE = {
   events: '/__wear/events',
   log: '/__wear/log',
 }
+/**
+ * Prefix of the image route. A request path is `/__wear/` plus an image
+ * `src` (`assets/<path>`), so the preview builds a URL by prepending
+ * `ASSET_BASE` to the `src` of an image node.
+ */
+const ASSET_BASE = '/__wear/'
+const ASSET_ROUTE = `${ASSET_BASE}${ASSETS_DIR}/`
 
 interface BuildState {
   id: string
@@ -390,7 +405,7 @@ export async function startDevServer(
       res: http.ServerResponse,
       status: number,
       type: string | undefined,
-      body: string,
+      body: string | Buffer,
       extra: Record<string, string> = {},
     ): void => {
       res.writeHead(status, {
@@ -402,6 +417,36 @@ export async function startDevServer(
     }
     const deny = (res: http.ServerResponse, status: number, text: string): void =>
       reply(res, status, 'text/plain; charset=utf-8', `${text}\n`)
+
+    // The images of the project's `<appDir>/assets/` folder, for the preview and
+    // the mirror of a device session. Whatever is not a plain image path of that
+    // folder, or resolves (through a link) outside it, is a 404.
+    const assetsRoot = path.join(path.dirname(entry), ASSETS_DIR)
+    const handleAsset = (res: http.ServerResponse, src: string): void => {
+      try {
+        const root = fs.realpathSync(assetsRoot)
+        const file = fs.realpathSync(path.join(root, ...src.split('/').slice(1)))
+        const relative = path.relative(root, file)
+        if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+          deny(res, 404, 'Not found')
+          return
+        }
+        const stat = fs.statSync(file)
+        if (!stat.isFile() || stat.size > MAX_IMAGE_BYTES) {
+          deny(res, 404, 'Not found')
+          return
+        }
+        const data = fs.readFileSync(file)
+        // Served by the kind of the extension, so the content must be that kind.
+        if (sniffImage(data) !== kindOfName(src)) {
+          deny(res, 404, 'Not found')
+          return
+        }
+        reply(res, 200, contentTypeOf(src), data, { 'Content-Length': String(data.length) })
+      } catch {
+        deny(res, 404, 'Not found')
+      }
+    }
 
     const handleLog = (req: http.IncomingMessage, res: http.ServerResponse): void => {
       const declared = Number(req.headers['content-length'] ?? 0)
@@ -527,6 +572,18 @@ export async function startDevServer(
         deny(res, 405, 'Method not allowed')
         return
       }
+      // Judged on the path as sent: the URL parser would fold `..` and
+      // `%2e%2e` away and turn a traversal into some other route.
+      const rawPath = (req.url ?? '').split(/[?#]/, 1)[0]
+      if (req.method === 'GET' && rawPath.startsWith(ASSET_ROUTE)) {
+        const src = rawPath.slice(ASSET_BASE.length)
+        if (isImageSrc(src)) {
+          handleAsset(res, src)
+        } else {
+          deny(res, 404, 'Not found')
+        }
+        return
+      }
       const route = url.pathname
       const tool = relay.isToolRoute(route)
       const guarded = route === ROUTE.events || route === ROUTE.log || tool
@@ -567,6 +624,7 @@ export async function startDevServer(
               {
                 skin,
                 size: options.size,
+                assetBase: ASSET_BASE,
                 session: {
                   eventsUrl: `${ROUTE.events}?token=${token}`,
                   logUrl: `${ROUTE.log}?token=${token}`,

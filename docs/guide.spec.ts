@@ -23,6 +23,7 @@ import {
   unknownConfigKeys,
   validateConfig,
 } from '@wearjs/cli'
+import { MAX_IMAGE_BYTES, MAX_PNG_SIDE, MAX_TOTAL_BYTES } from '../packages/cli/src/assets'
 
 const ROOT = path.resolve(__dirname, '..')
 const DOCS = __dirname
@@ -1231,6 +1232,16 @@ describe('the node reference in the guide', () => {
       expect(screens).toContain(`### ${type}\n`)
       expect(screens).toContain(spec.component)
     }
+  })
+
+  it('states the image limits that wear sync enforces', () => {
+    const section = screens.slice(
+      screens.indexOf('### image\n'),
+      screens.indexOf('## The render payload'),
+    )
+    expect(section).toContain(`1 MB (${MAX_IMAGE_BYTES.toLocaleString('en-US')} bytes) per file`)
+    expect(section).toContain(`${MAX_TOTAL_BYTES / (1024 * 1024)} MB for all files together`)
+    expect(section).toContain(`${MAX_PNG_SIDE} pixels on the longer side of a PNG`)
   })
 
   it('lists exactly the names of the icon table', () => {

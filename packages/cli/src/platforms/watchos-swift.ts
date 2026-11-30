@@ -6,6 +6,7 @@
 
 import { normalizeAllowList } from '../network-policy'
 import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
+import { IMAGE_SRC_PATTERN } from '../assets'
 import { swiftSymbolCases } from './icon-table'
 
 export const wearAppSwift = `import SwiftUI
@@ -69,10 +70,12 @@ enum BodyNode: Codable {
   case sectionHeader(label: String)
   case divider
   case icon(name: String, color: String?, size: String?)
+  case image(src: String, alt: String?, height: Double?, fit: String?, radius: Double?)
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
     case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body, name, size, icon
+    case src, alt, height, fit, radius
   }
 
   init(from decoder: Decoder) throws {
@@ -129,6 +132,14 @@ enum BodyNode: Codable {
         name: try container.decode(String.self, forKey: .name),
         color: try container.decodeIfPresent(String.self, forKey: .color),
         size: try container.decodeIfPresent(String.self, forKey: .size)
+      )
+    case "image":
+      self = .image(
+        src: try container.decode(String.self, forKey: .src),
+        alt: try container.decodeIfPresent(String.self, forKey: .alt),
+        height: try container.decodeIfPresent(Double.self, forKey: .height),
+        fit: try container.decodeIfPresent(String.self, forKey: .fit),
+        radius: try container.decodeIfPresent(Double.self, forKey: .radius)
       )
     default:
       self = .unknown(type: type)
@@ -873,6 +884,7 @@ ${
 `
 
 export const renderTreeViewSwift = `import SwiftUI
+import UIKit
 
 // The single green accent shared with the wear.js site and the Wear OS shell.
 private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
@@ -921,6 +933,121 @@ private struct IconGlyph: View {
 
 /// Size of the glyph before the label of a button or a list row.
 private let inlineIconSize: CGFloat = 18
+
+/// The rule every image source must satisfy before a file is opened: the
+/// pattern of the render-tree schema (\`IMAGE_SRC_PATTERN\`), which allows only
+/// \`assets/\` plus plain path segments ending in .png, .jpg or .jpeg. The whole
+/// string must match, because ICU's \`$\` also matches before a final newline.
+private let imageSourceRule = try? NSRegularExpression(pattern: ${JSON.stringify(IMAGE_SRC_PATTERN)})
+
+func isBundledImageSource(_ src: String) -> Bool {
+  guard let rule = imageSourceRule else { return false }
+  let whole = NSRange(src.startIndex..., in: src)
+  guard let match = rule.firstMatch(in: src, options: [], range: whole) else { return false }
+  return match.range == whole
+}
+
+/// Decodes the images bundled in the app's \`app/\` folder (copied there by
+/// \`wear sync\`) once and keeps the result for the life of the process. The
+/// total size of the files is bounded at sync time. A source that is rejected,
+/// missing or undecodable is remembered as a failure, reported once with
+/// \`print\` like the shell's other errors, and drawn as a placeholder without
+/// being read again. Decoding happens on the first draw, on the main thread:
+/// files are limited to 1 MB and 1024 pixels at sync.
+final class BundledImages {
+  static let shared = BundledImages()
+
+  /// Failures kept so they are not retried; beyond this, a new failure is
+  /// still reported but not remembered.
+  private static let failureLimit = 64
+
+  private let lock = NSLock()
+  private var images: [String: UIImage] = [:]
+  private var failures = Set<String>()
+
+  func image(for src: String) -> UIImage? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached = images[src] { return cached }
+    if failures.contains(src) { return nil }
+
+    var reason: String?
+    // The rule runs before any path is built from the source.
+    if !isBundledImageSource(src) {
+      reason = "the source is not a path under assets/"
+    } else if let root = Bundle.main.resourcePath {
+      let file = (root as NSString).appendingPathComponent("app/" + src)
+      if let decoded = UIImage(contentsOfFile: file) {
+        images[src] = decoded
+        return decoded
+      }
+      reason = "the file is missing or cannot be decoded"
+    } else {
+      reason = "the app bundle has no resource folder"
+    }
+    print("[wear] image \\(src): \\(reason ?? "failed")")
+    if failures.count < BundledImages.failureLimit { failures.insert(src) }
+    return nil
+  }
+}
+
+/// A picture of the app bundle. The box is the row's width and either the
+/// image's own aspect ratio or, with a height, that height (\`contain\` shows the
+/// whole picture, \`cover\` fills the box and crops). Without \`alt\` the image is
+/// decorative and hidden from VoiceOver. Values outside the schema's ranges are
+/// clamped so a malformed payload cannot size a view beyond them.
+private struct BundledImageView: View {
+  let src: String
+  let alt: String?
+  let height: Double?
+  let fit: String?
+  let radius: Double?
+
+  var body: some View {
+    if let image = BundledImages.shared.image(for: src) {
+      framed(image)
+        .clipShape(RoundedRectangle(cornerRadius: min(max(radius ?? 0, 0), 32), style: .continuous))
+        .modifier(ImageAccessibility(alt: alt))
+    } else {
+      // Same treatment as a node this shell cannot draw, with the file name.
+      Text("unsupported: image \\((src as NSString).lastPathComponent)")
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder
+  private func framed(_ image: UIImage) -> some View {
+    if let height = height {
+      Color.clear
+        .frame(maxWidth: .infinity)
+        .frame(height: min(max(height, 16), 200))
+        .overlay(
+          Image(uiImage: image)
+            .resizable()
+            .aspectRatio(contentMode: fit == "cover" ? .fill : .fit)
+        )
+        .clipped()
+    } else {
+      Image(uiImage: image)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+private struct ImageAccessibility: ViewModifier {
+  let alt: String?
+
+  func body(content: Content) -> some View {
+    if let alt = alt {
+      content.accessibilityLabel(alt).accessibilityAddTraits(.isImage)
+    } else {
+      content.accessibilityHidden(true)
+    }
+  }
+}
 
 /// Renders the @wearjs/ui render tree with native watch idioms.
 struct RenderTreeView: View {
@@ -1197,6 +1324,8 @@ private struct NodeView: View {
       } else {
         Text("unsupported: icon \\(name)").font(.caption2).foregroundStyle(.secondary)
       }
+    case let .image(src, alt, height, fit, radius):
+      BundledImageView(src: src, alt: alt, height: height, fit: fit, radius: radius)
     case let .unknown(type):
       Text("unsupported: \\(type)").font(.caption2).foregroundStyle(.secondary)
     }

@@ -1,7 +1,12 @@
 import type { BodyNode, RenderPayload } from '@wearjs/ui'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { ICONS, ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
+import {
+  ICONS,
+  ICON_NAMES,
+  IMAGE_SRC_PATTERN as SCHEMA_IMAGE_SRC,
+  NODE_SPECS,
+} from '@wearjs/ui/schema'
 import {
   BACK_ACTION,
   BUTTON_ROLES,
@@ -15,6 +20,7 @@ import {
   DEFAULT_THEME,
   ICON_DRAWINGS,
   DEVICE_SIZES,
+  IMAGE_SRC_PATTERN,
   PREVIEW_CSS,
   RENDERED_NODE_TYPES,
   SUPPORTED_SCHEMA_VERSION,
@@ -85,8 +91,13 @@ describe('node coverage', () => {
     const types = Object.keys(NODE_SPECS).filter(t => t !== 'screen')
     expect([...RENDERED_NODE_TYPES].sort()).toEqual(types.sort())
     for (const type of types) {
-      // An icon node needs a name to draw; every other node renders from its type alone.
-      const sample = type === 'icon' ? { type, name: ICON_NAMES[0] } : { type }
+      // An icon needs a name and an image a source; every other node renders from its type alone.
+      const sample =
+        type === 'icon'
+          ? { type, name: ICON_NAMES[0] }
+          : type === 'image'
+            ? { type, src: 'assets/a.png' }
+            : { type }
       const tree = renderPreview(withBody([sample]), options)
       expect(byClass(tree, 'wear-unsupported')).toHaveLength(0)
       expect(all(tree).some(n => n.path === 'body.0')).toBe(true)
@@ -407,5 +418,91 @@ describe('fallbacks and frames', () => {
     expect(Object.keys(DEVICE_SIZES)).toEqual(
       expect.arrayContaining(['watchos-41', 'watchos-45', 'watchos-49']),
     )
+  })
+})
+
+describe('image nodes', () => {
+  const image = (props: Record<string, unknown>) =>
+    withBody([{ type: 'image', src: 'assets/route.png', ...props }])
+  const first = (tree: PreviewNode, tag: string): PreviewNode =>
+    all(tree).find(n => n.tag === tag) as PreviewNode
+
+  it('keeps the source rule in step with the schema', () => {
+    expect(IMAGE_SRC_PATTERN).toBe(SCHEMA_IMAGE_SRC)
+  })
+
+  it('draws an img of the asset base and the source, with sizing from the props', () => {
+    const tree = renderPreview(image({ alt: 'Route map', height: 80, fit: 'cover', radius: 12 }), {
+      ...options,
+      assetBase: '/__wear/',
+    })
+    const img = first(tree, 'img')
+    expect(img.attrs.src).toBe('/__wear/assets/route.png')
+    expect(img.attrs.alt).toBe('Route map')
+    expect(img.attrs.style).toBe('height:80px;border-radius:12px')
+    expect(img.classes).toEqual(['wear-image', 'wear-image-cover'])
+    expect(img.path).toBe('body.0')
+    expect(toHtml(img)).toBe(
+      '<img class="wear-image wear-image-cover" data-wear-path="body.0" style="height:80px;border-radius:12px" src="/__wear/assets/route.png" alt="Route map">',
+    )
+  })
+
+  it('gives a decorative image an empty alt and the row width without a height', () => {
+    const img = first(renderPreview(image({}), { ...options, assetBase: '/a/' }), 'img')
+    expect(img.attrs.alt).toBe('')
+    expect(img.attrs.style).toBeUndefined()
+    expect(img.classes).toEqual(['wear-image'])
+  })
+
+  it('clamps height and radius to the schema ranges', () => {
+    const img = first(
+      renderPreview(image({ height: 900, radius: 99 }), { ...options, assetBase: '/a/' }),
+      'img',
+    )
+    expect(img.attrs.style).toBe('height:200px;border-radius:32px')
+    const small = first(
+      renderPreview(image({ height: 2, radius: -4 }), { ...options, assetBase: '/a/' }),
+      'img',
+    )
+    expect(small.attrs.style).toBe('height:16px')
+  })
+
+  it('draws a labelled box and requests nothing without an asset base', () => {
+    const tree = renderPreview(image({ alt: 'Route map' }), options)
+    expect(all(tree).some(n => n.tag === 'img')).toBe(false)
+    const box = byClass(tree, 'wear-image-placeholder')[0]
+    expect(box.text).toBe('Route map')
+    expect(box.attrs.role).toBe('img')
+    expect(box.attrs['aria-label']).toBe('Route map')
+    expect(toHtml(tree)).not.toContain('src=')
+    const decorative = byClass(renderPreview(image({}), options), 'wear-image-placeholder')[0]
+    expect(decorative.text).toBe('route.png')
+    expect(decorative.attrs['aria-hidden']).toBe('true')
+  })
+
+  it.each(['../a.png', '/etc/a.png', 'https://example.com/a.png', 'assets/a.gif', ''])(
+    'never makes a request for the source %j',
+    src => {
+      const tree = renderPreview(image({ src }), { ...options, assetBase: '/__wear/' })
+      expect(all(tree).some(n => n.tag === 'img')).toBe(false)
+      expect(byClass(tree, 'wear-unsupported')).toHaveLength(1)
+      expect(toHtml(tree)).not.toContain('src=')
+    },
+  )
+
+  it('escapes the alt text and the asset base in the HTML', () => {
+    const html = toHtml(
+      renderPreview(image({ alt: '"><script>' }), { ...options, assetBase: '/x"y/' }),
+    )
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('alt="&quot;&gt;&lt;script&gt;"')
+  })
+
+  it('reaches images inside cards', () => {
+    const tree = renderPreview(
+      withBody([{ type: 'card', body: [{ type: 'image', src: 'assets/a.jpg' }] }]),
+      { ...options, assetBase: '/__wear/' },
+    )
+    expect(first(tree, 'img').path).toBe('body.0.body.0')
   })
 })

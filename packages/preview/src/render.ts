@@ -18,6 +18,16 @@ const COLORS: readonly string[] = ['default', 'accent', 'positive', 'warning', '
 const TEXT_ROLES: readonly string[] = ['title', 'body', 'caption']
 const BUTTON_ROLES: readonly string[] = ['primary', 'destructive']
 const ICON_SIZES: readonly string[] = ['small', 'medium', 'large']
+const IMAGE_FITS: readonly string[] = ['contain', 'cover']
+
+/**
+ * The rule for an image `src`. A copy of `IMAGE_SRC_PATTERN` from the schema,
+ * kept literal so the browser bundle needs nothing from the schema modules; a
+ * test pins it to the schema's constant.
+ */
+export const IMAGE_SRC_PATTERN =
+  '^assets(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+\\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$'
+const IMAGE_SRC = new RegExp(IMAGE_SRC_PATTERN)
 
 export const UPDATE_MESSAGE =
   'This app was built for a newer wear.js than this preview supports. Update @wearjs/preview.'
@@ -88,8 +98,61 @@ const inlineGlyph = (name: unknown): PreviewNode[] => {
   return drawn ? [drawn] : []
 }
 
+const clampWhole = (value: unknown, min: number, max: number): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.round(value)))
+    : undefined
+
+/**
+ * A bundled picture. With an asset base it is an `<img>` of that URL; without
+ * one, or for a source the rule rejects, a labelled box, so nothing requests a
+ * URL that cannot exist. Without `alt` the picture is decorative: an empty
+ * `alt` and no accessible name.
+ */
+const renderImage = (
+  n: NodeOf<'image'>,
+  path: string,
+  assetBase: string | undefined,
+): PreviewNode => {
+  const src = str(n.src)
+  const name = src.slice(src.lastIndexOf('/') + 1)
+  const alt = n.alt === undefined ? undefined : str(n.alt)
+  const height = clampWhole(n.height, 16, 200)
+  const radius = clampWhole(n.radius, 0, 32)
+  const classes = [
+    'wear-image',
+    ...(height === undefined ? [] : [`wear-image-${pick(n.fit, IMAGE_FITS, 'contain')}`]),
+  ]
+  const style = styleOf({
+    ...(height === undefined ? {} : { height: `${height}px` }),
+    ...(radius ? { 'border-radius': `${radius}px` } : {}),
+  })
+  const common = { ...(style ? { style } : {}) }
+  if (!IMAGE_SRC.test(src)) {
+    return node('div', ['wear-unsupported'], path, { text: `unsupported: image ${name}` })
+  }
+  if (assetBase === undefined) {
+    return node('div', [...classes, 'wear-image-placeholder'], path, {
+      attrs: {
+        ...common,
+        ...(alt === undefined ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': alt }),
+      },
+      text: alt || name,
+    })
+  }
+  return node('img', classes, path, {
+    attrs: { ...common, src: `${assetBase}${src}`, alt: alt ?? '' },
+  })
+}
+
 type NodeOf<T extends BodyNode['type']> = Extract<BodyNode, { type: T }>
-type Renderers = { [T in BodyNode['type']]: (n: NodeOf<T>, path: string) => PreviewNode }
+/** What a renderer needs besides the node: the URL prefix of bundled images, when there is one. */
+interface Context {
+  assetBase?: string
+}
+type Renderers = {
+  [T in BodyNode['type']]: (n: NodeOf<T>, path: string, ctx: Context) => PreviewNode
+}
 
 const renderList = (n: NodeOf<'list'>, path: string): PreviewNode => {
   const items: ListItem[] = Array.isArray(n.items) ? n.items : []
@@ -152,8 +215,8 @@ const renderRing = (n: NodeOf<'progressRing'>, path: string): PreviewNode => {
   })
 }
 
-const renderChildren = (nodes: unknown, path: string): PreviewNode[] =>
-  (Array.isArray(nodes) ? nodes : []).map((child, i) => renderBody(child, `${path}.${i}`))
+const renderChildren = (nodes: unknown, path: string, ctx: Context): PreviewNode[] =>
+  (Array.isArray(nodes) ? nodes : []).map((child, i) => renderBody(child, `${path}.${i}`, ctx))
 
 const RENDERERS: Renderers = {
   text: (n, path) =>
@@ -191,8 +254,8 @@ const RENDERERS: Renderers = {
   },
   progressRing: renderRing,
   spacer: (_n, path) => node('div', ['wear-spacer'], path),
-  card: (n, path) =>
-    node('div', ['wear-card'], path, { children: renderChildren(n.body, `${path}.body`) }),
+  card: (n, path, ctx) =>
+    node('div', ['wear-card'], path, { children: renderChildren(n.body, `${path}.body`, ctx) }),
   toggle: (n, path) =>
     node('button', ['wear-toggle', n.value ? 'wear-on' : 'wear-off'], path, {
       attrs: { type: 'button', role: 'switch', 'aria-checked': n.value ? 'true' : 'false' },
@@ -213,13 +276,18 @@ const RENDERERS: Renderers = {
       path,
       str(n.name).replace(/-/g, ' '),
     ) ?? node('div', ['wear-unsupported'], path, { text: `unsupported: icon ${str(n.name)}` }),
+  image: (n, path, ctx) => renderImage(n, path, ctx.assetBase),
 }
 
-const renderBody = (value: unknown, path: string): PreviewNode => {
+const renderBody = (value: unknown, path: string, ctx: Context): PreviewNode => {
   const type = (value as { type?: unknown } | null)?.type
   if (typeof type === 'string' && Object.prototype.hasOwnProperty.call(RENDERERS, type)) {
-    const render = RENDERERS[type as BodyNode['type']] as (n: unknown, path: string) => PreviewNode
-    return render(value, path)
+    const render = RENDERERS[type as BodyNode['type']] as (
+      n: unknown,
+      path: string,
+      ctx: Context,
+    ) => PreviewNode
+    return render(value, path, ctx)
   }
   return node('div', ['wear-unsupported'], path, { text: `unsupported: ${str(type)}` })
 }
@@ -264,7 +332,11 @@ export const renderPreview = (payload: RenderPayload, options: PreviewOptions): 
   if (screen?.title) {
     content.push(node('h1', ['wear-title'], '', { text: screen.title }))
   }
-  content.push(node('div', ['wear-body'], '', { children: renderChildren(screen?.body, 'body') }))
+  content.push(
+    node('div', ['wear-body'], '', {
+      children: renderChildren(screen?.body, 'body', { assetBase: options.assetBase }),
+    }),
+  )
 
   const children: PreviewNode[] = []
   if (payload.canGoBack) {

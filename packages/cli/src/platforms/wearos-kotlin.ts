@@ -7,10 +7,14 @@
 
 import { normalizeAllowList } from '../network-policy'
 import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
+import { IMAGE_SRC_PATTERN } from '../assets'
 import { kotlinIconCases, kotlinIconImports } from './icon-table'
 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
+
+/** \`IMAGE_SRC_PATTERN\` as a Kotlin string literal (\`$\` would start a template). */
+const kotlinImageRule = JSON.stringify(IMAGE_SRC_PATTERN).replace(/\$/g, '\\$')
 
 /** Package of the app-owned sources `wear sync` never overwrites. */
 export const APP_PACKAGE = 'wearjs.app'
@@ -690,6 +694,13 @@ sealed class BodyNode {
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
   data class Icon(val name: String, val color: String?, val size: String?) : BodyNode()
+  data class Image(
+    val src: String,
+    val alt: String?,
+    val height: Int?,
+    val fit: String?,
+    val radius: Int?,
+  ) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 }
 
@@ -816,9 +827,28 @@ data class RenderPayload(
         node.optString("color", null),
         node.optString("size", null),
       )
+      "image" -> BodyNode.Image(
+        node.getString("src"),
+        node.optString("alt", null),
+        if (node.has("height") && !node.isNull("height")) node.getInt("height") else null,
+        node.optString("fit", null),
+        if (node.has("radius") && !node.isNull("radius")) node.getInt("radius") else null,
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
+}
+
+/**
+ * The rule every image source must satisfy before an asset is opened: the
+ * pattern of the render-tree schema (\`IMAGE_SRC_PATTERN\`), which allows only
+ * \`assets/\` plus plain path segments ending in .png, .jpg or .jpeg. The whole
+ * string must match; \`matches\` is not satisfied by a trailing line break.
+ */
+object ImageSource {
+  private val rule = Regex(${kotlinImageRule})
+
+  fun isValid(src: String): Boolean = rule.matches(src)
 }
 
 /** Observable state driving the Compose renderer, updated by WearRuntime. */
@@ -843,6 +873,9 @@ export const renderTreeScreenKt = (
   packageName: string = SHELL_PACKAGE,
 ): string => `package ${packageName}
 
+import android.content.res.AssetManager
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -859,7 +892,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 ${kotlinIconImports}
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
@@ -952,6 +990,93 @@ private fun GlyphIcon(
       modifier = Modifier.size(size),
     )
   }
+}
+
+/**
+ * Decodes the images bundled in the app's assets (\`app/assets/...\`, copied
+ * there by \`wear sync\`) once and keeps the result for the life of the process;
+ * the files total at most 8 MB at sync, and each decode is downsampled to the
+ * screen width. A source that is rejected, missing or undecodable is remembered
+ * as a failure, logged once like the shell's other errors, and drawn as a
+ * placeholder without being read again.
+ */
+private object BundledImages {
+  private const val FAILURE_LIMIT = 64
+  private val decoded = HashMap<String, ImageBitmap>()
+  private val failed = HashSet<String>()
+
+  @Synchronized
+  fun load(assets: AssetManager, src: String, screenWidthPx: Int): ImageBitmap? {
+    decoded[src]?.let { return it }
+    if (src in failed) return null
+    // The rule runs before any asset path is built from the source.
+    val problem = if (!ImageSource.isValid(src)) {
+      "the source is not a path under assets/"
+    } else {
+      try {
+        val path = "app/" + src
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+        // Halve while the decoded width stays at least the screen width: the
+        // bitmap is never larger than needed (BitmapFactory.Options.inSampleSize).
+        var sample = 1
+        while (screenWidthPx > 0 && bounds.outWidth / (sample * 2) >= screenWidthPx) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
+        if (bitmap == null) {
+          "the file cannot be decoded"
+        } else {
+          decoded[src] = bitmap.asImageBitmap()
+          return decoded[src]
+        }
+      } catch (e: Exception) {
+        "the file is missing or cannot be read: " + e.message
+      }
+    }
+    android.util.Log.e("wear", "image " + src + ": " + problem)
+    if (failed.size < FAILURE_LIMIT) failed.add(src)
+    return null
+  }
+}
+
+/**
+ * A picture of the app's assets. The box is the row's width and either the
+ * image's own aspect ratio or, with a height, that height (\`contain\` shows the
+ * whole picture, \`cover\` fills the box and crops). Without \`alt\` the image is
+ * decorative and has no content description. Values outside the schema's ranges
+ * are clamped so a malformed payload cannot size a view beyond them.
+ */
+@Composable
+private fun BundledImage(node: BodyNode.Image) {
+  val context = LocalContext.current
+  val widthPx = context.resources.displayMetrics.widthPixels
+  val bitmap = remember(node.src, widthPx) {
+    BundledImages.load(context.assets, node.src, widthPx)
+  }
+  if (bitmap == null) {
+    // Same treatment as a node this shell cannot draw, with the file name.
+    Text(
+      text = "unsupported: image " + node.src.substringAfterLast('/'),
+      style = MaterialTheme.typography.caption3,
+    )
+    return
+  }
+  val height = node.height
+  val sized = if (height == null) {
+    Modifier.fillMaxWidth()
+  } else {
+    Modifier.fillMaxWidth().height(height.coerceIn(16, 200).dp)
+  }
+  Image(
+    bitmap = bitmap,
+    contentDescription = node.alt,
+    modifier = sized.clip(RoundedCornerShape((node.radius ?: 0).coerceIn(0, 32).dp)),
+    contentScale = when {
+      height == null -> ContentScale.FillWidth
+      node.fit == "cover" -> ContentScale.Crop
+      else -> ContentScale.Fit
+    },
+  )
 }
 
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
@@ -1158,6 +1283,7 @@ private fun RenderNodeContent(
         }
       }
     }
+    is BodyNode.Image -> BundledImage(node)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

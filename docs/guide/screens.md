@@ -310,6 +310,45 @@ defineApp({
 // expect: Icon
 ```
 
+### image
+
+A picture that ships with the app, drawn by the platform's own image view: `UIImage` on watchOS and `BitmapFactory` on Wear OS. `src` is required. `alt` describes the picture for VoiceOver and TalkBack; without it the image is decorative and hidden from them. Without `height` the image takes the width of its row and its own aspect ratio. With `height` (16 to 200 points or dp), `fit` is `contain` (the whole picture, the default) or `cover` (the box is filled and the picture is cropped). `radius` rounds the corners (0 to 32, 0 by default).
+
+Put the files in the `assets` folder of the app directory, for example `app/assets/route.png`, and name them by their path from the app directory: `src: 'assets/route.png'`.
+
+- A `src` is `assets/` followed by one or more folders and a file name, each starting with a letter or digit and written with letters, digits, `.`, `_`, and `-`, and ending in `.png`, `.jpg`, or `.jpeg`. A name with a space, a `..` segment, a backslash, a URL, or any other extension is a validation error, and the shells check it again before they open a file.
+- `wear sync` copies the files into each platform project (`platforms/watchos/app/assets/` and the Wear OS assets folder), keeps them in step with the folder (a removed file is removed from the project too), and prints how many images it copied and their size. A file whose name does not follow the rule, or whose content is not a PNG or a JPEG, is listed and left out.
+- Limits, checked by `wear sync`: 1 MB (1,048,576 bytes) per file, 8 MB for all files together, and 1024 pixels on the longer side of a PNG. A file over a limit stops the sync with a message that names it.
+- Images are bundled only. There is no loading from a URL.
+- A file that is missing or cannot be decoded draws `unsupported: image <file name>` and logs one error; it is not retried on every render. In `wear dev`, the browser preview shows the files of the folder as they are, and an image that has no file shows its alt text in a dashed box.
+
+```js
+// run
+import { defineApp, WScreen, WImage, WText } from '@wearjs/ui'
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: 'Image',
+        body: [
+          WImage({
+            src: 'assets/route.png',
+            alt: 'Route map',
+            height: 80,
+            fit: 'cover',
+            radius: 12,
+          }),
+          WImage({ src: 'assets/badge.jpg', radius: 8 }),
+          WText('Saturday ride', { role: 'caption', color: 'muted' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Image
+```
+
 ## The render payload
 
 What the host receives for a screen is plain JSON. A shell that gets a payload whose `version` is newer than it supports draws a message to run `wear sync` instead of a partial screen.

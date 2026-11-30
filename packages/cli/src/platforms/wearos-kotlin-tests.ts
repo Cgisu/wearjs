@@ -4,7 +4,14 @@
  * contract without an emulator. This is the native counterpart to the
  * @wearjs/ui serializer tests: the two ends of the render-tree schema.
  */
+import { IMAGE_SRC_CASES } from '../assets'
 import { SHELL_PACKAGE } from './wearos-kotlin'
+
+/** A Kotlin string literal for a path of the image rule table ($ and non-ASCII characters escaped). */
+const kotlinLiteral = (text: string): string =>
+  JSON.stringify(text)
+    .replace(/\$/g, '\\$')
+    .replace(/[\u0080-\uffff]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 export const renderTreeParseTestKt = (
   packageName: string = SHELL_PACKAGE,
@@ -34,7 +41,8 @@ class RenderTreeParseTest {
           {"type": "sectionHeader", "label": "Section"},
           {"type": "divider"},
           {"type": "spacer"},
-          {"type": "icon", "name": "heart", "color": "critical", "size": "large"}
+          {"type": "icon", "name": "heart", "color": "critical", "size": "large"},
+          {"type": "image", "src": "assets/route.png", "alt": "Route", "height": 80, "fit": "cover", "radius": 12}
         ]
       }
     }"""
@@ -43,7 +51,7 @@ class RenderTreeParseTest {
     assertEquals(1, payload.version)
     assertTrue(payload.canGoBack)
     assertEquals("Home", payload.title)
-    assertEquals(10, payload.body.size)
+    assertEquals(11, payload.body.size)
     assertTrue(payload.body[0] is BodyNode.Text)
     assertTrue(payload.body[1] is BodyNode.Metric)
     assertTrue(payload.body[2] is BodyNode.ListView)
@@ -54,6 +62,14 @@ class RenderTreeParseTest {
     assertTrue(payload.body[7] is BodyNode.Divider)
     assertTrue(payload.body[8] is BodyNode.Spacer)
     assertTrue(payload.body[9] is BodyNode.Icon)
+    assertTrue(payload.body[10] is BodyNode.Image)
+
+    val image = payload.body[10] as BodyNode.Image
+    assertEquals("assets/route.png", image.src)
+    assertEquals("Route", image.alt)
+    assertEquals(80, image.height)
+    assertEquals("cover", image.fit)
+    assertEquals(12, image.radius)
 
     val icon = payload.body[9] as BodyNode.Icon
     assertEquals("heart", icon.name)
@@ -103,6 +119,44 @@ class RenderTreeParseTest {
     val nested = (payload.body[4] as BodyNode.Card).body[0] as BodyNode.Icon
     assertEquals("bell", nested.name)
     assertEquals("accent", nested.color)
+  }
+
+  @Test
+  fun imagePropsAreOptionalAndItsSourceIsNotCheckedByTheParser() {
+    val json = """{
+      "version": 1,
+      "canGoBack": false,
+      "screen": {"body": [
+        {"type": "image", "src": "assets/a.jpg"},
+        {"type": "image", "src": "../outside.png", "height": 40},
+        {"type": "card", "body": [{"type": "image", "src": "assets/b.png", "alt": ""}]}
+      ]}
+    }"""
+    val payload = RenderPayload.parse(json)!!
+
+    val plain = payload.body[0] as BodyNode.Image
+    assertEquals("assets/a.jpg", plain.src)
+    assertNull(plain.alt)
+    assertNull(plain.height)
+    assertNull(plain.fit)
+    assertNull(plain.radius)
+    // The parser keeps the source as written; the renderer checks it before opening a file.
+    assertEquals("../outside.png", (payload.body[1] as BodyNode.Image).src)
+    assertEquals(40, (payload.body[1] as BodyNode.Image).height)
+    val nested = (payload.body[2] as BodyNode.Card).body[0] as BodyNode.Image
+    assertEquals("", nested.alt)
+  }
+
+  @Test
+  fun imageSourceRuleAcceptsOnlyBundledPaths() {
+    val accepted = listOf(
+${IMAGE_SRC_CASES.accepted.map(src => `      ${kotlinLiteral(src)},`).join('\n')}
+    )
+    val rejected = listOf(
+${IMAGE_SRC_CASES.rejected.map(src => `      ${kotlinLiteral(src)},`).join('\n')}
+    )
+    for (src in accepted) assertTrue("accepted: " + src, ImageSource.isValid(src))
+    for (src in rejected) assertTrue("rejected: " + src, !ImageSource.isValid(src))
   }
 
   @Test

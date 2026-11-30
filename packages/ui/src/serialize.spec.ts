@@ -2,8 +2,10 @@ import * as fs from 'fs'
 import * as path from 'path'
 import {
   button,
+  card,
   divider,
   icon,
+  image,
   list,
   metric,
   progressRing,
@@ -45,6 +47,33 @@ describe('builders', () => {
       color: 'warning',
       size: 'large',
     })
+  })
+
+  it('builds an image node with optional alt, height, fit and radius', () => {
+    expect(image({ src: 'assets/a.png' })).toEqual({ type: 'image', src: 'assets/a.png' })
+    expect(image({ src: 'assets/a.jpg', alt: 'Map', height: 90, fit: 'cover', radius: 8 })).toEqual(
+      {
+        type: 'image',
+        src: 'assets/a.jpg',
+        alt: 'Map',
+        height: 90,
+        fit: 'cover',
+        radius: 8,
+      },
+    )
+  })
+
+  it('serializes an image inside a card without registering a handler', () => {
+    const registry = new HandlerRegistry()
+    const tree = serializeScreen(
+      screen({ body: [card({ body: [image({ src: 'assets/a.png', height: 40 })] })] }),
+      registry,
+    )
+    expect(tree.body[0]).toEqual({
+      type: 'card',
+      body: [{ type: 'image', src: 'assets/a.png', height: 40 }],
+    })
+    expect(registry.size()).toBe(0)
   })
 
   it('passes the icon prop of buttons and list items through', () => {

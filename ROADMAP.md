@@ -167,10 +167,11 @@ around it. In order:
    Wear OS, as a node and as an optional leading glyph on buttons and list
    rows. Glyphs common in watch apps (pause, stop, timer, run, and others)
    are missing because the core Material artifact has no counterpart; they
-   need vector paths of their own in the Wear OS shell. Next: `image`
-   (real apps need a visual surface beyond text and metrics), then
-   `slider`, `stepper`, `chip`. Each lands schema → DSL → both renderers →
-   docs in one commit.
+   need vector paths of their own in the Wear OS shell. `image` is in
+   place for pictures bundled with the app (PNG and JPEG under the app's
+   `assets/` folder, copied by `wear sync` with size limits); loading
+   from the network is not. Next: `slider`, `stepper`, `chip`. Each lands
+   schema → DSL → both renderers → docs in one commit.
    `slider` and `stepper` need numeric action values (actions carry strings
    today). `input` is **deferred to v0.3**: text entry on a watch means
    dictation / scribble on watchOS and `RemoteInput` on Wear OS — a

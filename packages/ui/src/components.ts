@@ -3,6 +3,7 @@ import {
   card,
   divider,
   icon,
+  image,
   list,
   metric,
   progressRing,
@@ -31,6 +32,7 @@ export const WCard = card
 export const WSectionHeader = sectionHeader
 export const WDivider = divider
 export const WIcon = icon
+export const WImage = image
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

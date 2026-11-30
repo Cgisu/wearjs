@@ -6,5 +6,6 @@
 export * from './specs'
 export { ICONS, ICON_NAMES } from './icons'
 export type { IconMapping } from './icons'
+export { IMAGE_SRC_PATTERN } from './image'
 export { validatePayload } from './validate'
 export { renderReference } from './reference'

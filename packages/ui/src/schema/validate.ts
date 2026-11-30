@@ -18,10 +18,17 @@ function checkProp(
 ): void {
   switch (spec.kind) {
     case 'string':
-    case 'handler':
-      if (typeof value !== 'string')
+    case 'handler': {
+      if (typeof value !== 'string') {
         problems.push(`${path}: expected string, got ${describe(value)}`)
+        return
+      }
+      const pattern = 'pattern' in spec ? spec.pattern : undefined
+      if (pattern !== undefined && !new RegExp(pattern).test(value)) {
+        problems.push(`${path}: ${JSON.stringify(value)} does not match ${pattern}`)
+      }
       return
+    }
     case 'boolean':
       if (typeof value !== 'boolean')
         problems.push(`${path}: expected boolean, got ${describe(value)}`)
@@ -29,6 +36,10 @@ function checkProp(
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) {
         problems.push(`${path}: expected number, got ${describe(value)}`)
+        return
+      }
+      if ('integer' in spec && spec.integer && !Number.isInteger(value)) {
+        problems.push(`${path}: expected a whole number, got ${value}`)
         return
       }
       const range = 'range' in spec ? spec.range : undefined

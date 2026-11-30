@@ -5,6 +5,7 @@ import {
   card,
   divider,
   icon,
+  image,
   list,
   metric,
   progressRing,
@@ -16,7 +17,15 @@ import {
 } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { defineTheme, resetTheme } from './theme'
-import { ACTION_SPEC, ICONS, ICON_NAMES, NODE_SPECS, PAYLOAD_SPEC, validatePayload } from './schema'
+import {
+  ACTION_SPEC,
+  ICONS,
+  ICON_NAMES,
+  IMAGE_SRC_PATTERN,
+  NODE_SPECS,
+  PAYLOAD_SPEC,
+  validatePayload,
+} from './schema'
 import type { PropSpec } from './schema'
 
 const fixtureDir = path.join(__dirname, 'fixtures')
@@ -63,6 +72,13 @@ describe('golden fixtures', () => {
             ],
           }),
           icon({ name: 'heart', color: 'critical', size: 'large' }),
+          image({
+            src: 'assets/route.png',
+            alt: 'Route map',
+            height: 80,
+            fit: 'cover',
+            radius: 12,
+          }),
         ],
       }),
       registry,
@@ -235,10 +251,120 @@ describe('validatePayload', () => {
     })
   })
 
+  describe('images', () => {
+    const withImage = (props: Record<string, unknown>): Record<string, any> => {
+      const payload = valid()
+      payload.screen.body = [{ type: 'image', ...props }]
+      return payload
+    }
+
+    it('accepts a source alone and every prop at its bounds', () => {
+      expect(validatePayload(withImage({ src: 'assets/a.png' }))).toEqual([])
+      for (const [height, radius, fit] of [
+        [16, 0, 'contain'],
+        [200, 32, 'cover'],
+      ]) {
+        expect(
+          validatePayload(withImage({ src: 'assets/a.jpg', alt: '', height, radius, fit })),
+        ).toEqual([])
+      }
+    })
+
+    it('requires src', () => {
+      expect(validatePayload(withImage({ alt: 'x' }))).toEqual(['screen.body[0].src: required'])
+    })
+
+    it.each([
+      [{ height: 15 }, 'screen.body[0].height: 15 is outside 16..200'],
+      [{ height: 201 }, 'screen.body[0].height: 201 is outside 16..200'],
+      [{ height: 80.5 }, 'screen.body[0].height: expected a whole number, got 80.5'],
+      [{ height: '80' }, 'screen.body[0].height: expected number, got string'],
+      [{ radius: -1 }, 'screen.body[0].radius: -1 is outside 0..32'],
+      [{ radius: 33 }, 'screen.body[0].radius: 33 is outside 0..32'],
+      [{ radius: 2.5 }, 'screen.body[0].radius: expected a whole number, got 2.5'],
+      [{ fit: 'fill' }, 'screen.body[0].fit: expected one of contain, cover, got "fill"'],
+      [{ alt: 3 }, 'screen.body[0].alt: expected string, got number'],
+    ])('rejects %j', (props, problem) => {
+      expect(validatePayload(withImage({ src: 'assets/a.png', ...props }))).toEqual([problem])
+    })
+
+    it('reports a rejected src with the rule', () => {
+      const [problem] = validatePayload(withImage({ src: '../a.png' }))
+      expect(problem).toBe(`screen.body[0].src: "../a.png" does not match ${IMAGE_SRC_PATTERN}`)
+    })
+  })
+
   it('validates the theme', () => {
     const payload = valid()
     payload.theme = { accent: 5 }
     expect(validatePayload(payload)).toEqual(['theme.accent: expected string, got number'])
+  })
+})
+
+describe('image src rule', () => {
+  const rule = new RegExp(IMAGE_SRC_PATTERN)
+  const accepted = [
+    'assets/a.png',
+    'assets/route.PNG',
+    'assets/photo.jpg',
+    'assets/photo.JPEG',
+    'assets/photo.JpG',
+    'assets/jpeg.jpeg',
+    'assets/sub/dir/map_1-small.v2.png',
+    'assets/a..b.png',
+    'assets/a.b.c.jpg',
+    'assets/0.png',
+  ]
+  const rejected = [
+    ['empty', ''],
+    ['the folder only', 'assets'],
+    ['the folder with a slash', 'assets/'],
+    ['no folder', 'a.png'],
+    ['wrong folder', 'asset/a.png'],
+    ['folder in another case', 'Assets/a.png'],
+    ['a parent segment', 'assets/../a.png'],
+    ['a parent segment first', '../assets/a.png'],
+    ['a parent segment inside', 'assets/sub/../../a.png'],
+    ['a parent segment last', 'assets/sub/..'],
+    ['a current-directory segment', 'assets/./a.png'],
+    ['a long dot segment', 'assets/.../a.png'],
+    ['an absolute path', '/assets/a.png'],
+    ['an absolute path elsewhere', '/etc/passwd.png'],
+    ['a backslash', 'assets\\a.png'],
+    ['a backslash parent', 'assets/..\\a.png'],
+    ['an encoded dot', 'assets/%2e%2e/a.png'],
+    ['an encoded dot upper', 'assets/%2E%2E/a.png'],
+    ['an encoded slash', 'assets%2fa.png'],
+    ['an encoded name', 'assets/a%2epng'],
+    ['an empty segment', 'assets//a.png'],
+    ['an empty segment inside', 'assets/sub//a.png'],
+    ['a trailing slash', 'assets/a.png/'],
+    ['another extension', 'assets/a.gif'],
+    ['an svg', 'assets/a.svg'],
+    ['no extension', 'assets/a'],
+    ['an extension with no name', 'assets/.png'],
+    ['an extension in the middle', 'assets/a.png.txt'],
+    ['an extension only by a dot-less name', 'assets/apng'],
+    ['a space', 'assets/a b.png'],
+    ['a newline', 'assets/a\n.png'],
+    ['a trailing newline', 'assets/a.png\n'],
+    ['a null byte', 'assets/a\0.png'],
+    ['non-ASCII letters', 'assets/caf\u00e9.png'],
+    ['a URL', 'https://example.com/a.png'],
+    ['a file URL', 'file:///assets/a.png'],
+    ['a data URL', 'data:image/png;base64,AAAA'],
+    ['a protocol-relative URL', '//example.com/assets/a.png'],
+    ['a query', 'assets/a.png?x=1'],
+    ['a fragment', 'assets/a.png#x'],
+    ['a colon', 'assets/a:b.png'],
+  ] as const
+
+  it.each(accepted)('accepts %s', src => {
+    expect(rule.test(src)).toBe(true)
+  })
+
+  it.each(rejected)('rejects %s', (_label, src) => {
+    expect(rule.test(src)).toBe(false)
   })
 })
 
@@ -292,6 +418,7 @@ describe('schema bundle isolation', () => {
     const barrel = require('./index') as Record<string, unknown>
     for (const name of [
       'NODE_SPECS',
+      'IMAGE_SRC_PATTERN',
       'PAYLOAD_SPEC',
       'ACTION_SPEC',
       'validatePayload',

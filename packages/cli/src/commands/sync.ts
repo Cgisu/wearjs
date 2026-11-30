@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { buildSync, transformSync } from 'esbuild'
 import * as ts from 'typescript'
+import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
 import { getPlatformDefinition } from '../platforms'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
@@ -13,6 +14,8 @@ export interface SyncResult {
   bundleBytes: number
   /** Shell files rewritten or removed because the generated shell changed. */
   refreshed: string[]
+  /** The images of `<appDir>/assets/` that went into the platform project. */
+  assets: { count: number; bytes: number; skipped: string[] }
 }
 
 /**
@@ -50,6 +53,11 @@ export function syncProject(
   options: { dev?: boolean } = {},
 ): SyncResult[] {
   const entry = resolveAppEntry(projectDir)
+
+  // Read and checked before anything is written: an image over a limit stops
+  // the sync with the platforms untouched. The platform generators read the
+  // same folder, so the files are copied as managed files of the shell.
+  const assets = scanAssets(path.dirname(entry))
 
   const targets = only ? [only] : addedPlatforms(projectDir)
   if (targets.length === 0) {
@@ -114,6 +122,7 @@ export function syncProject(
       platform: name,
       bundleBytes: Buffer.byteLength(appJs),
       refreshed: [...shell.written, ...shell.created, ...shell.removed],
+      assets: { count: assets.files.length, bytes: assets.bytes, skipped: assets.skipped },
     })
   }
   return results

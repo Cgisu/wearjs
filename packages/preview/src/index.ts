@@ -5,6 +5,7 @@ export {
   RENDERED_NODE_TYPES,
   SUPPORTED_SCHEMA_VERSION,
   BACK_HANDLER,
+  IMAGE_SRC_PATTERN,
 } from './render'
 export { ICON_DRAWINGS } from './icons'
 export type { IconDrawing } from './icons'

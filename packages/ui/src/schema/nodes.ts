@@ -40,6 +40,10 @@ export type IconSize = (typeof ICON_SIZES)[number]
 
 export type { IconName }
 
+/** How an image fills its box when a `height` is set. */
+export const IMAGE_FITS = ['contain', 'cover'] as const
+export type ImageFit = (typeof IMAGE_FITS)[number]
+
 export interface TextNode {
   type: 'text'
   value: string
@@ -133,6 +137,25 @@ export interface IconNode {
   size?: IconSize
 }
 
+/**
+ * A picture bundled with the app (a file under `<appDir>/assets/`, copied into
+ * each shell by `wear sync`), drawn by the platform's own image view. Network
+ * images are not supported.
+ */
+export interface ImageNode {
+  type: 'image'
+  /** Path of the file relative to the app directory; see `IMAGE_SRC_PATTERN`. */
+  src: string
+  /** Description for assistive technology; without it the image is decorative. */
+  alt?: string
+  /** Height in points (dp), 16 to 200; without it the image takes its own aspect ratio. */
+  height?: number
+  /** Meaningful with `height`; `contain` when omitted. */
+  fit?: ImageFit
+  /** Corner radius in points (dp), 0 to 32; 0 when omitted. */
+  radius?: number
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -145,6 +168,7 @@ export type BodyNode =
   | SectionHeaderNode
   | DividerNode
   | IconNode
+  | ImageNode
 
 export interface ScreenNode {
   type: 'screen'

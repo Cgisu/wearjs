@@ -7,6 +7,8 @@ import type {
   IconName,
   IconNode,
   IconSize,
+  ImageFit,
+  ImageNode,
   ListItem,
   ListNode,
   MetricNode,
@@ -58,6 +60,7 @@ export type AuthoredBodyNode =
   | SectionHeaderNode
   | DividerNode
   | IconNode
+  | ImageNode
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -138,5 +141,18 @@ export const icon = (props: {
   color?: GlanceColor
   size?: IconSize
 }): IconNode => ({ type: 'icon', ...props })
+
+/**
+ * A picture bundled with the app: `src` is `assets/<file>` relative to the app
+ * directory. The builder does not check `src`; `validatePayload` does, and the
+ * shells re-check it before opening a file.
+ */
+export const image = (props: {
+  src: string
+  alt?: string
+  height?: number
+  fit?: ImageFit
+  radius?: number
+}): ImageNode => ({ type: 'image', ...props })
 
 export type BodyNodes = BodyNode[]

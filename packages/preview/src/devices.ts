@@ -27,6 +27,12 @@ export interface PreviewOptions {
   skin: Skin
   /** Defaults to the 45 mm watch for `watchos` and the large round watch for `wearos`. */
   size?: DeviceSizeName
+  /**
+   * URL prefix put before the `src` of an image node (for example
+   * `/__wear/`, so `assets/route.png` is requested as `/__wear/assets/route.png`).
+   * Without it images are drawn as labelled boxes and nothing is requested.
+   */
+  assetBase?: string
 }
 
 export const defaultSize = (skin: Skin): DeviceSizeName =>

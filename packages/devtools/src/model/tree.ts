@@ -47,6 +47,7 @@ export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: P
   sectionHeader: p => text(p.label),
   divider: () => '',
   icon: p => text(p.name),
+  image: p => text(p.alt) || text(p.src).slice(text(p.src).lastIndexOf('/') + 1),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
 }
 

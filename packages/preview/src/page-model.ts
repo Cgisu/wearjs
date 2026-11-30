@@ -42,6 +42,8 @@ export interface PreviewPageOptions {
   skin?: Skin
   size?: DeviceSizeName
   session?: PageSession
+  /** URL prefix of bundled images (see `PreviewOptions.assetBase`); the dev page sets it. */
+  assetBase?: string
   /** Entries kept in the console panel (default 200). */
   maxEntries?: number
   /**
@@ -57,6 +59,7 @@ export interface NormalizedPageOptions {
   skin: Skin
   size: DeviceSizeName
   session?: PageSession
+  assetBase?: string
   maxEntries: number
   panel: PanelMode
 }
@@ -255,6 +258,7 @@ export const normalizePageOptions = (
     skin,
     size,
     session: options.session,
+    assetBase: typeof options.assetBase === 'string' ? options.assetBase : undefined,
     maxEntries: typeof max === 'number' && max >= 1 ? Math.floor(max) : DEFAULT_MAX_ENTRIES,
     panel: options.panel === 'none' ? 'none' : 'console',
   }

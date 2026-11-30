@@ -12,6 +12,7 @@ export {
   sectionHeader,
   divider,
   icon,
+  image,
 } from './builders'
 export type {
   AuthoredScreen,
@@ -35,6 +36,7 @@ export {
   WSectionHeader,
   WDivider,
   WIcon,
+  WImage,
   defineGlance,
 } from './components'
 export type { GlanceOptions } from './components'

@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
+import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
 import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
@@ -530,6 +531,9 @@ include ':app'
         scaffold: true,
       },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
+      // The images of image nodes, next to the bundle: AssetManager opens
+      // them as app/assets/<name>.
+      ...assetFiles(ctx, 'app/src/main/assets/app'),
       {
         path: '.gitignore',
         // The signing settings and keys must never be committed.

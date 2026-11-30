@@ -145,6 +145,11 @@ describe('normalizePageOptions', () => {
       panel: 'console',
     })
   })
+  it('keeps the asset base for the previews and drops a value that is not text', () => {
+    expect(normalizePageOptions({ assetBase: '/__wear/' }).assetBase).toBe('/__wear/')
+    expect(normalizePageOptions().assetBase).toBeUndefined()
+    expect(normalizePageOptions({ assetBase: 5 as unknown as string }).assetBase).toBeUndefined()
+  })
   it('prefers explicit options over stored choices and ignores invalid values', () => {
     const stored = { skin: 'wearos', size: 'wearos-small' }
     expect(normalizePageOptions({}, stored)).toMatchObject({ skin: 'wearos', size: 'wearos-small' })

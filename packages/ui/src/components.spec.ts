@@ -1,6 +1,16 @@
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
-import { WScreen, WMetric, WList, WCard, WToggle, WButton, WIcon, defineGlance } from './components'
-import { icon } from './builders'
+import {
+  WScreen,
+  WMetric,
+  WList,
+  WCard,
+  WToggle,
+  WButton,
+  WIcon,
+  WImage,
+  defineGlance,
+} from './components'
+import { icon, image } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -31,6 +41,22 @@ describe('WIcon', () => {
       id: 'a',
       label: 'A',
       icon: 'star',
+    })
+  })
+})
+
+describe('WImage', () => {
+  it('is the image builder', () => {
+    expect(WImage).toBe(image)
+    expect(
+      WImage({ src: 'assets/a.png', alt: 'A', height: 64, fit: 'contain', radius: 4 }),
+    ).toEqual({
+      type: 'image',
+      src: 'assets/a.png',
+      alt: 'A',
+      height: 64,
+      fit: 'contain',
+      radius: 4,
     })
   })
 })

@@ -1,4 +1,5 @@
 import { ICONS } from './icons'
+import { IMAGE_SRC_PATTERN } from './image'
 import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
 import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
@@ -27,7 +28,9 @@ const table = (header: string[], rows: string[][]): string => {
 const kindCell = (spec: PropSpec | EnvelopeProp): string => {
   const values = 'values' in spec && spec.values ? `: ${spec.values.join(', ')}` : ''
   const range = 'range' in spec && spec.range ? `, ${spec.range[0]} to ${spec.range[1]}` : ''
-  return `${spec.kind}${values}${range}`
+  const whole = 'integer' in spec && spec.integer ? ', whole' : ''
+  const pattern = 'pattern' in spec && spec.pattern ? ', pattern' : ''
+  return `${spec.kind}${values}${range}${whole}${pattern}`
 }
 
 const propRows = (props: Readonly<Record<string, PropSpec | EnvelopeProp>>): string[][] =>
@@ -97,6 +100,9 @@ export function renderReference(): string {
         code(mapping.material),
       ]),
     ),
+    '### Image sources',
+    `The ${code('src')} of an ${code('image')} node is a file of the app directory, written ${code('assets/<path>.png')}, ${code('.jpg')} or ${code('.jpeg')}. The path must match this regular expression, written without flags, in every layer (validator, ${code('wear sync')}, dev server, preview and both shells):`,
+    ['```text', IMAGE_SRC_PATTERN, '```'].join('\n'),
     '### Payload envelope',
     'Sent to the renderer on every render.',
     table(PROP_HEADER, propRows(PAYLOAD_SPEC)),

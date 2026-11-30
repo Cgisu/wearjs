@@ -70,6 +70,11 @@ const build = (
   if (node.text !== undefined) {
     el.textContent = node.text
   }
+  if (node.tag === 'img') {
+    // A file the server does not have: show the alt text in a dashed box
+    // instead of the browser's broken-image icon.
+    el.addEventListener('error', () => el.classList.add('wear-image-missing'))
+  }
   if (node.action) {
     el.addEventListener('click', () => onActivate(node))
   }

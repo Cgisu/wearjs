@@ -61,10 +61,11 @@ actions with the `renderId` of the last payload drawn when the handle did not.
 
 ## Options
 
-| Option | Values                    | Default                                              |
-| ------ | ------------------------- | ---------------------------------------------------- |
-| `skin` | `'watchos'` or `'wearos'` | required                                             |
-| `size` | a key of `DEVICE_SIZES`   | `watchos-45` for watchOS, `wearos-large` for Wear OS |
+| Option      | Values                    | Default                                              |
+| ----------- | ------------------------- | ---------------------------------------------------- |
+| `skin`      | `'watchos'` or `'wearos'` | required                                             |
+| `size`      | a key of `DEVICE_SIZES`   | `watchos-45` for watchOS, `wearos-large` for Wear OS |
+| `assetBase` | a URL prefix              | none: images are drawn as labelled boxes             |
 
 `DEVICE_SIZES` holds logical sizes (width, height, `round`) for `watchos-41`,
 `watchos-45`, `watchos-49`, `wearos-small` and `wearos-large`. Skin and size
@@ -82,6 +83,15 @@ are independent: a watchOS skin can be drawn at a round size.
   variables as text. They resemble the platform glyphs without reproducing
   them. An icon node with a name the preview cannot draw renders
   `unsupported: icon <name>`; a button or row with such a name shows no glyph.
+- An image node draws an `<img>` whose URL is `assetBase` followed by the
+  node's `src` (`/__wear/` and `assets/route.png` give
+  `/__wear/assets/route.png`; the dev page sets it and serves that route from
+  the project's assets folder). `alt` is the alternative text, empty for a
+  decorative image; `height`, `fit` and `radius` become CSS. Without
+  `assetBase`, and for a `src` that does not follow the schema's rule, no URL
+  is requested: the first case draws a labelled box and the second renders
+  `unsupported: image <file name>`. `IMAGE_SRC_PATTERN` is a copy of the
+  schema's rule; a test keeps the two equal.
 - A payload whose `version` is newer than this package supports renders one
   message asking to update, instead of the tree.
 - `PREVIEW_CSS` is plain CSS with no images or web fonts and is exported so a

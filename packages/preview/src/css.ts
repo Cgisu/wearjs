@@ -87,6 +87,15 @@ export const PREVIEW_CSS = `
 .wear-row-text { display: flex; flex-direction: column; min-width: 0; }
 .wear-skin-watchos .wear-row-icon, .wear-skin-wearos .wear-row-icon { align-items: center; }
 .wear-skin-watchos .wear-row-text { align-items: flex-start; text-align: left; }
+.wear-image { display: block; width: 100%; height: auto; flex: none; max-width: 100%; }
+.wear-image-contain { object-fit: contain; }
+.wear-image-cover { object-fit: cover; }
+.wear-image-missing { min-height: 48px; border: 1px dashed var(--wear-hairline); background: var(--wear-fill); font-size: 11px; color: var(--wear-muted); }
+.wear-image-placeholder {
+  display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 6px;
+  border: 1px dashed var(--wear-hairline); background: var(--wear-fill); overflow: hidden;
+  font-size: 11px; color: var(--wear-muted); text-align: center; word-break: break-all;
+}
 .wear-unsupported { font-size: 11px; color: var(--wear-muted); }
 .wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
 .wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }

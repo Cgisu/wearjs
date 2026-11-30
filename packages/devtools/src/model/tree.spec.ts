@@ -73,6 +73,7 @@ describe('outline of all-nodes.json', () => {
     expect(at('body.9').label).toBe('3 children')
     expect(at('body.9.body.2.body.1').label).toBe('Alert: 9')
     expect(at('body.10').label).toBe('heart')
+    expect(at('body.11').label).toBe('Route map')
   })
 
   it('labels an icon node by its name and lists the names in the reference', () => {
@@ -90,6 +91,18 @@ describe('outline of all-nodes.json', () => {
       ICON_NAMES,
     )
     expect(at('body.10').action).toBeUndefined()
+  })
+
+  it('labels an image by its alt text, or by its file name when it has none', () => {
+    expect(labelFor('image', { type: 'image', src: 'assets/sub/a.png', alt: 'Map' })).toBe('Map')
+    expect(labelFor('image', { type: 'image', src: 'assets/sub/a.png' })).toBe('a.png')
+    expect(labelFor('image', { type: 'image', src: 'assets/b.jpg', alt: '' })).toBe('b.jpg')
+    const details = describeNode(at('body.11'))
+    expect(details.known).toBe(true)
+    expect(details.props.map(prop => prop.name)).toEqual(['src', 'alt', 'height', 'fit', 'radius'])
+    expect(details.missing).toEqual([])
+    expect(details.reference).toMatchObject({ builder: 'image', component: 'WImage' })
+    expect(at('body.11').action).toBeUndefined()
   })
 
   it('gives buttons, list rows and toggles the command that triggers them', () => {

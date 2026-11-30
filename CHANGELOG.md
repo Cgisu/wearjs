@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `image` node (`image`, `WImage`): a picture bundled with the app, from
+  `<appDir>/assets/` (`assets/<path>.png`, `.jpg` or `.jpeg`), with `alt`,
+  `height` (16 to 200), `fit` (`contain` or `cover`) and `radius` (0 to 32).
+  watchOS draws it with `UIImage` and Wear OS with `BitmapFactory`, each
+  decoding a file once and drawing a placeholder when it is missing. The
+  schema version stays 1; the `src` rule is exported as `IMAGE_SRC_PATTERN`
+  and every layer checks it.
+- `wear sync` copies the images into each platform project as managed files,
+  skips files that are not PNG or JPEG images, and stops with a message that
+  names the file when one is over 1 MB, the total is over 8 MB, or a PNG is
+  over 1024 pixels on its longer side.
+- `wear dev` serves the images at `/__wear/assets/<path>` under the same
+  request checks as its other routes, and the preview takes an `assetBase`
+  option to request them.
 - `icon` node (`icon`, `WIcon`) and an `icon` prop on buttons and list rows:
   a glyph from a set of 34 semantic names (`heart`, `play`, `settings`,
   `chevron-right`, and others) in sizes `small`, `medium` and `large`, with

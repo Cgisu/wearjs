@@ -26,6 +26,7 @@ import {
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { resolveCapabilities } from './capabilities'
+import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { resolveIcon } from './icon'
@@ -352,6 +353,7 @@ export const watchosPlatform: PlatformDefinition = {
         content: renderInteractionUITestsSwift,
       },
       ...quickjsFiles(),
+      ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
         content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,

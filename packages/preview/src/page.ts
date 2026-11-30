@@ -181,8 +181,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   skinSelect.value = skin
   sizeSelect.value = size
 
-  const preview = mountPreview(watch, { skin, size })
-  const mirror = mountPreview(mirrorWatch, { skin, size })
+  const preview = mountPreview(watch, { skin, size, assetBase: config.assetBase })
+  const mirror = mountPreview(mirrorWatch, { skin, size, assetBase: config.assetBase })
   const host = createPreviewHost(preview)
   ;(globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ = host
 

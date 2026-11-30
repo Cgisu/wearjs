@@ -40,7 +40,15 @@
           }
         ]
       },
-      { "type": "icon", "name": "heart", "color": "critical", "size": "large" }
+      { "type": "icon", "name": "heart", "color": "critical", "size": "large" },
+      {
+        "type": "image",
+        "src": "assets/route.png",
+        "alt": "Route map",
+        "height": 80,
+        "fit": "cover",
+        "radius": 12
+      }
     ]
   },
   "canGoBack": true,

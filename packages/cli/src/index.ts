@@ -5,6 +5,7 @@ import { configWarnings } from './config'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
+import type { SyncResult } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
@@ -48,6 +49,20 @@ export {
 
 const refreshedNote = (count: number): string =>
   count > 0 ? `, refreshed ${count} shell file${count === 1 ? '' : 's'}` : ''
+
+/** The images that went into a platform project, for the sync lines; empty when there are none. */
+const imagesNote = (assets: SyncResult['assets']): string =>
+  assets.count > 0
+    ? `, ${assets.count} image${assets.count === 1 ? '' : 's'} (${(assets.bytes / 1024).toFixed(1)} kB)`
+    : ''
+
+/** The files of the assets folder that were left out, named once however many platforms synced. */
+const warnSkippedImages = (results: SyncResult[]): void => {
+  const skipped = results[0]?.assets.skipped ?? []
+  if (skipped.length > 0) {
+    log.warn(`not copied from the assets folder:\n  ${skipped.join('\n  ')}`)
+  }
+}
 
 const deps = {
   runner: runCommand,
@@ -109,12 +124,15 @@ export function buildProgram(cwd = process.cwd()): Command {
       for (const warning of configWarnings(cwd)) {
         log.warn(warning)
       }
-      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
+      const results = syncProject(cwd, platform, { dev: options.dev })
+      for (const result of results) {
         log.success(
           `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+            imagesNote(result.assets) +
             refreshedNote(result.refreshed.length),
         )
       }
+      warnSkippedImages(results)
     })
 
   program
@@ -210,9 +228,11 @@ export function buildProgram(cwd = process.cwd()): Command {
         for (const synced of result.synced) {
           log.step(
             `${synced.platform}: synced app.js (${(synced.bundleBytes / 1024).toFixed(1)} kB)` +
+              imagesNote(synced.assets) +
               refreshedNote(synced.refreshed.length),
           )
         }
+        warnSkippedImages(result.synced)
         log.success(`${platform} build finished (${result.executed.length} steps)`)
         for (const line of result.summary) {
           log.info(line)
@@ -229,12 +249,15 @@ export function buildProgram(cwd = process.cwd()): Command {
     .action(async (platform: string, options: { device?: boolean | string; dev?: boolean }) => {
       // Like Capacitor's `cap run`: sync first so the deployed app always
       // carries the latest bundle, then build + deploy + launch.
-      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
+      const synced = syncProject(cwd, platform, { dev: options.dev })
+      for (const result of synced) {
         log.step(
           `${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+            imagesNote(result.assets) +
             refreshedNote(result.refreshed.length),
         )
       }
+      warnSkippedImages(synced)
       const { executed, notes } = await runPlatform(cwd, platform, deps, {
         device: options.device,
       })

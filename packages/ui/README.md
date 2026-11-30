@@ -54,6 +54,7 @@ repository root to regenerate this section.
 | `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                     |
 | `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                                                       |
 | `icon`          | `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS. |
+| `image`         | `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.               |
 
 ### `screen`
 
@@ -172,6 +173,18 @@ A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and M
 | `color` | color: default, accent, positive, warning, critical, muted                                                                                                                                                                                                                                                | no       | Semantic color of the glyph.                                                                |
 | `size`  | enum: small, medium, large                                                                                                                                                                                                                                                                                | no       | Glyph size, small, medium or large; medium when omitted.                                    |
 
+### `image`
+
+A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS. Not interactive. Leaf node.
+
+| Prop     | Kind                     | Required | Description                                                                                                                                                                                                   |
+| -------- | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`    | string, pattern          | yes      | Path of a PNG or JPEG file under the app directory, written assets/<name>.png (or .jpg, .jpeg), each segment starting with a letter or digit and continuing with letters, digits, dot, underscore and hyphen. |
+| `alt`    | string                   | no       | Description for assistive technology. Without it the image is decorative and hidden from it.                                                                                                                  |
+| `height` | number, 16 to 200, whole | no       | Height in points or dp. Without it the image takes the width of the row and its own aspect ratio.                                                                                                             |
+| `fit`    | enum: contain, cover     | no       | How the picture fills the box when height is set: contain (the whole picture, the default) or cover (fills the box and crops).                                                                                |
+| `radius` | number, 0 to 32, whole   | no       | Corner radius in points or dp; 0 when omitted.                                                                                                                                                                |
+
 ### Semantic colors
 
 Colors are names, never raw values. Each renderer maps them to its own palette, and an app theme can override every name except `default`. Values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`.
@@ -223,6 +236,14 @@ The glyphs of `icon` nodes and of the `icon` prop of buttons and list items, in 
 | `menu`          | `line.horizontal.3`             | `Filled.Menu`                            |
 | `cart`          | `cart.fill`                     | `Filled.ShoppingCart`                    |
 | `thumb-up`      | `hand.thumbsup.fill`            | `Filled.ThumbUp`                         |
+
+### Image sources
+
+The `src` of an `image` node is a file of the app directory, written `assets/<path>.png`, `.jpg` or `.jpeg`. The path must match this regular expression, written without flags, in every layer (validator, `wear sync`, dev server, preview and both shells):
+
+```text
+^assets(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$
+```
 
 ### Payload envelope
 
