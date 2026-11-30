@@ -1,0 +1,339 @@
+import * as vm from 'vm'
+import type { DevtoolsEvent } from '@wearjs/core/devtools'
+import { createExtensionAdapter } from './adapter'
+import type { EvalException, ExtensionApi } from './adapter'
+import { BRIDGE_GLOBAL, QUEUE_LIMIT } from './bridge'
+
+const event = (n: number): DevtoolsEvent => ({
+  type: 'log',
+  level: 'info',
+  message: `m${n}`,
+  at: n,
+})
+
+/** A page: a vm context with an optional fake hook and preview page. */
+const createPage = () => {
+  let context = vm.createContext({})
+  const hookSource = `
+    globalThis.__WEAR_DEVTOOLS__ = (function () {
+      var listeners = [], past = [], sent = [];
+      return {
+        version: 1, sent: sent, listeners: listeners,
+        subscribe: function (l) { listeners.push(l); return function () { listeners.splice(listeners.indexOf(l), 1); }; },
+        buffered: function () { return past.slice(); },
+        send: function (c) { sent.push(c); },
+        emit: function (e) { past.push(e); listeners.slice().forEach(function (l) { l(e); }); }
+      };
+    })();`
+  const pageSource = `
+    globalThis.__WEAR_PAGE__ = (function () {
+      var picks = [], marks = [], bound = 0;
+      return { marks: marks, bound: function () { return bound; }, pick: function (p) { picks.forEach(function (l) { l(p); }); },
+        preview: { highlight: function (p) { marks.push(p); } },
+        onPick: function (l) { bound++; picks.push(l); return function () {}; } };
+    })();`
+  return {
+    install: () => void vm.runInContext(hookSource, context),
+    installPage: () => void vm.runInContext(pageSource, context),
+    run: <T>(code: string): T => vm.runInContext(code, context) as T,
+    emit: (e: DevtoolsEvent) =>
+      vm.runInContext(`__WEAR_DEVTOOLS__.emit(${JSON.stringify(e)})`, context),
+    eval: (expression: string) => vm.runInContext(expression, context),
+    reload: () => {
+      context = vm.createContext({})
+    },
+  }
+}
+
+const setup = (options: { failEval?: () => EvalException | null | Error } = {}) => {
+  const page = createPage()
+  const navigated = new Set<(url: string) => void>()
+  const expressions: string[] = []
+  const api: ExtensionApi = {
+    eval(expression, callback) {
+      expressions.push(expression)
+      const failure = options.failEval?.()
+      if (failure instanceof Error) {
+        throw failure
+      }
+      if (failure) {
+        callback(undefined, failure)
+        return
+      }
+      callback(page.eval(expression), { isError: false, isException: false })
+    },
+    onNavigated: {
+      addListener: l => void navigated.add(l),
+      removeListener: l => void navigated.delete(l),
+    },
+    themeName: 'dark',
+  }
+  const events: DevtoolsEvent[] = []
+  const resets: number[] = []
+  const problems: (string | null)[] = []
+  const adapter = createExtensionAdapter({
+    api,
+    onReset: () => resets.push(1),
+    onProblem: m => problems.push(m),
+  })
+  const connect = () => adapter.connect(e => events.push(e))
+  const tick = (ms = 250) => jest.advanceTimersByTime(ms)
+  const installs = () => expressions.filter(e => e.includes('opts.limit')).length
+  return {
+    page,
+    adapter,
+    api,
+    navigated,
+    expressions,
+    events,
+    resets,
+    problems,
+    connect,
+    tick,
+    installs,
+  }
+}
+
+beforeEach(() => jest.useFakeTimers())
+afterEach(() => jest.useRealTimers())
+
+describe('bridge install and replay', () => {
+  it('installs once, reports no-hook, then picks up a late hook and replays buffered events once', () => {
+    const t = setup()
+    const connection = t.connect()
+    expect(t.installs()).toBe(1)
+    t.tick(1)
+    expect(t.events).toEqual([])
+    expect(Object.keys(t.page.run<object>('globalThis')).filter(k => k.startsWith('__'))).toEqual([
+      BRIDGE_GLOBAL,
+    ])
+
+    t.page.install()
+    t.page.emit(event(1))
+    t.page.emit(event(2))
+    t.tick(1000)
+    expect(t.events.map(e => e.at)).toEqual([1, 2])
+    // The subscription is single: a new event arrives once, in order.
+    t.page.emit(event(3))
+    t.page.emit(event(4))
+    t.tick(1000)
+    expect(t.events.map(e => e.at)).toEqual([1, 2, 3, 4])
+    expect(t.page.run<number>('__WEAR_DEVTOOLS__.listeners.length')).toBe(1)
+    expect(t.installs()).toBe(1)
+    connection.disconnect()
+  })
+
+  it('leaves at most one global of its own', () => {
+    const t = setup()
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    const names = t.page.run<string[]>('Object.keys(globalThis)')
+    expect(names.filter(n => n !== '__WEAR_DEVTOOLS__')).toEqual([BRIDGE_GLOBAL])
+  })
+
+  it('drops the oldest events beyond the bound and reports how many', () => {
+    const t = setup()
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    for (let i = 0; i < QUEUE_LIMIT + 5; i++) {
+      t.page.emit(event(i))
+    }
+    t.tick(1000)
+    const delivered = t.events
+    expect(delivered[0]).toMatchObject({ type: 'log', level: 'warn' })
+    expect((delivered[0] as { message: string }).message).toContain('5 protocol events')
+    expect(delivered).toHaveLength(QUEUE_LIMIT + 1)
+    expect(delivered[1]?.at).toBe(5)
+    expect(delivered[delivered.length - 1]?.at).toBe(QUEUE_LIMIT + 4)
+  })
+})
+
+describe('send', () => {
+  it('delivers the exact command, including hostile strings', () => {
+    const t = setup()
+    t.page.install()
+    const connection = t.connect()
+    t.tick(1)
+    const command = {
+      type: 'setState' as const,
+      partial: {
+        text: 'quote " single \' backslash \\ </script> new\nline     ${x} `tick`',
+        ['__proto__']: { polluted: true },
+        n: [1, null, { deep: 'x' }],
+      },
+    }
+    // JSON.parse keeps `__proto__` as an own key; build the same shape here.
+    const exact = JSON.parse(JSON.stringify(command)) as typeof command
+    connection.send(exact)
+    const sent = t.page.run<string>('JSON.stringify(__WEAR_DEVTOOLS__.sent)')
+    expect(JSON.parse(sent)).toEqual([JSON.parse(JSON.stringify(exact))])
+    expect(t.page.run<boolean>('Object.prototype.polluted === undefined')).toBe(true)
+    expect(t.page.run<string>('__WEAR_DEVTOOLS__.sent[0].partial.text')).toBe(command.partial.text)
+    connection.disconnect()
+  })
+
+  it('does nothing without a hook or after disconnect', () => {
+    const t = setup()
+    const connection = t.connect()
+    expect(() => connection.send({ type: 'back' })).not.toThrow()
+    connection.disconnect()
+    const before = t.expressions.length
+    connection.send({ type: 'back' })
+    expect(t.expressions.length).toBe(before)
+  })
+})
+
+describe('navigation', () => {
+  it('resets, reinstalls the bridge and resumes', () => {
+    const t = setup()
+    t.page.install()
+    t.connect()
+    t.page.emit(event(1))
+    t.tick(1)
+    expect(t.events.map(e => e.at)).toEqual([1])
+
+    t.page.reload()
+    t.page.install()
+    t.page.emit(event(10))
+    for (const listener of Array.from(t.navigated)) {
+      listener('https://example.test/next')
+    }
+    expect(t.resets).toHaveLength(1)
+    t.tick(1)
+    expect(t.installs()).toBe(2)
+    expect(t.events.map(e => e.at)).toEqual([1, 10])
+    t.page.emit(event(11))
+    t.tick(1000)
+    expect(t.events.map(e => e.at)).toEqual([1, 10, 11])
+  })
+
+  it('reinstalls when the bridge is missing without a navigation event', () => {
+    const t = setup()
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    t.page.reload()
+    t.page.install()
+    t.page.emit(event(7))
+    t.tick(1000)
+    t.tick(1000)
+    expect(t.events.map(e => e.at)).toEqual([7])
+  })
+})
+
+describe('highlight and pick', () => {
+  it('calls the preview when the page exposes it and is silent otherwise', () => {
+    const t = setup()
+    t.connect()
+    expect(() => t.adapter.highlight?.('root.0')).not.toThrow()
+    t.page.installPage()
+    t.adapter.highlight?.('root.0')
+    t.adapter.highlight?.(null)
+    expect(t.page.run<string>('JSON.stringify(__WEAR_PAGE__.marks)')).toBe('["root.0",null]')
+  })
+
+  it('registers one page-side listener and delivers picked paths through the poll', () => {
+    const t = setup()
+    const picked: string[] = []
+    t.connect()
+    const stop = t.adapter.onPreviewSelect?.(p => picked.push(p))
+    t.tick(1)
+    expect(picked).toEqual([])
+    t.page.installPage()
+    t.tick(1000)
+    t.tick(1000)
+    expect(t.page.run<number>('__WEAR_PAGE__.bound()')).toBe(1)
+    t.page.run('__WEAR_PAGE__.pick("a.b")')
+    t.page.run('__WEAR_PAGE__.pick("a.c")')
+    t.tick(1000)
+    expect(picked).toEqual(['a.b', 'a.c'])
+    expect(t.page.run<number>('__WEAR_PAGE__.bound()')).toBe(1)
+    stop?.()
+    t.page.run('__WEAR_PAGE__.pick("z")')
+    t.tick(1000)
+    expect(picked).toEqual(['a.b', 'a.c'])
+  })
+
+  it('never binds a pick listener when nobody listens', () => {
+    const t = setup()
+    t.page.installPage()
+    t.connect()
+    t.tick(1000)
+    expect(t.page.run<number>('__WEAR_PAGE__.bound()')).toBe(0)
+  })
+})
+
+describe('errors, polling and lifecycle', () => {
+  it('keeps polling through eval errors and reports a problem after repeated failures', () => {
+    let failing = true
+    const t = setup({ failEval: () => (failing ? { isException: true, value: 'boom' } : null) })
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    for (let i = 0; i < 5; i++) {
+      t.tick(1000)
+    }
+    expect(t.problems).toHaveLength(1)
+    expect(t.problems[0]).toContain('boom')
+    failing = false
+    t.page.emit(event(1))
+    t.tick(1000)
+    t.tick(1000)
+    expect(t.events.map(e => e.at)).toEqual([1])
+    expect(t.problems[t.problems.length - 1]).toBeNull()
+  })
+
+  it('survives eval throwing and unparsable replies', () => {
+    let mode: 'throw' | 'ok' = 'throw'
+    const t = setup({ failEval: () => (mode === 'throw' ? new Error('closed') : null) })
+    t.page.install()
+    expect(() => t.connect()).not.toThrow()
+    t.tick(3000)
+    mode = 'ok'
+    t.page.emit(event(1))
+    t.tick(3000)
+    expect(t.events.map(e => e.at)).toEqual([1])
+  })
+
+  it('polls fast while events arrive and slowly when idle', () => {
+    const t = setup()
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    const polls = () => t.expressions.filter(e => e.includes('drain')).length
+    t.tick(1000)
+    const first = polls()
+    for (let i = 0; i < 8; i++) {
+      t.page.emit(event(i))
+      t.tick(250)
+    }
+    expect(polls() - first).toBeGreaterThanOrEqual(5)
+    t.tick(250)
+    const idleStart = polls()
+    t.tick(5000)
+    expect(polls() - idleStart).toBeLessThanOrEqual(6)
+  })
+
+  it('stops every timer and listener on disconnect', () => {
+    const t = setup()
+    t.page.install()
+    const connection = t.connect()
+    t.tick(1)
+    connection.disconnect()
+    expect(t.navigated.size).toBe(0)
+    expect(jest.getTimerCount()).toBe(0)
+    const before = t.expressions.length
+    t.tick(10000)
+    expect(t.expressions.length).toBe(before)
+  })
+
+  it('maps the theme and keeps storage usable without localStorage', () => {
+    const t = setup()
+    expect(t.adapter.colorScheme).toBe('dark')
+    t.adapter.storage.set('k', 'v')
+    expect(t.adapter.storage.get('k')).toBe('v')
+    expect(t.adapter.storage.get('missing')).toBeNull()
+  })
+})

@@ -4,5 +4,6 @@ packages:
   - 'packages/ui'
   - 'packages/preview'
   - 'packages/devtools'
+  - 'packages/chrome-extension'
   - 'packages/cli'
   - 'packages/plugins/*'

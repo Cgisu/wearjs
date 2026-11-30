@@ -1,0 +1,115 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { createRequire } from 'module'
+import { build as bundle } from 'esbuild'
+import { ICON_SIZES, renderIcon } from './icons'
+import { createManifest } from './manifest'
+import { DEVTOOLS_HTML, PANEL_CSS, PANEL_HTML } from './pages'
+import { createZip } from './zip'
+import type { ZipEntry } from './zip'
+
+export const ZIP_NAME = 'wearjs-devtools-extension.zip'
+
+export interface BuildOptions {
+  /** The package directory (holds package.json and src). */
+  packageDir: string
+  /** Directory the unpacked extension is written to; it is emptied first. */
+  outDir: string
+  /** The inspector script; defaults to `@wearjs/devtools/devtools.js`. */
+  inspectorScript?: string
+  /** The inspector stylesheet; defaults to `@wearjs/devtools/devtools.css`. */
+  inspectorStyle?: string
+  /** Also write the store upload archive next to the files. Default true. */
+  zip?: boolean
+}
+
+export interface BuildResult {
+  /** Paths inside `outDir`, forward slashes, sorted. */
+  files: string[]
+  zipPath?: string
+}
+
+const resolveInspector = (packageDir: string, specifier: string): string => {
+  const require = createRequire(path.join(packageDir, 'package.json'))
+  let resolved: string
+  try {
+    resolved = require.resolve(specifier)
+  } catch {
+    throw new Error(
+      `Cannot resolve ${specifier}. Build the inspector first: pnpm --filter @wearjs/devtools build`,
+    )
+  }
+  if (!fs.existsSync(resolved)) {
+    throw new Error(
+      `${specifier} points at ${resolved}, which does not exist. ` +
+        'Build the inspector first: pnpm --filter @wearjs/devtools build',
+    )
+  }
+  return resolved
+}
+
+const bundleEntry = async (packageDir: string, entry: string): Promise<Buffer> => {
+  const result = await bundle({
+    entryPoints: [path.join(packageDir, 'src', entry)],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2017',
+    legalComments: 'none',
+    logLevel: 'silent',
+    tsconfigRaw: { compilerOptions: {} },
+  })
+  const output = result.outputFiles[0]
+  if (!output) {
+    throw new Error(`esbuild produced no output for ${entry}`)
+  }
+  return Buffer.from(output.contents)
+}
+
+/** Write the unpacked extension (and optionally its zip) and report what was written. */
+export const buildExtension = async (options: BuildOptions): Promise<BuildResult> => {
+  const { packageDir, outDir } = options
+  const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
+    version: string
+  }
+  const script =
+    options.inspectorScript ?? resolveInspector(packageDir, '@wearjs/devtools/devtools.js')
+  const style =
+    options.inspectorStyle ?? resolveInspector(packageDir, '@wearjs/devtools/devtools.css')
+  for (const file of [script, style]) {
+    if (!fs.existsSync(file)) {
+      throw new Error(
+        `Inspector asset ${file} is missing. Build the inspector first: pnpm --filter @wearjs/devtools build`,
+      )
+    }
+  }
+
+  const entries: ZipEntry[] = [
+    {
+      name: 'manifest.json',
+      data: Buffer.from(JSON.stringify(createManifest(pkg.version), null, 2) + '\n'),
+    },
+    { name: 'devtools.html', data: Buffer.from(DEVTOOLS_HTML) },
+    { name: 'devtools-page.js', data: await bundleEntry(packageDir, 'devtools-page.ts') },
+    { name: 'panel.html', data: Buffer.from(PANEL_HTML) },
+    { name: 'panel.css', data: Buffer.from(PANEL_CSS) },
+    { name: 'panel.js', data: await bundleEntry(packageDir, 'panel.ts') },
+    { name: 'inspector.js', data: fs.readFileSync(script) },
+    { name: 'inspector.css', data: fs.readFileSync(style) },
+    ...ICON_SIZES.map(size => ({ name: `icons/icon-${size}.png`, data: renderIcon(size) })),
+  ]
+
+  fs.rmSync(outDir, { recursive: true, force: true })
+  for (const entry of entries) {
+    const target = path.join(outDir, ...entry.name.split('/'))
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, entry.data)
+  }
+  const result: BuildResult = { files: entries.map(entry => entry.name).sort() }
+  if (options.zip !== false) {
+    result.zipPath = path.join(outDir, ZIP_NAME)
+    fs.writeFileSync(result.zipPath, createZip(entries))
+  }
+  return result
+}

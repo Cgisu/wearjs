@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A Chrome extension (`packages/chrome-extension`, not published to npm) that
+  shows the inspector as a `wear.js` panel in the browser's DevTools for any
+  tab with the developer-tools hook. It is Manifest V3 and requests no
+  permissions, content scripts, or background worker: it reads the inspected
+  tab only through DevTools. Preview highlighting and picking work when the
+  tab is a `wear dev` page. The build writes an unpacked extension and a
+  deterministic zip in the store's upload format.
+
 - `wear dev` shows the inspector beside the preview: selecting a node in the
   tree outlines it in the preview, the Inspect button picks a node in the
   preview and selects it in the tree, and every panel works against the

@@ -37,6 +37,7 @@ module.exports = {
     project('ui', ['ui']),
     project('preview', ['preview']),
     project('devtools', ['devtools']),
+    project('chrome-extension', ['chrome-extension']),
     project('cli', ['cli']),
     project('plugins', ['plugins']),
   ],

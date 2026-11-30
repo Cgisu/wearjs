@@ -250,9 +250,11 @@ of the following hold.
   server, to an app running on a simulator, emulator, or watch.
 
   In place: the session model, the host adapter, the six panels
-  (`@wearjs/devtools`), and the web host: `wear dev` serves the inspector
-  beside the preview. Remaining: logs and errors mapped to source with
-  open-in-editor, device sessions, and the two extensions.
+  (`@wearjs/devtools`), the web host (`wear dev` serves the inspector
+  beside the preview), and the Chrome extension, which still needs a check
+  in a browser's own DevTools and a store listing. Remaining: logs and
+  errors mapped to source with open-in-editor, device sessions, and the
+  VS Code extension.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

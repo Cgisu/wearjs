@@ -1,0 +1,74 @@
+# @wearjs/chrome-extension
+
+The wear.js inspector as a panel in the browser's own DevTools, for any tab
+whose page exposes the developer-tools hook (`globalThis.__WEAR_DEVTOOLS__`):
+a page served by `wear dev`, or a documentation page with a live example. The
+panel runs the same UI as `@wearjs/devtools` (Tree, State, Navigation, Bridge,
+Console, Performance).
+
+This package is private: it is built and loaded unpacked, and not published to
+npm.
+
+## Build
+
+```sh
+pnpm install
+pnpm --filter @wearjs/chrome-extension build
+```
+
+The build needs the inspector build (`@wearjs/devtools`, built first by the
+root `pnpm build`) and fails with a message when it is missing. It writes:
+
+- `dist/`: the unpacked extension (`manifest.json`, pages, scripts, stylesheets, icons).
+- `dist/wearjs-devtools-extension.zip`: the same files as a zip, the store upload format.
+
+The icons are generated during the build, so no binary file is tracked. The
+manifest `version` is derived from `package.json`: a version needs one to four
+integers, so `0.1.0-alpha.1` becomes `0.1.0.1001` (alpha 1000+n, beta 2000+n,
+rc 3000+n, release 4000) and the original string is kept as `version_name`.
+
+## Load it in Chrome
+
+1. Open `chrome://extensions` and turn on Developer mode.
+2. Choose Load unpacked and select `packages/chrome-extension/dist`.
+3. Open a page with a wear.js app (for example `wear dev`), open DevTools and
+   choose the `wear.js` panel.
+
+## What it can read
+
+- Only the tab whose DevTools is open, and only while DevTools is open.
+- Only through `chrome.devtools.inspectedWindow.eval`. The manifest declares no
+  `permissions`, no `host_permissions`, no content scripts, no background
+  service worker and loads no remote code. Extension pages keep the default
+  Content Security Policy (`script-src 'self'`).
+- Page side, it adds one global, `__wearDevtoolsBridge`. It reads
+  `__WEAR_DEVTOOLS__` (events, commands) and, when present, `__WEAR_PAGE__`
+  (highlight and pick in the preview). Nothing else on the page is touched.
+
+## How it works
+
+The panel installs a small bridge in the page. The bridge subscribes to the
+hook (replaying its buffered events once) and queues events, up to 2000; the
+oldest are dropped first and the panel logs how many. The panel polls the queue
+about every 250 ms while events arrive and about every second when idle or when
+the page has no hook, and sends commands with `__WEAR_DEVTOOLS__.send`. A page
+navigation resets the session and installs the bridge again. Until the first
+event arrives the panel shows an explanation instead of the inspector.
+
+## Relation to the dev page
+
+`wear dev` mounts the inspector inside its own page, next to the preview. The
+extension runs the same UI in DevTools instead; the preview highlight and pick
+features work in both because the dev page exposes `__WEAR_PAGE__`. Both can be
+open at once: each reads the hook independently.
+
+## Layout
+
+| Path                   | Role                                                         |
+| ---------------------- | ------------------------------------------------------------ |
+| `src/adapter.ts`       | The `HostAdapter`, with the extension API injected           |
+| `src/bridge.ts`        | The page-side code and the expressions the adapter evaluates |
+| `src/panel.ts`         | Panel entry: waits for events, then mounts the inspector     |
+| `src/devtools-page.ts` | DevTools page entry: creates the panel                       |
+| `src/build/`           | Manifest, icons, zip writer and the build function           |
+| `scripts/build.mjs`    | Command-line entry for the build                             |

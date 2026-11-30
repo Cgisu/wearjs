@@ -82,6 +82,13 @@ export default [
     languageOptions: { sourceType: 'module' },
   },
   {
+    files: ['packages/chrome-extension/scripts/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: { console: 'readonly', process: 'readonly' },
+    },
+  },
+  {
     files: ['**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
