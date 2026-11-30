@@ -1,0 +1,98 @@
+import { BUTTON_ROLES, GLANCE_COLORS, TEXT_ROLES } from './nodes'
+import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC } from './specs'
+import type { EnvelopeProp, PropSpec } from './specs'
+
+/**
+ * Markdown reference generated from the specs. The tables are emitted already
+ * padded the way prettier formats them, so the output passes
+ * `prettier --check` unchanged.
+ */
+
+const code = (text: string): string => `\`${text}\``
+
+const table = (header: string[], rows: string[][]): string => {
+  const widths = header.map((cell, column) =>
+    Math.max(3, cell.length, ...rows.map(row => row[column].length)),
+  )
+  const line = (cells: string[]): string =>
+    `| ${cells.map((cell, column) => cell.padEnd(widths[column])).join(' | ')} |`
+  return [
+    line(header),
+    `| ${widths.map(width => '-'.repeat(width)).join(' | ')} |`,
+    ...rows.map(line),
+  ].join('\n')
+}
+
+const kindCell = (spec: PropSpec | EnvelopeProp): string => {
+  const values = 'values' in spec && spec.values ? `: ${spec.values.join(', ')}` : ''
+  const range = 'range' in spec && spec.range ? `, ${spec.range[0]} to ${spec.range[1]}` : ''
+  return `${spec.kind}${values}${range}`
+}
+
+const propRows = (props: Readonly<Record<string, PropSpec | EnvelopeProp>>): string[][] =>
+  Object.entries(props).map(([name, spec]) => [
+    code(name),
+    kindCell(spec),
+    spec.required ? 'yes' : 'no',
+    spec.doc,
+  ])
+
+const PROP_HEADER = ['Prop', 'Kind', 'Required', 'Description']
+
+/** The full reference, as Markdown with no trailing newline. */
+export function renderReference(): string {
+  const blocks: string[] = []
+
+  blocks.push(
+    '### Nodes',
+    table(
+      ['Node', 'Builder', 'Component', 'Summary'],
+      Object.entries(NODE_SPECS).map(([type, spec]) => [
+        code(type),
+        code(spec.builder),
+        code(spec.component),
+        spec.summary,
+      ]),
+    ),
+  )
+
+  for (const [type, spec] of Object.entries(NODE_SPECS)) {
+    const traits = [
+      spec.interactive ? 'Interactive.' : 'Not interactive.',
+      spec.container ? 'Holds child nodes.' : 'Leaf node.',
+    ].join(' ')
+    blocks.push(`### ${code(type)}`, `${spec.summary} ${traits}`)
+    const props: Readonly<Record<string, PropSpec>> = spec.props
+    if (Object.keys(props).length === 0) {
+      blocks.push('No props.')
+      continue
+    }
+    blocks.push(table(PROP_HEADER, propRows(props)))
+    for (const [name, prop] of Object.entries(props)) {
+      if (prop.itemProps) {
+        blocks.push(`Each entry of ${code(name)}:`, table(PROP_HEADER, propRows(prop.itemProps)))
+      }
+    }
+  }
+
+  blocks.push(
+    '### Semantic colors',
+    `Colors are names, never raw values. Each renderer maps them to its own palette, and an app theme can override every name except ${code('default')}. Values: ${GLANCE_COLORS.map(code).join(', ')}.`,
+    '### Roles',
+    table(
+      ['Used by', 'Values'],
+      [
+        ['Text role', TEXT_ROLES.map(code).join(', ')],
+        ['Button role', BUTTON_ROLES.map(code).join(', ')],
+      ],
+    ),
+    '### Payload envelope',
+    'Sent to the renderer on every render.',
+    table(PROP_HEADER, propRows(PAYLOAD_SPEC)),
+    '### Action payload',
+    'Sent back by the renderer when the user acts.',
+    table(PROP_HEADER, propRows(ACTION_SPEC)),
+  )
+
+  return blocks.join('\n\n')
+}

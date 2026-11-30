@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: the render-tree schema is machine-readable. `NODE_SPECS`,
+  `PAYLOAD_SPEC`, and `ACTION_SPEC` describe every node, prop, and payload
+  field; they are exposed as `@wearjs/ui/schema` and stay out of app bundles.
+  `validatePayload` checks a payload against them and reports problems with
+  paths. `GLANCE_COLORS`, `TEXT_ROLES`, and `BUTTON_ROLES` are the single
+  source for the semantic enums.
+- `@wearjs/ui`: a package README whose node reference is generated from the
+  specs (`pnpm reference` regenerates it; a test fails when it is stale), and
+  an `all-nodes.json` golden fixture covering every node and prop.
+- Tests driven by the specs: both native renderers must decode every schema
+  node and prop and nothing else, and the node interfaces must agree with the
+  specs at compile time.
+
 - Native back navigation. Render payloads carry `depth`, the number of
   screens below the current one. The watchOS shell mirrors the JS stack with a
   `NavigationStack` path, so the system back button and the edge swipe pop it

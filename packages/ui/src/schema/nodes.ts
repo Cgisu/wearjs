@@ -14,10 +14,23 @@
 export const SCHEMA_VERSION = 1
 
 /** Semantic colors — each renderer maps them to platform palettes. */
-export type GlanceColor = 'default' | 'accent' | 'positive' | 'warning' | 'critical' | 'muted'
+export const GLANCE_COLORS = [
+  'default',
+  'accent',
+  'positive',
+  'warning',
+  'critical',
+  'muted',
+] as const
+export type GlanceColor = (typeof GLANCE_COLORS)[number]
 
 /** Text roles — mapped to platform type scales, never raw font sizes. */
-export type TextRole = 'title' | 'body' | 'caption'
+export const TEXT_ROLES = ['title', 'body', 'caption'] as const
+export type TextRole = (typeof TEXT_ROLES)[number]
+
+/** Button roles — mapped to platform button styles. */
+export const BUTTON_ROLES = ['primary', 'destructive'] as const
+export type ButtonRole = (typeof BUTTON_ROLES)[number]
 
 export interface TextNode {
   type: 'text'
@@ -53,7 +66,7 @@ export interface ButtonNode {
   label: string
   /** Handler id; native sends an action when tapped. */
   onTap: string
-  role?: 'primary' | 'destructive'
+  role?: ButtonRole
 }
 
 export interface ProgressRingNode {

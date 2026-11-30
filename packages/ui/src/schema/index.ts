@@ -1,0 +1,8 @@
+/**
+ * Schema tooling entry point (`@wearjs/ui/schema`): the specs, the payload
+ * validator and the reference generator. Deliberately NOT re-exported from the
+ * main barrel, so none of it ships inside watch app bundles.
+ */
+export * from './specs'
+export { validatePayload } from './validate'
+export { renderReference } from './reference'

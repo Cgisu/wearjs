@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "screen": {
+    "type": "screen",
+    "title": "Everything",
+    "body": [
+      { "type": "sectionHeader", "label": "Summary" },
+      { "type": "text", "value": "Hello", "role": "title", "color": "accent" },
+      {
+        "type": "metric",
+        "label": "Heart rate",
+        "value": "72",
+        "unit": "bpm",
+        "color": "positive"
+      },
+      { "type": "progressRing", "value": 0.65, "label": "Daily goal", "color": "warning" },
+      { "type": "divider" },
+      {
+        "type": "list",
+        "items": [
+          { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+          { "id": "swim", "label": "Pool Swim" }
+        ],
+        "onSelect": "h1"
+      },
+      { "type": "button", "label": "Stop", "role": "destructive", "onTap": "h2" },
+      { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h3" },
+      { "type": "spacer" },
+      {
+        "type": "card",
+        "body": [
+          { "type": "text", "value": "Nested", "role": "caption", "color": "muted" },
+          { "type": "button", "label": "Inner", "role": "primary", "onTap": "h4" },
+          {
+            "type": "card",
+            "body": [
+              { "type": "text", "value": "Deep", "role": "body", "color": "default" },
+              { "type": "metric", "label": "Alert", "value": "9", "color": "critical" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "canGoBack": true,
+  "theme": { "accent": "#33aaff" },
+  "renderId": 4,
+  "depth": 1
+}

@@ -1,0 +1,240 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import {
+  button,
+  card,
+  divider,
+  list,
+  metric,
+  progressRing,
+  screen,
+  sectionHeader,
+  spacer,
+  text,
+  toggle,
+} from './builders'
+import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
+import { defineTheme, resetTheme } from './theme'
+import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC, validatePayload } from './schema'
+import type { PropSpec } from './schema'
+
+const fixtureDir = path.join(__dirname, 'fixtures')
+const readFixture = (name: string): Record<string, any> =>
+  JSON.parse(fs.readFileSync(path.join(fixtureDir, name), 'utf8'))
+const fixtureNames = fs.readdirSync(fixtureDir).filter(name => name.endsWith('.json'))
+
+describe('golden fixtures', () => {
+  afterEach(() => resetTheme())
+
+  it('the DSL serializes exactly to all-nodes.json', () => {
+    defineTheme({ accent: '#33aaff' })
+    const registry = new HandlerRegistry()
+    const noop = (): void => undefined
+    const tree = serializeScreen(
+      screen({
+        title: 'Everything',
+        body: [
+          sectionHeader('Summary'),
+          text('Hello', { role: 'title', color: 'accent' }),
+          metric({ label: 'Heart rate', value: 72, unit: 'bpm', color: 'positive' }),
+          progressRing({ value: 0.65, label: 'Daily goal', color: 'warning' }),
+          divider(),
+          list({
+            items: [
+              { id: 'run', label: 'Outdoor Run', detail: '5.2 km' },
+              { id: 'swim', label: 'Pool Swim' },
+            ],
+            onSelect: noop,
+          }),
+          button({ label: 'Stop', role: 'destructive', onTap: noop }),
+          toggle({ label: 'Haptics', value: true, onChange: noop }),
+          spacer(),
+          card({
+            body: [
+              text('Nested', { role: 'caption', color: 'muted' }),
+              button({ label: 'Inner', role: 'primary', onTap: noop }),
+              card({
+                body: [
+                  text('Deep', { role: 'body', color: 'default' }),
+                  metric({ label: 'Alert', value: '9', color: 'critical' }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+      registry,
+    )
+    const payload = renderPayload(tree, true, 4, 1)
+    expect(JSON.parse(JSON.stringify(payload))).toEqual(readFixture('all-nodes.json'))
+  })
+
+  it.each(fixtureNames)('%s passes validatePayload', name => {
+    expect(validatePayload(readFixture(name))).toEqual([])
+  })
+
+  it('covers every node type and prop of NODE_SPECS and the envelope', () => {
+    const seen = new Set<string>()
+    const walk = (node: Record<string, any>): void => {
+      const type = node.type as string
+      for (const name of Object.keys(node)) seen.add(`${type}.${name}`)
+      const spec = NODE_SPECS[type as keyof typeof NODE_SPECS]
+      for (const [name, prop] of Object.entries<PropSpec>(spec?.props ?? {})) {
+        if (prop.kind === 'nodes') (node[name] ?? []).forEach(walk)
+        if (prop.kind === 'items') {
+          for (const item of node[name] ?? []) {
+            for (const key of Object.keys(item)) seen.add(`${type}.${name}[].${key}`)
+          }
+        }
+      }
+    }
+    for (const name of fixtureNames) {
+      const payload = readFixture(name)
+      for (const key of Object.keys(payload)) seen.add(`payload.${key}`)
+      walk(payload.screen)
+    }
+
+    const expected: string[] = []
+    for (const [type, spec] of Object.entries(NODE_SPECS)) {
+      expected.push(`${type}.type`)
+      for (const [name, prop] of Object.entries<PropSpec>(spec.props)) {
+        expected.push(`${type}.${name}`)
+        for (const item of Object.keys(prop.itemProps ?? {})) {
+          expected.push(`${type}.${name}[].${item}`)
+        }
+      }
+    }
+    for (const name of Object.keys(PAYLOAD_SPEC)) expected.push(`payload.${name}`)
+
+    expect(expected.filter(key => !seen.has(key))).toEqual([])
+  })
+})
+
+describe('validatePayload', () => {
+  const valid = (): Record<string, any> => readFixture('workouts-home.json')
+
+  it('accepts a valid payload and ignores unknown extra props', () => {
+    const payload = valid()
+    payload.future = true
+    payload.screen.body[0].sparkle = 1
+    expect(validatePayload(payload)).toEqual([])
+  })
+
+  it('rejects a non-object payload', () => {
+    expect(validatePayload(null)).toEqual(['payload: expected object, got null'])
+  })
+
+  it('reports missing envelope fields', () => {
+    expect(validatePayload({})).toEqual([
+      'version: required',
+      'screen: required',
+      'canGoBack: required',
+    ])
+  })
+
+  it('reports unknown node types, including a nested screen', () => {
+    const payload = valid()
+    payload.screen.body.push({ type: 'gauge' }, { type: 'screen', body: [] })
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[5].type: unknown node type "gauge"',
+      'screen.body[6].type: unknown node type "screen"',
+    ])
+  })
+
+  it('reports missing required props with their path', () => {
+    const payload = valid()
+    delete payload.screen.body[2].items[1].id
+    delete payload.screen.body[4].onTap
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[2].items[1].id: required',
+      'screen.body[4].onTap: required',
+    ])
+  })
+
+  it('reports wrong kinds', () => {
+    const payload = valid()
+    payload.screen.body[0].value = 72
+    payload.canGoBack = 'no'
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[0].value: expected string, got number',
+      'canGoBack: expected boolean, got string',
+    ])
+  })
+
+  it('reports enum values outside the list', () => {
+    const payload = valid()
+    payload.screen.body[0].color = 'pink'
+    payload.screen.body[4].role = 'huge'
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[0].color: expected one of default, accent, positive, warning, critical, muted, got "pink"',
+      'screen.body[4].role: expected one of primary, destructive, got "huge"',
+    ])
+  })
+
+  it('reports numbers outside the range', () => {
+    const payload = valid()
+    payload.screen.body[1].value = 1.5
+    expect(validatePayload(payload)).toEqual(['screen.body[1].value: 1.5 is outside 0..1'])
+  })
+
+  it('recurses into card bodies', () => {
+    const payload = valid()
+    payload.screen.body = [{ type: 'card', body: [{ type: 'card', body: [{ type: 'text' }] }] }]
+    expect(validatePayload(payload)).toEqual(['screen.body[0].body[0].body[0].value: required'])
+  })
+
+  it('validates the theme', () => {
+    const payload = valid()
+    payload.theme = { accent: 5 }
+    expect(validatePayload(payload)).toEqual(['theme.accent: expected string, got number'])
+  })
+})
+
+describe('specs', () => {
+  it('describe the action payload', () => {
+    expect(Object.keys(ACTION_SPEC)).toEqual(['handlerId', 'value', 'renderId'])
+  })
+
+  it('name a builder and a component that the barrel exports', () => {
+    const components = fs.readFileSync(path.join(__dirname, 'components.ts'), 'utf8')
+    const index = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8')
+    for (const spec of Object.values(NODE_SPECS)) {
+      expect(components).toContain(`export const ${spec.component} = ${spec.builder}`)
+      expect(index).toContain(`  ${spec.builder},`)
+    }
+  })
+})
+
+describe('schema bundle isolation', () => {
+  it('keeps the specs, validator and reference out of the main barrel', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const barrel = require('./index') as Record<string, unknown>
+    for (const name of [
+      'NODE_SPECS',
+      'PAYLOAD_SPEC',
+      'ACTION_SPEC',
+      'validatePayload',
+      'renderReference',
+    ]) {
+      expect(name in barrel).toBe(false)
+    }
+  })
+
+  it('keeps nodes.ts free of imports of the specs', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'schema/nodes.ts'), 'utf8')
+    expect(source).not.toMatch(/from\s+['"][^'"]*specs/)
+    expect(source).not.toMatch(/from\s+['"][^'"]*(validate|reference)/)
+  })
+
+  it('keeps the schema tooling out of every other source file', () => {
+    const files = fs
+      .readdirSync(__dirname)
+      .filter(f => /\.ts$/.test(f) && !/\.(spec|type-test)\.ts$/.test(f))
+    for (const file of files) {
+      const source = fs.readFileSync(path.join(__dirname, file), 'utf8')
+      expect(source).not.toMatch(
+        /from\s+['"]\.\/schema(\/index|\/specs|\/validate|\/reference)?['"]/,
+      )
+    }
+  })
+})

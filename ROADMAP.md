@@ -59,6 +59,9 @@ at app and screen level (below).
   host-language APIs, evaluations are time-limited, the watchOS engine heap
   is capped, and `fetch` is HTTPS-only in release builds with an optional
   host allow list (`network.allow`).
+- **Machine-readable schema** ✅ — one descriptor per node drives a
+  payload validator, golden fixtures for every node, a parity test over both
+  renderers, and the generated node reference in the `@wearjs/ui` README.
 - **Native back** ✅ — the shells mirror the JS stack natively: the system
   back button and edge swipe on watchOS, system back and swipe-to-dismiss on
   Wear OS, with scroll position kept for covered screens. Covered by an
@@ -101,8 +104,6 @@ around it. In order:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
      [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
      Wear OS needs the same pass on a physical watch.
-   - _Renderer parity._ A parity check that fails when a schema prop is
-     unhandled by either renderer, and golden fixtures for every node type.
    - _Network policy on redirects._ A redirect can still lead `fetch` to a
      host outside `network.allow`; redirect targets need the same check.
    - _App-owned native code._ Generated shell sources are overwritten by
@@ -136,14 +137,11 @@ around it. In order:
    daily use; everything after this is easier to build and to demo. Loading
    a bundle from the development machine is a debug-build-only path —
    release builds keep running the bundled script only (see Non-goals).
-2. **Docs generated from source** — the API/DSL reference is emitted from
-   the TypeScript types and the render-tree schema so it cannot drift from
-   the code; guide prose stays hand-written. First step: make the schema
-   machine-readable (one descriptor per node — props, types, enums) so the
-   reference, the parity check above, and dev-time tree validation all
-   derive from it. The docs site scaffold exists as a sibling project; the
-   reference generator lands here. (The root `docs:dev` / `docs:build`
-   scripts point at a missing `docs/` dir — fix or remove when this lands.)
+2. **Docs generated from source** — the node reference is generated from
+   the schema descriptors. Remaining: the same for the JS API (from the
+   TypeScript types), guide prose in the docs site, and wiring the generated
+   pages into it. (The root `docs:dev` / `docs:build` scripts point at a
+   missing `docs/` dir — fix or remove when this lands.)
 3. **Schema v2, second wave** — `icon` and `image` first (real apps need a
    visual surface beyond text and metrics), then `slider`, `stepper`,
    `chip`. Each lands schema → DSL → both renderers → docs in one commit.

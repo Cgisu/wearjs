@@ -1,0 +1,146 @@
+import { NODE_SPECS, PAYLOAD_SPEC } from './specs'
+import type { EnvelopeProp, PropSpec } from './specs'
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const describe = (value: unknown): string =>
+  value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+
+const hasSpec = (type: string): type is keyof typeof NODE_SPECS =>
+  Object.prototype.hasOwnProperty.call(NODE_SPECS, type)
+
+function checkProp(
+  spec: PropSpec | EnvelopeProp,
+  value: unknown,
+  path: string,
+  problems: string[],
+): void {
+  switch (spec.kind) {
+    case 'string':
+    case 'handler':
+      if (typeof value !== 'string')
+        problems.push(`${path}: expected string, got ${describe(value)}`)
+      return
+    case 'boolean':
+      if (typeof value !== 'boolean')
+        problems.push(`${path}: expected boolean, got ${describe(value)}`)
+      return
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        problems.push(`${path}: expected number, got ${describe(value)}`)
+        return
+      }
+      const range = 'range' in spec ? spec.range : undefined
+      if (range && (value < range[0] || value > range[1])) {
+        problems.push(`${path}: ${value} is outside ${range[0]}..${range[1]}`)
+      }
+      return
+    }
+    case 'enum':
+    case 'color': {
+      const values = 'values' in spec ? (spec.values ?? []) : []
+      if (typeof value !== 'string' || !values.includes(value)) {
+        problems.push(`${path}: expected one of ${values.join(', ')}, got ${JSON.stringify(value)}`)
+      }
+      return
+    }
+    case 'nodes':
+      if (!Array.isArray(value)) {
+        problems.push(`${path}: expected array, got ${describe(value)}`)
+        return
+      }
+      value.forEach((child, index) => checkNode(child, `${path}[${index}]`, false, problems))
+      return
+    case 'items': {
+      if (!Array.isArray(value)) {
+        problems.push(`${path}: expected array, got ${describe(value)}`)
+        return
+      }
+      const itemProps = 'itemProps' in spec ? (spec.itemProps ?? {}) : {}
+      value.forEach((item, index) => {
+        const itemPath = `${path}[${index}]`
+        if (!isRecord(item)) {
+          problems.push(`${itemPath}: expected object, got ${describe(item)}`)
+          return
+        }
+        checkProps(itemProps, item, itemPath, problems)
+      })
+      return
+    }
+    case 'object':
+      if (!isRecord(value)) problems.push(`${path}: expected object, got ${describe(value)}`)
+      return
+  }
+}
+
+function checkProps(
+  specs: Readonly<Record<string, PropSpec>>,
+  source: Record<string, unknown>,
+  path: string,
+  problems: string[],
+): void {
+  for (const [name, spec] of Object.entries(specs)) {
+    const value = source[name]
+    const at = path ? `${path}.${name}` : name
+    if (value === undefined || value === null) {
+      if (spec.required) problems.push(`${at}: required`)
+      continue
+    }
+    checkProp(spec, value, at, problems)
+  }
+}
+
+function checkNode(node: unknown, path: string, isRoot: boolean, problems: string[]): void {
+  if (!isRecord(node)) {
+    problems.push(`${path}: expected object, got ${describe(node)}`)
+    return
+  }
+  const type = node.type
+  if (typeof type !== 'string') {
+    problems.push(`${path}.type: required`)
+    return
+  }
+  // `screen` is the root only; it cannot be nested in a body.
+  if (!hasSpec(type) || (type === 'screen') !== isRoot) {
+    problems.push(`${path}.type: unknown node type ${JSON.stringify(type)}`)
+    return
+  }
+  checkProps(NODE_SPECS[type].props, node, path, problems)
+}
+
+/**
+ * Check a render payload against the schema specs and return human-readable
+ * problems, each prefixed with its path (for example
+ * `screen.body[2].items[0].id: required`). An empty array means the payload is
+ * valid. Unknown extra props are allowed so newer payloads stay readable.
+ */
+export function validatePayload(payload: unknown): string[] {
+  const problems: string[] = []
+  if (!isRecord(payload)) {
+    return [`payload: expected object, got ${describe(payload)}`]
+  }
+  for (const [name, spec] of Object.entries(PAYLOAD_SPEC)) {
+    const value = payload[name]
+    if (value === undefined || value === null) {
+      if (spec.required) problems.push(`${name}: required`)
+      continue
+    }
+    if (name === 'screen') {
+      checkNode(value, 'screen', true, problems)
+    } else if (name === 'theme') {
+      if (!isRecord(value)) {
+        problems.push(`theme: expected object, got ${describe(value)}`)
+      } else {
+        for (const [key, color] of Object.entries(value)) {
+          if (typeof color !== 'string') {
+            problems.push(`theme.${key}: expected string, got ${describe(color)}`)
+          }
+        }
+      }
+    } else {
+      checkProp(spec, value, name, problems)
+    }
+  }
+  return problems
+}
