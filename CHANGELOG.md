@@ -282,6 +282,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- `@wearjs/cli` depends on esbuild 0.28. Earlier releases are subject to
+  GHSA-67mh-4wv8-2f99, which concerns esbuild's own development server; the
+  CLI does not use that server. Development dependencies are updated within
+  their ranges, and CI audits production dependencies.
 - watchOS shell: a screen scrolls in a system list, with one row per node and
   per list item, so the Digital Crown plays a haptic detent as rows pass.
   The appearance of nodes is unchanged, and a screen keeps its scroll position

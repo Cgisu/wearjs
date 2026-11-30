@@ -30,6 +30,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Audit production dependencies
+        # Fails on a known vulnerability in anything an installed package
+        # pulls in at run time; development-only tooling is not gated.
+        run: pnpm audit --prod
+
       - name: Lint
         run: pnpm lint
 
