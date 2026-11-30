@@ -1,5 +1,5 @@
 import { spawn } from 'child_process'
-import { randomBytes, timingSafeEqual } from 'crypto'
+import { randomBytes } from 'crypto'
 import * as fs from 'fs'
 import * as http from 'http'
 import type { AddressInfo } from 'net'
@@ -7,6 +7,8 @@ import * as path from 'path'
 import { build, context, formatMessages } from 'esbuild'
 import type { BuildContext, BuildResult, Message } from 'esbuild'
 import { DEVICE_SIZES, PAGE_CSS, PREVIEW_CSS } from '@wearjs/preview'
+import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
+import type { RelayOptions } from './dev-sessions'
 import { bundleDefine, resolveAppEntry } from './sync'
 
 export interface DevServerOptions {
@@ -23,6 +25,14 @@ export interface DevServerOptions {
    * browser marks it cross-site, without the headers that forbid framing.
    */
   embed?: boolean
+  /**
+   * Print a `device: <base url> <token>` line that a device-side client uses
+   * to reach the session relay. The routes are served either way; without the
+   * flag the token is never printed.
+   */
+  devices?: boolean
+  /** Timings of the device sessions; tests shorten them. */
+  sessions?: RelayOptions
   /** Module that provides `createPreviewPage`; tests point it at the preview sources. */
   previewEntry?: string
   /**
@@ -39,6 +49,8 @@ export interface DevServer {
   url: string
   /** The page URL with the embed token; set when the `embed` option is on. */
   embedUrl?: string
+  /** Secret of the device routes: distinct from the page and embed tokens. */
+  deviceToken: string
   port: number
   close(): Promise<void>
 }
@@ -86,14 +98,8 @@ const cleanLogText = (text: string): string => {
 export const DEV_URL_PREFIX = 'wear dev: '
 /** The line printed with `--embed`; editors parse it, so its form is stable. */
 export const EMBED_URL_PREFIX = 'embed: '
-
-const tokenMatches = (expected: Buffer, given: string | null): boolean => {
-  if (given === null) {
-    return false
-  }
-  const actual = Buffer.from(given)
-  return actual.length === expected.length && timingSafeEqual(actual, expected)
-}
+/** The line printed with `--devices`: `device: <base url> <token>`; clients parse it. */
+export const DEVICE_LINE_PREFIX = 'device: '
 
 interface DevtoolsAssets {
   script: string
@@ -155,8 +161,12 @@ ${inspector ? `<script src="${ROUTE.devtoolsScript}"></script>\n` : ''}<script s
 
 // With the inspector, the preview page leaves its right column empty and the
 // inspector mounts there; a failed inspector script falls back to the console.
+//
+// The inspector follows the page's target: the page-hook adapter for the app
+// in this page, a relay adapter (with the mirror drawn from its render events)
+// for a device session. Switching unmounts and mounts it again.
 const clientSource = (previewEntry: string, inspector: boolean): string => `
-import { createPreviewPage } from ${JSON.stringify(previewEntry)}
+import { createPreviewPage, sessionUrl, withMirror } from ${JSON.stringify(previewEntry)}
 const config = JSON.parse(document.getElementById('wear-config').textContent)
 const root = document.getElementById('wear-root')
 ${
@@ -164,13 +174,32 @@ ${
     ? `const tools = globalThis.WearDevtools
 if (tools && typeof tools.mountDevtools === 'function') {
   const page = createPreviewPage(root, Object.assign({}, config, { panel: 'none' }))
-  const adapter = tools.createPageHookAdapter({
-    highlight: path => page.preview.highlight(path),
+  const shared = {
+    highlight: path => page.highlight(path),
     onPreviewSelect: listener => page.onPick(listener),
     // The preview page is dark whatever the system setting is.
     colorScheme: 'dark',
-  })
-  tools.mountDevtools(page.panelRoot, adapter)
+  }
+  const adapterFor = target => {
+    const relay = config.session && config.session.relay
+    if (target.kind !== 'device' || !relay || typeof tools.createRelayAdapter !== 'function') {
+      return tools.createPageHookAdapter(shared)
+    }
+    const base = tools.createRelayAdapter(Object.assign({
+      eventsUrl: sessionUrl(relay.eventsUrl, target.session.id),
+      commandsUrl: sessionUrl(relay.commandsUrl, target.session.id),
+    }, shared))
+    return Object.assign({}, base, { connect: withMirror(page.mirror, base.connect) })
+  }
+  let mounted
+  const mount = target => {
+    if (mounted) {
+      mounted.unmount()
+    }
+    mounted = tools.mountDevtools(page.panelRoot, adapterFor(target))
+  }
+  mount(page.target)
+  page.onTargetChange(mount)
   globalThis.__WEAR_PAGE__ = page
 } else {
   globalThis.__WEAR_PAGE__ = createPreviewPage(root, config)
@@ -237,6 +266,7 @@ export async function startDevServer(
   // A separate secret: it unlocks only the page, never the event or log routes.
   const embedToken = options.embed ? randomBytes(24).toString('hex') : undefined
   const embedBuffer = embedToken === undefined ? undefined : Buffer.from(embedToken)
+  const deviceToken = randomBytes(24).toString('hex')
   const clients = new Set<http.ServerResponse>()
   let buildCount = 0
   let state: BuildState = { id: '0' }
@@ -282,7 +312,15 @@ export async function startDevServer(
 
   let ctx: BuildContext | undefined
   let server: http.Server | undefined
+  let allowedHosts = new Set<string>()
+  let boundPort = 0
+  const relay = createRelay(
+    { deviceToken, allowedHosts: () => allowedHosts, port: () => boundPort },
+    options.sessions,
+  )
+  relay.registry.subscribe(sessions => send({ type: 'sessions', sessions }))
   const cleanup = async (): Promise<void> => {
+    relay.close()
     for (const client of clients) {
       client.end()
     }
@@ -339,7 +377,6 @@ export async function startDevServer(
     })
     const clientCode = clientBuild.outputFiles[0].text
 
-    let allowedHosts = new Set<string>()
     const securityHeaders = {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -431,21 +468,30 @@ export async function startDevServer(
             : { type: 'build-ok', id: state.id },
         )}\n\n`,
       )
+      res.write(
+        `data: ${JSON.stringify({ type: 'sessions', sessions: relay.registry.list() })}\n\n`,
+      )
       clients.add(res)
       res.on('close', () => clients.delete(res))
     }
 
     server = http.createServer((req, res) => {
+      let url: URL
+      try {
+        // Only the path and query are used; the Host header is checked below.
+        url = new URL(req.url ?? '/', 'http://localhost')
+      } catch {
+        deny(res, 400, 'Bad request')
+        return
+      }
+      // Device routes have their own Host, header and token checks.
+      if (relay.isDeviceRoute(url.pathname)) {
+        relay.handleDevice(req, res, url)
+        return
+      }
       const host = req.headers.host
       if (host === undefined || !allowedHosts.has(host)) {
         deny(res, 403, 'Forbidden host')
-        return
-      }
-      let url: URL
-      try {
-        url = new URL(req.url ?? '/', `http://${host}`)
-      } catch {
-        deny(res, 400, 'Bad request')
         return
       }
       // With --embed, the page itself (and only the page) is served to a
@@ -477,13 +523,14 @@ export async function startDevServer(
         return
       }
       const route = url.pathname
-      const guarded = route === ROUTE.events || route === ROUTE.log
+      const tool = relay.isToolRoute(route)
+      const guarded = route === ROUTE.events || route === ROUTE.log || tool
       if (guarded && !tokenMatches(tokenBuffer, url.searchParams.get('token'))) {
         deny(res, 403, 'Forbidden')
         return
       }
       if (req.method === 'POST') {
-        if (route !== ROUTE.log) {
+        if (route !== ROUTE.log && route !== TOOL_ROUTE.commands) {
           deny(res, 404, 'Not found')
           return
         }
@@ -494,7 +541,15 @@ export async function startDevServer(
           deny(res, 403, 'Forbidden origin')
           return
         }
-        handleLog(req, res)
+        if (route === TOOL_ROUTE.commands) {
+          relay.handleTool(req, res, url)
+        } else {
+          handleLog(req, res)
+        }
+        return
+      }
+      if (route === TOOL_ROUTE.events) {
+        relay.handleTool(req, res, url)
         return
       }
       switch (route) {
@@ -511,6 +566,10 @@ export async function startDevServer(
                   eventsUrl: `${ROUTE.events}?token=${token}`,
                   logUrl: `${ROUTE.log}?token=${token}`,
                   buildId: state.id,
+                  relay: {
+                    eventsUrl: `${TOOL_ROUTE.events}?token=${token}`,
+                    commandsUrl: `${TOOL_ROUTE.commands}?token=${token}`,
+                  },
                 },
               },
               devtools !== undefined,
@@ -563,6 +622,7 @@ export async function startDevServer(
       httpServer.listen(requestedPort, '127.0.0.1', () => resolve())
     })
     const port = (httpServer.address() as AddressInfo).port
+    boundPort = port
     allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`])
 
     const heartbeat = setInterval(() => {
@@ -578,6 +638,9 @@ export async function startDevServer(
     if (embedUrl !== undefined) {
       out(`${EMBED_URL_PREFIX}${embedUrl}`)
     }
+    if (options.devices) {
+      out(`${DEVICE_LINE_PREFIX}http://127.0.0.1:${port} ${deviceToken}`)
+    }
     if (options.open) {
       openUrl(url)
     }
@@ -585,6 +648,7 @@ export async function startDevServer(
     return {
       url,
       embedUrl,
+      deviceToken,
       port,
       async close() {
         if (closed) {

@@ -42,7 +42,9 @@ Notes for researchers:
   `wear.config.json`), applied to every redirect hop.
 - `wear dev` listens on `127.0.0.1` only. It accepts loopback `Host`
   headers, rejects requests a browser marks as cross-site, and requires a
-  per-start token on the routes that carry events and logs. The
+  per-start token on the routes that carry events and logs. Device
+  sessions use a separate per-start token that is never part of the page,
+  and `--embed` a third one that only allows the page to be framed. The
   developer-tools hook exists only in development bundles
   (`__WEAR_DEV__`); release bundles never attach it.
 - The vendored QuickJS version and checksum are recorded in

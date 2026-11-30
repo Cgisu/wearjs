@@ -25,7 +25,7 @@ body { background: #15171a; color: #d7dae0; font: 13px/1.4 system-ui, sans-serif
 .wear-entry-action, .wear-entry-navigation { color: #8fb4e8; }
 .wear-entry-error { color: #f07178; background: #2a1d1f; }
 .wear-toolbar button.wear-active { background: #34506f; border-color: #5b86b5; }
-.wear-toolbar button[hidden] { display: none; }
+.wear-toolbar button[hidden], .wear-toolbar select[hidden], .wear-watch[hidden] { display: none; }
 .wear-panel-root { display: flex; flex-direction: column; flex: 0 0 55%; min-width: 380px; min-height: 0; overflow: hidden; border-left: 1px solid #2c3036; background: #1a1c20; }
 .wear-panel-root > * { flex: 1; min-height: 0; min-width: 0; }
 @media (max-width: 900px) {

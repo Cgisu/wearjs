@@ -1,5 +1,11 @@
 import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs/core/devtools'
-import { createPageHookAdapter, createReplayAdapter, createStorage } from './host'
+import {
+  createPageHookAdapter,
+  createRelayAdapter,
+  createReplayAdapter,
+  createStorage,
+} from './host'
+import type { EventSourceLike, RelayProblem } from './host'
 
 const g = globalThis as { __WEAR_DEVTOOLS__?: DevtoolsGlobalHook }
 
@@ -192,5 +198,190 @@ describe('replay adapter', () => {
     expect(adapter.storage.get('x')).toBeNull()
     adapter.storage.set('x', '1')
     expect(adapter.storage.get('x')).toBe('1')
+  })
+})
+
+describe('relay adapter', () => {
+  class FakeSource implements EventSourceLike {
+    static instances: FakeSource[] = []
+    onmessage: ((message: { data: unknown }) => void) | null = null
+    onerror: ((event: unknown) => void) | null = null
+    closed = false
+    constructor(readonly url: string) {
+      FakeSource.instances.push(this)
+    }
+    close(): void {
+      this.closed = true
+    }
+    emit(data: unknown): void {
+      this.onmessage?.({ data })
+    }
+  }
+
+  const make = (
+    fetchImpl: (url: string, init: unknown) => Promise<{ ok: boolean; status: number }> = () =>
+      Promise.resolve({ ok: true, status: 204 }),
+    problems: RelayProblem[] = [],
+  ) => {
+    const calls: {
+      url: string
+      init: { method: string; headers: Record<string, string>; body: string }
+    }[] = []
+    const adapter = createRelayAdapter({
+      eventsUrl: '/__wear/sessions/events?token=t&session=s',
+      commandsUrl: '/__wear/sessions/commands?token=t&session=s',
+      EventSource: FakeSource,
+      fetch: (url, init) => {
+        calls.push({ url, init })
+        return fetchImpl(url, init)
+      },
+      onProblem: problem => problems.push(problem),
+      colorScheme: 'dark',
+    })
+    return { adapter, calls, problems }
+  }
+
+  beforeEach(() => {
+    FakeSource.instances = []
+  })
+
+  it('opens the events stream on connect and forwards events in order', () => {
+    const { adapter } = make()
+    const received: DevtoolsEvent[] = []
+    adapter.connect(e => received.push(e))
+    expect(FakeSource.instances).toHaveLength(1)
+    const [source] = FakeSource.instances
+    expect(source.url).toBe('/__wear/sessions/events?token=t&session=s')
+    source.emit(JSON.stringify(event(1)))
+    source.emit(JSON.stringify(event(2)))
+    source.emit(JSON.stringify({ type: 'future', at: 3, extra: true }))
+    expect(received.map(e => e.at)).toEqual([1, 2, 3])
+    expect(received[2]).toEqual({ type: 'future', at: 3, extra: true })
+  })
+
+  it('ignores malformed frames', () => {
+    const { adapter } = make()
+    const received: DevtoolsEvent[] = []
+    adapter.connect(e => received.push(e))
+    const [source] = FakeSource.instances
+    for (const data of ['{nope', '', 'null', '7', '"text"', '[]', '{"at":1}', undefined, 5]) {
+      source.emit(data)
+    }
+    source.emit(JSON.stringify(event(1)))
+    expect(received.map(e => e.at)).toEqual([1])
+  })
+
+  it('posts each command as exact JSON to the commands URL', async () => {
+    const { adapter, calls, problems } = make()
+    const connection = adapter.connect(() => undefined)
+    connection.send({ type: 'back' })
+    connection.send({ type: 'dispatchAction', handlerId: 'h1', value: { n: 1 }, renderId: 7 })
+    await Promise.resolve()
+    expect(calls.map(call => call.url)).toEqual([
+      '/__wear/sessions/commands?token=t&session=s',
+      '/__wear/sessions/commands?token=t&session=s',
+    ])
+    expect(calls.map(call => call.init.method)).toEqual(['POST', 'POST'])
+    expect(calls[0].init.headers).toEqual({ 'content-type': 'application/json' })
+    expect(calls[0].init.body).toBe('{"type":"back"}')
+    expect(calls[1].init.body).toBe(
+      '{"type":"dispatchAction","handlerId":"h1","value":{"n":1},"renderId":7}',
+    )
+    expect(problems).toEqual([])
+  })
+
+  it('reports failed and refused sends instead of throwing', async () => {
+    const problems: RelayProblem[] = []
+    let mode: 'reject' | 'refuse' | 'throw' = 'reject'
+    const { adapter } = make(() => {
+      if (mode === 'throw') {
+        throw new Error('sync failure')
+      }
+      return mode === 'reject'
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ ok: false, status: 404 })
+    }, problems)
+    const connection = adapter.connect(() => undefined)
+    connection.send({ type: 'back' })
+    await Promise.resolve()
+    await Promise.resolve()
+    mode = 'refuse'
+    connection.send({ type: 'back' })
+    await Promise.resolve()
+    await Promise.resolve()
+    mode = 'throw'
+    expect(() => connection.send({ type: 'back' })).not.toThrow()
+    expect(problems).toEqual([
+      { kind: 'send', message: 'offline' },
+      { kind: 'send', message: 'command refused (404)' },
+      { kind: 'send', message: 'sync failure' },
+    ])
+  })
+
+  it('reports an interrupted stream and keeps the source open for its own reconnect', () => {
+    const { adapter, problems } = make()
+    adapter.connect(() => undefined)
+    const [source] = FakeSource.instances
+    source.onerror?.({})
+    expect(problems).toEqual([{ kind: 'stream', message: 'event stream interrupted' }])
+    expect(source.closed).toBe(false)
+  })
+
+  it('closes the source on disconnect and stops delivering and sending', async () => {
+    const { adapter, calls } = make()
+    const received: DevtoolsEvent[] = []
+    const connection = adapter.connect(e => received.push(e))
+    const [source] = FakeSource.instances
+    connection.disconnect()
+    expect(source.closed).toBe(true)
+    source.emit(JSON.stringify(event(1)))
+    connection.send({ type: 'back' })
+    await Promise.resolve()
+    expect(received).toEqual([])
+    expect(calls).toEqual([])
+  })
+
+  it('carries the host features and storage, and survives a failing problem observer', () => {
+    const highlight = jest.fn()
+    const adapter = createRelayAdapter({
+      eventsUrl: 'e',
+      commandsUrl: 'c',
+      EventSource: FakeSource,
+      highlight,
+      colorScheme: 'dark',
+      onProblem: () => {
+        throw new Error('observer')
+      },
+    })
+    adapter.highlight?.('0.1')
+    expect(highlight).toHaveBeenCalledWith('0.1')
+    expect(adapter.colorScheme).toBe('dark')
+    adapter.storage.set('k', 'v')
+    expect(adapter.storage.get('k')).toBe('v')
+    adapter.connect(() => undefined)
+    expect(() => FakeSource.instances[0].onerror?.({})).not.toThrow()
+  })
+
+  it('reports a missing EventSource and fetch', () => {
+    const problems: RelayProblem[] = []
+    const saved = { es: (globalThis as { EventSource?: unknown }).EventSource, f: globalThis.fetch }
+    delete (globalThis as { EventSource?: unknown }).EventSource
+    ;(globalThis as { fetch?: unknown }).fetch = undefined
+    try {
+      const connection = createRelayAdapter({
+        eventsUrl: 'e',
+        commandsUrl: 'c',
+        onProblem: p => problems.push(p),
+      }).connect(() => undefined)
+      connection.send({ type: 'back' })
+      connection.disconnect()
+    } finally {
+      ;(globalThis as { EventSource?: unknown }).EventSource = saved.es
+      ;(globalThis as { fetch?: unknown }).fetch = saved.f
+    }
+    expect(problems.map(p => p.message)).toEqual([
+      'EventSource is not available',
+      'fetch is not available',
+    ])
   })
 })

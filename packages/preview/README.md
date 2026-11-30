@@ -128,8 +128,24 @@ page.setStatus('ready', 'ok')
   the page, `build-error` and `build-ok` show and clear the overlay. `log` and
   `error` lines are posted as JSON to `logUrl`, at most one request per 250 ms
   with a bounded queue.
+- Device sessions: when the dev server relays a device (a simulator, an
+  emulator or a watch), a `sessions` message carries the list and the toolbar
+  shows a target selector, only while the list is not empty. The choice is
+  kept for the page's lifetime; when the chosen session is removed the page
+  returns to the web preview and says so in the status label. With a device
+  target the app in the page keeps running, but the stage shows
+  `page.mirror`, a second preview handle with the skin of the session's
+  platform. The caller draws the session's `render` payloads in it and
+  forwards its actions; `withMirror(mirror, connect)` does both around a
+  connection, and `mirrorCommand` maps a tap to `dispatchAction` (with the
+  payload's render id) and the back affordance to `back`.
+- `page.target`, `page.setTargets(sessions)` and `page.onTargetChange(listener)`
+  expose the target; `page.highlight(path)` and the Inspect toggle act on the
+  active preview.
 - The pure parts (`eventToEntry`, `parseSessionMessage`, `normalizePageOptions`,
-  `BoundedQueue`) have no DOM access.
+  `BoundedQueue`, and the target helpers `updateTargets`, `selectTarget`,
+  `targetLabel`, `adapterKind`, `mirrorOptions`, `mirrorCommand`) have no DOM
+  access.
 
 `wear dev` serves this page. Its bundle runs in the browser's engine and is
 not lowered to ES5, so the preview does not enforce the limits of the watch

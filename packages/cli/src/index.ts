@@ -26,7 +26,12 @@ export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
 export { runBuild } from './commands/build'
 export type { BuildOptions, BuildResult } from './commands/build'
-export { startDevServer, DEV_URL_PREFIX, EMBED_URL_PREFIX } from './commands/dev'
+export {
+  startDevServer,
+  DEV_URL_PREFIX,
+  DEVICE_LINE_PREFIX,
+  EMBED_URL_PREFIX,
+} from './commands/dev'
 export type { DevServer, DevServerOptions } from './commands/dev'
 export {
   buildPlatform,
@@ -109,6 +114,7 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--size <id>', 'device size, e.g. watchos-45 or wearos-large')
     .option('--open', 'open the page in the default browser')
     .option('--embed', 'also print an embed URL that lets an editor frame the page')
+    .option('--devices', 'print the address and token a device-side client uses to connect')
     .action(
       async (options: {
         port: string
@@ -116,6 +122,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         size?: string
         open?: boolean
         embed?: boolean
+        devices?: boolean
       }) => {
         if (!/^\d+$/.test(options.port)) {
           throw new Error(`Invalid port "${options.port}". Use --port <0-65535>.`)
@@ -126,6 +133,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           size: options.size,
           open: options.open,
           embed: options.embed,
+          devices: options.devices,
           log: line => log.info(line),
         })
         log.info('Press Ctrl+C to stop.')

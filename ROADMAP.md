@@ -255,8 +255,13 @@ of the following hold.
   in a browser's own DevTools and a store listing, and the VS Code
   extension (commands, devices view, preview panel, configuration schema,
   snippets), which still needs a run in the editor and a Marketplace
-  listing. Remaining: logs and errors mapped to source with
-  open-in-editor, diagnostics in the editor, and device sessions.
+  listing. Device sessions are half in place: the dev server relays a
+  device's events and commands, and the page mirrors a device and points
+  the inspector at it. Remaining: the device side in both shells (HTTP for
+  simulators, emulators, and Wear OS watches; the `devicectl` tunnel for a
+  physical Apple Watch, which cannot be assumed to reach the development
+  machine over the network), logs and errors mapped to source with
+  open-in-editor, and diagnostics in the editor.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

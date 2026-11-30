@@ -1,6 +1,20 @@
 import {
   BoundedQueue,
+  adapterKind,
   canInspect,
+  currentTarget,
+  initialTargets,
+  mirrorCommand,
+  mirrorOptions,
+  renderPayloadOf,
+  selectTarget,
+  sessionUrl,
+  showTargetSelector,
+  skinForPlatform,
+  targetLabel,
+  targetOptions,
+  updateTargets,
+  withMirror,
   completePick,
   togglePick,
   DEFAULT_MAX_ENTRIES,
@@ -10,6 +24,8 @@ import {
   parseSessionMessage,
   truncate,
 } from './page-model'
+import type { DeviceTarget } from './page-model'
+import { BACK_HANDLER } from './render'
 import { PAGE_CSS } from './index'
 
 describe('eventToEntry', () => {
@@ -188,5 +204,175 @@ describe('inspect toggle state', () => {
     expect(armed).toEqual({ armed: true })
     expect(togglePick(armed)).toEqual({ armed: false })
     expect(completePick()).toEqual({ armed: false })
+  })
+})
+
+describe('targets', () => {
+  const watch: DeviceTarget = {
+    id: 's1',
+    platform: 'watchos',
+    name: 'Series 9',
+    status: 'connected',
+  }
+  const wear: DeviceTarget = { id: 's2', platform: 'wearos', appId: 'com.example', status: 'idle' }
+  const bare: DeviceTarget = { id: 's3', platform: 'wearos', status: 'connected' }
+
+  it('labels a session with its platform, best name and status', () => {
+    expect(targetLabel(watch)).toBe('watchos · Series 9 (connected)')
+    expect(targetLabel(wear)).toBe('wearos · com.example (idle)')
+    expect(targetLabel(bare)).toBe('wearos · s3 (connected)')
+  })
+
+  it('offers the selector only while a session exists', () => {
+    const state = initialTargets()
+    expect(showTargetSelector(state)).toBe(false)
+    expect(targetOptions(state)).toEqual([{ value: '', label: 'Web preview' }])
+    const next = updateTargets(state, [watch, wear]).state
+    expect(showTargetSelector(next)).toBe(true)
+    expect(targetOptions(next)).toEqual([
+      { value: '', label: 'Web preview' },
+      { value: 's1', label: 'watchos · Series 9 (connected)' },
+      { value: 's2', label: 'wearos · com.example (idle)' },
+    ])
+  })
+
+  it('selects a session, the web preview, and ignores an unknown value', () => {
+    let state = updateTargets(initialTargets(), [watch, wear]).state
+    expect(currentTarget(state)).toEqual({ kind: 'web' })
+    state = selectTarget(state, 's2')
+    expect(currentTarget(state)).toEqual({ kind: 'device', session: wear })
+    expect(selectTarget(state, 'nope')).toBe(state)
+    expect(currentTarget(selectTarget(state, ''))).toEqual({ kind: 'web' })
+  })
+
+  it('returns to the web preview with a notice when the chosen session disappears', () => {
+    let state = updateTargets(initialTargets(), [watch, wear]).state
+    state = selectTarget(state, 's1')
+    const same = updateTargets(state, [{ ...watch, status: 'idle' }, wear])
+    expect(same.notice).toBeUndefined()
+    expect(currentTarget(same.state)).toEqual({
+      kind: 'device',
+      session: { ...watch, status: 'idle' },
+    })
+    const gone = updateTargets(state, [wear])
+    expect(gone.state.selected).toBeNull()
+    expect(gone.notice).toBe('watchos · Series 9 (connected) disconnected, showing the web preview')
+    // Losing a session that is not chosen is silent.
+    expect(updateTargets(selectTarget(state, ''), [wear]).notice).toBeUndefined()
+  })
+
+  it('picks the inspector adapter from the target', () => {
+    expect(adapterKind({ kind: 'web' })).toBe('page-hook')
+    expect(adapterKind({ kind: 'device', session: watch })).toBe('relay')
+  })
+
+  it('chooses skin and size for a session from its platform', () => {
+    expect(skinForPlatform('watchos')).toBe('watchos')
+    expect(skinForPlatform('wearos')).toBe('wearos')
+    expect(skinForPlatform('dev')).toBeUndefined()
+    expect(mirrorOptions('wearos', { skin: 'watchos', size: 'watchos-41' })).toEqual({
+      skin: 'wearos',
+      size: 'wearos-large',
+    })
+    expect(mirrorOptions('watchos', { skin: 'watchos', size: 'watchos-41' })).toEqual({
+      skin: 'watchos',
+      size: 'watchos-41',
+    })
+    expect(mirrorOptions('unknown', { skin: 'wearos', size: 'wearos-small' })).toEqual({
+      skin: 'wearos',
+      size: 'wearos-small',
+    })
+  })
+
+  it('turns a tap in the mirror into a command, and the back affordance into back', () => {
+    expect(mirrorCommand({ handlerId: 'h1', renderId: 4 })).toEqual({
+      type: 'dispatchAction',
+      handlerId: 'h1',
+      renderId: 4,
+    })
+    expect(mirrorCommand({ handlerId: 'h2', value: 'on' })).toEqual({
+      type: 'dispatchAction',
+      handlerId: 'h2',
+      value: 'on',
+    })
+    expect(mirrorCommand({ handlerId: BACK_HANDLER, renderId: 4 })).toEqual({ type: 'back' })
+  })
+
+  it('reads the payload of a render event only', () => {
+    expect(renderPayloadOf({ type: 'render', payload: { renderId: 1 } })).toEqual({ renderId: 1 })
+    expect(renderPayloadOf({ type: 'render', payload: 'x' })).toBeNull()
+    expect(renderPayloadOf({ type: 'log', payload: {} })).toBeNull()
+    expect(renderPayloadOf(null)).toBeNull()
+  })
+
+  it('draws render events in the mirror, forwards every event and sends taps', () => {
+    const drawn: unknown[] = []
+    let tap: ((action: { handlerId: string; renderId?: number }) => void) | undefined
+    let untapped = false
+    const mirror = {
+      render: (payload: unknown) => drawn.push(payload),
+      onAction: (listener: typeof tap) => {
+        tap = listener
+        return () => {
+          untapped = true
+        }
+      },
+    }
+    const sent: unknown[] = []
+    let disconnected = false
+    let deliver: ((event: unknown) => void) | undefined
+    const connect = withMirror(mirror as never, (onEvent: (event: unknown) => void) => {
+      deliver = onEvent
+      return {
+        send: (command: unknown) => sent.push(command),
+        disconnect: () => {
+          disconnected = true
+        },
+      }
+    })
+    const seen: unknown[] = []
+    const connection = connect(event => seen.push(event))
+    deliver?.({ type: 'render', payload: { renderId: 1 } })
+    deliver?.({ type: 'log', message: 'x' })
+    deliver?.({ type: 'render', payload: { renderId: 2 } })
+    expect(drawn).toEqual([{ renderId: 1 }, { renderId: 2 }])
+    expect(seen).toHaveLength(3)
+    tap?.({ handlerId: 'h1', renderId: 2 })
+    tap?.({ handlerId: BACK_HANDLER })
+    connection.send({ type: 'requestSnapshot' } as never)
+    expect(sent).toEqual([
+      { type: 'dispatchAction', handlerId: 'h1', renderId: 2 },
+      { type: 'back' },
+      { type: 'requestSnapshot' },
+    ])
+    connection.disconnect()
+    expect(untapped).toBe(true)
+    expect(disconnected).toBe(true)
+  })
+
+  it('adds the session to a URL with or without a query', () => {
+    expect(sessionUrl('/a?token=t', 'x y')).toBe('/a?token=t&session=x%20y')
+    expect(sessionUrl('/a', 's1')).toBe('/a?session=s1')
+  })
+
+  it('parses a sessions message and drops malformed entries', () => {
+    const message = JSON.stringify({
+      type: 'sessions',
+      sessions: [
+        { id: 's1', platform: 'watchos', name: 'W', appId: 'a', status: 'idle', extra: 1 },
+        { id: 's2', platform: 'wearos' },
+        { id: 3, platform: 'x' },
+        null,
+        'x',
+      ],
+    })
+    expect(parseSessionMessage(message)).toEqual({
+      type: 'sessions',
+      sessions: [
+        { id: 's1', platform: 'watchos', name: 'W', appId: 'a', status: 'idle' },
+        { id: 's2', platform: 'wearos', status: 'connected' },
+      ],
+    })
+    expect(parseSessionMessage('{"type":"sessions"}')).toEqual({ type: 'sessions', sessions: [] })
   })
 })

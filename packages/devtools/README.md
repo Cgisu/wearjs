@@ -56,6 +56,14 @@ interface HostAdapter {
   stream.
 - `createReplayAdapter(events, options?)` feeds a recorded list of events and
   records the commands, highlights and editor opens it receives.
+- `createRelayAdapter({ eventsUrl, commandsUrl, ...features })` follows an app on
+  a device through the `wear dev` session relay: protocol events arrive on a
+  server-sent events stream (the buffered ones first), and each command is one
+  POST of its JSON to `commandsUrl`. Reconnecting is the `EventSource`'s own. A
+  command that cannot be delivered is dropped and reported through
+  `onProblem({ kind, message })`; nothing is thrown. `EventSource` and `fetch`
+  can be injected. The adapter is also on the self-contained script as
+  `WearDevtools.createRelayAdapter`.
 
 `highlight` and `onPreviewSelect` connect the tree to a preview made with
 `@wearjs/preview`: node paths use the same scheme as its `data-wear-path`.

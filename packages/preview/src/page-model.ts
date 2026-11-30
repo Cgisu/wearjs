@@ -1,6 +1,8 @@
 // Pure parts of the preview page: no DOM access, so they run in Node and in tests.
 import { DEVICE_SIZES, defaultSize } from './devices'
 import type { DeviceSizeName, Skin } from './devices'
+import type { PreviewHandle } from './dom'
+import { BACK_HANDLER } from './render'
 
 export type EntryKind = 'action' | 'navigation' | 'bridge' | 'render' | 'log' | 'error'
 
@@ -17,7 +19,24 @@ export interface PageSession {
   logUrl: string
   /** Id of the build the page was loaded with; a different id in a message reloads the page. */
   buildId?: string
+  /**
+   * Tool routes of the dev server's device sessions. A session's own URL is
+   * made with `sessionUrl`.
+   */
+  relay?: { eventsUrl: string; commandsUrl: string }
 }
+
+/** A device session the dev server relays. */
+export interface DeviceTarget {
+  id: string
+  platform: string
+  appId?: string
+  name?: string
+  status: 'connected' | 'idle'
+}
+
+/** What the page shows: the app running in the page, or a mirror of a device session. */
+export type PageTarget = { kind: 'web' } | { kind: 'device'; session: DeviceTarget }
 
 export interface PreviewPageOptions {
   skin?: Skin
@@ -46,6 +65,7 @@ export type SessionMessage =
   | { type: 'reload'; id?: string }
   | { type: 'build-ok'; id?: string }
   | { type: 'build-error'; text: string }
+  | { type: 'sessions'; sessions: DeviceTarget[] }
 
 export const DEFAULT_MAX_ENTRIES = 200
 export const MAX_ENTRY_TEXT = 400
@@ -163,6 +183,32 @@ export const formatArgs = (args: readonly unknown[]): string =>
       .join(' '),
   )
 
+/** Keep the well-formed entries of a session list; the rest are dropped. */
+export const parseTargets = (value: unknown): DeviceTarget[] => {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const targets: DeviceTarget[] = []
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.platform !== 'string') {
+      continue
+    }
+    const target: DeviceTarget = {
+      id: item.id,
+      platform: item.platform,
+      status: item.status === 'idle' ? 'idle' : 'connected',
+    }
+    if (typeof item.appId === 'string') {
+      target.appId = item.appId
+    }
+    if (typeof item.name === 'string') {
+      target.name = item.name
+    }
+    targets.push(target)
+  }
+  return targets
+}
+
 /** Parse one server-sent message. Unknown or malformed messages give null. */
 export const parseSessionMessage = (data: unknown): SessionMessage | null => {
   if (typeof data !== 'string') {
@@ -185,6 +231,8 @@ export const parseSessionMessage = (data: unknown): SessionMessage | null => {
       return { type: 'build-ok', id }
     case 'build-error':
       return { type: 'build-error', text: str(value.text, 'Build failed') }
+    case 'sessions':
+      return { type: 'sessions', sessions: parseTargets(value.sessions) }
     default:
       return null
   }
@@ -250,3 +298,140 @@ export class BoundedQueue<T> {
     return out
   }
 }
+
+// ---------------------------------------------------------------------------
+// Targets: the app in the page, or a mirror of a device session.
+
+export const WEB_TARGET_LABEL = 'Web preview'
+
+/** The sessions on offer and the id of the chosen one (`null` is the web preview). */
+export interface TargetState {
+  sessions: readonly DeviceTarget[]
+  selected: string | null
+}
+
+export const initialTargets = (): TargetState => ({ sessions: [], selected: null })
+
+/** `<platform> · <name, app id or id> (<status>)` */
+export const targetLabel = (target: DeviceTarget): string =>
+  `${target.platform} · ${target.name ?? target.appId ?? target.id} (${target.status})`
+
+/** The selector is offered only while a device session exists. */
+export const showTargetSelector = (state: TargetState): boolean => state.sessions.length > 0
+
+/** Selector entries; the value of the web preview is the empty string. */
+export const targetOptions = (state: TargetState): { value: string; label: string }[] => [
+  { value: '', label: WEB_TARGET_LABEL },
+  ...state.sessions.map(session => ({ value: session.id, label: targetLabel(session) })),
+]
+
+export const currentTarget = (state: TargetState): PageTarget => {
+  const session = state.sessions.find(item => item.id === state.selected)
+  return session ? { kind: 'device', session } : { kind: 'web' }
+}
+
+/** Choose a target by selector value; a value that matches no session keeps the choice. */
+export const selectTarget = (state: TargetState, value: string): TargetState =>
+  value === ''
+    ? { ...state, selected: null }
+    : state.sessions.some(item => item.id === value)
+      ? { ...state, selected: value }
+      : state
+
+/**
+ * Apply a new session list. When the chosen session is gone the page returns
+ * to the web preview and `notice` says so.
+ */
+export const updateTargets = (
+  state: TargetState,
+  sessions: readonly DeviceTarget[],
+): { state: TargetState; notice?: string } => {
+  const lost = state.sessions.find(item => item.id === state.selected)
+  if (state.selected !== null && !sessions.some(item => item.id === state.selected)) {
+    return {
+      state: { sessions, selected: null },
+      notice: `${lost ? targetLabel(lost) : 'device'} disconnected, showing the web preview`,
+    }
+  }
+  return { state: { sessions, selected: state.selected } }
+}
+
+export type AdapterKind = 'page-hook' | 'relay'
+
+/** The inspector reads the app in the page directly, a device session through the relay. */
+export const adapterKind = (target: PageTarget): AdapterKind =>
+  target.kind === 'device' ? 'relay' : 'page-hook'
+
+/** The preview skin a device platform is drawn with; `undefined` keeps the current one. */
+export const skinForPlatform = (platform: string): Skin | undefined =>
+  isSkin(platform) ? platform : undefined
+
+/** Skin and size of the mirror of a session, given the page's current choice. */
+export const mirrorOptions = (
+  platform: string,
+  current: { skin: Skin; size: DeviceSizeName },
+): { skin: Skin; size: DeviceSizeName } => {
+  const skin = skinForPlatform(platform) ?? current.skin
+  return skin === current.skin ? { skin, size: current.size } : { skin, size: defaultSize(skin) }
+}
+
+export type MirrorCommand =
+  | { type: 'dispatchAction'; handlerId: string; value?: unknown; renderId?: number }
+  | { type: 'back' }
+
+/** The command a tap in the mirror sends to the device. */
+export const mirrorCommand = (action: {
+  handlerId: string
+  value?: unknown
+  renderId?: number
+}): MirrorCommand => {
+  if (action.handlerId === BACK_HANDLER) {
+    return { type: 'back' }
+  }
+  const command: MirrorCommand = { type: 'dispatchAction', handlerId: action.handlerId }
+  if (action.value !== undefined) {
+    command.value = action.value
+  }
+  if (action.renderId !== undefined) {
+    command.renderId = action.renderId
+  }
+  return command
+}
+
+/** The render payload of a `render` protocol event, if it carries one. */
+export const renderPayloadOf = (event: unknown): Parameters<PreviewHandle['render']>[0] | null =>
+  isRecord(event) && event.type === 'render' && isRecord(event.payload)
+    ? (event.payload as unknown as Parameters<PreviewHandle['render']>[0])
+    : null
+
+/**
+ * Wrap a `connect` function so the `render` events it delivers are drawn in
+ * `mirror` and a tap in the mirror is sent through the same connection.
+ * Every event is still passed on.
+ */
+export const withMirror =
+  <C extends { send(command: MirrorCommand): void; disconnect(): void }, E>(
+    mirror: Pick<PreviewHandle, 'render' | 'onAction'>,
+    connect: (onEvent: (event: E) => void) => C,
+  ) =>
+  (onEvent: (event: E) => void): C => {
+    const connection = connect(event => {
+      const payload = renderPayloadOf(event)
+      if (payload) {
+        mirror.render(payload)
+      }
+      onEvent(event)
+    })
+    const stop = mirror.onAction(action => connection.send(mirrorCommand(action)))
+    return {
+      ...connection,
+      disconnect() {
+        stop()
+        connection.disconnect()
+      },
+    }
+  }
+
+/** `base` with the session id added as a query parameter. */
+export const sessionUrl = (base: string, id: string): string =>
+  `${base}${base.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`

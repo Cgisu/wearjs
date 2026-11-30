@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Device sessions in `wear dev`. A device-side client says hello, posts
+  developer-tools events in batches, and fetches commands by long-poll over
+  plain HTTP, authenticated by a per-start device token
+  (`wear dev --devices` prints the address and token for a client). The
+  server stays on the loopback interface; an Android emulator's alias for
+  the host is accepted on the device routes only, and requests a browser
+  marks as its own are refused there.
+- The dev page shows a target selector when a device session exists. With a
+  device selected, the stage mirrors the device's screen, taps and back in
+  the mirror go to the device, and the inspector follows that session.
+- `@wearjs/devtools`: `createRelayAdapter`, which follows a device session
+  through the dev server.
+
+The native shells do not connect to the relay yet; a test client stands in
+for them.
+
 - A Visual Studio Code extension (`packages/vscode-extension`, not published
   to npm). It runs the CLI commands as tasks, lists watches, simulators, and
   emulators in an Explorer view with a target picker in the status bar,

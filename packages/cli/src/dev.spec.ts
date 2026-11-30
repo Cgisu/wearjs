@@ -628,3 +628,674 @@ describe('wear dev --embed', () => {
     WAIT,
   )
 })
+
+interface Frame {
+  data?: unknown
+  comment?: string
+}
+
+/** A server-sent event stream that records data frames and comment lines. */
+const openStream = (server: DevServer, target: string, headers?: Record<string, string>) => {
+  const frames: Frame[] = []
+  let buffer = ''
+  let status = 0
+  let response: http.IncomingMessage | undefined
+  let ended = false
+  const waiters: (() => void)[] = []
+  const wake = (): void => waiters.splice(0).forEach(fn => fn())
+  const req = http.request(
+    { host: '127.0.0.1', port: server.port, path: target, headers, agent: false },
+    res => {
+      response = res
+      status = res.statusCode ?? 0
+      res.setEncoding('utf8')
+      res.on('data', (chunk: string) => {
+        buffer += chunk
+        let at: number
+        while ((at = buffer.indexOf('\n\n')) !== -1) {
+          const frame = buffer.slice(0, at)
+          buffer = buffer.slice(at + 2)
+          if (frame.startsWith('data: ')) {
+            frames.push({ data: JSON.parse(frame.slice(6)) })
+          } else if (frame.startsWith(':')) {
+            frames.push({ comment: frame.slice(1).trim() })
+          }
+        }
+        wake()
+      })
+      res.on('end', () => {
+        ended = true
+        wake()
+      })
+      res.on('close', () => {
+        ended = true
+        wake()
+      })
+      wake()
+    },
+  )
+  req.on('error', () => undefined)
+  req.end()
+  const until = (check: () => boolean): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('condition not met')), WAIT)
+      const test = (): void => {
+        if (check()) {
+          clearTimeout(timer)
+          resolve()
+        } else {
+          waiters.push(test)
+        }
+      }
+      test()
+    })
+  const data = (): unknown[] =>
+    frames.filter(frame => frame.data !== undefined).map(frame => frame.data)
+  return {
+    frames,
+    data,
+    status: () => status,
+    ended: () => ended,
+    until,
+    close: () => {
+      req.destroy()
+      response?.destroy()
+    },
+  }
+}
+
+describe('wear dev device sessions', () => {
+  let dir: string
+  let toolsDir: string
+  let lines: string[]
+  const servers: DevServer[] = []
+  const closers: (() => void)[] = []
+  const track = <T extends { close(): void }>(item: T): T => {
+    closers.push(() => item.close())
+    return item
+  }
+
+  const start = async (
+    extra: Partial<Parameters<typeof startDevServer>[1]> = {},
+  ): Promise<{ server: DevServer; token: string; origin: string }> => {
+    const server = await startDevServer(dir, {
+      port: 0,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: toolsDir,
+      log: line => lines.push(line),
+      ...extra,
+    })
+    servers.push(server)
+    return {
+      server,
+      token: tokenOf((await request(server, '/')).body),
+      origin: `http://127.0.0.1:${server.port}`,
+    }
+  }
+
+  const device = (
+    server: DevServer,
+    route: string,
+    query: Record<string, string | number | undefined>,
+    init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  ): Promise<Response> => {
+    const search = Object.entries(query)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+      .join('&')
+    return request(server, `/__wear/device/${route}${search ? `?${search}` : ''}`, init)
+  }
+
+  const hello = async (
+    server: DevServer,
+    clientId = 'client-1',
+    extra: Record<string, unknown> = {},
+  ): Promise<string> => {
+    const res = await device(
+      server,
+      'hello',
+      { token: server.deviceToken },
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          clientId,
+          platform: 'watchos',
+          appId: 'com.example.dev',
+          name: 'Test watch',
+          protocolVersion: 1,
+          ...extra,
+        }),
+      },
+    )
+    expect(res.status).toBe(200)
+    return (JSON.parse(res.body) as { sessionId: string }).sessionId
+  }
+
+  const post = (server: DevServer, session: string, events: unknown[]): Promise<Response> =>
+    device(
+      server,
+      'events',
+      { token: server.deviceToken, session },
+      { method: 'POST', body: JSON.stringify(events) },
+    )
+
+  const evt = (n: number): { type: string; at: number; level: string; message: string } => ({
+    type: 'log',
+    at: n,
+    level: 'info',
+    message: `m${n}`,
+  })
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-dev-'))
+    initProject({ projectDir: dir, appName: 'Dev', appId: 'com.example.dev' })
+    toolsDir = devtoolsFixture()
+    lines = []
+  })
+
+  afterEach(async () => {
+    closers.splice(0).forEach(close => close())
+    await Promise.all(servers.splice(0).map(server => server.close()))
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(toolsDir, { recursive: true, force: true })
+  })
+
+  it(
+    'relays events from a device to the tool stream, buffered ones first, then live, in order',
+    async () => {
+      const { server, token } = await start()
+      const session = await hello(server)
+      expect((await post(server, session, [evt(1), evt(2)])).status).toBe(204)
+      const stream = track(
+        openStream(server, `/__wear/sessions/events?token=${token}&session=${session}`),
+      )
+      await stream.until(() => stream.data().length === 2)
+      expect((await post(server, session, [evt(3)])).status).toBe(204)
+      expect((await post(server, session, [evt(4), { bad: true }, evt(5)])).status).toBe(204)
+      await stream.until(() => stream.data().length === 5)
+      expect(stream.data().map(event => (event as { at: number }).at)).toEqual([1, 2, 3, 4, 5])
+      expect(stream.status()).toBe(200)
+      expect(stream.frames[0]).toEqual({ comment: 'connected' })
+    },
+    WAIT,
+  )
+
+  it(
+    'answers hello with a session id and the poll interval, and reuses it for the same client',
+    async () => {
+      const { server } = await start({ sessions: { pollMs: 1234 } })
+      const res = await device(
+        server,
+        'hello',
+        { token: server.deviceToken },
+        {
+          method: 'POST',
+          body: JSON.stringify({ clientId: 'a', platform: 'wearos', protocolVersion: 1 }),
+        },
+      )
+      expect(res.status).toBe(200)
+      expect(res.headers['content-type']).toContain('application/json')
+      const body = JSON.parse(res.body) as { sessionId: string; pollMs: number }
+      expect(body.pollMs).toBe(1234)
+      expect(await hello(server, 'a')).toBe(body.sessionId)
+      expect(await hello(server, 'b')).not.toBe(body.sessionId)
+    },
+    WAIT,
+  )
+
+  it(
+    'delivers a command to a waiting long-poll and queues it when nobody waits',
+    async () => {
+      const { server, token, origin } = await start()
+      const session = await hello(server)
+      const sendCommand = (command: unknown): Promise<Response> =>
+        request(server, `/__wear/sessions/commands?token=${token}&session=${session}`, {
+          method: 'POST',
+          headers: { Origin: origin },
+          body: JSON.stringify(command),
+        })
+
+      const waiting = device(
+        server,
+        'commands',
+        { token: server.deviceToken, session, wait: 10 },
+        {},
+      )
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect((await sendCommand({ type: 'back' })).status).toBe(204)
+      const first = await waiting
+      expect(first.status).toBe(200)
+      expect(JSON.parse(first.body)).toEqual([{ type: 'back' }])
+
+      expect((await sendCommand({ type: 'requestSnapshot' })).status).toBe(204)
+      expect(
+        (await sendCommand({ type: 'dispatchAction', handlerId: 'h1', renderId: 4 })).status,
+      ).toBe(204)
+      const next = await device(server, 'commands', { token: server.deviceToken, session }, {})
+      expect(JSON.parse(next.body)).toEqual([
+        { type: 'requestSnapshot' },
+        { type: 'dispatchAction', handlerId: 'h1', renderId: 4 },
+      ])
+      const empty = await device(server, 'commands', { token: server.deviceToken, session }, {})
+      expect(JSON.parse(empty.body)).toEqual([])
+    },
+    WAIT,
+  )
+
+  it(
+    'ends a wait after the requested seconds, capped at 25',
+    async () => {
+      const { server } = await start()
+      const session = await hello(server)
+      const started = Date.now()
+      const res = await device(
+        server,
+        'commands',
+        { token: server.deviceToken, session, wait: 0.2 },
+        {},
+      )
+      expect(JSON.parse(res.body)).toEqual([])
+      expect(Date.now() - started).toBeGreaterThanOrEqual(150)
+      // A cap is applied to an oversized or invalid wait; the request is not refused.
+      const invalid = await device(
+        server,
+        'commands',
+        { token: server.deviceToken, session, wait: 'abc' },
+        {},
+      )
+      expect(invalid.status).toBe(200)
+    },
+    WAIT,
+  )
+
+  it(
+    'releases the waiter of a long-poll whose socket closes',
+    async () => {
+      const { server, token, origin } = await start()
+      const session = await hello(server)
+      const aborted = new Promise<void>(resolve => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: server.port,
+            path: `/__wear/device/commands?token=${server.deviceToken}&session=${session}&wait=20`,
+            agent: false,
+          },
+          () => undefined,
+        )
+        req.on('error', () => resolve())
+        req.end()
+        setTimeout(() => req.destroy(), 100)
+      })
+      await aborted
+      await new Promise(resolve => setTimeout(resolve, 100))
+      await request(server, `/__wear/sessions/commands?token=${token}&session=${session}`, {
+        method: 'POST',
+        headers: { Origin: origin },
+        body: JSON.stringify({ type: 'back' }),
+      })
+      const next = await device(server, 'commands', { token: server.deviceToken, session }, {})
+      expect(JSON.parse(next.body)).toEqual([{ type: 'back' }])
+    },
+    WAIT,
+  )
+
+  it(
+    'answers 404 with a JSON error for an unknown session, so a client can say hello again',
+    async () => {
+      const { server } = await start()
+      for (const [route, init] of [
+        ['events', { method: 'POST', body: '[]' }],
+        ['commands', {}],
+      ] as const) {
+        const res = await device(
+          server,
+          route,
+          { token: server.deviceToken, session: 'missing' },
+          init,
+        )
+        expect(res.status).toBe(404)
+        expect(res.headers['content-type']).toContain('application/json')
+        expect(JSON.parse(res.body)).toEqual({ error: 'unknown-session' })
+      }
+      const noSession = await device(server, 'commands', { token: server.deviceToken }, {})
+      expect(noSession.status).toBe(404)
+    },
+    WAIT,
+  )
+
+  it(
+    'checks the token, method, Host, Sec-Fetch-Site and Origin on every device route',
+    async () => {
+      const { server, token } = await start()
+      const session = await hello(server)
+      const routes: [string, string][] = [
+        ['hello', 'POST'],
+        ['events', 'POST'],
+        ['commands', 'GET'],
+      ]
+      const body = (route: string): string =>
+        route === 'hello'
+          ? JSON.stringify({ clientId: 'x', platform: 'watchos', protocolVersion: 1 })
+          : '[]'
+      const call = (
+        route: string,
+        method: string,
+        tokenValue: string | undefined,
+        headers?: Record<string, string>,
+      ): Promise<Response> =>
+        device(
+          server,
+          route,
+          { token: tokenValue, session },
+          { method, headers, body: method === 'POST' ? body(route) : undefined },
+        )
+
+      for (const [route, method] of routes) {
+        expect((await call(route, method, server.deviceToken)).status).toBeLessThan(300)
+        // Token: missing, empty, wrong, and the page token.
+        for (const bad of [undefined, '', 'wrong', token, server.deviceToken + '0']) {
+          expect((await call(route, method, bad)).status).toBe(403)
+        }
+        // Host: another name is refused, the emulator's alias is accepted.
+        expect(
+          (await call(route, method, server.deviceToken, { Host: 'evil.example' })).status,
+        ).toBe(403)
+        expect(
+          (await call(route, method, server.deviceToken, { Host: `10.0.2.2:${server.port}` }))
+            .status,
+        ).toBeLessThan(300)
+        expect((await call(route, method, server.deviceToken, { Host: '10.0.2.2:1' })).status).toBe(
+          403,
+        )
+        // A browser is not a device.
+        for (const site of ['same-origin', 'same-site', 'cross-site', 'none']) {
+          expect(
+            (await call(route, method, server.deviceToken, { 'Sec-Fetch-Site': site })).status,
+          ).toBe(403)
+        }
+        expect(
+          (await call(route, method, server.deviceToken, { Origin: 'http://evil.example' })).status,
+        ).toBe(403)
+        // Other methods.
+        const other = method === 'POST' ? 'GET' : 'POST'
+        expect((await call(route, other, server.deviceToken)).status).toBe(405)
+      }
+    },
+    WAIT,
+  )
+
+  it(
+    'accepts the emulator host only on device routes',
+    async () => {
+      const { server, token, origin } = await start()
+      const host = { Host: `10.0.2.2:${server.port}` }
+      for (const target of [
+        '/',
+        '/__wear/app.js',
+        `/__wear/events?token=${token}`,
+        `/__wear/sessions/events?token=${token}&session=x`,
+      ]) {
+        expect((await request(server, target, { headers: host })).status).toBe(403)
+      }
+      const post = await request(server, `/__wear/sessions/commands?token=${token}&session=x`, {
+        method: 'POST',
+        headers: { ...host, Origin: origin },
+        body: '{}',
+      })
+      expect(post.status).toBe(403)
+    },
+    WAIT,
+  )
+
+  it(
+    'rejects malformed, oversized and mistyped device bodies without throwing',
+    async () => {
+      const { server } = await start()
+      const session = await hello(server)
+      const q = { token: server.deviceToken, session }
+      const run = (route: string, body: string) =>
+        device(server, route, route === 'hello' ? { token: server.deviceToken } : q, {
+          method: 'POST',
+          body,
+        })
+      expect((await run('hello', '{nope')).status).toBe(400)
+      expect((await run('hello', '[]')).status).toBe(400)
+      expect((await run('hello', '{"clientId":"c"}')).status).toBe(400)
+      expect((await run('hello', JSON.stringify({ big: 'x'.repeat(8 * 1024) }))).status).toBe(413)
+      expect((await run('events', '{nope')).status).toBe(400)
+      expect(JSON.parse((await run('events', '{nope')).body)).toEqual({ error: 'malformed-json' })
+      expect((await run('events', '{}')).status).toBe(400)
+      expect((await run('events', JSON.stringify([evt(1), 7, null]))).status).toBe(204)
+      const big = JSON.stringify([{ type: 'log', at: 1, message: 'x'.repeat(300 * 1024) }])
+      const tooBig = await run('events', big)
+      expect(tooBig.status).toBe(413)
+      // The server still answers afterwards.
+      expect((await run('events', '[]')).status).toBe(204)
+    },
+    WAIT,
+  )
+
+  it(
+    'guards the tool routes with the page token and the Origin rule, not the device token',
+    async () => {
+      const { server, token, origin } = await start()
+      const session = await hello(server)
+      const events = (t: string | undefined, headers?: Record<string, string>) =>
+        request(server, `/__wear/sessions/events?token=${t ?? ''}&session=${session}`, {
+          headers,
+        })
+      const command = (t: string, headers?: Record<string, string>, body = '{"type":"back"}') =>
+        request(server, `/__wear/sessions/commands?token=${t}&session=${session}`, {
+          method: 'POST',
+          headers,
+          body,
+        })
+
+      for (const bad of [undefined, 'wrong', server.deviceToken]) {
+        expect((await events(bad)).status).toBe(403)
+        expect((await command(bad ?? '', { Origin: origin })).status).toBe(403)
+      }
+      expect((await events(token, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
+      expect((await events(token, { Host: 'evil.example' })).status).toBe(403)
+      expect((await command(token)).status).toBe(403)
+      expect((await command(token, { Origin: 'http://evil.example' })).status).toBe(403)
+      expect((await command(token, { Origin: origin, 'Sec-Fetch-Site': 'same-site' })).status).toBe(
+        403,
+      )
+      expect((await command(token, { Origin: origin })).status).toBe(204)
+      // The page's own event stream does not accept the device token.
+      expect((await request(server, `/__wear/events?token=${server.deviceToken}`)).status).toBe(403)
+      // The device token also differs from the page and embed tokens.
+      expect(server.deviceToken).not.toBe(token)
+      expect(server.deviceToken).toMatch(/^[0-9a-f]{48}$/)
+    },
+    WAIT,
+  )
+
+  it(
+    'rejects bad tool commands: malformed, oversized, untyped, unknown session',
+    async () => {
+      const { server, token, origin } = await start()
+      const session = await hello(server)
+      const send = (body: string, id = session) =>
+        request(server, `/__wear/sessions/commands?token=${token}&session=${id}`, {
+          method: 'POST',
+          headers: { Origin: origin },
+          body,
+        })
+      expect((await send('{nope')).status).toBe(400)
+      expect((await send('{"nope":1}')).status).toBe(400)
+      expect((await send('[]')).status).toBe(400)
+      expect((await send(JSON.stringify({ type: 'x', pad: 'x'.repeat(70 * 1024) }))).status).toBe(
+        413,
+      )
+      const unknown = await send('{"type":"back"}', 'missing')
+      expect(unknown.status).toBe(404)
+      expect(JSON.parse(unknown.body)).toEqual({ error: 'unknown-session' })
+      const stream = await request(server, `/__wear/sessions/events?token=${token}&session=missing`)
+      expect(stream.status).toBe(404)
+      expect(
+        (
+          await request(server, `/__wear/sessions/events?token=${token}&session=${session}`, {
+            method: 'POST',
+            headers: { Origin: origin },
+            body: '{}',
+          })
+        ).status,
+      ).toBe(404)
+    },
+    WAIT,
+  )
+
+  it(
+    'sends the session list on the page stream when connecting, on hello and on removal',
+    async () => {
+      const { server, token } = await start({
+        sessions: { sweepMs: 20, registry: { idleMs: 80, removeMs: 400 } },
+      })
+      const events = openEvents(server, token)
+      const first = await events.waitFor('sessions')
+      expect(first.sessions).toEqual([])
+      const from = events.messages.length
+
+      const id = await hello(server)
+      await new Promise(resolve => setTimeout(resolve, 30))
+      const added = events.messages.slice(from).find(m => m.type === 'sessions')
+      expect(added?.sessions).toEqual([
+        expect.objectContaining({
+          id,
+          platform: 'watchos',
+          appId: 'com.example.dev',
+          name: 'Test watch',
+          status: 'connected',
+        }),
+      ])
+
+      const until = async (check: () => boolean): Promise<void> => {
+        const end = Date.now() + WAIT
+        while (!check() && Date.now() < end) {
+          await new Promise(resolve => setTimeout(resolve, 20))
+        }
+        expect(check()).toBe(true)
+      }
+      const latest = (): { id: string; status: string }[] => {
+        const all = events.messages.filter(m => m.type === 'sessions')
+        return (all[all.length - 1]?.sessions ?? []) as { id: string; status: string }[]
+      }
+      await until(() => latest()[0]?.status === 'idle')
+      await until(() => latest().length === 0)
+      expect((await post(server, id, [evt(1)])).status).toBe(404)
+
+      // A client that connects later gets the current list at once.
+      const second = openEvents(server, token)
+      expect((await second.waitFor('sessions')).sessions).toEqual([])
+      second.close()
+      events.close()
+    },
+    WAIT * 2,
+  )
+
+  it(
+    'ends the tool stream of a session that is removed',
+    async () => {
+      const { server, token } = await start({
+        sessions: { sweepMs: 20, registry: { idleMs: 50, removeMs: 150 } },
+      })
+      const session = await hello(server)
+      const stream = track(
+        openStream(server, `/__wear/sessions/events?token=${token}&session=${session}`),
+      )
+      await stream.until(() => stream.status() === 200)
+      await stream.until(() => stream.ended())
+    },
+    WAIT,
+  )
+
+  it(
+    'keeps a session alive while the device keeps asking',
+    async () => {
+      const { server } = await start({
+        sessions: { sweepMs: 20, registry: { idleMs: 60, removeMs: 200 } },
+      })
+      const session = await hello(server)
+      for (let i = 0; i < 8; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+        expect(
+          (await device(server, 'commands', { token: server.deviceToken, session }, {})).status,
+        ).toBe(200)
+      }
+    },
+    WAIT,
+  )
+
+  it(
+    'prints the device line only with --devices, in the form "device: <base url> <token>"',
+    async () => {
+      const without = await start()
+      expect(lines.some(line => line.startsWith('device:'))).toBe(false)
+      expect(lines.join('\n')).not.toContain(without.server.deviceToken)
+      expect(without.server.deviceToken).toMatch(/^[0-9a-f]{48}$/)
+      lines.length = 0
+
+      const withFlag = await start({ devices: true })
+      const line = lines.find(item => item.startsWith('device: '))
+      expect(line).toBe(
+        `device: http://127.0.0.1:${withFlag.server.port} ${withFlag.server.deviceToken}`,
+      )
+      expect(line).toMatch(/^device: http:\/\/127\.0\.0\.1:\d+ [0-9a-f]{48}$/)
+      expect(withFlag.server.deviceToken).not.toBe(without.server.deviceToken)
+      // The page URL line stays free of the token.
+      expect(lines.find(item => item.startsWith('wear dev: '))).not.toContain(
+        withFlag.server.deviceToken,
+      )
+    },
+    WAIT,
+  )
+
+  it(
+    'serves the relay settings to the page client and keeps the device token out of the page',
+    async () => {
+      const { server, token } = await start()
+      const page = await request(server, '/')
+      expect(page.body).toContain(`/__wear/sessions/events?token=${token}`)
+      expect(page.body).toContain(`/__wear/sessions/commands?token=${token}`)
+      expect(page.body).not.toContain(server.deviceToken)
+      const client = await request(server, '/__wear/client.js')
+      expect(client.body).toContain('createRelayAdapter')
+      expect(client.body).toContain('withMirror')
+      expect(client.body).not.toContain(server.deviceToken)
+    },
+    WAIT,
+  )
+
+  it(
+    'ends long-polls and streams on close and frees the port',
+    async () => {
+      const { server, token } = await start()
+      const session = await hello(server)
+      const stream = track(
+        openStream(server, `/__wear/sessions/events?token=${token}&session=${session}`),
+      )
+      const page = track(openStream(server, `/__wear/events?token=${token}`))
+      await stream.until(() => stream.status() === 200)
+      await page.until(() => page.status() === 200)
+      const poll = device(server, 'commands', { token: server.deviceToken, session, wait: 25 }, {})
+      await new Promise(resolve => setTimeout(resolve, 50))
+      const closing = server.close()
+      const res = await poll
+      expect(res.status).toBe(200)
+      expect(JSON.parse(res.body)).toEqual([])
+      await closing
+      await stream.until(() => stream.ended())
+      await page.until(() => page.ended())
+      const free = await new Promise<boolean>(resolve => {
+        const probe = net.createServer()
+        probe.once('error', () => resolve(false))
+        probe.listen(server.port, '127.0.0.1', () => probe.close(() => resolve(true)))
+      })
+      expect(free).toBe(true)
+    },
+    WAIT,
+  )
+})

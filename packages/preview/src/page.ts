@@ -7,21 +7,48 @@ import {
   BoundedQueue,
   canInspect,
   completePick,
+  currentTarget,
   eventToEntry,
   formatArgs,
+  initialTargets,
   isSizeName,
   isSkin,
+  mirrorOptions,
   normalizePageOptions,
   parseSessionMessage,
+  selectTarget,
+  showTargetSelector,
+  targetOptions,
   togglePick,
   truncate,
+  updateTargets,
 } from './page-model'
-import type { ConsoleEntry, PreviewPageOptions } from './page-model'
+import type { ConsoleEntry, DeviceTarget, PageTarget, PreviewPageOptions } from './page-model'
 
 export type StatusKind = 'info' | 'ok' | 'warn' | 'error'
 
 export interface PreviewPage {
+  /** The app running in this page. */
   readonly preview: PreviewHandle
+  /**
+   * The stage's second preview, shown instead of `preview` while a device
+   * session is the target. Nothing is drawn in it until the caller renders
+   * the session's payloads; its actions are the caller's to forward.
+   */
+  readonly mirror: PreviewHandle
+  /** What the page shows now. */
+  readonly target: PageTarget
+  /**
+   * Replace the list of device sessions (the page does this itself when the
+   * dev server sends one). The target selector is shown while the list is
+   * not empty; when the chosen session is no longer listed the page returns to
+   * the web preview and says so in the status label.
+   */
+  setTargets(sessions: readonly DeviceTarget[]): void
+  /** Called when the target changes, by the selector or by a lost session. */
+  onTargetChange(listener: (target: PageTarget) => void): () => void
+  /** Outline the element for a payload path in the active preview; `null` clears it. */
+  highlight(path: string | null): void
   /**
    * With `panel: 'none'`, the empty element that fills the console column;
    * absent otherwise.
@@ -119,14 +146,19 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   inspectButton.hidden = true
   inspectButton.setAttribute('aria-pressed', 'false')
   const status = el('span', 'wear-status')
-  toolbar.append(skinSelect, sizeSelect, reloadButton, inspectButton, status)
+  const targetSelect = el('select', 'wear-target')
+  targetSelect.setAttribute('aria-label', 'Target')
+  targetSelect.hidden = true
+  toolbar.append(targetSelect, skinSelect, sizeSelect, reloadButton, inspectButton, status)
 
   const main = el('div', 'wear-main')
   const stage = el('div', 'wear-stage')
   const watch = el('div', 'wear-watch')
+  const mirrorWatch = el('div', 'wear-watch')
+  mirrorWatch.hidden = true
   const overlay = el('pre', 'wear-build-error')
   overlay.hidden = true
-  stage.append(watch, overlay)
+  stage.append(watch, mirrorWatch, overlay)
 
   const hasConsole = config.panel === 'console'
   const panelRoot = hasConsole ? undefined : el('div', 'wear-panel-root')
@@ -150,6 +182,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   sizeSelect.value = size
 
   const preview = mountPreview(watch, { skin, size })
+  const mirror = mountPreview(mirrorWatch, { skin, size })
   const host = createPreviewHost(preview)
   ;(globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ = host
 
@@ -256,22 +289,25 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     inspectButton.setAttribute('aria-pressed', String(pick.armed))
     inspectButton.classList.toggle('wear-active', pick.armed)
   }
+  let targets = initialTargets()
+  const active = (): PreviewHandle => (currentTarget(targets).kind === 'device' ? mirror : preview)
   const disarm = (): void => {
     pick = completePick()
     preview.setPicker(null)
+    mirror.setPicker(null)
     syncInspect()
   }
   inspectButton.addEventListener('click', () => {
     pick = togglePick(pick)
     if (pick.armed) {
-      preview.setPicker(path => {
+      active().setPicker(path => {
         disarm()
         for (const listener of Array.from(pickListeners)) {
           listener(path)
         }
       }, disarm)
     } else {
-      preview.setPicker(null)
+      disarm()
     }
     syncInspect()
   })
@@ -287,21 +323,85 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     }
   }
 
-  // Toolbar.
+  // Toolbar. While a device is the target the skin and size selectors drive
+  // the mirror and are not stored; the web preview keeps its own choice.
   const persist = (): void => writeStored({ skin, size })
+  let mirrorChoice = { skin, size }
+  const isDevice = (): boolean => currentTarget(targets).kind === 'device'
   skinSelect.addEventListener('change', () => {
-    if (isSkin(skinSelect.value)) {
+    if (!isSkin(skinSelect.value)) {
+      return
+    }
+    if (isDevice()) {
+      mirrorChoice = { ...mirrorChoice, skin: skinSelect.value }
+      mirror.setOptions({ skin: mirrorChoice.skin })
+    } else {
       skin = skinSelect.value
       preview.setOptions({ skin })
       persist()
     }
   })
   sizeSelect.addEventListener('change', () => {
-    if (isSizeName(sizeSelect.value)) {
+    if (!isSizeName(sizeSelect.value)) {
+      return
+    }
+    if (isDevice()) {
+      mirrorChoice = { ...mirrorChoice, size: sizeSelect.value }
+      mirror.setOptions({ size: mirrorChoice.size })
+    } else {
       size = sizeSelect.value
       preview.setOptions({ size })
       persist()
     }
+  })
+
+  // Target: the app in this page, or the mirror of a device session.
+  const targetListeners = new Set<(target: PageTarget) => void>()
+  const renderTargets = (): void => {
+    targetSelect.textContent = ''
+    for (const item of targetOptions(targets)) {
+      const option = el('option', undefined, item.label)
+      option.value = item.value
+      targetSelect.appendChild(option)
+    }
+    targetSelect.value = targets.selected ?? ''
+    targetSelect.hidden = !showTargetSelector(targets)
+  }
+  const applyTarget = (): void => {
+    const target = currentTarget(targets)
+    disarm()
+    preview.highlight(null)
+    mirror.highlight(null)
+    watch.hidden = target.kind === 'device'
+    mirrorWatch.hidden = target.kind !== 'device'
+    if (target.kind === 'device') {
+      mirrorChoice = mirrorOptions(target.session.platform, { skin, size })
+      mirror.setOptions(mirrorChoice)
+    }
+    const shown = target.kind === 'device' ? mirrorChoice : { skin, size }
+    skinSelect.value = shown.skin
+    sizeSelect.value = shown.size
+    renderTargets()
+    for (const listener of Array.from(targetListeners)) {
+      listener(target)
+    }
+  }
+  const setTargets = (sessions: readonly DeviceTarget[]): void => {
+    const before = targets.selected
+    const next = updateTargets(targets, sessions)
+    targets = next.state
+    if (targets.selected !== before) {
+      applyTarget()
+      if (next.notice) {
+        setStatus(next.notice, 'warn')
+      }
+    } else {
+      renderTargets()
+    }
+  }
+  targetSelect.addEventListener('change', () => {
+    targets = selectTarget(targets, targetSelect.value)
+    applyTarget()
   })
   reloadButton.addEventListener('click', () => win.location.reload())
 
@@ -336,6 +436,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       } else if (parsed.type === 'build-error') {
         showBuildError(parsed.text)
         setStatus('build failed', 'error')
+      } else if (parsed.type === 'sessions') {
+        setTargets(parsed.sessions)
       } else {
         clearBuildError()
         setStatus('connected', 'ok')
@@ -352,6 +454,18 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
 
   return {
     preview,
+    mirror,
+    get target() {
+      return currentTarget(targets)
+    },
+    setTargets,
+    onTargetChange(listener) {
+      targetListeners.add(listener)
+      return () => {
+        targetListeners.delete(listener)
+      }
+    },
+    highlight: path => active().highlight(path),
     panelRoot,
     onPick,
     setStatus,
@@ -372,6 +486,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         delete (globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__
       }
       pickListeners.clear()
+      targetListeners.clear()
+      mirror.destroy()
       preview.destroy()
       shell.remove()
     },

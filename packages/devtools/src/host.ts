@@ -137,6 +137,135 @@ export function createPageHookAdapter(options: PageHookOptions = {}): HostAdapte
   }
 }
 
+/** The part of the `EventSource` API the relay adapter uses. */
+export interface EventSourceLike {
+  onmessage: ((message: { data: unknown }) => void) | null
+  onerror: ((event: unknown) => void) | null
+  close(): void
+}
+
+export type RelayProblem = { kind: 'send' | 'stream'; message: string }
+
+export interface RelayFetchInit {
+  method: string
+  headers: Record<string, string>
+  body: string
+}
+
+export interface RelayOptions extends Pick<
+  HostAdapter,
+  'openInEditor' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
+> {
+  /** Server-sent events stream of one device session (its URL carries the token and session). */
+  eventsUrl: string
+  /** Endpoint that takes one command per POST for that session. */
+  commandsUrl: string
+  /** Defaults to `globalThis.EventSource`. */
+  EventSource?: new (url: string) => EventSourceLike
+  /** Defaults to `globalThis.fetch`. */
+  fetch?: (url: string, init: RelayFetchInit) => Promise<{ ok: boolean; status: number }>
+  /** Called when a command could not be delivered or the stream is interrupted. */
+  onProblem?: (problem: RelayProblem) => void
+  /** Prefix of the keys the adapter writes to `localStorage`. Default `wear-devtools:`. */
+  storagePrefix?: string
+}
+
+const isEventLike = (value: unknown): value is DevtoolsEvent =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { type?: unknown }).type === 'string'
+
+const describe = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+/**
+ * Follow an app on a device through the dev server's relay: protocol events
+ * arrive on a server-sent events stream (buffered ones first), commands go out
+ * as one POST each. Reconnecting is the `EventSource`'s own; a command that
+ * cannot be delivered is dropped and reported through `onProblem`, never thrown.
+ */
+export function createRelayAdapter(options: RelayOptions): HostAdapter {
+  const { eventsUrl, commandsUrl, onProblem, storagePrefix } = options
+  const report = (problem: RelayProblem): void => {
+    try {
+      onProblem?.(problem)
+    } catch {
+      // A failing observer must not break the connection.
+    }
+  }
+  return {
+    colorScheme: options.colorScheme,
+    openInEditor: options.openInEditor,
+    highlight: options.highlight,
+    onPreviewSelect: options.onPreviewSelect,
+    storage: createStorage(storagePrefix),
+    connect(onEvent) {
+      const Source =
+        options.EventSource ??
+        (globalThis as { EventSource?: RelayOptions['EventSource'] }).EventSource
+      const post = options.fetch ?? (globalThis.fetch?.bind(globalThis) as RelayOptions['fetch'])
+      let source: EventSourceLike | undefined
+      let stopped = false
+      if (Source) {
+        source = new Source(eventsUrl)
+        source.onmessage = message => {
+          if (stopped || typeof message.data !== 'string') {
+            return
+          }
+          let parsed: unknown
+          try {
+            parsed = JSON.parse(message.data)
+          } catch {
+            return
+          }
+          if (isEventLike(parsed)) {
+            onEvent(parsed)
+          }
+        }
+        source.onerror = () => report({ kind: 'stream', message: 'event stream interrupted' })
+      } else {
+        report({ kind: 'stream', message: 'EventSource is not available' })
+      }
+      return {
+        send(command) {
+          if (stopped) {
+            return
+          }
+          if (!post) {
+            report({ kind: 'send', message: 'fetch is not available' })
+            return
+          }
+          try {
+            post(commandsUrl, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(command),
+            }).then(
+              response => {
+                if (!response.ok) {
+                  report({ kind: 'send', message: `command refused (${response.status})` })
+                }
+              },
+              (error: unknown) => report({ kind: 'send', message: describe(error) }),
+            )
+          } catch (error) {
+            report({ kind: 'send', message: describe(error) })
+          }
+        },
+        disconnect() {
+          stopped = true
+          if (source) {
+            source.onmessage = null
+            source.onerror = null
+            source.close()
+          }
+          source = undefined
+        },
+      }
+    },
+  }
+}
+
 export interface ReplayOptions {
   /** Answer a command with events delivered right after it (a stand-in for the app). */
   respond?: (command: DevtoolsCommand) => DevtoolsEvent[] | void
