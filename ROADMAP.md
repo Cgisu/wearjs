@@ -204,6 +204,40 @@ around it. In order:
 - **Submission guides** — App Store / Play packaging and review docs per
   platform; watch-face complication marketplace guidance.
 
+## Toward 1.0
+
+Versions before 1.0 ship as 0.x releases. `v1.0.0` is tagged only when all
+of the following hold.
+
+- **Framework** — core, ui, wearx, the CLI, and the plugins cover the
+  documented surface: the planned schema nodes on both renderers, app
+  lifecycle with state restoration, background sessions, real health
+  sensors, and phone-link with a companion contract.
+- **Platforms** — watchOS and Wear OS both pass on physical watches and meet
+  the store requirements current at release time.
+- **Developer tools** — one inspector, built once and embedded in three
+  hosts:
+  - **Web** — served by `wear dev` next to a browser preview of the app
+    (a DOM renderer for the render tree with a watchOS and a Wear OS skin).
+  - **Chrome extension** — the same inspector as a DevTools panel.
+  - **VS Code extension** — run and device commands, a device picker, the
+    preview and inspector beside the editor, a schema for
+    `wear.config.json`, snippets, and diagnostics.
+
+  The inspector shows the render tree with node props, app and store state
+  with a change timeline, the navigation stack, plugin bridge traffic with
+  event simulation, logs and errors mapped to source, and render
+  performance. It attaches to the browser preview or, through the dev
+  server, to an app running on a simulator, emulator, or watch.
+
+- **Docs** — a generated reference, guides, one complete example app, and
+  `create-wear`.
+
+Order of work: release hardening; a machine-readable schema (the reference,
+the parity check, the preview renderer, and the inspector all read it);
+`wear dev` with the browser preview; the inspector; device sessions; the
+VS Code and Chrome hosts; then the remaining framework items above.
+
 ## Known architectural debts (tracked, not hidden)
 
 - **Render diffing and batching**: every state change re-serializes and
