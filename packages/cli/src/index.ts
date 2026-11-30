@@ -1,5 +1,6 @@
 import { Command } from 'commander'
 import pc from 'picocolors'
+import { configWarnings } from './config'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
@@ -11,6 +12,7 @@ import { PLATFORM_NAMES } from './platforms'
 import { cliVersion } from './version'
 
 export * from './config'
+export * from './config-spec'
 export * from './platforms'
 export { initProject } from './commands/init'
 export { addPlatform, addedPlatforms } from './commands/add'
@@ -72,6 +74,9 @@ export function buildProgram(cwd = process.cwd()): Command {
     .argument('[platform]', `optional: only sync one of ${platformList}`)
     .option('--dev', 'build with developer-tools hooks enabled')
     .action((platform: string | undefined, options: { dev?: boolean }) => {
+      for (const warning of configWarnings(cwd)) {
+        log.warn(warning)
+      }
       for (const result of syncProject(cwd, platform, { dev: options.dev })) {
         log.success(
           `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
@@ -199,6 +204,9 @@ export function buildProgram(cwd = process.cwd()): Command {
         log.info(
           `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`,
         )
+      }
+      for (const warning of configWarnings(cwd)) {
+        log.info(`${pc.yellow('○')} [config] ${warning}`)
       }
     })
 

@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/cli`: `wear.config.json` is described by one data spec. It drives a
+  JSON Schema shipped as `schema/wear.config.schema.json`, the validator's
+  patterns, and the configuration reference. `wear init` writes a `$schema`
+  key pointing at the schema, so editors complete and check the file.
+- `@wearjs/cli`: `wear sync` warns about, and `wear doctor` reports, keys in
+  `wear.config.json` that are not known, with the closest known key.
+- `@wearjs/cli`: a README whose command and configuration references are
+  generated from the registered commands and the spec (a test fails when they
+  are stale; `pnpm reference` regenerates them), and a license file.
+
 - `wear dev`: runs the app in a browser preview on `127.0.0.1`, rebuilds when
   a source file changes, and reloads the page. Build errors are shown over
   the preview while the last working build keeps running; runtime errors and
@@ -262,6 +272,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Changed
 
+- `@wearjs/cli`: values that are written into generated build files are
+  validated: `watchos.deploymentTarget` must be a watchOS version of 9 or
+  later, `wearos.minSdkVersion` and `wearos.targetSdkVersion` must be API
+  levels of 30 or higher with the target not below the minimum, and the
+  `watchos`, `wearos`, and `network` sections must be objects.
 - Wear OS projects target API 35 by default (required by Google Play for
   Wear OS apps) and build with Android Gradle Plugin 8.6.0.
 - Wear OS shell sources are generated under the fixed package `wearjs.shell`

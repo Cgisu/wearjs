@@ -1,0 +1,10 @@
+{
+  // Type-checks src plus *.type-test.ts (the build excludes the latter so it
+  // is never emitted or shipped). Specs stay excluded: ts-jest transpiles them.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src"],
+  "exclude": ["**/*.spec.ts", "dist", "node_modules"]
+}

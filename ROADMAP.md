@@ -135,8 +135,7 @@ around it. In order:
      CI. Provenance needs a public source repository
      ([npm docs](https://docs.npmjs.com/generating-provenance-statements)),
      so the repository goes public before the release tag is pushed. Every
-     package ships a README and a license file (`@wearjs/cli` has neither
-     yet).
+     package ships a README and a license file.
 1. **Dev loop** — in place: the developer-tools protocol and the runtime
    hook that emits it (`@wearjs/core/devtools`, development bundles via
    `--dev`), the browser preview renderer (`@wearjs/preview`), and
@@ -149,7 +148,9 @@ around it. In order:
    is a debug-build-only path — release builds keep running the bundled
    script only (see Non-goals).
 2. **Docs generated from source** — the node reference is generated from
-   the schema descriptors. Remaining: the same for the JS API (from the
+   the schema descriptors, and the CLI's command and `wear.config.json`
+   references from the registered commands and the configuration spec.
+   Remaining: the same for the JS API (from the
    TypeScript types), guide prose in the docs site, and wiring the generated
    pages into it. (The root `docs:dev` / `docs:build` scripts point at a
    missing `docs/` dir — fix or remove when this lands.)

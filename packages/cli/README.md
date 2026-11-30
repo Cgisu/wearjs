@@ -1,0 +1,213 @@
+# @wearjs/cli
+
+The `wear` command of [wear.js](https://github.com/cgisu/wearjs): it creates a watch app project,
+generates the native watchOS and Wear OS projects around it, bundles the app's JavaScript into
+them, and builds and runs them with the vendor toolchains.
+
+## Install
+
+```sh
+npm install --save-dev @wearjs/cli   # provides the `wear` command
+npm install @wearjs/core @wearjs/ui
+```
+
+Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated
+package. The CLI needs Node.js 20 or later.
+
+## Quick start
+
+```sh
+npx wear init "My Watch App" com.example.mywatchapp
+npx wear add watchos && npx wear add wearos
+npx wear dev                  # preview in a browser, reloads on save
+npx wear sync                 # bundles your app into both shells
+npx wear run watchos          # build, boot a simulator, install, launch
+npx wear open wearos          # Android Studio
+```
+
+`wear init` writes `wear.config.json` and a starter app in `app/app.js`. `wear doctor` checks that
+the toolchains for each platform are installed.
+
+## Generated platform projects
+
+`wear add <platform>` creates `platforms/watchos` or `platforms/wearos`. These projects are
+managed by the CLI: `wear sync` regenerates them whenever the CLI or `wear.config.json` changes
+what they contain, and lists the files it manages in `platforms/<name>/.wear/generated.json`.
+Change the configuration and run `wear sync` rather than editing generated files.
+
+Native code of your own lives in files that `wear sync` creates when missing and never
+overwrites: `Native/AppPlugins.swift` in the watchOS project and
+`app/src/main/java/wearjs/app/AppPlugins.kt` in the Wear OS project.
+
+## Commands
+
+<!-- commands:start -->
+
+Build smartwatch apps for Apple watchOS and Google Wear OS from one JavaScript codebase.
+
+### `wear init <appName> <appId>`
+
+Create wear.config.json and a starter Glance app.
+
+| Argument    | Description                                  |
+| ----------- | -------------------------------------------- |
+| `<appName>` | human readable app name, e.g. "My Watch App" |
+| `<appId>`   | reverse-DNS id, e.g. com.example.mywatchapp  |
+
+| Option            | Default | Description                 |
+| ----------------- | ------- | --------------------------- |
+| `--app-dir <dir>` | `app`   | directory of the app source |
+
+### `wear add <platform>`
+
+Add a watch platform project under platforms/.
+
+| Argument     | Description       |
+| ------------ | ----------------- |
+| `<platform>` | watchos \| wearos |
+
+### `wear sync [platform]`
+
+Bundle the app and copy it into added platforms.
+
+| Argument     | Description                                  |
+| ------------ | -------------------------------------------- |
+| `[platform]` | optional: only sync one of watchos \| wearos |
+
+| Option  | Default | Description                              |
+| ------- | ------- | ---------------------------------------- |
+| `--dev` |         | build with developer-tools hooks enabled |
+
+### `wear dev`
+
+Serve the app in a browser preview that rebuilds and reloads on change.
+
+| Option          | Default | Description                                  |
+| --------------- | ------- | -------------------------------------------- |
+| `--port <n>`    | `5180`  | port on 127.0.0.1                            |
+| `--skin <skin>` |         | watchos \| wearos                            |
+| `--size <id>`   |         | device size, e.g. watchos-45 or wearos-large |
+| `--open`        |         | open the page in the default browser         |
+
+### `wear build <platform>`
+
+Sync, then build with the vendor toolchain (xcodebuild, gradle).
+
+| Argument     | Description       |
+| ------------ | ----------------- |
+| `<platform>` | watchos \| wearos |
+
+| Option     | Default | Description                                                |
+| ---------- | ------- | ---------------------------------------------------------- |
+| `--device` |         | build a signed app for a real watch instead of a simulator |
+| `--dev`    |         | build with developer-tools hooks enabled                   |
+
+### `wear run <platform>`
+
+Sync, build, and launch on a simulator/emulator, or a real watch with --device.
+
+| Argument     | Description       |
+| ------------ | ----------------- |
+| `<platform>` | watchos \| wearos |
+
+| Option            | Default | Description                                             |
+| ----------------- | ------- | ------------------------------------------------------- |
+| `--device [name]` |         | run on a paired real watch (optionally matched by name) |
+| `--dev`           |         | build with developer-tools hooks enabled                |
+
+### `wear devices`
+
+List watches, simulators, and emulators available as run targets.
+
+### `wear open <platform>`
+
+Open the platform project in the vendor IDE.
+
+| Argument     | Description       |
+| ------------ | ----------------- |
+| `<platform>` | watchos \| wearos |
+
+### `wear doctor`
+
+Check that platform toolchains are installed.
+
+### Global options
+
+| Option          | Default | Description               |
+| --------------- | ------- | ------------------------- |
+| `-V, --version` |         | output the version number |
+| `-h, --help`    |         | display help for command  |
+
+<!-- commands:end -->
+
+## wear.config.json
+
+<!-- config:start -->
+
+### Top-level keys
+
+| Key            | Type                             | Default   | Description                                                                                                                                                 |
+| -------------- | -------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appId`        | string, required                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                     |
+| `appName`      | string, required                 |           | Human readable app name shown on the watch.                                                                                                                 |
+| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` is the entry. `wear init` writes `app`.                                          |
+| `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                 |
+| `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.       |
+| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated. |
+| `watchos`      | object, see `watchos` below      |           | Apple watchOS settings.                                                                                                                                     |
+| `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                    |
+| `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                              |
+| `network`      | object, see `network` below      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                |
+
+### `watchos`
+
+| Key                        | Type   | Default               | Description                                                                                                                |
+| -------------------------- | ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `watchos.bundleId`         | string | `appId` in lower case | Bundle identifier of the watchOS app; the UI test target appends `.uitests` to it.                                         |
+| `watchos.deploymentTarget` | string | `"9.0"`               | Minimum watchOS version, written to the generated Xcode project. The shell needs watchOS 9 or later.                       |
+| `watchos.teamId`           | string |                       | Apple Developer team that signs builds for a real watch; `--device` requires it and the CLI never picks a team on its own. |
+
+### `wearos`
+
+| Key                       | Type    | Default                                                      | Description                                                                                                                                                               |
+| ------------------------- | ------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wearos.applicationId`    | string  | `appId` in lower case, which must then be a valid Android id | Gradle applicationId and namespace: dot-separated segments of letters, digits and underscores, each starting with a letter.                                               |
+| `wearos.minSdkVersion`    | integer | `30`                                                         | Minimum Android API level (minSdk). The shell needs API 30 (Wear OS 3) or later.                                                                                          |
+| `wearos.targetSdkVersion` | integer | `35`                                                         | Android API level the app targets; the project also compiles against it. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`. |
+
+### `capabilities`
+
+| Key                    | Type    | Default | Description                                                                                                                                                    |
+| ---------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics` | boolean | `true`  | Vibration through @wearjs/plugin-haptics; on Wear OS it adds the VIBRATE permission.                                                                           |
+| `capabilities.storage` | boolean | `true`  | Key-value storage through @wearjs/plugin-storage.                                                                                                              |
+| `capabilities.health`  | boolean | `false` | Heart rate and workout streaming through @wearjs/plugin-health; it adds the HealthKit usage description on watchOS and the BODY_SENSORS permission on Wear OS. |
+
+### `network`
+
+| Key             | Type     | Default | Description                                                                                                                                                             |
+| --------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `network.allow` | string[] | `[]`    | Host names (`api.example.com`) or subdomain wildcards (`*.example.com`) the app may reach, written without scheme, port or path. When empty, any HTTPS host is allowed. |
+
+<!-- config:end -->
+
+## JSON Schema in an editor
+
+The package ships a JSON Schema for `wear.config.json` at
+`node_modules/@wearjs/cli/schema/wear.config.schema.json`. `wear init` writes a `$schema` key that
+points at it, which editors with JSON Schema support (for example Visual Studio Code) use for
+completion, descriptions, and warnings about unknown keys. For a project created without it, add
+the key as the first line of the file:
+
+```json
+{
+  "$schema": "./node_modules/@wearjs/cli/schema/wear.config.schema.json"
+}
+```
+
+The CLI ignores `$schema`. It also accepts keys the schema does not describe, so `wear sync` and
+`wear doctor` print a warning for each one, with the closest known key when there is one.
+
+## License
+
+[MIT](LICENSE)

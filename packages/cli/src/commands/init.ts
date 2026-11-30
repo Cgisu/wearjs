@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_FILE, WearConfig, validateConfig, writeConfig } from '../config'
+import { CONFIG_SCHEMA_PATH } from '../config-spec'
 import { writeFileEnsuring } from '../fsutil'
 import { starterAppJs } from '../platforms/shell-bootstrap'
 
@@ -20,6 +21,7 @@ export function initProject(options: InitOptions): { configPath: string; config:
   }
 
   const config = validateConfig({
+    $schema: CONFIG_SCHEMA_PATH,
     appId: options.appId,
     appName: options.appName,
     appDir: options.appDir ?? 'app',

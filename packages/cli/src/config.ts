@@ -1,9 +1,12 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import { CONFIG_SPEC, describeUnknownKey, unknownConfigKeys } from './config-spec'
 import { allowEntryProblem } from './network-policy'
 
 /** Mirrors `WearConfig` in @wearjs/core (kept dependency-free). */
 export interface WearConfig {
+  /** Location of the JSON Schema for editors; ignored by the CLI. */
+  $schema?: string
   appId: string
   appName: string
   /** Directory with the app source; `<appDir>/app.js` is the entry. */
@@ -62,21 +65,18 @@ export class ConfigError extends Error {
   }
 }
 
-/** Apple Developer team ids are 10 uppercase letters and digits. */
-const TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/
-
-const APP_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9-]*)+$/
-
-/** Apple bundle ids: letters, digits, hyphens, dots; no empty segments. */
-const BUNDLE_ID_PATTERN = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
-
+/** The patterns come from the spec so the JSON Schema and the validator cannot differ. */
+const TEAM_ID_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.teamId.pattern)
+const APP_ID_PATTERN = new RegExp(CONFIG_SPEC.appId.pattern)
+const BUNDLE_ID_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.bundleId.pattern)
 /** Android application ids and Kotlin packages: segments start with a letter; no hyphens. */
-const ANDROID_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
-
+const ANDROID_ID_PATTERN = new RegExp(CONFIG_SPEC.wearos.fields.applicationId.pattern)
 /** CFBundleShortVersionString allows up to three dot-separated integers. */
-const VERSION_PATTERN = /^\d+(\.\d+){0,2}$/
+const VERSION_PATTERN = new RegExp(CONFIG_SPEC.version.pattern)
+const DEPLOYMENT_TARGET_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.deploymentTarget.pattern)
+const MIN_API_LEVEL = CONFIG_SPEC.wearos.fields.minSdkVersion.minimum
 
-const CAPABILITY_KEYS = ['haptics', 'storage', 'health']
+const CAPABILITY_KEYS = Object.keys(CONFIG_SPEC.capabilities.fields)
 
 export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test(id)
 
@@ -115,19 +115,63 @@ export function validateConfig(raw: unknown): WearConfig {
   if (icon !== undefined && (typeof icon !== 'string' || icon.trim() === '')) {
     throw new ConfigError('icon must be a path to a 1024x1024 PNG, relative to the project')
   }
-  const teamId = config.watchos?.teamId
-  if (teamId !== undefined && !TEAM_ID_PATTERN.test(teamId)) {
+  for (const section of ['watchos', 'wearos', 'network'] as const) {
+    const value = config[section] as unknown
+    if (
+      value !== undefined &&
+      (typeof value !== 'object' || value === null || Array.isArray(value))
+    ) {
+      throw new ConfigError(`${section} must be an object`)
+    }
+  }
+  // These values are written into project.yml and build.gradle as they are.
+  const deploymentTarget = config.watchos?.deploymentTarget as unknown
+  if (
+    deploymentTarget !== undefined &&
+    (typeof deploymentTarget !== 'string' || !DEPLOYMENT_TARGET_PATTERN.test(deploymentTarget))
+  ) {
+    throw new ConfigError(
+      `watchos.deploymentTarget "${String(deploymentTarget)}" must be a watchOS version of 9 or later, e.g. "10.0"`,
+    )
+  }
+  for (const key of ['minSdkVersion', 'targetSdkVersion'] as const) {
+    const level = config.wearos?.[key] as unknown
+    if (
+      level !== undefined &&
+      (typeof level !== 'number' || !Number.isSafeInteger(level) || level < MIN_API_LEVEL)
+    ) {
+      throw new ConfigError(
+        `wearos.${key} "${String(level)}" must be an Android API level of ${MIN_API_LEVEL} or higher, e.g. 35`,
+      )
+    }
+  }
+  const minSdk = config.wearos?.minSdkVersion ?? CONFIG_SPEC.wearos.fields.minSdkVersion.default
+  const targetSdk =
+    config.wearos?.targetSdkVersion ?? CONFIG_SPEC.wearos.fields.targetSdkVersion.default
+  if (targetSdk < minSdk) {
+    throw new ConfigError(
+      `wearos.targetSdkVersion ${targetSdk} cannot be lower than wearos.minSdkVersion ${minSdk}`,
+    )
+  }
+  const teamId = config.watchos?.teamId as unknown
+  if (teamId !== undefined && (typeof teamId !== 'string' || !TEAM_ID_PATTERN.test(teamId))) {
     throw new ConfigError(
       `watchos.teamId "${teamId}" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"`,
     )
   }
-  const bundleId = config.watchos?.bundleId
-  if (bundleId !== undefined && !BUNDLE_ID_PATTERN.test(bundleId)) {
+  const bundleId = config.watchos?.bundleId as unknown
+  if (
+    bundleId !== undefined &&
+    (typeof bundleId !== 'string' || !BUNDLE_ID_PATTERN.test(bundleId))
+  ) {
     throw new ConfigError(
       `watchos.bundleId "${bundleId}" may contain only letters, digits, hyphens and dots, e.g. "com.example.mywatchapp"`,
     )
   }
-  const applicationId = config.wearos?.applicationId
+  const applicationId = config.wearos?.applicationId as unknown
+  if (applicationId !== undefined && typeof applicationId !== 'string') {
+    throw new ConfigError('wearos.applicationId must be a string, e.g. "com.example.mywatchapp"')
+  }
   if (applicationId !== undefined && !isValidAndroidId(applicationId)) {
     throw new ConfigError(
       `wearos.applicationId "${applicationId}" must have dot-separated segments of letters, digits and underscores, each starting with a letter` +
@@ -183,4 +227,18 @@ export function writeConfig(projectDir: string, config: WearConfig): string {
   const file = path.join(projectDir, CONFIG_FILE)
   fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`)
   return file
+}
+
+/**
+ * One line per key in `wear.config.json` that the spec does not describe.
+ * Loading stays tolerant, so these are warnings. Empty when the file is
+ * missing or is not valid JSON; `loadConfig` reports those.
+ */
+export function configWarnings(projectDir: string): string[] {
+  const file = path.join(projectDir, CONFIG_FILE)
+  try {
+    return unknownConfigKeys(JSON.parse(fs.readFileSync(file, 'utf8'))).map(describeUnknownKey)
+  } catch {
+    return []
+  }
 }
