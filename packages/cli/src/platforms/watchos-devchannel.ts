@@ -19,6 +19,8 @@
  *   whatever event wakes the app next.
  */
 
+import { devTransportScript } from './dev-transport-script'
+
 /** Environment variables the CLI sets for the app. */
 export const DEV_ENV = {
   transport: 'WEAR_DEV_TRANSPORT',
@@ -37,19 +39,10 @@ export const COMMANDS_DIR = 'wear-dev/commands'
 export const COMMAND_NOTIFICATION = 'dev.wearjs.devtools.command'
 
 /**
- * Evaluated after the bootstrap script, only when a channel exists. Defines
- * the transport that the developer-tools hook of @wearjs/core looks for.
+ * Evaluated after the bootstrap script, only when a channel exists; shared
+ * with the Wear OS shell.
  */
-export const devChannelScript = `// wear.js developer-tools transport (development builds with a channel only).
-;(function (global) {
-  'use strict'
-  global.__wearDevtoolsTransport = {
-    post: function (json) {
-      __wearHost('devchannel.post', json)
-    },
-  }
-})(globalThis)
-`
+export const devChannelScript = devTransportScript
 
 export const wearDevChannelSwift = `#if DEBUG
 import Foundation

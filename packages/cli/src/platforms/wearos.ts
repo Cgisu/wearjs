@@ -14,7 +14,13 @@ import {
   SHELL_PACKAGE,
   wearRuntimeKt,
 } from './wearos-kotlin'
-import { renderInteractionTestKt, renderTreeParseTestKt } from './wearos-kotlin-tests'
+import {
+  devChannelTestKt,
+  devChannelTestPath,
+  renderInteractionTestKt,
+  renderTreeParseTestKt,
+} from './wearos-kotlin-tests'
+import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
 export const parseAdbDevices = (
@@ -31,7 +37,72 @@ export const parseAdbDevices = (
       model: (rest.find(field => field.startsWith('model:')) ?? '').replace('model:', ''),
     }))
 
+export type AdbDevice = ReturnType<typeof parseAdbDevices>[number]
+
 const isEmulator = (serial: string): boolean => serial.startsWith('emulator-')
+
+/** The first physical watch (never an emulator), optionally matched against its serial or model. */
+const matchWatch = (
+  attached: AdbDevice[],
+  device: boolean | string | undefined,
+): AdbDevice | undefined => {
+  const wanted = typeof device === 'string' ? device.toLowerCase() : undefined
+  return attached
+    .filter(d => !isEmulator(d.serial))
+    .find(d => !wanted || `${d.serial} ${d.model}`.toLowerCase().includes(wanted))
+}
+
+const noWatchError = (device: boolean | string | undefined): Error =>
+  new Error(
+    `No physical Wear OS watch${typeof device === 'string' && device !== '' ? ` matching "${device}"` : ''} is connected. ` +
+      'Turn on Wireless debugging on the watch (Settings › Developer options) and pair it with ' +
+      '"adb pair", then rerun (https://developer.android.com/training/wearables/get-started/debugging).',
+  )
+
+/** A device a development build is installed on and launched from. */
+export interface WearTarget {
+  serial: string
+  model: string
+  physical: boolean
+}
+
+/**
+ * The one device `wear dev --target wearos` uses: the attached emulator
+ * without `device`, a physical watch (never an emulator) with it, or exactly
+ * `serial` when the caller already chose. Installing and launching name the
+ * serial, because a bare `adb` command fails when two devices are attached.
+ */
+export function pickWearTarget(
+  devices: AdbDevice[],
+  device: boolean | string | undefined,
+  serial?: string,
+): WearTarget {
+  const attached = devices.filter(d => d.state === 'device')
+  const chosen =
+    serial !== undefined
+      ? attached.find(d => d.serial === serial)
+      : device
+        ? matchWatch(attached, device)
+        : attached.find(d => isEmulator(d.serial))
+  if (!chosen) {
+    if (serial !== undefined) {
+      throw new Error(
+        `The device "${serial}" is no longer connected ("adb devices" does not list it).`,
+      )
+    }
+    if (device) {
+      throw noWatchError(device)
+    }
+    throw new Error(
+      'No Wear OS emulator is running ("adb devices" lists none). Start one from Android Studio > ' +
+        'Device Manager, or use --device for a connected watch.',
+    )
+  }
+  return { serial: chosen.serial, model: chosen.model, physical: !isEmulator(chosen.serial) }
+}
+
+/** The application id of the generated app, as `adb shell am start` and `pidof` need it. */
+export const wearosApplicationId = (ctx: PlatformContext): string => applicationIdFor(ctx)
 
 /** Escape text for use inside a double-quoted XML attribute value. */
 export const xmlAttr = (value: string): string =>
@@ -391,6 +462,14 @@ include ':app'
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
+      // The development channel is a source set: the debug variant has the
+      // channel, the release variant a stand-in that does nothing.
+      { path: devChannelPath('debug', packagePath), content: wearDevChannelDebugKt(SHELL_PACKAGE) },
+      {
+        path: devChannelPath('release', packagePath),
+        content: wearDevChannelReleaseKt(SHELL_PACKAGE),
+      },
+      { path: devChannelTestPath(packagePath), content: devChannelTestKt() },
       {
         path: `${androidTestDir}/RenderInteractionTest.kt`,
         content: renderInteractionTestKt(),
@@ -428,6 +507,46 @@ include ':app'
     const devices = await deps.capture('adb', ['devices', '-l'])
     const attached = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
     const applicationId = applicationIdFor(ctx)
+    if (options.launch) {
+      // A development launch: a debug build on exactly one device, started
+      // with the channel settings as intent extras. `-S` stops a running copy
+      // first; the extras reach the activity as strings (`--es`).
+      const target = pickWearTarget(attached, options.device, options.deviceId)
+      const { extras = {}, reversePort } = options.launch
+      const adb = ['-s', target.serial]
+      return [
+        { command: gradleCommand(ctx), args: ['assembleDebug'] },
+        {
+          command: 'adb',
+          args: [...adb, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
+        },
+        // A physical watch reaches the host's port only through this rule
+        // (developer.android.com/tools/adb, port forwarding); an emulator uses 10.0.2.2.
+        ...(target.physical && reversePort !== undefined
+          ? [
+              {
+                command: 'adb',
+                args: [...adb, 'reverse', `tcp:${reversePort}`, `tcp:${reversePort}`],
+                launch: true,
+              },
+            ]
+          : []),
+        {
+          command: 'adb',
+          args: [
+            ...adb,
+            'shell',
+            'am',
+            'start',
+            '-S',
+            '-n',
+            `${applicationId}/${ACTIVITY_CLASS}`,
+            ...Object.entries(extras).flatMap(([key, value]) => ['--es', key, value]),
+          ],
+          launch: true,
+        },
+      ]
+    }
     if (!options.device) {
       if (attached.length === 0) {
         throw new Error(
@@ -443,16 +562,9 @@ include ':app'
         },
       ]
     }
-    const wanted = typeof options.device === 'string' ? options.device.toLowerCase() : undefined
-    const watch = attached
-      .filter(d => !isEmulator(d.serial))
-      .find(d => !wanted || `${d.serial} ${d.model}`.toLowerCase().includes(wanted))
+    const watch = matchWatch(attached, options.device)
     if (!watch) {
-      throw new Error(
-        `No physical Wear OS watch${wanted ? ` matching "${options.device}"` : ''} is connected. ` +
-          'Turn on Wireless debugging on the watch (Settings › Developer options) and pair it with ' +
-          '"adb pair", then rerun (https://developer.android.com/training/wearables/get-started/debugging).',
-      )
+      throw noWatchError(options.device)
     }
     // ANDROID_SERIAL is not available here, so install with adb directly to
     // reach exactly this watch rather than every connected device.

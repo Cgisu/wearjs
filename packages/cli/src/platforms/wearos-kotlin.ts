@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     runtime = WearRuntime(this, model)
     setContent { RenderTreeScreen(model) }
-    runtime.start()
+    // The launching intent may carry a development channel (debug builds only).
+    runtime.start(intent)
   }
 
   override fun onDestroy() {
@@ -69,6 +70,7 @@ export const wearRuntimeKt = (
   `package ${packageName}
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -148,6 +150,8 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
   private lateinit var scope: ScriptableObject
   private val timers = mutableMapOf<Int, Runnable>()
   private val plugins = mutableMapOf<String, WearPluginHandler>()
+  /** The link to the dev server; only ever set in a debug build that was launched with one. */
+  @Volatile private var devChannel: WearDevChannel? = null
 
   init {
     // Compose click handlers reach JS through model.send → runtime.sendAction.
@@ -301,7 +305,15 @@ ${
 `
       : ''
   }
-  fun start() {
+  /** The application id, which a development channel reports as the app's identity. */
+  val applicationId: String get() = appContext.packageName
+
+  /** Hand commands (a JSON array) from the development channel to JavaScript on the engine thread. */
+  fun deliverDevCommand(json: String) {
+    callGlobal("__wearDevtoolsCommand", listOf(json))
+  }
+
+  fun start(launchIntent: Intent? = null) {
     jsHandler.post {
       rhino = contextFactory.enterContext()
       // Safe objects omit Packages, java and getClass, so scripts cannot reach host-language APIs.
@@ -319,6 +331,14 @@ ${
       ScriptableObject.putProperty(scope, "__wearHost", host)
 
       evaluateAsset("bootstrap.js")
+      // Created on the engine thread, before the app runs, so every command
+      // queued afterwards runs after this block. The channel is null in release
+      // builds and in debug builds launched without one.
+      val channel = WearDevChannel.start(launchIntent, this@WearRuntime)
+      devChannel = channel
+      if (channel != null) {
+        evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
+      }
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \\"wear sync\\"")
       }
@@ -326,6 +346,7 @@ ${
   }
 
   fun shutdown() {
+    devChannel?.stop()
     jsHandler.post { RhinoContext.exit() }
     jsThread.quitSafely()
   }
@@ -396,6 +417,7 @@ ${
         timers.remove(id)?.let { jsHandler.removeCallbacks(it) }
       }
       "fetch" -> startFetch(payload)
+      "devchannel.post" -> devChannel?.post(payload)
     }
     return null
   }

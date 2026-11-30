@@ -57,15 +57,25 @@ export interface RunQueryDeps {
  * first suitable one, or a string matched against the device name.
  */
 export interface LaunchOptions {
-  /** Variables the app reads from its process environment (development channel). */
+  /** watchOS: variables the app reads from its process environment (development channel); `{}` elsewhere. */
   env: Record<string, string>
   /** Stream the app's standard output to the CLI; the launch step becomes a `stream` command. */
   console?: boolean
+  /**
+   * Wear OS: string extras of the launching intent (`am start --es <key> <value>`) that
+   * carry the development channel's settings. The activity is force-stopped first.
+   */
+  extras?: Record<string, string>
+  /**
+   * Wear OS, physical watch: a host port reached from the watch through
+   * `adb reverse tcp:<port> tcp:<port>` (developer.android.com/tools/adb).
+   */
+  reversePort?: number
 }
 
 export interface TargetOptions {
   device?: boolean | string
-  /** Pick the real watch with exactly this device identifier (as `wear devices` prints it). */
+  /** Pick the real watch with exactly this device identifier (as `wear devices` prints it; an adb serial on Wear OS). */
   deviceId?: string
   /** Start the app with these variables, from a development build (`wear dev --target`). */
   launch?: LaunchOptions

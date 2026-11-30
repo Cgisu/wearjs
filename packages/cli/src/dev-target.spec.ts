@@ -833,9 +833,9 @@ describe('wear dev --target watchos', () => {
       WAIT,
     )
 
-    it('rejects wearos before anything starts', async () => {
+    it('rejects wearos without a Wear OS project before anything starts', async () => {
       await expect(startDevTarget(dir, { target: 'wearos' }, makeDeps())).rejects.toThrow(
-        /wear dev --target wearos is not available yet/,
+        /platforms\/wearos not found. Run "wear add wearos"/,
       )
       expect(server).toBeUndefined()
       expect(runs).toEqual([])

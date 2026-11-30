@@ -126,11 +126,11 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--devices', 'print the address and token a device-side client uses to connect')
     .option(
       '--target <platform>',
-      'also build and launch a development build (watchos) that appears as a device session',
+      'also build and launch a development build (watchos | wearos) that appears as a device session',
     )
     .option(
       '--device [name]',
-      'with --target: a paired real watch instead of a simulator (optionally matched by name)',
+      'with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)',
     )
     .action(
       async (options: {

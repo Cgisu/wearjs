@@ -260,9 +260,11 @@ of the following hold.
   the inspector at it, and the watchOS shell connects in development
   builds (`wear dev --target watchos`, with `--device` for a paired watch
   through the `devicectl` tunnel, since a physical Apple Watch cannot be
-  assumed to reach the development machine over the network). Remaining:
-  the Wear OS shell's side, the watchOS simulator path checked on a
-  simulator, reloading a changed bundle on the device without a rebuild,
+  assumed to reach the development machine over the network), and so
+  does the Wear OS shell in debug builds (`wear dev --target wearos`).
+  Remaining: the Wear OS path run on an emulator and a watch, the watchOS
+  simulator path run on a simulator, reloading a changed bundle on the
+  device without a rebuild,
   logs and errors mapped to source with open-in-editor, and diagnostics in
   the editor.
 

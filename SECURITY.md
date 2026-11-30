@@ -18,15 +18,15 @@ embedded engine and reaching device APIs only through the plugin bridge. The
 script is trusted code that handles untrusted data (network responses, phone
 messages). The controls below limit what a script-level fault can reach.
 
-| #   | Control                                                                                        | Status                                                           |
-| --- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| 1   | Engine sandbox: no host-language APIs from scripts; memory and execution limits                | in place                                                         |
-| 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects              | in place                                                         |
-| 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability         | in place                                                         |
-| 4   | Secure storage backed by the platform keystore; generated privacy manifest                     | privacy manifest in place; secure storage planned                |
-| 5   | Development channels authenticated and compiled out of release builds                          | dev server and watchOS channel in place; Wear OS channel planned |
-| 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | audit in place; engine updates planned                           |
-| 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor` | planned                                                          |
+| #   | Control                                                                                        | Status                                            |
+| --- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | Engine sandbox: no host-language APIs from scripts; memory and execution limits                | in place                                          |
+| 2   | Network policy: HTTPS only in release builds; declared host allow list; redirects              | in place                                          |
+| 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability         | in place                                          |
+| 4   | Secure storage backed by the platform keystore; generated privacy manifest                     | privacy manifest in place; secure storage planned |
+| 5   | Development channels authenticated and compiled out of release builds                          | in place                                          |
+| 6   | Bundled engines on patched upstream releases; dependency audit in CI                           | audit in place; engine updates planned            |
+| 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor` | planned                                           |
 
 All seven are required before 1.0.
 
@@ -47,6 +47,10 @@ Notes for researchers:
   and `--embed` a third one that only allows the page to be framed. The
   developer-tools hook exists only in development bundles
   (`__WEAR_DEV__`); release bundles never attach it.
+- The shells' side of the development channel is compiled into debug
+  builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS.
+  It is configured at launch (environment variables, intent extras) and
+  does nothing in an app launched without that configuration.
 - The vendored QuickJS version and checksum are recorded in
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
   vendoring a patched release.

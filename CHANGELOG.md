@@ -37,7 +37,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@wearjs/core`: the developer-tools hook forwards batched events to a
   transport the host provides and accepts commands from it.
 
-The Wear OS shell does not connect to the relay yet.
+- `wear dev --target wearos` does the same on a running Wear OS emulator,
+  and `wear dev --target wearos --device [serial]` on a connected watch,
+  reaching the dev server through the emulator's host alias or
+  `adb reverse`. The app's log is streamed to the terminal. The channel's
+  code is in the debug source set; the release variant gets a stand-in and
+  contains none of it. This path is compiled and unit-tested but has not
+  run on an emulator or a watch.
 
 - A Visual Studio Code extension (`packages/vscode-extension`, not published
   to npm). It runs the CLI commands as tasks, lists watches, simulators, and

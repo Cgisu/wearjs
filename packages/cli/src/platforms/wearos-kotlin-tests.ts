@@ -248,3 +248,189 @@ class RenderInteractionTest {
   }
 }
 `
+
+/** Relative path of the channel's JVM tests: the debug unit-test source set, where the channel exists. */
+export const devChannelTestPath = (packagePath: string): string =>
+  `app/src/testDebug/java/${packagePath}/WearDevChannelTest.kt`
+
+/**
+ * JVM tests for the development channel of debug builds. The pure parts
+ * (URLs, hello body, back-off, outbox, command parsing) run directly; the
+ * threaded flow runs against a scripted DevHttp, so no device or server is
+ * needed (`gradle testDebugUnitTest`).
+ */
+export const devChannelTestKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class WearDevChannelTest {
+
+  @Test
+  fun buildsUrlsWithTheTokenFirstAndEncodedValues() {
+    assertEquals(
+      "http://10.0.2.2:5173/__wear/device/events?token=a+b%26c&session=s%2F1",
+      DevProtocol.url(
+        "http://10.0.2.2:5173/",
+        DevProtocol.EVENTS,
+        "a b&c",
+        listOf("session" to "s/1"),
+      ),
+    )
+    assertEquals(
+      "http://127.0.0.1:9/__wear/device/commands?token=t&session=x&wait=25",
+      DevProtocol.url(
+        "http://127.0.0.1:9",
+        DevProtocol.COMMANDS,
+        "t",
+        listOf("session" to "x", "wait" to "25"),
+      ),
+    )
+  }
+
+  @Test
+  fun helloBodyNamesTheClientTheAppAndTheProtocol() {
+    val body = JSONObject(DevProtocol.helloBody("client-1", "com.example.app", "Test Watch"))
+    assertEquals("client-1", body.getString("clientId"))
+    assertEquals("wearos", body.getString("platform"))
+    assertEquals("com.example.app", body.getString("appId"))
+    assertEquals("Test Watch", body.getString("name"))
+    assertEquals(1, body.getInt("protocolVersion"))
+  }
+
+  @Test
+  fun backoffDoublesFromOneSecondToFifteenAndResets() {
+    val backoff = DevBackoff()
+    assertEquals(listOf(1000L, 2000L, 4000L, 8000L, 15000L, 15000L), List(6) { backoff.next() })
+    backoff.reset()
+    assertEquals(1000L, backoff.next())
+  }
+
+  @Test
+  fun outboxKeepsTheNewestBatchesInOrder() {
+    val outbox = DevOutbox(3)
+    assertEquals(0, outbox.add("1"))
+    assertEquals(0, outbox.add("2"))
+    assertEquals(0, outbox.add("3"))
+    assertEquals(1, outbox.add("4"))
+    assertEquals(3, outbox.size())
+    assertEquals("2", outbox.peek())
+    outbox.removeIfHead("2")
+    assertEquals("3", outbox.peek())
+    outbox.clear()
+    assertTrue(outbox.isEmpty())
+  }
+
+  @Test
+  fun outboxHoldsAtMostOneHundredBatchesInTheChannel() {
+    val outbox = DevOutbox(100)
+    for (index in 1..150) outbox.add(index.toString())
+    assertEquals(100, outbox.size())
+    assertEquals("51", outbox.peek())
+  }
+
+  @Test
+  fun parsesCommandAnswers() {
+    assertNull(DevProtocol.parseCommands("[]"))
+    assertNull(DevProtocol.parseCommands(""))
+    assertNull(DevProtocol.parseCommands("not json"))
+    assertNull(DevProtocol.parseCommands("{}"))
+    assertEquals("""[{"type":"back"}]""", DevProtocol.parseCommands("""[ {"type": "back"} ]"""))
+  }
+
+  @Test
+  fun parsesSessionAnswers() {
+    assertEquals("s1", DevProtocol.parseSessionId("""{"sessionId":"s1","pollMs":25000}"""))
+    assertNull(DevProtocol.parseSessionId("{}"))
+    assertNull(DevProtocol.parseSessionId("oops"))
+  }
+
+  @Test
+  fun configNeedsAServerAndATokenAndKeepsTheClientId() {
+    assertNull(DevChannelConfig.fromExtras(null, null, null))
+    assertNull(DevChannelConfig.fromExtras("http://10.0.2.2:5173", null, "c"))
+    assertNull(DevChannelConfig.fromExtras("", "t", "c"))
+    assertNull(DevChannelConfig.fromExtras("ftp://10.0.2.2", "t", "c"))
+    val config = DevChannelConfig.fromExtras("http://10.0.2.2:5173/", "t", "c", { "generated" })!!
+    assertEquals("http://10.0.2.2:5173", config.server)
+    assertEquals("t", config.token)
+    assertEquals("c", config.clientId)
+    assertEquals(
+      "generated",
+      DevChannelConfig.fromExtras("https://host", "t", null, { "generated" })!!.clientId,
+    )
+  }
+
+  /** Answers like the dev server: one session, events accepted, one command, then a poll that waits. */
+  private class ScriptedHttp : DevHttp {
+    val requests = LinkedBlockingQueue<String>()
+    private val released = CountDownLatch(1)
+    @Volatile private var commandServed = false
+
+    override fun request(method: String, url: String, body: String?, readTimeoutMs: Int): DevHttpResponse {
+      requests.add(method + " " + url + (if (body != null) " " + body else ""))
+      if (url.contains("/__wear/device/hello")) {
+        return DevHttpResponse(200, """{"sessionId":"s1","pollMs":25000}""")
+      }
+      if (url.contains("/__wear/device/events")) {
+        return DevHttpResponse(200, "")
+      }
+      if (!commandServed) {
+        commandServed = true
+        return DevHttpResponse(200, """[{"type":"back"}]""")
+      }
+      released.await()
+      throw IOException("cancelled")
+    }
+
+    override fun cancel() {
+      released.countDown()
+    }
+  }
+
+  @Test
+  fun registersPostsInOrderDeliversCommandsAndStops() {
+    val http = ScriptedHttp()
+    val delivered = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val channel = WearDevChannel(config, "com.example.app", "Test Watch", http) { delivered.add(it) }
+    channel.begin()
+    channel.post("[1]")
+    channel.post("[2]")
+
+    assertEquals("""[{"type":"back"}]""", delivered.poll(5, TimeUnit.SECONDS))
+
+    // The two threads race, so wait until both the events and a poll were seen.
+    val seen = ArrayList<String>()
+    while (seen.count { it.contains("/events") } < 2 || seen.none { it.startsWith("GET ") }) {
+      seen.add(http.requests.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("timed out"))
+    }
+    channel.stop()
+
+    val hello = seen.first { it.contains("/hello") }
+    assertTrue(hello.startsWith("POST http://10.0.2.2:5173/__wear/device/hello?token=tok "))
+    assertEquals("client-1", JSONObject(hello.substringAfter("token=tok ")).getString("clientId"))
+    val events = seen.filter { it.contains("/events") }
+    assertEquals(
+      listOf(
+        "POST http://10.0.2.2:5173/__wear/device/events?token=tok&session=s1 [1]",
+        "POST http://10.0.2.2:5173/__wear/device/events?token=tok&session=s1 [2]",
+      ),
+      events,
+    )
+    assertTrue(seen.any { it.startsWith("GET ") && it.endsWith("&session=s1&wait=25") })
+    channel.post("[3]")
+    assertFalse(http.requests.any { it.endsWith(" [3]") })
+  }
+}
+`

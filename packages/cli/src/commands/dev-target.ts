@@ -13,6 +13,8 @@ import {
   CONSOLE_READY_PREFIX,
   DEV_ENV,
 } from '../platforms/watchos-devchannel'
+import { DEV_EXTRAS } from '../platforms/wearos-devchannel'
+import { parseAdbDevices, pickWearTarget, wearosApplicationId } from '../platforms/wearos'
 import {
   DEVICECTL_LIST_ARGS,
   parseDevicectlDevices,
@@ -23,6 +25,7 @@ import { requireTeamId, watchAppBundleId } from '../platforms/watchos'
 import { platformContext, platformDirFor } from './add'
 import { startDevServer } from './dev'
 import type { DevServer, DevServerOptions } from './dev'
+import { EMULATOR_HOST } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
 import { runPlatform } from './vendor'
@@ -39,6 +42,14 @@ import type { VendorCommandDeps } from './vendor'
  * out), so it uses the console transport and this process speaks for it:
  * events arrive on the app's standard output (`devicectl … --console`) and
  * commands go in as files copied into the app's data container.
+ *
+ * On Wear OS the app is always its own client of the relay. An emulator
+ * reaches the host's loopback as 10.0.2.2
+ * (developer.android.com/studio/run/emulator-networking); a physical watch
+ * reaches a host port after `adb reverse tcp:<port> tcp:<port>`, as
+ * 127.0.0.1:<port> (developer.android.com/tools/adb, port forwarding). The CLI
+ * only launches the app with the address, token and client id as intent
+ * extras and streams its log.
  */
 
 const COMMAND_WAIT_MS = 25_000
@@ -248,9 +259,9 @@ class ConsoleProxy {
 }
 
 export interface DevTargetOptions {
-  /** `watchos` (`wearos` is not available yet). */
+  /** `watchos` or `wearos`. */
   target: string
-  /** A real watch: `true` for the first suitable one, or a name to match. */
+  /** A real watch: `true` for the first suitable one, or a name to match (Wear OS: also an adb serial). */
   device?: boolean | string
   server?: DevServerOptions
 }
@@ -264,6 +275,8 @@ export interface DevTargetDeps extends VendorCommandDeps {
   log?: (line: string) => void
   /** Where command files are staged before they are copied to the watch. */
   tmpDir?: string
+  /** Waits between attempts to find the app's process (Wear OS); replaceable in tests. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export interface DevTargetSession {
@@ -278,12 +291,7 @@ export interface DevTargetSession {
 
 /** Say why a target cannot be used, before anything is built. */
 function checkTarget(projectDir: string, options: DevTargetOptions): void {
-  if (options.target === 'wearos') {
-    throw new Error(
-      'wear dev --target wearos is not available yet. Use "wear run wearos --dev" for a development build without device sessions.',
-    )
-  }
-  if (options.target !== 'watchos') {
+  if (options.target !== 'watchos' && options.target !== 'wearos') {
     throw new Error(`Unknown target "${options.target}". Use one of: ${PLATFORM_NAMES.join(', ')}.`)
   }
   if (!fs.existsSync(platformDirFor(projectDir, options.target))) {
@@ -291,7 +299,7 @@ function checkTarget(projectDir: string, options: DevTargetOptions): void {
       `platforms/${options.target} not found. Run "wear add ${options.target}" before "wear dev --target ${options.target}".`,
     )
   }
-  if (options.device) {
+  if (options.target === 'watchos' && options.device) {
     requireTeamId(
       platformContext(projectDir, getPlatformDefinition('watchos')),
       'wear dev --target watchos --device',
@@ -322,6 +330,9 @@ export async function startDevTarget(
 ): Promise<DevTargetSession> {
   const out = deps.log ?? ((line: string) => console.log(line))
   checkTarget(projectDir, options)
+  if (options.target === 'wearos') {
+    return startWearosTarget(projectDir, options, deps, out)
+  }
   const definition = getPlatformDefinition('watchos')
   const ctx = platformContext(projectDir, definition)
   const watch = options.device ? await findWatch(options, deps) : undefined
@@ -456,5 +467,151 @@ function makeDelivery(
     } finally {
       fs.rmSync(staging, { recursive: true, force: true })
     }
+  }
+}
+
+/** Attempts to find the app's process after a launch, and the wait between them. */
+const PID_ATTEMPTS = 6
+const PID_WAIT_MS = 300
+
+/**
+ * Wear OS: the dev server, then a debug build launched on one adb device with
+ * the channel settings as intent extras. The app registers itself with the
+ * relay, so the CLI keeps no proxy: it streams the app's log, keeps the
+ * `adb reverse` rule a physical watch needs, and removes that rule on close.
+ */
+async function startWearosTarget(
+  projectDir: string,
+  options: DevTargetOptions,
+  deps: DevTargetDeps,
+  out: (line: string) => void,
+): Promise<DevTargetSession> {
+  const definition = getPlatformDefinition('wearos')
+  const ctx = platformContext(projectDir, definition)
+  const applicationId = wearosApplicationId(ctx)
+  if (!deps.checker('adb')) {
+    const tool = definition.tools.find(item => item.command === 'adb')
+    throw new Error(`"adb" was not found on your PATH. Install it: ${tool?.hint ?? ''}`)
+  }
+  const listed = await deps.capture('adb', ['devices', '-l'])
+  if (listed.code !== 0) {
+    throw new Error('"adb devices -l" failed — is the Android SDK platform-tools installed?')
+  }
+  const device = pickWearTarget(parseAdbDevices(listed.stdout), options.device)
+  const serial = device.serial
+  const clientId = (deps.newClientId ?? (() => `dev-${randomBytes(6).toString('hex')}`))()
+
+  const server = await (deps.startServer ?? startDevServer)(projectDir, {
+    ...options.server,
+    log: out,
+  })
+  let logs: StreamHandle | undefined
+  let reverseAdded = false
+  const closeLogs = (): void => {
+    const handle = logs
+    logs = undefined
+    handle?.kill()
+  }
+  const removeReverse = async (): Promise<void> => {
+    if (reverseAdded) {
+      reverseAdded = false
+      await deps
+        .capture('adb', ['-s', serial, 'reverse', '--remove', `tcp:${server.port}`])
+        .catch(() => undefined)
+    }
+  }
+  try {
+    out('bundling the app with developer tools on')
+    for (const result of (deps.sync ?? syncProject)(projectDir, 'wearos', { dev: true })) {
+      out(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
+    }
+    // The address the app uses depends on how the device reaches the host.
+    const host = device.physical ? '127.0.0.1' : EMULATOR_HOST
+    const targetOptions: TargetOptions = {
+      device: options.device,
+      deviceId: serial,
+      launch: {
+        env: {},
+        extras: {
+          [DEV_EXTRAS.server]: `http://${host}:${server.port}`,
+          [DEV_EXTRAS.token]: server.deviceToken,
+          [DEV_EXTRAS.client]: clientId,
+        },
+        ...(device.physical ? { reversePort: server.port } : {}),
+      },
+    }
+    const watched: DevTargetDeps = {
+      ...deps,
+      runner: async (command, args, runOptions) => {
+        const result = await deps.runner(command, args, runOptions)
+        if (command === 'adb' && args.includes('reverse') && result.code === 0) {
+          reverseAdded = true
+        }
+        return result
+      },
+    }
+    const followLog = async (): Promise<void> => {
+      closeLogs()
+      let pid: string | undefined
+      for (let attempt = 0; attempt < PID_ATTEMPTS && pid === undefined; attempt++) {
+        if (attempt > 0) {
+          await (deps.sleep ?? sleep)(PID_WAIT_MS)
+        }
+        const found = await deps
+          .capture('adb', ['-s', serial, 'shell', 'pidof', applicationId])
+          .catch(() => undefined)
+        pid = found?.code === 0 ? /\d+/.exec(found.stdout)?.[0] : undefined
+      }
+      // Filtering by process also keeps crash reports and the app's console;
+      // without a process id only the shell's own tag is shown.
+      const handle = deps.spawnStream(
+        'adb',
+        pid !== undefined
+          ? ['-s', serial, 'logcat', `--pid=${pid}`]
+          : ['-s', serial, 'logcat', '-s', 'wear'],
+      )
+      logs = handle
+      handle.onLine(line => {
+        if (logs === handle) {
+          out(`[app] ${printable(line)}`)
+        }
+      })
+      handle.onExit(exit => {
+        if (logs === handle) {
+          logs = undefined
+          out(
+            `the app's log stream ${exit.error ? `could not be started: ${exit.error.message}` : `ended (exit code ${exit.code})`}; the dev server keeps running. Type r then Enter to relaunch the app.`,
+          )
+        }
+      })
+    }
+
+    await runPlatform(projectDir, 'wearos', watched, targetOptions)
+    await followLog()
+    out(
+      `wearos app started on ${device.physical ? 'the watch' : 'the emulator'} "${device.model || serial}"; it appears as a device session in the dev page`,
+    )
+    out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
+
+    return {
+      server,
+      clientId,
+      async relaunch() {
+        out('relaunching the app')
+        closeLogs()
+        await runPlatform(projectDir, 'wearos', watched, targetOptions, { launchOnly: true })
+        await followLog()
+      },
+      async close() {
+        closeLogs()
+        await removeReverse()
+        await server.close()
+      },
+    }
+  } catch (error) {
+    closeLogs()
+    await removeReverse()
+    await server.close()
+    throw error
   }
 }
