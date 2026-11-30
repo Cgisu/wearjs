@@ -82,14 +82,16 @@ Bundle the app and copy it into added platforms.
 
 Serve the app in a browser preview that rebuilds and reloads on change.
 
-| Option          | Default | Description                                                      |
-| --------------- | ------- | ---------------------------------------------------------------- |
-| `--port <n>`    | `5180`  | port on 127.0.0.1                                                |
-| `--skin <skin>` |         | watchos \| wearos                                                |
-| `--size <id>`   |         | device size, e.g. watchos-45 or wearos-large                     |
-| `--open`        |         | open the page in the default browser                             |
-| `--embed`       |         | also print an embed URL that lets an editor frame the page       |
-| `--devices`     |         | print the address and token a device-side client uses to connect |
+| Option                | Default | Description                                                                            |
+| --------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `--port <n>`          | `5180`  | port on 127.0.0.1                                                                      |
+| `--skin <skin>`       |         | watchos \| wearos                                                                      |
+| `--size <id>`         |         | device size, e.g. watchos-45 or wearos-large                                           |
+| `--open`              |         | open the page in the default browser                                                   |
+| `--embed`             |         | also print an embed URL that lets an editor frame the page                             |
+| `--devices`           |         | print the address and token a device-side client uses to connect                       |
+| `--target <platform>` |         | also build and launch a development build (watchos) that appears as a device session   |
+| `--device [name]`     |         | with --target: a paired real watch instead of a simulator (optionally matched by name) |
 
 ### `wear build <platform>`
 

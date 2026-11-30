@@ -1,0 +1,460 @@
+import * as fs from 'fs'
+import { randomBytes } from 'crypto'
+import * as os from 'os'
+import * as path from 'path'
+import { createLineSplitter } from '../exec'
+import type { StreamHandle, StreamSpawner } from '../exec'
+import { getPlatformDefinition, PLATFORM_NAMES } from '../platforms'
+import type { TargetOptions } from '../platforms'
+import {
+  COMMAND_NOTIFICATION,
+  COMMANDS_DIR,
+  CONSOLE_EVENTS_PREFIX,
+  CONSOLE_READY_PREFIX,
+  DEV_ENV,
+} from '../platforms/watchos-devchannel'
+import {
+  DEVICECTL_LIST_ARGS,
+  parseDevicectlDevices,
+  pickPhysicalWatch,
+} from '../platforms/watchos-device'
+import type { CoreDevice } from '../platforms/watchos-device'
+import { requireTeamId, watchAppBundleId } from '../platforms/watchos'
+import { platformContext, platformDirFor } from './add'
+import { startDevServer } from './dev'
+import type { DevServer, DevServerOptions } from './dev'
+import type { HelloInfo, SessionRegistry } from './dev-sessions'
+import { syncProject } from './sync'
+import { runPlatform } from './vendor'
+import type { VendorCommandDeps } from './vendor'
+
+/*
+ * `wear dev --target <platform>`: the dev server plus a development build of
+ * the app on a simulator or a watch, connected to the server's device
+ * sessions.
+ *
+ * A watch simulator shares the Mac's loopback, so the app talks to the relay
+ * over HTTP itself. A physical watch cannot reach the Mac over the network
+ * (measured: a WebSocket fails at once, plain HTTP to the LAN address times
+ * out), so it uses the console transport and this process speaks for it:
+ * events arrive on the app's standard output (`devicectl … --console`) and
+ * commands go in as files copied into the app's data container.
+ */
+
+const COMMAND_WAIT_MS = 25_000
+const ENV = DEV_ENV
+
+/** One thing the app printed, as the console parser understands it. */
+export type ConsoleMessage =
+  | { kind: 'events'; events: unknown[] }
+  | { kind: 'ready'; clientId: string }
+  | { kind: 'log'; text: string }
+  | { kind: 'malformed'; reason: string }
+
+/** Terminal-safe text: control characters (escape sequences) are removed. */
+const printable = (text: string): string => {
+  let cleaned = ''
+  for (const char of text) {
+    const code = char.charCodeAt(0)
+    if (char === '\t' || (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f))) {
+      cleaned += char
+    }
+  }
+  return cleaned
+}
+
+/**
+ * Classify one line of the app's output. Channel lines start with
+ * `@@wear-devtools ` (a JSON array of events) or `@@wear-devtools-ready `
+ * (the client id); anything else is the app's own log output.
+ */
+export function parseConsoleLine(line: string): ConsoleMessage {
+  if (line.startsWith(CONSOLE_READY_PREFIX)) {
+    const clientId = line.slice(CONSOLE_READY_PREFIX.length).trim()
+    return clientId.length > 0
+      ? { kind: 'ready', clientId }
+      : { kind: 'malformed', reason: 'the ready line has no client id' }
+  }
+  if (line.startsWith(CONSOLE_EVENTS_PREFIX)) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(line.slice(CONSOLE_EVENTS_PREFIX.length))
+    } catch {
+      return { kind: 'malformed', reason: 'the events are not valid JSON' }
+    }
+    return Array.isArray(parsed)
+      ? { kind: 'events', events: parsed }
+      : { kind: 'malformed', reason: 'the events are not a JSON array' }
+  }
+  return { kind: 'log', text: printable(line) }
+}
+
+export interface ConsoleParser {
+  push(chunk: Buffer | string): ConsoleMessage[]
+  flush(): ConsoleMessage[]
+}
+
+/** Output bytes in, messages out: line splitting (any chunking, CR LF, long lines) plus `parseConsoleLine`. */
+export function createConsoleParser(maxLine?: number): ConsoleParser {
+  const splitter = createLineSplitter(maxLine)
+  return {
+    push: chunk => splitter.push(chunk).map(parseConsoleLine),
+    flush: () => splitter.flush().map(parseConsoleLine),
+  }
+}
+
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+
+interface ProxyOptions {
+  registry: SessionRegistry
+  hello: HelloInfo
+  /** Carry one JSON array of commands to the app. Rejects when it could not. */
+  deliver: (json: string) => Promise<void>
+  out: (line: string) => void
+}
+
+/**
+ * Speaks for a device that only has the console transport: registers its
+ * session with the relay, feeds the events the app prints into it, and sends
+ * the commands the tools queue once the app said it is ready.
+ */
+class ConsoleProxy {
+  private sessionId = ''
+  private handle: StreamHandle | undefined
+  private ready = false
+  private malformedReported = false
+  private queue: unknown[] = []
+  private chain: Promise<void> = Promise.resolve()
+  private stopped = false
+  private looping = false
+  private readonly abort = new AbortController()
+
+  constructor(private readonly options: ProxyOptions) {}
+
+  /** Follow a (re)started console process; the previous one, if any, is ended. */
+  attach(handle: StreamHandle): void {
+    this.detach()
+    this.handle = handle
+    this.ready = false
+    this.malformedReported = false
+    this.queue = []
+    this.sessionId = this.options.registry.hello(this.options.hello).id
+    handle.onLine(line => {
+      if (this.handle === handle) {
+        this.line(line)
+      }
+    })
+    handle.onExit(exit => {
+      if (this.handle !== handle) {
+        return
+      }
+      this.handle = undefined
+      this.ready = false
+      const reason = exit.error
+        ? `could not be started: ${exit.error.message}`
+        : exit.code === null
+          ? 'was stopped'
+          : `exited with code ${exit.code}`
+      this.options.out(
+        `the app's console ${reason}; the dev server keeps running. Type r then Enter to relaunch the app.`,
+      )
+    })
+    if (!this.looping) {
+      void this.loop()
+    }
+  }
+
+  /** End the console process without announcing it. */
+  detach(): void {
+    const handle = this.handle
+    this.handle = undefined
+    this.ready = false
+    handle?.kill()
+  }
+
+  stop(): void {
+    this.stopped = true
+    this.abort.abort()
+    this.detach()
+  }
+
+  private line(line: string): void {
+    const message = parseConsoleLine(line)
+    switch (message.kind) {
+      case 'log':
+        this.options.out(`[app] ${message.text}`)
+        return
+      case 'ready':
+        this.ready = true
+        this.flush()
+        return
+      case 'malformed':
+        if (!this.malformedReported) {
+          this.malformedReported = true
+          this.options.out(`skipped a malformed developer-tools line: ${message.reason}`)
+        }
+        return
+      case 'events': {
+        const { registry, hello } = this.options
+        if (registry.pushEvents(this.sessionId, message.events) === undefined) {
+          // The session was removed (for example after a long silence): register again.
+          this.sessionId = registry.hello(hello).id
+          registry.pushEvents(this.sessionId, message.events)
+        }
+      }
+    }
+  }
+
+  /** Commands the tools queue, taken as a long poll so the session counts as alive. */
+  private async loop(): Promise<void> {
+    this.looping = true
+    const { registry, hello } = this.options
+    while (!this.stopped) {
+      const started = Date.now()
+      const commands = await registry.takeCommands(
+        this.sessionId,
+        COMMAND_WAIT_MS,
+        this.abort.signal,
+      )
+      if (this.stopped) {
+        break
+      }
+      if (commands === null) {
+        this.sessionId = registry.hello(hello).id
+        continue
+      }
+      this.queue.push(...commands)
+      this.flush()
+      if (commands.length === 0 && Date.now() - started < 50) {
+        await sleep(250)
+      }
+    }
+    this.looping = false
+  }
+
+  private flush(): void {
+    if (!this.ready || this.queue.length === 0) {
+      return
+    }
+    const batch = JSON.stringify(this.queue.splice(0))
+    this.chain = this.chain
+      .then(() => this.options.deliver(batch))
+      .catch((error: unknown) => {
+        this.options.out(
+          `could not send commands to the app: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      })
+  }
+}
+
+export interface DevTargetOptions {
+  /** `watchos` (`wearos` is not available yet). */
+  target: string
+  /** A real watch: `true` for the first suitable one, or a name to match. */
+  device?: boolean | string
+  server?: DevServerOptions
+}
+
+export interface DevTargetDeps extends VendorCommandDeps {
+  spawnStream: StreamSpawner
+  /** Replaceable in tests. */
+  startServer?: typeof startDevServer
+  sync?: typeof syncProject
+  newClientId?: () => string
+  log?: (line: string) => void
+  /** Where command files are staged before they are copied to the watch. */
+  tmpDir?: string
+}
+
+export interface DevTargetSession {
+  server: DevServer
+  /** The id the app presents to the relay; it stays the same across relaunches. */
+  clientId: string
+  /** Start the app again (not a rebuild), keeping the session. */
+  relaunch(): Promise<void>
+  /** Stop the console process and close the server. */
+  close(): Promise<void>
+}
+
+/** Say why a target cannot be used, before anything is built. */
+function checkTarget(projectDir: string, options: DevTargetOptions): void {
+  if (options.target === 'wearos') {
+    throw new Error(
+      'wear dev --target wearos is not available yet. Use "wear run wearos --dev" for a development build without device sessions.',
+    )
+  }
+  if (options.target !== 'watchos') {
+    throw new Error(`Unknown target "${options.target}". Use one of: ${PLATFORM_NAMES.join(', ')}.`)
+  }
+  if (!fs.existsSync(platformDirFor(projectDir, options.target))) {
+    throw new Error(
+      `platforms/${options.target} not found. Run "wear add ${options.target}" before "wear dev --target ${options.target}".`,
+    )
+  }
+  if (options.device) {
+    requireTeamId(
+      platformContext(projectDir, getPlatformDefinition('watchos')),
+      'wear dev --target watchos --device',
+    )
+  }
+}
+
+async function findWatch(options: DevTargetOptions, deps: DevTargetDeps): Promise<CoreDevice> {
+  const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
+  if (listed.code !== 0) {
+    throw new Error('"xcrun devicectl list devices" failed — is Xcode 15 or later installed?')
+  }
+  return pickPhysicalWatch(
+    parseDevicectlDevices(listed.stdout),
+    typeof options.device === 'string' ? options.device : undefined,
+  )
+}
+
+/**
+ * Start the dev server, then build, install and launch a development build
+ * of the app, connected to the server's device sessions. A failed step closes
+ * the server and rejects with the tool's message.
+ */
+export async function startDevTarget(
+  projectDir: string,
+  options: DevTargetOptions,
+  deps: DevTargetDeps,
+): Promise<DevTargetSession> {
+  const out = deps.log ?? ((line: string) => console.log(line))
+  checkTarget(projectDir, options)
+  const definition = getPlatformDefinition('watchos')
+  const ctx = platformContext(projectDir, definition)
+  const watch = options.device ? await findWatch(options, deps) : undefined
+  const clientId = (deps.newClientId ?? (() => `dev-${randomBytes(6).toString('hex')}`))()
+
+  const server = await (deps.startServer ?? startDevServer)(projectDir, {
+    ...options.server,
+    log: out,
+  })
+  try {
+    out('bundling the app with developer tools on')
+    for (const result of (deps.sync ?? syncProject)(projectDir, 'watchos', { dev: true })) {
+      out(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
+    }
+    const targetOptions: TargetOptions = watch
+      ? {
+          device: watch.name,
+          deviceId: watch.id,
+          launch: {
+            env: { [ENV.transport]: 'console', [ENV.client]: clientId },
+            console: true,
+          },
+        }
+      : {
+          launch: {
+            env: {
+              [ENV.transport]: 'http',
+              [ENV.server]: `http://127.0.0.1:${server.port}`,
+              [ENV.token]: server.deviceToken,
+              [ENV.client]: clientId,
+            },
+          },
+        }
+
+    const proxy = watch
+      ? new ConsoleProxy({
+          registry: server.sessions,
+          hello: {
+            clientId,
+            platform: 'watchos',
+            appId: watchAppBundleId(ctx),
+            name: watch.name,
+            protocolVersion: 1,
+          },
+          deliver: makeDelivery(deps, watch.id, watchAppBundleId(ctx)),
+          out,
+        })
+      : undefined
+
+    const first = await runPlatform(projectDir, 'watchos', deps, targetOptions)
+    if (proxy && first.streams[0]) {
+      proxy.attach(first.streams[0])
+    }
+    out(
+      watch
+        ? `watchos app started on "${watch.name}"; it appears as a device session once it reports ready`
+        : 'watchos app started on the simulator; it appears as a device session in the dev page',
+    )
+    out('Type r then Enter to relaunch the app, Ctrl+C to stop.')
+
+    return {
+      server,
+      clientId,
+      async relaunch() {
+        out('relaunching the app')
+        proxy?.detach()
+        const next = await runPlatform(projectDir, 'watchos', deps, targetOptions, {
+          launchOnly: true,
+        })
+        if (proxy && next.streams[0]) {
+          proxy.attach(next.streams[0])
+        }
+      },
+      async close() {
+        proxy?.stop()
+        await server.close()
+      },
+    }
+  } catch (error) {
+    await server.close()
+    throw error
+  }
+}
+
+/**
+ * Commands reach a physical watch as a file in the app's data container,
+ * copied with devicectl, followed by a Darwin notification so the app looks at
+ * once; the app polls as well, so a notification that is not delivered only
+ * delays the commands.
+ */
+function makeDelivery(
+  deps: DevTargetDeps,
+  deviceId: string,
+  bundleId: string,
+): (json: string) => Promise<void> {
+  let sequence = 0
+  return async json => {
+    const name = `${String(++sequence).padStart(10, '0')}.json`
+    const staging = fs.mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), 'wear-dev-'))
+    try {
+      const source = path.join(staging, name)
+      fs.writeFileSync(source, json)
+      const copied = await deps.capture('xcrun', [
+        'devicectl',
+        'device',
+        'copy',
+        'to',
+        '--device',
+        deviceId,
+        '--source',
+        source,
+        '--destination',
+        `Documents/${COMMANDS_DIR}/${name}`,
+        '--domain-type',
+        'appDataContainer',
+        '--domain-identifier',
+        bundleId,
+      ])
+      if (copied.code !== 0) {
+        throw new Error(`"devicectl device copy to" failed with exit code ${copied.code}`)
+      }
+      await deps.capture('xcrun', [
+        'devicectl',
+        'device',
+        'notification',
+        'post',
+        '--device',
+        deviceId,
+        '--name',
+        COMMAND_NOTIFICATION,
+      ])
+    } finally {
+      fs.rmSync(staging, { recursive: true, force: true })
+    }
+  }
+}

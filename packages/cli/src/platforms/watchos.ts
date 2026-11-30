@@ -16,6 +16,7 @@ import {
   pickPhysicalWatch,
 } from './watchos-device'
 import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
+import { wearDevChannelSwift } from './watchos-devchannel'
 import {
   appPluginsSwift,
   renderModelSwift,
@@ -60,7 +61,7 @@ const DEVICE_BUILD_DIR = 'build-device'
 export const parallelJobsArgs = (totalMemBytes = os.totalmem()): string[] =>
   totalMemBytes <= 8 * 1024 ** 3 ? ['-jobs', '2'] : []
 
-const requireTeamId = (
+export const requireTeamId = (
   ctx: PlatformContext,
   purpose = 'Building for a real Apple Watch',
 ): string => {
@@ -323,6 +324,7 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/WearShim.c', content: wearShimC },
       { path: 'Sources/WearBridging.h', content: bridgingHeader },
       { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
+      { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },
       {
         path: 'Resources/PrivacyInfo.xcprivacy',
         content: privacyManifest(resolveCapabilities(ctx.config).storage),
@@ -401,6 +403,7 @@ export const watchosPlatform: PlatformDefinition = {
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const name = targetName(ctx)
     const bundleId = watchAppBundleId(ctx)
+    const launch = options.launch
     if (options.device) {
       requireTeamId(ctx)
       const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
@@ -408,7 +411,9 @@ export const watchosPlatform: PlatformDefinition = {
         throw new Error('"xcrun devicectl list devices" failed — is Xcode 15 or later installed?')
       }
       const watch = pickPhysicalWatch(
-        parseDevicectlDevices(listed.stdout),
+        parseDevicectlDevices(listed.stdout).filter(
+          d => options.deviceId === undefined || d.id === options.deviceId,
+        ),
         typeof options.device === 'string' ? options.device : undefined,
       )
       return [
@@ -426,19 +431,40 @@ export const watchosPlatform: PlatformDefinition = {
             `${DEVICE_BUILD_DIR}/Build/Products/Debug-watchos/${name}.app`,
           ],
         },
-        {
-          command: 'xcrun',
-          args: [
-            'devicectl',
-            'device',
-            'process',
-            'launch',
-            '--terminate-existing',
-            '--device',
-            watch.id,
-            bundleId,
-          ],
-        },
+        launch
+          ? {
+              // Streams the app's standard output until it exits; the
+              // variables reach the app's process environment.
+              command: 'xcrun',
+              args: [
+                'devicectl',
+                'device',
+                'process',
+                'launch',
+                ...(launch.console ? ['--console'] : []),
+                '--terminate-existing',
+                '-e',
+                JSON.stringify(launch.env),
+                '--device',
+                watch.id,
+                bundleId,
+              ],
+              stream: launch.console === true,
+              launch: true,
+            }
+          : {
+              command: 'xcrun',
+              args: [
+                'devicectl',
+                'device',
+                'process',
+                'launch',
+                '--terminate-existing',
+                '--device',
+                watch.id,
+                bundleId,
+              ],
+            },
       ]
     }
     const list = await deps.capture('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])
@@ -463,6 +489,8 @@ export const watchosPlatform: PlatformDefinition = {
           name,
           '-destination',
           `platform=watchOS Simulator,id=${simulator.udid}`,
+          // A development launch must never run a Release build, which has no channel.
+          ...(launch ? ['-configuration', 'Debug'] : []),
           '-derivedDataPath',
           'build',
           'build',
@@ -483,7 +511,17 @@ export const watchosPlatform: PlatformDefinition = {
           `build/Build/Products/Debug-watchsimulator/${name}.app`,
         ],
       },
-      { command: 'xcrun', args: ['simctl', 'launch', simulator.udid, bundleId] },
+      launch
+        ? {
+            // simctl passes variables named SIMCTL_CHILD_<name> to the app as <name>.
+            command: 'xcrun',
+            args: ['simctl', 'launch', '--terminate-running-process', simulator.udid, bundleId],
+            env: Object.fromEntries(
+              Object.entries(launch.env).map(([name, value]) => [`SIMCTL_CHILD_${name}`, value]),
+            ),
+            launch: true,
+          }
+        : { command: 'xcrun', args: ['simctl', 'launch', simulator.udid, bundleId] },
     )
     return specs
   },

@@ -1,3 +1,4 @@
+import * as readline from 'readline'
 import { Command } from 'commander'
 import pc from 'picocolors'
 import { configWarnings } from './config'
@@ -6,6 +7,7 @@ import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
+import { startDevTarget } from './commands/dev-target'
 import {
   doctor,
   formatDevicesJson,
@@ -13,7 +15,7 @@ import {
   openPlatform,
   runPlatform,
 } from './commands/vendor'
-import { captureCommand, commandExists, runCommand } from './exec'
+import { captureCommand, commandExists, runCommand, spawnStream } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
 import { cliVersion } from './version'
@@ -33,6 +35,8 @@ export {
   EMBED_URL_PREFIX,
 } from './commands/dev'
 export type { DevServer, DevServerOptions } from './commands/dev'
+export { startDevTarget, parseConsoleLine, createConsoleParser } from './commands/dev-target'
+export type { DevTargetOptions, DevTargetSession, ConsoleMessage } from './commands/dev-target'
 export {
   buildPlatform,
   runPlatform,
@@ -45,7 +49,12 @@ export {
 const refreshedNote = (count: number): string =>
   count > 0 ? `, refreshed ${count} shell file${count === 1 ? '' : 's'}` : ''
 
-const deps = { runner: runCommand, checker: commandExists, capture: captureCommand }
+const deps = {
+  runner: runCommand,
+  checker: commandExists,
+  capture: captureCommand,
+  spawnStream,
+}
 const platformList = PLATFORM_NAMES.join(' | ')
 
 export function buildProgram(cwd = process.cwd()): Command {
@@ -115,6 +124,14 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--open', 'open the page in the default browser')
     .option('--embed', 'also print an embed URL that lets an editor frame the page')
     .option('--devices', 'print the address and token a device-side client uses to connect')
+    .option(
+      '--target <platform>',
+      'also build and launch a development build (watchos) that appears as a device session',
+    )
+    .option(
+      '--device [name]',
+      'with --target: a paired real watch instead of a simulator (optionally matched by name)',
+    )
     .action(
       async (options: {
         port: string
@@ -123,25 +140,52 @@ export function buildProgram(cwd = process.cwd()): Command {
         open?: boolean
         embed?: boolean
         devices?: boolean
+        target?: string
+        device?: boolean | string
       }) => {
         if (!/^\d+$/.test(options.port)) {
           throw new Error(`Invalid port "${options.port}". Use --port <0-65535>.`)
         }
-        const server = await startDevServer(cwd, {
+        if (options.device && options.target === undefined) {
+          throw new Error('--device needs --target <platform>, for example --target watchos.')
+        }
+        const serverOptions = {
           port: Number(options.port),
           skin: options.skin,
           size: options.size,
           open: options.open,
           embed: options.embed,
           devices: options.devices,
-          log: line => log.info(line),
-        })
+        }
+        const waitForStop = (): Promise<void> =>
+          new Promise<void>(resolve => {
+            const stop = (): void => resolve()
+            process.once('SIGINT', stop)
+            process.once('SIGTERM', stop)
+          })
+        if (options.target !== undefined) {
+          const session = await startDevTarget(
+            cwd,
+            { target: options.target, device: options.device, server: serverOptions },
+            { ...deps, log: line => log.info(line) },
+          )
+          // "r" + Enter starts the app again without rebuilding it.
+          const input = readline.createInterface({ input: process.stdin })
+          input.on('line', line => {
+            if (line.trim().toLowerCase() === 'r') {
+              session.relaunch().catch((error: unknown) => {
+                log.error(error instanceof Error ? error.message : String(error))
+              })
+            }
+          })
+          await waitForStop()
+          input.close()
+          await session.close()
+          return
+        }
+        const server = await startDevServer(cwd, { ...serverOptions, log: line => log.info(line) })
         log.info('Press Ctrl+C to stop.')
-        await new Promise<void>(resolve => {
-          const stop = (): void => resolve()
-          process.once('SIGINT', stop)
-          process.once('SIGTERM', stop)
-        })
+        await waitForStop()
         await server.close()
       },
     )

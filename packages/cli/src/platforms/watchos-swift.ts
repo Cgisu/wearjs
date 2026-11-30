@@ -305,6 +305,10 @@ final class WearRuntime {
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
+#if DEBUG
+  /// Development builds only: the link to the dev server (see WearDevChannel).
+  private var devChannel: WearDevChannel?
+#endif
 
   init(model: RenderModel) {
     self.model = model
@@ -318,9 +322,25 @@ final class WearRuntime {
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
+#if DEBUG
+    // Started before the bootstrap script runs, so the script can see whether
+    // a channel exists. Absent without WEAR_DEV_TRANSPORT in the environment.
+    if let config = WearDevChannel.Config.fromEnvironment() {
+      let channel = WearDevChannel(config: config, runtime: self)
+      devChannel = channel
+      channel.start()
+    }
+#endif
+
     jsQueue.async { [self] in
       engine = wear_engine_new()
       loadBundledScript(name: "bootstrap", subdirectory: nil)
+#if DEBUG
+      // Gives the developer-tools hook its transport; only when a channel exists.
+      if devChannel != nil {
+        evaluateNow(WearDevChannel.bootstrapScript, filename: "devchannel.js")
+      }
+#endif
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
       }
@@ -328,6 +348,9 @@ final class WearRuntime {
   }
 
   deinit {
+#if DEBUG
+    devChannel?.stop()
+#endif
     let engine = self.engine
     jsQueue.async {
       if let engine = engine {
@@ -412,6 +435,11 @@ final class WearRuntime {
     case "fetch":
       startFetch(payload)
       return nil
+#if DEBUG
+    case "devchannel.post":
+      devChannel?.post(payload)
+      return nil
+#endif
     default:
       return nil
     }

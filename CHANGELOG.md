@@ -22,8 +22,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@wearjs/devtools`: `createRelayAdapter`, which follows a device session
   through the dev server.
 
-The native shells do not connect to the relay yet; a test client stands in
-for them.
+- `wear dev --target watchos` builds and launches a development build on a
+  watchOS simulator, and `wear dev --target watchos --device [name]` on a
+  paired Apple Watch; the app then appears as a device session in the dev
+  page. The simulator talks to the dev server over HTTP on the loopback
+  interface. A physical watch cannot be assumed to reach the development
+  machine over the network, so its events travel on the app's console
+  output through `devicectl` and commands are copied into the app's data
+  container as files. While the watch display is off the app is suspended
+  and commands wait until it is active again. `r` and Enter relaunches the
+  app.
+- The watchOS shell's side of that channel exists in Debug configurations
+  only and adds no entitlements or Info.plist keys.
+- `@wearjs/core`: the developer-tools hook forwards batched events to a
+  transport the host provides and accepts commands from it.
+
+The Wear OS shell does not connect to the relay yet.
 
 - A Visual Studio Code extension (`packages/vscode-extension`, not published
   to npm). It runs the CLI commands as tasks, lists watches, simulators, and

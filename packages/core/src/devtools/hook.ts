@@ -279,6 +279,179 @@ export function printUncaptured(method: ConsoleMethod, text: string): void {
   }
 }
 
+/**
+ * What a watch shell provides as `globalThis.__wearDevtoolsTransport` in a
+ * development build: it carries event batches to the tools over whatever
+ * channel the device has (a watchOS app cannot use a WebSocket for this).
+ */
+export interface DevtoolsTransport {
+  /** One JSON array of events; called at most every `TRANSPORT_FLUSH_MS`. */
+  post(json: string): void
+}
+
+/** Shortest time between two `post` calls of the transport. */
+export const TRANSPORT_FLUSH_MS = 100
+/** Largest JSON text (UTF-8 bytes) of one `post`. */
+export const TRANSPORT_MAX_BYTES = 48 * 1024
+
+interface TransportConnection {
+  transport: DevtoolsTransport
+  pending: DevtoolsEvent[]
+  timer: ReturnType<typeof setTimeout> | undefined
+  stop(): void
+}
+let connection: TransportConnection | undefined
+
+function utf8Length(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (code >= 0xd800 && code < 0xdc00 && i + 1 < text.length) {
+      bytes += 4
+      i++
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
+}
+
+function stringifyEvent(event: DevtoolsEvent): string | undefined {
+  try {
+    return JSON.stringify(event)
+  } catch {
+    return undefined
+  }
+}
+
+function flushTransport(conn: TransportConnection): void {
+  conn.timer = undefined
+  const events = conn.pending
+  conn.pending = []
+  let chunk: string[] = []
+  let size = 2
+  const post = (): void => {
+    if (chunk.length > 0) {
+      try {
+        conn.transport.post(`[${chunk.join(',')}]`)
+      } catch {
+        // A failing transport must not break the app; the batch is lost.
+      }
+    }
+    chunk = []
+    size = 2
+  }
+  for (const event of events) {
+    let text = stringifyEvent(event)
+    if (text === undefined) {
+      continue
+    }
+    let bytes = utf8Length(text)
+    if (bytes + 2 > TRANSPORT_MAX_BYTES) {
+      // One event larger than a whole post: say what was dropped instead.
+      const notice: DevtoolsEvent = {
+        type: 'log',
+        level: 'warn',
+        message: `devtools: dropped a "${String(event.type)}" event of ${bytes} bytes (limit ${TRANSPORT_MAX_BYTES} per post)`,
+        at: event.at,
+      }
+      text = stringifyEvent(notice) ?? ''
+      bytes = utf8Length(text)
+    }
+    const added = chunk.length > 0 ? bytes + 1 : bytes
+    if (size + added > TRANSPORT_MAX_BYTES) {
+      post()
+    }
+    size += chunk.length > 0 ? bytes + 1 : bytes
+    chunk.push(text)
+  }
+  post()
+}
+
+function scheduleFlush(conn: TransportConnection): void {
+  if (conn.timer !== undefined) {
+    return
+  }
+  if (typeof setTimeout === 'function') {
+    conn.timer = setTimeout(() => flushTransport(conn), TRANSPORT_FLUSH_MS)
+  } else {
+    flushTransport(conn)
+  }
+}
+
+function queueForTransport(conn: TransportConnection, event: DevtoolsEvent): void {
+  conn.pending.push(event)
+  scheduleFlush(conn)
+}
+
+/** Parse one command or an array of them and pass each to `send`; malformed input is ignored. */
+function receiveCommands(json: unknown): void {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(String(json))
+  } catch {
+    return
+  }
+  for (const command of Array.isArray(parsed) ? parsed : [parsed]) {
+    send(command as DevtoolsCommand)
+  }
+}
+
+const isTransport = (value: unknown): value is DevtoolsTransport =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as { post?: unknown }).post === 'function'
+
+// Forward events to the host's transport, starting with a replay of the
+// buffer, and take commands from `__wearDevtoolsCommand`. Without a
+// transport global nothing happens, so browser pages are unaffected.
+function connectTransport(): void {
+  const host = globalThis as {
+    __wearDevtoolsTransport?: unknown
+    __wearDevtoolsCommand?: (json: string) => void
+  }
+  const transport = host.__wearDevtoolsTransport
+  if (connection !== undefined && connection.transport === transport) {
+    return
+  }
+  if (!isTransport(transport)) {
+    return
+  }
+  connection?.stop()
+  const conn: TransportConnection = {
+    transport,
+    pending: buffer.slice(),
+    timer: undefined,
+    stop: () => undefined,
+  }
+  const off = api.subscribe(event => queueForTransport(conn, event))
+  conn.stop = () => {
+    off()
+    if (conn.timer !== undefined && typeof clearTimeout === 'function') {
+      clearTimeout(conn.timer)
+    }
+    conn.timer = undefined
+    conn.pending = []
+    if (host.__wearDevtoolsCommand === receiveCommands) {
+      delete host.__wearDevtoolsCommand
+    }
+  }
+  connection = conn
+  host.__wearDevtoolsCommand = receiveCommands
+  if (conn.pending.length > 0) {
+    scheduleFlush(conn)
+  }
+}
+
+function disconnectTransport(): void {
+  connection?.stop()
+  connection = undefined
+}
+
 // Attach lazily, and again if a host removed it, so a tool always finds the
 // hook once the app has started in a dev build.
 function attach(): void {
@@ -287,6 +460,7 @@ function attach(): void {
     host.__WEAR_DEVTOOLS__ = api
   }
   captureConsole()
+  connectTransport()
 }
 
 // A dev build exposes the hook from load, so a transport can subscribe before
@@ -358,5 +532,6 @@ export function resetDevtools(): void {
   handlers.clear()
   reportingFailure = false
   restoreConsole()
+  disconnectTransport()
   delete (globalThis as { __WEAR_DEVTOOLS__?: unknown }).__WEAR_DEVTOOLS__
 }

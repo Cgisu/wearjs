@@ -1,7 +1,13 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { writeFileEnsuring } from '../fsutil'
-import { CommandCapturer, CommandChecker, CommandRunner } from '../exec'
+import {
+  CommandCapturer,
+  CommandChecker,
+  CommandRunner,
+  StreamHandle,
+  StreamSpawner,
+} from '../exec'
 import {
   allPlatforms,
   CommandSpec,
@@ -19,6 +25,8 @@ export interface VendorCommandDeps {
   capture: CommandCapturer
   /** Free space in GB at a path; defaults to the real disk. Injected by tests. */
   freeDiskGb?: (dir: string) => number
+  /** Starts the commands a plan marks `stream` (a console that outlives the run). */
+  spawnStream?: StreamSpawner
 }
 
 /** Native builds of the shells need at least this much free disk. */
@@ -50,7 +58,7 @@ async function runSpecs(
   specs: CommandSpec[],
   deps: VendorCommandDeps,
   { needsDisk = true }: { needsDisk?: boolean } = {},
-): Promise<ExecutedCommand[]> {
+): Promise<{ executed: ExecutedCommand[]; streams: StreamHandle[] }> {
   const platformDir = platformDirFor(projectDir, definition.name)
   if (!fs.existsSync(platformDir)) {
     throw new Error(
@@ -62,6 +70,7 @@ async function runSpecs(
     checkDisk(platformDir, deps)
   }
   const executed: ExecutedCommand[] = []
+  const streams: StreamHandle[] = []
   for (const spec of specs) {
     const cwd = path.join(platformDir, spec.cwd ?? '')
     // A command written as a path (./gradlew) is a file of the project, run
@@ -80,7 +89,20 @@ async function runSpecs(
     if (spec.write) {
       writeFileEnsuring(path.join(platformDir, spec.write.path), spec.write.content)
     }
-    const result = await deps.runner(spec.command, spec.args, { cwd })
+    if (spec.stream) {
+      if (!deps.spawnStream) {
+        throw new Error(`"${spec.command}" needs a streaming runner, which was not provided.`)
+      }
+      streams.push(
+        deps.spawnStream(spec.command, spec.args, { cwd, ...(spec.env ? { env: spec.env } : {}) }),
+      )
+      executed.push({ command: spec.command, args: spec.args })
+      continue
+    }
+    const result = await deps.runner(spec.command, spec.args, {
+      cwd,
+      ...(spec.env ? { env: spec.env } : {}),
+    })
     executed.push({ command: spec.command, args: spec.args })
     if (result.code !== 0) {
       throw new Error(
@@ -88,7 +110,7 @@ async function runSpecs(
       )
     }
   }
-  return executed
+  return { executed, streams }
 }
 
 /** Where a release build left its artifact, as lines for the user; empty without `--release`. */
@@ -107,7 +129,8 @@ export async function buildPlatform(
 ): Promise<ExecutedCommand[]> {
   const definition = getPlatformDefinition(name)
   const ctx = platformContext(projectDir, definition)
-  return runSpecs(projectDir, definition, definition.buildCommands(ctx, options), deps)
+  return (await runSpecs(projectDir, definition, definition.buildCommands(ctx, options), deps))
+    .executed
 }
 
 /** Build, deploy, and launch on a simulator/emulator, or a real watch with `device`. */
@@ -116,16 +139,21 @@ export async function runPlatform(
   name: string,
   deps: VendorCommandDeps,
   options: TargetOptions = {},
-): Promise<{ executed: ExecutedCommand[]; notes: string[] }> {
+  /** With `launchOnly`, only the step that starts the app runs (a relaunch). */
+  { launchOnly = false }: { launchOnly?: boolean } = {},
+): Promise<{ executed: ExecutedCommand[]; notes: string[]; streams: StreamHandle[] }> {
   const definition = getPlatformDefinition(name)
   const ctx = platformContext(projectDir, definition)
-  const specs = await definition.runCommands(ctx, { capture: deps.capture }, options)
-  const executed = await runSpecs(projectDir, definition, specs, deps)
-  return { executed, notes: specs.length === 0 ? (definition.notes ?? []) : [] }
+  const planned = await definition.runCommands(ctx, { capture: deps.capture }, options)
+  const specs = launchOnly ? planned.filter(spec => spec.launch) : planned
+  const { executed, streams } = await runSpecs(projectDir, definition, specs, deps, {
+    needsDisk: !launchOnly,
+  })
+  return { executed, notes: specs.length === 0 ? (definition.notes ?? []) : [], streams }
 }
 
 /** Open the platform project in the vendor IDE / file manager. */
-export function openPlatform(
+export async function openPlatform(
   projectDir: string,
   name: string,
   deps: VendorCommandDeps,
@@ -148,7 +176,7 @@ export function openPlatform(
     specs = [{ command: opener, args: ['.'] }]
   }
   // Opening the IDE builds nothing, so a nearly full disk must not block it.
-  return runSpecs(projectDir, definition, specs, deps, { needsDisk: false })
+  return (await runSpecs(projectDir, definition, specs, deps, { needsDisk: false })).executed
 }
 
 /**

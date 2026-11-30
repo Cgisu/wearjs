@@ -1,6 +1,13 @@
 /* eslint-disable no-console -- these tests exercise the console capture */
 import { reportError, setErrorReporter } from '../report'
-import { devtoolsEnabled, emitDevtools, onDevtoolsCommand, resetDevtools, toJsonSafe } from './hook'
+import {
+  devtoolsEnabled,
+  emitDevtools,
+  onDevtoolsCommand,
+  resetDevtools,
+  toJsonSafe,
+  TRANSPORT_MAX_BYTES,
+} from './hook'
 import type { DevtoolsEvent } from './protocol'
 
 const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
@@ -300,5 +307,172 @@ describe('toJsonSafe', () => {
     expect(out.map).toEqual([['k', 1]])
     expect(out.err).toEqual({ name: 'Error', message: 'e' })
     expect(() => JSON.stringify(out)).not.toThrow()
+  })
+})
+
+describe('device transport', () => {
+  const host = globalThis as {
+    __wearDevtoolsTransport?: unknown
+    __wearDevtoolsCommand?: unknown
+  }
+  const posts: string[] = []
+  const batches = (): DevtoolsEvent[][] => posts.map(text => JSON.parse(text) as DevtoolsEvent[])
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    posts.length = 0
+    g.__WEAR_DEV__ = true
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+    delete host.__wearDevtoolsTransport
+    delete host.__wearDevtoolsCommand
+  })
+  const install = (): void => {
+    host.__wearDevtoolsTransport = { post: (json: string) => posts.push(json) }
+  }
+  const logEvent = (message: string): void =>
+    emitDevtools({ type: 'log', level: 'info', message, at: 1 })
+
+  it('does nothing without a transport global', () => {
+    logEvent('a')
+    jest.advanceTimersByTime(1000)
+    expect(posts).toEqual([])
+    expect(host.__wearDevtoolsCommand).toBeUndefined()
+  })
+
+  it('does nothing in a release build even when a transport exists', () => {
+    delete g.__WEAR_DEV__
+    install()
+    logEvent('a')
+    jest.advanceTimersByTime(1000)
+    expect(posts).toEqual([])
+    expect(host.__wearDevtoolsCommand).toBeUndefined()
+  })
+
+  it('replays the buffer first, then batches events at most every 100 ms', () => {
+    logEvent('early')
+    install()
+    logEvent('one')
+    logEvent('two')
+    expect(posts).toEqual([])
+    jest.advanceTimersByTime(99)
+    expect(posts).toEqual([])
+    jest.advanceTimersByTime(1)
+    expect(posts).toHaveLength(1)
+    expect(batches()[0].map(event => (event as { message: string }).message)).toEqual([
+      'early',
+      'one',
+      'two',
+    ])
+    logEvent('three')
+    jest.advanceTimersByTime(100)
+    expect(posts).toHaveLength(2)
+    expect(batches()[1]).toHaveLength(1)
+    jest.advanceTimersByTime(1000)
+    expect(posts).toHaveLength(2)
+  })
+
+  it('splits a batch that exceeds the size limit and keeps order', () => {
+    install()
+    const message = 'x'.repeat(10_000)
+    for (let i = 0; i < 12; i++) {
+      logEvent(`${i}:${message}`)
+    }
+    jest.advanceTimersByTime(100)
+    expect(posts.length).toBeGreaterThan(1)
+    for (const post of posts) {
+      expect(Buffer.byteLength(post)).toBeLessThanOrEqual(TRANSPORT_MAX_BYTES)
+    }
+    const seen = batches()
+      .flat()
+      .map(event => Number((event as { message: string }).message.split(':')[0]))
+    expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+  })
+
+  it('counts bytes, not characters, against the limit', () => {
+    install()
+    for (let i = 0; i < 3; i++) {
+      logEvent('é'.repeat(15_000))
+    }
+    jest.advanceTimersByTime(100)
+    expect(posts.length).toBeGreaterThan(1)
+    for (const post of posts) {
+      expect(Buffer.byteLength(post)).toBeLessThanOrEqual(TRANSPORT_MAX_BYTES)
+    }
+  })
+
+  it('replaces an event that is too large on its own by a warning', () => {
+    install()
+    logEvent('before')
+    emitDevtools({ type: 'log', level: 'info', message: 'y'.repeat(60_000), at: 5 })
+    logEvent('after')
+    jest.advanceTimersByTime(100)
+    const events = batches().flat() as { type: string; level?: string; message: string }[]
+    expect(events.map(event => event.type)).toEqual(['log', 'log', 'log'])
+    expect(events[1].level).toBe('warn')
+    expect(events[1].message).toMatch(/dropped a "log" event of \d+ bytes/)
+    expect(events[2].message).toBe('after')
+  })
+
+  it('passes one command or an array of commands to send', () => {
+    install()
+    const seen: unknown[] = []
+    onDevtoolsCommand('requestSnapshot', command => seen.push(command))
+    onDevtoolsCommand('back', command => seen.push(command))
+    const receive = host.__wearDevtoolsCommand as (json: string) => void
+    receive('{"type":"requestSnapshot"}')
+    receive('[{"type":"back"},{"type":"requestSnapshot"},{"nope":1}]')
+    receive('not json')
+    receive('null')
+    expect(seen).toEqual([
+      { type: 'requestSnapshot' },
+      { type: 'back' },
+      { type: 'requestSnapshot' },
+    ])
+  })
+
+  it('answers a command with events in the next batch', () => {
+    install()
+    onDevtoolsCommand('requestSnapshot', () => logEvent('snapshot'))
+    ;(host.__wearDevtoolsCommand as (json: string) => void)('{"type":"requestSnapshot"}')
+    jest.advanceTimersByTime(100)
+    expect(batches().flat()).toHaveLength(1)
+  })
+
+  it('survives a throwing transport', () => {
+    host.__wearDevtoolsTransport = {
+      post: () => {
+        throw new Error('down')
+      },
+    }
+    logEvent('a')
+    expect(() => jest.advanceTimersByTime(100)).not.toThrow()
+  })
+
+  it('ignores a transport without post', () => {
+    host.__wearDevtoolsTransport = {}
+    logEvent('a')
+    jest.advanceTimersByTime(100)
+    expect(host.__wearDevtoolsCommand).toBeUndefined()
+  })
+
+  it('stops on reset: no timers, no commands, no further posts', () => {
+    install()
+    logEvent('a')
+    resetDevtools()
+    jest.advanceTimersByTime(1000)
+    expect(posts).toEqual([])
+    expect(host.__wearDevtoolsCommand).toBeUndefined()
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it('connects again to a new transport after a reset', () => {
+    install()
+    resetDevtools()
+    install()
+    logEvent('again')
+    jest.advanceTimersByTime(100)
+    expect(posts).toHaveLength(1)
   })
 })

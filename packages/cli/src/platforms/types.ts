@@ -34,6 +34,15 @@ export interface CommandSpec {
   write?: { path: string; content: string }
   /** Working directory relative to the platform directory ('' = platform dir). */
   cwd?: string
+  /** Variables added to the command's environment. */
+  env?: Record<string, string>
+  /**
+   * A command that runs for the whole session (a console that streams the
+   * app's output). It is started, not awaited, and its handle is returned.
+   */
+  stream?: boolean
+  /** The step that starts the app, so a relaunch can run it alone. */
+  launch?: boolean
 }
 
 /** What a run plan may query before deciding which commands to execute. */
@@ -47,8 +56,19 @@ export interface RunQueryDeps {
  * target is a simulator or emulator; with it, a real watch — `true` for the
  * first suitable one, or a string matched against the device name.
  */
+export interface LaunchOptions {
+  /** Variables the app reads from its process environment (development channel). */
+  env: Record<string, string>
+  /** Stream the app's standard output to the CLI; the launch step becomes a `stream` command. */
+  console?: boolean
+}
+
 export interface TargetOptions {
   device?: boolean | string
+  /** Pick the real watch with exactly this device identifier (as `wear devices` prints it). */
+  deviceId?: string
+  /** Start the app with these variables, from a development build (`wear dev --target`). */
+  launch?: LaunchOptions
   /** `wear build --release`: the artifact a store accepts instead of a development build. */
   release?: boolean
   /** Environment read for release credentials; defaults to `process.env`. */

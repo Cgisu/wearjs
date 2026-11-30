@@ -8,7 +8,7 @@ import { build, context, formatMessages } from 'esbuild'
 import type { BuildContext, BuildResult, Message } from 'esbuild'
 import { DEVICE_SIZES, PAGE_CSS, PREVIEW_CSS } from '@wearjs/preview'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
-import type { RelayOptions } from './dev-sessions'
+import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import { bundleDefine, resolveAppEntry } from './sync'
 
 export interface DevServerOptions {
@@ -51,6 +51,11 @@ export interface DevServer {
   embedUrl?: string
   /** Secret of the device routes: distinct from the page and embed tokens. */
   deviceToken: string
+  /**
+   * The device sessions, for a client that runs in this process and speaks for
+   * a device that has no route to the server (the console transport).
+   */
+  sessions: SessionRegistry
   port: number
   close(): Promise<void>
 }
@@ -649,6 +654,7 @@ export async function startDevServer(
       url,
       embedUrl,
       deviceToken,
+      sessions: relay.registry,
       port,
       async close() {
         if (closed) {

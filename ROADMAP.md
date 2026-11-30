@@ -257,11 +257,14 @@ of the following hold.
   snippets), which still needs a run in the editor and a Marketplace
   listing. Device sessions are half in place: the dev server relays a
   device's events and commands, and the page mirrors a device and points
-  the inspector at it. Remaining: the device side in both shells (HTTP for
-  simulators, emulators, and Wear OS watches; the `devicectl` tunnel for a
-  physical Apple Watch, which cannot be assumed to reach the development
-  machine over the network), logs and errors mapped to source with
-  open-in-editor, and diagnostics in the editor.
+  the inspector at it, and the watchOS shell connects in development
+  builds (`wear dev --target watchos`, with `--device` for a paired watch
+  through the `devicectl` tunnel, since a physical Apple Watch cannot be
+  assumed to reach the development machine over the network). Remaining:
+  the Wear OS shell's side, the watchOS simulator path checked on a
+  simulator, reloading a changed bundle on the device without a rebuild,
+  logs and errors mapped to source with open-in-editor, and diagnostics in
+  the editor.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):
