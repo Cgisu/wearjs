@@ -235,6 +235,8 @@ export interface SessionSnapshot {
   readonly connection: ConnectionState
   /** Events received, known or not. */
   readonly eventCount: number
+  /** `at` of the newest event; 0 before the first. The time pending calls are measured against. */
+  readonly latestAt: number
   /** Events whose type this model does not know, or that were not events at all. */
   readonly unknownEvents: number
   readonly render: CurrentRender | null

@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collapsed repeats, stack frames). Adapters connect to the runtime hook of
   the same page or replay a recorded session; a static demo page is built
   from one.
+- `@wearjs/devtools`: four more panels. State shows the app state and named
+  stores as value trees, edits a value in place, and keeps a timeline with a
+  diff and restore per change. Navigation shows the stack and its history,
+  with back and navigate controls. Bridge lists plugin calls and native
+  events, flags slow pending calls, and can emit a plugin event. Performance
+  shows render figures, payload and render-time charts, and warnings against
+  configurable thresholds.
 
 - `@wearjs/cli`: `wear.config.json` is described by one data spec. It drives a
   JSON Schema shipped as `schema/wear.config.schema.json`, the validator's

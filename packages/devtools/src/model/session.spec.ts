@@ -485,3 +485,17 @@ describe('format helpers', () => {
     expect(formatValue('x'.repeat(200), 10)).toHaveLength(10)
   })
 })
+
+describe('latestAt', () => {
+  it('follows the newest event time and resets with the session', () => {
+    const session = createSession()
+    expect(session.snapshot.latestAt).toBe(0)
+    session.push(hello(50))
+    session.push(hello(20))
+    expect(session.snapshot.latestAt).toBe(50)
+    session.push({ type: 'mystery', at: 900 })
+    expect(session.snapshot.latestAt).toBe(50)
+    session.reset()
+    expect(session.snapshot.latestAt).toBe(0)
+  })
+})

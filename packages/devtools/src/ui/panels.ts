@@ -1,31 +1,35 @@
 import type { Component } from 'vue'
-import type { SessionSnapshot } from '../model'
+import { PANEL_META } from '../model'
+import type { PanelId, PanelMeta } from '../model'
+import BridgePanel from './BridgePanel.vue'
 import ConsolePanel from './ConsolePanel.vue'
+import NavigationPanel from './NavigationPanel.vue'
+import PerformancePanel from './PerformancePanel.vue'
+import StatePanel from './StatePanel.vue'
 import TreePanel from './TreePanel.vue'
 
 /**
  * One tab of the inspector. A panel reads what it needs from `useDevtools()`;
  * it receives no props.
  */
-export interface PanelDefinition {
-  /** Stable id, used to remember the active tab. */
-  id: string
-  title: string
+export interface PanelDefinition extends PanelMeta {
   component: Component
-  /** A count or short text shown beside the title; hidden when undefined or 0. */
-  badge?: (snapshot: SessionSnapshot) => number | string | undefined
+}
+
+const COMPONENTS: Record<PanelId, Component> = {
+  tree: TreePanel,
+  state: StatePanel,
+  navigation: NavigationPanel,
+  bridge: BridgePanel,
+  console: ConsolePanel,
+  performance: PerformancePanel,
 }
 
 /**
  * The panels the inspector ships with, in tab order. Adding a panel means
- * adding its component and one entry here.
+ * adding its entry to `PANEL_META` (model) and its component to `COMPONENTS` here.
  */
-export const defaultPanels: readonly PanelDefinition[] = [
-  { id: 'tree', title: 'Tree', component: TreePanel },
-  {
-    id: 'console',
-    title: 'Console',
-    component: ConsolePanel,
-    badge: snapshot => snapshot.console.errors,
-  },
-]
+export const defaultPanels: readonly PanelDefinition[] = PANEL_META.map(meta => ({
+  ...meta,
+  component: COMPONENTS[meta.id],
+}))

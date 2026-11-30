@@ -1,7 +1,7 @@
 import { createApp, shallowRef } from 'vue'
 import type { HostAdapter } from '../host'
-import { createSession } from '../model'
-import type { Session, SessionLimits } from '../model'
+import { createSession, resolveThresholds } from '../model'
+import type { Session, SessionLimits, Thresholds } from '../model'
 import { contextKey } from './context'
 import DevtoolsShell from './DevtoolsShell.vue'
 import { defaultPanels } from './panels'
@@ -14,6 +14,8 @@ export interface MountOptions {
   limits?: Partial<SessionLimits>
   /** Replace the panel list; defaults to `defaultPanels`. */
   panels?: readonly PanelDefinition[]
+  /** Overrides for the limits that flag slow or large work; see `DEFAULT_THRESHOLDS`. */
+  thresholds?: Partial<Thresholds>
 }
 
 export interface DevtoolsHandle {
@@ -37,7 +39,13 @@ export function mountDevtools(
   })
   const connection = adapter.connect(event => session.push(event))
   const app = createApp(DevtoolsShell, { panels: options.panels ?? defaultPanels })
-  app.provide(contextKey, { session, adapter, snapshot, send: command => connection.send(command) })
+  app.provide(contextKey, {
+    session,
+    adapter,
+    snapshot,
+    send: command => connection.send(command),
+    thresholds: resolveThresholds(options.thresholds),
+  })
   app.mount(root)
   return {
     session,

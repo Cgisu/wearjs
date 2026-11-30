@@ -19,7 +19,7 @@
         "body": [
           { "type": "sectionHeader", "label": "Today" },
           { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
           {
             "type": "list",
             "items": [
@@ -31,7 +31,12 @@
           { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h2" },
           { "type": "button", "label": "Sync", "onTap": "h3" },
           { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
       "canGoBack": false,
@@ -39,13 +44,19 @@
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 639,
+    "bytes": 877,
     "at": 1760000000028
   },
   {
     "type": "state",
     "scope": "app",
-    "state": { "haptics": true, "selected": "run" },
+    "state": {
+      "haptics": true,
+      "goal": 5000,
+      "unlocked": false,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
     "changedKeys": ["selected"],
     "at": 1760000000035
   },
@@ -70,7 +81,7 @@
         "body": [
           { "type": "sectionHeader", "label": "Today" },
           { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
           {
             "type": "list",
             "items": [
@@ -82,7 +93,12 @@
           { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h2" },
           { "type": "button", "label": "Sync", "onTap": "h3" },
           { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
       "canGoBack": false,
@@ -90,13 +106,19 @@
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 639,
+    "bytes": 877,
     "at": 1760000000063
   },
   {
     "type": "state",
     "scope": "app",
-    "state": { "haptics": false, "selected": "run" },
+    "state": {
+      "haptics": false,
+      "goal": 5000,
+      "unlocked": false,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
     "changedKeys": ["haptics"],
     "at": 1760000000070
   },
@@ -121,7 +143,7 @@
         "body": [
           { "type": "sectionHeader", "label": "Today" },
           { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
           {
             "type": "list",
             "items": [
@@ -133,7 +155,12 @@
           { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
           { "type": "button", "label": "Sync", "onTap": "h3" },
           { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
       "canGoBack": false,
@@ -141,7 +168,7 @@
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 640,
+    "bytes": 878,
     "at": 1760000000098
   },
   {
@@ -200,20 +227,39 @@
   },
   {
     "type": "bridge",
+    "phase": "request",
+    "plugin": "Workouts",
+    "method": "sync",
+    "callbackId": "Workouts.sync.4",
+    "args": { "since": 0 },
+    "at": 1760000000189
+  },
+  {
+    "type": "bridge",
     "phase": "event",
     "plugin": "Health",
     "event": "heartRate",
     "data": { "bpm": 71 },
-    "at": 1760000000182
+    "at": 1760000000196
   },
-  { "type": "action", "handlerId": "h3", "renderId": 3, "outcome": "handled", "at": 1760000000189 },
+  { "type": "action", "handlerId": "h3", "renderId": 3, "outcome": "handled", "at": 1760000000203 },
+  {
+    "type": "bridge",
+    "phase": "response",
+    "plugin": "Workouts",
+    "method": "sync",
+    "callbackId": "Workouts.sync.4",
+    "data": { "synced": 12 },
+    "durationMs": 1528,
+    "at": 1760000001717
+  },
   {
     "type": "state",
     "scope": "store",
     "store": "vitals",
     "state": { "hr": 75, "zone": "fat burn" },
     "changedKeys": ["hr", "zone"],
-    "at": 1760000000196
+    "at": 1760000001724
   },
   {
     "type": "render",
@@ -228,7 +274,7 @@
         "body": [
           { "type": "sectionHeader", "label": "Today" },
           { "type": "metric", "label": "Heart rate", "value": "75", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
           {
             "type": "list",
             "items": [
@@ -240,7 +286,12 @@
           { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
           { "type": "button", "label": "Sync", "onTap": "h3" },
           { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
       "canGoBack": false,
@@ -248,55 +299,65 @@
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 640,
-    "at": 1760000000217
+    "bytes": 878,
+    "at": 1760000001745
   },
   {
-    "type": "navigation",
-    "stack": [
-      { "screenId": "home", "params": {} },
-      { "screenId": "details", "params": {} }
-    ],
-    "reason": "push",
-    "at": 1760000000224
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 76, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001752
   },
-  { "type": "action", "handlerId": "h4", "renderId": 4, "outcome": "handled", "at": 1760000000231 },
   {
     "type": "render",
-    "screenId": "details",
+    "screenId": "home",
     "renderId": 5,
-    "depth": 1,
+    "depth": 0,
     "payload": {
       "version": 1,
       "screen": {
         "type": "screen",
-        "title": "Details",
+        "title": "Home",
         "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "76", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
           {
-            "type": "card",
-            "body": [
-              {
-                "type": "text",
-                "value": { "value": "Selected workout", "role": "caption", "color": "muted" }
-              }
-            ]
-          }
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
-      "canGoBack": true,
+      "canGoBack": false,
       "renderId": 5,
-      "depth": 1
+      "depth": 0
     },
     "durationMs": 7,
-    "bytes": 218,
-    "at": 1760000000252
+    "bytes": 878,
+    "at": 1760000001773
   },
-  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000000259 },
   {
-    "type": "navigation",
-    "stack": [{ "screenId": "home", "params": {} }],
-    "reason": "back",
-    "at": 1760000000266
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 77, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001780
   },
   {
     "type": "render",
@@ -310,7 +371,952 @@
         "title": "Home",
         "body": [
           { "type": "sectionHeader", "label": "Today" },
-          { "type": "metric", "label": "Heart rate", "value": "75", "unit": "bpm" },
+          { "type": "metric", "label": "Heart rate", "value": "77", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 6,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 878,
+    "at": 1760000001801
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 78, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001808
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 7,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "78", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 7,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 878,
+    "at": 1760000001829
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 79, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001836
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 8,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "79", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 8,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 878,
+    "at": 1760000001857
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 80, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001864
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 9,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "80", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 9,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 878,
+    "at": 1760000001885
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 81, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001892
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 10,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "81", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 10,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000001913
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 82, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001920
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 11,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "82", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 11,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000001941
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 83, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001948
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 12,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "83", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 12,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000001969
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 84, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000001976
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 13,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "84", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 13,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000001997
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 85, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000002004
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 14,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "85", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 14,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002025
+  },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 86, "zone": "fat burn" },
+    "changedKeys": ["hr"],
+    "at": 1760000002032
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 15,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 15,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002053
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "details", "params": { "id": "run" } }
+    ],
+    "reason": "push",
+    "at": 1760000002060
+  },
+  {
+    "type": "action",
+    "handlerId": "h4",
+    "renderId": 15,
+    "outcome": "handled",
+    "at": 1760000002067
+  },
+  {
+    "type": "render",
+    "screenId": "details",
+    "renderId": 16,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Details",
+        "body": [
+          {
+            "type": "card",
+            "body": [
+              {
+                "type": "text",
+                "value": { "value": "Workout run", "role": "caption", "color": "muted" }
+              }
+            ]
+          }
+        ]
+      },
+      "canGoBack": true,
+      "renderId": 16,
+      "depth": 1
+    },
+    "durationMs": 7,
+    "bytes": 214,
+    "at": 1760000002088
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002095 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000002102
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 17,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 17,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002123
+  },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "blocked",
+    "at": 1760000002130
+  },
+  {
+    "type": "action",
+    "handlerId": "h6",
+    "renderId": 17,
+    "outcome": "handled",
+    "at": 1760000002137
+  },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "redirect",
+    "at": 1760000002144
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "pin", "params": {} }
+    ],
+    "reason": "push",
+    "at": 1760000002151
+  },
+  {
+    "type": "action",
+    "handlerId": "h5",
+    "renderId": 17,
+    "outcome": "handled",
+    "at": 1760000002158
+  },
+  {
+    "type": "render",
+    "screenId": "pin",
+    "renderId": 18,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "PIN",
+        "body": [{ "type": "button", "label": "Unlock", "onTap": "h1" }]
+      },
+      "canGoBack": true,
+      "renderId": 18,
+      "depth": 1
+    },
+    "durationMs": 7,
+    "bytes": 152,
+    "at": 1760000002179
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": {
+      "haptics": false,
+      "goal": 5000,
+      "unlocked": true,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
+    "changedKeys": ["unlocked"],
+    "at": 1760000002186
+  },
+  {
+    "type": "action",
+    "handlerId": "h1",
+    "renderId": 18,
+    "outcome": "handled",
+    "at": 1760000002193
+  },
+  {
+    "type": "render",
+    "screenId": "pin",
+    "renderId": 19,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "PIN",
+        "body": [{ "type": "button", "label": "Unlock", "onTap": "h1" }]
+      },
+      "canGoBack": true,
+      "renderId": 19,
+      "depth": 1
+    },
+    "durationMs": 7,
+    "bytes": 152,
+    "at": 1760000002214
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002221 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000002228
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 20,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 20,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002249
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "settings", "params": {} }
+    ],
+    "reason": "push",
+    "at": 1760000002256
+  },
+  {
+    "type": "action",
+    "handlerId": "h5",
+    "renderId": 20,
+    "outcome": "handled",
+    "at": 1760000002263
+  },
+  {
+    "type": "render",
+    "screenId": "settings",
+    "renderId": 21,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Settings",
+        "body": [{ "type": "text", "value": { "value": "Preferences" } }]
+      },
+      "canGoBack": true,
+      "renderId": 21,
+      "depth": 1
+    },
+    "durationMs": 7,
+    "bytes": 157,
+    "at": 1760000002284
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002291 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000002298
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 22,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 22,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002319
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": {
+      "haptics": false,
+      "goal": 5500,
+      "unlocked": true,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
+    "changedKeys": ["goal"],
+    "at": 1760000002326
+  },
+  {
+    "type": "action",
+    "handlerId": "h8",
+    "renderId": 22,
+    "outcome": "handled",
+    "at": 1760000002333
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 23,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.55, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 23,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 880,
+    "at": 1760000002354
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": {
+      "haptics": false,
+      "goal": 6000,
+      "unlocked": true,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
+    "changedKeys": ["goal"],
+    "at": 1760000002361
+  },
+  {
+    "type": "action",
+    "handlerId": "h8",
+    "renderId": 23,
+    "outcome": "handled",
+    "at": 1760000002368
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 24,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.6, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 24,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002389
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": {
+      "haptics": false,
+      "goal": 6500,
+      "unlocked": true,
+      "profile": { "name": "Ada", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
+    "changedKeys": ["goal"],
+    "at": 1760000002396
+  },
+  {
+    "type": "action",
+    "handlerId": "h8",
+    "renderId": 24,
+    "outcome": "handled",
+    "at": 1760000002403
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 25,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
           { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
           {
             "type": "list",
@@ -323,33 +1329,398 @@
           { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
           { "type": "button", "label": "Sync", "onTap": "h3" },
           { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
         ]
       },
       "canGoBack": false,
-      "renderId": 6,
+      "renderId": 25,
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 640,
-    "at": 1760000000287
+    "bytes": 880,
+    "at": 1760000002424
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": {
+      "haptics": false,
+      "goal": 6500,
+      "unlocked": true,
+      "profile": { "name": "Grace", "zones": [120, 140, 160] },
+      "selected": "run"
+    },
+    "changedKeys": ["profile"],
+    "at": 1760000002431
+  },
+  {
+    "type": "action",
+    "handlerId": "h9",
+    "renderId": 25,
+    "outcome": "handled",
+    "at": 1760000002438
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 26,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 26,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 880,
+    "at": 1760000002459
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "log", "params": {} }
+    ],
+    "reason": "push",
+    "at": 1760000002466
+  },
+  {
+    "type": "action",
+    "handlerId": "h7",
+    "renderId": 26,
+    "outcome": "handled",
+    "at": 1760000002473
+  },
+  {
+    "type": "render",
+    "screenId": "log",
+    "renderId": 27,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Log",
+        "body": [
+          {
+            "type": "list",
+            "items": [
+              { "id": "entry-0", "label": "Workout entry number 0", "detail": "40 min" },
+              { "id": "entry-1", "label": "Workout entry number 1", "detail": "41 min" },
+              { "id": "entry-2", "label": "Workout entry number 2", "detail": "42 min" },
+              { "id": "entry-3", "label": "Workout entry number 3", "detail": "43 min" },
+              { "id": "entry-4", "label": "Workout entry number 4", "detail": "44 min" },
+              { "id": "entry-5", "label": "Workout entry number 5", "detail": "45 min" },
+              { "id": "entry-6", "label": "Workout entry number 6", "detail": "46 min" },
+              { "id": "entry-7", "label": "Workout entry number 7", "detail": "47 min" },
+              { "id": "entry-8", "label": "Workout entry number 8", "detail": "48 min" },
+              { "id": "entry-9", "label": "Workout entry number 9", "detail": "49 min" },
+              { "id": "entry-10", "label": "Workout entry number 10", "detail": "50 min" },
+              { "id": "entry-11", "label": "Workout entry number 11", "detail": "51 min" },
+              { "id": "entry-12", "label": "Workout entry number 12", "detail": "52 min" },
+              { "id": "entry-13", "label": "Workout entry number 13", "detail": "53 min" },
+              { "id": "entry-14", "label": "Workout entry number 14", "detail": "54 min" },
+              { "id": "entry-15", "label": "Workout entry number 15", "detail": "55 min" },
+              { "id": "entry-16", "label": "Workout entry number 16", "detail": "56 min" },
+              { "id": "entry-17", "label": "Workout entry number 17", "detail": "57 min" },
+              { "id": "entry-18", "label": "Workout entry number 18", "detail": "58 min" },
+              { "id": "entry-19", "label": "Workout entry number 19", "detail": "59 min" },
+              { "id": "entry-20", "label": "Workout entry number 20", "detail": "40 min" },
+              { "id": "entry-21", "label": "Workout entry number 21", "detail": "41 min" },
+              { "id": "entry-22", "label": "Workout entry number 22", "detail": "42 min" },
+              { "id": "entry-23", "label": "Workout entry number 23", "detail": "43 min" },
+              { "id": "entry-24", "label": "Workout entry number 24", "detail": "44 min" },
+              { "id": "entry-25", "label": "Workout entry number 25", "detail": "45 min" },
+              { "id": "entry-26", "label": "Workout entry number 26", "detail": "46 min" },
+              { "id": "entry-27", "label": "Workout entry number 27", "detail": "47 min" },
+              { "id": "entry-28", "label": "Workout entry number 28", "detail": "48 min" },
+              { "id": "entry-29", "label": "Workout entry number 29", "detail": "49 min" },
+              { "id": "entry-30", "label": "Workout entry number 30", "detail": "50 min" },
+              { "id": "entry-31", "label": "Workout entry number 31", "detail": "51 min" },
+              { "id": "entry-32", "label": "Workout entry number 32", "detail": "52 min" },
+              { "id": "entry-33", "label": "Workout entry number 33", "detail": "53 min" },
+              { "id": "entry-34", "label": "Workout entry number 34", "detail": "54 min" },
+              { "id": "entry-35", "label": "Workout entry number 35", "detail": "55 min" },
+              { "id": "entry-36", "label": "Workout entry number 36", "detail": "56 min" },
+              { "id": "entry-37", "label": "Workout entry number 37", "detail": "57 min" },
+              { "id": "entry-38", "label": "Workout entry number 38", "detail": "58 min" },
+              { "id": "entry-39", "label": "Workout entry number 39", "detail": "59 min" },
+              { "id": "entry-40", "label": "Workout entry number 40", "detail": "40 min" },
+              { "id": "entry-41", "label": "Workout entry number 41", "detail": "41 min" },
+              { "id": "entry-42", "label": "Workout entry number 42", "detail": "42 min" },
+              { "id": "entry-43", "label": "Workout entry number 43", "detail": "43 min" },
+              { "id": "entry-44", "label": "Workout entry number 44", "detail": "44 min" },
+              { "id": "entry-45", "label": "Workout entry number 45", "detail": "45 min" },
+              { "id": "entry-46", "label": "Workout entry number 46", "detail": "46 min" },
+              { "id": "entry-47", "label": "Workout entry number 47", "detail": "47 min" },
+              { "id": "entry-48", "label": "Workout entry number 48", "detail": "48 min" },
+              { "id": "entry-49", "label": "Workout entry number 49", "detail": "49 min" },
+              { "id": "entry-50", "label": "Workout entry number 50", "detail": "50 min" },
+              { "id": "entry-51", "label": "Workout entry number 51", "detail": "51 min" },
+              { "id": "entry-52", "label": "Workout entry number 52", "detail": "52 min" },
+              { "id": "entry-53", "label": "Workout entry number 53", "detail": "53 min" },
+              { "id": "entry-54", "label": "Workout entry number 54", "detail": "54 min" },
+              { "id": "entry-55", "label": "Workout entry number 55", "detail": "55 min" },
+              { "id": "entry-56", "label": "Workout entry number 56", "detail": "56 min" },
+              { "id": "entry-57", "label": "Workout entry number 57", "detail": "57 min" },
+              { "id": "entry-58", "label": "Workout entry number 58", "detail": "58 min" },
+              { "id": "entry-59", "label": "Workout entry number 59", "detail": "59 min" },
+              { "id": "entry-60", "label": "Workout entry number 60", "detail": "40 min" },
+              { "id": "entry-61", "label": "Workout entry number 61", "detail": "41 min" },
+              { "id": "entry-62", "label": "Workout entry number 62", "detail": "42 min" },
+              { "id": "entry-63", "label": "Workout entry number 63", "detail": "43 min" },
+              { "id": "entry-64", "label": "Workout entry number 64", "detail": "44 min" },
+              { "id": "entry-65", "label": "Workout entry number 65", "detail": "45 min" },
+              { "id": "entry-66", "label": "Workout entry number 66", "detail": "46 min" },
+              { "id": "entry-67", "label": "Workout entry number 67", "detail": "47 min" },
+              { "id": "entry-68", "label": "Workout entry number 68", "detail": "48 min" },
+              { "id": "entry-69", "label": "Workout entry number 69", "detail": "49 min" },
+              { "id": "entry-70", "label": "Workout entry number 70", "detail": "50 min" },
+              { "id": "entry-71", "label": "Workout entry number 71", "detail": "51 min" },
+              { "id": "entry-72", "label": "Workout entry number 72", "detail": "52 min" },
+              { "id": "entry-73", "label": "Workout entry number 73", "detail": "53 min" },
+              { "id": "entry-74", "label": "Workout entry number 74", "detail": "54 min" },
+              { "id": "entry-75", "label": "Workout entry number 75", "detail": "55 min" },
+              { "id": "entry-76", "label": "Workout entry number 76", "detail": "56 min" },
+              { "id": "entry-77", "label": "Workout entry number 77", "detail": "57 min" },
+              { "id": "entry-78", "label": "Workout entry number 78", "detail": "58 min" },
+              { "id": "entry-79", "label": "Workout entry number 79", "detail": "59 min" },
+              { "id": "entry-80", "label": "Workout entry number 80", "detail": "40 min" },
+              { "id": "entry-81", "label": "Workout entry number 81", "detail": "41 min" },
+              { "id": "entry-82", "label": "Workout entry number 82", "detail": "42 min" },
+              { "id": "entry-83", "label": "Workout entry number 83", "detail": "43 min" },
+              { "id": "entry-84", "label": "Workout entry number 84", "detail": "44 min" },
+              { "id": "entry-85", "label": "Workout entry number 85", "detail": "45 min" },
+              { "id": "entry-86", "label": "Workout entry number 86", "detail": "46 min" },
+              { "id": "entry-87", "label": "Workout entry number 87", "detail": "47 min" },
+              { "id": "entry-88", "label": "Workout entry number 88", "detail": "48 min" },
+              { "id": "entry-89", "label": "Workout entry number 89", "detail": "49 min" },
+              { "id": "entry-90", "label": "Workout entry number 90", "detail": "50 min" },
+              { "id": "entry-91", "label": "Workout entry number 91", "detail": "51 min" },
+              { "id": "entry-92", "label": "Workout entry number 92", "detail": "52 min" },
+              { "id": "entry-93", "label": "Workout entry number 93", "detail": "53 min" },
+              { "id": "entry-94", "label": "Workout entry number 94", "detail": "54 min" },
+              { "id": "entry-95", "label": "Workout entry number 95", "detail": "55 min" },
+              { "id": "entry-96", "label": "Workout entry number 96", "detail": "56 min" },
+              { "id": "entry-97", "label": "Workout entry number 97", "detail": "57 min" },
+              { "id": "entry-98", "label": "Workout entry number 98", "detail": "58 min" },
+              { "id": "entry-99", "label": "Workout entry number 99", "detail": "59 min" },
+              { "id": "entry-100", "label": "Workout entry number 100", "detail": "40 min" },
+              { "id": "entry-101", "label": "Workout entry number 101", "detail": "41 min" },
+              { "id": "entry-102", "label": "Workout entry number 102", "detail": "42 min" },
+              { "id": "entry-103", "label": "Workout entry number 103", "detail": "43 min" },
+              { "id": "entry-104", "label": "Workout entry number 104", "detail": "44 min" },
+              { "id": "entry-105", "label": "Workout entry number 105", "detail": "45 min" },
+              { "id": "entry-106", "label": "Workout entry number 106", "detail": "46 min" },
+              { "id": "entry-107", "label": "Workout entry number 107", "detail": "47 min" },
+              { "id": "entry-108", "label": "Workout entry number 108", "detail": "48 min" },
+              { "id": "entry-109", "label": "Workout entry number 109", "detail": "49 min" },
+              { "id": "entry-110", "label": "Workout entry number 110", "detail": "50 min" },
+              { "id": "entry-111", "label": "Workout entry number 111", "detail": "51 min" },
+              { "id": "entry-112", "label": "Workout entry number 112", "detail": "52 min" },
+              { "id": "entry-113", "label": "Workout entry number 113", "detail": "53 min" },
+              { "id": "entry-114", "label": "Workout entry number 114", "detail": "54 min" },
+              { "id": "entry-115", "label": "Workout entry number 115", "detail": "55 min" },
+              { "id": "entry-116", "label": "Workout entry number 116", "detail": "56 min" },
+              { "id": "entry-117", "label": "Workout entry number 117", "detail": "57 min" },
+              { "id": "entry-118", "label": "Workout entry number 118", "detail": "58 min" },
+              { "id": "entry-119", "label": "Workout entry number 119", "detail": "59 min" },
+              { "id": "entry-120", "label": "Workout entry number 120", "detail": "40 min" },
+              { "id": "entry-121", "label": "Workout entry number 121", "detail": "41 min" },
+              { "id": "entry-122", "label": "Workout entry number 122", "detail": "42 min" },
+              { "id": "entry-123", "label": "Workout entry number 123", "detail": "43 min" },
+              { "id": "entry-124", "label": "Workout entry number 124", "detail": "44 min" },
+              { "id": "entry-125", "label": "Workout entry number 125", "detail": "45 min" },
+              { "id": "entry-126", "label": "Workout entry number 126", "detail": "46 min" },
+              { "id": "entry-127", "label": "Workout entry number 127", "detail": "47 min" },
+              { "id": "entry-128", "label": "Workout entry number 128", "detail": "48 min" },
+              { "id": "entry-129", "label": "Workout entry number 129", "detail": "49 min" },
+              { "id": "entry-130", "label": "Workout entry number 130", "detail": "50 min" },
+              { "id": "entry-131", "label": "Workout entry number 131", "detail": "51 min" },
+              { "id": "entry-132", "label": "Workout entry number 132", "detail": "52 min" },
+              { "id": "entry-133", "label": "Workout entry number 133", "detail": "53 min" },
+              { "id": "entry-134", "label": "Workout entry number 134", "detail": "54 min" },
+              { "id": "entry-135", "label": "Workout entry number 135", "detail": "55 min" },
+              { "id": "entry-136", "label": "Workout entry number 136", "detail": "56 min" },
+              { "id": "entry-137", "label": "Workout entry number 137", "detail": "57 min" },
+              { "id": "entry-138", "label": "Workout entry number 138", "detail": "58 min" },
+              { "id": "entry-139", "label": "Workout entry number 139", "detail": "59 min" },
+              { "id": "entry-140", "label": "Workout entry number 140", "detail": "40 min" },
+              { "id": "entry-141", "label": "Workout entry number 141", "detail": "41 min" },
+              { "id": "entry-142", "label": "Workout entry number 142", "detail": "42 min" },
+              { "id": "entry-143", "label": "Workout entry number 143", "detail": "43 min" },
+              { "id": "entry-144", "label": "Workout entry number 144", "detail": "44 min" },
+              { "id": "entry-145", "label": "Workout entry number 145", "detail": "45 min" },
+              { "id": "entry-146", "label": "Workout entry number 146", "detail": "46 min" },
+              { "id": "entry-147", "label": "Workout entry number 147", "detail": "47 min" },
+              { "id": "entry-148", "label": "Workout entry number 148", "detail": "48 min" },
+              { "id": "entry-149", "label": "Workout entry number 149", "detail": "49 min" },
+              { "id": "entry-150", "label": "Workout entry number 150", "detail": "50 min" },
+              { "id": "entry-151", "label": "Workout entry number 151", "detail": "51 min" },
+              { "id": "entry-152", "label": "Workout entry number 152", "detail": "52 min" },
+              { "id": "entry-153", "label": "Workout entry number 153", "detail": "53 min" },
+              { "id": "entry-154", "label": "Workout entry number 154", "detail": "54 min" },
+              { "id": "entry-155", "label": "Workout entry number 155", "detail": "55 min" },
+              { "id": "entry-156", "label": "Workout entry number 156", "detail": "56 min" },
+              { "id": "entry-157", "label": "Workout entry number 157", "detail": "57 min" },
+              { "id": "entry-158", "label": "Workout entry number 158", "detail": "58 min" },
+              { "id": "entry-159", "label": "Workout entry number 159", "detail": "59 min" }
+            ]
+          }
+        ]
+      },
+      "canGoBack": true,
+      "renderId": 27,
+      "depth": 1
+    },
+    "durationMs": 37,
+    "bytes": 11430,
+    "at": 1760000002524
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002531 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000002538
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 28,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 28,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 880,
+    "at": 1760000002559
   },
   {
     "type": "error",
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:119:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:139:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:155:7)\n    at packages/devtools/src/model/recorded.spec.ts:201:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:200:1)",
-    "at": 1760000000294
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:149:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:202:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:240:7)\n    at packages/devtools/src/model/recorded.spec.ts:287:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:286:1)",
+    "at": 1760000008566
   },
-  { "type": "action", "handlerId": "h5", "renderId": 6, "outcome": "error", "at": 1760000000301 },
+  { "type": "action", "handlerId": "h10", "renderId": 28, "outcome": "error", "at": 1760000008573 },
   {
     "type": "error",
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:119:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:139:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:155:7)\n    at packages/devtools/src/model/recorded.spec.ts:201:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:200:1)",
-    "at": 1760000000308
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:149:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:202:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:240:7)\n    at packages/devtools/src/model/recorded.spec.ts:287:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:286:1)",
+    "at": 1760000008580
   },
-  { "type": "action", "handlerId": "h5", "renderId": 6, "outcome": "error", "at": 1760000000315 }
+  { "type": "action", "handlerId": "h10", "renderId": 28, "outcome": "error", "at": 1760000008587 },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 64, "zone": "rest" },
+    "changedKeys": ["hr", "zone"],
+    "at": 1760000008594
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 29,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "64", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 29,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 880,
+    "at": 1760000008615
+  }
 ]

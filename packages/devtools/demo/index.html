@@ -44,9 +44,12 @@
   </head>
   <body>
     <p>
-      A recorded session replayed through the inspector, with no app attached. Commands are answered
-      locally. Add <code>?scheme=dark</code> or <code>?width=380</code> to the address to review the
-      other layouts.
+      A recorded session replayed through the inspector, with no app attached. A stand-in answers
+      commands: dispatched actions are reported as handled; state edits and store patches update the
+      reported state; back and navigate (to screens seen in the recording) change the stack; emitted
+      plugin events appear as native events. It does not run guards, handlers or renders, so the
+      tree and the charts stay as recorded. Add <code>?scheme=dark</code> or
+      <code>?width=380</code> to the address to review the other layouts.
       <span id="note"></span>
     </p>
     <div id="root"></div>

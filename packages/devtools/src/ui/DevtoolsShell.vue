@@ -5,7 +5,7 @@ import type { PanelDefinition } from './panels'
 
 const props = defineProps<{ panels: readonly PanelDefinition[] }>()
 
-const { adapter, snapshot, send } = useDevtools()
+const { adapter, snapshot, send, thresholds } = useDevtools()
 
 const TAB_KEY = 'tab'
 const stored = adapter.storage.get(TAB_KEY)
@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
 })
 
 function badgeOf(panel: PanelDefinition): string | undefined {
-  const value = panel.badge?.(snapshot.value)
+  const value = panel.badge?.(snapshot.value, thresholds)
   return value === undefined || value === 0 || value === '' ? undefined : String(value)
 }
 </script>
@@ -129,7 +129,13 @@ function badgeOf(panel: PanelDefinition): string | undefined {
         @keydown="onTabKey($event, index)"
       >
         {{ panel.title }}
-        <span v-if="badgeOf(panel)" class="wd-badge">{{ badgeOf(panel) }}</span>
+        <span
+          v-if="badgeOf(panel)"
+          class="wd-badge"
+          :class="{ 'wd-badge-warn': panel.badgeTone === 'warn' }"
+        >
+          {{ badgeOf(panel) }}
+        </span>
       </button>
     </div>
 
@@ -302,14 +308,19 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 
 .wd-tabs {
   display: flex;
+  /* Six tabs do not fit a side panel; the strip scrolls instead of clipping. */
+  overflow-x: auto;
+  scrollbar-width: thin;
   border-bottom: 1px solid var(--wd-border);
   background: var(--wd-bg);
 }
 
 .wd-tab {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   padding: 6px 14px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -337,6 +348,115 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   font-size: 11px;
   font-weight: 600;
   text-align: center;
+}
+
+.wd-badge-warn {
+  background: var(--wd-warn-bg);
+  color: var(--wd-warn);
+}
+
+.wd-root .wd-input {
+  padding: 3px 7px;
+  border: 1px solid var(--wd-border);
+  border-radius: 4px;
+  background: var(--wd-bg);
+}
+
+.wd-root .wd-input[aria-invalid='true'] {
+  border-color: var(--wd-error);
+}
+
+.wd-root .wd-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.wd-root .wd-btn:disabled:hover {
+  background: var(--wd-bg-alt);
+}
+
+/* A toggle button that belongs to a group of filters. */
+.wd-root .wd-chip {
+  padding: 2px 9px;
+  border: 1px solid var(--wd-border);
+  border-radius: 11px;
+  background: var(--wd-bg);
+  cursor: pointer;
+}
+
+.wd-root .wd-chip[aria-pressed='true'] {
+  border-color: var(--wd-accent);
+  background: var(--wd-accent-bg);
+  color: var(--wd-accent);
+  font-weight: 600;
+}
+
+.wd-root .wd-heading {
+  margin: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-bg-alt);
+  color: var(--wd-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wd-root .wd-empty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--wd-muted);
+}
+
+.wd-root .wd-note {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--wd-muted);
+  font-size: 11px;
+}
+
+.wd-root .wd-form-problem {
+  margin: 0;
+  color: var(--wd-error);
+  font-size: 11px;
+}
+
+.wd-root .wd-pill {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--wd-border);
+  border-radius: 9px;
+  background: var(--wd-bg-alt);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.wd-root .wd-pill-ok {
+  border-color: transparent;
+  background: var(--wd-ok-bg);
+  color: var(--wd-ok);
+}
+
+.wd-root .wd-pill-bad {
+  border-color: transparent;
+  background: var(--wd-error-bg);
+  color: var(--wd-error);
+}
+
+.wd-root .wd-pill-warn {
+  border-color: transparent;
+  background: var(--wd-warn-bg);
+  color: var(--wd-warn);
+}
+
+.wd-root .wd-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .wd-panel {

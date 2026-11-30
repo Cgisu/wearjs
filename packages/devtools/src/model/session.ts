@@ -68,6 +68,7 @@ const initial = (): SessionSnapshot => ({
   version: 0,
   connection: { status: 'waiting' },
   eventCount: 0,
+  latestAt: 0,
   unknownEvents: 0,
   render: null,
   renders: [],
@@ -380,6 +381,7 @@ export function createSession(options: SessionOptions = {}): Session {
     }
     update({
       eventCount: snapshot.eventCount + 1,
+      latestAt,
       unknownEvents: snapshot.unknownEvents + (part === undefined ? 1 : 0),
       ...part,
       performance: perfStats(),

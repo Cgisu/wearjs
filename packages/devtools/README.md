@@ -11,13 +11,13 @@ panel and an editor webview.
 
 ## Entry points
 
-| Import                          | Contents                                                   |
-| ------------------------------- | ---------------------------------------------------------- |
-| `@wearjs/devtools`              | `mountDevtools`, the adapters, the panel list (needs Vue)  |
-| `@wearjs/devtools/model`        | `createSession` and the tree, reference and format helpers |
-| `@wearjs/devtools/host`         | The `HostAdapter` contract and both adapters               |
-| `@wearjs/devtools/devtools.js`  | One self-contained script (Vue and the schema bundled in)  |
-| `@wearjs/devtools/devtools.css` | The stylesheet for `mountDevtools`                         |
+| Import                          | Contents                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------- |
+| `@wearjs/devtools`              | `mountDevtools`, the adapters, the panel list (needs Vue)                  |
+| `@wearjs/devtools/model`        | `createSession` and the tree, value, state, bridge and performance helpers |
+| `@wearjs/devtools/host`         | The `HostAdapter` contract and both adapters                               |
+| `@wearjs/devtools/devtools.js`  | One self-contained script (Vue and the schema bundled in)                  |
+| `@wearjs/devtools/devtools.css` | The stylesheet for `mountDevtools`                                         |
 
 The model needs neither Vue nor a DOM and runs in Node.
 
@@ -68,6 +68,7 @@ immutable snapshots through `subscribe`. Protocol semantics live only there.
 
 | Section       | Content                                                                     |
 | ------------- | --------------------------------------------------------------------------- |
+| `latestAt`    | Time of the newest event; pending calls are measured against it             |
 | `connection`  | `waiting` or `connected`, with the `hello` details                          |
 | `render`      | The current payload, ids, depth, size, duration and the outline             |
 | `renders`     | Bounded history of render summaries                                         |
@@ -89,20 +90,56 @@ and per-platform support for one node.
 
 ## Panels
 
-Panels are registered in `src/ui/panels.ts`:
+The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
+
+| Panel       | Shows                                                                                             | Sends                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Tree        | The outline of the latest render, schema details for a node                                       | `dispatchAction` for a node's handler                       |
+| State       | App state and each named store as a value tree, changed keys, a timeline with diffs               | `setState` / `patchStore` (edit a leaf, restore a snapshot) |
+| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)       | `back`, `navigate` (screen id and JSON params)              |
+| Bridge      | Plugin calls (filter by plugin and text, arguments and result), native events, slow pending calls | `emitPluginEvent` (plugin, event, JSON data)                |
+| Console     | Log and error entries, with stacks                                                                | none                                                        |
+| Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                | none                                                        |
+
+A panel never keeps an optimistic copy: after a command it shows what the app
+reports next. Editing a leaf in State sends the smallest top-level partial that
+carries the change (the commands merge at the top level, so an edit inside a
+nested value sends that whole key). Restoring a snapshot sends its top-level
+keys; keys the snapshot lacks keep their current value.
+
+Limits that flag slow or large work are `Thresholds`, with defaults in
+`DEFAULT_THRESHOLDS` and overrides in `mountDevtools(root, adapter, { thresholds })`:
+
+| Threshold          | Default | Flags (strictly greater)                                          |
+| ------------------ | ------- | ----------------------------------------------------------------- |
+| `payloadBytes`     | 8192    | a render payload larger than this                                 |
+| `renderMs`         | 16      | a render that took longer than this                               |
+| `rendersPerSecond` | 10      | more renders than this within one second                          |
+| `bridgeCallMs`     | 1000    | a bridge call that took longer than this                          |
+| `slowPendingMs`    | 5000    | a call without a response this long, measured to the newest event |
+
+Panels are registered in `src/ui/panels.ts`; the ids, titles and badges come
+from `PANEL_META` in the model:
 
 ```ts
 interface PanelDefinition {
   id: string
   title: string
   component: Component
-  badge?: (snapshot: SessionSnapshot) => number | string | undefined
+  badge?: (snapshot: SessionSnapshot, thresholds: Thresholds) => number | string | undefined
+  badgeTone?: 'error' | 'warn'
 }
 ```
 
 A panel is a Vue component without props that calls `useDevtools()` for the
-session, the latest snapshot, the adapter and `send`. Pass `options.panels` to
-`mountDevtools` to use a different list.
+session, the latest snapshot, the adapter, `send` and the thresholds. Pass
+`options.panels` to `mountDevtools` to use a different list.
+
+The model also holds every computation the panels use, so it is tested in Node:
+`flattenValue` (rows of a value tree, with caps on children and depth),
+`diffState`, `smallestPartial`, `parseLeafInput`, `navigateCommand`,
+`emitEventCommand`, `filterCalls`, `isSlowPending`, `slowestCalls`,
+`performanceWarnings` and `renderChart`.
 
 ## Demo
 

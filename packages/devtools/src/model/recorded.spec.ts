@@ -24,7 +24,11 @@ import {
   toggle,
 } from '@wearjs/ui'
 import type { ActionPayload, RenderPayload, UiHost } from '@wearjs/ui'
+import { bridgeErrorCount, filterCalls, isSlowPending, slowestCalls } from './bridge'
+import { knownScreenIds, navigationLines } from './navigation'
+import { performanceWarnings, renderChart } from './performance'
 import { createSession } from './session'
+import { diffState } from './state'
 import { findNode } from './tree'
 
 const FIXTURE = path.join(__dirname, '..', '..', 'fixtures', 'demo-session.json')
@@ -36,6 +40,9 @@ interface Hook {
 interface State {
   selected?: string
   haptics: boolean
+  goal: number
+  unlocked: boolean
+  profile: { name: string; zones: number[] }
 }
 
 /**
@@ -54,6 +61,7 @@ function recordSession(): DevtoolsEvent[] {
   const events: DevtoolsEvent[] = []
   const unsubscribe = (g.__WEAR_DEVTOOLS__ as Hook).subscribe(event => events.push(event))
 
+  let slowCallback: string | undefined
   const bridge: NativeBridge = new NativeBridge({
     post: message => {
       const request = JSON.parse(message) as { callbackId: string; method: string }
@@ -61,6 +69,9 @@ function recordSession(): DevtoolsEvent[] {
         bridge.handleResponse(request.callbackId, JSON.stringify({ stored: true }))
       } else if (request.method === 'get') {
         bridge.handleResponse(request.callbackId, undefined, 'storage unavailable')
+      } else if (request.method === 'sync') {
+        // Answered by the script after the clock has moved on.
+        slowCallback = request.callbackId
       }
       // Any other method is never answered.
     },
@@ -77,11 +88,18 @@ function recordSession(): DevtoolsEvent[] {
     },
   }
   const last = (): RenderPayload => payloads[payloads.length - 1]
-  const bodyNode = (index: number): Record<string, string> =>
-    last().screen.body[index] as unknown as Record<string, string>
+  const body = (): Record<string, string>[] =>
+    last().screen.body as unknown as Record<string, string>[]
+  const byLabel = (label: string): Record<string, string> =>
+    body().find(node => node.label === label) as Record<string, string>
 
   const app = defineApp<State>({
-    state: { haptics: true },
+    state: {
+      haptics: true,
+      goal: 5000,
+      unlocked: false,
+      profile: { name: 'Ada', zones: [120, 140, 160] },
+    },
     screens: {
       home: ({ state, set, navigate }) =>
         screen({
@@ -89,7 +107,7 @@ function recordSession(): DevtoolsEvent[] {
           body: [
             sectionHeader('Today'),
             metric({ label: 'Heart rate', value: vitals.select(s => s.hr), unit: 'bpm' }),
-            progressRing({ value: 0.65, label: 'Goal', color: 'accent' }),
+            progressRing({ value: state.goal / 10000, label: 'Goal', color: 'accent' }),
             list({
               items: [
                 { id: 'run', label: 'Outdoor Run', detail: '5.2 km' },
@@ -108,10 +126,22 @@ function recordSession(): DevtoolsEvent[] {
                 void bridge.call('Storage', 'set', { key: 'workouts' })
                 bridge.call('Storage', 'get', { key: 'missing' }).catch(() => undefined)
                 void bridge.call('Phone', 'ping', {})
+                void bridge.call('Workouts', 'sync', { since: 0 })
                 bridge.deliverEvent('Health', 'heartRate', { bpm: 71 })
               },
             }),
-            button({ label: 'Details', onTap: () => navigate('details') }),
+            button({
+              label: 'Details',
+              onTap: () => navigate('details', { id: state.selected ?? 'none' }),
+            }),
+            button({ label: 'Settings', onTap: () => navigate('settings') }),
+            button({ label: 'Vault', onTap: () => navigate('vault') }),
+            button({ label: 'Log', onTap: () => navigate('log') }),
+            button({ label: 'Goal +', onTap: () => set({ goal: state.goal + 500 }) }),
+            button({
+              label: 'Rename',
+              onTap: () => set({ profile: { ...state.profile, name: 'Grace' } }),
+            }),
             button({
               label: 'Explode',
               role: 'destructive',
@@ -121,39 +151,95 @@ function recordSession(): DevtoolsEvent[] {
             }),
           ],
         }),
-      details: () =>
+      details: ({ params }) =>
         screen({
           title: 'Details',
           body: [
             card({
-              body: [text({ value: 'Selected workout', role: 'caption', color: 'muted' })],
+              body: [
+                text({ value: `Workout ${String(params.id)}`, role: 'caption', color: 'muted' }),
+              ],
             }),
           ],
         }),
+      settings: {
+        // A locked app sends the user to the PIN screen first.
+        canEnter: ({ state }) => (state.unlocked ? true : { redirect: 'pin' }),
+        render: () => screen({ title: 'Settings', body: [text({ value: 'Preferences' })] }),
+      },
+      pin: ({ set }) =>
+        screen({
+          title: 'PIN',
+          body: [button({ label: 'Unlock', onTap: () => set({ unlocked: true }) })],
+        }),
+      vault: {
+        canEnter: () => false,
+        render: () => screen({ title: 'Vault', body: [] }),
+      },
+      log: () => {
+        // A long list that takes a while to build.
+        clock += 30
+        return screen({
+          title: 'Log',
+          body: [
+            list({
+              items: Array.from({ length: 160 }, (_, i) => ({
+                id: `entry-${i}`,
+                label: `Workout entry number ${i}`,
+                detail: `${40 + (i % 20)} min`,
+              })),
+            }),
+          ],
+        })
+      },
     },
   })
 
   try {
     app.start(host)
-    const tap = (index: number, value?: string): void =>
-      act?.({
-        handlerId: bodyNode(index).onTap ?? bodyNode(index).onChange,
-        value,
-        renderId: last().renderId,
-      })
+    const tap = (label: string, value?: string): void => {
+      const node = byLabel(label)
+      act?.({ handlerId: node.onTap ?? node.onChange, value, renderId: last().renderId })
+    }
+    const goBack = (): void => act?.({ handlerId: BACK_ACTION })
 
-    act?.({ handlerId: bodyNode(3).onSelect, value: 'run', renderId: last().renderId })
-    tap(4, 'false')
+    const rows = body().find(node => (node as unknown as { type: string }).type === 'list')
+    act?.({ handlerId: rows?.onSelect as string, value: 'run', renderId: last().renderId })
+    tap('Haptics', 'false')
     // An action from a render the app never made.
     act?.({ handlerId: 'h-old', renderId: 999 })
-    tap(5)
+    tap('Sync')
+    clock += 1500
+    if (slowCallback) {
+      bridge.handleResponse(slowCallback, JSON.stringify({ synced: 12 }))
+    }
     vitals.setState({ hr: 75, zone: 'fat burn' })
-    tap(6)
-    act?.({ handlerId: BACK_ACTION })
+    for (let hr = 76; hr <= 86; hr++) {
+      vitals.setState({ hr })
+    }
+    tap('Details')
+    goBack()
+    // A guard refuses this screen.
+    tap('Vault')
+    // A guard sends the locked app to the PIN screen, which unlocks it.
+    tap('Settings')
+    tap('Unlock')
+    goBack()
+    tap('Settings')
+    goBack()
+    for (let i = 0; i < 3; i++) {
+      tap('Goal +')
+    }
+    tap('Rename')
+    tap('Log')
+    goBack()
+    // Time passes without an answer to the ping.
+    clock += 6000
     // One call site, so the two failures carry the same stack.
     for (let i = 0; i < 2; i++) {
-      tap(7)
+      tap('Explode')
     }
+    vitals.setState({ hr: 64, zone: 'rest' })
     return events.map(portable)
   } finally {
     unsubscribe()
@@ -219,6 +305,13 @@ describe('a recorded session of a real app', () => {
     expect(shapeOf(committed)).toEqual(shapeOf(events))
   })
 
+  it('matches the committed demo fixture in content, apart from error stacks', () => {
+    const committed = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as DevtoolsEvent[]
+    const plain = (list: readonly DevtoolsEvent[]): unknown[] =>
+      list.map(event => (event.type === 'error' ? { ...event, stack: undefined } : event))
+    expect(plain(committed)).toEqual(plain(events))
+  })
+
   it('covers every event type of the protocol except log', () => {
     expect(new Set(events.map(event => event.type))).toEqual(
       new Set(['hello', 'render', 'action', 'navigation', 'state', 'bridge', 'error']),
@@ -245,7 +338,7 @@ describe('a recorded session of a real app', () => {
     expect(outline(tree as NonNullable<typeof tree>)).toEqual([
       'screen screen Home',
       'body.0 sectionHeader Today',
-      'body.1 metric Heart rate: 75 bpm',
+      'body.1 metric Heart rate: 64 bpm',
       'body.2 progressRing Goal 65%',
       'body.3 list 2 rows',
       'body.3.items.0 listItem Outdoor Run · 5.2 km',
@@ -253,7 +346,12 @@ describe('a recorded session of a real app', () => {
       'body.4 toggle Haptics (off)',
       'body.5 button Sync',
       'body.6 button Details',
-      'body.7 button Explode',
+      'body.7 button Settings',
+      'body.8 button Vault',
+      'body.9 button Log',
+      'body.10 button Goal +',
+      'body.11 button Rename',
+      'body.12 button Explode',
     ])
     const row = findNode(tree ?? null, 'body.3.items.1')
     expect(row?.action).toMatchObject({
@@ -265,41 +363,64 @@ describe('a recorded session of a real app', () => {
   })
 
   it('records each action outcome', () => {
-    expect(snapshot.actions.map(action => action.outcome)).toEqual([
-      'handled',
-      'handled',
-      'dropped-stale',
-      'handled',
-      'handled',
-      'back',
-      'error',
-      'error',
-    ])
+    const outcomes = snapshot.actions.map(action => action.outcome)
+    expect(outcomes.slice(0, 3)).toEqual(['handled', 'handled', 'dropped-stale'])
+    expect(outcomes.filter(outcome => outcome === 'back')).toHaveLength(4)
+    expect(outcomes.slice(-2)).toEqual(['error', 'error'])
   })
 
-  it('tracks the navigation stack through a push and back', () => {
-    expect(
-      snapshot.navigation.history.map(entry => [entry.reason, entry.stack.map(f => f.screenId)]),
-    ).toEqual([
-      ['push', ['home', 'details']],
-      ['back', ['home']],
+  it('tracks the navigation stack through pushes, backs, a block and a redirect', () => {
+    const lines = navigationLines(snapshot.navigation.history)
+    expect(lines.map(line => [line.reason.reason, line.path])).toEqual([
+      ['push', 'home > details'],
+      ['back', 'home'],
+      ['blocked', 'home'],
+      ['redirect', 'home'],
+      ['push', 'home > pin'],
+      ['back', 'home'],
+      ['push', 'home > settings'],
+      ['back', 'home'],
+      ['push', 'home > log'],
+      ['back', 'home'],
     ])
+    expect(lines.filter(line => line.reason.blocked)).toHaveLength(1)
+    expect(snapshot.navigation.history[0].stack[1].params).toEqual({ id: 'run' })
     expect(snapshot.navigation.stack.map(frame => frame.screenId)).toEqual(['home'])
+    expect(knownScreenIds(snapshot)).toEqual(['home', 'details', 'pin', 'settings', 'log'])
   })
 
   it('tracks app state, a named store and the keys that changed', () => {
-    expect(snapshot.state.app?.state).toEqual({ haptics: false, selected: 'run' })
-    expect(snapshot.state.app?.changedKeys).toEqual(['haptics'])
+    expect(snapshot.state.app?.state).toEqual({
+      haptics: false,
+      selected: 'run',
+      goal: 6500,
+      unlocked: true,
+      profile: { name: 'Grace', zones: [120, 140, 160] },
+    })
+    expect(snapshot.state.app?.changedKeys).toEqual(['profile'])
     expect(snapshot.state.app?.timeline.map(change => change.changedKeys)).toEqual([
       ['selected'],
       ['haptics'],
+      ['unlocked'],
+      ['goal'],
+      ['goal'],
+      ['goal'],
+      ['profile'],
     ])
     expect(snapshot.state.stores).toHaveLength(1)
     expect(snapshot.state.stores[0]).toMatchObject({
       name: 'vitals',
-      state: { hr: 75, zone: 'fat burn' },
+      state: { hr: 64, zone: 'rest' },
       changedKeys: ['hr', 'zone'],
     })
+    expect(snapshot.state.stores[0].timeline).toHaveLength(13)
+  })
+
+  it('diffs a nested change against the previous snapshot of the timeline', () => {
+    const timeline = snapshot.state.app?.timeline ?? []
+    const diff = diffState(timeline[timeline.length - 2].state, timeline[timeline.length - 1].state)
+    expect(diff.changed).toEqual(['profile'])
+    expect(diff.added).toEqual([])
   })
 
   it('collapses the repeated handler error in the console', () => {
@@ -319,21 +440,47 @@ describe('a recorded session of a real app', () => {
       ['Storage', 'set', false],
       ['Storage', 'get', false],
       ['Phone', 'ping', true],
+      ['Workouts', 'sync', false],
     ])
     expect(snapshot.bridge.calls[0]).toMatchObject({
       args: { key: 'workouts' },
       result: { stored: true },
     })
     expect(snapshot.bridge.calls[1].error).toBe('storage unavailable')
+    expect(snapshot.bridge.calls[3]).toMatchObject({ result: { synced: 12 } })
     expect(snapshot.bridge.pending).toBe(1)
     expect(snapshot.bridge.events).toMatchObject([
       { plugin: 'Health', event: 'heartRate', data: { bpm: 71 } },
     ])
+    expect(bridgeErrorCount(snapshot.bridge.calls)).toBe(1)
+  })
+
+  it('flags the unanswered call as slow and ranks the slow answer first', () => {
+    const [ping] = filterCalls(snapshot.bridge.calls, { text: 'phone.ping' })
+    expect(isSlowPending(ping, snapshot.latestAt)).toBe(true)
+    expect(slowestCalls(snapshot.bridge.calls)[0]).toMatchObject({ method: 'sync' })
+    expect(slowestCalls(snapshot.bridge.calls)[0].durationMs).toBeGreaterThan(1000)
   })
 
   it('reports render numbers', () => {
     expect(snapshot.performance.renderCount).toBe(snapshot.renders.length)
-    expect(snapshot.performance.maxBytes).toBeGreaterThan(0)
+    expect(snapshot.renders.length).toBeGreaterThan(20)
+    expect(snapshot.performance.maxBytes).toBeGreaterThan(8192)
     expect(snapshot.performance.averageBytes).toBeLessThanOrEqual(snapshot.performance.maxBytes)
+  })
+
+  it('has data for every performance warning and for both charts', () => {
+    const warnings = performanceWarnings(snapshot)
+    expect(warnings.map(warning => warning.kind)).toEqual([
+      'payload',
+      'render-time',
+      'render-rate',
+      'bridge-call',
+    ])
+    const bytes = renderChart(snapshot.renders, 'bytes')
+    const durations = renderChart(snapshot.renders, 'durationMs')
+    expect(bytes.bars).toHaveLength(snapshot.renders.length)
+    expect(bytes.bars.some(bar => bar.over)).toBe(true)
+    expect(durations.bars.some(bar => bar.over)).toBe(true)
   })
 })
