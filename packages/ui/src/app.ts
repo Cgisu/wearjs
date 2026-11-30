@@ -179,6 +179,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // > 0 while a native action is being dispatched: renders are deferred and
   // flushed once, when the handler returns.
   private actionDepth = 0
+  // Identifies the dispatch in progress to the timer that checks it ended.
+  private dispatchCount = 0
   private renderPending = false
   private unsubscribeTheme?: () => void
   private host?: UiHost
@@ -224,6 +226,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.unsubscribeTheme?.()
     this.registries.clear()
     this.renderPending = false
+    this.actionDepth = 0
     for (const unsub of this.wearxUnsubs) {
       unsub()
     }
@@ -483,16 +486,52 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private dispatch(action: ActionPayload): void {
+    // An engine that stops a handler at its execution limit unwinds without
+    // running `finally` blocks, so the depth raised below would stay raised
+    // and every later render would wait for a dispatch that never ends. An
+    // action never arrives inside another one, so a raised depth here is
+    // such a leftover.
+    if (this.actionDepth > 0) {
+      this.recoverFromStoppedHandler()
+    }
+    const token = ++this.dispatchCount
+    // The same leftover, noticed as soon as the engine is free again: a timer
+    // cannot fire while a handler runs, so if it finds this dispatch still
+    // open, the handler never returned.
+    const watch =
+      typeof setTimeout === 'function'
+        ? setTimeout(() => {
+            if (this.actionDepth > 0 && this.dispatchCount === token) {
+              this.recoverFromStoppedHandler()
+            }
+          }, 0)
+        : undefined
     // Renders caused by the handler are deferred and sent once at the end.
     this.actionDepth++
     try {
       this.run(action)
     } finally {
       this.actionDepth--
+      if (watch !== undefined) {
+        clearTimeout(watch)
+      }
       if (this.actionDepth === 0 && this.renderPending) {
         this.renderPending = false
         this.render()
       }
+    }
+  }
+
+  /** Close a dispatch whose handler the engine stopped, and show the state it left. */
+  private recoverFromStoppedHandler(): void {
+    this.actionDepth = 0
+    reportError(
+      new Error('a handler did not return; the engine stopped it at its execution limit'),
+      `handler on screen "${this.currentFrame().screenId}"`,
+    )
+    if (this.renderPending) {
+      this.renderPending = false
+      this.render()
     }
   }
 

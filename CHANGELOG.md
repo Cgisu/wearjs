@@ -459,6 +459,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/ui`: after a shell stopped a handler at its execution limit, the
+  screen never updated again. The engines stop a script without running its
+  `finally` blocks, which left the runtime waiting for a dispatch that would
+  never end. The runtime now closes such a dispatch on the next timer tick
+  or the next action, reports the error, and renders the state the handler
+  left.
 - The install steps (README, CLI README, the hint printed by `wear init`)
   list `@wearjs/wearx`, which `@wearjs/ui` needs as a peer.
 - Documentation corrected where it disagreed with the code: wearx's README
