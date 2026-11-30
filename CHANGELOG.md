@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/ui`: actions are tied to the render they came from. Each payload
+  carries a `renderId` that the shells echo with every action. An action runs
+  against the handlers of that render; it is dropped when that render is no
+  longer recent or its screen is no longer on top, so a double tap cannot
+  repeat a navigation. Shells that send no id keep working.
+- `@wearjs/ui`: writes made by one handler (`set`, store writes, `navigate`)
+  are sent as a single render instead of one per write.
+- `@wearjs/core`: `reportError` and `setErrorReporter`. Errors thrown by event
+  listeners, by tap/select/change handlers, and by screen render functions are
+  reported as `[wear] <context>: <Name>: <message>` with the stack; a failing
+  render keeps the previous screen. `console.error(error)` in the shells
+  prints the error instead of `{}`.
+- `@wearjs/ui`: `defineTheme` validates colors (`#RRGGBB`, `RRGGBB`, `#RGB`),
+  normalizes them, and re-renders a running app when the theme changes.
+- Shells: a payload whose schema version is newer than the shell supports
+  renders a message to run `wear sync` instead of a partial screen.
+
 - `@wearjs/cli`: `wear sync` regenerates the native shell. A change to
   `wear.config.json` (a capability, the app name, the signing team, the
   application id) or a CLI upgrade now reaches platforms that were already
@@ -145,6 +162,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/ui`: guards that redirect to each other fail after 10 redirects,
+  with the chain in the message, instead of overflowing the stack.
+- watchOS shell: primary buttons and toggles use the theme accent. Wear OS
+  shell: `text` roles map to type styles and `button` roles are honoured.
 - `@wearjs/cli`: app names containing `&`, `<`, `>`, quotes, `:` or `#` now
   produce valid manifest, project, and Gradle files, and the watchOS
   Info.plist carries the app name as `CFBundleDisplayName`.

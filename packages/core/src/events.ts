@@ -1,4 +1,5 @@
 import type { PluginListenerHandle } from './types'
+import { reportError } from './report'
 
 export type EventListener<T = unknown> = (data: T) => void
 
@@ -34,8 +35,9 @@ export class EventEmitter {
     for (const listener of Array.from(set)) {
       try {
         listener(data)
-      } catch {
+      } catch (error) {
         // A misbehaving listener must not prevent delivery to the rest.
+        reportError(error, `listener for "${event}"`)
       }
     }
   }

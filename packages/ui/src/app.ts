@@ -1,9 +1,16 @@
-import { getBridge, getPlatform, isWatch } from '@wearjs/core'
+import { getBridge, getPlatform, isWatch, reportError } from '@wearjs/core'
 import { beginCollect, endCollect } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
 import { Store } from './store'
+import { onThemeChange } from './theme'
+
+// How many past renders keep their handler tables, so a tap on a tree that is
+// one or two renders behind still reaches the handler it was drawn from.
+const RENDER_HISTORY = 4
+// Guards that redirect to each other would otherwise recurse forever.
+const MAX_REDIRECTS = 10
 
 /** Route params — the data one screen hands the next through `navigate`. */
 export type RouteParams = Record<string, unknown>
@@ -137,7 +144,14 @@ const bridgeHost = (): UiHost => {
 export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private store: Store<S>
   private stack: StackFrame[] = [{ screenId: 'home', params: {} }]
-  private registry = new HandlerRegistry()
+  // Handler tables of the most recent renders, oldest first, keyed by renderId.
+  private registries = new Map<number, { registry: HandlerRegistry; frame: StackFrame }>()
+  private renderCount = 0
+  // > 0 while a native action is being dispatched: renders are deferred and
+  // flushed once, when the handler returns.
+  private actionDepth = 0
+  private renderPending = false
+  private unsubscribeTheme?: () => void
   private host?: UiHost
   private unsubscribeStore?: () => void
   private unsubscribeActions?: () => void
@@ -155,6 +169,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     this.host = host ?? (isWatch() ? bridgeHost() : consoleHost())
     this.unsubscribeStore = this.store.subscribe(() => this.render())
+    this.unsubscribeTheme = onThemeChange(() => this.render())
     this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
     this.render()
     // home is entered on start, symmetric with a pushed screen's onEnter.
@@ -164,6 +179,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   stop(): void {
     this.unsubscribeStore?.()
     this.unsubscribeActions?.()
+    this.unsubscribeTheme?.()
+    this.registries.clear()
+    this.renderPending = false
     for (const unsub of this.wearxUnsubs) {
       unsub()
     }
@@ -172,6 +190,11 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   navigate(screenId: string, params: RouteParams = {}): void {
+    this.enter(screenId, params, [])
+  }
+
+  // `chain` is the screen ids visited so far through guard redirects.
+  private enter(screenId: string, params: RouteParams, chain: string[]): void {
     if (!(this.definition.screens as Record<string, unknown>)[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
@@ -184,7 +207,13 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
         return
       }
       if (verdict && typeof verdict === 'object') {
-        this.navigate(verdict.redirect, verdict.params ?? {})
+        const next = [...chain, screenId]
+        if (next.length > MAX_REDIRECTS) {
+          throw new Error(
+            `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
+          )
+        }
+        this.enter(verdict.redirect, verdict.params ?? {}, next)
         return
       }
     }
@@ -254,16 +283,35 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (!this.host) {
       return
     }
-    const screenFn = this.screenDef(this.currentFrame().screenId).render
-    // Rebuild the registry per render so stale handler ids cannot fire.
-    this.registry = new HandlerRegistry()
+    if (this.actionDepth > 0) {
+      this.renderPending = true
+      return
+    }
+    const screenId = this.currentFrame().screenId
+    const screenFn = this.screenDef(screenId).render
+    const registry = new HandlerRegistry()
+    let authored: AuthoredScreen
+    let stores: ReturnType<typeof endCollect>
     // Track which wearx stores the screen reads, then subscribe to exactly
     // those so an unrelated store's change never re-renders this screen.
     beginCollect()
-    const authored = screenFn(this.context())
-    this.resubscribeWearx(endCollect())
-    const screen = serializeScreen(authored, this.registry)
-    this.host.render(renderPayload(screen, this.stack.length > 1))
+    try {
+      authored = screenFn(this.context())
+    } catch (error) {
+      // Keep what is on screen (and its handlers) and report the failure.
+      reportError(error, `render of screen "${screenId}"`)
+      return
+    } finally {
+      stores = endCollect()
+    }
+    this.resubscribeWearx(stores)
+    const screen = serializeScreen(authored, registry)
+    // Each render gets its own handler table; native echoes the renderId back
+    // so an action is dispatched against the tree it was tapped on.
+    const renderId = ++this.renderCount
+    this.registries.set(renderId, { registry, frame: this.currentFrame() })
+    this.registries.delete(renderId - RENDER_HISTORY)
+    this.host.render(renderPayload(screen, this.stack.length > 1, renderId))
   }
 
   private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {
@@ -274,11 +322,40 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private dispatch(action: ActionPayload): void {
+    // Renders caused by the handler are deferred and sent once at the end.
+    this.actionDepth++
+    try {
+      this.run(action)
+    } finally {
+      this.actionDepth--
+      if (this.actionDepth === 0 && this.renderPending) {
+        this.renderPending = false
+        this.render()
+      }
+    }
+  }
+
+  private run(action: ActionPayload): void {
     if (action.handlerId === BACK_ACTION) {
       this.back()
       return
     }
-    this.registry.dispatch(action.handlerId, action.value)
+    const rendered =
+      action.renderId === undefined
+        ? this.registries.get(this.renderCount)
+        : this.registries.get(action.renderId)
+    // An action from a screen that is no longer on top is dropped: the second
+    // tap of a double-tap would otherwise repeat a navigation from the screen
+    // it just left.
+    if (!rendered || rendered.frame !== this.currentFrame()) {
+      return
+    }
+    const screenId = this.currentFrame().screenId
+    try {
+      rendered.registry.dispatch(action.handlerId, action.value)
+    } catch (error) {
+      reportError(error, `handler on screen "${screenId}"`)
+    }
   }
 }
 

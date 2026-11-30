@@ -1,4 +1,5 @@
 import { EventEmitter } from './events'
+import { setErrorReporter } from './report'
 
 describe('EventEmitter', () => {
   it('delivers events and removes listeners via the handle', () => {
@@ -22,8 +23,17 @@ describe('EventEmitter', () => {
       throw new Error('boom')
     })
     emitter.addListener('tick', second)
-    expect(() => emitter.emit('tick')).not.toThrow()
+    const reporter = jest.fn()
+    setErrorReporter(reporter)
+    try {
+      expect(() => emitter.emit('tick')).not.toThrow()
+    } finally {
+      setErrorReporter()
+    }
     expect(second).toHaveBeenCalled()
+    expect(reporter).toHaveBeenCalledTimes(1)
+    expect(reporter.mock.calls[0][0]).toBeInstanceOf(Error)
+    expect(reporter.mock.calls[0][1]).toContain('tick')
   })
 
   it('removes all listeners per event or globally', () => {

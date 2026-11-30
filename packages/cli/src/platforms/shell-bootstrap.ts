@@ -23,7 +23,12 @@ export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
     var parts = []
     for (var i = 0; i < args.length; i++) {
       var value = args[i]
-      if (typeof value === 'object' && value !== null) {
+      if (value instanceof Error) {
+        // JSON.stringify(new Error('x')) is '{}': print the useful parts.
+        parts.push(
+          (value.name || 'Error') + ': ' + value.message + (value.stack ? '\\n' + value.stack : ''),
+        )
+      } else if (typeof value === 'object' && value !== null) {
         try {
           parts.push(JSON.stringify(value))
         } catch (ignored) {

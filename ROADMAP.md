@@ -50,7 +50,14 @@ at app and screen level (below).
   landed schema → DSL → both renderers, joining the v1 seven.
 - **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
   simulator when needed, installs, and launches; on Wear OS it installs and
-  launches on a connected device or emulator.
+  launches on a connected device or emulator. With `--device` it builds
+  signed and deploys to a paired physical watch; `wear devices` lists
+  targets.
+- **Shell regeneration** ✅ — `wear sync` brings an added platform in line
+  with the CLI and `wear.config.json`, rewriting only what changed.
+- **Safe dispatch and visible errors** ✅ — actions are tied to the render
+  and screen they came from, writes in one handler render once, and errors
+  in handlers, listeners, and renders are reported.
 - **Plugin APIs: phone-link and health** ✅ — one JS API each, with dev
   fallbacks and live event streams. The opt-in `capabilities.health` flag
   wires the permission and usage-description plumbing plus a _synthetic_
@@ -92,23 +99,15 @@ around it. In order:
      [`NavigationStack`](https://developer.apple.com/documentation/swiftui/navigationstack)
      path. Today back is an on-screen button on both platforms, and the
      Wear OS system gesture leaves the app from any depth.
-   - _Renderer parity._ `text` roles and `button` roles are ignored on
-     Wear OS; the theme accent does not reach buttons and toggles on
-     watchOS. Close the gaps, add a parity check that fails when a schema
-     prop is unhandled by either renderer, and extend the golden fixtures to
-     every node type.
-   - _Shell upgrade path._ `wear add` writes the shell once; a later CLI
-     upgrade or `wear.config.json` change (a capability, the app name) never
-     reaches it. `wear sync` should regenerate the managed sources (runtime,
-     renderer, bootstrap, manifests) and leave app-owned files alone, and
-     the renderers should check the payload `version`.
-   - _Safe dispatch and visible errors._ Handler ids are positional per
-     render, so a tap that races a re-render can reach a different handler;
-     errors thrown in handlers and event listeners are swallowed. Tie each
-     action to the render it was made on, and report errors.
-   - _Generator input handling._ Escape the app name in the manifest and the
-     project spec; validate ids per platform (a hyphen is valid in a bundle
-     id but not in an Android package name).
+   - _Renderer parity._ A parity check that fails when a schema prop is
+     unhandled by either renderer, and golden fixtures for every node type.
+   - _Engine sandbox and network policy._ Scripts get no access to
+     host-language APIs; the engines run with memory and execution limits;
+     release builds allow only HTTPS requests to hosts the app declares, and
+     local-network access is limited to debug builds.
+   - _App-owned native code._ Generated shell sources are overwritten by
+     `wear sync`; custom native plugin handlers need a location that sync
+     leaves alone.
    - _Docs that get a newcomer to a working app._ Someone outside the
      project can follow the guide end to end: install (which needs the
      packages on npm), a first app running on a real watch (signing,
@@ -230,6 +229,15 @@ of the following hold.
   performance. It attaches to the browser preview or, through the dev
   server, to an app running on a simulator, emulator, or watch.
 
+- **Security** — a documented threat model and the controls that follow
+  from it: the JS engines run sandboxed, with no access to host-language
+  APIs from scripts and with memory and execution limits; plugin access is
+  limited to the capabilities an app declares; release builds allow only
+  HTTPS requests to a declared set of hosts; a secure-storage plugin backed
+  by the platform keystore; development channels are authenticated and
+  compiled out of release builds; the bundled engines track patched
+  upstream releases; and releases are published with provenance from an
+  audited dependency set.
 - **Docs** — a generated reference, guides, one complete example app, and
   `create-wear`.
 
@@ -237,6 +245,8 @@ Order of work: release hardening; a machine-readable schema (the reference,
 the parity check, the preview renderer, and the inspector all read it);
 `wear dev` with the browser preview; the inspector; device sessions; the
 VS Code and Chrome hosts; then the remaining framework items above.
+Security controls land with the component they protect, starting with the
+engine sandbox in release hardening.
 
 ## Known architectural debts (tracked, not hidden)
 

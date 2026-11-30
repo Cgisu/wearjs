@@ -135,6 +135,11 @@ export interface RenderPayload {
   canGoBack: boolean
   /** App theme overrides; absent means use the renderer's brand defaults. */
   theme?: GlanceTheme
+  /**
+   * Monotonic id of this render. Renderers echo it with each action so JS can
+   * route the action to the handlers of the tree the user actually tapped.
+   */
+  renderId?: number
 }
 
 /** The payload native sends back when the user acts. */
@@ -143,6 +148,8 @@ export interface ActionPayload {
   handlerId: string
   /** e.g. the selected list item id. */
   value?: string
+  /** The `renderId` of the render this action came from, when the shell sent one. */
+  renderId?: number
 }
 
 /** Reserved handler id native uses for the platform back gesture/button. */

@@ -29,7 +29,13 @@ struct RenderPayload: Codable {
   let canGoBack: Bool
   /// Semantic color name → hex, overriding the built-in brand defaults.
   let theme: [String: String]?
+  /// Monotonic id of this render, echoed with every action so JS can run the
+  /// handler from the tree that was tapped. Absent from older apps.
+  let renderId: Int?
 }
+
+/// The highest render-tree schema version this shell can draw.
+let supportedSchemaVersion = 1
 
 struct ScreenNode: Codable {
   let title: String?
@@ -128,8 +134,8 @@ final class RenderModel: ObservableObject {
     }
   }
 
-  func send(handlerId: String, value: String? = nil) {
-    runtime?.sendAction(handlerId: handlerId, value: value)
+  func send(handlerId: String, value: String? = nil, renderId: Int? = nil) {
+    runtime?.sendAction(handlerId: handlerId, value: value, renderId: renderId)
   }
 }
 `
@@ -238,10 +244,13 @@ final class WearRuntime {
   }
 
   /// Forward a UI action (tap/select/back) into the JS app.
-  func sendAction(handlerId: String, value: String?) {
+  func sendAction(handlerId: String, value: String?, renderId: Int? = nil) {
     var action: [String: Any] = ["handlerId": handlerId]
     if let value = value {
       action["value"] = value
+    }
+    if let renderId = renderId {
+      action["renderId"] = renderId
     }
     let data = try? JSONSerialization.data(withJSONObject: action)
     let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -508,6 +517,20 @@ ${
           complete(nil, nil)
         }
       } catch {
+        // A payload from a newer schema may not decode at all; its version is
+        // still readable, so show the "update the shell" message instead.
+        struct VersionProbe: Decodable { let version: Int }
+        if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
+          probe.version > supportedSchemaVersion
+        {
+          DispatchQueue.main.async {
+            self?.model.payload = RenderPayload(
+              version: probe.version, screen: ScreenNode(title: nil, body: []),
+              canGoBack: false, theme: nil, renderId: nil)
+            complete(nil, nil)
+          }
+          return
+        }
         complete(nil, "invalid render payload: \\(error.localizedDescription)")
       }
     }
@@ -525,7 +548,14 @@ struct RenderTreeView: View {
   @ObservedObject var model: RenderModel
 
   var body: some View {
-    if let payload = model.payload {
+    if let payload = model.payload, payload.version > supportedSchemaVersion {
+      Text(
+        "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell."
+      )
+      .font(.caption2)
+      .multilineTextAlignment(.center)
+      .padding()
+    } else if let payload = model.payload {
       NavigationStack {
         ScreenScroll(payload: payload, model: model)
           .toolbar {
@@ -563,7 +593,7 @@ private struct ScreenScroll: View {
         // Stable positional identity keeps SwiftUI diffing effective across
         // re-renders of the (small) glance tree.
         ForEach(Array(payload.screen.body.enumerated()), id: \\.offset) { _, node in
-          NodeView(node: node, model: model)
+          NodeView(node: node, model: model, renderId: payload.renderId)
         }
       }
       .frame(maxWidth: .infinity)
@@ -578,6 +608,8 @@ private struct ScreenScroll: View {
 private struct NodeView: View {
   let node: BodyNode
   let model: RenderModel
+  /// The render this node was drawn from; sent back with every action.
+  let renderId: Int?
 
   @ViewBuilder
   var body: some View {
@@ -607,7 +639,7 @@ private struct NodeView: View {
         ForEach(items) { item in
           Button {
             if let onSelect = onSelect {
-              model.send(handlerId: onSelect, value: item.id)
+              model.send(handlerId: onSelect, value: item.id, renderId: renderId)
             }
           } label: {
             VStack(alignment: .leading, spacing: 1) {
@@ -626,11 +658,11 @@ private struct NodeView: View {
       }
     case let .button(label, onTap, role):
       Button(role: role == "destructive" ? .destructive : nil) {
-        model.send(handlerId: onTap)
+        model.send(handlerId: onTap, renderId: renderId)
       } label: {
         Text(label).fontWeight(.medium).frame(maxWidth: .infinity)
       }
-      .tint(role == "primary" ? brandGreen : nil)
+      .tint(role == "primary" ? style(for: "accent") : nil)
     case let .progressRing(value, label, color):
       Gauge(value: value) {
         if let label = label {
@@ -646,7 +678,7 @@ private struct NodeView: View {
     case let .card(children):
       VStack(alignment: .center, spacing: 8) {
         ForEach(Array(children.enumerated()), id: \\.offset) { _, child in
-          NodeView(node: child, model: model)
+          NodeView(node: child, model: model, renderId: renderId)
         }
       }
       .frame(maxWidth: .infinity)
@@ -657,10 +689,10 @@ private struct NodeView: View {
         label,
         isOn: Binding(
           get: { value },
-          set: { model.send(handlerId: onChange, value: String($0)) }
+          set: { model.send(handlerId: onChange, value: String($0), renderId: renderId) }
         )
       )
-      .tint(brandGreen)
+      .tint(style(for: "accent"))
     case let .sectionHeader(label):
       Text(label.uppercased())
         .font(.caption2)

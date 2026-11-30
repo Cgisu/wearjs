@@ -69,7 +69,17 @@ export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegis
   }
 }
 
-export function renderPayload(screen: ScreenNode, canGoBack: boolean): RenderPayload {
+export function renderPayload(
+  screen: ScreenNode,
+  canGoBack: boolean,
+  renderId?: number,
+): RenderPayload {
   const theme = currentTheme()
-  return { version: SCHEMA_VERSION, screen, canGoBack, ...(theme ? { theme } : {}) }
+  return {
+    version: SCHEMA_VERSION,
+    screen,
+    canGoBack,
+    ...(theme ? { theme } : {}),
+    ...(renderId === undefined ? {} : { renderId }),
+  }
 }

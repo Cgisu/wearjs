@@ -276,10 +276,13 @@ ${
   }
 
   /** Forward a UI action (tap/select/back) into the JS app. */
-  fun sendAction(handlerId: String, value: String?) {
+  fun sendAction(handlerId: String, value: String?, renderId: Int? = null) {
     val action = JSONObject().put("handlerId", handlerId)
     if (value != null) {
       action.put("value", value)
+    }
+    if (renderId != null) {
+      action.put("renderId", renderId)
     }
     callGlobal("__wearNativeEvent", listOf("Ui", "action", action.toString()))
   }
@@ -400,8 +403,13 @@ data class RenderPayload(
   val canGoBack: Boolean,
   /** Semantic color name → hex, overriding the built-in brand defaults. */
   val theme: Map<String, String> = emptyMap(),
+  /** Monotonic id of this render, echoed with every action; null from older apps. */
+  val renderId: Int? = null,
 ) {
   companion object {
+    /** The highest render-tree schema version this shell can draw. */
+    const val SUPPORTED_VERSION = 1
+
     fun parse(json: String): RenderPayload? {
       return try {
         val root = JSONObject(json)
@@ -419,9 +427,17 @@ data class RenderPayload(
           body,
           root.optBoolean("canGoBack", false),
           theme,
+          if (root.has("renderId") && !root.isNull("renderId")) root.getInt("renderId") else null,
         )
       } catch (error: Exception) {
-        null
+        // A payload from a newer schema may not parse at all; its version is
+        // still readable, so the screen can say the shell needs updating.
+        val version = try { JSONObject(json).getInt("version") } catch (e: Exception) { null }
+        if (version != null && version > SUPPORTED_VERSION) {
+          RenderPayload(version, null, emptyList(), false)
+        } else {
+          null
+        }
       }
     }
 
@@ -493,8 +509,8 @@ class RenderModel {
     payload.value = next
   }
 
-  fun send(handlerId: String, value: String? = null) {
-    runtime?.sendAction(handlerId, value)
+  fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
+    runtime?.sendAction(handlerId, value, renderId)
   }
 }
 `
@@ -523,6 +539,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
@@ -558,7 +575,16 @@ private fun themeColor(theme: Map<String, String>, name: String): Color? =
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
   val payload = model.payload.value ?: return
+  if (payload.version > RenderPayload.SUPPORTED_VERSION) {
+    Text(
+      text = "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.",
+      textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+    )
+    return
+  }
   val theme = payload.theme
+  val renderId = payload.renderId
   // The app's accent overrides the brand primary when set.
   val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
 
@@ -580,12 +606,12 @@ fun RenderTreeScreen(model: RenderModel) {
         }
       }
       payload.body.forEach { node ->
-        item { RenderNodeContent(node, model, theme) }
+        item { RenderNodeContent(node, model, theme, renderId) }
       }
       if (payload.canGoBack) {
         item {
           Button(
-            onClick = { model.send("__back") },
+            onClick = { model.send("__back", null, renderId) },
             colors = androidx.wear.compose.material.ButtonDefaults.secondaryButtonColors(),
             modifier = Modifier.padding(top = 4.dp),
           ) { Text("Back") }
@@ -597,10 +623,20 @@ fun RenderTreeScreen(model: RenderModel) {
 
 /** Renders one node's content (no lazy-list item wrapper), so cards can nest. */
 @Composable
-private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<String, String>) {
+private fun RenderNodeContent(
+  node: BodyNode,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
   when (node) {
     is BodyNode.Text -> Text(
       text = node.value,
+      style = when (node.role) {
+        "title" -> MaterialTheme.typography.title3
+        "caption" -> MaterialTheme.typography.caption1
+        else -> MaterialTheme.typography.body1
+      },
       color = glanceColor(node.color, theme),
       textAlign = TextAlign.Center,
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -613,12 +649,20 @@ private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<Str
           colors = ChipDefaults.secondaryChipColors(),
           label = { Text(entry.label) },
           secondaryLabel = entry.detail?.let { { Text(it) } },
-          onClick = { node.onSelect?.let { model.send(it, entry.id) } },
+          onClick = { node.onSelect?.let { model.send(it, entry.id, renderId) } },
         )
       }
     }
     is BodyNode.Button -> Button(
-      onClick = { model.send(node.onTap) },
+      onClick = { model.send(node.onTap, null, renderId) },
+      colors = when (node.role) {
+        "primary" -> ButtonDefaults.primaryButtonColors()
+        "destructive" -> ButtonDefaults.primaryButtonColors(
+          backgroundColor = glanceColor("critical", theme),
+          contentColor = Color.Black,
+        )
+        else -> ButtonDefaults.secondaryButtonColors()
+      },
       modifier = Modifier.padding(vertical = 4.dp),
     ) { Text(node.label) }
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
@@ -626,7 +670,7 @@ private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<Str
     is BodyNode.Toggle -> ToggleChip(
       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
       checked = node.value,
-      onCheckedChange = { model.send(node.onChange, it.toString()) },
+      onCheckedChange = { model.send(node.onChange, it.toString(), renderId) },
       label = { Text(node.label) },
       // A real switch (track + thumb) so it reads as a toggle, not a button.
       toggleControl = {
@@ -647,7 +691,7 @@ private fun RenderNodeContent(node: BodyNode, model: RenderModel, theme: Map<Str
         .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
         .padding(12.dp),
     ) {
-      node.body.forEach { child -> RenderNodeContent(child, model, theme) }
+      node.body.forEach { child -> RenderNodeContent(child, model, theme, renderId) }
     }
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),

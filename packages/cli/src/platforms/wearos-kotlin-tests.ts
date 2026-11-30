@@ -108,6 +108,27 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun parsesRenderIdWhenPresentAndNullWhenAbsent() {
+    val withId = RenderPayload.parse(
+      """{"version": 1, "canGoBack": false, "renderId": 7, "screen": {"body": []}}"""
+    )!!
+    assertEquals(7, withId.renderId)
+
+    val without = RenderPayload.parse(
+      """{"version": 1, "canGoBack": false, "screen": {"body": []}}"""
+    )!!
+    assertNull(without.renderId)
+  }
+
+  @Test
+  fun newerVersionThatCannotBeParsedStillReportsItsVersion() {
+    val payload = RenderPayload.parse("""{"version": 2, "screen": "reshaped"}""")!!
+    assertEquals(2, payload.version)
+    assertTrue(payload.version > RenderPayload.SUPPORTED_VERSION)
+    assertTrue(payload.body.isEmpty())
+  }
+
+  @Test
   fun malformedJsonParsesToNull() {
     assertNull(RenderPayload.parse("not json at all"))
     assertNull(RenderPayload.parse("{}"))
