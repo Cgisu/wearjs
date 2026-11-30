@@ -1,3 +1,4 @@
+/* eslint-disable no-console -- these tests exercise the console capture */
 import { reportError, setErrorReporter } from '../report'
 import { devtoolsEnabled, emitDevtools, onDevtoolsCommand, resetDevtools, toJsonSafe } from './hook'
 import type { DevtoolsEvent } from './protocol'
@@ -129,6 +130,131 @@ describe('devtools hook (enabled)', () => {
       name: 'TypeError',
       message: 'bad',
     })
+  })
+})
+
+describe('console capture', () => {
+  const methods = ['debug', 'log', 'info', 'warn', 'error'] as const
+  const originals = {} as Record<(typeof methods)[number], unknown>
+  const calls = {} as Record<(typeof methods)[number], jest.Mock>
+  const events = (): { level: string; message: string }[] =>
+    (g.__WEAR_DEVTOOLS__ as { buffered(): DevtoolsEvent[] })
+      .buffered()
+      .filter(event => event.type === 'log') as unknown as { level: string; message: string }[]
+
+  beforeEach(() => {
+    for (const method of methods) {
+      originals[method] = console[method]
+      calls[method] = jest.fn()
+      console[method] = calls[method] as never
+    }
+  })
+  afterEach(() => {
+    resetDevtools()
+    for (const method of methods) {
+      console[method] = originals[method] as never
+    }
+  })
+
+  const enable = (): void => {
+    g.__WEAR_DEV__ = true
+    onDevtoolsCommand('requestSnapshot', () => undefined)
+  }
+
+  it('leaves console untouched in a release build', () => {
+    const before = methods.map(method => console[method])
+    onDevtoolsCommand('back', () => undefined)
+    emitDevtools({ type: 'log', level: 'info', message: 'x' })
+    reportError(new Error('x'), 'ctx')
+    expect(methods.map(method => console[method])).toEqual(before)
+    expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
+  })
+
+  it('wraps once, runs the original and emits log events with mapped levels', () => {
+    enable()
+    enable()
+    console.debug('d')
+    console.log('l')
+    console.info('i')
+    console.warn('w')
+    console.error('e')
+    for (const method of methods) {
+      expect(calls[method]).toHaveBeenCalledTimes(1)
+    }
+    expect(events().map(event => [event.level, event.message])).toEqual([
+      ['debug', 'd'],
+      ['info', 'l'],
+      ['info', 'i'],
+      ['warn', 'w'],
+      ['error', 'e'],
+    ])
+  })
+
+  it('formats strings as they are and other values as safe JSON, bounded in length', () => {
+    enable()
+    const cyclic: Record<string, unknown> = { a: 1 }
+    cyclic.self = cyclic
+    console.log('count', 3, { a: [1, 2] }, cyclic, null, undefined, new Error('bad'))
+    expect(events()[0].message).toBe(
+      'count 3 {"a":[1,2]} {"a":1,"self":"[Circular]"} null undefined Error: bad',
+    )
+    console.log('x'.repeat(5000))
+    expect(events()[1].message.length).toBeLessThanOrEqual(2000)
+  })
+
+  it('does not publish again when a subscriber logs', () => {
+    enable()
+    const hook = g.__WEAR_DEVTOOLS__ as { subscribe(l: (e: DevtoolsEvent) => void): () => void }
+    let seen = 0
+    hook.subscribe(() => {
+      seen++
+      console.log('from subscriber')
+    })
+    console.log('one')
+    expect(seen).toBe(1)
+    expect(calls.log).toHaveBeenCalledTimes(2)
+    expect(events()).toHaveLength(1)
+  })
+
+  it('keeps the app running when the console method throws', () => {
+    enable()
+    console.log = ((): never => {
+      throw new Error('console broke')
+    }) as never
+    resetDevtools()
+    enable()
+    expect(() => console.log('x')).not.toThrow()
+    expect(events()).toHaveLength(1)
+  })
+
+  it('restores the original methods on reset and passes stale wrappers through', () => {
+    enable()
+    const wrapped = console.log
+    expect(wrapped).not.toBe(calls.log)
+    resetDevtools()
+    expect(console.log).toBe(calls.log)
+    wrapped('late')
+    expect(calls.log).toHaveBeenCalledWith('late')
+    expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
+  })
+
+  it('does not replace a console method another tool installed after the wrap', () => {
+    enable()
+    const later = jest.fn()
+    console.log = later as never
+    resetDevtools()
+    expect(console.log).toBe(later)
+  })
+
+  it('is skipped when console does not exist', () => {
+    const saved = globalThis.console
+    delete (globalThis as { console?: unknown }).console
+    try {
+      expect(() => enable()).not.toThrow()
+    } finally {
+      globalThis.console = saved
+    }
+    expect(g.__WEAR_DEVTOOLS__).toBeDefined()
   })
 })
 

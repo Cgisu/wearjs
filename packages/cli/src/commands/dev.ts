@@ -1,5 +1,6 @@
 import { spawn } from 'child_process'
 import { randomBytes, timingSafeEqual } from 'crypto'
+import * as fs from 'fs'
 import * as http from 'http'
 import type { AddressInfo } from 'net'
 import * as path from 'path'
@@ -18,6 +19,12 @@ export interface DevServerOptions {
   open?: boolean
   /** Module that provides `createPreviewPage`; tests point it at the preview sources. */
   previewEntry?: string
+  /**
+   * Directory that holds the inspector's `devtools.js` and `devtools.css`.
+   * By default both are resolved from the `@wearjs/devtools` package; tests
+   * point this at a fixture.
+   */
+  devtoolsDir?: string
   /** Terminal output (default `console.log`). */
   log?: (line: string) => void
 }
@@ -37,6 +44,8 @@ const HEARTBEAT_MS = 25_000
 const ROUTE = {
   client: '/__wear/client.js',
   app: '/__wear/app.js',
+  devtoolsScript: '/__wear/devtools.js',
+  devtoolsStyle: '/__wear/devtools.css',
   events: '/__wear/events',
   log: '/__wear/log',
 }
@@ -73,7 +82,46 @@ const tokenMatches = (expected: Buffer, given: string | null): boolean => {
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
-const pageHtml = (config: unknown): string =>
+interface DevtoolsAssets {
+  script: string
+  style: string
+}
+
+/**
+ * Read the inspector's script and stylesheet once. The package exposes them
+ * as `./devtools.js` and `./devtools.css`; they exist only after it is built.
+ */
+const loadDevtoolsAssets = (
+  dir: string | undefined,
+): { assets?: DevtoolsAssets; reason?: string } => {
+  const files = dir
+    ? [path.join(dir, 'devtools.js'), path.join(dir, 'devtools.css')]
+    : (['@wearjs/devtools/devtools.js', '@wearjs/devtools/devtools.css'] as const).map(
+        specifier => {
+          try {
+            return require.resolve(specifier, { paths: [__dirname] })
+          } catch {
+            return specifier
+          }
+        },
+      )
+  try {
+    return {
+      assets: {
+        script: fs.readFileSync(files[0], 'utf8'),
+        style: fs.readFileSync(files[1], 'utf8'),
+      },
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    const detail = code === 'ENOENT' ? 'files not found' : String(code ?? (error as Error).message)
+    return {
+      reason: `${detail} (${files.map(file => path.basename(file)).join(', ')} from ${dir ?? '@wearjs/devtools'}); build the @wearjs/devtools package`,
+    }
+  }
+}
+
+const pageHtml = (config: unknown, inspector: boolean): string =>
   `<!doctype html>
 <html lang="en">
 <head>
@@ -82,20 +130,40 @@ const pageHtml = (config: unknown): string =>
 <title>wear dev</title>
 <style>${PREVIEW_CSS}</style>
 <style>${PAGE_CSS}</style>
-</head>
+${inspector ? `<link rel="stylesheet" href="${ROUTE.devtoolsStyle}">\n` : ''}</head>
 <body>
 <div id="wear-root"></div>
 <script type="application/json" id="wear-config">${escapeScriptJson(config)}</script>
-<script src="${ROUTE.client}"></script>
+${inspector ? `<script src="${ROUTE.devtoolsScript}"></script>\n` : ''}<script src="${ROUTE.client}"></script>
 <script src="${ROUTE.app}"></script>
 </body>
 </html>
 `
 
-const clientSource = (previewEntry: string): string => `
+// With the inspector, the preview page leaves its right column empty and the
+// inspector mounts there; a failed inspector script falls back to the console.
+const clientSource = (previewEntry: string, inspector: boolean): string => `
 import { createPreviewPage } from ${JSON.stringify(previewEntry)}
 const config = JSON.parse(document.getElementById('wear-config').textContent)
-globalThis.__WEAR_PAGE__ = createPreviewPage(document.getElementById('wear-root'), config)
+const root = document.getElementById('wear-root')
+${
+  inspector
+    ? `const tools = globalThis.WearDevtools
+if (tools && typeof tools.mountDevtools === 'function') {
+  const page = createPreviewPage(root, Object.assign({}, config, { panel: 'none' }))
+  const adapter = tools.createPageHookAdapter({
+    highlight: path => page.preview.highlight(path),
+    onPreviewSelect: listener => page.onPick(listener),
+    // The preview page is dark whatever the system setting is.
+    colorScheme: 'dark',
+  })
+  tools.mountDevtools(page.panelRoot, adapter)
+  globalThis.__WEAR_PAGE__ = page
+} else {
+  globalThis.__WEAR_PAGE__ = createPreviewPage(root, config)
+}`
+    : `globalThis.__WEAR_PAGE__ = createPreviewPage(root, config)`
+}
 `
 
 const buildErrorScript = (text: string): string =>
@@ -233,10 +301,15 @@ export async function startDevServer(
     await ctx.watch()
     await firstBuild
 
+    const loaded = loadDevtoolsAssets(options.devtoolsDir)
+    const devtools = loaded.assets
+    if (!devtools) {
+      out(`inspector unavailable: ${loaded.reason}; using the console panel`)
+    }
     const previewEntry = options.previewEntry ?? '@wearjs/preview'
     const clientBuild = await build({
       stdin: {
-        contents: clientSource(previewEntry),
+        contents: clientSource(previewEntry, devtools !== undefined),
         // Resolve the preview package from the CLI's own location, not the project's.
         resolveDir: path.resolve(__dirname, '..', '..'),
         sourcefile: 'wear-dev-client.js',
@@ -398,20 +471,33 @@ export async function startDevServer(
             res,
             200,
             'text/html; charset=utf-8',
-            pageHtml({
-              skin,
-              size: options.size,
-              session: {
-                eventsUrl: `${ROUTE.events}?token=${token}`,
-                logUrl: `${ROUTE.log}?token=${token}`,
-                buildId: state.id,
+            pageHtml(
+              {
+                skin,
+                size: options.size,
+                session: {
+                  eventsUrl: `${ROUTE.events}?token=${token}`,
+                  logUrl: `${ROUTE.log}?token=${token}`,
+                  buildId: state.id,
+                },
               },
-            }),
+              devtools !== undefined,
+            ),
             { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
           )
           return
         case ROUTE.client:
           reply(res, 200, 'text/javascript; charset=utf-8', clientCode)
+          return
+        case ROUTE.devtoolsScript:
+        case ROUTE.devtoolsStyle:
+          if (!devtools) {
+            deny(res, 404, 'Not found')
+          } else if (route === ROUTE.devtoolsScript) {
+            reply(res, 200, 'text/javascript; charset=utf-8', devtools.script)
+          } else {
+            reply(res, 200, 'text/css; charset=utf-8', devtools.style)
+          }
           return
         case ROUTE.app:
           // After a failed rebuild the last good bundle still runs; the leading

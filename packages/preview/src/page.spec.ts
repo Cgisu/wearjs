@@ -1,5 +1,8 @@
 import {
   BoundedQueue,
+  canInspect,
+  completePick,
+  togglePick,
   DEFAULT_MAX_ENTRIES,
   eventToEntry,
   formatArgs,
@@ -123,6 +126,7 @@ describe('normalizePageOptions', () => {
       size: 'watchos-45',
       session: undefined,
       maxEntries: DEFAULT_MAX_ENTRIES,
+      panel: 'console',
     })
   })
   it('prefers explicit options over stored choices and ignores invalid values', () => {
@@ -158,5 +162,31 @@ describe('BoundedQueue', () => {
 describe('PAGE_CSS', () => {
   it('stacks below 720 px', () => {
     expect(PAGE_CSS).toContain('max-width: 720px')
+  })
+
+  it('gives the panel root about 55% of the width, at least 380 px, and stacks below 900 px', () => {
+    expect(PAGE_CSS).toMatch(/\.wear-panel-root \{[^}]*flex: 0 0 55%[^}]*min-width: 380px/)
+    expect(PAGE_CSS).toContain('max-width: 900px')
+  })
+})
+describe('panel option', () => {
+  it('defaults to the console and accepts only none as the other value', () => {
+    expect(normalizePageOptions().panel).toBe('console')
+    expect(normalizePageOptions({ panel: 'none' }).panel).toBe('none')
+    expect(normalizePageOptions({ panel: 'other' as never }).panel).toBe('console')
+  })
+})
+
+describe('inspect toggle state', () => {
+  it('is offered only while a listener exists', () => {
+    expect(canInspect(0)).toBe(false)
+    expect(canInspect(1)).toBe(true)
+  })
+
+  it('arms for one pick and then turns off', () => {
+    const armed = togglePick(completePick())
+    expect(armed).toEqual({ armed: true })
+    expect(togglePick(armed)).toEqual({ armed: false })
+    expect(completePick()).toEqual({ armed: false })
   })
 })

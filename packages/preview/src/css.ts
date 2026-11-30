@@ -33,6 +33,8 @@ export const PREVIEW_CSS = `
 .wear-screen::-webkit-scrollbar { display: none; }
 .wear-body { display: flex; flex-direction: column; }
 .wear-highlight { outline: 2px dashed var(--wear-accent); outline-offset: 2px; }
+.wear-picking, .wear-picking * { cursor: crosshair !important; }
+.wear-pick-hover { outline: 2px solid var(--wear-accent); outline-offset: 2px; }
 
 .wear-color-default { --wear-c: var(--wear-fg); }
 .wear-color-accent { --wear-c: var(--wear-accent); }

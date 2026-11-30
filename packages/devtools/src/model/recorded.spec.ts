@@ -372,6 +372,8 @@ describe('a recorded session of a real app', () => {
   it('tracks the navigation stack through pushes, backs, a block and a redirect', () => {
     const lines = navigationLines(snapshot.navigation.history)
     expect(lines.map(line => [line.reason.reason, line.path])).toEqual([
+      // The runtime announces its stack when it starts.
+      ['snapshot', 'home'],
       ['push', 'home > details'],
       ['back', 'home'],
       ['blocked', 'home'],
@@ -384,7 +386,7 @@ describe('a recorded session of a real app', () => {
       ['back', 'home'],
     ])
     expect(lines.filter(line => line.reason.blocked)).toHaveLength(1)
-    expect(snapshot.navigation.history[0].stack[1].params).toEqual({ id: 'run' })
+    expect(snapshot.navigation.history[1].stack[1].params).toEqual({ id: 'run' })
     expect(snapshot.navigation.stack.map(frame => frame.screenId)).toEqual(['home'])
     expect(knownScreenIds(snapshot)).toEqual(['home', 'details', 'pin', 'settings', 'log'])
   })
@@ -399,6 +401,8 @@ describe('a recorded session of a real app', () => {
     })
     expect(snapshot.state.app?.changedKeys).toEqual(['profile'])
     expect(snapshot.state.app?.timeline.map(change => change.changedKeys)).toEqual([
+      // The starting state, announced with every key.
+      ['haptics', 'goal', 'unlocked', 'profile'],
       ['selected'],
       ['haptics'],
       ['unlocked'],
@@ -413,7 +417,7 @@ describe('a recorded session of a real app', () => {
       state: { hr: 64, zone: 'rest' },
       changedKeys: ['hr', 'zone'],
     })
-    expect(snapshot.state.stores[0].timeline).toHaveLength(13)
+    expect(snapshot.state.stores[0].timeline).toHaveLength(14)
   })
 
   it('diffs a nested change against the previous snapshot of the timeline', () => {

@@ -24,6 +24,14 @@ body { background: #15171a; color: #d7dae0; font: 13px/1.4 system-ui, sans-serif
 .wear-entry-render, .wear-entry-bridge { color: #7d8590; }
 .wear-entry-action, .wear-entry-navigation { color: #8fb4e8; }
 .wear-entry-error { color: #f07178; background: #2a1d1f; }
+.wear-toolbar button.wear-active { background: #34506f; border-color: #5b86b5; }
+.wear-toolbar button[hidden] { display: none; }
+.wear-panel-root { display: flex; flex-direction: column; flex: 0 0 55%; min-width: 380px; min-height: 0; overflow: hidden; border-left: 1px solid #2c3036; background: #1a1c20; }
+.wear-panel-root > * { flex: 1; min-height: 0; min-width: 0; }
+@media (max-width: 900px) {
+  .wear-has-panel-root .wear-main { flex-direction: column; }
+  .wear-panel-root { flex: 0 0 60%; min-width: 0; border-left: 0; border-top: 1px solid #2c3036; }
+}
 @media (max-width: 720px) {
   .wear-main { flex-direction: column; }
   .wear-console { width: auto; height: 40%; border-left: 0; border-top: 1px solid #2c3036; }

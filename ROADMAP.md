@@ -249,9 +249,10 @@ of the following hold.
   performance. It attaches to the browser preview or, through the dev
   server, to an app running on a simulator, emulator, or watch.
 
-  In place: the session model, the host adapter, and the six panels
-  (`@wearjs/devtools`). Remaining: the inspector inside `wear dev`, logs
-  and errors mapped to source, device sessions, and the two extensions.
+  In place: the session model, the host adapter, the six panels
+  (`@wearjs/devtools`), and the web host: `wear dev` serves the inspector
+  beside the preview. Remaining: logs and errors mapped to source with
+  open-in-editor, device sessions, and the two extensions.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

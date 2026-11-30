@@ -25,13 +25,21 @@ export interface PreviewPageOptions {
   session?: PageSession
   /** Entries kept in the console panel (default 200). */
   maxEntries?: number
+  /**
+   * `console` (default) builds the console column. `none` leaves that column
+   * empty for the caller (`panelRoot`), for example to mount an inspector.
+   */
+  panel?: PanelMode
 }
+
+export type PanelMode = 'console' | 'none'
 
 export interface NormalizedPageOptions {
   skin: Skin
   size: DeviceSizeName
   session?: PageSession
   maxEntries: number
+  panel: PanelMode
 }
 
 export type SessionMessage =
@@ -200,8 +208,20 @@ export const normalizePageOptions = (
     size,
     session: options.session,
     maxEntries: typeof max === 'number' && max >= 1 ? Math.floor(max) : DEFAULT_MAX_ENTRIES,
+    panel: options.panel === 'none' ? 'none' : 'console',
   }
 }
+
+/** The Inspect toggle is offered only while someone listens for picks. */
+export const canInspect = (listenerCount: number): boolean => listenerCount > 0
+
+/** Pick-mode state of the Inspect toggle: armed for one pick, then off. */
+export interface PickState {
+  armed: boolean
+}
+
+export const togglePick = (state: PickState): PickState => ({ armed: !state.armed })
+export const completePick = (): PickState => ({ armed: false })
 
 /** A queue that drops its oldest items beyond `limit`. */
 export class BoundedQueue<T> {

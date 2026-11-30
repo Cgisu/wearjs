@@ -18,15 +18,20 @@ export type { PreviewPage, StatusKind } from './page'
 export { PAGE_CSS } from './page-css'
 export {
   BoundedQueue,
+  canInspect,
+  completePick,
   eventToEntry,
   normalizePageOptions,
   parseSessionMessage,
+  togglePick,
   truncate,
 } from './page-model'
 export type {
   ConsoleEntry,
   EntryKind,
   PageSession,
+  PanelMode,
+  PickState,
   PreviewPageOptions,
   SessionMessage,
 } from './page-model'

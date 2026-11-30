@@ -15,6 +15,13 @@ export interface PreviewHandle {
   setOptions(options: Partial<PreviewOptions>): void
   /** Outline the element for a payload path (or clear with `null`). */
   highlight(path: string | null): void
+  /**
+   * While a picker is set, a click on a rendered node calls `listener` with the
+   * node's payload path instead of activating it, and the node under the
+   * pointer is outlined. `null` clears it. Escape clears it without a pick and
+   * calls `onCancel`; it does not go back while picking.
+   */
+  setPicker(listener: ((path: string) => void) | null, onCancel?: () => void): void
   destroy(): void
 }
 
@@ -139,12 +146,64 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     applyHighlight()
   }
 
+  let picker: ((path: string) => void) | null = null
+  let cancelPicker: (() => void) | undefined
+
+  const pathOf = (target: EventTarget | null): { el: Element; path: string } | null => {
+    const el = target instanceof Element ? target.closest('[data-wear-path]') : null
+    const path = el?.getAttribute('data-wear-path')
+    return el && path ? { el, path } : null
+  }
+  const clearHover = (): void => {
+    const marked = root.querySelectorAll('.wear-pick-hover')
+    for (let i = 0; i < marked.length; i++) {
+      marked[i].classList.remove('wear-pick-hover')
+    }
+  }
+  const stopPicking = (): void => {
+    picker = null
+    cancelPicker = undefined
+    clearHover()
+    root.classList.remove('wear-picking')
+  }
+
+  // Capture phase, so a pick happens before the node's own click handler.
+  const onClickCapture = (event: MouseEvent): void => {
+    if (!picker) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    const hit = pathOf(event.target)
+    if (hit) {
+      picker(hit.path)
+    }
+  }
+  const onPointerOver = (event: MouseEvent): void => {
+    if (!picker) {
+      return
+    }
+    clearHover()
+    pathOf(event.target)?.el.classList.add('wear-pick-hover')
+  }
+  const onPointerLeave = (): void => clearHover()
+
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && last?.canGoBack) {
+    if (event.key !== 'Escape') {
+      return
+    }
+    if (picker) {
+      const cancel = cancelPicker
+      stopPicking()
+      cancel?.()
+    } else if (last?.canGoBack) {
       emit(BACK_HANDLER)
     }
   }
   root.addEventListener('keydown', onKeyDown)
+  root.addEventListener('click', onClickCapture, true)
+  root.addEventListener('mouseover', onPointerOver)
+  root.addEventListener('mouseleave', onPointerLeave)
 
   return {
     render(payload) {
@@ -165,8 +224,22 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
       highlighted = path
       applyHighlight()
     },
+    setPicker(listener, onCancel) {
+      if (!listener) {
+        stopPicking()
+        return
+      }
+      picker = listener
+      cancelPicker = onCancel
+      root.classList.add('wear-picking')
+      root.focus()
+    },
     destroy() {
+      stopPicking()
       root.removeEventListener('keydown', onKeyDown)
+      root.removeEventListener('click', onClickCapture, true)
+      root.removeEventListener('mouseover', onPointerOver)
+      root.removeEventListener('mouseleave', onPointerLeave)
       listeners.clear()
       root.remove()
     },

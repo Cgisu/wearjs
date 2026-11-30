@@ -9,6 +9,17 @@ import type { DevServer } from './commands/dev'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 15000
+const DEVTOOLS_JS =
+  'globalThis.WearDevtools = { mountDevtools() {}, createPageHookAdapter() { return {} } }\n'
+const DEVTOOLS_CSS = '.wear-devtools { color: red }\n'
+const MISSING_DEVTOOLS = path.join(os.tmpdir(), 'wear-dev-no-devtools')
+
+const devtoolsFixture = (): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-tools-'))
+  fs.writeFileSync(path.join(dir, 'devtools.js'), DEVTOOLS_JS)
+  fs.writeFileSync(path.join(dir, 'devtools.css'), DEVTOOLS_CSS)
+  return dir
+}
 
 interface Response {
   status: number
@@ -116,16 +127,19 @@ describe('wear dev', () => {
   let server: DevServer
   let lines: string[]
   let token: string
+  let toolsDir: string
   const appFile = (): string => path.join(dir, 'app/app.js')
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-'))
     initProject({ projectDir: dir, appName: 'Dev', appId: 'com.example.dev' })
     fs.writeFileSync(appFile(), "globalThis.flag = 'one:' + __WEAR_DEV__\n")
+    toolsDir = devtoolsFixture()
     lines = []
     server = await startDevServer(dir, {
       port: 0,
       previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: toolsDir,
       log: line => lines.push(line),
     })
     token = tokenOf((await request(server, '/')).body)
@@ -134,6 +148,7 @@ describe('wear dev', () => {
   afterEach(async () => {
     await server.close()
     fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(toolsDir, { recursive: true, force: true })
   })
 
   it('serves the page with the token, both scripts and the security headers', async () => {
@@ -148,6 +163,33 @@ describe('wear dev', () => {
     expect(page.body).toContain(`/__wear/log?token=${token}`)
     expect(lines[0]).toMatch(/rebuilt in \d+ ms/)
     expect(lines.some(line => line.includes(server.url))).toBe(true)
+  })
+
+  it('serves the inspector assets and wires them into the page and the client', async () => {
+    const page = await request(server, '/')
+    expect(page.body).toContain('<link rel="stylesheet" href="/__wear/devtools.css">')
+    const html = page.body
+    expect(html.indexOf('/__wear/devtools.js')).toBeGreaterThan(-1)
+    expect(html.indexOf('/__wear/devtools.js')).toBeLessThan(html.indexOf('/__wear/client.js'))
+    expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'")
+    expect(lines.some(line => line.includes('inspector unavailable'))).toBe(false)
+
+    const script = await request(server, '/__wear/devtools.js')
+    expect(script.status).toBe(200)
+    expect(script.headers['content-type']).toBe('text/javascript; charset=utf-8')
+    expect(script.headers['cache-control']).toBe('no-store')
+    expect(script.headers['x-content-type-options']).toBe('nosniff')
+    expect(script.body).toBe(DEVTOOLS_JS)
+    const style = await request(server, '/__wear/devtools.css')
+    expect(style.status).toBe(200)
+    expect(style.headers['content-type']).toBe('text/css; charset=utf-8')
+    expect(style.body).toBe(DEVTOOLS_CSS)
+
+    const client = await request(server, '/__wear/client.js')
+    expect(client.body).toContain('mountDevtools')
+    expect(client.body).toContain('createPageHookAdapter')
+    expect(client.body).toContain('onPreviewSelect')
+    expect(client.body).toContain('"none"')
   })
 
   it('serves JavaScript for the client and the app, with a source map and the dev flag', async () => {
@@ -205,7 +247,13 @@ describe('wear dev', () => {
   )
 
   it('rejects a request whose Host header is not loopback', async () => {
-    for (const target of ['/', '/__wear/app.js', `/__wear/events?token=${token}`]) {
+    for (const target of [
+      '/',
+      '/__wear/app.js',
+      '/__wear/devtools.js',
+      '/__wear/devtools.css',
+      `/__wear/events?token=${token}`,
+    ]) {
       const res = await request(server, target, { headers: { Host: 'evil.example' } })
       expect(res.status).toBe(403)
     }
@@ -217,14 +265,22 @@ describe('wear dev', () => {
 
   it('rejects requests a browser marks as coming from another site', async () => {
     for (const site of ['cross-site', 'same-site']) {
-      for (const target of ['/', '/__wear/app.js', '/__wear/client.js']) {
+      for (const target of [
+        '/',
+        '/__wear/app.js',
+        '/__wear/client.js',
+        '/__wear/devtools.js',
+        '/__wear/devtools.css',
+      ]) {
         const res = await request(server, target, { headers: { 'Sec-Fetch-Site': site } })
         expect(res.status).toBe(403)
       }
     }
     for (const site of ['same-origin', 'none']) {
-      const res = await request(server, '/__wear/app.js', { headers: { 'Sec-Fetch-Site': site } })
-      expect(res.status).toBe(200)
+      for (const target of ['/__wear/app.js', '/__wear/devtools.js', '/__wear/devtools.css']) {
+        const res = await request(server, target, { headers: { 'Sec-Fetch-Site': site } })
+        expect(res.status).toBe(200)
+      }
     }
   })
 
@@ -309,6 +365,7 @@ describe('wear dev lifecycle', () => {
     const server = await startDevServer(dir, {
       port: 0,
       previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: MISSING_DEVTOOLS,
       log: () => undefined,
     })
     const token = tokenOf((await request(server, '/')).body)
@@ -331,10 +388,16 @@ describe('wear dev lifecycle', () => {
     const first = await startDevServer(dir, {
       port: 0,
       previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: MISSING_DEVTOOLS,
       log: () => undefined,
     })
     await expect(
-      startDevServer(dir, { port: first.port, previewEntry: PREVIEW_ENTRY, log: () => undefined }),
+      startDevServer(dir, {
+        port: first.port,
+        previewEntry: PREVIEW_ENTRY,
+        devtoolsDir: MISSING_DEVTOOLS,
+        log: () => undefined,
+      }),
     ).rejects.toThrow(/--port/)
     await first.close()
     fs.rmSync(dir, { recursive: true, force: true })
@@ -347,6 +410,7 @@ describe('wear dev lifecycle', () => {
     const server = await startDevServer(dir, {
       port: 0,
       previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: MISSING_DEVTOOLS,
       log: line => lines.push(line),
     })
     const app = await request(server, '/__wear/app.js')
@@ -354,6 +418,50 @@ describe('wear dev lifecycle', () => {
     expect(lines.some(line => line.startsWith('build failed'))).toBe(true)
     await server.close()
     fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('falls back to the console panel and says so when the inspector files are missing', async () => {
+    const dir = project()
+    const lines: string[] = []
+    const server = await startDevServer(dir, {
+      port: 0,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: MISSING_DEVTOOLS,
+      log: line => lines.push(line),
+    })
+    const notices = lines.filter(line => line.includes('inspector unavailable'))
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toContain('devtools.js')
+    expect(notices[0]).toContain('console panel')
+    const page = await request(server, '/')
+    expect(page.status).toBe(200)
+    expect(page.body).not.toContain('devtools')
+    expect(page.body).toContain('/__wear/client.js')
+    expect(page.headers['content-security-policy']).toBe("frame-ancestors 'none'")
+    expect((await request(server, '/__wear/devtools.js')).status).toBe(404)
+    expect((await request(server, '/__wear/devtools.css')).status).toBe(404)
+    const client = await request(server, '/__wear/client.js')
+    expect(client.body).not.toContain('mountDevtools')
+    await server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('needs both files: one alone triggers the fallback', async () => {
+    const dir = project()
+    const partial = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-partial-'))
+    fs.writeFileSync(path.join(partial, 'devtools.js'), DEVTOOLS_JS)
+    const lines: string[] = []
+    const server = await startDevServer(dir, {
+      port: 0,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: partial,
+      log: line => lines.push(line),
+    })
+    expect(lines.some(line => line.includes('inspector unavailable'))).toBe(true)
+    expect((await request(server, '/__wear/devtools.js')).status).toBe(404)
+    await server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(partial, { recursive: true, force: true })
   })
 
   it('rejects an unknown skin or size and a missing entry', async () => {

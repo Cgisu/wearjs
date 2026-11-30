@@ -44,6 +44,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@wearjs/devtools':
+        specifier: workspace:^
+        version: link:../devtools
       '@wearjs/preview':
         specifier: workspace:^
         version: link:../preview

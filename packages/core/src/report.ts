@@ -1,4 +1,4 @@
-import { devtoolsEnabled, emitDevtools } from './devtools/hook'
+import { devtoolsEnabled, emitDevtools, printUncaptured } from './devtools/hook'
 
 export type ErrorReporter = (error: unknown, context: string) => void
 
@@ -16,8 +16,9 @@ const defaultReporter: ErrorReporter = (error, context) => {
   const { line, stack } = describe(error)
   // The runtime has no logger of its own; the shell routes console.error to the
   // native log, which is where a developer looks for a swallowed failure.
-  // eslint-disable-next-line no-console
-  console.error(`[wear] ${context}: ${line}${stack ? `\n${stack}` : ''}`)
+  // A dev build also publishes this as an `error` event, so it bypasses the
+  // console capture that would publish it again as a `log` event.
+  printUncaptured('error', `[wear] ${context}: ${line}${stack ? `\n${stack}` : ''}`)
 }
 
 let reporter: ErrorReporter = defaultReporter

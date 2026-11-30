@@ -438,12 +438,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // commands from tools until stop().
   private startDevtools(): void {
     this.lastState = this.store.get()
-    emitDevtools({
-      type: 'hello',
-      platform: getPlatform(),
-      protocolVersion: DEVTOOLS_PROTOCOL_VERSION,
-      schemaVersion: SCHEMA_VERSION,
-    })
+    // The whole starting picture, not only the greeting: a tool that reads
+    // the event buffer later sees the stack and the state without asking.
+    this.emitSnapshot()
     this.devtoolsUnsubs = [
       observeStores(change =>
         emitDevtools({

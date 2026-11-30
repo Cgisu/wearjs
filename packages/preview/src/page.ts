@@ -1,4 +1,3 @@
-/* eslint-disable no-console -- the page wraps console methods to show app output */
 import { DEVICE_SIZES } from './devices'
 import type { DeviceSizeName, Skin } from './devices'
 import { mountPreview } from './dom'
@@ -6,12 +5,15 @@ import type { PreviewHandle } from './dom'
 import { createPreviewHost } from './host'
 import {
   BoundedQueue,
+  canInspect,
+  completePick,
   eventToEntry,
   formatArgs,
   isSizeName,
   isSkin,
   normalizePageOptions,
   parseSessionMessage,
+  togglePick,
   truncate,
 } from './page-model'
 import type { ConsoleEntry, PreviewPageOptions } from './page-model'
@@ -20,6 +22,16 @@ export type StatusKind = 'info' | 'ok' | 'warn' | 'error'
 
 export interface PreviewPage {
   readonly preview: PreviewHandle
+  /**
+   * With `panel: 'none'`, the empty element that fills the console column;
+   * absent otherwise.
+   */
+  readonly panelRoot?: HTMLElement
+  /**
+   * Listen for a node picked with the toolbar's Inspect toggle; the callback
+   * gets the node's payload path. The toggle is shown while a listener exists.
+   */
+  onPick(listener: (path: string) => void): () => void
   setStatus(text: string, kind?: StatusKind): void
   showBuildError(text: string): void
   clearBuildError(): void
@@ -31,7 +43,6 @@ export interface PreviewPage {
 const STORAGE_KEY = 'wear-preview-page'
 const FLUSH_INTERVAL_MS = 250
 const QUEUE_LIMIT = 100
-const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const
 
 interface Hook {
   subscribe(listener: (event: unknown) => void): () => void
@@ -57,7 +68,7 @@ const writeStored = (value: { skin: Skin; size: DeviceSizeName }): void => {
 
 /**
  * Build the development preview page inside `root`: a toolbar, the preview
- * stage and a console panel. It also injects `globalThis.__WEAR_HOST__`, so an
+ * stage and a console panel (or, with `panel: 'none'`, an empty `panelRoot`). It also injects `globalThis.__WEAR_HOST__`, so an
  * app bundle loaded afterwards renders into the page without code changes.
  */
 export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOptions): PreviewPage => {
@@ -103,8 +114,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   }
   const reloadButton = el('button', undefined, 'Reload')
   reloadButton.type = 'button'
+  const inspectButton = el('button', undefined, 'Inspect')
+  inspectButton.type = 'button'
+  inspectButton.hidden = true
+  inspectButton.setAttribute('aria-pressed', 'false')
   const status = el('span', 'wear-status')
-  toolbar.append(skinSelect, sizeSelect, reloadButton, status)
+  toolbar.append(skinSelect, sizeSelect, reloadButton, inspectButton, status)
 
   const main = el('div', 'wear-main')
   const stage = el('div', 'wear-stage')
@@ -113,6 +128,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   overlay.hidden = true
   stage.append(watch, overlay)
 
+  const hasConsole = config.panel === 'console'
+  const panelRoot = hasConsole ? undefined : el('div', 'wear-panel-root')
   const panel = el('div', 'wear-console')
   const panelHead = el('div', 'wear-console-head')
   const title = el('span', 'wear-console-title', 'Console')
@@ -122,7 +139,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   panelHead.append(title, errorCount, clearButton)
   const list = el('ol', 'wear-console-list')
   panel.append(panelHead, list)
-  main.append(stage, panel)
+  main.append(stage, panelRoot ?? panel)
+  if (panelRoot) {
+    shell.classList.add('wear-has-panel-root')
+  }
   shell.append(toolbar, main)
   root.appendChild(shell)
 
@@ -166,16 +186,18 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   }
 
   const log = (entry: ConsoleEntry): void => {
-    const item = el('li', `wear-entry wear-entry-${entry.kind}`, entry.text)
-    list.appendChild(item)
-    while (list.childElementCount > config.maxEntries) {
-      list.firstElementChild?.remove()
-    }
-    list.scrollTop = list.scrollHeight
-    if (entry.kind === 'error') {
-      errors++
-      errorCount.textContent = `${errors} error${errors === 1 ? '' : 's'}`
-      errorCount.classList.add('wear-has-errors')
+    if (hasConsole) {
+      const item = el('li', `wear-entry wear-entry-${entry.kind}`, entry.text)
+      list.appendChild(item)
+      while (list.childElementCount > config.maxEntries) {
+        list.firstElementChild?.remove()
+      }
+      list.scrollTop = list.scrollHeight
+      if (entry.kind === 'error') {
+        errors++
+        errorCount.textContent = `${errors} error${errors === 1 ? '' : 's'}`
+        errorCount.classList.add('wear-has-errors')
+      }
     }
     if (config.session && (entry.kind === 'log' || entry.kind === 'error')) {
       forward.push(entry)
@@ -190,23 +212,6 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     errorCount.classList.remove('wear-has-errors')
   })
 
-  // The runtime emits no `log` events, so console output is captured here.
-  // Hook `log` events are skipped while the console is wrapped to avoid doubles.
-  const originals: Partial<Record<(typeof CONSOLE_METHODS)[number], (...args: unknown[]) => void>> =
-    {}
-  for (const method of CONSOLE_METHODS) {
-    const original = console[method] as (...args: unknown[]) => void
-    originals[method] = original
-    console[method] = (...args: unknown[]): void => {
-      original.apply(console, args)
-      const text = formatArgs(args)
-      log({
-        kind: method === 'error' ? 'error' : 'log',
-        text: method === 'log' || method === 'error' ? text : `${method}: ${text}`,
-      })
-    }
-  }
-
   const onError = (event: ErrorEvent): void => {
     const where = event.filename ? ` (${event.filename}:${event.lineno})` : ''
     log({ kind: 'error', text: truncate(`${event.message}${where}`) })
@@ -220,12 +225,13 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   win.addEventListener('error', onError)
   win.addEventListener('unhandledrejection', onRejection)
 
-  // The hook exists once the app script has run; attach as soon as it does
-  // and replay what it buffered.
+  // Console output arrives as `log` events from the runtime hook. The hook
+  // exists once the app script has run; attach as soon as it does and replay
+  // what it buffered.
   let unsubscribeHook: (() => void) | undefined
   const onHookEvent = (event: unknown): void => {
     const entry = eventToEntry(event)
-    if (entry && !isLogEvent(event)) {
+    if (entry) {
       log(entry)
     }
   }
@@ -241,6 +247,45 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   }
   attachHook()
   win.addEventListener('load', attachHook)
+
+  // Inspect: arm the preview's picker for one pick and report the path.
+  const pickListeners = new Set<(path: string) => void>()
+  let pick = completePick()
+  const syncInspect = (): void => {
+    inspectButton.hidden = !canInspect(pickListeners.size)
+    inspectButton.setAttribute('aria-pressed', String(pick.armed))
+    inspectButton.classList.toggle('wear-active', pick.armed)
+  }
+  const disarm = (): void => {
+    pick = completePick()
+    preview.setPicker(null)
+    syncInspect()
+  }
+  inspectButton.addEventListener('click', () => {
+    pick = togglePick(pick)
+    if (pick.armed) {
+      preview.setPicker(path => {
+        disarm()
+        for (const listener of Array.from(pickListeners)) {
+          listener(path)
+        }
+      }, disarm)
+    } else {
+      preview.setPicker(null)
+    }
+    syncInspect()
+  })
+  const onPick = (listener: (path: string) => void): (() => void) => {
+    pickListeners.add(listener)
+    syncInspect()
+    return () => {
+      pickListeners.delete(listener)
+      if (pickListeners.size === 0 && pick.armed) {
+        disarm()
+      }
+      syncInspect()
+    }
+  }
 
   // Toolbar.
   const persist = (): void => writeStored({ skin, size })
@@ -307,6 +352,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
 
   return {
     preview,
+    panelRoot,
+    onPick,
     setStatus,
     showBuildError,
     clearBuildError,
@@ -321,20 +368,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       win.removeEventListener('error', onError)
       win.removeEventListener('unhandledrejection', onRejection)
       win.removeEventListener('load', attachHook)
-      for (const method of CONSOLE_METHODS) {
-        const original = originals[method]
-        if (original) {
-          console[method] = original
-        }
-      }
       if ((globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ === host) {
         delete (globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__
       }
+      pickListeners.clear()
       preview.destroy()
       shell.remove()
     },
   }
 }
-
-const isLogEvent = (event: unknown): boolean =>
-  typeof event === 'object' && event !== null && (event as { type?: unknown }).type === 'log'

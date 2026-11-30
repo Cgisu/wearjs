@@ -86,10 +86,10 @@ are independent: a watchOS skin can be drawn at a round size.
 ## Page module
 
 `createPreviewPage(root, options)` builds a small development page inside
-`root`: a toolbar (skin, device size, Reload, status), the preview stage and a
-console panel. `PAGE_CSS` is a dark, neutral stylesheet for it (preview on the
-left, console on the right, stacked below 720 px); inline it next to
-`PREVIEW_CSS`.
+`root`: a toolbar (skin, device size, Reload, Inspect, status), the preview
+stage and a console panel. `PAGE_CSS` is a dark, neutral stylesheet for it
+(preview on the left, console on the right, stacked below 720 px); inline it
+next to `PREVIEW_CSS`.
 
 ```ts
 import { createPreviewPage } from '@wearjs/preview'
@@ -105,11 +105,23 @@ page.setStatus('ready', 'ok')
   `start()` without a host and is not running on a watch renders into the page.
   Load the app script after the page is created.
 - The console panel shows one line per developer-tools event (`action`,
-  `navigation`, `bridge`, `render`, `error`) read from
+  `navigation`, `bridge`, `render`, `log`, `error`) read from
   `globalThis.__WEAR_DEVTOOLS__`, which a development bundle exposes. The
-  panel attaches when the hook exists and replays its buffer. The runtime emits
-  no `log` events, so the page wraps `console.log/info/warn/error/debug`
-  (calling the originals) and records `window` `error` and `unhandledrejection`.
+  panel attaches when the hook exists and replays its buffer. Console output
+  reaches it as `log` events published by the runtime hook, which wraps the
+  console methods in development builds. The page itself records `window`
+  `error` and `unhandledrejection`.
+- `panel: 'none'` builds no console column. The returned `panelRoot` is an
+  empty element that fills that column (about 55% of the width, at least
+  380 px, below the stage under 900 px) for a tool such as the inspector.
+- `onPick(listener)` returns an unsubscribe. While at least one listener
+  exists the toolbar shows an Inspect toggle (`aria-pressed`). It arms the
+  preview's picker for one pick: the next click on a rendered node reports its
+  payload path to the listeners instead of activating the node, and the toggle
+  turns off. Escape or a second click on the toggle cancels.
+- `preview.setPicker(listener | null, onCancel?)` is the underlying handle
+  method: while set, clicks report `data-wear-path`, the node under the pointer
+  is outlined, and Escape clears the picker without going back.
 - `showBuildError(text)` and `clearBuildError()` toggle an overlay over the
   stage. Skin and size choices persist in `localStorage` when it is available.
 - With `session`, the page opens an `EventSource`: a `reload` message reloads

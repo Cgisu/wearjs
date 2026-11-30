@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear dev` shows the inspector beside the preview: selecting a node in the
+  tree outlines it in the preview, the Inspect button picks a node in the
+  preview and selects it in the tree, and every panel works against the
+  running app. When `@wearjs/devtools` is not built, the page falls back to
+  its console panel and the terminal says so.
+- `@wearjs/core`: in development builds the runtime hook publishes
+  `console.debug`, `log`, `info`, `warn`, and `error` output as `log`
+  events, so every inspector host receives it. Release builds leave `console`
+  untouched. An error reported through `reportError` appears once, as an
+  `error` event.
+- `@wearjs/ui`: when developer tools attach at start, the runtime announces
+  the navigation stack, the app state, and each named store along with its
+  greeting, so a tool that connects later has the whole picture.
+- `@wearjs/preview`: `setPicker` on the preview handle (click to pick a node
+  without activating it), and `createPreviewPage({ panel: 'none' })`, which
+  leaves the right column to an embedding tool.
+
 - `wear build watchos --release`: archives the app and exports it for App
   Store Connect into `platforms/watchos/build/release/export`. It signs with
   `watchos.teamId` through the account signed in to Xcode, or through an App

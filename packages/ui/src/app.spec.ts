@@ -808,8 +808,11 @@ describe('developer tools', () => {
     act({ handlerId: tap, renderId: last().renderId })
     act({ handlerId: BACK_ACTION })
 
+    // Start announces the whole picture: greeting, stack, and state.
     expect(types()).toEqual([
       'hello',
+      'navigation',
+      'state',
       'render',
       'state',
       'navigation',
@@ -831,8 +834,10 @@ describe('developer tools', () => {
       ['home', 0, 3],
     ])
     expect(only('render')[0].bytes).toBe(JSON.stringify(only('render')[0].payload).length)
-    expect(only('state')[0]).toMatchObject({ scope: 'app', changedKeys: ['hr'], state: { hr: 90 } })
+    expect(only('state')[0]).toMatchObject({ scope: 'app', changedKeys: ['hr'], state: { hr: 60 } })
+    expect(only('state')[1]).toMatchObject({ scope: 'app', changedKeys: ['hr'], state: { hr: 90 } })
     expect(only('navigation').map(e => [e.reason, e.stack.map(f => f.screenId)])).toEqual([
+      ['snapshot', ['home']],
       ['push', ['home', 'details']],
       ['back', ['home']],
     ])
@@ -886,7 +891,7 @@ describe('developer tools', () => {
     const a = makeHost()
     track(blocked).start(a.host)
     a.act({ handlerId: (a.last().screen.body[0] as { onTap: string }).onTap })
-    expect(only('navigation').map(e => e.reason)).toEqual(['blocked'])
+    expect(only('navigation').map(e => e.reason)).toEqual(['snapshot', 'blocked'])
     blocked.stop()
 
     events.length = 0
@@ -894,8 +899,8 @@ describe('developer tools', () => {
     const b = makeHost()
     track(redirected).start(b.host)
     b.act({ handlerId: (b.last().screen.body[0] as { onTap: string }).onTap })
-    expect(only('navigation').map(e => e.reason)).toEqual(['redirect', 'push'])
-    expect(only('navigation')[1].stack.map(f => f.screenId)).toEqual(['home', 'details'])
+    expect(only('navigation').map(e => e.reason)).toEqual(['snapshot', 'redirect', 'push'])
+    expect(only('navigation')[2].stack.map(f => f.screenId)).toEqual(['home', 'details'])
   })
 
   it('answers commands from tools', () => {
@@ -935,7 +940,9 @@ describe('developer tools', () => {
     send({ type: 'patchStore', store: 'vitals-dt', partial: { hr: 77 } })
 
     expect(last().screen.title).toBe('77')
-    expect(only('state').filter(e => e.scope === 'store')).toEqual([
+    // The store is announced at start with its state, then reports the patch.
+    expect(only('state').filter(e => e.scope === 'store' && e.store === 'vitals-dt')).toEqual([
+      expect.objectContaining({ store: 'vitals-dt', changedKeys: ['hr'], state: { hr: 60 } }),
       expect.objectContaining({ store: 'vitals-dt', changedKeys: ['hr'], state: { hr: 77 } }),
     ])
   })
