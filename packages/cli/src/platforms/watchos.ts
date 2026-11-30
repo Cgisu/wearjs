@@ -23,6 +23,7 @@ import {
   wearRuntimeSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
+import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
 
 export const targetName = (ctx: PlatformContext): string =>
@@ -83,6 +84,9 @@ const deviceXcodebuild = (ctx: PlatformContext, destination: string): CommandSpe
   }
 }
 
+/** A YAML double-quoted scalar (JSON string syntax is valid YAML). */
+export const yamlString = (value: string): string => JSON.stringify(value)
+
 const projectYml = (ctx: PlatformContext): string => {
   const bundleId = bundleIdFor(ctx)
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
@@ -94,7 +98,7 @@ const projectYml = (ctx: PlatformContext): string => {
   const teamId = ctx.config.watchos?.teamId
   const team = teamId ? `      DEVELOPMENT_TEAM: ${teamId}\n` : ''
   const healthUsage = ctx.config.capabilities?.health
-    ? `        NSHealthShareUsageDescription: ${ctx.config.appName} reads your heart rate during workouts.\n`
+    ? `        NSHealthShareUsageDescription: ${yamlString(`${ctx.config.appName} reads your heart rate during workouts.`)}\n`
     : ''
   return `name: ${name}
 options:
@@ -124,6 +128,7 @@ targets:
 ${team}    info:
       path: Info.plist
       properties:
+        CFBundleDisplayName: ${yamlString(ctx.config.appName)}
         WKApplication: true
         # Independent watch app with no iOS companion.
         WKWatchOnly: true
@@ -201,30 +206,30 @@ export const watchosPlatform: PlatformDefinition = {
   displayName: 'Apple watchOS',
   docsUrl: 'https://developer.apple.com/documentation/watchos-apps',
   appAssetDir: 'app',
-  generate: ctx => [
-    { path: 'project.yml', content: projectYml(ctx) },
-    { path: 'Sources/WearApp.swift', content: wearAppSwift },
-    { path: 'Sources/RenderModel.swift', content: renderModelSwift },
-    {
-      path: 'Sources/WearRuntime.swift',
-      content: wearRuntimeSwift(ctx.config.capabilities?.health ?? false),
-    },
-    { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
-    { path: 'Sources/WearShim.h', content: wearShimH },
-    { path: 'Sources/WearShim.c', content: wearShimC },
-    { path: 'Sources/WearBridging.h', content: bridgingHeader },
-    { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
-    {
-      path: 'UITests/RenderInteractionUITests.swift',
-      content: renderInteractionUITestsSwift,
-    },
-    ...quickjsFiles(),
-    {
-      path: '.gitignore',
-      content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\n`,
-    },
-  ],
-  manifests: () => [],
+  generate: ctx =>
+    withGeneratedMarkers([
+      { path: 'project.yml', content: projectYml(ctx) },
+      { path: 'Sources/WearApp.swift', content: wearAppSwift },
+      { path: 'Sources/RenderModel.swift', content: renderModelSwift },
+      {
+        path: 'Sources/WearRuntime.swift',
+        content: wearRuntimeSwift(ctx.config.capabilities?.health ?? false),
+      },
+      { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
+      { path: 'Sources/WearShim.h', content: wearShimH },
+      { path: 'Sources/WearShim.c', content: wearShimC },
+      { path: 'Sources/WearBridging.h', content: bridgingHeader },
+      { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
+      {
+        path: 'UITests/RenderInteractionUITests.swift',
+        content: renderInteractionUITestsSwift,
+      },
+      ...quickjsFiles(),
+      {
+        path: '.gitignore',
+        content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\n`,
+      },
+    ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {
     const name = targetName(ctx)
     if (options.device) {

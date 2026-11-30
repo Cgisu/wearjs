@@ -1,5 +1,3 @@
-import * as fs from 'fs'
-import * as path from 'path'
 import { Command } from 'commander'
 import pc from 'picocolors'
 import { initProject } from './commands/init'
@@ -9,6 +7,7 @@ import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from '.
 import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
+import { cliVersion } from './version'
 
 export * from './config'
 export * from './platforms'
@@ -17,17 +16,11 @@ export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
 export { buildPlatform, runPlatform, openPlatform, doctor, listDevices } from './commands/vendor'
 
+const refreshedNote = (count: number): string =>
+  count > 0 ? `, refreshed ${count} shell file${count === 1 ? '' : 's'}` : ''
+
 const deps = { runner: runCommand, checker: commandExists, capture: captureCommand }
 const platformList = PLATFORM_NAMES.join(' | ')
-
-const cliVersion = (): string => {
-  try {
-    const pkg = fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')
-    return (JSON.parse(pkg) as { version: string }).version
-  } catch {
-    return '0.0.0'
-  }
-}
 
 export function buildProgram(cwd = process.cwd()): Command {
   const program = new Command()
@@ -78,7 +71,7 @@ export function buildProgram(cwd = process.cwd()): Command {
       for (const result of syncProject(cwd, platform)) {
         log.success(
           `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
-            (result.manifests.length ? `, refreshed ${result.manifests.join(', ')}` : ''),
+            refreshedNote(result.refreshed.length),
         )
       }
     })
@@ -102,7 +95,10 @@ export function buildProgram(cwd = process.cwd()): Command {
       // Like Capacitor's `cap run`: sync first so the deployed app always
       // carries the latest bundle, then build + deploy + launch.
       for (const result of syncProject(cwd, platform)) {
-        log.step(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
+        log.step(
+          `${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+            refreshedNote(result.refreshed.length),
+        )
       }
       const { executed, notes } = await runPlatform(cwd, platform, deps, {
         device: options.device,

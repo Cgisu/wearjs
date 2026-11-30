@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/cli`: `wear sync` regenerates the native shell. A change to
+  `wear.config.json` (a capability, the app name, the signing team, the
+  application id) or a CLI upgrade now reaches platforms that were already
+  added. Unchanged files are not rewritten, so native builds stay incremental.
+  Files the CLI no longer generates are removed, tracked through
+  `platforms/<name>/.wear/generated.json`; files the CLI did not generate are
+  never deleted. Generated text sources start with a marker line, and `sync`
+  and `run` report how many shell files were refreshed.
+
 - `@wearjs/cli`: run on a real Apple Watch. `wear run watchos --device [name]`
   picks a paired watch from Xcode's device list, builds it signed with the team
   set in `wear.config.json` (`"watchos": { "teamId": "…" }`), registers the
@@ -136,6 +145,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: app names containing `&`, `<`, `>`, quotes, `:` or `#` now
+  produce valid manifest, project, and Gradle files, and the watchOS
+  Info.plist carries the app name as `CFBundleDisplayName`.
+  `watchos.bundleId` and `wearos.applicationId` are validated, and an app id
+  that is not a valid Android application id (for example one with a hyphen)
+  fails with the setting to add.
 - `@wearjs/cli`: the ES5 lowering in `sync` no longer breaks iteration. `for…of`
   over a `Set`, `Map`, or generator, spreading one (`[...set]`), and array
   destructuring from one were lowered as index loops over `.length`, so they

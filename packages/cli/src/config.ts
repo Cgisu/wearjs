@@ -48,6 +48,17 @@ const TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/
 
 const APP_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9-]*)+$/
 
+/** Apple bundle ids: letters, digits, hyphens, dots; no empty segments. */
+const BUNDLE_ID_PATTERN = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/
+
+/** Android application ids and Kotlin packages: segments start with a letter; no hyphens. */
+const ANDROID_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
+
+export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test(id)
+
+/** Hyphens become underscores; the result is a valid Android id when the rest is. */
+export const suggestAndroidId = (id: string): string => id.replace(/-/g, '_')
+
 export function validateConfig(raw: unknown): WearConfig {
   if (typeof raw !== 'object' || raw === null) {
     throw new ConfigError(`${CONFIG_FILE} must contain a JSON object`)
@@ -67,6 +78,19 @@ export function validateConfig(raw: unknown): WearConfig {
   if (teamId !== undefined && !TEAM_ID_PATTERN.test(teamId)) {
     throw new ConfigError(
       `watchos.teamId "${teamId}" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"`,
+    )
+  }
+  const bundleId = config.watchos?.bundleId
+  if (bundleId !== undefined && !BUNDLE_ID_PATTERN.test(bundleId)) {
+    throw new ConfigError(
+      `watchos.bundleId "${bundleId}" may contain only letters, digits, hyphens and dots, e.g. "com.example.mywatchapp"`,
+    )
+  }
+  const applicationId = config.wearos?.applicationId
+  if (applicationId !== undefined && !isValidAndroidId(applicationId)) {
+    throw new ConfigError(
+      `wearos.applicationId "${applicationId}" must have dot-separated segments of letters, digits and underscores, each starting with a letter` +
+        ` (no hyphens), e.g. "${suggestAndroidId(applicationId)}"`,
     )
   }
   return config as WearConfig

@@ -1,7 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { loadConfig } from '../config'
-import { writeFileEnsuring } from '../fsutil'
+import { applyShell } from './shell'
 import { getPlatformDefinition, PlatformContext, PlatformDefinition } from '../platforms'
 
 export const platformDirFor = (projectDir: string, name: string): string =>
@@ -31,14 +31,12 @@ export function addPlatform(projectDir: string, name: string): AddResult {
     throw new Error(`platforms/${definition.name} already exists. Remove it first to regenerate.`)
   }
 
-  const files: string[] = []
-  for (const file of definition.generate(ctx)) {
-    const target = path.join(ctx.platformDir, file.path)
-    writeFileEnsuring(target, file.content)
-    files.push(path.relative(projectDir, target))
+  const { files } = applyShell(ctx, definition, { fresh: true })
+  return {
+    platformDir: ctx.platformDir,
+    files: files.map(file => path.relative(projectDir, path.join(ctx.platformDir, file))),
+    notes: definition.notes ?? [],
   }
-
-  return { platformDir: ctx.platformDir, files, notes: definition.notes ?? [] }
 }
 
 /** Platforms already added to the project. */

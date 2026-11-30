@@ -3,20 +3,22 @@ import * as path from 'path'
 import { buildSync } from 'esbuild'
 import * as ts from 'typescript'
 import { loadConfig } from '../config'
-import { writeFileEnsuring } from '../fsutil'
 import { getPlatformDefinition } from '../platforms'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
+import { applyShell, writeIfChanged } from './shell'
 
 export interface SyncResult {
   platform: string
   /** Bundle size in bytes. */
   bundleBytes: number
-  manifests: string[]
+  /** Shell files rewritten or removed because the generated shell changed. */
+  refreshed: string[]
 }
 
 /**
  * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
- * every added platform (or one platform), refreshing generated manifests.
+ * every added platform (or one platform), regenerating the native shell when the CLI or
+ * wear.config.json changed it.
  * Watch engines execute plain scripts, so the bundle is an IIFE with all
  * dependencies (including @wearjs/ui) inlined.
  */
@@ -77,15 +79,14 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
     }
 
     const ctx = platformContext(projectDir, definition)
-    writeFileEnsuring(path.join(platformDir, definition.appAssetDir, 'app.js'), appJs)
+    const shell = applyShell(ctx, definition, { fresh: false })
+    writeIfChanged(path.join(platformDir, definition.appAssetDir, 'app.js'), appJs)
 
-    const manifests: string[] = []
-    for (const manifest of definition.manifests(ctx)) {
-      writeFileEnsuring(path.join(platformDir, manifest.path), manifest.content)
-      manifests.push(manifest.path)
-    }
-
-    results.push({ platform: name, bundleBytes: Buffer.byteLength(appJs), manifests })
+    results.push({
+      platform: name,
+      bundleBytes: Buffer.byteLength(appJs),
+      refreshed: [...shell.written, ...shell.removed],
+    })
   }
   return results
 }

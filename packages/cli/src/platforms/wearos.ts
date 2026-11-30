@@ -1,3 +1,5 @@
+import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
+import { withGeneratedMarkers } from './marker'
 import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
@@ -20,8 +22,37 @@ export const parseAdbDevices = (
 
 const isEmulator = (serial: string): boolean => serial.startsWith('emulator-')
 
-const applicationIdFor = (ctx: PlatformContext): string =>
-  ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
+/** Escape text for use inside a double-quoted XML attribute value. */
+export const xmlAttr = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/\r?\n/g, '&#10;')
+
+/**
+ * Gradle rejects these characters in a project name; the remaining text is
+ * escaped for a single-quoted Groovy string.
+ */
+export const gradleProjectName = (name: string): string =>
+  name.replace(/[\\/:<>"?*|\r\n]/g, '-').replace(/'/g, "\\'")
+
+const applicationIdFor = (ctx: PlatformContext): string => {
+  const configured = ctx.config.wearos?.applicationId
+  if (configured !== undefined) {
+    return configured
+  }
+  const derived = ctx.config.appId.toLowerCase()
+  if (!isValidAndroidId(derived)) {
+    throw new ConfigError(
+      `appId "${ctx.config.appId}" is not a valid Android application id (hyphens are not allowed). ` +
+        `Set "wearos": { "applicationId": "${suggestAndroidId(derived)}" } in wear.config.json.`,
+    )
+  }
+  return derived
+}
 
 const androidManifest = (
   appName: string,
@@ -34,7 +65,7 @@ const androidManifest = (
 ${health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />\n' : ''}  <uses-feature android:name="android.hardware.type.watch" />
 
   <application
-      android:label="${appName}"
+      android:label="${xmlAttr(appName)}"
       android:theme="@android:style/Theme.DeviceDefault">
 
     <!-- Watch apps must declare standalone for the Play Store
@@ -125,7 +156,7 @@ export const wearosPlatform: PlatformDefinition = {
     const testDir = `app/src/test/java/${packagePath}`
     const androidTestDir = `app/src/androidTest/java/${packagePath}`
     const health = ctx.config.capabilities?.health ?? false
-    return [
+    return withGeneratedMarkers([
       {
         path: 'settings.gradle',
         content: `pluginManagement {
@@ -141,7 +172,7 @@ dependencyResolutionManagement {
     mavenCentral()
   }
 }
-rootProject.name = '${ctx.config.appName.replace(/'/g, '')}'
+rootProject.name = '${gradleProjectName(ctx.config.appName)}'
 include ':app'
 `,
       },
@@ -170,9 +201,8 @@ include ':app'
       },
       { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
       { path: '.gitignore', content: '.gradle/\nbuild/\napp/build/\nlocal.properties\n' },
-    ]
+    ])
   },
-  manifests: () => [],
   buildCommands: () => [{ command: 'gradle', args: ['assembleDebug'] }],
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const devices = await deps.capture('adb', ['devices', '-l'])

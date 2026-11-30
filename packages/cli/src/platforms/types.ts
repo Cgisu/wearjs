@@ -19,6 +19,12 @@ export interface GeneratedFile {
   path: string
   /** Text for manifests/sources, Buffer for binary/vendored assets. */
   content: string | Buffer
+  /**
+   * Written once by `wear add` and never overwritten by `wear sync`, so the
+   * user may edit it. Files without the flag are managed: `wear sync`
+   * regenerates them.
+   */
+  scaffold?: boolean
 }
 
 export interface CommandSpec {
@@ -67,10 +73,8 @@ export interface PlatformDefinition {
   docsUrl: string
   /** Directory relative to the platform dir where the bundled app JS goes. */
   appAssetDir: string
-  /** All files created by `wear add`. */
+  /** All files of the shell: created by `wear add`, kept current by `wear sync`. */
   generate(ctx: PlatformContext): GeneratedFile[]
-  /** Manifest files re-written on every `wear sync`. */
-  manifests(ctx: PlatformContext): GeneratedFile[]
   /** Vendor commands executed by `wear build`. */
   buildCommands(ctx: PlatformContext, options?: TargetOptions): CommandSpec[]
   /**
