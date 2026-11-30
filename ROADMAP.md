@@ -55,6 +55,10 @@ at app and screen level (below).
   targets.
 - **Shell regeneration** ✅ — `wear sync` brings an added platform in line
   with the CLI and `wear.config.json`, rewriting only what changed.
+- **Engine sandbox and network policy** ✅ — scripts have no access to
+  host-language APIs, evaluations are time-limited, the watchOS engine heap
+  is capped, and `fetch` is HTTPS-only in release builds with an optional
+  host allow list (`network.allow`).
 - **Safe dispatch and visible errors** ✅ — actions are tied to the render
   and screen they came from, writes in one handler render once, and errors
   in handlers, listeners, and renders are reported.
@@ -101,10 +105,8 @@ around it. In order:
      Wear OS system gesture leaves the app from any depth.
    - _Renderer parity._ A parity check that fails when a schema prop is
      unhandled by either renderer, and golden fixtures for every node type.
-   - _Engine sandbox and network policy._ Scripts get no access to
-     host-language APIs; the engines run with memory and execution limits;
-     release builds allow only HTTPS requests to hosts the app declares, and
-     local-network access is limited to debug builds.
+   - _Network policy on redirects._ A redirect can still lead `fetch` to a
+     host outside `network.allow`; redirect targets need the same check.
    - _App-owned native code._ Generated shell sources are overwritten by
      `wear sync`; custom native plugin handlers need a location that sync
      leaves alone.

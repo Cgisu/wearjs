@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shells: scripts run sandboxed and bounded. On Wear OS the engine scope
+  exposes no Java classes or other host-language APIs. On both platforms an
+  evaluation that runs longer than 10 seconds is aborted and the runtime stays
+  usable; the watchOS engine heap is capped at 64 MB, and interrupted or
+  out-of-memory evaluations report a descriptive error.
+- `@wearjs/cli`: `network.allow` in `wear.config.json` — host names and `*.`
+  subdomain wildcards. The native `fetch` enforces the policy before a
+  request is sent: release builds accept only HTTPS, and only listed hosts
+  when a list is present; debug builds also allow HTTP to loopback hosts.
+  Wear OS requests have 30-second connect and read timeouts, and cleartext
+  traffic is enabled only in debug builds. Redirect targets are not checked
+  against the list yet.
+
 - `@wearjs/ui`: actions are tied to the render they came from. Each payload
   carries a `renderId` that the shells echo with every action. An action runs
   against the handlers of that render; it is dropped when that render is no

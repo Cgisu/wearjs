@@ -66,6 +66,7 @@ ${health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />
 
   <application
       android:label="${xmlAttr(appName)}"
+      android:usesCleartextTraffic="\${usesCleartextTraffic}"
       android:theme="@android:style/Theme.DeviceDefault">
 
     <!-- Watch apps must declare standalone for the Play Store
@@ -104,6 +105,16 @@ android {
     versionCode 1
     versionName '1.0.0'
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
+
+  buildTypes {
+    // Cleartext HTTP is for a local development server only.
+    debug {
+      manifestPlaceholders = [usesCleartextTraffic: 'true']
+    }
+    release {
+      manifestPlaceholders = [usesCleartextTraffic: 'false']
+    }
   }
 
   buildFeatures {
@@ -191,7 +202,10 @@ include ':app'
         content: androidManifest(ctx.config.appName, health),
       },
       { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(applicationId) },
-      { path: `${sourceDir}/WearRuntime.kt`, content: wearRuntimeKt(applicationId, health) },
+      {
+        path: `${sourceDir}/WearRuntime.kt`,
+        content: wearRuntimeKt(applicationId, health, ctx.config.network?.allow ?? []),
+      },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt(applicationId) },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt(applicationId) },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt(applicationId) },

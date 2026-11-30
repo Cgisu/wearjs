@@ -213,7 +213,10 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/RenderModel.swift', content: renderModelSwift },
       {
         path: 'Sources/WearRuntime.swift',
-        content: wearRuntimeSwift(ctx.config.capabilities?.health ?? false),
+        content: wearRuntimeSwift(
+          ctx.config.capabilities?.health ?? false,
+          ctx.config.network?.allow ?? [],
+        ),
       },
       { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
       { path: 'Sources/WearShim.h', content: wearShimH },

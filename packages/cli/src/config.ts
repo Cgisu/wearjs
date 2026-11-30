@@ -1,5 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import { allowEntryProblem } from './network-policy'
 
 /** Mirrors `WearConfig` in @wearjs/core (kept dependency-free). */
 export interface WearConfig {
@@ -31,6 +32,14 @@ export interface WearConfig {
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. */
     health?: boolean
+  }
+  /**
+   * Network policy for the app's `fetch`. Release builds only reach HTTPS
+   * hosts; when `allow` is non-empty, only the listed hosts (`api.example.com`)
+   * or subdomain wildcards (`*.example.com`) can be reached.
+   */
+  network?: {
+    allow?: string[]
   }
 }
 
@@ -92,6 +101,18 @@ export function validateConfig(raw: unknown): WearConfig {
       `wearos.applicationId "${applicationId}" must have dot-separated segments of letters, digits and underscores, each starting with a letter` +
         ` (no hyphens), e.g. "${suggestAndroidId(applicationId)}"`,
     )
+  }
+  const allow = config.network?.allow
+  if (allow !== undefined) {
+    if (!Array.isArray(allow)) {
+      throw new ConfigError('network.allow must be an array of host names')
+    }
+    for (const entry of allow) {
+      const problem = allowEntryProblem(entry)
+      if (problem !== undefined) {
+        throw new ConfigError(`network.allow entry "${String(entry)}" ${problem}`)
+      }
+    }
   }
   return config as WearConfig
 }

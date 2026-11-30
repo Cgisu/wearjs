@@ -5,6 +5,8 @@
  * bytecode generation, and glance-sized apps do not need a JIT.
  */
 
+import { normalizeAllowList } from '../network-policy'
+
 export const mainActivityKt = (packageName: string): string => `package ${packageName}
 
 import android.os.Bundle
@@ -30,7 +32,11 @@ class MainActivity : ComponentActivity() {
 }
 `
 
-export const wearRuntimeKt = (packageName: string, healthEnabled = false): string =>
+export const wearRuntimeKt = (
+  packageName: string,
+  healthEnabled = false,
+  allowedHosts: string[] = [],
+): string =>
   `package ${packageName}
 
 import android.content.Context
@@ -39,6 +45,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import org.json.JSONObject
 import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.ContextFactory
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import java.net.HttpURLConnection
@@ -48,6 +55,44 @@ import org.mozilla.javascript.Context as RhinoContext
 /** A plugin method handler. Completes with (dataJson, errorMessage). */
 typealias WearPluginHandler =
   (method: String, argsJson: String, complete: (String?, String?) -> Unit) -> Unit
+
+/** Hosts the app may reach (wear.config.json network.allow); empty allows any HTTPS host. */
+private val NETWORK_ALLOW: List<String> = listOf(${normalizeAllowList(allowedHosts)
+    .map(h => JSON.stringify(h))
+    .join(', ')})
+
+/** Thrown from the instruction observer; an Error so script try/catch cannot swallow it. */
+class WearScriptTimeout(message: String) : Error(message)
+
+/**
+ * Creates every Rhino context for the JS thread: interpreted mode, ES6, and an
+ * instruction observer that aborts an evaluation running past its deadline.
+ */
+class WearContextFactory : ContextFactory() {
+  @Volatile var deadlineNanos = Long.MAX_VALUE
+
+  fun beginEvaluation() {
+    deadlineNanos = System.nanoTime() + EVAL_LIMIT_NANOS
+  }
+
+  override fun makeContext(): RhinoContext {
+    val cx = super.makeContext()
+    cx.optimizationLevel = -1
+    cx.languageVersion = RhinoContext.VERSION_ES6
+    cx.instructionObserverThreshold = 10000
+    return cx
+  }
+
+  override fun observeInstructionCount(cx: RhinoContext, instructionCount: Int) {
+    if (System.nanoTime() - deadlineNanos > 0) {
+      throw WearScriptTimeout("script exceeded the 10 second execution limit")
+    }
+  }
+
+  companion object {
+    const val EVAL_LIMIT_NANOS = 10_000_000_000L
+  }
+}
 
 /**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
@@ -60,6 +105,7 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
   private val jsThread = HandlerThread("wear-js").apply { start() }
   private val jsHandler = Handler(jsThread.looper)
   private val mainHandler = Handler(Looper.getMainLooper())
+  private val contextFactory = WearContextFactory()
   private lateinit var rhino: RhinoContext
   private lateinit var scope: ScriptableObject
   private val timers = mutableMapOf<Int, Runnable>()
@@ -207,10 +253,9 @@ ${
 }
   fun start() {
     jsHandler.post {
-      rhino = RhinoContext.enter()
-      rhino.optimizationLevel = -1
-      rhino.languageVersion = RhinoContext.VERSION_ES6
-      scope = rhino.initStandardObjects()
+      rhino = contextFactory.enterContext()
+      // Safe objects omit Packages, java and getClass, so scripts cannot reach host-language APIs.
+      scope = rhino.initSafeStandardObjects()
 
       val host = object : BaseFunction() {
         override fun call(
@@ -251,8 +296,11 @@ ${
   }
 
   private fun evaluateOnJsThread(code: String, filename: String) {
+    contextFactory.beginEvaluation()
     try {
       rhino.evaluateString(scope, code, filename, 1, null)
+    } catch (error: WearScriptTimeout) {
+      android.util.Log.e("wear", "js evaluation aborted in $filename: \${error.message}")
     } catch (error: Exception) {
       android.util.Log.e("wear", "js error in $filename: \${error.message}")
     }
@@ -322,6 +370,32 @@ ${
     jsHandler.postDelayed(task, ms)
   }
 
+  /** Returns why a request must not be sent, or null when the policy allows it. */
+  private fun networkViolation(url: URL): String? {
+    val scheme = url.protocol.lowercase()
+    val host = url.host.lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
+    if (host.isEmpty()) return "URL has no host"
+    if (scheme != "https") {
+      val debuggable =
+        (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+      if (debuggable && scheme == "http" &&
+        host in listOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+      ) {
+        return null
+      }
+      return "only https URLs are allowed"
+    }
+    if (NETWORK_ALLOW.isEmpty()) return null
+    val allowed = NETWORK_ALLOW.any { entry ->
+      if (entry.startsWith("*.")) {
+        host.endsWith(entry.substring(1)) && host.length > entry.length - 1
+      } else {
+        host == entry
+      }
+    }
+    return if (allowed) null else "host $host is not in network.allow"
+  }
+
   private fun startFetch(payload: String) {
     val spec = try { JSONObject(payload) } catch (error: Exception) { return }
     val id = spec.optInt("id", -1)
@@ -330,7 +404,14 @@ ${
       var body = ""
       var errorMessage = ""
       try {
-        val connection = URL(spec.getString("url")).openConnection() as HttpURLConnection
+        val url = URL(spec.getString("url"))
+        val violation = networkViolation(url)
+        if (violation != null) {
+          throw SecurityException("blocked by network policy: $violation")
+        }
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 30_000
         connection.requestMethod = spec.optString("method", "GET")
         val headers = spec.optJSONObject("headers")
         headers?.keys()?.forEach { key -> connection.setRequestProperty(key, headers.getString(key)) }

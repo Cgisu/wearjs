@@ -4,6 +4,8 @@
  * SwiftUI renderer.
  */
 
+import { normalizeAllowList } from '../network-policy'
+
 export const wearAppSwift = `import SwiftUI
 
 @main
@@ -140,7 +142,10 @@ final class RenderModel: ObservableObject {
 }
 `
 
-export const wearRuntimeSwift = (healthEnabled = false): string => `import Foundation
+export const wearRuntimeSwift = (
+  healthEnabled = false,
+  allowedHosts: string[] = [],
+): string => `import Foundation
 import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
@@ -154,6 +159,35 @@ private func wearHostTrampoline(
     return nil
   }
   return strdup(result)
+}
+
+/// Hosts the app may reach (wear.config.json network.allow). Empty allows any
+/// HTTPS host; "*.example.com" matches subdomains of example.com.
+private let wearNetworkAllow: [String] = ${JSON.stringify(normalizeAllowList(allowedHosts))}
+
+/// Returns why a request must not be sent, or nil when the policy allows it.
+/// Release builds allow https only; debug builds also allow http to loopback.
+private func wearNetworkViolation(_ url: URL) -> String? {
+  let scheme = (url.scheme ?? "").lowercased()
+  var host = (url.host ?? "").lowercased()
+  if host.hasSuffix(".") { host.removeLast() }
+  if host.isEmpty { return "URL has no host" }
+  if scheme != "https" {
+    #if DEBUG
+    if scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host) { return nil }
+    #endif
+    return "only https URLs are allowed"
+  }
+  if wearNetworkAllow.isEmpty { return nil }
+  for entry in wearNetworkAllow {
+    if entry.hasPrefix("*.") {
+      let suffix = String(entry.dropFirst(1))
+      if host.hasSuffix(suffix) && host.count > suffix.count { return nil }
+    } else if host == entry {
+      return nil
+    }
+  }
+  return "host \\(host) is not in network.allow"
 }
 
 /// A plugin method handler. Completes with (dataJson, errorMessage).
@@ -319,6 +353,10 @@ final class WearRuntime {
       let urlString = spec["url"] as? String,
       let url = URL(string: urlString)
     else { return }
+    if let reason = wearNetworkViolation(url) {
+      callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"])
+      return
+    }
     var request = URLRequest(url: url)
     request.httpMethod = (spec["method"] as? String) ?? "GET"
     if let headers = spec["headers"] as? [String: String] {

@@ -48,6 +48,14 @@ export interface WearConfig {
   wearos?: WearosConfig
   /** Opt-in platform capabilities; each gates a native handler + permissions. */
   capabilities?: WearCapabilities
+  /** Network policy for `fetch` (release builds are HTTPS-only). */
+  network?: WearNetworkConfig
+}
+
+/** Which hosts the app's `fetch` may reach. */
+export interface WearNetworkConfig {
+  /** Host names (`api.example.com`) or subdomain wildcards (`*.example.com`); empty allows any HTTPS host. */
+  allow?: string[]
 }
 
 /** Opt-in native capabilities, off by default. */
