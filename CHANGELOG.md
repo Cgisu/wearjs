@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `icon` node (`icon`, `WIcon`) and an `icon` prop on buttons and list rows:
+  a glyph from a set of 34 semantic names (`heart`, `play`, `settings`,
+  `chevron-right`, and others) in sizes `small`, `medium` and `large`, with
+  a semantic color. The set is exported as `ICONS` from `@wearjs/ui/schema`;
+  watchOS draws each name with an SF Symbol and Wear OS with a Material icon
+  of `material-icons-core`, the preview with its own inline SVG. The schema
+  version stays 1, and a shell that does not know a name shows an unsupported
+  placeholder.
+- On Wear OS, generated projects declare
+  `androidx.compose.material:material-icons-core`, which `compose-material`
+  provides at run time only.
 - `@wearjs/plugin-secure-storage`: string values kept by the platform
   keystore, with `get`, `set`, `remove`, `clear` and `keys`. Keychain
   Services on watchOS; an AES-256-GCM key in the Android Keystore on Wear OS,

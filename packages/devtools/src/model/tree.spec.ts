@@ -3,7 +3,7 @@ import * as path from 'path'
 import { renderPreview } from '@wearjs/preview'
 import type { PreviewNode } from '@wearjs/preview'
 import type { RenderPayload } from '@wearjs/ui'
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
 import { describeNode, buildTree, findNode, pathTo, resolveSelection, visibleNodes } from './tree'
 import { ACTION_VALUES, LABEL_RULES, labelFor } from './tree'
 import { LIST_ITEM_TYPE, handlerProps, nodeReference, platformSupport } from './reference'
@@ -72,6 +72,24 @@ describe('outline of all-nodes.json', () => {
     expect(at('body.7').label).toBe('Haptics (on)')
     expect(at('body.9').label).toBe('3 children')
     expect(at('body.9.body.2.body.1').label).toBe('Alert: 9')
+    expect(at('body.10').label).toBe('heart')
+  })
+
+  it('labels an icon node by its name and lists the names in the reference', () => {
+    expect(labelFor('icon', { type: 'icon', name: 'chevron-right' })).toBe('chevron-right')
+    const details = describeNode(at('body.10'))
+    expect(details.known).toBe(true)
+    const name = details.reference?.props.find(prop => prop.name === 'name')
+    expect(name?.values).toEqual(ICON_NAMES)
+    expect(details.props.map(prop => prop.name)).toEqual(['name', 'color', 'size'])
+    // The icon prop of buttons and rows is documented from the same table.
+    expect(nodeReference('button')?.props.find(prop => prop.name === 'icon')?.values).toEqual(
+      ICON_NAMES,
+    )
+    expect(nodeReference(LIST_ITEM_TYPE)?.props.find(prop => prop.name === 'icon')?.values).toEqual(
+      ICON_NAMES,
+    )
+    expect(at('body.10').action).toBeUndefined()
   })
 
   it('gives buttons, list rows and toggles the command that triggers them', () => {
@@ -170,6 +188,7 @@ describe('node details', () => {
       ['label', 'string', false, false],
       ['onTap', 'handler', true, false],
       ['role', 'enum', false, false],
+      ['icon', 'enum', false, false],
     ])
     expect(details.props[0].doc).toBe('Text of the button.')
     expect(details.missing).toEqual([])
@@ -195,11 +214,12 @@ describe('node details', () => {
   it('describes list rows from the item schema', () => {
     const details = describeNode(at('body.5.items.0'))
     expect(details.known).toBe(true)
-    expect(details.props.map(prop => prop.name)).toEqual(['id', 'label', 'detail'])
+    expect(details.props.map(prop => prop.name)).toEqual(['id', 'label', 'detail', 'icon'])
     expect(nodeReference(LIST_ITEM_TYPE)?.props.map(prop => prop.name)).toEqual([
       'id',
       'label',
       'detail',
+      'icon',
     ])
   })
 

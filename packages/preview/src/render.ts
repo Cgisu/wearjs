@@ -1,5 +1,6 @@
 import type { BodyNode, ListItem, RenderPayload } from '@wearjs/ui'
 import { resolveSize, type PreviewOptions } from './devices'
+import { ICON_DRAWINGS } from './icons'
 import { themeVariables } from './theme'
 import type { PreviewAction, PreviewNode } from './vnode'
 
@@ -16,6 +17,7 @@ export const BACK_HANDLER = '__back'
 const COLORS: readonly string[] = ['default', 'accent', 'positive', 'warning', 'critical', 'muted']
 const TEXT_ROLES: readonly string[] = ['title', 'body', 'caption']
 const BUTTON_ROLES: readonly string[] = ['primary', 'destructive']
+const ICON_SIZES: readonly string[] = ['small', 'medium', 'large']
 
 export const UPDATE_MESSAGE =
   'This app was built for a newer wear.js than this preview supports. Update @wearjs/preview.'
@@ -49,6 +51,43 @@ const pick = (value: unknown, allowed: readonly string[], fallback: string): str
 
 const colorClass = (color: unknown): string => `wear-color-${pick(color, COLORS, 'default')}`
 
+/**
+ * An inline SVG glyph, or undefined for a name the preview has no drawing for.
+ * `label` names a standalone icon for assistive technology; a glyph beside a
+ * label is decorative.
+ */
+const glyph = (
+  name: unknown,
+  classes: string[],
+  path = '',
+  label?: string,
+): PreviewNode | undefined => {
+  const drawing =
+    typeof name === 'string' && Object.prototype.hasOwnProperty.call(ICON_DRAWINGS, name)
+      ? ICON_DRAWINGS[name]
+      : undefined
+  if (!drawing) {
+    return undefined
+  }
+  return node('svg', ['wear-icon', ...classes], path, {
+    attrs: {
+      viewBox: '0 0 24 24',
+      ...(label === undefined ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': label }),
+    },
+    children: [
+      node('path', [drawing.fill ? 'wear-icon-fill' : 'wear-icon-stroke'], '', {
+        attrs: { d: drawing.d },
+      }),
+    ],
+  })
+}
+
+/** The glyph before the label of a button or list row; none for an unknown name. */
+const inlineGlyph = (name: unknown): PreviewNode[] => {
+  const drawn = name === undefined ? undefined : glyph(name, ['wear-icon-inline'])
+  return drawn ? [drawn] : []
+}
+
 type NodeOf<T extends BodyNode['type']> = Extract<BodyNode, { type: T }>
 type Renderers = { [T in BodyNode['type']]: (n: NodeOf<T>, path: string) => PreviewNode }
 
@@ -60,14 +99,24 @@ const renderList = (n: NodeOf<'list'>, path: string): PreviewNode => {
     if (item?.detail !== undefined) {
       kids.push(node('span', ['wear-row-detail'], '', { text: str(item.detail) }))
     }
+    const leading = inlineGlyph(item?.icon)
+    const content =
+      leading.length > 0
+        ? [...leading, node('span', ['wear-row-text'], '', { children: kids })]
+        : kids
     const action: PreviewAction | undefined = n.onSelect
       ? { handlerId: n.onSelect, value: str(item?.id) }
       : undefined
-    return node(action ? 'button' : 'div', ['wear-row'], rowPath, {
-      attrs: action ? { type: 'button' } : {},
-      children: kids,
-      action,
-    })
+    return node(
+      action ? 'button' : 'div',
+      ['wear-row', ...(leading.length > 0 ? ['wear-row-icon'] : [])],
+      rowPath,
+      {
+        attrs: action ? { type: 'button' } : {},
+        children: content,
+        action,
+      },
+    )
   })
   return node('div', ['wear-list'], path, { children: rows })
 }
@@ -129,12 +178,17 @@ const RENDERERS: Renderers = {
     })
   },
   list: renderList,
-  button: (n, path) =>
-    node('button', ['wear-button', `wear-button-${pick(n.role, BUTTON_ROLES, 'default')}`], path, {
+  button: (n, path) => {
+    const leading = inlineGlyph(n.icon)
+    const classes = ['wear-button', `wear-button-${pick(n.role, BUTTON_ROLES, 'default')}`]
+    return node('button', leading.length > 0 ? [...classes, 'wear-button-icon'] : classes, path, {
       attrs: { type: 'button' },
-      text: str(n.label),
+      ...(leading.length > 0
+        ? { children: [...leading, node('span', [], '', { text: str(n.label) })] }
+        : { text: str(n.label) }),
       action: { handlerId: str(n.onTap) },
-    }),
+    })
+  },
   progressRing: renderRing,
   spacer: (_n, path) => node('div', ['wear-spacer'], path),
   card: (n, path) =>
@@ -152,6 +206,13 @@ const RENDERERS: Renderers = {
     }),
   sectionHeader: (n, path) => node('h2', ['wear-section-header'], path, { text: str(n.label) }),
   divider: (_n, path) => node('hr', ['wear-divider'], path),
+  icon: (n, path) =>
+    glyph(
+      n.name,
+      [`wear-icon-${pick(n.size, ICON_SIZES, 'medium')}`, colorClass(n.color)],
+      path,
+      str(n.name).replace(/-/g, ' '),
+    ) ?? node('div', ['wear-unsupported'], path, { text: `unsupported: icon ${str(n.name)}` }),
 }
 
 const renderBody = (value: unknown, path: string): PreviewNode => {

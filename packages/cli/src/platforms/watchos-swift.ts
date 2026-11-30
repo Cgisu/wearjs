@@ -6,6 +6,7 @@
 
 import { normalizeAllowList } from '../network-policy'
 import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
+import { swiftSymbolCases } from './icon-table'
 
 export const wearAppSwift = `import SwiftUI
 
@@ -52,23 +53,26 @@ struct ListItem: Codable, Identifiable {
   let id: String
   let label: String
   let detail: String?
+  /// Semantic icon name drawn before the label; absent from older apps.
+  let icon: String?
 }
 
 enum BodyNode: Codable {
   case text(value: String, role: String?, color: String?)
   case metric(label: String, value: String, unit: String?, color: String?)
   case list(items: [ListItem], onSelect: String?)
-  case button(label: String, onTap: String, role: String?)
+  case button(label: String, onTap: String, role: String?, icon: String?)
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
   case card(body: [BodyNode])
   case sectionHeader(label: String)
   case divider
+  case icon(name: String, color: String?, size: String?)
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
-    case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body
+    case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body, name, size, icon
   }
 
   init(from decoder: Decoder) throws {
@@ -97,7 +101,8 @@ enum BodyNode: Codable {
       self = .button(
         label: try container.decode(String.self, forKey: .label),
         onTap: try container.decode(String.self, forKey: .onTap),
-        role: try container.decodeIfPresent(String.self, forKey: .role)
+        role: try container.decodeIfPresent(String.self, forKey: .role),
+        icon: try container.decodeIfPresent(String.self, forKey: .icon)
       )
     case "progressRing":
       self = .progressRing(
@@ -119,6 +124,12 @@ enum BodyNode: Codable {
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
     case "divider":
       self = .divider
+    case "icon":
+      self = .icon(
+        name: try container.decode(String.self, forKey: .name),
+        color: try container.decodeIfPresent(String.self, forKey: .color),
+        size: try container.decodeIfPresent(String.self, forKey: .size)
+      )
     default:
       self = .unknown(type: type)
     }
@@ -866,6 +877,51 @@ export const renderTreeViewSwift = `import SwiftUI
 // The single green accent shared with the wear.js site and the Wear OS shell.
 private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
 
+/// SF Symbol for a semantic icon name; nil for a name this shell does not know
+/// (a newer app on an older shell), which the caller shows as unsupported.
+/// Every symbol dates from SF Symbols 1 or 2, so it exists on watchOS 9
+/// (developer.apple.com/design/human-interface-guidelines/sf-symbols).
+private func symbolName(for icon: String) -> String? {
+  switch icon {
+${swiftSymbolCases}
+  default: return nil
+  }
+}
+
+/// Point size of the three icon steps, matching the dp sizes of the Wear OS shell.
+private func iconPointSize(_ size: String?) -> CGFloat {
+  switch size {
+  case "small": return 16
+  case "large": return 36
+  default: return 24
+  }
+}
+
+/// A glyph drawn at a fixed point size. Decorative glyphs (before a label that
+/// already names the action) are hidden from VoiceOver; a standalone icon is
+/// labelled with its semantic name.
+private struct IconGlyph: View {
+  let symbol: String
+  let name: String
+  let pointSize: CGFloat
+  var decorative = false
+
+  var body: some View {
+    if decorative {
+      Image(systemName: symbol)
+        .font(.system(size: pointSize))
+        .accessibilityHidden(true)
+    } else {
+      Image(systemName: symbol)
+        .font(.system(size: pointSize))
+        .accessibilityLabel(name.replacingOccurrences(of: "-", with: " "))
+    }
+  }
+}
+
+/// Size of the glyph before the label of a button or a list row.
+private let inlineIconSize: CGFloat = 18
+
 /// Renders the @wearjs/ui render tree with native watch idioms.
 struct RenderTreeView: View {
   @ObservedObject var model: RenderModel
@@ -1020,10 +1076,16 @@ private struct ListItemButton: View {
         model.send(handlerId: onSelect, value: item.id, renderId: renderId)
       }
     } label: {
-      VStack(alignment: .leading, spacing: 1) {
-        Text(item.label).fontWeight(.medium)
-        if let detail = item.detail {
-          Text(detail).font(.caption2).foregroundStyle(.secondary)
+      HStack(spacing: 8) {
+        // A name this shell does not know leaves the row without a glyph.
+        if let name = item.icon, let symbol = symbolName(for: name) {
+          IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+        }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(item.label).fontWeight(.medium)
+          if let detail = item.detail {
+            Text(detail).font(.caption2).foregroundStyle(.secondary)
+          }
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -1073,11 +1135,17 @@ private struct NodeView: View {
           ListItemButton(item: item, onSelect: onSelect, model: model, renderId: renderId)
         }
       }
-    case let .button(label, onTap, role):
+    case let .button(label, onTap, role, icon):
       Button(role: role == "destructive" ? .destructive : nil) {
         model.send(handlerId: onTap, renderId: renderId)
       } label: {
-        Text(label).fontWeight(.medium).frame(maxWidth: .infinity)
+        HStack(spacing: 6) {
+          if let name = icon, let symbol = symbolName(for: name) {
+            IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+          }
+          Text(label).fontWeight(.medium)
+        }
+        .frame(maxWidth: .infinity)
       }
       // Explicit, because a button in a list row would otherwise take the
       // row's style and lose its own background.
@@ -1121,6 +1189,14 @@ private struct NodeView: View {
         .padding(.top, 6)
     case .divider:
       Divider().padding(.vertical, 4)
+    case let .icon(name, color, size):
+      if let symbol = symbolName(for: name) {
+        IconGlyph(symbol: symbol, name: name, pointSize: iconPointSize(size))
+          .foregroundStyle(style(for: color))
+          .frame(maxWidth: .infinity)
+      } else {
+        Text("unsupported: icon \\(name)").font(.caption2).foregroundStyle(.secondary)
+      }
     case let .unknown(type):
       Text("unsupported: \\(type)").font(.caption2).foregroundStyle(.secondary)
     }

@@ -1,4 +1,5 @@
-import { BUTTON_ROLES, GLANCE_COLORS, TEXT_ROLES } from './nodes'
+import { ICONS } from './icons'
+import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
 import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
 
@@ -85,6 +86,16 @@ export function renderReference(): string {
         ['Text role', TEXT_ROLES.map(code).join(', ')],
         ['Button role', BUTTON_ROLES.map(code).join(', ')],
       ],
+    ),
+    '### Icons',
+    `The glyphs of ${code('icon')} nodes and of the ${code('icon')} prop of buttons and list items, in sizes ${ICON_SIZES.map(code).join(', ')}. Each name maps to an SF Symbol on watchOS and to a Material icon of ${code('material-icons-core')} on Wear OS.`,
+    table(
+      ['Name', 'SF Symbol', 'Material icon'],
+      Object.entries(ICONS).map(([name, mapping]) => [
+        code(name),
+        code(mapping.sf),
+        code(mapping.material),
+      ]),
     ),
     '### Payload envelope',
     'Sent to the renderer on every render.',

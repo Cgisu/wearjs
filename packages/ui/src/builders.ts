@@ -4,6 +4,9 @@ import type {
   CardNode,
   DividerNode,
   GlanceColor,
+  IconName,
+  IconNode,
+  IconSize,
   ListItem,
   ListNode,
   MetricNode,
@@ -54,6 +57,7 @@ export type AuthoredBodyNode =
   | AuthoredCard
   | SectionHeaderNode
   | DividerNode
+  | IconNode
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -93,6 +97,7 @@ export const button = (props: {
   label: string
   onTap: TapHandler
   role?: 'primary' | 'destructive'
+  icon?: IconName
 }): AuthoredButton => ({
   type: 'button',
   ...props,
@@ -127,5 +132,11 @@ export const sectionHeader = (label: string): SectionHeaderNode => ({
 })
 
 export const divider = (): DividerNode => ({ type: 'divider' })
+
+export const icon = (props: {
+  name: IconName
+  color?: GlanceColor
+  size?: IconSize
+}): IconNode => ({ type: 'icon', ...props })
 
 export type BodyNodes = BodyNode[]

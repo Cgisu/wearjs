@@ -1,5 +1,6 @@
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
-import { WScreen, WMetric, WList, WCard, WToggle, defineGlance } from './components'
+import { WScreen, WMetric, WList, WCard, WToggle, WButton, WIcon, defineGlance } from './components'
+import { icon } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -10,6 +11,27 @@ describe('W* components', () => {
       unit: 'bpm',
     })
     expect(WScreen({ title: 'Home', body: [] })).toMatchObject({ type: 'screen', title: 'Home' })
+  })
+})
+
+describe('WIcon', () => {
+  it('is the icon builder, and its props reach WButton and WList', () => {
+    expect(WIcon).toBe(icon)
+    expect(WIcon({ name: 'check', color: 'positive', size: 'medium' })).toEqual({
+      type: 'icon',
+      name: 'check',
+      color: 'positive',
+      size: 'medium',
+    })
+    expect(WButton({ label: 'Add', onTap: () => undefined, icon: 'plus' })).toMatchObject({
+      type: 'button',
+      icon: 'plus',
+    })
+    expect(WList({ items: [{ id: 'a', label: 'A', icon: 'star' }] }).items[0]).toEqual({
+      id: 'a',
+      label: 'A',
+      icon: 'star',
+    })
   })
 })
 

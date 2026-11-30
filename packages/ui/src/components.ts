@@ -2,6 +2,7 @@ import {
   button,
   card,
   divider,
+  icon,
   list,
   metric,
   progressRing,
@@ -29,6 +30,7 @@ export const WToggle = toggle
 export const WCard = card
 export const WSectionHeader = sectionHeader
 export const WDivider = divider
+export const WIcon = icon
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

@@ -3,6 +3,7 @@ import * as path from 'path'
 import {
   button,
   divider,
+  icon,
   list,
   metric,
   progressRing,
@@ -36,6 +37,23 @@ describe('builders', () => {
     })
   })
 
+  it('builds an icon node with optional color and size', () => {
+    expect(icon({ name: 'heart' })).toEqual({ type: 'icon', name: 'heart' })
+    expect(icon({ name: 'bell', color: 'warning', size: 'large' })).toEqual({
+      type: 'icon',
+      name: 'bell',
+      color: 'warning',
+      size: 'large',
+    })
+  })
+
+  it('passes the icon prop of buttons and list items through', () => {
+    const onTap = (): void => undefined
+    expect(button({ label: 'Go', onTap, icon: 'play' })).toMatchObject({ icon: 'play' })
+    expect(button({ label: 'Go', onTap })).not.toHaveProperty('icon')
+    expect(list({ items: [{ id: 'a', label: 'A', icon: 'home' }] }).items[0].icon).toBe('home')
+  })
+
   it('builds structural nodes', () => {
     expect(sectionHeader('Workouts')).toEqual({ type: 'sectionHeader', label: 'Workouts' })
     expect(divider()).toEqual({ type: 'divider' })
@@ -43,6 +61,28 @@ describe('builders', () => {
 })
 
 describe('serializeScreen', () => {
+  it('serializes icons, icon buttons and icon rows as plain data', () => {
+    const registry = new HandlerRegistry()
+    const onTap = jest.fn()
+    const tree = serializeScreen(
+      screen({
+        body: [
+          icon({ name: 'heart', size: 'small' }),
+          button({ label: 'Go', onTap, icon: 'play' }),
+          list({ items: [{ id: 'a', label: 'A', icon: 'home' }] }),
+        ],
+      }),
+      registry,
+    )
+    expect(JSON.parse(JSON.stringify(tree.body))).toEqual([
+      { type: 'icon', name: 'heart', size: 'small' },
+      { type: 'button', label: 'Go', onTap: 'h1', icon: 'play' },
+      { type: 'list', items: [{ id: 'a', label: 'A', icon: 'home' }] },
+    ])
+    // Only the button registers a handler; the icon node has none.
+    expect(registry.size()).toBe(1)
+  })
+
   it('swaps interaction functions for registry ids', () => {
     const registry = new HandlerRegistry()
     const onSelect = jest.fn()

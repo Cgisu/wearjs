@@ -40,19 +40,20 @@ repository root to regenerate this section.
 
 ### Nodes
 
-| Node            | Builder         | Component        | Summary                                                             |
-| --------------- | --------------- | ---------------- | ------------------------------------------------------------------- |
-| `screen`        | `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes. |
-| `text`          | `text`          | `WText`          | A run of text styled by role and semantic color.                    |
-| `metric`        | `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.        |
-| `list`          | `list`          | `WList`          | A selectable list of labelled rows.                                 |
-| `button`        | `button`        | `WButton`        | A tappable button.                                                  |
-| `progressRing`  | `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.               |
-| `spacer`        | `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                 |
-| `toggle`        | `toggle`        | `WToggle`        | An on/off switch row.                                               |
-| `card`          | `card`          | `WCard`          | A grouped container for child nodes, the layout building block.     |
-| `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                               |
-| `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                 |
+| Node            | Builder         | Component        | Summary                                                                                                   |
+| --------------- | --------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
+| `screen`        | `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                       |
+| `text`          | `text`          | `WText`          | A run of text styled by role and semantic color.                                                          |
+| `metric`        | `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                              |
+| `list`          | `list`          | `WList`          | A selectable list of labelled rows.                                                                       |
+| `button`        | `button`        | `WButton`        | A tappable button.                                                                                        |
+| `progressRing`  | `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                     |
+| `spacer`        | `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                       |
+| `toggle`        | `toggle`        | `WToggle`        | An on/off switch row.                                                                                     |
+| `card`          | `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                           |
+| `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                     |
+| `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                                                       |
+| `icon`          | `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS. |
 
 ### `screen`
 
@@ -95,21 +96,23 @@ A selectable list of labelled rows. Interactive. Leaf node.
 
 Each entry of `items`:
 
-| Prop     | Kind   | Required | Description                                                |
-| -------- | ------ | -------- | ---------------------------------------------------------- |
-| `id`     | string | yes      | Stable row id, sent back as the action value on selection. |
-| `label`  | string | yes      | Primary text of the row.                                   |
-| `detail` | string | no       | Secondary text of the row.                                 |
+| Prop     | Kind                                                                                                                                                                                                                                                                                                      | Required | Description                                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------- |
+| `id`     | string                                                                                                                                                                                                                                                                                                    | yes      | Stable row id, sent back as the action value on selection. |
+| `label`  | string                                                                                                                                                                                                                                                                                                    | yes      | Primary text of the row.                                   |
+| `detail` | string                                                                                                                                                                                                                                                                                                    | no       | Secondary text of the row.                                 |
+| `icon`   | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up | no       | Glyph drawn before the row text, by semantic icon name.    |
 
 ### `button`
 
 A tappable button. Interactive. Leaf node.
 
-| Prop    | Kind                       | Required | Description                                                        |
-| ------- | -------------------------- | -------- | ------------------------------------------------------------------ |
-| `label` | string                     | yes      | Text of the button.                                                |
-| `onTap` | handler                    | yes      | Handler id sent as an action on tap; the builder takes a function. |
-| `role`  | enum: primary, destructive | no       | Visual emphasis of the button.                                     |
+| Prop    | Kind                                                                                                                                                                                                                                                                                                      | Required | Description                                                        |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------ |
+| `label` | string                                                                                                                                                                                                                                                                                                    | yes      | Text of the button.                                                |
+| `onTap` | handler                                                                                                                                                                                                                                                                                                   | yes      | Handler id sent as an action on tap; the builder takes a function. |
+| `role`  | enum: primary, destructive                                                                                                                                                                                                                                                                                | no       | Visual emphasis of the button.                                     |
+| `icon`  | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up | no       | Glyph drawn before the label, by semantic icon name.               |
 
 ### `progressRing`
 
@@ -159,6 +162,16 @@ A hairline separator between items. Not interactive. Leaf node.
 
 No props.
 
+### `icon`
+
+A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS. Not interactive. Leaf node.
+
+| Prop    | Kind                                                                                                                                                                                                                                                                                                      | Required | Description                                                                                 |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `name`  | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up | yes      | Semantic icon name. A renderer that does not know the name shows its unsupported treatment. |
+| `color` | color: default, accent, positive, warning, critical, muted                                                                                                                                                                                                                                                | no       | Semantic color of the glyph.                                                                |
+| `size`  | enum: small, medium, large                                                                                                                                                                                                                                                                                | no       | Glyph size, small, medium or large; medium when omitted.                                    |
+
 ### Semantic colors
 
 Colors are names, never raw values. Each renderer maps them to its own palette, and an app theme can override every name except `default`. Values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`.
@@ -169,6 +182,47 @@ Colors are names, never raw values. Each renderer maps them to its own palette, 
 | ----------- | -------------------------- |
 | Text role   | `title`, `body`, `caption` |
 | Button role | `primary`, `destructive`   |
+
+### Icons
+
+The glyphs of `icon` nodes and of the `icon` prop of buttons and list items, in sizes `small`, `medium`, `large`. Each name maps to an SF Symbol on watchOS and to a Material icon of `material-icons-core` on Wear OS.
+
+| Name            | SF Symbol                       | Material icon                            |
+| --------------- | ------------------------------- | ---------------------------------------- |
+| `heart`         | `heart.fill`                    | `Filled.Favorite`                        |
+| `heart-outline` | `heart`                         | `Filled.FavoriteBorder`                  |
+| `play`          | `play.fill`                     | `Filled.PlayArrow`                       |
+| `check`         | `checkmark`                     | `Filled.Check`                           |
+| `check-circle`  | `checkmark.circle.fill`         | `Filled.CheckCircle`                     |
+| `close`         | `xmark`                         | `Filled.Close`                           |
+| `plus`          | `plus`                          | `Filled.Add`                             |
+| `settings`      | `gearshape.fill`                | `Filled.Settings`                        |
+| `bell`          | `bell.fill`                     | `Filled.Notifications`                   |
+| `location`      | `location.fill`                 | `Filled.LocationOn`                      |
+| `star`          | `star.fill`                     | `Filled.Star`                            |
+| `star-outline`  | `star`                          | `Outlined.Star`                          |
+| `phone`         | `phone.fill`                    | `Filled.Phone`                           |
+| `mail`          | `envelope.fill`                 | `Filled.Email`                           |
+| `chevron-right` | `chevron.right`                 | `AutoMirrored.Filled.KeyboardArrowRight` |
+| `chevron-left`  | `chevron.left`                  | `AutoMirrored.Filled.KeyboardArrowLeft`  |
+| `chevron-up`    | `chevron.up`                    | `Filled.KeyboardArrowUp`                 |
+| `chevron-down`  | `chevron.down`                  | `Filled.KeyboardArrowDown`               |
+| `info`          | `info.circle.fill`              | `Filled.Info`                            |
+| `warning`       | `exclamationmark.triangle.fill` | `Filled.Warning`                         |
+| `refresh`       | `arrow.clockwise`               | `Filled.Refresh`                         |
+| `share`         | `square.and.arrow.up`           | `Filled.Share`                           |
+| `search`        | `magnifyingglass`               | `Filled.Search`                          |
+| `person`        | `person.fill`                   | `Filled.Person`                          |
+| `home`          | `house.fill`                    | `Filled.Home`                            |
+| `calendar`      | `calendar`                      | `Filled.DateRange`                       |
+| `lock`          | `lock.fill`                     | `Filled.Lock`                            |
+| `send`          | `paperplane.fill`               | `AutoMirrored.Filled.Send`               |
+| `delete`        | `trash.fill`                    | `Filled.Delete`                          |
+| `edit`          | `pencil`                        | `Filled.Edit`                            |
+| `list`          | `list.bullet`                   | `AutoMirrored.Filled.List`               |
+| `menu`          | `line.horizontal.3`             | `Filled.Menu`                            |
+| `cart`          | `cart.fill`                     | `Filled.ShoppingCart`                    |
+| `thumb-up`      | `hand.thumbsup.fill`            | `Filled.ThumbUp`                         |
 
 ### Payload envelope
 

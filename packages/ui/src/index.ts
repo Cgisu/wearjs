@@ -11,6 +11,7 @@ export {
   card,
   sectionHeader,
   divider,
+  icon,
 } from './builders'
 export type {
   AuthoredScreen,
@@ -33,6 +34,7 @@ export {
   WCard,
   WSectionHeader,
   WDivider,
+  WIcon,
   defineGlance,
 } from './components'
 export type { GlanceOptions } from './components'

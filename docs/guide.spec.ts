@@ -13,7 +13,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
 import * as ts from 'typescript'
-import { validatePayload } from '@wearjs/ui/schema'
+import { ICON_NAMES, NODE_SPECS, validatePayload } from '@wearjs/ui/schema'
 import {
   addPlatform,
   buildProgram,
@@ -1222,6 +1222,25 @@ defineApp({ state: {}, screens: { home: () => WScreen({ title: 'S' + read.select
 /* ------------------------------------------------------------------ */
 /* Summary                                                             */
 /* ------------------------------------------------------------------ */
+
+describe('the node reference in the guide', () => {
+  const screens = fs.readFileSync(path.join(DOCS, 'guide', 'screens.md'), 'utf8')
+
+  it('has a section for every node type', () => {
+    for (const [type, spec] of Object.entries(NODE_SPECS)) {
+      expect(screens).toContain(`### ${type}\n`)
+      expect(screens).toContain(spec.component)
+    }
+  })
+
+  it('lists exactly the names of the icon table', () => {
+    const section = screens.slice(screens.indexOf('### icon\n'))
+    const paragraph = section.split('\n').find(line => line.startsWith('The names are '))
+    expect(paragraph).toBeDefined()
+    const listed = [...(paragraph as string).matchAll(/`([a-z-]+)`/g)].map(match => match[1])
+    expect(listed).toEqual([...ICON_NAMES])
+  })
+})
 
 it('reports what it checked when DOCS_STATS is set', () => {
   if (!process.env.DOCS_STATS) return

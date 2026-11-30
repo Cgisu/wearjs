@@ -4,5 +4,7 @@
  * main barrel, so none of it ships inside watch app bundles.
  */
 export * from './specs'
+export { ICONS, ICON_NAMES } from './icons'
+export type { IconMapping } from './icons'
 export { validatePayload } from './validate'
 export { renderReference } from './reference'

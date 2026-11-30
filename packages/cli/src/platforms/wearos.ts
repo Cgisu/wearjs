@@ -405,6 +405,12 @@ dependencies {
   implementation 'androidx.core:core-splashscreen:1.2.0'
   implementation 'androidx.wear.compose:compose-material:1.4.0'
   implementation 'androidx.wear.compose:compose-foundation:1.4.0'
+  // The glyphs of icon nodes. compose-material 1.4.0 pulls this artifact (1.7.0)
+  // as a runtime-only dependency, so its Icons.* references do not compile
+  // without this line. The core set only (about 0.8 MB as an aar, shrunk to the
+  // icons used in release builds); never the extended set:
+  // developer.android.com/jetpack/androidx/releases/compose-material
+  implementation 'androidx.compose.material:material-icons-core:1.7.0'
   // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
   // isolates it behind WearRuntime so a QuickJS/Hermes NDK build can
   // replace it without touching app code.

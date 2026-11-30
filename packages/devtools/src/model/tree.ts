@@ -46,6 +46,7 @@ export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: P
   card: p => count(p.body, 'child', 'children'),
   sectionHeader: p => text(p.label),
   divider: () => '',
+  icon: p => text(p.name),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
 }
 

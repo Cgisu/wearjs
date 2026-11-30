@@ -18,12 +18,12 @@
       {
         "type": "list",
         "items": [
-          { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+          { "id": "run", "label": "Outdoor Run", "detail": "5.2 km", "icon": "location" },
           { "id": "swim", "label": "Pool Swim" }
         ],
         "onSelect": "h1"
       },
-      { "type": "button", "label": "Stop", "role": "destructive", "onTap": "h2" },
+      { "type": "button", "label": "Stop", "role": "destructive", "onTap": "h2", "icon": "close" },
       { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h3" },
       { "type": "spacer" },
       {
@@ -39,7 +39,8 @@
             ]
           }
         ]
-      }
+      },
+      { "type": "icon", "name": "heart", "color": "critical", "size": "large" }
     ]
   },
   "canGoBack": true,

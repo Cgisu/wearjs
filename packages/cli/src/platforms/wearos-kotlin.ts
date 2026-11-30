@@ -7,6 +7,7 @@
 
 import { normalizeAllowList } from '../network-policy'
 import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
+import { kotlinIconCases, kotlinIconImports } from './icon-table'
 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
@@ -667,20 +668,28 @@ import androidx.compose.runtime.mutableStateOf
 import org.json.JSONObject
 
 /** Parsed mirror of the @wearjs/ui render-tree schema v1 (org.json based). */
-data class ListEntry(val id: String, val label: String, val detail: String?)
+data class ListEntry(
+  val id: String,
+  val label: String,
+  val detail: String?,
+  /** Semantic icon name drawn before the label; null from older apps. */
+  val icon: String? = null,
+)
 
 sealed class BodyNode {
   data class Text(val value: String, val role: String?, val color: String?) : BodyNode()
   data class Metric(val label: String, val value: String, val unit: String?, val color: String?) :
     BodyNode()
   data class ListView(val items: List<ListEntry>, val onSelect: String?) : BodyNode()
-  data class Button(val label: String, val onTap: String, val role: String?) : BodyNode()
+  data class Button(val label: String, val onTap: String, val role: String?, val icon: String? = null) :
+    BodyNode()
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
   object Spacer : BodyNode()
   data class Toggle(val label: String, val value: Boolean, val onChange: String) : BodyNode()
   data class Card(val body: List<BodyNode>) : BodyNode()
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
+  data class Icon(val name: String, val color: String?, val size: String?) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 }
 
@@ -776,6 +785,7 @@ data class RenderPayload(
               item.getString("id"),
               item.getString("label"),
               item.optString("detail", null),
+              item.optString("icon", null),
             )
           )
         }
@@ -785,6 +795,7 @@ data class RenderPayload(
         node.getString("label"),
         node.getString("onTap"),
         node.optString("role", null),
+        node.optString("icon", null),
       )
       "progressRing" -> BodyNode.ProgressRing(
         node.getDouble("value"),
@@ -800,6 +811,11 @@ data class RenderPayload(
       "card" -> BodyNode.Card(parseBody(node.getJSONArray("body")))
       "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
       "divider" -> BodyNode.Divider
+      "icon" -> BodyNode.Icon(
+        node.getString("name"),
+        node.optString("color", null),
+        node.optString("size", null),
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
@@ -842,6 +858,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
+${kotlinIconImports}
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -885,6 +905,54 @@ private fun themeColor(theme: Map<String, String>, name: String): Color? =
   theme[name]?.let { hex ->
     try { Color(android.graphics.Color.parseColor(hex)) } catch (e: Exception) { null }
   }
+
+/**
+ * Material icon for a semantic icon name; null for a name this shell does not
+ * know (a newer app on an older shell), which the caller shows as unsupported.
+ * Every icon comes from androidx.compose.material:material-icons-core, which the
+ * project declares itself: compose-material publishes it as a runtime-only
+ * dependency (developer.android.com/jetpack/androidx/releases/compose-material).
+ */
+private fun iconVector(name: String?): ImageVector? = when (name) {
+${kotlinIconCases}
+  else -> null
+}
+
+/** Size of the three icon steps, matching the point sizes of the watchOS shell. */
+private fun iconSize(size: String?): Dp = when (size) {
+  "small" -> 16.dp
+  "large" -> 36.dp
+  else -> 24.dp
+}
+
+/** Size of the glyph before the label of a button or a list row. */
+private val InlineIconSize = 18.dp
+
+/**
+ * A glyph at a fixed size. A null tint keeps the content color of the parent
+ * (a chip or button); decorative glyphs sit before a label that already names
+ * the action, so they carry no description.
+ */
+@Composable
+private fun GlyphIcon(
+  vector: ImageVector,
+  name: String,
+  tint: Color?,
+  size: Dp,
+  decorative: Boolean = false,
+) {
+  val description = if (decorative) null else name.replace('-', ' ')
+  if (tint == null) {
+    Icon(imageVector = vector, contentDescription = description, modifier = Modifier.size(size))
+  } else {
+    Icon(
+      imageVector = vector,
+      contentDescription = description,
+      tint = tint,
+      modifier = Modifier.size(size),
+    )
+  }
+}
 
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
 @Composable
@@ -1004,6 +1072,10 @@ private fun RenderNodeContent(
         Chip(
           modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
           colors = ChipDefaults.secondaryChipColors(),
+          // A name this shell does not know leaves the row without a glyph.
+          icon = iconVector(entry.icon)?.let { vector ->
+            { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
+          },
           label = { Text(entry.label) },
           secondaryLabel = entry.detail?.let { { Text(it) } },
           onClick = { node.onSelect?.let { model.send(it, entry.id, renderId) } },
@@ -1021,7 +1093,18 @@ private fun RenderNodeContent(
         else -> ButtonDefaults.secondaryButtonColors()
       },
       modifier = Modifier.padding(vertical = 4.dp),
-    ) { Text(node.label) }
+    ) {
+      val vector = iconVector(node.icon)
+      if (vector == null) {
+        Text(node.label)
+      } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true)
+          Spacer(Modifier.width(6.dp))
+          Text(node.label)
+        }
+      }
+    }
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
     is BodyNode.Toggle -> ToggleChip(
@@ -1059,6 +1142,22 @@ private fun RenderNodeContent(
     BodyNode.Divider -> Box(
       Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
     )
+    is BodyNode.Icon -> {
+      val vector = iconVector(node.name)
+      if (vector == null) {
+        Text(
+          text = "unsupported: icon " + node.name,
+          style = MaterialTheme.typography.caption3,
+        )
+      } else {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+          GlyphIcon(vector, node.name, glanceColor(node.color, theme), iconSize(node.size))
+        }
+      }
+    }
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

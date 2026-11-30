@@ -75,6 +75,18 @@ export const PREVIEW_CSS = `
 .wear-toggle.wear-on .wear-toggle-track { background: var(--wear-accent); }
 .wear-section-header { font-size: 11px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wear-muted); padding-top: 6px; }
 .wear-divider { border: 0; height: 1px; background: var(--wear-hairline); margin: 4px 0; width: 100%; }
+.wear-icon { display: block; flex: none; align-self: center; color: var(--wear-c, currentColor); }
+.wear-icon-fill { fill: currentColor; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; }
+.wear-icon-stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wear-icon-small { width: 16px; height: 16px; }
+.wear-icon-medium { width: 24px; height: 24px; }
+.wear-icon-large { width: 36px; height: 36px; }
+.wear-icon-inline { width: 18px; height: 18px; color: currentColor; }
+.wear-button-icon { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.wear-row-icon { flex-direction: row; align-items: center; gap: 8px; }
+.wear-row-text { display: flex; flex-direction: column; min-width: 0; }
+.wear-skin-watchos .wear-row-icon, .wear-skin-wearos .wear-row-icon { align-items: center; }
+.wear-skin-watchos .wear-row-text { align-items: flex-start; text-align: left; }
 .wear-unsupported { font-size: 11px; color: var(--wear-muted); }
 .wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
 .wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }

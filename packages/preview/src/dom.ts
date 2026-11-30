@@ -47,7 +47,7 @@ const applyStyle = (el: HTMLElement, css: string): void => {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
-const SVG_TAGS = new Set(['svg', 'circle'])
+const SVG_TAGS = new Set(['svg', 'circle', 'path'])
 
 const build = (
   doc: Document,

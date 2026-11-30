@@ -162,9 +162,15 @@ around it. In order:
    Remaining: the same for the JS API (from the
    TypeScript types), guide prose in the docs site, and wiring the generated
    pages into it.
-3. **Schema v2, second wave** — `icon` and `image` first (real apps need a
-   visual surface beyond text and metrics), then `slider`, `stepper`,
-   `chip`. Each lands schema → DSL → both renderers → docs in one commit.
+3. **Schema v2, second wave** — `icon` is in place: 34 glyphs drawn with
+   SF Symbols on watchOS and the Material icons that ship with Compose on
+   Wear OS, as a node and as an optional leading glyph on buttons and list
+   rows. Glyphs common in watch apps (pause, stop, timer, run, and others)
+   are missing because the core Material artifact has no counterpart; they
+   need vector paths of their own in the Wear OS shell. Next: `image`
+   (real apps need a visual surface beyond text and metrics), then
+   `slider`, `stepper`, `chip`. Each lands schema → DSL → both renderers →
+   docs in one commit.
    `slider` and `stepper` need numeric action values (actions carry strings
    today). `input` is **deferred to v0.3**: text entry on a watch means
    dictation / scribble on watchOS and `RemoteInput` on Wear OS — a

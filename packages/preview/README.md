@@ -77,6 +77,11 @@ are independent: a watchOS skin can be drawn at a round size.
   frame from `payload.theme`, with the same defaults the native renderers use.
   Values that are not six-digit hex colors are ignored.
 - An unknown node type renders `unsupported: <type>`.
+- Icons are inline SVG, one 24 by 24 path per name of the schema's icon table
+  (`ICON_DRAWINGS`), drawn for this package and colored through the same
+  variables as text. They resemble the platform glyphs without reproducing
+  them. An icon node with a name the preview cannot draw renders
+  `unsupported: icon <name>`; a button or row with such a name shows no glyph.
 - A payload whose `version` is newer than this package supports renders one
   message asking to update, instead of the tree.
 - `PREVIEW_CSS` is plain CSS with no images or web fonts and is exported so a

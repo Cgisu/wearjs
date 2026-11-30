@@ -6,6 +6,8 @@ export {
   SUPPORTED_SCHEMA_VERSION,
   BACK_HANDLER,
 } from './render'
+export { ICON_DRAWINGS } from './icons'
+export type { IconDrawing } from './icons'
 export { toHtml } from './vnode'
 export type { PreviewAction, PreviewNode } from './vnode'
 export { DEFAULT_THEME, themeVariables } from './theme'

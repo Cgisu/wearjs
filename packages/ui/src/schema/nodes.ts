@@ -11,6 +11,8 @@
  *   breaking change.
  */
 
+import type { IconName } from './icons'
+
 export const SCHEMA_VERSION = 1
 
 /** Semantic colors — each renderer maps them to platform palettes. */
@@ -32,6 +34,12 @@ export type TextRole = (typeof TEXT_ROLES)[number]
 export const BUTTON_ROLES = ['primary', 'destructive'] as const
 export type ButtonRole = (typeof BUTTON_ROLES)[number]
 
+/** Icon sizes — mapped to a platform size per step, never to raw points. */
+export const ICON_SIZES = ['small', 'medium', 'large'] as const
+export type IconSize = (typeof ICON_SIZES)[number]
+
+export type { IconName }
+
 export interface TextNode {
   type: 'text'
   value: string
@@ -52,6 +60,8 @@ export interface ListItem {
   id: string
   label: string
   detail?: string
+  /** Leading glyph of the row, by semantic name (see `ICONS` in the schema entry). */
+  icon?: IconName
 }
 
 export interface ListNode {
@@ -67,6 +77,8 @@ export interface ButtonNode {
   /** Handler id; native sends an action when tapped. */
   onTap: string
   role?: ButtonRole
+  /** Glyph drawn before the label, by semantic name. */
+  icon?: IconName
 }
 
 export interface ProgressRingNode {
@@ -108,6 +120,19 @@ export interface DividerNode {
   type: 'divider'
 }
 
+/**
+ * A glyph from the cross-platform icon set, drawn with the platform's own
+ * symbols (SF Symbols on watchOS, Material icons on Wear OS). A renderer that
+ * does not know the name shows its "unsupported" treatment.
+ */
+export interface IconNode {
+  type: 'icon'
+  name: IconName
+  color?: GlanceColor
+  /** Defaults to `medium`. */
+  size?: IconSize
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -119,6 +144,7 @@ export type BodyNode =
   | CardNode
   | SectionHeaderNode
   | DividerNode
+  | IconNode
 
 export interface ScreenNode {
   type: 'screen'

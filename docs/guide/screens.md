@@ -86,7 +86,7 @@ defineApp({
 
 ### list
 
-Rows with an `id`, a `label`, and an optional `detail`. `onSelect` receives the id of the selected row. A list without `onSelect` is display only.
+Rows with an `id`, a `label`, an optional `detail`, and an optional `icon` drawn before the text (see [icon](#icon)). `onSelect` receives the id of the selected row. A list without `onSelect` is display only.
 
 ```js
 // run
@@ -101,7 +101,7 @@ defineApp({
         body: [
           WList({
             items: [
-              { id: 'run', label: 'Outdoor Run', detail: '5 km' },
+              { id: 'run', label: 'Outdoor Run', detail: '5 km', icon: 'location' },
               { id: 'swim', label: 'Pool Swim' },
             ],
             onSelect: id => set({ picked: id }),
@@ -116,7 +116,7 @@ defineApp({
 
 ### button
 
-`label`, `onTap`, and an optional `role`.
+`label`, `onTap`, an optional `role`, and an optional `icon` drawn before the label (see [icon](#icon)).
 
 ```js
 // run
@@ -134,7 +134,12 @@ defineApp({
             role: 'primary',
             onTap: () => set({ taps: state.taps + 1 }),
           }),
-          WButton({ label: 'Reset', role: 'destructive', onTap: () => set({ taps: 0 }) }),
+          WButton({
+            label: 'Reset',
+            role: 'destructive',
+            icon: 'refresh',
+            onTap: () => set({ taps: 0 }),
+          }),
         ],
       }),
   },
@@ -276,6 +281,33 @@ defineApp({
   },
 }).start()
 // expect: Divider
+```
+
+### icon
+
+A glyph from a small cross-platform set, drawn with the platform's own symbols: SF Symbols on watchOS and the Material icons that ship with Compose (`material-icons-core`) on Wear OS. `name` is required and `color` is a semantic color. `size` is `small`, `medium` (the default), or `large`, which the shells draw at 16, 24, and 36 points or dp. The same names work for the `icon` prop of a button and of a list row.
+
+The names are `heart`, `heart-outline`, `play`, `check`, `check-circle`, `close`, `plus`, `settings`, `bell`, `location`, `star`, `star-outline`, `phone`, `mail`, `chevron-right`, `chevron-left`, `chevron-up`, `chevron-down`, `info`, `warning`, `refresh`, `share`, `search`, `person`, `home`, `calendar`, `lock`, `send`, `delete`, `edit`, `list`, `menu`, `cart`, and `thumb-up`. Only glyphs that exist on both platforms are in the set. A name outside it is a validation error, and a shell that does not know a name (a newer app on an older shell) shows `unsupported: icon <name>` for an icon node and leaves the glyph out of a button or row.
+
+```js
+// run
+import { defineApp, WScreen, WIcon, WText } from '@wearjs/ui'
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: 'Icon',
+        body: [
+          WIcon({ name: 'heart', color: 'critical', size: 'large' }),
+          WText('Favorites', { role: 'caption', color: 'muted' }),
+          WIcon({ name: 'check', color: 'positive' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Icon
 ```
 
 ## The render payload

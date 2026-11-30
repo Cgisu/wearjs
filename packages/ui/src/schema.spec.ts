@@ -4,6 +4,7 @@ import {
   button,
   card,
   divider,
+  icon,
   list,
   metric,
   progressRing,
@@ -15,7 +16,7 @@ import {
 } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { defineTheme, resetTheme } from './theme'
-import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC, validatePayload } from './schema'
+import { ACTION_SPEC, ICONS, ICON_NAMES, NODE_SPECS, PAYLOAD_SPEC, validatePayload } from './schema'
 import type { PropSpec } from './schema'
 
 const fixtureDir = path.join(__dirname, 'fixtures')
@@ -41,12 +42,12 @@ describe('golden fixtures', () => {
           divider(),
           list({
             items: [
-              { id: 'run', label: 'Outdoor Run', detail: '5.2 km' },
+              { id: 'run', label: 'Outdoor Run', detail: '5.2 km', icon: 'location' },
               { id: 'swim', label: 'Pool Swim' },
             ],
             onSelect: noop,
           }),
-          button({ label: 'Stop', role: 'destructive', onTap: noop }),
+          button({ label: 'Stop', role: 'destructive', onTap: noop, icon: 'close' }),
           toggle({ label: 'Haptics', value: true, onChange: noop }),
           spacer(),
           card({
@@ -61,6 +62,7 @@ describe('golden fixtures', () => {
               }),
             ],
           }),
+          icon({ name: 'heart', color: 'critical', size: 'large' }),
         ],
       }),
       registry,
@@ -183,10 +185,89 @@ describe('validatePayload', () => {
     expect(validatePayload(payload)).toEqual(['screen.body[0].body[0].body[0].value: required'])
   })
 
+  describe('icons', () => {
+    const withIcons = (): Record<string, any> => {
+      const payload = valid()
+      payload.screen.body = [
+        { type: 'icon', name: 'heart', color: 'critical', size: 'small' },
+        { type: 'button', label: 'Go', onTap: 'h1', icon: 'play' },
+        { type: 'list', items: [{ id: 'a', label: 'A', icon: 'person' }] },
+      ]
+      return payload
+    }
+
+    it('accepts every name of the table, in every size, on every carrier', () => {
+      for (const name of ICON_NAMES) {
+        for (const size of ['small', 'medium', 'large']) {
+          const payload = valid()
+          payload.screen.body = [
+            { type: 'icon', name, size },
+            { type: 'button', label: 'Go', onTap: 'h1', icon: name },
+            { type: 'list', items: [{ id: 'a', label: 'A', icon: name }] },
+          ]
+          expect(validatePayload(payload)).toEqual([])
+        }
+      }
+    })
+
+    it('requires a name and names the valid ones for an unknown name', () => {
+      const payload = withIcons()
+      delete payload.screen.body[0].name
+      expect(validatePayload(payload)).toEqual(['screen.body[0].name: required'])
+      payload.screen.body[0].name = 'hart'
+      const [problem] = validatePayload(payload)
+      expect(problem).toContain('screen.body[0].name: expected one of heart, heart-outline,')
+      expect(problem).toContain('got "hart"')
+    })
+
+    it('rejects unknown names on buttons and list items, and unknown sizes', () => {
+      const payload = withIcons()
+      payload.screen.body[0].size = 'huge'
+      payload.screen.body[1].icon = 'rocket'
+      payload.screen.body[2].items[0].icon = 7
+      const problems = validatePayload(payload)
+      expect(problems).toHaveLength(3)
+      expect(problems[0]).toBe(
+        'screen.body[0].size: expected one of small, medium, large, got "huge"',
+      )
+      expect(problems[1]).toContain('screen.body[1].icon: expected one of heart,')
+      expect(problems[2]).toContain('screen.body[2].items[0].icon: expected one of heart,')
+    })
+  })
+
   it('validates the theme', () => {
     const payload = valid()
     payload.theme = { accent: 5 }
     expect(validatePayload(payload)).toEqual(['theme.accent: expected string, got number'])
+  })
+})
+
+describe('icon table', () => {
+  it('has unique, lowercase kebab-case names', () => {
+    expect(new Set(ICON_NAMES).size).toBe(ICON_NAMES.length)
+    for (const name of ICON_NAMES) expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/)
+  })
+
+  it('maps every name to an SF Symbol and a Material icon of the core artifact', () => {
+    for (const name of ICON_NAMES) {
+      const { sf, material } = ICONS[name]
+      expect(sf).toMatch(/^[a-z0-9]+(\.[a-z0-9]+)*$/)
+      expect(material).toMatch(/^(AutoMirrored\.)?(Filled|Outlined)\.[A-Z][A-Za-z]+$/)
+    }
+  })
+
+  it('maps no two names to the same glyph pair', () => {
+    const pairs = ICON_NAMES.map(name => `${ICONS[name].sf}|${ICONS[name].material}`)
+    expect(new Set(pairs).size).toBe(pairs.length)
+  })
+
+  it('is the value list of every icon prop in the specs', () => {
+    const carriers = [
+      NODE_SPECS.icon.props.name,
+      NODE_SPECS.button.props.icon,
+      NODE_SPECS.list.props.items.itemProps.icon,
+    ]
+    for (const prop of carriers) expect(prop.values).toEqual(ICON_NAMES)
   })
 })
 

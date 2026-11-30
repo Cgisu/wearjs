@@ -27,13 +27,14 @@ class RenderTreeParseTest {
         "body": [
           {"type": "text", "value": "hi", "color": "muted"},
           {"type": "metric", "label": "HR", "value": "72", "unit": "bpm", "color": "accent"},
-          {"type": "list", "items": [{"id": "a", "label": "A"}], "onSelect": "h1"},
-          {"type": "button", "label": "Go", "onTap": "h2", "role": "primary"},
+          {"type": "list", "items": [{"id": "a", "label": "A", "icon": "home"}], "onSelect": "h1"},
+          {"type": "button", "label": "Go", "onTap": "h2", "role": "primary", "icon": "play"},
           {"type": "progressRing", "value": 0.5, "label": "g", "color": "positive"},
           {"type": "toggle", "label": "Alerts", "value": true, "onChange": "h3"},
           {"type": "sectionHeader", "label": "Section"},
           {"type": "divider"},
-          {"type": "spacer"}
+          {"type": "spacer"},
+          {"type": "icon", "name": "heart", "color": "critical", "size": "large"}
         ]
       }
     }"""
@@ -42,7 +43,7 @@ class RenderTreeParseTest {
     assertEquals(1, payload.version)
     assertTrue(payload.canGoBack)
     assertEquals("Home", payload.title)
-    assertEquals(9, payload.body.size)
+    assertEquals(10, payload.body.size)
     assertTrue(payload.body[0] is BodyNode.Text)
     assertTrue(payload.body[1] is BodyNode.Metric)
     assertTrue(payload.body[2] is BodyNode.ListView)
@@ -52,6 +53,17 @@ class RenderTreeParseTest {
     assertTrue(payload.body[6] is BodyNode.SectionHeader)
     assertTrue(payload.body[7] is BodyNode.Divider)
     assertTrue(payload.body[8] is BodyNode.Spacer)
+    assertTrue(payload.body[9] is BodyNode.Icon)
+
+    val icon = payload.body[9] as BodyNode.Icon
+    assertEquals("heart", icon.name)
+    assertEquals("critical", icon.color)
+    assertEquals("large", icon.size)
+
+    val rows = payload.body[2] as BodyNode.ListView
+    assertEquals("home", rows.items[0].icon)
+    val button = payload.body[3] as BodyNode.Button
+    assertEquals("play", button.icon)
 
     val metric = payload.body[1] as BodyNode.Metric
     assertEquals("HR", metric.label)
@@ -62,6 +74,35 @@ class RenderTreeParseTest {
     val toggle = payload.body[5] as BodyNode.Toggle
     assertTrue(toggle.value)
     assertEquals("h3", toggle.onChange)
+  }
+
+  @Test
+  fun iconPropsAreOptionalAndAnUnknownNameStillParses() {
+    val json = """{
+      "version": 1,
+      "canGoBack": false,
+      "screen": {"body": [
+        {"type": "icon", "name": "heart"},
+        {"type": "icon", "name": "somethingNew", "size": "small"},
+        {"type": "button", "label": "Go", "onTap": "h1"},
+        {"type": "list", "items": [{"id": "a", "label": "A", "detail": "d"}]},
+        {"type": "card", "body": [{"type": "icon", "name": "bell", "color": "accent"}]}
+      ]}
+    }"""
+    val payload = RenderPayload.parse(json)!!
+
+    val plain = payload.body[0] as BodyNode.Icon
+    assertNull(plain.color)
+    assertNull(plain.size)
+    // The name is not validated by the parser; the renderer shows it as unsupported.
+    assertEquals("somethingNew", (payload.body[1] as BodyNode.Icon).name)
+    assertNull((payload.body[2] as BodyNode.Button).icon)
+    val entry = (payload.body[3] as BodyNode.ListView).items[0]
+    assertNull(entry.icon)
+    assertEquals("d", entry.detail)
+    val nested = (payload.body[4] as BodyNode.Card).body[0] as BodyNode.Icon
+    assertEquals("bell", nested.name)
+    assertEquals("accent", nested.color)
   }
 
   @Test

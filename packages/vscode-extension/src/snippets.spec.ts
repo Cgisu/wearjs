@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import * as ts from 'typescript'
 import * as ui from '@wearjs/ui'
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
 import { expandSnippet, generateSnippets, readBuilderShapes } from './build/snippets'
 
 const BUILDERS = path.resolve(__dirname, '../../ui/src/builders.ts')
@@ -52,6 +52,16 @@ describe('generated snippets', () => {
     expect(metric).toContain("label: '${1:label}'")
     expect(metric).toContain("color: '${4|")
     expect(metric.endsWith('$0')).toBe(true)
+  })
+
+  it('offers every icon name as a choice for WIcon and for the icon prop of WButton', () => {
+    const choices = `|${ICON_NAMES.join(',')}|`
+    const icon = snippets['wear.js WIcon']?.body.join('\n') ?? ''
+    expect(icon).toMatch(/^WIcon\(\{/)
+    expect(icon).toContain(`name: '\${1${choices}}'`)
+    expect(icon).toContain('size: ')
+    expect(expandSnippet(snippets['wear.js WIcon']?.body ?? [])).toContain("name: 'heart'")
+    expect(snippets['wear.js WButton']?.body.join('\n')).toContain(choices)
   })
 
   it('passes positional arguments by position', () => {

@@ -1,17 +1,19 @@
 import type { BodyNode, RenderPayload } from '@wearjs/ui'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { ICONS, ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
 import {
   BACK_ACTION,
   BUTTON_ROLES,
   GLANCE_COLORS,
+  ICON_SIZES,
   SCHEMA_VERSION,
   TEXT_ROLES,
 } from '../../ui/src/schema/nodes'
 import {
   BACK_HANDLER,
   DEFAULT_THEME,
+  ICON_DRAWINGS,
   DEVICE_SIZES,
   PREVIEW_CSS,
   RENDERED_NODE_TYPES,
@@ -83,7 +85,9 @@ describe('node coverage', () => {
     const types = Object.keys(NODE_SPECS).filter(t => t !== 'screen')
     expect([...RENDERED_NODE_TYPES].sort()).toEqual(types.sort())
     for (const type of types) {
-      const tree = renderPreview(withBody([{ type }]), options)
+      // An icon node needs a name to draw; every other node renders from its type alone.
+      const sample = type === 'icon' ? { type, name: ICON_NAMES[0] } : { type }
+      const tree = renderPreview(withBody([sample]), options)
       expect(byClass(tree, 'wear-unsupported')).toHaveLength(0)
       expect(all(tree).some(n => n.path === 'body.0')).toBe(true)
     }
@@ -118,7 +122,8 @@ describe('node coverage', () => {
     expect(at('body.6').classes).toEqual(
       expect.arrayContaining(['wear-button', 'wear-button-destructive']),
     )
-    expect(at('body.6').text).toBe('Stop')
+    expect(textOf(at('body.6')).trim()).toBe('Stop')
+    expect(at('body.6').children[0].classes).toContain('wear-icon-inline')
     expect(at('body.7').classes).toEqual(expect.arrayContaining(['wear-toggle', 'wear-on']))
     expect(at('body.7').attrs['aria-checked']).toBe('true')
     expect(at('body.8').classes).toContain('wear-spacer')
@@ -126,6 +131,10 @@ describe('node coverage', () => {
     expect(at('body.9.body.0').classes).toContain('wear-role-caption')
     expect(at('body.9.body.1').classes).toContain('wear-button-primary')
     expect(at('body.9.body.2.body.1').classes).toContain('wear-color-critical')
+    expect(at('body.10').classes).toEqual(
+      expect.arrayContaining(['wear-icon', 'wear-icon-large', 'wear-color-critical']),
+    )
+    expect(at('body.5.items.0').classes).toContain('wear-row-icon')
   })
 
   it('gives each source node a unique path that resolves in the payload', () => {
@@ -237,6 +246,119 @@ describe('toHtml', () => {
     const html = toHtml(renderPreview(withBody([{ type: 'divider' }]), options))
     expect(html).toContain('<hr class="wear-divider" data-wear-path="body.0">')
     expect(html).not.toContain('</hr>')
+  })
+})
+
+describe('icons', () => {
+  it('draws every name of the schema table, and only those', () => {
+    const undrawn = ICON_NAMES.filter(
+      name => !Object.prototype.hasOwnProperty.call(ICON_DRAWINGS, name),
+    )
+    expect(undrawn).toEqual([])
+    expect(Object.keys(ICON_DRAWINGS).sort()).toEqual([...ICON_NAMES].sort())
+    for (const [name, drawing] of Object.entries(ICON_DRAWINGS)) {
+      expect(drawing.d).toMatch(/^M[-0-9A-Za-z .,]+$/)
+      expect(drawing.d.length).toBeGreaterThan(8)
+      expect(typeof drawing.fill).toBe('boolean')
+      expect(name).toBe(name.toLowerCase())
+    }
+    // Two names never share a drawing, unless they differ in fill (outline versions).
+    const keys = Object.values(ICON_DRAWINGS).map(d => `${d.d}|${d.fill}`)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('renders an icon node as an inline svg with size and semantic color classes', () => {
+    for (const name of ICON_NAMES) {
+      const tree = renderPreview(
+        withBody([{ type: 'icon', name, color: 'warning', size: 'large' }]),
+        options,
+      )
+      const svg = all(tree).find(n => n.path === 'body.0') as PreviewNode
+      expect(svg.tag).toBe('svg')
+      expect(svg.attrs.viewBox).toBe('0 0 24 24')
+      expect(svg.attrs.role).toBe('img')
+      expect(svg.attrs['aria-label']).toBe(name.replace(/-/g, ' '))
+      expect(svg.classes).toEqual(
+        expect.arrayContaining(['wear-icon', 'wear-icon-large', 'wear-color-warning']),
+      )
+      expect(svg.children).toHaveLength(1)
+      expect(svg.children[0].tag).toBe('path')
+      expect(svg.children[0].attrs.d).toBe(ICON_DRAWINGS[name].d)
+    }
+  })
+
+  it('defaults to medium and default color, and maps every size to a class', () => {
+    const plain = renderPreview(withBody([{ type: 'icon', name: 'heart' }]), options)
+    expect(byClass(plain, 'wear-icon')[0].classes).toEqual(
+      expect.arrayContaining(['wear-icon-medium', 'wear-color-default']),
+    )
+    for (const size of ICON_SIZES) {
+      const tree = renderPreview(withBody([{ type: 'icon', name: 'heart', size }]), options)
+      expect(byClass(tree, `wear-icon-${size}`)).toHaveLength(1)
+      expect(PREVIEW_CSS).toContain(`.wear-icon-${size} {`)
+    }
+  })
+
+  it('serializes to inline svg markup coloured through the CSS variables', () => {
+    const html = toHtml(
+      renderPreview(withBody([{ type: 'icon', name: 'star', color: 'accent' }]), options),
+    )
+    expect(html).toContain('<svg class="wear-icon wear-icon-medium wear-color-accent"')
+    expect(html).toContain('<path class="wear-icon-fill" d="')
+    expect(PREVIEW_CSS).toContain('.wear-color-accent { --wear-c: var(--wear-accent); }')
+    expect(PREVIEW_CSS).toContain('color: var(--wear-c, currentColor)')
+  })
+
+  it('shows the unsupported placeholder for a name the preview does not draw', () => {
+    const tree = renderPreview(
+      withBody([{ type: 'icon', name: 'rocket' }, { type: 'icon' }] as never),
+      options,
+    )
+    expect(byClass(tree, 'wear-unsupported').map(n => n.text)).toEqual([
+      'unsupported: icon rocket',
+      'unsupported: icon ',
+    ])
+  })
+
+  it('draws the glyph before the label of a button and of a list row', () => {
+    const tree = renderPreview(
+      withBody([
+        { type: 'button', label: 'Go', onTap: 'h1', icon: 'play' },
+        { type: 'button', label: 'Plain', onTap: 'h2' },
+        {
+          type: 'list',
+          onSelect: 'h3',
+          items: [
+            { id: 'a', label: 'A', detail: 'd', icon: 'home' },
+            { id: 'b', label: 'B' },
+            { id: 'c', label: 'C', icon: 'rocket' },
+          ],
+        },
+      ] as never),
+      options,
+    )
+    const at = (path: string) => all(tree).find(n => n.path === path) as PreviewNode
+    const withIcon = at('body.0')
+    expect(withIcon.classes).toContain('wear-button-icon')
+    expect(withIcon.children.map(n => n.tag)).toEqual(['svg', 'span'])
+    expect(withIcon.children[0].classes).toContain('wear-icon-inline')
+    expect(withIcon.children[0].attrs['aria-hidden']).toBe('true')
+    expect(textOf(withIcon).trim()).toBe('Go')
+    expect(withIcon.action).toEqual({ handlerId: 'h1' })
+    // Without an icon the button is unchanged.
+    expect(at('body.1').text).toBe('Plain')
+    expect(at('body.1').children).toEqual([])
+
+    const row = at('body.2.items.0')
+    expect(row.classes).toContain('wear-row-icon')
+    expect(row.children[0].tag).toBe('svg')
+    expect(textOf(row)).toContain('A')
+    expect(textOf(row)).toContain('d')
+    expect(at('body.2.items.1').classes).not.toContain('wear-row-icon')
+    // An unknown name leaves the row without a glyph and keeps the label.
+    expect(at('body.2.items.2').classes).not.toContain('wear-row-icon')
+    expect(textOf(at('body.2.items.2'))).toBe('C')
+    expect(ICONS.play.sf).toBe('play.fill')
   })
 })
 

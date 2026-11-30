@@ -1,4 +1,5 @@
-import { BUTTON_ROLES, GLANCE_COLORS, TEXT_ROLES } from './nodes'
+import { ICON_NAMES } from './icons'
+import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
 
 /**
  * The render-tree schema as data. `nodes.ts` holds the TypeScript interfaces
@@ -122,6 +123,12 @@ export const NODE_SPECS = {
           },
           label: { kind: 'string', required: true, doc: 'Primary text of the row.' },
           detail: { kind: 'string', required: false, doc: 'Secondary text of the row.' },
+          icon: {
+            kind: 'enum',
+            required: false,
+            values: ICON_NAMES,
+            doc: 'Glyph drawn before the row text, by semantic icon name.',
+          },
         },
       },
       onSelect: {
@@ -149,6 +156,12 @@ export const NODE_SPECS = {
         required: false,
         values: BUTTON_ROLES,
         doc: 'Visual emphasis of the button.',
+      },
+      icon: {
+        kind: 'enum',
+        required: false,
+        values: ICON_NAMES,
+        doc: 'Glyph drawn before the label, by semantic icon name.',
       },
     },
   },
@@ -229,6 +242,34 @@ export const NODE_SPECS = {
     interactive: false,
     container: false,
     props: {},
+  },
+  icon: {
+    summary:
+      'A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS.',
+    builder: 'icon',
+    component: 'WIcon',
+    interactive: false,
+    container: false,
+    props: {
+      name: {
+        kind: 'enum',
+        required: true,
+        values: ICON_NAMES,
+        doc: 'Semantic icon name. A renderer that does not know the name shows its unsupported treatment.',
+      },
+      color: {
+        kind: 'color',
+        required: false,
+        values: GLANCE_COLORS,
+        doc: 'Semantic color of the glyph.',
+      },
+      size: {
+        kind: 'enum',
+        required: false,
+        values: ICON_SIZES,
+        doc: 'Glyph size, small, medium or large; medium when omitted.',
+      },
+    },
   },
 } as const satisfies Record<string, NodeSpec>
 
