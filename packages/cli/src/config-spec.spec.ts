@@ -195,6 +195,11 @@ describe('config spec defaults', () => {
     'capabilities.health': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).health).toBe(def('capabilities.health'))
     },
+    'capabilities.secureStorage': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).secureStorage).toBe(
+        def('capabilities.secureStorage'),
+      )
+    },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
     },

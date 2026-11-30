@@ -187,11 +187,12 @@ Check that platform toolchains are installed.
 
 ### `capabilities`
 
-| Key                    | Type    | Default | Description                                                                                                                                                    |
-| ---------------------- | ------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics` | boolean | `true`  | Vibration through @wearjs/plugin-haptics; on Wear OS it adds the VIBRATE permission.                                                                           |
-| `capabilities.storage` | boolean | `true`  | Key-value storage through @wearjs/plugin-storage.                                                                                                              |
-| `capabilities.health`  | boolean | `false` | Heart rate and workout streaming through @wearjs/plugin-health; it adds the HealthKit usage description on watchOS and the BODY_SENSORS permission on Wear OS. |
+| Key                          | Type    | Default | Description                                                                                                                                                                                                                                     |
+| ---------------------------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | boolean | `true`  | Vibration through @wearjs/plugin-haptics; on Wear OS it adds the VIBRATE permission.                                                                                                                                                            |
+| `capabilities.storage`       | boolean | `true`  | Key-value storage through @wearjs/plugin-storage.                                                                                                                                                                                               |
+| `capabilities.health`        | boolean | `false` | Heart rate and workout streaming through @wearjs/plugin-health; it adds the HealthKit usage description on watchOS and the BODY_SENSORS permission on Wear OS.                                                                                  |
+| `capabilities.secureStorage` | boolean | `false` | String values kept by the platform keystore through @wearjs/plugin-secure-storage: Keychain Services on watchOS and an Android Keystore key on Wear OS. On Wear OS it also excludes the encrypted values from cloud backup and device transfer. |
 
 ### `network`
 

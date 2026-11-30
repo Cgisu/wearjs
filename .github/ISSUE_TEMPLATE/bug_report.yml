@@ -11,8 +11,13 @@ body:
         - '@wearjs/ui'
         - '@wearjs/wearx'
         - '@wearjs/cli'
+        - '@wearjs/preview'
+        - '@wearjs/devtools'
+        - Chrome extension
+        - VS Code extension
         - '@wearjs/plugin-haptics'
         - '@wearjs/plugin-storage'
+        - '@wearjs/plugin-secure-storage'
         - '@wearjs/plugin-phone-link'
         - '@wearjs/plugin-health'
         - other / unsure

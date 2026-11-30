@@ -8,9 +8,11 @@ import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './i
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import {
   appPluginsKt,
+  keystoreCipherKt,
   mainActivityKt,
   renderModelKt,
   renderTreeScreenKt,
+  secureEnvelopeKt,
   SHELL_PACKAGE,
   wearRuntimeKt,
 } from './wearos-kotlin'
@@ -19,6 +21,7 @@ import {
   devChannelTestPath,
   renderInteractionTestKt,
   renderTreeParseTestKt,
+  secureEnvelopeTestKt,
 } from './wearos-kotlin-tests'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 
@@ -139,6 +142,36 @@ const applicationIdFor = (ctx: PlatformContext): string => {
 /** Fully qualified so the manifest does not depend on the application id. */
 const ACTIVITY_CLASS = `${SHELL_PACKAGE}.MainActivity`
 
+/** Backup rules of the SecureStorage values file, set by the manifest when the capability is on. */
+const SECURE_STORAGE_PREFS_FILE = 'wear_secure_storage.xml'
+const BACKUP_RULES = 'wear_backup_rules'
+const EXTRACTION_RULES = 'wear_data_extraction_rules'
+
+/**
+ * Excludes only the secure-storage preferences file, so every other file keeps
+ * the default backup behaviour (an <include> would switch the default off).
+ * The values are sealed with a keystore key that is not backed up, so a
+ * restored copy could never be read: developer.android.com/identity/data/autobackup
+ */
+const backupRulesXml = `<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower (android:fullBackupContent). -->
+<full-backup-content>
+  <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
+</full-backup-content>
+`
+
+/** Android 12 and higher (android:dataExtractionRules), for cloud backup and device transfer alike. */
+const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
+  </device-transfer>
+</data-extraction-rules>
+`
+
 const androidManifest = (
   appName: string,
   caps: ShellCapabilities,
@@ -152,7 +185,7 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
       android:label="${xmlAttr(appName)}"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
-      android:usesCleartextTraffic="\${usesCleartextTraffic}"
+${caps.secureStorage ? `      android:dataExtractionRules="@xml/${EXTRACTION_RULES}"\n      android:fullBackupContent="@xml/${BACKUP_RULES}"\n` : ''}      android:usesCleartextTraffic="\${usesCleartextTraffic}"
       android:theme="@style/Theme.App">
 
     <!-- Watch apps must declare standalone for the Play Store
@@ -462,6 +495,17 @@ include ':app'
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
+      // The SecureStorage sources exist only with the capability on; `wear sync`
+      // deletes them when it is turned off again.
+      ...(caps.secureStorage
+        ? [
+            { path: `${sourceDir}/SecureEnvelope.kt`, content: secureEnvelopeKt() },
+            { path: `${sourceDir}/KeystoreCipher.kt`, content: keystoreCipherKt() },
+            { path: `${testDir}/SecureEnvelopeTest.kt`, content: secureEnvelopeTestKt() },
+            { path: `${resDir}/xml/${BACKUP_RULES}.xml`, content: backupRulesXml },
+            { path: `${resDir}/xml/${EXTRACTION_RULES}.xml`, content: dataExtractionRulesXml },
+          ]
+        : []),
       // The development channel is a source set: the debug variant has the
       // channel, the release variant a stand-in that does nothing.
       { path: devChannelPath('debug', packagePath), content: wearDevChannelDebugKt(SHELL_PACKAGE) },

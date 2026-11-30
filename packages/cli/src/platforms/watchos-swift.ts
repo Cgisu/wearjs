@@ -216,7 +216,7 @@ export const wearRuntimeSwift = (
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
   allowedHosts: string[] = [],
 ): string => `import Foundation
-import WatchKit
+${capabilities.secureStorage ? 'import Security\n' : ''}import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
 private func wearHostTrampoline(
@@ -323,6 +323,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -633,6 +634,127 @@ ${
         complete(nil, nil)
       default:
         complete(nil, "Storage.\\(method) is not supported")
+      }
+    }
+  }
+`
+    : ''
+}${
+  capabilities.secureStorage
+    ? `
+  // MARK: - built-in SecureStorage plugin (@wearjs/plugin-secure-storage), opt-in
+
+  /// Keychain Services generic-password items, one per key, in the app's own
+  /// access group: no keychain-sharing entitlement is involved
+  /// (developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps).
+  private func registerSecureStoragePlugin() {
+    let service = (Bundle.main.bundleIdentifier ?? "wear") + ".wear.secure-storage"
+    // The value is stored as a format byte followed by UTF-8, so an empty
+    // string is still a non-empty item.
+    let formatByte: UInt8 = 1
+    let queue = DispatchQueue(label: "wear-secure-storage")
+
+    func describe(_ operation: String, _ status: OSStatus) -> String {
+      var text = "SecureStorage.\\(operation) failed: Keychain status \\(status)"
+      if let detail = SecCopyErrorMessageString(status, nil) as String? {
+        text += " (\\(detail))"
+      }
+      return text
+    }
+
+    // Every query is limited to this service and to items that stay on this device.
+    func query(_ account: String?) -> [String: Any] {
+      var query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrSynchronizable as String: false,
+      ]
+      if let account = account { query[kSecAttrAccount as String] = account }
+      return query
+    }
+
+    func json(_ object: [String: Any]) -> String {
+      let data = try? JSONSerialization.data(withJSONObject: object)
+      return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    }
+
+    registerPlugin("SecureStorage") { method, argsJson, complete in
+      let args = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
+      let key = (args["key"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+      queue.async {
+        switch method {
+        case "get":
+          guard let key = key else {
+            complete(nil, "SecureStorage.get needs a key")
+            return
+          }
+          var lookup = query(key)
+          lookup[kSecReturnData as String] = true
+          lookup[kSecMatchLimit as String] = kSecMatchLimitOne
+          var item: CFTypeRef?
+          let status = SecItemCopyMatching(lookup as CFDictionary, &item)
+          if status == errSecItemNotFound {
+            complete(json(["value": NSNull()]), nil)
+          } else if status != errSecSuccess {
+            complete(nil, describe("get", status))
+          } else if let data = item as? Data, data.first == formatByte,
+            let value = String(data: data.dropFirst(), encoding: .utf8)
+          {
+            complete(json(["value": value]), nil)
+          } else {
+            complete(nil, "SecureStorage.get: the stored value for key \\"\\(key)\\" is not in a known format")
+          }
+        case "set":
+          guard let key = key, let value = args["value"] as? String else {
+            complete(nil, "SecureStorage.set needs key and value")
+            return
+          }
+          var data = Data([formatByte])
+          data.append(Data(value.utf8))
+          // Readable by the app after the first unlock and never leaves this
+          // device (developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly).
+          let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+          let updated = SecItemUpdate(
+            query(key) as CFDictionary,
+            [kSecValueData as String: data, kSecAttrAccessible as String: accessible] as CFDictionary)
+          if updated == errSecSuccess {
+            complete(nil, nil)
+          } else if updated == errSecItemNotFound {
+            var attributes = query(key)
+            attributes[kSecValueData as String] = data
+            attributes[kSecAttrAccessible as String] = accessible
+            let added = SecItemAdd(attributes as CFDictionary, nil)
+            complete(nil, added == errSecSuccess ? nil : describe("set", added))
+          } else {
+            complete(nil, describe("set", updated))
+          }
+        case "remove":
+          guard let key = key else {
+            complete(nil, "SecureStorage.remove needs a key")
+            return
+          }
+          let status = SecItemDelete(query(key) as CFDictionary)
+          complete(nil, status == errSecSuccess || status == errSecItemNotFound ? nil : describe("remove", status))
+        case "clear":
+          let status = SecItemDelete(query(nil) as CFDictionary)
+          complete(nil, status == errSecSuccess || status == errSecItemNotFound ? nil : describe("clear", status))
+        case "keys":
+          var lookup = query(nil)
+          lookup[kSecReturnAttributes as String] = true
+          lookup[kSecMatchLimit as String] = kSecMatchLimitAll
+          var items: CFTypeRef?
+          let status = SecItemCopyMatching(lookup as CFDictionary, &items)
+          if status == errSecItemNotFound {
+            complete(json(["keys": [String]()]), nil)
+          } else if status != errSecSuccess {
+            complete(nil, describe("keys", status))
+          } else {
+            let rows = (items as? [[String: Any]]) ?? []
+            complete(json(["keys": rows.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()]), nil)
+          }
+        default:
+          complete(nil, "SecureStorage.\\(method) is not supported")
+        }
       }
     }
   }

@@ -246,12 +246,14 @@ describe('capability-gated bridge', () => {
 
   it('names the fix when a known plugin is disabled', () => {
     const swift = runtime('watchos', { storage: false, health: true })
-    expect(swift).toContain('wearDisabledPlugins: [String: String] = ["Storage": "storage"]')
+    expect(swift).toContain(
+      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage"]',
+    )
     expect(swift).toContain(
       '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
     )
     const kotlin = runtime('wearos', { storage: false, health: true })
-    expect(kotlin).toContain('mapOf("Storage" to "storage")')
+    expect(kotlin).toContain('mapOf("Storage" to "storage", "SecureStorage" to "secureStorage")')
     expect(kotlin).toContain(
       '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
     )
@@ -259,9 +261,12 @@ describe('capability-gated bridge', () => {
 
   it('lists health as disabled by default and nothing disabled when all are on', () => {
     expect(runtime('watchos')).toContain(
-      'wearDisabledPlugins: [String: String] = ["Health": "health"]',
+      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage"]',
     )
-    expect(runtime('wearos', { health: true })).toContain('mapOf()')
+    expect(runtime('wearos', { health: true, secureStorage: true })).toContain('mapOf()')
+    expect(runtime('watchos', { health: true, secureStorage: true })).toContain(
+      'wearDisabledPlugins: [String: String] = [:]',
+    )
   })
 
   it('keeps the plain not-implemented message for unknown plugins', () => {
@@ -280,7 +285,9 @@ describe('capabilities validation', () => {
   const check = (capabilities: unknown) => () => validateConfig({ ...base, capabilities })
 
   it('accepts the known boolean flags', () => {
-    expect(check({ haptics: false, storage: true, health: true })).not.toThrow()
+    expect(
+      check({ haptics: false, storage: true, health: true, secureStorage: true }),
+    ).not.toThrow()
     expect(check({})).not.toThrow()
   })
 

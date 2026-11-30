@@ -129,6 +129,12 @@ importers:
         specifier: workspace:^
         version: link:../../core
 
+  packages/plugins/secure-storage:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/plugins/storage:
     devDependencies:
       '@wearjs/core':

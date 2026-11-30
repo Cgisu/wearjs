@@ -1,0 +1,286 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { addPlatform } from './commands/add'
+import { initProject } from './commands/init'
+import { syncProject } from './commands/sync'
+import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
+import { CONFIG_SPEC, configJsonSchema } from './config-spec'
+import { getPlatformDefinition } from './platforms'
+import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+
+const generate = (platform: 'watchos' | 'wearos', secureStorage?: boolean) =>
+  getPlatformDefinition(platform).generate({
+    projectDir: '/p',
+    platformDir: `/p/platforms/${platform}`,
+    config: {
+      ...base,
+      ...(secureStorage === undefined ? {} : { capabilities: { secureStorage } }),
+    },
+  })
+
+type Files = ReturnType<typeof generate>
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const SWIFT = 'Sources/WearRuntime.swift'
+const KOTLIN = 'wearjs/shell/WearRuntime.kt'
+const MANIFEST = 'AndroidManifest.xml'
+
+const permissions = (manifest: string): string[] =>
+  [...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(m => m[1])
+
+describe('secureStorage capability', () => {
+  it('is off by default and in the configuration spec', () => {
+    expect(DEFAULT_CAPABILITIES.secureStorage).toBe(false)
+    expect(resolveCapabilities(base).secureStorage).toBe(false)
+    expect(
+      resolveCapabilities({ ...base, capabilities: { secureStorage: true } }).secureStorage,
+    ).toBe(true)
+    expect(CONFIG_SPEC.capabilities.fields.secureStorage.default).toBe(false)
+    const schema = configJsonSchema() as any
+    expect(schema.properties.capabilities.properties.secureStorage).toMatchObject({
+      type: 'boolean',
+      default: false,
+    })
+  })
+
+  it('validates as a boolean', () => {
+    expect(() => validateConfig({ ...base, capabilities: { secureStorage: true } })).not.toThrow()
+    expect(() => validateConfig({ ...base, capabilities: { secureStorage: 'yes' } })).toThrow(
+      'capabilities.secureStorage must be true or false',
+    )
+  })
+
+  describe('off', () => {
+    it.each([[undefined], [false]])('generates no handler for %p', flag => {
+      const swift = text(generate('watchos', flag), SWIFT)
+      const kotlin = text(generate('wearos', flag), KOTLIN)
+      expect(swift).not.toMatch(/registerSecureStoragePlugin\(\)\s*$/m)
+      expect(swift).toContain('// secureStorage capability off')
+      expect(swift).not.toContain('kSecClassGenericPassword')
+      expect(swift).not.toContain('import Security')
+      expect(kotlin).not.toMatch(/registerSecureStoragePlugin\(\)\s*$/m)
+      expect(kotlin).toContain('// secureStorage capability off')
+      expect(kotlin).not.toContain('KeystoreCipher')
+    })
+
+    it('fails a call with the setting to enable, on both shells', () => {
+      expect(text(generate('watchos'), SWIFT)).toContain('"SecureStorage": "secureStorage"')
+      expect(text(generate('wearos'), KOTLIN)).toContain('"SecureStorage" to "secureStorage"')
+      expect(text(generate('watchos'), SWIFT)).toContain(
+        '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
+      )
+    })
+
+    it('generates no Android sources, tests, backup rules or manifest attributes', () => {
+      const files = generate('wearos')
+      for (const name of [
+        'SecureEnvelope.kt',
+        'KeystoreCipher.kt',
+        'SecureEnvelopeTest.kt',
+        'wear_backup_rules.xml',
+        'wear_data_extraction_rules.xml',
+      ]) {
+        expect(find(files, name)).toBeUndefined()
+      }
+      const manifest = text(files, MANIFEST)
+      expect(manifest).not.toContain('dataExtractionRules')
+      expect(manifest).not.toContain('fullBackupContent')
+    })
+  })
+
+  describe('on', () => {
+    const swift = text(generate('watchos', true), SWIFT)
+    const kotlin = text(generate('wearos', true), KOTLIN)
+
+    it('registers the handler and no longer lists it as disabled', () => {
+      expect(swift).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
+      expect(swift).toContain('private func registerSecureStoragePlugin()')
+      expect(swift).toContain('registerPlugin("SecureStorage")')
+      expect(swift).not.toContain('"SecureStorage": "secureStorage"')
+      expect(kotlin).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
+      expect(kotlin).toContain('registerPlugin("SecureStorage")')
+      expect(kotlin).not.toContain('"SecureStorage" to "secureStorage"')
+    })
+
+    it('stores Keychain generic passwords, device-only and not synchronized, on watchOS', () => {
+      expect(swift).toContain('import Security')
+      expect(swift).toContain('kSecClass as String: kSecClassGenericPassword')
+      expect(swift).toContain('kSecAttrService as String: service')
+      expect(swift).toContain('".wear.secure-storage"')
+      expect(swift).toContain('kSecAttrSynchronizable as String: false')
+      expect(swift).toContain('kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly')
+      expect(swift).not.toContain('kSecAttrAccessGroup')
+      expect(swift).toContain('SecItemUpdate(')
+      expect(swift).toContain('errSecItemNotFound')
+      expect(swift).toContain('SecCopyErrorMessageString(status, nil)')
+      expect(swift).toContain('Keychain status')
+    })
+
+    it('limits clear and keys to the plugin service', () => {
+      // Both build their query from the service-bound helper.
+      expect(swift).toContain('SecItemDelete(query(nil) as CFDictionary)')
+      expect(swift).toContain('var lookup = query(nil)')
+    })
+
+    it('seals values with a keystore AES-GCM key on Wear OS', () => {
+      const files = generate('wearos', true)
+      const cipher = text(files, 'KeystoreCipher.kt')
+      expect(cipher).toContain('"AndroidKeyStore"')
+      expect(cipher).toContain('"AES/GCM/NoPadding"')
+      expect(cipher).toContain('PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT')
+      expect(cipher).toContain('.setKeySize(256)')
+      expect(cipher).toContain('setRandomizedEncryptionRequired(true)')
+      expect(cipher).toContain('KEY_ALIAS = "wearjs.secure-storage.v1"')
+      expect(cipher).toContain('cipher.updateAAD(associatedData)')
+      expect(cipher).not.toContain('setUserAuthenticationRequired')
+      expect(kotlin).toContain('getSharedPreferences("wear_secure_storage"')
+      expect(kotlin).toContain('.commit()')
+      expect(kotlin).toContain('could not be read')
+    })
+
+    it('keeps the envelope free of Android classes so JVM tests can run it', () => {
+      const envelope = text(generate('wearos', true), 'SecureEnvelope.kt')
+      expect(envelope).not.toMatch(/import android\./)
+      expect(envelope).toContain('import java.util.Base64')
+      expect(envelope).not.toContain('android.util.Base64')
+      expect(envelope).toContain('interface SecureCipher')
+    })
+
+    it('excludes only the values file from cloud backup and device transfer', () => {
+      const files = generate('wearos', true)
+      const manifest = text(files, MANIFEST)
+      expect(manifest).toContain('android:dataExtractionRules="@xml/wear_data_extraction_rules"')
+      expect(manifest).toContain('android:fullBackupContent="@xml/wear_backup_rules"')
+      const extraction = text(files, 'res/xml/wear_data_extraction_rules.xml')
+      expect(extraction).toContain('<cloud-backup>')
+      expect(extraction).toContain('<device-transfer>')
+      expect(
+        extraction.match(/<exclude domain="sharedpref" path="wear_secure_storage.xml" \/>/g),
+      ).toHaveLength(2)
+      const legacy = text(files, 'res/xml/wear_backup_rules.xml')
+      expect(legacy).toContain('<exclude domain="sharedpref" path="wear_secure_storage.xml" />')
+      // An <include> would turn the default backup of everything else off.
+      expect(extraction).not.toContain('<include')
+      expect(legacy).not.toContain('<include')
+      // The excluded file is the one the handler writes.
+      expect(text(files, 'WearRuntime.kt')).toContain('"wear_secure_storage"')
+    })
+
+    it('generates the JVM envelope tests', () => {
+      const test = text(generate('wearos', true), 'SecureEnvelopeTest.kt')
+      for (const name of [
+        'roundTripsValues',
+        'bindsTheValueToItsKey',
+        'rejectsATruncatedEnvelope',
+        'rejectsAModifiedEnvelope',
+        'rejectsAnUnknownVersionByte',
+      ]) {
+        expect(test).toContain(`fun ${name}()`)
+      }
+      expect(test).not.toContain('android.')
+    })
+  })
+
+  describe('what it does not change', () => {
+    const lines = (files: Files, suffix: string) => text(files, suffix)
+
+    it('keeps the permissions, dependencies, entitlements and privacy manifest as they are', () => {
+      const off = { watchos: generate('watchos'), wearos: generate('wearos') }
+      const on = { watchos: generate('watchos', true), wearos: generate('wearos', true) }
+      expect(permissions(lines(on.wearos, MANIFEST))).toEqual(
+        permissions(lines(off.wearos, MANIFEST)),
+      )
+      expect(permissions(lines(on.wearos, MANIFEST))).toEqual([
+        'android.permission.INTERNET',
+        'android.permission.VIBRATE',
+      ])
+      expect(lines(on.wearos, 'app/build.gradle')).toBe(lines(off.wearos, 'app/build.gradle'))
+      expect(lines(on.wearos, 'app/build.gradle')).not.toContain('security-crypto')
+      expect(lines(on.watchos, 'project.yml')).toBe(lines(off.watchos, 'project.yml'))
+      expect(lines(on.watchos, 'project.yml')).not.toMatch(/entitlements|keychain/i)
+      expect(find(on.watchos, '.entitlements')).toBeUndefined()
+      expect(lines(on.watchos, 'PrivacyInfo.xcprivacy')).toBe(
+        lines(off.watchos, 'PrivacyInfo.xcprivacy'),
+      )
+      expect(
+        on.watchos.filter(f => !off.watchos.some(o => o.path === f.path)).map(f => f.path),
+      ).toEqual([])
+    })
+
+    it('adds exactly the documented Android files', () => {
+      const added = generate('wearos', true)
+        .map(f => f.path)
+        .filter(p => !generate('wearos').some(o => o.path === p))
+        .sort()
+      expect(added).toEqual([
+        'app/src/main/java/wearjs/shell/KeystoreCipher.kt',
+        'app/src/main/java/wearjs/shell/SecureEnvelope.kt',
+        'app/src/main/res/xml/wear_backup_rules.xml',
+        'app/src/main/res/xml/wear_data_extraction_rules.xml',
+        'app/src/test/java/wearjs/shell/SecureEnvelopeTest.kt',
+      ])
+    })
+  })
+
+  describe('wear sync', () => {
+    const project = (): string => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-secure-'))
+      initProject({ projectDir: dir, appName: 'My Watch App', appId: 'com.example.mywatch' })
+      fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      return dir
+    }
+    const setFlag = (dir: string, value: boolean): void => {
+      const config = loadConfig(dir)
+      config.capabilities = { secureStorage: value }
+      writeConfig(dir, config)
+    }
+    const rules = 'platforms/wearos/app/src/main/res/xml/wear_backup_rules.xml'
+    const envelope = 'platforms/wearos/app/src/main/java/wearjs/shell/SecureEnvelope.kt'
+
+    it('adds the files when the flag turns on, removes them when it turns off, and then rewrites nothing', () => {
+      const dir = project()
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      expect(fs.existsSync(path.join(dir, rules))).toBe(false)
+
+      setFlag(dir, true)
+      syncProject(dir)
+      expect(fs.existsSync(path.join(dir, rules))).toBe(true)
+      expect(fs.existsSync(path.join(dir, envelope))).toBe(true)
+      expect(
+        fs.readFileSync(path.join(dir, 'platforms/watchos/Sources/WearRuntime.swift'), 'utf8'),
+      ).toContain('registerPlugin("SecureStorage")')
+      // The second sync finds nothing to rewrite.
+      expect(syncProject(dir).map(r => r.refreshed)).toEqual([[], []])
+
+      setFlag(dir, false)
+      syncProject(dir)
+      expect(fs.existsSync(path.join(dir, rules))).toBe(false)
+      expect(fs.existsSync(path.join(dir, envelope))).toBe(false)
+      expect(
+        fs.readFileSync(
+          path.join(dir, 'platforms/wearos/app/src/main/AndroidManifest.xml'),
+          'utf8',
+        ),
+      ).not.toContain('fullBackupContent')
+      expect(syncProject(dir).map(r => r.refreshed)).toEqual([[], []])
+    })
+
+    it('reads the flag from wear.config.json', () => {
+      const dir = project()
+      setFlag(dir, true)
+      expect(fs.readFileSync(path.join(dir, CONFIG_FILE), 'utf8')).toContain(
+        '"secureStorage": true',
+      )
+    })
+  })
+})

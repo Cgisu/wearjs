@@ -168,6 +168,13 @@ export const CONFIG_SPEC = {
           'Heart rate and workout streaming through @wearjs/plugin-health; it adds the HealthKit usage description on watchOS and the BODY_SENSORS permission on Wear OS.',
         example: true,
       },
+      secureStorage: {
+        type: 'boolean',
+        default: false,
+        description:
+          'String values kept by the platform keystore through @wearjs/plugin-secure-storage: Keychain Services on watchOS and an Android Keystore key on Wear OS. On Wear OS it also excludes the encrypted values from cloud backup and device transfer.',
+        example: true,
+      },
     },
   },
   network: {

@@ -24,7 +24,7 @@ The full list of keys, with types, defaults, and descriptions, is the generated 
     "minSdkVersion": 30,
     "targetSdkVersion": 35
   },
-  "capabilities": { "haptics": true, "storage": true, "health": false },
+  "capabilities": { "haptics": true, "storage": true, "health": false, "secureStorage": false },
   "network": { "allow": ["api.example.com", "*.example.org"] }
 }
 ```
@@ -48,6 +48,7 @@ The full list of keys, with types, defaults, and descriptions, is the generated 
 | `wearos.targetSdkVersion`         | Target API level, not below the minimum. Default `35`, which Google Play requires for Wear OS apps ([target API requirements](https://developer.android.com/google/play/requirements/target-sdk)). |
 | `capabilities.haptics`            | Haptics handler. Default `true`.                                                                                                                                                                   |
 | `capabilities.storage`            | Storage handler. Default `true`.                                                                                                                                                                   |
+| `capabilities.secureStorage`      | Keystore-backed storage handler; on Wear OS also its backup rules. Default `false`. See [Plugins](plugins.md#secure-storage).                                                                      |
 | `capabilities.health`             | Synthetic health handler and its permissions. Default `false`. See [Plugins](plugins.md#health).                                                                                                   |
 | `network.allow`                   | Hosts the app's `fetch` may reach. Default: empty, which allows every HTTPS host.                                                                                                                  |
 

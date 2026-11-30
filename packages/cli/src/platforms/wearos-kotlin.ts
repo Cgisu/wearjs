@@ -176,6 +176,7 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
@@ -245,6 +246,86 @@ ${
         }
         else -> complete(null, "Storage.$method is not supported")
       }
+    }
+  }
+`
+      : ''
+  }${
+    capabilities.secureStorage
+      ? `
+  // ---- built-in SecureStorage plugin (@wearjs/plugin-secure-storage), opt-in ----
+
+  private fun registerSecureStoragePlugin() {
+    // Values are sealed with an AES-256-GCM key held in the Android Keystore
+    // (see KeystoreCipher.kt); the file is excluded from backup by the rules
+    // in res/xml (wear_backup_rules.xml, wear_data_extraction_rules.xml).
+    val prefs = appContext.getSharedPreferences("wear_secure_storage", Context.MODE_PRIVATE)
+    val cipher = KeystoreCipher()
+    registerPlugin("SecureStorage") { method, argsJson, complete ->
+      // One outcome per call, so complete runs exactly once on every path.
+      val outcome: Pair<String?, String?> = try {
+        secureStorageCall(prefs, cipher, method, argsJson)
+      } catch (e: SecureEnvelopeException) {
+        Pair(null, "SecureStorage.$method failed: \${e.message}")
+      } catch (e: Exception) {
+        Pair(null, "SecureStorage.$method failed: \${e.javaClass.simpleName}: \${e.message}")
+      }
+      complete(outcome.first, outcome.second)
+    }
+  }
+
+  private fun secureStorageCall(
+    prefs: android.content.SharedPreferences,
+    cipher: SecureCipher,
+    method: String,
+    argsJson: String,
+  ): Pair<String?, String?> {
+    val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+    val key = args.optString("key", "")
+    return when (method) {
+      "get" -> {
+        if (key.isEmpty()) return Pair(null, "SecureStorage.get needs a key")
+        val stored = prefs.getString(key, null)
+        val result = JSONObject()
+        if (stored == null) {
+          result.put("value", JSONObject.NULL)
+        } else {
+          val value = try {
+            SecureEnvelope.open(cipher, key, stored)
+          } catch (e: SecureEnvelopeException) {
+            return Pair(null, "SecureStorage.get: the stored value for key \\"$key\\" could not be read: \${e.message}")
+          }
+          result.put("value", value)
+        }
+        Pair(result.toString(), null)
+      }
+      "set" -> {
+        if (key.isEmpty() || !args.has("value") || args.get("value") !is String) {
+          return Pair(null, "SecureStorage.set needs key and value")
+        }
+        val sealed = SecureEnvelope.seal(cipher, key, args.getString("value"))
+        if (!prefs.edit().putString(key, sealed).commit()) {
+          return Pair(null, "SecureStorage.set: the value for key \\"$key\\" could not be written")
+        }
+        Pair(null, null)
+      }
+      "remove" -> {
+        if (key.isEmpty()) return Pair(null, "SecureStorage.remove needs a key")
+        if (!prefs.edit().remove(key).commit()) {
+          return Pair(null, "SecureStorage.remove: key \\"$key\\" could not be removed")
+        }
+        Pair(null, null)
+      }
+      "clear" -> {
+        if (!prefs.edit().clear().commit()) return Pair(null, "SecureStorage.clear could not write")
+        Pair(null, null)
+      }
+      "keys" -> {
+        val list = org.json.JSONArray()
+        for (stored in prefs.all.keys.sorted()) list.put(stored)
+        Pair(JSONObject().put("keys", list).toString(), null)
+      }
+      else -> Pair(null, "SecureStorage.$method is not supported")
     }
   }
 `
@@ -1051,6 +1132,145 @@ private fun glanceColor(name: String?, theme: Map<String, String>): Color {
     "critical" -> Color(0xFFF0645A)
     "muted" -> MaterialTheme.colors.onSurfaceVariant
     else -> MaterialTheme.colors.onBackground
+  }
+}
+`
+
+/**
+ * Envelope format and the cipher interface behind it, with no Android
+ * imports so the generated JVM tests run it against a software AES-GCM key.
+ *
+ * A stored value is Base64 (standard alphabet, no line breaks) of
+ * version byte | 12-byte IV | ciphertext followed by the 16-byte GCM tag.
+ * The associated data is the version byte followed by the UTF-8 preference
+ * key, so a value cannot be moved under another key or relabelled with
+ * another version.
+ */
+export const secureEnvelopeKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import java.util.Base64
+
+/** An IV and the ciphertext (with its tag) produced by one encryption. */
+class SealedBytes(val iv: ByteArray, val ciphertext: ByteArray)
+
+/** The cipher operations the envelope needs; the shell implements them with the Android Keystore. */
+interface SecureCipher {
+  /** Encrypts with a fresh random IV chosen by the cipher, binding \`associatedData\`. */
+  fun encrypt(plaintext: ByteArray, associatedData: ByteArray): SealedBytes
+
+  /** Decrypts and authenticates; throws when the data, IV, or associated data do not match. */
+  fun decrypt(iv: ByteArray, ciphertext: ByteArray, associatedData: ByteArray): ByteArray
+}
+
+/** A stored value that cannot be turned back into text. The message says why. */
+class SecureEnvelopeException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+object SecureEnvelope {
+  const val VERSION = 1
+  const val IV_SIZE = 12
+  const val TAG_SIZE = 16
+
+  fun associatedData(key: String): ByteArray = byteArrayOf(VERSION.toByte()) + key.toByteArray(Charsets.UTF_8)
+
+  fun seal(cipher: SecureCipher, key: String, value: String): String {
+    val sealed = cipher.encrypt(value.toByteArray(Charsets.UTF_8), associatedData(key))
+    if (sealed.iv.size != IV_SIZE) {
+      throw SecureEnvelopeException("the cipher returned an IV of \${sealed.iv.size} bytes, expected $IV_SIZE")
+    }
+    val bytes = byteArrayOf(VERSION.toByte()) + sealed.iv + sealed.ciphertext
+    return Base64.getEncoder().encodeToString(bytes)
+  }
+
+  fun open(cipher: SecureCipher, key: String, encoded: String): String {
+    val bytes = try {
+      Base64.getDecoder().decode(encoded)
+    } catch (e: IllegalArgumentException) {
+      throw SecureEnvelopeException("the stored value is not valid Base64", e)
+    }
+    if (bytes.size < 1 + IV_SIZE + TAG_SIZE) {
+      throw SecureEnvelopeException("the stored value is too short (\${bytes.size} bytes)")
+    }
+    if (bytes[0].toInt() != VERSION) {
+      throw SecureEnvelopeException("the stored value has unsupported version \${bytes[0].toInt() and 0xff}")
+    }
+    val iv = bytes.copyOfRange(1, 1 + IV_SIZE)
+    val ciphertext = bytes.copyOfRange(1 + IV_SIZE, bytes.size)
+    val plain = try {
+      cipher.decrypt(iv, ciphertext, associatedData(key))
+    } catch (e: Exception) {
+      throw SecureEnvelopeException(
+        "decryption failed (the key may have been lost, for example after a restore, or the value was modified)",
+        e,
+      )
+    }
+    return String(plain, Charsets.UTF_8)
+  }
+}
+`
+
+/**
+ * The Android Keystore side of the SecureStorage plugin: one AES-256-GCM key
+ * under a fixed alias, generated on first use and never exportable
+ * (developer.android.com/privacy-and-security/keystore). Needs a device.
+ */
+export const keystoreCipherKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class KeystoreCipher(private val alias: String = KEY_ALIAS) : SecureCipher {
+
+  private fun keyStore(): KeyStore = KeyStore.getInstance(PROVIDER).apply { load(null) }
+
+  private fun existingKey(): SecretKey? = keyStore().getKey(alias, null) as SecretKey?
+
+  private fun createKey(): SecretKey {
+    val spec = KeyGenParameterSpec.Builder(
+      alias,
+      KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+    )
+      .setKeySize(256)
+      .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+      .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+      // The keystore chooses every IV; a caller-supplied IV is rejected.
+      .setRandomizedEncryptionRequired(true)
+      .build()
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
+    generator.init(spec)
+    return generator.generateKey()
+  }
+
+  @Synchronized
+  override fun encrypt(plaintext: ByteArray, associatedData: ByteArray): SealedBytes {
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(Cipher.ENCRYPT_MODE, existingKey() ?: createKey())
+    cipher.updateAAD(associatedData)
+    val ciphertext = cipher.doFinal(plaintext)
+    return SealedBytes(cipher.iv, ciphertext)
+  }
+
+  override fun decrypt(iv: ByteArray, ciphertext: ByteArray, associatedData: ByteArray): ByteArray {
+    // Never create a key here: a new key cannot open values sealed by a lost one.
+    val key = existingKey() ?: throw java.security.KeyStoreException("the keystore has no key under alias $alias")
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(SecureEnvelope.TAG_SIZE * 8, iv))
+    cipher.updateAAD(associatedData)
+    return cipher.doFinal(ciphertext)
+  }
+
+  companion object {
+    const val PROVIDER = "AndroidKeyStore"
+    const val KEY_ALIAS = "wearjs.secure-storage.v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
   }
 }
 `

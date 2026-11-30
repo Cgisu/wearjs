@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-secure-storage`: string values kept by the platform
+  keystore, with `get`, `set`, `remove`, `clear` and `keys`. Keychain
+  Services on watchOS; an AES-256-GCM key in the Android Keystore on Wear OS,
+  with each value bound to its key name. Opt-in through
+  `capabilities.secureStorage`, which is off by default.
+- On Wear OS, enabling `capabilities.secureStorage` generates backup rules
+  that exclude the encrypted values file from cloud backup and device
+  transfer, and JVM tests for the value format.
 - A user guide under `docs/`: getting started, the app model, screens, state,
   plugins, configuration, developer tools, engine limits, shipping,
   troubleshooting, and a tutorial, with `examples/workouts` as the tutorial's

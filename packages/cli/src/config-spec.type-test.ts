@@ -67,6 +67,6 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     usesNonExemptEncryption: true,
   },
   wearos: { applicationId: 'com.example.mywatchapp', minSdkVersion: 33, targetSdkVersion: 35 },
-  capabilities: { health: true, haptics: true, storage: true },
+  capabilities: { health: true, haptics: true, storage: true, secureStorage: true },
   network: { allow: ['api.example.com'] },
 }

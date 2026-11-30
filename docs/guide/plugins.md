@@ -117,6 +117,55 @@ defineApp({
 // expect: Launches
 ```
 
+## Secure storage
+
+`@wearjs/plugin-secure-storage` keeps string values in the platform keystore: Keychain Services on watchOS, an Android Keystore key that encrypts the values on Wear OS, and memory only in development. It is off by default. Set `capabilities.secureStorage` to `true` and run `wear sync` to generate the handlers.
+
+| Call                  | Result                                        |
+| --------------------- | --------------------------------------------- |
+| `get({ key })`        | `{ value }`, where `value` is `null` if unset |
+| `set({ key, value })` | nothing                                       |
+| `remove({ key })`     | nothing                                       |
+| `clear()`             | nothing                                       |
+| `keys()`              | `{ keys }`, the stored keys in sorted order   |
+
+A key is 1 to 128 characters and a value 0 to 4096 characters (UTF-16 code units). A call outside those limits rejects before it reaches the watch, with a message that starts with the call:
+
+```text message
+SecureStorage.<method>: key must not be empty
+```
+
+On watchOS the values are generic-password Keychain items that are readable after the first unlock, are not synchronized and are not restored to another device; no entitlement is added. On Wear OS each value is sealed with AES-256-GCM under a key that cannot leave the keystore, bound to its key name, and the preferences file is excluded from cloud backup and device transfer by generated backup rules. A value that no longer decrypts, for example after the key is lost, rejects `get` with the key's name instead of returning `null`. The [package README](../../packages/plugins/secure-storage/README.md) lists the storage formats and what the plugin does not protect against. The development fallback keeps values in memory only.
+
+```js
+// run
+import { defineApp, WScreen, WMetric } from '@wearjs/ui'
+import { SecureStorage } from '@wearjs/plugin-secure-storage'
+
+defineApp({
+  state: { session: 'checking' },
+  screens: {
+    home: {
+      render: ({ state }) =>
+        WScreen({
+          title: 'Session',
+          body: [WMetric({ label: 'Token', value: state.session })],
+        }),
+      onEnter: async ({ set }) => {
+        const { value } = await SecureStorage.get({ key: 'session' })
+        if (value === null) {
+          await SecureStorage.set({ key: 'session', value: 'token-1' })
+          set({ session: 'created' })
+        } else {
+          set({ session: 'restored' })
+        }
+      },
+    },
+  },
+}).start()
+// expect: Session
+```
+
 ## Health
 
 `@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `requestPermissions({ read })` (resolves with the subset that was `granted`, and does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout()`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or kilocalories.
@@ -166,14 +215,15 @@ Status: the JavaScript API and the development fallback exist. Neither shell reg
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
 
-| Key                    | Default | Effect when on                                                                                    |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics` | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                    |
-| `capabilities.storage` | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                   |
-| `capabilities.health`  | `false` | The synthetic health handler, the HealthKit usage description, and the `BODY_SENSORS` permission. |
+| Key                          | Default | Effect when on                                                                                    |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                    |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                   |
+| `capabilities.health`        | `false` | The synthetic health handler, the HealthKit usage description, and the `BODY_SENSORS` permission. |
+| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.        |
 
 ```json wear.config.json fragment
-{ "capabilities": { "haptics": true, "storage": true, "health": true } }
+{ "capabilities": { "haptics": true, "storage": true, "health": true, "secureStorage": true } }
 ```
 
 A call to a built-in plugin whose capability is off fails with the setting to change, for example:
@@ -182,7 +232,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the three is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the four is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -239,4 +289,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [health](../../packages/plugins/health/README.md), and [phone-link](../../packages/plugins/phone-link/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), and [phone-link](../../packages/plugins/phone-link/README.md).
