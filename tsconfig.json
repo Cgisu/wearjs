@@ -18,6 +18,7 @@
     "paths": {
       "@wearjs/core": ["./packages/core/src"],
       "@wearjs/ui": ["./packages/ui/src"],
+      "@wearjs/preview": ["./packages/preview/src"],
       "@wearjs/cli": ["./packages/cli/src"],
       "@wearjs/plugin-*": ["./packages/plugins/*/src"]
     }

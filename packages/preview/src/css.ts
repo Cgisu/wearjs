@@ -1,0 +1,121 @@
+import { DEFAULT_THEME } from './theme'
+
+/**
+ * Stylesheet for both skins and the device frames. Plain CSS with no images or
+ * web fonts. Semantic colors come from `--wear-*` custom properties, which
+ * `renderPreview` sets on the frame from the payload's theme.
+ */
+export const PREVIEW_CSS = `
+.wear-preview { display: inline-block; padding: 16px; outline: none; box-sizing: content-box; }
+.wear-device {
+  --wear-accent: ${DEFAULT_THEME.accent};
+  --wear-positive: ${DEFAULT_THEME.positive};
+  --wear-warning: ${DEFAULT_THEME.warning};
+  --wear-critical: ${DEFAULT_THEME.critical};
+  --wear-muted: ${DEFAULT_THEME.muted};
+  --wear-fg: #ededf0;
+  --wear-fill: rgba(255, 255, 255, 0.12);
+  --wear-hairline: rgba(255, 255, 255, 0.14);
+  position: relative; box-sizing: border-box; overflow: hidden;
+  background: #000; color: var(--wear-fg);
+  box-shadow: 0 0 0 8px #26262b, 0 0 0 9px #46464d, 0 10px 28px rgba(0, 0, 0, 0.45);
+  -webkit-font-smoothing: antialiased; text-size-adjust: 100%;
+}
+.wear-device *, .wear-device *::before, .wear-device *::after { box-sizing: border-box; }
+.wear-device.wear-shape-round { border-radius: 50%; }
+.wear-device.wear-shape-rect { border-radius: 38px; }
+.wear-device button { font: inherit; color: inherit; border: 0; margin: 0; cursor: pointer; text-align: inherit; }
+.wear-device p, .wear-device h1, .wear-device h2, .wear-device ul { margin: 0; }
+.wear-screen {
+  height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.wear-screen::-webkit-scrollbar { display: none; }
+.wear-body { display: flex; flex-direction: column; }
+.wear-highlight { outline: 2px dashed var(--wear-accent); outline-offset: 2px; }
+
+.wear-color-default { --wear-c: var(--wear-fg); }
+.wear-color-accent { --wear-c: var(--wear-accent); }
+.wear-color-positive { --wear-c: var(--wear-positive); }
+.wear-color-warning { --wear-c: var(--wear-warning); }
+.wear-color-critical { --wear-c: var(--wear-critical); }
+.wear-color-muted { --wear-c: var(--wear-muted); }
+.wear-text { color: var(--wear-c); }
+.wear-metric-value { color: var(--wear-c); }
+
+.wear-text.wear-role-title { font-weight: 600; }
+.wear-text.wear-role-body { font-weight: 400; }
+.wear-metric { display: flex; flex-direction: column; align-items: center; padding: 2px 0; }
+.wear-metric-label { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wear-muted); }
+.wear-metric-row { display: flex; align-items: baseline; gap: 3px; }
+.wear-metric-value { font-size: 30px; font-weight: 600; line-height: 1.15; }
+.wear-metric-unit { font-size: 12px; color: var(--wear-muted); }
+.wear-list { display: flex; flex-direction: column; gap: 6px; }
+.wear-row { display: flex; flex-direction: column; width: 100%; background: var(--wear-fill); }
+.wear-row-label { font-weight: 500; }
+.wear-row-detail { font-size: 11px; color: var(--wear-muted); }
+.wear-button { display: block; width: 100%; background: var(--wear-fill); padding: 9px 14px; text-align: center; font-weight: 500; }
+.wear-button-primary { background: var(--wear-accent); color: #04120a; }
+.wear-button-destructive { color: var(--wear-critical); }
+.wear-ring { position: relative; width: 76px; height: 76px; margin: 6px auto; }
+.wear-ring-svg { width: 100%; height: 100%; display: block; }
+.wear-ring-track { stroke: var(--wear-hairline); stroke-width: 3.2; }
+.wear-ring-value { stroke: var(--wear-c); stroke-width: 3.2; stroke-linecap: round; }
+.wear-ring-label {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 14px; text-align: center; font-size: 10px; line-height: 1.1; color: var(--wear-fg);
+}
+.wear-spacer { flex: 0 0 12px; }
+.wear-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; background: rgba(255, 255, 255, 0.08); border-radius: 18px; }
+.wear-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; background: none; padding: 6px 0; }
+.wear-toggle-track { position: relative; flex: none; background: rgba(255, 255, 255, 0.25); transition: background 0.15s; }
+.wear-toggle-thumb { position: absolute; background: #fff; transition: transform 0.15s; }
+.wear-toggle.wear-on .wear-toggle-track { background: var(--wear-accent); }
+.wear-section-header { font-size: 11px; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wear-muted); padding-top: 6px; }
+.wear-divider { border: 0; height: 1px; background: var(--wear-hairline); margin: 4px 0; width: 100%; }
+.wear-unsupported { font-size: 11px; color: var(--wear-muted); }
+.wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
+.wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }
+
+/* watchOS: rounded-rectangle screen, system font, capsule rows, pill switch. */
+.wear-skin-watchos {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 15px; line-height: 1.25;
+}
+.wear-skin-watchos .wear-screen { padding: 10px 8px 14px; }
+.wear-skin-watchos .wear-body { gap: 8px; }
+.wear-skin-watchos .wear-title { font-size: 15px; font-weight: 600; padding: 2px 4px 8px; }
+.wear-skin-watchos .wear-back { top: 8px; left: 8px; }
+.wear-skin-watchos.wear-device:has(.wear-back) .wear-title { padding-left: 34px; }
+.wear-skin-watchos .wear-text { text-align: left; }
+.wear-skin-watchos .wear-role-title { font-size: 17px; }
+.wear-skin-watchos .wear-role-caption { font-size: 11px; }
+.wear-skin-watchos .wear-row { border-radius: 999px; padding: 10px 14px; align-items: flex-start; text-align: left; }
+.wear-skin-watchos .wear-button { border-radius: 999px; }
+.wear-skin-watchos .wear-toggle-track { width: 51px; height: 31px; border-radius: 999px; }
+.wear-skin-watchos .wear-toggle-thumb { top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; }
+.wear-skin-watchos .wear-toggle.wear-on .wear-toggle-thumb { transform: translateX(20px); }
+
+/* Wear OS: round screen, Roboto-style stack, chips, centered content. */
+.wear-skin-wearos {
+  font-family: Roboto, 'Google Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px; line-height: 1.3; text-align: center;
+}
+.wear-skin-wearos .wear-screen { padding: 30px 18px 40px; }
+.wear-skin-wearos.wear-shape-rect .wear-screen { padding: 14px 12px 18px; }
+.wear-skin-wearos .wear-body { gap: 6px; align-items: stretch; }
+.wear-skin-wearos .wear-title { font-size: 14px; font-weight: 500; padding-bottom: 8px; }
+.wear-skin-wearos .wear-back { top: 6px; left: 50%; margin-left: -14px; }
+.wear-skin-wearos .wear-back ~ .wear-screen { padding-top: 38px; }
+.wear-skin-wearos .wear-role-title { font-size: 16px; font-weight: 500; }
+.wear-skin-wearos .wear-role-caption { font-size: 12px; }
+.wear-skin-wearos .wear-row { border-radius: 24px; padding: 8px 16px; align-items: center; text-align: center; background: #16181c; }
+.wear-skin-wearos .wear-button { border-radius: 24px; background: #16181c; }
+.wear-skin-wearos .wear-button-primary { background: var(--wear-accent); }
+.wear-skin-wearos .wear-card { border-radius: 16px; background: #16181c; }
+.wear-skin-wearos .wear-toggle { background: #16181c; border-radius: 24px; padding: 8px 14px; text-align: left; }
+.wear-skin-wearos .wear-toggle-track { width: 36px; height: 20px; border-radius: 999px; }
+.wear-skin-wearos .wear-toggle-thumb { top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; }
+.wear-skin-wearos .wear-toggle.wear-on .wear-toggle-thumb { transform: translateX(16px); }
+.wear-skin-wearos .wear-section-header { font-size: 11px; padding-top: 10px; padding-bottom: 2px; }
+`

@@ -1,0 +1,289 @@
+import type { BodyNode, RenderPayload } from '@wearjs/ui'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { NODE_SPECS } from '@wearjs/ui/schema'
+import {
+  BACK_ACTION,
+  BUTTON_ROLES,
+  GLANCE_COLORS,
+  SCHEMA_VERSION,
+  TEXT_ROLES,
+} from '../../ui/src/schema/nodes'
+import {
+  BACK_HANDLER,
+  DEFAULT_THEME,
+  DEVICE_SIZES,
+  PREVIEW_CSS,
+  RENDERED_NODE_TYPES,
+  SUPPORTED_SCHEMA_VERSION,
+  renderPreview,
+  toHtml,
+  type PreviewNode,
+} from './index'
+
+const payload = JSON.parse(
+  readFileSync(join(__dirname, '../../ui/src/fixtures/all-nodes.json'), 'utf8'),
+) as RenderPayload
+const options = { skin: 'watchos' } as const
+
+const walk = (node: PreviewNode, visit: (n: PreviewNode) => void): void => {
+  visit(node)
+  node.children.forEach(child => walk(child, visit))
+}
+const all = (node: PreviewNode): PreviewNode[] => {
+  const out: PreviewNode[] = []
+  walk(node, n => out.push(n))
+  return out
+}
+const byClass = (node: PreviewNode, cls: string): PreviewNode[] =>
+  all(node).filter(n => n.classes.includes(cls))
+const textOf = (node: PreviewNode): string =>
+  (node.text ?? '') + node.children.map(textOf).join(' ')
+const withBody = (body: unknown[], extra: Partial<RenderPayload> = {}): RenderPayload =>
+  ({ version: 1, screen: { type: 'screen', body }, canGoBack: false, ...extra }) as RenderPayload
+
+// `screen` is the payload's screen node; every other path is relative to it.
+const resolve = (root: RenderPayload, path: string): unknown =>
+  (path === 'screen' ? [] : path.split('.')).reduce<unknown>(
+    (acc, key) => (acc as Record<string, unknown>)?.[key],
+    root.screen,
+  )
+
+describe('constants stay in step with the schema', () => {
+  it('pins the supported version and the reserved back id', () => {
+    expect(SUPPORTED_SCHEMA_VERSION).toBe(SCHEMA_VERSION)
+    expect(BACK_HANDLER).toBe(BACK_ACTION)
+  })
+
+  it('matches the schema enums used for class names', () => {
+    const tree = renderPreview(
+      withBody(
+        GLANCE_COLORS.map(color => ({ type: 'text', value: color, color })).concat(
+          TEXT_ROLES.map(role => ({ type: 'text', value: role, role })) as never,
+        ),
+      ),
+      options,
+    )
+    expect(byClass(tree, 'wear-text').map(n => n.classes.join(' '))).toEqual(
+      expect.arrayContaining([
+        ...GLANCE_COLORS.map(c => expect.stringContaining(`wear-color-${c}`)),
+        ...TEXT_ROLES.map(r => expect.stringContaining(`wear-role-${r}`)),
+      ]),
+    )
+    const buttons = renderPreview(
+      withBody(BUTTON_ROLES.map(role => ({ type: 'button', label: role, onTap: 'h', role }))),
+      options,
+    )
+    BUTTON_ROLES.forEach(role => expect(byClass(buttons, `wear-button-${role}`)).toHaveLength(1))
+  })
+})
+
+describe('node coverage', () => {
+  it('has a renderer for every node type in NODE_SPECS', () => {
+    const types = Object.keys(NODE_SPECS).filter(t => t !== 'screen')
+    expect([...RENDERED_NODE_TYPES].sort()).toEqual(types.sort())
+    for (const type of types) {
+      const tree = renderPreview(withBody([{ type }]), options)
+      expect(byClass(tree, 'wear-unsupported')).toHaveLength(0)
+      expect(all(tree).some(n => n.path === 'body.0')).toBe(true)
+    }
+  })
+
+  it('renders every fixture node with its class and text', () => {
+    const tree = renderPreview(payload, options)
+    const at = (path: string) => all(tree).find(n => n.path === path) as PreviewNode
+    expect(at('screen').classes).toContain('wear-screen')
+    expect(textOf(byClass(tree, 'wear-title')[0])).toBe('Everything')
+    expect(at('body.0').classes).toContain('wear-section-header')
+    expect(at('body.0').text).toBe('Summary')
+    expect(at('body.1').classes).toEqual(
+      expect.arrayContaining(['wear-text', 'wear-role-title', 'wear-color-accent']),
+    )
+    expect(at('body.1').text).toBe('Hello')
+    expect(at('body.2').classes).toEqual(
+      expect.arrayContaining(['wear-metric', 'wear-color-positive']),
+    )
+    expect(textOf(at('body.2'))).toContain('Heart rate')
+    expect(textOf(at('body.2'))).toContain('72')
+    expect(textOf(at('body.2'))).toContain('bpm')
+    expect(at('body.3').classes).toEqual(
+      expect.arrayContaining(['wear-ring', 'wear-color-warning']),
+    )
+    expect(at('body.3').attrs['aria-valuenow']).toBe('65')
+    expect(textOf(at('body.3'))).toContain('Daily goal')
+    expect(at('body.4').classes).toContain('wear-divider')
+    expect(at('body.5').classes).toContain('wear-list')
+    expect(textOf(at('body.5.items.0'))).toContain('Outdoor Run')
+    expect(textOf(at('body.5.items.0'))).toContain('5.2 km')
+    expect(at('body.6').classes).toEqual(
+      expect.arrayContaining(['wear-button', 'wear-button-destructive']),
+    )
+    expect(at('body.6').text).toBe('Stop')
+    expect(at('body.7').classes).toEqual(expect.arrayContaining(['wear-toggle', 'wear-on']))
+    expect(at('body.7').attrs['aria-checked']).toBe('true')
+    expect(at('body.8').classes).toContain('wear-spacer')
+    expect(at('body.9').classes).toContain('wear-card')
+    expect(at('body.9.body.0').classes).toContain('wear-role-caption')
+    expect(at('body.9.body.1').classes).toContain('wear-button-primary')
+    expect(at('body.9.body.2.body.1').classes).toContain('wear-color-critical')
+  })
+
+  it('gives each source node a unique path that resolves in the payload', () => {
+    const tree = renderPreview(payload, options)
+    const paths = all(tree)
+      .map(n => n.path)
+      .filter(Boolean)
+    expect(new Set(paths).size).toBe(paths.length)
+    for (const path of paths) {
+      expect(resolve(payload, path)).toBeDefined()
+      const html = toHtml(all(tree).find(n => n.path === path) as PreviewNode)
+      expect(html).toContain(`data-wear-path="${path}"`)
+    }
+    expect(paths).toEqual(
+      expect.arrayContaining(['screen', 'body.5.items.1', 'body.9.body.2.body.0']),
+    )
+  })
+})
+
+describe('actions', () => {
+  const tree = renderPreview(payload, options)
+  const at = (path: string) => all(tree).find(n => n.path === path) as PreviewNode
+
+  it('button sends its handler id', () => {
+    expect(at('body.6').action).toEqual({ handlerId: 'h2' })
+  })
+
+  it('list rows send the item id', () => {
+    expect(at('body.5.items.0').action).toEqual({ handlerId: 'h1', value: 'run' })
+    expect(at('body.5.items.1').action).toEqual({ handlerId: 'h1', value: 'swim' })
+  })
+
+  it('toggle sends the flipped boolean as a string', () => {
+    expect(at('body.7').action).toEqual({ handlerId: 'h3', value: 'false' })
+    const off = renderPreview(
+      withBody([{ type: 'toggle', label: 'x', value: false, onChange: 'h' }]),
+      options,
+    )
+    expect(byClass(off, 'wear-toggle')[0].action).toEqual({ handlerId: 'h', value: 'true' })
+  })
+
+  it('back sends the reserved id only when the stack can pop', () => {
+    expect(byClass(tree, 'wear-back')[0].action).toEqual({ handlerId: '__back' })
+    const root = renderPreview({ ...payload, canGoBack: false }, options)
+    expect(byClass(root, 'wear-back')).toHaveLength(0)
+  })
+
+  it('a list without onSelect has no action', () => {
+    const list = renderPreview(
+      withBody([{ type: 'list', items: [{ id: 'a', label: 'A' }] }]),
+      options,
+    )
+    const rows = byClass(list, 'wear-row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].action).toBeUndefined()
+    expect(rows[0].tag).toBe('div')
+  })
+})
+
+describe('theme', () => {
+  const styleOf = (p: RenderPayload) => renderPreview(p, options).attrs.style
+
+  it('sets variables from the payload theme and falls back to brand defaults', () => {
+    const themed = styleOf(payload)
+    expect(themed).toContain('--wear-accent:#33aaff')
+    expect(themed).toContain(`--wear-warning:${DEFAULT_THEME.warning}`)
+    const plain = styleOf(withBody([]))
+    expect(plain).toContain(`--wear-accent:${DEFAULT_THEME.accent}`)
+    expect(plain).toContain(`--wear-muted:${DEFAULT_THEME.muted}`)
+  })
+
+  it('ignores malformed theme values', () => {
+    const style = styleOf(withBody([], { theme: { accent: 'red;}</style>' } }))
+    expect(style).toContain(`--wear-accent:${DEFAULT_THEME.accent}`)
+    expect(style).not.toContain('red')
+  })
+
+  it('defines every semantic class in the stylesheet', () => {
+    for (const color of GLANCE_COLORS) {
+      expect(PREVIEW_CSS).toContain(`.wear-color-${color}`)
+    }
+  })
+})
+
+describe('toHtml', () => {
+  it('escapes text and attribute values', () => {
+    const tree = renderPreview(
+      withBody([
+        { type: 'button', label: `a <b> & "c" 'd'`, onTap: 'h' },
+        { type: 'text', value: '</p><script>x</script>' },
+      ]),
+      options,
+    )
+    const html = toHtml(tree)
+    expect(html).toContain('a &lt;b&gt; &amp; "c" \'d\'')
+    expect(html).toContain('&lt;/p&gt;&lt;script&gt;')
+    expect(html).not.toContain('<script>')
+    const attr = toHtml({
+      tag: 'div',
+      attrs: { title: `"><i> & '` },
+      classes: ['a"b'],
+      children: [],
+      path: '',
+    })
+    expect(attr).toBe(`<div class="a&quot;b" title="&quot;&gt;&lt;i&gt; &amp; &#39;"></div>`)
+  })
+
+  it('writes void elements without a closing tag', () => {
+    const html = toHtml(renderPreview(withBody([{ type: 'divider' }]), options))
+    expect(html).toContain('<hr class="wear-divider" data-wear-path="body.0">')
+    expect(html).not.toContain('</hr>')
+  })
+})
+
+describe('fallbacks and frames', () => {
+  it('shows a placeholder for an unknown node type', () => {
+    const tree = renderPreview(withBody([{ type: 'hologram' }, null, 5] as BodyNode[]), options)
+    const placeholders = byClass(tree, 'wear-unsupported')
+    expect(placeholders.map(n => n.text)).toEqual([
+      'unsupported: hologram',
+      'unsupported: ',
+      'unsupported: ',
+    ])
+  })
+
+  it('replaces the tree with an update message for a newer version', () => {
+    const tree = renderPreview({ ...payload, version: SUPPORTED_SCHEMA_VERSION + 1 }, options)
+    expect(byClass(tree, 'wear-update-message')).toHaveLength(1)
+    expect(textOf(tree)).toContain('Update @wearjs/preview')
+    expect(all(tree).filter(n => n.path)).toHaveLength(0)
+  })
+
+  it('produces skin and shape classes and sizes for both skins', () => {
+    const rect = renderPreview(payload, { skin: 'watchos', size: 'watchos-41' })
+    expect(rect.classes).toEqual(
+      expect.arrayContaining(['wear-device', 'wear-skin-watchos', 'wear-shape-rect']),
+    )
+    expect(rect.attrs.style).toContain('width:176px;height:215px')
+    const round = renderPreview(payload, { skin: 'wearos', size: 'wearos-small' })
+    expect(round.classes).toEqual(
+      expect.arrayContaining(['wear-device', 'wear-skin-wearos', 'wear-shape-round']),
+    )
+    expect(round.attrs.style).toContain('width:192px;height:192px')
+  })
+
+  it('defaults the size per skin', () => {
+    expect(renderPreview(payload, { skin: 'watchos' }).classes).toContain('wear-shape-rect')
+    expect(renderPreview(payload, { skin: 'wearos' }).classes).toContain('wear-shape-round')
+  })
+
+  it('lists sizes with a width, height and shape', () => {
+    for (const size of Object.values(DEVICE_SIZES)) {
+      expect(size.width).toBeGreaterThan(0)
+      expect(size.height).toBeGreaterThan(0)
+      expect(typeof size.round).toBe('boolean')
+    }
+    expect(Object.keys(DEVICE_SIZES)).toEqual(
+      expect.arrayContaining(['watchos-41', 'watchos-45', 'watchos-49']),
+    )
+  })
+})

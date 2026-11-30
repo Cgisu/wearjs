@@ -130,7 +130,8 @@ around it. In order:
      `@wearjs/cli` have no README yet; the CLI has no license file).
 1. **Dev loop** — the developer-tools protocol and the runtime hook that
    emits it are in place (`@wearjs/core/devtools`, development bundles via
-   `--dev`). Remaining: live reload of the bundled app completes `wear run`:
+   `--dev`), and so is the browser preview renderer (`@wearjs/preview`).
+   Remaining: live reload of the bundled app completes `wear run`:
    watch the app sources, re-sync, and relaunch on the simulator or
    emulator, with the app's console output and errors streamed back to the
    terminal and mapped to source lines. The single biggest friction in

@@ -1,0 +1,174 @@
+import type { ActionPayload, RenderPayload } from '@wearjs/ui'
+import { PREVIEW_CSS } from './css'
+import { BACK_HANDLER, renderPreview } from './render'
+import type { PreviewOptions } from './devices'
+import type { PreviewNode } from './vnode'
+
+const STYLE_ATTR = 'data-wear-preview-style'
+
+export interface PreviewHandle {
+  /** Draw a payload; successive calls reuse the same frame. */
+  render(payload: RenderPayload): void
+  /** Subscribe to actions; each carries the `renderId` of the payload it came from. */
+  onAction(listener: (action: ActionPayload) => void): () => void
+  /** Change skin or size; redraws the last payload. */
+  setOptions(options: Partial<PreviewOptions>): void
+  /** Outline the element for a payload path (or clear with `null`). */
+  highlight(path: string | null): void
+  destroy(): void
+}
+
+const injectStyles = (doc: Document): void => {
+  if (doc.head.querySelector(`style[${STYLE_ATTR}]`)) {
+    return
+  }
+  const style = doc.createElement('style')
+  style.setAttribute(STYLE_ATTR, '')
+  style.textContent = PREVIEW_CSS
+  doc.head.appendChild(style)
+}
+
+// Applied through the CSSOM rather than the attribute so a page with a strict
+// Content-Security-Policy still gets sized frames and theme colors.
+const applyStyle = (el: HTMLElement, css: string): void => {
+  for (const declaration of css.split(';')) {
+    const at = declaration.indexOf(':')
+    if (at > 0) {
+      el.style.setProperty(declaration.slice(0, at).trim(), declaration.slice(at + 1).trim())
+    }
+  }
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const SVG_TAGS = new Set(['svg', 'circle'])
+
+const build = (
+  doc: Document,
+  node: PreviewNode,
+  onActivate: (node: PreviewNode) => void,
+): Element => {
+  const el = SVG_TAGS.has(node.tag)
+    ? doc.createElementNS(SVG_NS, node.tag)
+    : doc.createElement(node.tag)
+  if (node.classes.length > 0) {
+    el.setAttribute('class', node.classes.join(' '))
+  }
+  for (const name of Object.keys(node.attrs)) {
+    if (name === 'style') {
+      applyStyle(el as HTMLElement, node.attrs[name])
+    } else {
+      el.setAttribute(name, node.attrs[name])
+    }
+  }
+  if (node.text !== undefined) {
+    el.textContent = node.text
+  }
+  if (node.action) {
+    el.addEventListener('click', () => onActivate(node))
+  }
+  for (const child of node.children) {
+    el.appendChild(build(doc, child, onActivate))
+  }
+  return el
+}
+
+/** Draw payloads into `container` with a device frame, back affordance and Escape-to-go-back. */
+export const mountPreview = (container: HTMLElement, options: PreviewOptions): PreviewHandle => {
+  const doc = container.ownerDocument
+  injectStyles(doc)
+  const root = doc.createElement('div')
+  root.className = 'wear-preview'
+  root.tabIndex = 0
+  container.appendChild(root)
+
+  let current: PreviewOptions = { ...options }
+  let last: RenderPayload | undefined
+  let shownDepth = 0
+  let highlighted: string | null = null
+  const scrollByDepth = new Map<number, number>()
+  const listeners = new Set<(action: ActionPayload) => void>()
+
+  const screenEl = (): Element | null => root.querySelector('.wear-screen')
+
+  const emit = (handlerId: string, value?: string): void => {
+    const action: ActionPayload = { handlerId }
+    if (value !== undefined) {
+      action.value = value
+    }
+    if (last?.renderId !== undefined) {
+      action.renderId = last.renderId
+    }
+    for (const listener of Array.from(listeners)) {
+      listener(action)
+    }
+  }
+
+  const applyHighlight = (): void => {
+    const marked = root.querySelectorAll('.wear-highlight')
+    for (let i = 0; i < marked.length; i++) {
+      marked[i].classList.remove('wear-highlight')
+    }
+    if (highlighted === null) {
+      return
+    }
+    const candidates = root.querySelectorAll('[data-wear-path]')
+    for (let i = 0; i < candidates.length; i++) {
+      if (candidates[i].getAttribute('data-wear-path') === highlighted) {
+        candidates[i].classList.add('wear-highlight')
+      }
+    }
+  }
+
+  const draw = (): void => {
+    if (!last) {
+      return
+    }
+    const screen = screenEl()
+    if (screen) {
+      scrollByDepth.set(shownDepth, screen.scrollTop)
+    }
+    shownDepth = last.depth ?? 0
+    const tree = renderPreview(last, current)
+    const frame = build(doc, tree, n => n.action && emit(n.action.handlerId, n.action.value))
+    root.textContent = ''
+    root.appendChild(frame)
+    const next = screenEl()
+    if (next) {
+      next.scrollTop = scrollByDepth.get(shownDepth) ?? 0
+    }
+    applyHighlight()
+  }
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && last?.canGoBack) {
+      emit(BACK_HANDLER)
+    }
+  }
+  root.addEventListener('keydown', onKeyDown)
+
+  return {
+    render(payload) {
+      last = payload
+      draw()
+    },
+    onAction(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    setOptions(partial) {
+      current = { ...current, ...partial }
+      draw()
+    },
+    highlight(path) {
+      highlighted = path
+      applyHighlight()
+    },
+    destroy() {
+      root.removeEventListener('keydown', onKeyDown)
+      listeners.clear()
+      root.remove()
+    },
+  }
+}

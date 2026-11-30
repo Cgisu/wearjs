@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/preview`: draws a render payload in a browser, with a watchOS and
+  a Wear OS skin and device frames for common watch sizes. A pure
+  `renderPreview` / `toHtml` pair carries node paths and action descriptors
+  for inspectors and server rendering; `mountPreview` and `createPreviewHost`
+  run an app in a browser tab. It is a development preview and approximates
+  the native renderers.
+
 - Developer-tools protocol and runtime hook. `@wearjs/core/devtools` defines a
   versioned protocol: events for renders, actions and their outcome,
   navigation, app and store state, bridge traffic, and errors; and commands to
