@@ -9,6 +9,7 @@ const transform = {
 
 const moduleNameMapper = {
   '^@wearjs/core$': '<rootDir>/packages/core/src',
+  '^@wearjs/core/devtools$': '<rootDir>/packages/core/src/devtools',
   '^@wearjs/wearx$': '<rootDir>/packages/wearx/src',
   '^@wearjs/ui$': '<rootDir>/packages/ui/src',
   '^@wearjs/ui/schema$': '<rootDir>/packages/ui/src/schema',

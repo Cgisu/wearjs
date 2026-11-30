@@ -128,7 +128,9 @@ around it. In order:
      so the repository goes public before the release tag is pushed. Every
      package ships a README and a license file (`@wearjs/ui` and
      `@wearjs/cli` have no README yet; the CLI has no license file).
-1. **Dev loop** — live reload of the bundled app completes `wear run`:
+1. **Dev loop** — the developer-tools protocol and the runtime hook that
+   emits it are in place (`@wearjs/core/devtools`, development bundles via
+   `--dev`). Remaining: live reload of the bundled app completes `wear run`:
    watch the app sources, re-sync, and relaunch on the simulator or
    emulator, with the app's console output and errors streamed back to the
    terminal and mapped to source lines. The single biggest friction in
@@ -279,6 +281,10 @@ engine sandbox in release hardening.
   treatments as the schema grows (v2 forms/images), and closer-to-mockup
   polish without flattening each platform's native feel (Wear chips, watchOS
   crown scrolling).
+- **Development code in release bundles**: the developer-tools hook is
+  inert in release builds but still part of the bundle, because the packages
+  build as CommonJS and the bundler cannot remove calls across modules.
+  Minification keeps the cost small; ESM builds would remove it.
 - **Engine currency and the lowering stage**: the vendored QuickJS is the
   2024-01-13 release and the Wear OS shell pins Rhino 1.7.15; both have
   newer upstream releases with fixes. The ES5 lowering exists because of

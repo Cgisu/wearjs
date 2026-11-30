@@ -23,6 +23,12 @@ export type BoundActions<A> = {
 }
 
 export interface StoreConfig<S extends object, C, A> {
+  /**
+   * Optional name. Named stores can be observed (see {@link observeStores}),
+   * which is how developer tools show and patch them. Unnamed stores are
+   * never reported.
+   */
+  name?: string
   state: S
   /** Derived values, recomputed on read from current state. */
   computed?: C & Record<string, (state: Readonly<S>) => unknown>
@@ -52,6 +58,35 @@ export type Store<S extends object, C, A> = WearxStore<S> & {
   actions: BoundActions<A>
 }
 
+/** A state change in a named store. */
+export interface StoreChange {
+  name: string
+  state: Readonly<object>
+  changedKeys: string[]
+}
+
+// Named stores and their observers live here, not in a dependency on the
+// core runtime: wearx stays standalone and the UI layer (which depends on
+// both) connects stores to the developer-tools hook.
+const namedStores = new Map<string, WearxStore<never>>()
+const observers = new Set<(change: StoreChange) => void>()
+
+/** Observe every change to a named store; returns an unsubscribe. */
+export function observeStores(observer: (change: StoreChange) => void): () => void {
+  observers.add(observer)
+  return () => {
+    observers.delete(observer)
+  }
+}
+
+/** The named stores created so far, by name (a later store reuses a name). */
+export function getNamedStores(): { name: string; store: WearxStore<object> }[] {
+  return Array.from(namedStores.entries()).map(([name, store]) => ({
+    name,
+    store: store as unknown as WearxStore<object>,
+  }))
+}
+
 // The view layer sets a collector around each render; `select` registers the
 // stores it touched so exactly those screens re-render on change.
 let activeCollector: Set<WearxStore<object>> | undefined
@@ -73,13 +108,27 @@ export function createStore<S extends object, C = object, A = object>(
   config: StoreConfig<S, C, A>,
 ): Store<S, C, A> {
   let state: S = config.state
+  const name = config.name
   const listeners = new Set<Listener>()
 
   const getState = (): Readonly<S> => state
   const setState: SetState<S> = partial => {
     const next =
       typeof partial === 'function' ? (partial as (s: Readonly<S>) => Partial<S>)(state) : partial
+    const previous = state
     state = { ...state, ...next }
+    if (name !== undefined && observers.size > 0) {
+      const changedKeys = Object.keys(next).filter(
+        key => !Object.is(previous[key as keyof S], state[key as keyof S]),
+      )
+      for (const observer of Array.from(observers)) {
+        try {
+          observer({ name, state, changedKeys })
+        } catch {
+          // An observer must not break the store it watches.
+        }
+      }
+    }
     for (const listener of Array.from(listeners)) {
       listener()
     }
@@ -144,6 +193,10 @@ export function createStore<S extends object, C = object, A = object>(
     }
   }
   store.actions = actions
+
+  if (name !== undefined) {
+    namedStores.set(name, store as unknown as WearxStore<never>)
+  }
 
   return store
 }

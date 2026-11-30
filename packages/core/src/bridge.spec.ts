@@ -1,4 +1,12 @@
-import { BridgeGlobals, BridgeRequest, createNativeBridge, NativeBridge } from './bridge'
+import {
+  BridgeGlobals,
+  BridgeRequest,
+  createNativeBridge,
+  getBridge,
+  NativeBridge,
+  resetBridge,
+} from './bridge'
+import { resetDevtools } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
 
 describe('NativeBridge', () => {
@@ -125,5 +133,105 @@ describe('createNativeBridge', () => {
     expect(() =>
       createNativeBridge({ WearWatchosBridge: { postMessage: () => undefined } }, 'dev'),
     ).toThrow(BridgeNotFoundError)
+  })
+})
+
+describe('NativeBridge developer-tools events', () => {
+  const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+  type Hook = {
+    buffered(): { type: string; [key: string]: unknown }[]
+    send(command: unknown): void
+  }
+  const bridgeEvents = () =>
+    (g.__WEAR_DEVTOOLS__ as Hook).buffered().filter(event => event.type === 'bridge')
+
+  beforeEach(() => {
+    g.__WEAR_DEV__ = true
+  })
+  afterEach(() => {
+    resetDevtools()
+    resetBridge()
+    delete g.__WEAR_DEV__
+    delete (globalThis as { WearWatchosBridge?: unknown }).WearWatchosBridge
+  })
+
+  const make = () => {
+    const posted: BridgeRequest[] = []
+    return { bridge: new NativeBridge({ post: json => posted.push(JSON.parse(json)) }), posted }
+  }
+
+  it('records a request and its successful response with a duration', async () => {
+    const { bridge, posted } = make()
+    const call = bridge.call('Haptics', 'play', { type: 'success' })
+    bridge.handleResponse(posted[0].callbackId, JSON.stringify({ played: true }))
+    await call
+
+    const [request, response] = bridgeEvents()
+    expect(request).toMatchObject({
+      phase: 'request',
+      plugin: 'Haptics',
+      method: 'play',
+      callbackId: posted[0].callbackId,
+      args: { type: 'success' },
+    })
+    expect(response).toMatchObject({
+      phase: 'response',
+      plugin: 'Haptics',
+      method: 'play',
+      data: { played: true },
+    })
+    expect(typeof response.durationMs).toBe('number')
+    expect(response.error).toBeUndefined()
+  })
+
+  it('records a failed response with its error', async () => {
+    const { bridge, posted } = make()
+    const call = bridge.call('Storage', 'get')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'not found')
+    await expect(call).rejects.toThrow('not found')
+
+    expect(bridgeEvents()[1]).toMatchObject({ phase: 'response', error: 'not found' })
+  })
+
+  it('records a native event', () => {
+    const { bridge } = make()
+    bridge.handleEvent('Health', 'heartRate', JSON.stringify({ bpm: 70 }))
+
+    expect(bridgeEvents()).toEqual([
+      expect.objectContaining({
+        phase: 'event',
+        plugin: 'Health',
+        event: 'heartRate',
+        data: { bpm: 70 },
+      }),
+    ])
+  })
+
+  it('delivers emitPluginEvent like a native event', () => {
+    ;(globalThis as { WearWatchosBridge?: unknown }).WearWatchosBridge = {
+      postMessage: () => undefined,
+    }
+    const bridge = getBridge('watchos')
+    const listener = jest.fn()
+    bridge.addListener('Health', 'heartRate', listener)
+
+    ;(g.__WEAR_DEVTOOLS__ as Hook).send({
+      type: 'emitPluginEvent',
+      plugin: 'Health',
+      event: 'heartRate',
+      data: { bpm: 99 },
+    })
+
+    expect(listener).toHaveBeenCalledWith({ bpm: 99 })
+    expect(bridgeEvents()[0]).toMatchObject({ phase: 'event', data: { bpm: 99 } })
+  })
+
+  it('records nothing when disabled', async () => {
+    delete g.__WEAR_DEV__
+    const { bridge, posted } = make()
+    const call = bridge.call('Haptics', 'play')
+    bridge.handleResponse(posted[0].callbackId)
+    await call
+    expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
   })
 })

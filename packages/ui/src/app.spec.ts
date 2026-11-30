@@ -1,4 +1,5 @@
-import { setPlatform, resetPlatform, setErrorReporter } from '@wearjs/core'
+import { onDevtoolsCommand, setPlatform, resetPlatform, setErrorReporter } from '@wearjs/core'
+import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore, endCollect } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
 import { defineApp, UiHost } from './app'
@@ -723,5 +724,265 @@ describe('WearApp', () => {
       defineTheme({ accent: '#00ff00' })
       expect(payloads).toHaveLength(2)
     })
+  })
+})
+
+describe('developer tools', () => {
+  const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+  type Hook = {
+    subscribe(listener: (event: DevtoolsEvent) => void): () => void
+    send(command: unknown): void
+  }
+  let events: DevtoolsEvent[] = []
+  let unsubscribe: () => void = () => undefined
+  const started: { stop(): void }[] = []
+  // Apps register process-wide command handlers; stop each one after its test.
+  const track = <T extends { stop(): void }>(app: T): T => {
+    started.push(app)
+    return app
+  }
+
+  const record = () => {
+    events = []
+    // Reading the global needs the hook attached, which any dev-build call does.
+    onDevtoolsCommand('requestSnapshot', () => undefined)
+    unsubscribe = (g.__WEAR_DEVTOOLS__ as Hook).subscribe(event => events.push(event))
+  }
+  const send = (command: unknown) => (g.__WEAR_DEVTOOLS__ as Hook).send(command)
+  const types = () => events.map(event => event.type)
+  const only = <T extends DevtoolsEvent['type']>(type: T) =>
+    events.filter(event => event.type === type) as Extract<DevtoolsEvent, { type: T }>[]
+
+  beforeEach(() => {
+    g.__WEAR_DEV__ = true
+    setPlatform('dev')
+    record()
+  })
+  afterEach(() => {
+    started.splice(0).forEach(app => app.stop())
+    unsubscribe()
+    delete g.__WEAR_DEV__
+    delete g.__WEAR_DEVTOOLS__
+  })
+
+  const guarded = (verdict: 'block' | 'redirect') =>
+    defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [button({ label: 'Go', onTap: () => navigate('locked') })],
+          }),
+        locked: {
+          canEnter: () => (verdict === 'block' ? false : { redirect: 'details' }),
+          render: () => screen({ title: 'Locked', body: [] }),
+        },
+        details: () => screen({ title: 'Details', body: [] }),
+      },
+    })
+
+  it('records a session: start, tap that sets state and navigates, back', () => {
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: ({ set, navigate }) =>
+          screen({
+            title: 'Home',
+            body: [
+              button({
+                label: 'Go',
+                onTap: () => {
+                  set({ hr: 90 })
+                  navigate('details')
+                },
+              }),
+            ],
+          }),
+        details: () => screen({ title: 'Details', body: [] }),
+      },
+    })
+    const { host, act, last } = makeHost()
+    track(app).start(host)
+    const tap = (last().screen.body[0] as { onTap: string }).onTap
+    act({ handlerId: tap, renderId: last().renderId })
+    act({ handlerId: BACK_ACTION })
+
+    expect(types()).toEqual([
+      'hello',
+      'render',
+      'state',
+      'navigation',
+      'action',
+      'render',
+      'action',
+      'navigation',
+      'render',
+    ])
+    expect(events[0]).toMatchObject({
+      type: 'hello',
+      platform: 'dev',
+      protocolVersion: 1,
+      schemaVersion: 1,
+    })
+    expect(only('render').map(e => [e.screenId, e.depth, e.renderId])).toEqual([
+      ['home', 0, 1],
+      ['details', 1, 2],
+      ['home', 0, 3],
+    ])
+    expect(only('render')[0].bytes).toBe(JSON.stringify(only('render')[0].payload).length)
+    expect(only('state')[0]).toMatchObject({ scope: 'app', changedKeys: ['hr'], state: { hr: 90 } })
+    expect(only('navigation').map(e => [e.reason, e.stack.map(f => f.screenId)])).toEqual([
+      ['push', ['home', 'details']],
+      ['back', ['home']],
+    ])
+    expect(only('action').map(e => e.outcome)).toEqual(['handled', 'back'])
+  })
+
+  it('reports each action outcome', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: ({ navigate }) =>
+          screen({
+            title: 'Home',
+            body: [
+              button({ label: 'Go', onTap: () => navigate('details') }),
+              button({
+                label: 'Fail',
+                onTap: () => {
+                  throw new Error('nope')
+                },
+              }),
+            ],
+          }),
+        details: () => screen({ title: 'Details', body: [] }),
+      },
+    })
+    const { host, act, payloads } = makeHost()
+    track(app).start(host)
+    const [go, fail] = (payloads[0].screen.body as { onTap: string }[]).map(b => b.onTap)
+    const outcomes = () => only('action').map(e => e.outcome)
+
+    act({ handlerId: fail })
+    act({ handlerId: 'missing' })
+    act({ handlerId: go }) // handled: pushes details
+    act({ handlerId: go, renderId: 1 }) // the tree it was drawn on is no longer on top
+    act({ handlerId: go, renderId: 999 }) // a render the app never made
+
+    expect(outcomes()).toEqual([
+      'error',
+      'unknown-handler',
+      'handled',
+      'dropped-screen',
+      'dropped-stale',
+    ])
+    expect(only('error')[0]).toMatchObject({ name: 'Error', message: 'nope' })
+  })
+
+  it('reports blocked and redirected navigation', () => {
+    const blocked = guarded('block')
+    const a = makeHost()
+    track(blocked).start(a.host)
+    a.act({ handlerId: (a.last().screen.body[0] as { onTap: string }).onTap })
+    expect(only('navigation').map(e => e.reason)).toEqual(['blocked'])
+    blocked.stop()
+
+    events.length = 0
+    const redirected = guarded('redirect')
+    const b = makeHost()
+    track(redirected).start(b.host)
+    b.act({ handlerId: (b.last().screen.body[0] as { onTap: string }).onTap })
+    expect(only('navigation').map(e => e.reason)).toEqual(['redirect', 'push'])
+    expect(only('navigation')[1].stack.map(f => f.screenId)).toEqual(['home', 'details'])
+  })
+
+  it('answers commands from tools', () => {
+    const { host, last } = makeHost()
+    const app = makeApp()
+    track(app).start(host)
+    const tap = (last().screen.body[2] as { onTap: string }).onTap
+
+    send({ type: 'setState', partial: { hr: 120 } })
+    expect((last().screen.body[0] as { value: string }).value).toBe('120')
+
+    send({ type: 'dispatchAction', handlerId: tap, renderId: last().renderId })
+    expect(app.currentScreen()).toBe('details')
+
+    send({ type: 'back' })
+    expect(app.currentScreen()).toBe('home')
+
+    send({ type: 'navigate', screenId: 'details', params: { a: 1 } })
+    expect(app.currentScreen()).toBe('details')
+    expect(only('navigation').pop()?.stack[1]).toEqual({ screenId: 'details', params: { a: 1 } })
+
+    const before = host && last().renderId
+    send({ type: 'setTheme', theme: { accent: '#ff0000' } })
+    expect(last().renderId).toBeGreaterThan(before as number)
+    expect(last().theme?.accent).toBe('#ff0000')
+  })
+
+  it('patches a named store and reports its changes', () => {
+    const vitals = createStore({ name: 'vitals-dt', state: { hr: 60 } })
+    const app = defineApp<State>({
+      state: { hr: 0 },
+      screens: { home: () => screen({ title: vitals.select(s => String(s.hr)), body: [] }) },
+    })
+    const { host, last } = makeHost()
+    track(app).start(host)
+
+    send({ type: 'patchStore', store: 'vitals-dt', partial: { hr: 77 } })
+
+    expect(last().screen.title).toBe('77')
+    expect(only('state').filter(e => e.scope === 'store')).toEqual([
+      expect.objectContaining({ store: 'vitals-dt', changedKeys: ['hr'], state: { hr: 77 } }),
+    ])
+  })
+
+  it('answers requestSnapshot with the current picture', () => {
+    const named = createStore({ name: 'snap-store', state: { n: 1 } })
+    expect(named.getState().n).toBe(1)
+    const { host } = makeHost()
+    const app = makeApp()
+    track(app).start(host)
+    app.navigate('details')
+    events.length = 0
+
+    send({ type: 'requestSnapshot' })
+
+    expect(types().slice(0, 3)).toEqual(['hello', 'navigation', 'state'])
+    expect(only('navigation')[0]).toMatchObject({ reason: 'snapshot' })
+    expect(only('state').some(e => e.scope === 'store' && e.store === 'snap-store')).toBe(true)
+    expect(types().pop()).toBe('render')
+    expect(only('render')[0].screenId).toBe('details')
+  })
+
+  it('removes its command handlers on stop', () => {
+    const { host } = makeHost()
+    const app = makeApp()
+    track(app).start(host)
+    app.stop()
+    events.length = 0
+
+    send({ type: 'navigate', screenId: 'details' })
+    send({ type: 'setState', partial: { hr: 1 } })
+
+    expect(app.currentScreen()).toBe('home')
+    expect(events).toEqual([])
+  })
+
+  it('emits nothing and attaches nothing when the flag is off', () => {
+    unsubscribe()
+    delete g.__WEAR_DEV__
+    delete g.__WEAR_DEVTOOLS__
+    const { host, act, last } = makeHost()
+    const app = makeApp()
+    track(app).start(host)
+    act({ handlerId: (last().screen.body[2] as { onTap: string }).onTap })
+    app.back()
+
+    expect(events).toEqual([])
+    expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
   })
 })

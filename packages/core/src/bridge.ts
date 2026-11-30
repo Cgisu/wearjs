@@ -1,3 +1,4 @@
+import { devtoolsEnabled, emitDevtools, onDevtoolsCommand } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
 import { EventEmitter } from './events'
 import type { PlatformGlobals } from './platform'
@@ -19,6 +20,9 @@ export interface BridgeTransport {
 interface PendingCall {
   resolve(value: unknown): void
   reject(reason: Error): void
+  plugin: string
+  method: string
+  startedAt: number
 }
 
 export interface BridgeGlobals extends PlatformGlobals {
@@ -63,13 +67,18 @@ export class NativeBridge {
         this.pending.delete(callbackId)
         fn(value)
       }
+      const startedAt = devtoolsEnabled() ? Date.now() : 0
       this.pending.set(callbackId, {
         resolve: settle(resolve as (value: never) => void) as (value: unknown) => void,
         reject: settle(reject as (value: never) => void),
+        plugin,
+        method,
+        startedAt,
       })
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => {
           if (this.pending.delete(callbackId)) {
+            this.traceResponse(plugin, method, callbackId, startedAt, undefined, 'timed out')
             reject(
               new WearError(
                 `${plugin}.${method} timed out after ${options.timeoutMs}ms`,
@@ -80,8 +89,12 @@ export class NativeBridge {
         }, options.timeoutMs)
       }
       try {
+        if (devtoolsEnabled()) {
+          emitDevtools({ type: 'bridge', phase: 'request', plugin, method, callbackId, args })
+        }
         this.transport.post(JSON.stringify({ callbackId, plugin, method, args }))
       } catch (error) {
+        this.traceResponse(plugin, method, callbackId, startedAt, undefined, String(error))
         if (timer !== undefined) {
           clearTimeout(timer)
         }
@@ -106,13 +119,18 @@ export class NativeBridge {
       return
     }
     this.pending.delete(callbackId)
+    const { plugin, method } = pending
     if (errorMessage) {
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, undefined, errorMessage)
       pending.reject(new WearError(errorMessage, 'INVALID_RESPONSE'))
       return
     }
     try {
-      pending.resolve(dataJson === undefined || dataJson === '' ? undefined : JSON.parse(dataJson))
+      const data = dataJson === undefined || dataJson === '' ? undefined : JSON.parse(dataJson)
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, data)
+      pending.resolve(data)
     } catch {
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, undefined, 'malformed')
       pending.reject(new WearError(`Malformed response for ${callbackId}`, 'INVALID_RESPONSE'))
     }
   }
@@ -127,11 +145,42 @@ export class NativeBridge {
         return
       }
     }
+    this.deliverEvent(plugin, event, data)
+  }
+
+  /** Deliver an already-parsed event to listeners; the path every native event takes. */
+  deliverEvent(plugin: string, event: string, data?: unknown): void {
+    if (devtoolsEnabled()) {
+      emitDevtools({ type: 'bridge', phase: 'event', plugin, event, data })
+    }
     this.events.emit(`${plugin}:${event}`, data)
+  }
+
+  private traceResponse(
+    plugin: string,
+    method: string,
+    callbackId: string,
+    startedAt: number,
+    data?: unknown,
+    error?: string,
+  ): void {
+    if (devtoolsEnabled()) {
+      emitDevtools({
+        type: 'bridge',
+        phase: 'response',
+        plugin,
+        method,
+        callbackId,
+        data,
+        error,
+        durationMs: Date.now() - startedAt,
+      })
+    }
   }
 }
 
 let sharedBridge: NativeBridge | undefined
+let stopDevtoolsCommands: (() => void) | undefined
 
 /**
  * Create the bridge for the current platform and install the global
@@ -163,12 +212,18 @@ export function createNativeBridge(globals: BridgeGlobals, platform: WearPlatfor
  */
 export function getBridge(platform: WearPlatform): NativeBridge {
   if (!sharedBridge) {
-    sharedBridge = createNativeBridge(globalThis as BridgeGlobals, platform)
+    const created = createNativeBridge(globalThis as BridgeGlobals, platform)
+    sharedBridge = created
+    stopDevtoolsCommands = onDevtoolsCommand('emitPluginEvent', command =>
+      created.deliverEvent(command.plugin, command.event, command.data),
+    )
   }
   return sharedBridge
 }
 
 /** Reset the shared bridge (tests and shell restarts). */
 export function resetBridge(): void {
+  stopDevtoolsCommands?.()
+  stopDevtoolsCommands = undefined
   sharedBridge = undefined
 }

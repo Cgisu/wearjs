@@ -67,8 +67,9 @@ export function buildProgram(cwd = process.cwd()): Command {
     .command('sync')
     .description('Bundle the app and copy it into added platforms')
     .argument('[platform]', `optional: only sync one of ${platformList}`)
-    .action((platform?: string) => {
-      for (const result of syncProject(cwd, platform)) {
+    .option('--dev', 'build with developer-tools hooks enabled')
+    .action((platform: string | undefined, options: { dev?: boolean }) => {
+      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
         log.success(
           `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
             refreshedNote(result.refreshed.length),
@@ -78,10 +79,19 @@ export function buildProgram(cwd = process.cwd()): Command {
 
   program
     .command('build')
-    .description('Build with the vendor toolchain (xcodebuild, gradle)')
+    .description('Sync, then build with the vendor toolchain (xcodebuild, gradle)')
     .argument('<platform>', platformList)
     .option('--device', 'build a signed app for a real watch instead of a simulator')
-    .action(async (platform: string, options: { device?: boolean }) => {
+    .option('--dev', 'build with developer-tools hooks enabled')
+    .action(async (platform: string, options: { device?: boolean; dev?: boolean }) => {
+      // The native project is generated: build what the current CLI and
+      // wear.config.json produce, never a stale shell or bundle.
+      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
+        log.step(
+          `${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+            refreshedNote(result.refreshed.length),
+        )
+      }
       const executed = await buildPlatform(cwd, platform, deps, { device: options.device })
       log.success(`${platform} build finished (${executed.length} steps)`)
     })
@@ -91,10 +101,11 @@ export function buildProgram(cwd = process.cwd()): Command {
     .description('Sync, build, and launch on a simulator/emulator, or a real watch with --device')
     .argument('<platform>', platformList)
     .option('--device [name]', 'run on a paired real watch (optionally matched by name)')
-    .action(async (platform: string, options: { device?: boolean | string }) => {
+    .option('--dev', 'build with developer-tools hooks enabled')
+    .action(async (platform: string, options: { device?: boolean | string; dev?: boolean }) => {
       // Like Capacitor's `cap run`: sync first so the deployed app always
       // carries the latest bundle, then build + deploy + launch.
-      for (const result of syncProject(cwd, platform)) {
+      for (const result of syncProject(cwd, platform, { dev: options.dev })) {
         log.step(
           `${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
             refreshedNote(result.refreshed.length),

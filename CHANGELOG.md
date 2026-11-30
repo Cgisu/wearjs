@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Developer-tools protocol and runtime hook. `@wearjs/core/devtools` defines a
+  versioned protocol: events for renders, actions and their outcome,
+  navigation, app and store state, bridge traffic, and errors; and commands to
+  dispatch an action, set state, patch a store, navigate, set the theme, and
+  inject a plugin event. In development builds the runtime publishes
+  `__WEAR_DEVTOOLS__` for transports, with a bounded event buffer. Nothing is
+  emitted or attached in release builds.
+- `@wearjs/wearx`: `createStore` accepts an optional `name`; named stores can
+  be observed and patched by tools.
+- `@wearjs/cli`: `--dev` on `sync`, `build`, and `run` builds a development
+  bundle (`__WEAR_DEV__` true, not minified). Release bundles are minified
+  after lowering. `wear build` now syncs first, like `wear run`.
+
 - App-owned native code. `wear add` writes `Native/AppPlugins.swift` (watchOS)
   and `wearjs/app/AppPlugins.kt` (Wear OS), each with a `registerAppPlugins`
   hook the runtime calls after its built-in plugins. `wear sync` creates them

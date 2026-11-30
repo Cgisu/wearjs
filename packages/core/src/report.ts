@@ -1,3 +1,5 @@
+import { devtoolsEnabled, emitDevtools } from './devtools/hook'
+
 export type ErrorReporter = (error: unknown, context: string) => void
 
 const describe = (error: unknown): { line: string; stack?: string } => {
@@ -30,6 +32,16 @@ export function setErrorReporter(fn?: ErrorReporter): void {
  * handler that threw). Never throws itself.
  */
 export function reportError(error: unknown, context: string): void {
+  if (devtoolsEnabled()) {
+    const { line, stack } = describe(error)
+    emitDevtools({
+      type: 'error',
+      context,
+      name: error instanceof Error ? error.name : 'Error',
+      message: error instanceof Error ? error.message : line,
+      stack,
+    })
+  }
   try {
     reporter(error, context)
   } catch {

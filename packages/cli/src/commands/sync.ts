@@ -1,6 +1,6 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { buildSync } from 'esbuild'
+import { buildSync, transformSync } from 'esbuild'
 import * as ts from 'typescript'
 import { loadConfig } from '../config'
 import { getPlatformDefinition } from '../platforms'
@@ -20,9 +20,15 @@ export interface SyncResult {
  * every added platform (or one platform), regenerating the native shell when the CLI or
  * wear.config.json changed it.
  * Watch engines execute plain scripts, so the bundle is an IIFE with all
- * dependencies (including @wearjs/ui) inlined.
+ * dependencies (including @wearjs/ui) inlined. With `dev`, the bundle is built
+ * with `__WEAR_DEV__` true so the runtime emits developer-tools events;
+ * release bundles define it false and the hooks fold away.
  */
-export function syncProject(projectDir: string, only?: string): SyncResult[] {
+export function syncProject(
+  projectDir: string,
+  only?: string,
+  options: { dev?: boolean } = {},
+): SyncResult[] {
   const config = loadConfig(projectDir)
   const entry = path.join(projectDir, config.appDir, 'app.js')
   if (!fs.existsSync(entry)) {
@@ -47,6 +53,7 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
     // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
+    define: { __WEAR_DEV__: options.dev ? 'true' : 'false' },
     absWorkingDir: projectDir,
     logLevel: 'silent',
   })
@@ -55,7 +62,7 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
   // parameters fail to parse with "missing formal parameter"
   // (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle
   // ships to every shell; QuickJS (watchOS) executes ES5 identically.
-  const appJs = ts.transpileModule(bundle.outputFiles[0].text, {
+  const lowered = ts.transpileModule(bundle.outputFiles[0].text, {
     fileName: 'app.js',
     compilerOptions: {
       allowJs: true,
@@ -69,6 +76,13 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
       downlevelIteration: true,
     },
   }).outputText
+  // Stage 3, release bundles only: minify. The engines parse the script on
+  // every launch, and with `__WEAR_DEV__` false this also removes the
+  // branches that only development builds take. Development bundles stay
+  // readable so error positions are useful.
+  const appJs = options.dev
+    ? lowered
+    : transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code
 
   const results: SyncResult[] = []
   for (const name of targets) {
@@ -85,7 +99,7 @@ export function syncProject(projectDir: string, only?: string): SyncResult[] {
     results.push({
       platform: name,
       bundleBytes: Buffer.byteLength(appJs),
-      refreshed: [...shell.written, ...shell.removed],
+      refreshed: [...shell.written, ...shell.created, ...shell.removed],
     })
   }
   return results

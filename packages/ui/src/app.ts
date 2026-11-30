@@ -1,10 +1,25 @@
-import { getBridge, getPlatform, isWatch, reportError } from '@wearjs/core'
-import { beginCollect, endCollect } from '@wearjs/wearx'
+import {
+  devtoolsEnabled,
+  emitDevtools,
+  getBridge,
+  getPlatform,
+  isWatch,
+  onDevtoolsCommand,
+  reportError,
+} from '@wearjs/core'
+import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
+import { beginCollect, endCollect, getNamedStores, observeStores } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
-import { BACK_ACTION, type ActionPayload, type RenderPayload } from './schema/nodes'
+import {
+  BACK_ACTION,
+  SCHEMA_VERSION,
+  type ActionPayload,
+  type GlanceTheme,
+  type RenderPayload,
+} from './schema/nodes'
 import { Store } from './store'
-import { onThemeChange } from './theme'
+import { defineTheme, onThemeChange } from './theme'
 
 // How many past renders keep their handler tables, so a tap on a tree that is
 // one or two renders behind still reaches the handler it was drawn from.
@@ -157,6 +172,11 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private unsubscribeActions?: () => void
   // Re-subscribed each render to exactly the wearx stores the screen read.
   private wearxUnsubs: (() => void)[] = []
+  // Developer tools (dev builds only): command handlers, the last render
+  // event for snapshots, and the previous state for changed-key reporting.
+  private devtoolsUnsubs: (() => void)[] = []
+  private lastRender?: Parameters<typeof emitDevtools>[0]
+  private lastState?: Readonly<S>
 
   constructor(private definition: AppDefinition<S, R>) {
     this.store = new Store(definition.state)
@@ -168,9 +188,17 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       return
     }
     this.host = host ?? (isWatch() ? bridgeHost() : consoleHost())
-    this.unsubscribeStore = this.store.subscribe(() => this.render())
+    this.unsubscribeStore = this.store.subscribe(() => {
+      if (devtoolsEnabled()) {
+        this.emitState()
+      }
+      this.render()
+    })
     this.unsubscribeTheme = onThemeChange(() => this.render())
     this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
+    if (devtoolsEnabled()) {
+      this.startDevtools()
+    }
     this.render()
     // home is entered on start, symmetric with a pushed screen's onEnter.
     this.screenDef(this.currentFrame().screenId).onEnter?.(this.context())
@@ -186,6 +214,12 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       unsub()
     }
     this.wearxUnsubs = []
+    for (const unsub of this.devtoolsUnsubs) {
+      unsub()
+    }
+    this.devtoolsUnsubs = []
+    this.lastRender = undefined
+    this.lastState = undefined
     this.host = undefined
   }
 
@@ -204,6 +238,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (def.canEnter) {
       const verdict = def.canEnter(this.contextFor(params))
       if (verdict === false) {
+        if (devtoolsEnabled()) {
+          this.emitNavigation('blocked')
+        }
         return
       }
       if (verdict && typeof verdict === 'object') {
@@ -213,11 +250,17 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
             `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
           )
         }
+        if (devtoolsEnabled()) {
+          this.emitNavigation('redirect')
+        }
         this.enter(verdict.redirect, verdict.params ?? {}, next)
         return
       }
     }
     this.stack.push({ screenId, params })
+    if (devtoolsEnabled()) {
+      this.emitNavigation('push')
+    }
     this.render()
     // Render first so the screen shows immediately, then let onEnter load its
     // data (a set() inside re-renders through the store subscription).
@@ -230,6 +273,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       const leaving = this.currentFrame()
       this.screenDef(leaving.screenId).onLeave?.(this.context())
       this.stack.pop()
+      if (devtoolsEnabled()) {
+        this.emitNavigation('back')
+      }
       this.render()
     }
   }
@@ -287,6 +333,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.renderPending = true
       return
     }
+    const started = devtoolsEnabled() ? Date.now() : 0
     const screenId = this.currentFrame().screenId
     const screenFn = this.screenDef(screenId).render
     const registry = new HandlerRegistry()
@@ -311,7 +358,110 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const renderId = ++this.renderCount
     this.registries.set(renderId, { registry, frame: this.currentFrame() })
     this.registries.delete(renderId - RENDER_HISTORY)
-    this.host.render(renderPayload(screen, this.stack.length > 1, renderId, this.stack.length - 1))
+    const payload = renderPayload(screen, this.stack.length > 1, renderId, this.stack.length - 1)
+    if (devtoolsEnabled()) {
+      this.lastRender = {
+        type: 'render',
+        screenId,
+        renderId,
+        depth: this.stack.length - 1,
+        payload,
+        durationMs: Date.now() - started,
+        bytes: JSON.stringify(payload).length,
+      }
+    }
+    this.host.render(payload)
+    if (this.lastRender) {
+      emitDevtools(this.lastRender)
+    }
+  }
+
+  private emitNavigation(reason: 'push' | 'back' | 'redirect' | 'blocked' | 'snapshot'): void {
+    emitDevtools({
+      type: 'navigation',
+      stack: this.stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
+      reason,
+    })
+  }
+
+  private emitState(): void {
+    const next = this.store.get()
+    const previous = this.lastState as Record<string, unknown> | undefined
+    const current = next as Record<string, unknown>
+    const changedKeys = Object.keys(current).filter(
+      key => previous === undefined || !Object.is(previous[key], current[key]),
+    )
+    this.lastState = next
+    emitDevtools({ type: 'state', scope: 'app', state: next, changedKeys })
+  }
+
+  private emitSnapshot(): void {
+    emitDevtools({
+      type: 'hello',
+      platform: getPlatform(),
+      protocolVersion: DEVTOOLS_PROTOCOL_VERSION,
+      schemaVersion: SCHEMA_VERSION,
+    })
+    this.emitNavigation('snapshot')
+    const state = this.store.get()
+    emitDevtools({ type: 'state', scope: 'app', state, changedKeys: Object.keys(state) })
+    for (const { name, store } of getNamedStores()) {
+      const current = store.getState()
+      emitDevtools({
+        type: 'state',
+        scope: 'store',
+        store: name,
+        state: current,
+        changedKeys: Object.keys(current),
+      })
+    }
+    if (this.lastRender) {
+      emitDevtools(this.lastRender)
+    }
+  }
+
+  // Dev builds only: announce the app, forward store changes, and accept
+  // commands from tools until stop().
+  private startDevtools(): void {
+    this.lastState = this.store.get()
+    emitDevtools({
+      type: 'hello',
+      platform: getPlatform(),
+      protocolVersion: DEVTOOLS_PROTOCOL_VERSION,
+      schemaVersion: SCHEMA_VERSION,
+    })
+    this.devtoolsUnsubs = [
+      observeStores(change =>
+        emitDevtools({
+          type: 'state',
+          scope: 'store',
+          store: change.name,
+          state: change.state,
+          changedKeys: change.changedKeys,
+        }),
+      ),
+      onDevtoolsCommand('dispatchAction', command =>
+        this.dispatch({
+          handlerId: command.handlerId,
+          value: command.value as string | undefined,
+          renderId: command.renderId,
+        }),
+      ),
+      onDevtoolsCommand('setState', command => this.setState(command.partial as Partial<S>)),
+      onDevtoolsCommand('patchStore', command => {
+        const target = getNamedStores().find(entry => entry.name === command.store)
+        if (!target) {
+          throw new Error(`Unknown store "${command.store}"`)
+        }
+        target.store.setState(command.partial)
+      }),
+      onDevtoolsCommand('navigate', command =>
+        this.navigate(command.screenId, (command.params ?? {}) as RouteParams),
+      ),
+      onDevtoolsCommand('back', () => this.back()),
+      onDevtoolsCommand('setTheme', command => defineTheme(command.theme as GlanceTheme)),
+      onDevtoolsCommand('requestSnapshot', () => this.emitSnapshot()),
+    ]
   }
 
   private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {
@@ -335,8 +485,21 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
   }
 
+  private traceAction(action: ActionPayload, outcome: ActionOutcome): void {
+    if (devtoolsEnabled()) {
+      emitDevtools({
+        type: 'action',
+        handlerId: action.handlerId,
+        value: action.value,
+        renderId: action.renderId,
+        outcome,
+      })
+    }
+  }
+
   private run(action: ActionPayload): void {
     if (action.handlerId === BACK_ACTION) {
+      this.traceAction(action, 'back')
       this.back()
       return
     }
@@ -347,15 +510,25 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     // An action from a screen that is no longer on top is dropped: the second
     // tap of a double-tap would otherwise repeat a navigation from the screen
     // it just left.
-    if (!rendered || rendered.frame !== this.currentFrame()) {
+    if (!rendered) {
+      this.traceAction(action, 'dropped-stale')
+      return
+    }
+    if (rendered.frame !== this.currentFrame()) {
+      this.traceAction(action, 'dropped-screen')
       return
     }
     const screenId = this.currentFrame().screenId
+    let outcome: ActionOutcome = 'handled'
     try {
-      rendered.registry.dispatch(action.handlerId, action.value)
+      if (!rendered.registry.dispatch(action.handlerId, action.value)) {
+        outcome = 'unknown-handler'
+      }
     } catch (error) {
+      outcome = 'error'
       reportError(error, `handler on screen "${screenId}"`)
     }
+    this.traceAction(action, outcome)
   }
 }
 

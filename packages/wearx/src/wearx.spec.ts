@@ -1,4 +1,11 @@
-import { beginCollect, createStore, endCollect } from './index'
+import {
+  beginCollect,
+  createStore,
+  endCollect,
+  getNamedStores,
+  observeStores,
+  type StoreChange,
+} from './index'
 
 interface Session {
   workoutId: string | undefined
@@ -120,5 +127,56 @@ describe('createStore', () => {
     const tracked = endCollect()
     expect(tracked).toContain(a)
     expect(tracked).not.toContain(b)
+  })
+})
+
+describe('named stores', () => {
+  it('reports changes of a named store with the changed keys', () => {
+    const changes: StoreChange[] = []
+    const off = observeStores(change => changes.push(change))
+    const store = createStore({ name: 'vitals', state: { hr: 60, spo2: 98 } })
+
+    store.setState({ hr: 70, spo2: 98 })
+    store.setState(s => ({ hr: s.hr + 1 }))
+    off()
+    store.setState({ hr: 80 })
+
+    expect(changes).toEqual([
+      { name: 'vitals', state: { hr: 70, spo2: 98 }, changedKeys: ['hr'] },
+      { name: 'vitals', state: { hr: 71, spo2: 98 }, changedKeys: ['hr'] },
+    ])
+  })
+
+  it('lets a tool find a named store and patch it', () => {
+    const store = createStore({ name: 'session', state: { workoutId: 'a' } })
+    const found = getNamedStores().find(entry => entry.name === 'session')
+
+    found?.store.setState({ workoutId: 'b' })
+
+    expect(store.getState().workoutId).toBe('b')
+  })
+
+  it('does not report unnamed stores', () => {
+    const observer = jest.fn()
+    const off = observeStores(observer)
+    const before = getNamedStores().length
+    const store = createStore({ state: { n: 0 } })
+
+    store.setState({ n: 1 })
+    off()
+
+    expect(observer).not.toHaveBeenCalled()
+    expect(getNamedStores()).toHaveLength(before)
+  })
+
+  it('survives an observer that throws', () => {
+    const off = observeStores(() => {
+      throw new Error('observer')
+    })
+    const store = createStore({ name: 'fragile', state: { n: 0 } })
+
+    expect(() => store.setState({ n: 1 })).not.toThrow()
+    off()
+    expect(store.getState().n).toBe(1)
   })
 })
