@@ -17,6 +17,12 @@ export interface DevServerOptions {
   size?: string
   /** Open the page in the default browser. */
   open?: boolean
+  /**
+   * Let an editor frame the page: print a second URL that carries a per-start
+   * embed token, and serve the page to a request with that token even when the
+   * browser marks it cross-site, without the headers that forbid framing.
+   */
+  embed?: boolean
   /** Module that provides `createPreviewPage`; tests point it at the preview sources. */
   previewEntry?: string
   /**
@@ -31,6 +37,8 @@ export interface DevServerOptions {
 
 export interface DevServer {
   url: string
+  /** The page URL with the embed token; set when the `embed` option is on. */
+  embedUrl?: string
   port: number
   close(): Promise<void>
 }
@@ -73,6 +81,11 @@ const cleanLogText = (text: string): string => {
   }
   return cleaned
 }
+
+/** The line the dev server prints for the page URL; editors parse it, so its form is stable. */
+export const DEV_URL_PREFIX = 'wear dev: '
+/** The line printed with `--embed`; editors parse it, so its form is stable. */
+export const EMBED_URL_PREFIX = 'embed: '
 
 const tokenMatches = (expected: Buffer, given: string | null): boolean => {
   if (given === null) {
@@ -221,6 +234,9 @@ export async function startDevServer(
 
   const token = randomBytes(24).toString('hex')
   const tokenBuffer = Buffer.from(token)
+  // A separate secret: it unlocks only the page, never the event or log routes.
+  const embedToken = options.embed ? randomBytes(24).toString('hex') : undefined
+  const embedBuffer = embedToken === undefined ? undefined : Buffer.from(embedToken)
   const clients = new Set<http.ServerResponse>()
   let buildCount = 0
   let state: BuildState = { id: '0' }
@@ -425,23 +441,39 @@ export async function startDevServer(
         deny(res, 403, 'Forbidden host')
         return
       }
-      // Browsers label where a request comes from. Another site, or another
-      // local server's page, must not load the bundle or the page as a
-      // subresource; a direct navigation carries "none".
-      const fetchSite = req.headers['sec-fetch-site']
-      if (fetchSite !== undefined && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-        deny(res, 403, 'Forbidden: cross-site request')
-        return
-      }
-      if (req.method !== 'GET' && req.method !== 'POST') {
-        deny(res, 405, 'Method not allowed')
-        return
-      }
       let url: URL
       try {
         url = new URL(req.url ?? '/', `http://${host}`)
       } catch {
         deny(res, 400, 'Bad request')
+        return
+      }
+      // With --embed, the page itself (and only the page) is served to a
+      // request that carries the embed token, even when the browser labels it
+      // cross-site: an editor's webview is another origin. The token is what
+      // restricts who can frame the page; only the process that started the
+      // server knows the URL that holds it. The framed document's own requests
+      // are same-origin and need no exception.
+      const embedOk =
+        embedBuffer !== undefined &&
+        req.method === 'GET' &&
+        url.pathname === '/' &&
+        tokenMatches(embedBuffer, url.searchParams.get('embed'))
+      // Browsers label where a request comes from. Another site, or another
+      // local server's page, must not load the bundle or the page as a
+      // subresource; a direct navigation carries "none".
+      const fetchSite = req.headers['sec-fetch-site']
+      if (
+        !embedOk &&
+        fetchSite !== undefined &&
+        fetchSite !== 'same-origin' &&
+        fetchSite !== 'none'
+      ) {
+        deny(res, 403, 'Forbidden: cross-site request')
+        return
+      }
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        deny(res, 405, 'Method not allowed')
         return
       }
       const route = url.pathname
@@ -483,7 +515,9 @@ export async function startDevServer(
               },
               devtools !== undefined,
             ),
-            { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
+            embedOk
+              ? {}
+              : { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
           )
           return
         case ROUTE.client:
@@ -539,13 +573,18 @@ export async function startDevServer(
     heartbeat.unref()
 
     const url = `http://127.0.0.1:${port}/`
-    out(`wear dev: ${url}`)
+    out(`${DEV_URL_PREFIX}${url}`)
+    const embedUrl = embedToken === undefined ? undefined : `${url}?embed=${embedToken}`
+    if (embedUrl !== undefined) {
+      out(`${EMBED_URL_PREFIX}${embedUrl}`)
+    }
     if (options.open) {
       openUrl(url)
     }
 
     return {
       url,
+      embedUrl,
       port,
       async close() {
         if (closed) {

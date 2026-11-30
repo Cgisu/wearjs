@@ -17,6 +17,8 @@ const moduleNameMapper = {
   '^@wearjs/devtools$': '<rootDir>/packages/devtools/src/ui',
   '^@wearjs/devtools/model$': '<rootDir>/packages/devtools/src/model',
   '^@wearjs/devtools/host$': '<rootDir>/packages/devtools/src/host',
+  // The editor provides `vscode` at run time; tests use a hand-written stub.
+  '^vscode$': '<rootDir>/packages/vscode-extension/test/vscode.ts',
   // node16 builds use explicit .js extensions; map them back to .ts sources.
   '^(\\.{1,2}/.*)\\.js$': '$1',
 }
@@ -38,6 +40,7 @@ module.exports = {
     project('preview', ['preview']),
     project('devtools', ['devtools']),
     project('chrome-extension', ['chrome-extension']),
+    project('vscode-extension', ['vscode-extension']),
     project('cli', ['cli']),
     project('plugins', ['plugins']),
   ],

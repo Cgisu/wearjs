@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A Visual Studio Code extension (`packages/vscode-extension`, not published
+  to npm). It runs the CLI commands as tasks, lists watches, simulators, and
+  emulators in an Explorer view with a target picker in the status bar,
+  opens the `wear dev` preview and inspector in a panel beside the editor,
+  validates and completes `wear.config.json` from the bundled schema, and
+  adds snippets for the Glance components, generated from the node specs.
+  It is not enabled in untrusted workspaces, and its default CLI command
+  never downloads a package.
+- `wear devices --json` prints the device list as a JSON array.
+- `wear dev --embed` prints a second URL carrying a per-start token; a
+  request with that token may be framed by an editor. Without the flag, and
+  for any request without the token, framing and cross-site requests are
+  refused as before.
+
 - A Chrome extension (`packages/chrome-extension`, not published to npm) that
   shows the inspector as a `wear.js` panel in the browser's DevTools for any
   tab with the developer-tools hook. It is Manifest V3 and requests no

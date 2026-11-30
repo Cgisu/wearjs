@@ -169,6 +169,16 @@ export async function listDevices(
   return listings
 }
 
+/**
+ * The device list as the JSON `wear devices --json` prints: an array of
+ * objects with exactly `platform`, `name`, `kind`, `state` and `id`.
+ */
+export function formatDevicesJson(devices: DeviceListing[]): string {
+  return JSON.stringify(
+    devices.map(({ platform, name, kind, state, id }) => ({ platform, name, kind, state, id })),
+  )
+}
+
 export interface DoctorCheck {
   platform: string
   command: string

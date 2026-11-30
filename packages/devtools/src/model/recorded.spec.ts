@@ -262,7 +262,9 @@ function portable(event: DevtoolsEvent): DevtoolsEvent {
   const root = `${path.resolve(__dirname, '..', '..', '..', '..')}${path.sep}`
   const stack = event.stack
     .split('\n')
-    .filter(line => !line.includes('node_modules'))
+    // Frames of the test runner and of node itself vary with how the test is
+    // started; only frames of the project are recorded.
+    .filter(line => !line.includes('node_modules') && !line.includes('(node:'))
     .map(line => line.split(root).join(''))
     .join('\n')
   return { ...event, stack }

@@ -82,12 +82,13 @@ Bundle the app and copy it into added platforms.
 
 Serve the app in a browser preview that rebuilds and reloads on change.
 
-| Option          | Default | Description                                  |
-| --------------- | ------- | -------------------------------------------- |
-| `--port <n>`    | `5180`  | port on 127.0.0.1                            |
-| `--skin <skin>` |         | watchos \| wearos                            |
-| `--size <id>`   |         | device size, e.g. watchos-45 or wearos-large |
-| `--open`        |         | open the page in the default browser         |
+| Option          | Default | Description                                                |
+| --------------- | ------- | ---------------------------------------------------------- |
+| `--port <n>`    | `5180`  | port on 127.0.0.1                                          |
+| `--skin <skin>` |         | watchos \| wearos                                          |
+| `--size <id>`   |         | device size, e.g. watchos-45 or wearos-large               |
+| `--open`        |         | open the page in the default browser                       |
+| `--embed`       |         | also print an embed URL that lets an editor frame the page |
 
 ### `wear build <platform>`
 
@@ -119,6 +120,10 @@ Sync, build, and launch on a simulator/emulator, or a real watch with --device.
 ### `wear devices`
 
 List watches, simulators, and emulators available as run targets.
+
+| Option   | Default | Description                                     |
+| -------- | ------- | ----------------------------------------------- |
+| `--json` |         | print the list as a JSON array and nothing else |
 
 ### `wear open <platform>`
 

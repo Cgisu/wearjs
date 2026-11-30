@@ -473,3 +473,158 @@ describe('wear dev lifecycle', () => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 })
+
+describe('wear dev --embed', () => {
+  let dir: string
+  let toolsDir: string
+  let lines: string[]
+  const servers: DevServer[] = []
+
+  const start = async (embed: boolean): Promise<DevServer> => {
+    const server = await startDevServer(dir, {
+      port: 0,
+      embed,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: toolsDir,
+      log: line => lines.push(line),
+    })
+    servers.push(server)
+    return server
+  }
+  const embedToken = (server: DevServer): string =>
+    new URL(server.embedUrl ?? '').searchParams.get('embed') ?? ''
+  const CROSS = { 'Sec-Fetch-Site': 'cross-site' }
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-embed-'))
+    initProject({ projectDir: dir, appName: 'Dev', appId: 'com.example.dev' })
+    toolsDir = devtoolsFixture()
+    lines = []
+  })
+
+  afterEach(async () => {
+    await Promise.all(servers.splice(0).map(server => server.close()))
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(toolsDir, { recursive: true, force: true })
+  })
+
+  it(
+    'prints the page URL, then the embed URL, in their exact forms',
+    async () => {
+      const server = await start(true)
+      const page = lines.indexOf(`wear dev: http://127.0.0.1:${server.port}/`)
+      expect(page).toBeGreaterThan(-1)
+      expect(lines[page + 1]).toMatch(
+        new RegExp(`^embed: http://127\\.0\\.0\\.1:${server.port}/\\?embed=[0-9a-f]{48}$`),
+      )
+      expect(lines[page + 1]).toBe(`embed: ${server.embedUrl}`)
+    },
+    WAIT,
+  )
+
+  it(
+    'prints no embed line and no embed URL without the flag',
+    async () => {
+      const server = await start(false)
+      expect(server.embedUrl).toBeUndefined()
+      expect(lines.some(line => line.startsWith('embed:'))).toBe(false)
+      expect(lines).toContain(`wear dev: ${server.url}`)
+    },
+    WAIT,
+  )
+
+  it(
+    'uses a new token on every start, distinct from the event token',
+    async () => {
+      const first = await start(true)
+      const second = await start(true)
+      expect(embedToken(first)).not.toBe(embedToken(second))
+      const page = await request(first, '/')
+      expect(page.body).not.toContain(embedToken(first))
+    },
+    WAIT,
+  )
+
+  it(
+    'serves a cross-site navigation that carries the token, without framing headers',
+    async () => {
+      const server = await start(true)
+      const res = await request(server, `/?embed=${embedToken(server)}`, { headers: CROSS })
+      expect(res.status).toBe(200)
+      expect(res.headers['x-frame-options']).toBeUndefined()
+      expect(res.headers['content-security-policy']).toBeUndefined()
+      expect(res.headers['cache-control']).toBe('no-store')
+      expect(res.body).toContain('/__wear/client.js')
+    },
+    WAIT,
+  )
+
+  it(
+    'refuses a missing, empty or wrong token on a cross-site request',
+    async () => {
+      const server = await start(true)
+      const wrong = embedToken(server).replace(/./, c => (c === 'a' ? 'b' : 'a'))
+      for (const query of [
+        '',
+        '?embed=',
+        '?embed=wrong',
+        `?embed=${wrong}`,
+        `?embed=${embedToken(server)}0`,
+      ]) {
+        const res = await request(server, `/${query}`, { headers: CROSS })
+        expect(res.status).toBe(403)
+      }
+    },
+    WAIT,
+  )
+
+  it(
+    'keeps refusing cross-site requests without the flag, whatever the query',
+    async () => {
+      const server = await start(false)
+      const res = await request(server, '/?embed=0123', { headers: CROSS })
+      expect(res.status).toBe(403)
+      const plain = await request(server, '/?embed=0123')
+      expect(plain.headers['x-frame-options']).toBe('DENY')
+      expect(plain.headers['content-security-policy']).toBe("frame-ancestors 'none'")
+    },
+    WAIT,
+  )
+
+  it(
+    'does not extend the exception to other routes or to the Host check',
+    async () => {
+      const server = await start(true)
+      const embed = embedToken(server)
+      for (const route of ['/__wear/app.js', '/__wear/client.js', '/__wear/devtools.js']) {
+        const res = await request(server, `${route}?embed=${embed}`, { headers: CROSS })
+        expect(res.status).toBe(403)
+      }
+      const host = await request(server, `/?embed=${embed}`, { headers: { Host: 'evil.example' } })
+      expect(host.status).toBe(403)
+      const put = await request(server, `/?embed=${embed}`, { method: 'PUT', headers: CROSS })
+      expect(put.status).toBe(403)
+    },
+    WAIT,
+  )
+
+  it(
+    'does not unlock the event and log routes with the embed token',
+    async () => {
+      const server = await start(true)
+      const embed = embedToken(server)
+      expect((await request(server, `/__wear/events?token=${embed}`)).status).toBe(403)
+      expect(
+        (await request(server, `/__wear/events?token=${embed}`, { headers: CROSS })).status,
+      ).toBe(403)
+      const post = await request(server, `/__wear/log?token=${embed}`, {
+        method: 'POST',
+        headers: { Origin: `http://127.0.0.1:${server.port}` },
+        body: '[]',
+      })
+      expect(post.status).toBe(403)
+      expect((await request(server, `/__wear/events?embed=${embed}`)).status).toBe(403)
+    },
+    WAIT,
+  )
+})

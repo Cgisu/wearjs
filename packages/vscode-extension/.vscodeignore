@@ -1,0 +1,9 @@
+# Only dist, the manifest, the README and the LICENSE belong in a package.
+.vscode/**
+node_modules/**
+scripts/**
+src/**
+test/**
+tsconfig.json
+**/*.spec.ts
+**/*.map

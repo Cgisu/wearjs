@@ -5,5 +5,6 @@ packages:
   - 'packages/preview'
   - 'packages/devtools'
   - 'packages/chrome-extension'
+  - 'packages/vscode-extension'
   - 'packages/cli'
   - 'packages/plugins/*'

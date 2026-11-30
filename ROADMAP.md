@@ -252,9 +252,11 @@ of the following hold.
   In place: the session model, the host adapter, the six panels
   (`@wearjs/devtools`), the web host (`wear dev` serves the inspector
   beside the preview), and the Chrome extension, which still needs a check
-  in a browser's own DevTools and a store listing. Remaining: logs and
-  errors mapped to source with open-in-editor, device sessions, and the
-  VS Code extension.
+  in a browser's own DevTools and a store listing, and the VS Code
+  extension (commands, devices view, preview panel, configuration schema,
+  snippets), which still needs a run in the editor and a Marketplace
+  listing. Remaining: logs and errors mapped to source with
+  open-in-editor, diagnostics in the editor, and device sessions.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

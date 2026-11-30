@@ -123,6 +123,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | [`@wearjs/preview`](packages/preview)                      | Browser preview of the render tree for development and docs             |
 | [`@wearjs/devtools`](packages/devtools)                    | Inspector for a running app: render tree and console                    |
 | [Chrome extension](packages/chrome-extension)              | The inspector as a panel in the browser's DevTools                      |
+| [VS Code extension](packages/vscode-extension)             | CLI commands, devices, preview, and inspector in the editor             |
 | [`@wearjs/plugin-haptics`](packages/plugins/haptics)       | Semantic haptics (WKHapticType / VibrationEffect)                       |
 | [`@wearjs/plugin-storage`](packages/plugins/storage)       | Key-value storage (UserDefaults / SharedPreferences)                    |
 | [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer)                 |

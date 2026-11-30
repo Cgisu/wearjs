@@ -6,7 +6,13 @@ import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
-import { doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
+import {
+  doctor,
+  formatDevicesJson,
+  listDevices,
+  openPlatform,
+  runPlatform,
+} from './commands/vendor'
 import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
@@ -20,9 +26,16 @@ export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
 export { runBuild } from './commands/build'
 export type { BuildOptions, BuildResult } from './commands/build'
-export { startDevServer } from './commands/dev'
+export { startDevServer, DEV_URL_PREFIX, EMBED_URL_PREFIX } from './commands/dev'
 export type { DevServer, DevServerOptions } from './commands/dev'
-export { buildPlatform, runPlatform, openPlatform, doctor, listDevices } from './commands/vendor'
+export {
+  buildPlatform,
+  runPlatform,
+  openPlatform,
+  doctor,
+  listDevices,
+  formatDevicesJson,
+} from './commands/vendor'
 
 const refreshedNote = (count: number): string =>
   count > 0 ? `, refreshed ${count} shell file${count === 1 ? '' : 's'}` : ''
@@ -95,12 +108,14 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--skin <skin>', 'watchos | wearos')
     .option('--size <id>', 'device size, e.g. watchos-45 or wearos-large')
     .option('--open', 'open the page in the default browser')
+    .option('--embed', 'also print an embed URL that lets an editor frame the page')
     .action(
       async (options: {
         port: string
         skin?: 'watchos' | 'wearos'
         size?: string
         open?: boolean
+        embed?: boolean
       }) => {
         if (!/^\d+$/.test(options.port)) {
           throw new Error(`Invalid port "${options.port}". Use --port <0-65535>.`)
@@ -110,6 +125,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           skin: options.skin,
           size: options.size,
           open: options.open,
+          embed: options.embed,
           log: line => log.info(line),
         })
         log.info('Press Ctrl+C to stop.')
@@ -179,8 +195,13 @@ export function buildProgram(cwd = process.cwd()): Command {
   program
     .command('devices')
     .description('List watches, simulators, and emulators available as run targets')
-    .action(async () => {
+    .option('--json', 'print the list as a JSON array and nothing else')
+    .action(async (options: { json?: boolean }) => {
       const devices = await listDevices(deps)
+      if (options.json) {
+        console.log(formatDevicesJson(devices))
+        return
+      }
       if (devices.length === 0) {
         log.info(
           'No watches, simulators, or emulators found. Run "wear doctor" to check toolchains.',
