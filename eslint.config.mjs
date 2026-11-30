@@ -2,6 +2,14 @@ import js from '@eslint/js'
 import tsParser from '@typescript-eslint/parser'
 import tseslint from '@typescript-eslint/eslint-plugin'
 import prettier from 'eslint-config-prettier'
+import { createRequire } from 'node:module'
+
+// The Vue lint tooling is a dependency of the inspector package only.
+const requireFromDevtools = createRequire(
+  new URL('./packages/devtools/package.json', import.meta.url),
+)
+const vuePlugin = requireFromDevtools('eslint-plugin-vue')
+const vueParser = requireFromDevtools('vue-eslint-parser')
 
 export default [
   {
@@ -32,6 +40,46 @@ export default [
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-console': 'warn',
     },
+  },
+  ...vuePlugin.configs['flat/recommended'].map(config => ({
+    ...config,
+    files: ['packages/devtools/**/*.vue'],
+  })),
+  {
+    files: ['packages/devtools/**/*.vue'],
+    languageOptions: {
+      parser: vueParser,
+      parserOptions: { parser: tsParser, sourceType: 'module' },
+    },
+    rules: {
+      'no-undef': 'off',
+      // Formatting is prettier's job.
+      'vue/html-self-closing': 'off',
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+      'vue/multiline-html-element-content-newline': 'off',
+      'vue/html-indent': 'off',
+      'vue/html-closing-bracket-newline': 'off',
+    },
+  },
+  {
+    files: ['packages/devtools/demo/**/*.js', 'packages/devtools/scripts/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        console: 'readonly',
+        URLSearchParams: 'readonly',
+        Date: 'readonly',
+        WearDevtools: 'readonly',
+        process: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['packages/devtools/scripts/**/*.mjs'],
+    languageOptions: { sourceType: 'module' },
   },
   {
     files: ['**/*.spec.ts'],

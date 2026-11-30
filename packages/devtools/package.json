@@ -1,0 +1,86 @@
+{
+  "name": "@wearjs/devtools",
+  "version": "0.1.0-alpha.1",
+  "description": "Inspector for wear.js apps: a session model over the developer-tools protocol and a Vue UI that runs in a page, a browser panel or an editor webview",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git",
+    "directory": "packages/devtools"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "devtools",
+    "inspector",
+    "wearjs",
+    "watchos",
+    "wear-os"
+  ],
+  "types": "dist/types/ui/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/ui/index.d.ts",
+      "import": "./dist/devtools.mjs",
+      "require": "./dist/devtools.cjs"
+    },
+    "./model": {
+      "types": "./dist/types/model/index.d.ts",
+      "import": "./dist/model.mjs",
+      "require": "./dist/model.cjs"
+    },
+    "./host": {
+      "types": "./dist/types/host.d.ts",
+      "import": "./dist/host.mjs",
+      "require": "./dist/host.cjs"
+    },
+    "./devtools.js": "./dist/devtools.js",
+    "./devtools.css": "./dist/devtools.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/demo"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "pnpm run build:iife && pnpm run build:es && pnpm run build:types && pnpm run build:demo",
+    "build:iife": "vite build --config vite.iife.config.mts",
+    "build:es": "vite build --config vite.es.config.mts",
+    "build:demo": "node scripts/build-demo.mjs",
+    "build:types": "vue-tsc -p tsconfig.build.json",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@wearjs/core": "workspace:^",
+    "@wearjs/ui": "workspace:^"
+  },
+  "dependencies": {
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.11",
+    "@wearjs/core": "workspace:^",
+    "@wearjs/preview": "workspace:^",
+    "@wearjs/ui": "workspace:^",
+    "@wearjs/wearx": "workspace:^",
+    "eslint-plugin-vue": "10.13.0",
+    "vite": "8.4.0",
+    "vue-eslint-parser": "10.4.2",
+    "vue-tsc": "3.3.14"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "dist/devtools.cjs",
+  "module": "dist/devtools.mjs"
+}

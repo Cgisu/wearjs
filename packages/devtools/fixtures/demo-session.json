@@ -1,0 +1,355 @@
+[
+  {
+    "type": "hello",
+    "platform": "dev",
+    "protocolVersion": 1,
+    "schemaVersion": 1,
+    "at": 1760000000007
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 1,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 1,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 639,
+    "at": 1760000000028
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": { "haptics": true, "selected": "run" },
+    "changedKeys": ["selected"],
+    "at": 1760000000035
+  },
+  {
+    "type": "action",
+    "handlerId": "h1",
+    "value": "run",
+    "renderId": 1,
+    "outcome": "handled",
+    "at": 1760000000042
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 2,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 2,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 639,
+    "at": 1760000000063
+  },
+  {
+    "type": "state",
+    "scope": "app",
+    "state": { "haptics": false, "selected": "run" },
+    "changedKeys": ["haptics"],
+    "at": 1760000000070
+  },
+  {
+    "type": "action",
+    "handlerId": "h2",
+    "value": "false",
+    "renderId": 2,
+    "outcome": "handled",
+    "at": 1760000000077
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 3,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 3,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 640,
+    "at": 1760000000098
+  },
+  {
+    "type": "action",
+    "handlerId": "h-old",
+    "renderId": 999,
+    "outcome": "dropped-stale",
+    "at": 1760000000105
+  },
+  {
+    "type": "bridge",
+    "phase": "request",
+    "plugin": "Storage",
+    "method": "set",
+    "callbackId": "Storage.set.1",
+    "args": { "key": "workouts" },
+    "at": 1760000000119
+  },
+  {
+    "type": "bridge",
+    "phase": "response",
+    "plugin": "Storage",
+    "method": "set",
+    "callbackId": "Storage.set.1",
+    "data": { "stored": true },
+    "durationMs": 14,
+    "at": 1760000000133
+  },
+  {
+    "type": "bridge",
+    "phase": "request",
+    "plugin": "Storage",
+    "method": "get",
+    "callbackId": "Storage.get.2",
+    "args": { "key": "missing" },
+    "at": 1760000000147
+  },
+  {
+    "type": "bridge",
+    "phase": "response",
+    "plugin": "Storage",
+    "method": "get",
+    "callbackId": "Storage.get.2",
+    "error": "storage unavailable",
+    "durationMs": 14,
+    "at": 1760000000161
+  },
+  {
+    "type": "bridge",
+    "phase": "request",
+    "plugin": "Phone",
+    "method": "ping",
+    "callbackId": "Phone.ping.3",
+    "args": {},
+    "at": 1760000000175
+  },
+  {
+    "type": "bridge",
+    "phase": "event",
+    "plugin": "Health",
+    "event": "heartRate",
+    "data": { "bpm": 71 },
+    "at": 1760000000182
+  },
+  { "type": "action", "handlerId": "h3", "renderId": 3, "outcome": "handled", "at": 1760000000189 },
+  {
+    "type": "state",
+    "scope": "store",
+    "store": "vitals",
+    "state": { "hr": 75, "zone": "fat burn" },
+    "changedKeys": ["hr", "zone"],
+    "at": 1760000000196
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 4,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "75", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 4,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 640,
+    "at": 1760000000217
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "details", "params": {} }
+    ],
+    "reason": "push",
+    "at": 1760000000224
+  },
+  { "type": "action", "handlerId": "h4", "renderId": 4, "outcome": "handled", "at": 1760000000231 },
+  {
+    "type": "render",
+    "screenId": "details",
+    "renderId": 5,
+    "depth": 1,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Details",
+        "body": [
+          {
+            "type": "card",
+            "body": [
+              {
+                "type": "text",
+                "value": { "value": "Selected workout", "role": "caption", "color": "muted" }
+              }
+            ]
+          }
+        ]
+      },
+      "canGoBack": true,
+      "renderId": 5,
+      "depth": 1
+    },
+    "durationMs": 7,
+    "bytes": 218,
+    "at": 1760000000252
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000000259 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000000266
+  },
+  {
+    "type": "render",
+    "screenId": "home",
+    "renderId": 6,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "75", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h5" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 6,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 640,
+    "at": 1760000000287
+  },
+  {
+    "type": "error",
+    "context": "handler on screen \"home\"",
+    "name": "Error",
+    "message": "workout store is offline",
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:119:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:139:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:155:7)\n    at packages/devtools/src/model/recorded.spec.ts:201:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:200:1)",
+    "at": 1760000000294
+  },
+  { "type": "action", "handlerId": "h5", "renderId": 6, "outcome": "error", "at": 1760000000301 },
+  {
+    "type": "error",
+    "context": "handler on screen \"home\"",
+    "name": "Error",
+    "message": "workout store is offline",
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:119:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:29:5)\n    at WearApp.run (packages/ui/src/app.ts:538:30)\n    at WearApp.dispatch (packages/ui/src/app.ts:492:12)\n    at packages/ui/src/app.ts:212:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:139:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:155:7)\n    at packages/devtools/src/model/recorded.spec.ts:201:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:200:1)",
+    "at": 1760000000308
+  },
+  { "type": "action", "handlerId": "h5", "renderId": 6, "outcome": "error", "at": 1760000000315 }
+]

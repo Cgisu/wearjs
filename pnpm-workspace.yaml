@@ -3,5 +3,6 @@ packages:
   - 'packages/wearx'
   - 'packages/ui'
   - 'packages/preview'
+  - 'packages/devtools'
   - 'packages/cli'
   - 'packages/plugins/*'

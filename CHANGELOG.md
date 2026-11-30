@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/devtools`: the inspector. A framework-free session model
+  (`@wearjs/devtools/model`) turns developer-tools events into the render
+  tree outline, console, actions, navigation, state, bridge calls, and
+  performance figures. The UI mounts in any page through a host adapter and
+  has a Tree panel (outline, props with their schema reference, a control
+  that sends a node's action) and a Console panel (level and text filters,
+  collapsed repeats, stack frames). Adapters connect to the runtime hook of
+  the same page or replay a recorded session; a static demo page is built
+  from one.
+
 - `@wearjs/cli`: `wear.config.json` is described by one data spec. It drives a
   JSON Schema shipped as `schema/wear.config.schema.json`, the validator's
   patterns, and the configuration reference. `wear init` writes a `$schema`

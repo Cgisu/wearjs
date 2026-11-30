@@ -1,0 +1,278 @@
+import type {
+  ActionOutcome,
+  DispatchActionCommand,
+  NavigationReason,
+  NavigationStackEntry,
+} from '@wearjs/core/devtools'
+
+/** Where the tree outline and the preview meet: a node of the render payload. */
+export interface TreeNode {
+  /** Location in the payload, in the scheme of `@wearjs/preview` (`screen`, `body.3.body.1`, `body.2.items.0`). */
+  readonly path: string
+  /** The payload's node type, `listItem` for a list row, or the raw type of a node the schema does not know. */
+  readonly type: string
+  /** Short human summary derived from the props. */
+  readonly label: string
+  /** The node's props as sent, without `type` and without child nodes. */
+  readonly props: Readonly<Record<string, unknown>>
+  readonly children: readonly TreeNode[]
+  /** The handler this node carries, with the command that triggers it. */
+  readonly action?: NodeAction
+}
+
+export interface NodeAction {
+  /** `Tap`, `Select`, `Change`: the handler prop name without its `on` prefix. */
+  readonly verb: string
+  /** The handler prop on the node (`onTap`). */
+  readonly prop: string
+  readonly handlerId: string
+  /** Value the command sends: the row id for a list row, the flipped state for a toggle. */
+  readonly value?: string
+  readonly command: DispatchActionCommand
+}
+
+export interface PlatformSupport {
+  readonly platform: 'watchos' | 'wearos'
+  readonly title: string
+  readonly supported: boolean
+}
+
+export interface PropReference {
+  readonly name: string
+  readonly kind: string
+  readonly required: boolean
+  readonly doc: string
+  readonly values?: readonly string[]
+  readonly range?: readonly [number, number]
+  readonly handler: boolean
+}
+
+/** Reference data for one node type, from the schema. */
+export interface NodeReference {
+  readonly type: string
+  readonly summary: string
+  readonly builder?: string
+  readonly component?: string
+  readonly interactive: boolean
+  readonly container: boolean
+  readonly props: readonly PropReference[]
+  readonly support: readonly PlatformSupport[]
+}
+
+export interface PropDetail {
+  readonly name: string
+  readonly value: unknown
+  /** The schema's kind for the prop, absent for an unknown prop. */
+  readonly kind?: string
+  readonly doc?: string
+  readonly required?: boolean
+  readonly handler: boolean
+  readonly unknown: boolean
+}
+
+/** What the UI shows beside a selected node. */
+export interface NodeDetails {
+  readonly path: string
+  readonly type: string
+  readonly label: string
+  /** False when the schema has no entry for the type. */
+  readonly known: boolean
+  readonly reference?: NodeReference
+  readonly props: readonly PropDetail[]
+  /** Required props the node does not carry. */
+  readonly missing: readonly string[]
+  readonly action?: NodeAction
+  /** Per-platform support; unsupported for a type the schema does not know. */
+  readonly support: readonly PlatformSupport[]
+}
+
+export interface HelloInfo {
+  readonly appId?: string
+  readonly platform: string
+  readonly protocolVersion: number
+  readonly schemaVersion: number
+  readonly at: number
+}
+
+export interface ConnectionState {
+  /** `connected` once a `hello` has arrived. */
+  readonly status: 'waiting' | 'connected'
+  readonly hello?: HelloInfo
+}
+
+export interface RenderSummary {
+  readonly renderId: number
+  readonly screenId: string
+  readonly depth: number
+  readonly bytes: number
+  readonly durationMs: number
+  readonly at: number
+  /** Nodes in the outline, the screen included. */
+  readonly nodeCount: number
+}
+
+export interface CurrentRender extends RenderSummary {
+  readonly payload: unknown
+  /** Null when the payload has no screen. */
+  readonly tree: TreeNode | null
+}
+
+export type ConsoleLevel = 'debug' | 'info' | 'warn' | 'error'
+
+export interface StackFrame {
+  readonly text: string
+  readonly file?: string
+  readonly line?: number
+  readonly column?: number
+}
+
+export interface ConsoleEntry {
+  readonly id: number
+  readonly level: ConsoleLevel
+  readonly text: string
+  /** Where the runtime caught an error (`handler on screen "home"`). */
+  readonly context?: string
+  readonly stack: readonly StackFrame[]
+  /** Time of the first occurrence. */
+  readonly at: number
+  /** Time of the latest occurrence. */
+  readonly lastAt: number
+  /** Consecutive identical occurrences collapsed into this entry. */
+  readonly count: number
+}
+
+export interface ConsoleState {
+  readonly entries: readonly ConsoleEntry[]
+  /** Occurrences, not entries; reset by `clear('console')`. */
+  readonly errors: number
+  readonly warnings: number
+}
+
+export interface ActionEntry {
+  readonly id: number
+  readonly handlerId: string
+  readonly value?: unknown
+  readonly renderId?: number
+  readonly outcome: ActionOutcome | string
+  readonly at: number
+}
+
+export interface NavigationEntry {
+  readonly id: number
+  readonly stack: readonly NavigationStackEntry[]
+  readonly reason: NavigationReason | string
+  readonly at: number
+}
+
+export interface NavigationState {
+  /** The stack of the latest navigation event; empty before the first. */
+  readonly stack: readonly NavigationStackEntry[]
+  readonly history: readonly NavigationEntry[]
+}
+
+export interface StateChange {
+  readonly at: number
+  readonly changedKeys: readonly string[]
+  readonly state: unknown
+}
+
+export interface StateScope {
+  /** Store name; `undefined` for the app state. */
+  readonly name?: string
+  readonly state: unknown
+  /** Keys that changed in the latest change. */
+  readonly changedKeys: readonly string[]
+  readonly at: number
+  readonly timeline: readonly StateChange[]
+}
+
+export interface StateModel {
+  readonly app: StateScope | null
+  readonly stores: readonly StateScope[]
+}
+
+export interface BridgeCall {
+  readonly id: string
+  readonly plugin: string
+  readonly method: string
+  readonly args?: unknown
+  readonly result?: unknown
+  readonly error?: string
+  readonly durationMs?: number
+  readonly pending: boolean
+  readonly at: number
+}
+
+export interface BridgeNativeEvent {
+  readonly id: number
+  readonly plugin: string
+  readonly event: string
+  readonly data?: unknown
+  readonly at: number
+}
+
+export interface BridgeModel {
+  readonly calls: readonly BridgeCall[]
+  readonly events: readonly BridgeNativeEvent[]
+  /** Calls without a response yet. */
+  readonly pending: number
+}
+
+export interface PerformanceStats {
+  /** Renders since the session started or was last cleared. */
+  readonly renderCount: number
+  /** Renders within one second before the newest event. */
+  readonly rendersLastSecond: number
+  readonly averageBytes: number
+  readonly maxBytes: number
+  readonly averageDurationMs: number
+  readonly maxDurationMs: number
+}
+
+export interface SessionSnapshot {
+  /** Increases with every change. */
+  readonly version: number
+  readonly connection: ConnectionState
+  /** Events received, known or not. */
+  readonly eventCount: number
+  /** Events whose type this model does not know, or that were not events at all. */
+  readonly unknownEvents: number
+  readonly render: CurrentRender | null
+  readonly renders: readonly RenderSummary[]
+  readonly console: ConsoleState
+  readonly actions: readonly ActionEntry[]
+  readonly navigation: NavigationState
+  readonly state: StateModel
+  readonly bridge: BridgeModel
+  readonly performance: PerformanceStats
+}
+
+export type SessionSection =
+  'renders' | 'console' | 'actions' | 'navigation' | 'state' | 'bridge' | 'performance'
+
+export interface SessionLimits {
+  readonly renders: number
+  readonly console: number
+  readonly actions: number
+  readonly navigation: number
+  /** Timeline length per state scope. */
+  readonly state: number
+  /** Calls, and separately native events. */
+  readonly bridge: number
+}
+
+export interface SessionOptions {
+  readonly limits?: Partial<SessionLimits>
+}
+
+export interface Session {
+  readonly snapshot: SessionSnapshot
+  /** Feed one protocol event; unknown shapes are counted and ignored. */
+  push(event: unknown): void
+  /** Feed several events and notify once. */
+  pushAll(events: readonly unknown[]): void
+  subscribe(listener: (snapshot: SessionSnapshot) => void): () => void
+  /** Forget everything, as after a page reload. */
+  reset(): void
+  clear(section: SessionSection): void
+}

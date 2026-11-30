@@ -1,0 +1,258 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { renderPreview } from '@wearjs/preview'
+import type { PreviewNode } from '@wearjs/preview'
+import type { RenderPayload } from '@wearjs/ui'
+import { NODE_SPECS } from '@wearjs/ui/schema'
+import { describeNode, buildTree, findNode, pathTo, resolveSelection, visibleNodes } from './tree'
+import { ACTION_VALUES, LABEL_RULES, labelFor } from './tree'
+import { LIST_ITEM_TYPE, handlerProps, nodeReference, platformSupport } from './reference'
+import type { TreeNode } from './types'
+
+const allNodes = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, '..', '..', '..', 'ui', 'src', 'fixtures', 'all-nodes.json'),
+    'utf8',
+  ),
+) as RenderPayload
+
+const flatten = (node: TreeNode): TreeNode[] => [node, ...node.children.flatMap(flatten)]
+const tree = buildTree(allNodes) as TreeNode
+const at = (p: string): TreeNode => findNode(tree, p) as TreeNode
+
+describe('outline of all-nodes.json', () => {
+  it('has the same paths as the elements the preview renders', () => {
+    const previewPaths = new Set<string>()
+    const walk = (node: PreviewNode): void => {
+      if (node.path) {
+        previewPaths.add(node.path)
+      }
+      node.children.forEach(walk)
+    }
+    walk(renderPreview(allNodes, { skin: 'wearos' }))
+    expect(previewPaths.size).toBeGreaterThan(10)
+    expect(new Set(flatten(tree).map(node => node.path))).toEqual(previewPaths)
+  })
+
+  it('maps the same paths to the same actions as the preview', () => {
+    const actions = new Map<string, unknown>()
+    const walk = (node: PreviewNode): void => {
+      if (node.path && node.action) {
+        actions.set(node.path, node.action)
+      }
+      node.children.forEach(walk)
+    }
+    walk(renderPreview(allNodes, { skin: 'watchos' }))
+    const mine = new Map(
+      flatten(tree)
+        .filter(node => node.action)
+        .map(node => [
+          node.path,
+          node.action?.value === undefined
+            ? { handlerId: node.action?.handlerId }
+            : { handlerId: node.action?.handlerId, value: node.action?.value },
+        ]),
+    )
+    expect(mine).toEqual(actions)
+  })
+
+  it('covers every node type of the fixture and gives each a label', () => {
+    const types = new Set(flatten(tree).map(node => node.type))
+    for (const type of Object.keys(NODE_SPECS)) {
+      expect(types).toContain(type)
+    }
+    expect(at('screen').label).toBe('Everything')
+    expect(at('body.0').label).toBe('Summary')
+    expect(at('body.1').label).toBe('Hello')
+    expect(at('body.2').label).toBe('Heart rate: 72 bpm')
+    expect(at('body.3').label).toBe('Daily goal 65%')
+    expect(at('body.5').label).toBe('2 rows')
+    expect(at('body.5.items.0').label).toBe('Outdoor Run · 5.2 km')
+    expect(at('body.6').label).toBe('Stop')
+    expect(at('body.7').label).toBe('Haptics (on)')
+    expect(at('body.9').label).toBe('3 children')
+    expect(at('body.9.body.2.body.1').label).toBe('Alert: 9')
+  })
+
+  it('gives buttons, list rows and toggles the command that triggers them', () => {
+    expect(at('body.6').action).toMatchObject({
+      verb: 'Tap',
+      prop: 'onTap',
+      handlerId: 'h2',
+      command: { type: 'dispatchAction', handlerId: 'h2', renderId: 4 },
+    })
+    expect(at('body.6').action?.command).not.toHaveProperty('value')
+    expect(at('body.5.items.1').action).toMatchObject({
+      verb: 'Select',
+      handlerId: 'h1',
+      value: 'swim',
+      command: { handlerId: 'h1', value: 'swim', renderId: 4 },
+    })
+    expect(at('body.7').action).toMatchObject({
+      verb: 'Change',
+      handlerId: 'h3',
+      value: 'false',
+      command: { value: 'false' },
+    })
+    expect(at('body.9.body.1').action?.handlerId).toBe('h4')
+    expect(at('body.5').action).toBeUndefined()
+    const withAction = flatten(tree).filter(node => node.action)
+    expect(withAction.map(node => node.path)).toEqual([
+      'body.5.items.0',
+      'body.5.items.1',
+      'body.6',
+      'body.7',
+      'body.9.body.1',
+    ])
+  })
+
+  it('gives a list without onSelect no actions', () => {
+    const payload = {
+      ...allNodes,
+      screen: {
+        type: 'screen',
+        body: [{ type: 'list', items: [{ id: 'a', label: 'A' }] }],
+      },
+    }
+    const plain = buildTree(payload) as TreeNode
+    expect(flatten(plain).some(node => node.action)).toBe(false)
+  })
+
+  it('takes the render id from the argument before the payload', () => {
+    const own = buildTree(allNodes, 9) as TreeNode
+    expect(findNode(own, 'body.6')?.action?.command.renderId).toBe(9)
+    const bare = buildTree({ ...allNodes, renderId: undefined }) as TreeNode
+    expect(findNode(bare, 'body.6')?.action?.command).not.toHaveProperty('renderId')
+  })
+})
+
+describe('schema coverage', () => {
+  it('has a label rule for every node type in the schema', () => {
+    for (const type of Object.keys(NODE_SPECS)) {
+      expect(Object.keys(LABEL_RULES)).toContain(type)
+    }
+    expect(Object.keys(LABEL_RULES)).toContain(LIST_ITEM_TYPE)
+  })
+
+  it('has an action value rule for every node type with a handler prop', () => {
+    const handlers = Object.keys(NODE_SPECS).filter(type => handlerProps(type).length > 0)
+    expect(handlers.sort()).toEqual(['button', 'list', 'toggle'])
+    for (const type of handlers) {
+      expect(Object.keys(ACTION_VALUES)).toContain(type)
+    }
+  })
+
+  it('derives handler props from the schema', () => {
+    expect(handlerProps('button')).toEqual(['onTap'])
+    expect(handlerProps('list')).toEqual(['onSelect'])
+    expect(handlerProps('toggle')).toEqual(['onChange'])
+    expect(handlerProps('text')).toEqual([])
+    expect(handlerProps('nope')).toEqual([])
+  })
+
+  it('has no label for a type without a rule', () => {
+    expect(labelFor('hologram', { value: 'x' })).toBe('')
+    expect(labelFor('constructor', {})).toBe('')
+  })
+})
+
+describe('node details', () => {
+  it('shows the schema reference beside a node', () => {
+    const details = describeNode(at('body.6'))
+    expect(details.known).toBe(true)
+    expect(details.reference).toMatchObject({
+      summary: 'A tappable button.',
+      builder: 'button',
+      component: 'WButton',
+      interactive: true,
+    })
+    expect(details.props.map(prop => [prop.name, prop.kind, prop.handler, prop.unknown])).toEqual([
+      ['label', 'string', false, false],
+      ['onTap', 'handler', true, false],
+      ['role', 'enum', false, false],
+    ])
+    expect(details.props[0].doc).toBe('Text of the button.')
+    expect(details.missing).toEqual([])
+    expect(details.support.map(item => [item.platform, item.supported])).toEqual([
+      ['watchos', true],
+      ['wearos', true],
+    ])
+  })
+
+  it('flags props the schema does not have and required props that are absent', () => {
+    const payload = {
+      screen: {
+        type: 'screen',
+        body: [{ type: 'button', onTap: 'h1', glow: true }],
+      },
+    }
+    const node = findNode(buildTree(payload), 'body.0') as TreeNode
+    const details = describeNode(node)
+    expect(details.props.filter(prop => prop.unknown).map(prop => prop.name)).toEqual(['glow'])
+    expect(details.missing).toEqual(['label'])
+  })
+
+  it('describes list rows from the item schema', () => {
+    const details = describeNode(at('body.5.items.0'))
+    expect(details.known).toBe(true)
+    expect(details.props.map(prop => prop.name)).toEqual(['id', 'label', 'detail'])
+    expect(nodeReference(LIST_ITEM_TYPE)?.props.map(prop => prop.name)).toEqual([
+      'id',
+      'label',
+      'detail',
+    ])
+  })
+
+  it('treats a type outside the schema as unknown and unsupported', () => {
+    const payload = { screen: { type: 'screen', body: [{ type: 'hologram', depth: 3 }] } }
+    const node = findNode(buildTree(payload), 'body.0') as TreeNode
+    const details = describeNode(node)
+    expect(details).toMatchObject({ type: 'hologram', known: false, reference: undefined })
+    expect(details.props).toEqual([{ name: 'depth', value: 3, handler: false, unknown: true }])
+    expect(platformSupport('hologram').every(item => !item.supported)).toBe(true)
+  })
+})
+
+describe('selection and visible rows', () => {
+  it('lists rows in order and skips collapsed branches', () => {
+    expect(visibleNodes(tree, new Set()).length).toBe(flatten(tree).length)
+    const collapsed = visibleNodes(tree, new Set(['body.9']))
+    expect(collapsed.map(row => row.node.path)).not.toContain('body.9.body.0')
+    expect(collapsed.find(row => row.node.path === 'body.9')).toMatchObject({
+      expandable: true,
+      expanded: false,
+      depth: 1,
+    })
+    expect(visibleNodes(null, new Set())).toEqual([])
+  })
+
+  it('finds the chain from the root to a node', () => {
+    expect(pathTo(tree, 'body.9.body.2.body.0').map(node => node.path)).toEqual([
+      'screen',
+      'body.9',
+      'body.9.body.2',
+      'body.9.body.2.body.0',
+    ])
+    expect(pathTo(tree, 'body.99')).toEqual([])
+  })
+
+  it('keeps a selection only while the path holds the same type', () => {
+    expect(resolveSelection(tree, { path: 'body.6', type: 'button' })).toBe('body.6')
+    expect(resolveSelection(tree, { path: 'body.6', type: 'toggle' })).toBeNull()
+    expect(resolveSelection(tree, { path: 'body.40', type: 'button' })).toBeNull()
+    expect(resolveSelection(tree, null)).toBeNull()
+    expect(resolveSelection(null, { path: 'screen', type: 'screen' })).toBeNull()
+  })
+})
+
+describe('malformed payloads', () => {
+  it('yields no tree without a screen and never throws', () => {
+    expect(buildTree(null)).toBeNull()
+    expect(buildTree({})).toBeNull()
+    expect(buildTree({ screen: 'x' })).toBeNull()
+    const odd = buildTree({
+      screen: { type: 'screen', body: [null, 4, { type: 'card', body: 'x' }] },
+    })
+    expect(odd?.children.map(child => child.type)).toEqual(['unknown', 'unknown', 'card'])
+  })
+})

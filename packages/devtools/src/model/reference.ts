@@ -1,0 +1,75 @@
+import { NODE_SPECS } from '@wearjs/ui/schema'
+import type { NodeSpec, PropSpec } from '@wearjs/ui/schema'
+import type { NodeReference, PlatformSupport, PropReference } from './types'
+
+/** The row type the outline uses for an entry of a list's `items`. */
+export const LIST_ITEM_TYPE = 'listItem'
+
+const SPECS: Readonly<Record<string, NodeSpec>> = NODE_SPECS
+
+const PLATFORMS: readonly Pick<PlatformSupport, 'platform' | 'title'>[] = [
+  { platform: 'watchos', title: 'watchOS (SwiftUI)' },
+  { platform: 'wearos', title: 'Wear OS (Compose)' },
+]
+
+/**
+ * The schema carries no per-platform flags: it is the single contract both
+ * native renderers implement, so every schema type is supported on both and
+ * anything else is not. A renderer that drops out of parity changes this
+ * function, not the callers.
+ */
+export function platformSupport(type: string): readonly PlatformSupport[] {
+  const supported = Object.prototype.hasOwnProperty.call(SPECS, type) || type === LIST_ITEM_TYPE
+  return PLATFORMS.map(platform => ({ ...platform, supported }))
+}
+
+export const isKnownNodeType = (type: string): boolean =>
+  Object.prototype.hasOwnProperty.call(SPECS, type)
+
+const propReference = (name: string, spec: PropSpec): PropReference => ({
+  name,
+  kind: spec.kind,
+  required: spec.required,
+  doc: spec.doc,
+  values: spec.values,
+  range: spec.range,
+  handler: spec.kind === 'handler',
+})
+
+const propReferences = (props: Readonly<Record<string, PropSpec>>): PropReference[] =>
+  Object.keys(props).map(name => propReference(name, props[name]))
+
+/** Names of the handler props of a node type, derived from the schema. */
+export function handlerProps(type: string): string[] {
+  const spec = SPECS[type]
+  return spec ? Object.keys(spec.props).filter(name => spec.props[name].kind === 'handler') : []
+}
+
+/** Reference data for a node type from the schema; undefined for a type it does not know. */
+export function nodeReference(type: string): NodeReference | undefined {
+  if (type === LIST_ITEM_TYPE) {
+    const items = SPECS.list?.props.items
+    return {
+      type,
+      summary: 'One row of a list.',
+      interactive: SPECS.list?.interactive ?? false,
+      container: false,
+      props: propReferences(items?.itemProps ?? {}),
+      support: platformSupport(type),
+    }
+  }
+  if (!isKnownNodeType(type)) {
+    return undefined
+  }
+  const spec = SPECS[type]
+  return {
+    type,
+    summary: spec.summary,
+    builder: spec.builder,
+    component: spec.component,
+    interactive: spec.interactive,
+    container: spec.container,
+    props: propReferences(spec.props),
+    support: platformSupport(type),
+  }
+}

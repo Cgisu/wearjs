@@ -19,6 +19,9 @@
       "@wearjs/core": ["./packages/core/src"],
       "@wearjs/ui": ["./packages/ui/src"],
       "@wearjs/preview": ["./packages/preview/src"],
+      "@wearjs/devtools": ["./packages/devtools/src/ui"],
+      "@wearjs/devtools/model": ["./packages/devtools/src/model"],
+      "@wearjs/devtools/host": ["./packages/devtools/src/host"],
       "@wearjs/cli": ["./packages/cli/src"],
       "@wearjs/plugin-*": ["./packages/plugins/*/src"]
     }

@@ -249,6 +249,11 @@ of the following hold.
   performance. It attaches to the browser preview or, through the dev
   server, to an app running on a simulator, emulator, or watch.
 
+  In place: the session model behind every panel, the host adapter, and
+  the Tree and Console panels (`@wearjs/devtools`). Remaining: the State,
+  Navigation, Bridge, and Performance panels, the inspector inside
+  `wear dev`, device sessions, and the two extensions.
+
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):
   1. an engine sandbox — no host-language APIs from scripts, memory and

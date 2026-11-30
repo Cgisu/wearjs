@@ -1,0 +1,494 @@
+import type {
+  ActionEvent,
+  BridgeEvent,
+  ErrorEvent,
+  HelloEvent,
+  LogEvent,
+  NavigationEvent,
+  RenderEvent,
+  StateEvent,
+} from '@wearjs/core/devtools'
+import { parseStack } from './format'
+import { buildTree, countNodes } from './tree'
+import type {
+  ActionEntry,
+  BridgeCall,
+  BridgeModel,
+  BridgeNativeEvent,
+  ConsoleEntry,
+  ConsoleLevel,
+  ConsoleState,
+  NavigationState,
+  PerformanceStats,
+  RenderSummary,
+  Session,
+  SessionLimits,
+  SessionOptions,
+  SessionSection,
+  SessionSnapshot,
+  StateChange,
+  StateModel,
+  StateScope,
+} from './types'
+
+export const DEFAULT_LIMITS: SessionLimits = {
+  renders: 50,
+  console: 500,
+  actions: 200,
+  navigation: 100,
+  state: 100,
+  bridge: 200,
+}
+
+const num = (value: unknown, fallback = 0): number =>
+  typeof value === 'number' && isFinite(value) ? value : fallback
+
+const str = (value: unknown, fallback = ''): string =>
+  typeof value === 'string' ? value : fallback
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+
+/** Append to a bounded list without mutating it. */
+const append = <T>(list: readonly T[], item: T, limit: number): T[] => {
+  const next = [...list, item]
+  return next.length > limit ? next.slice(next.length - limit) : next
+}
+
+const EMPTY_PERFORMANCE: PerformanceStats = {
+  renderCount: 0,
+  rendersLastSecond: 0,
+  averageBytes: 0,
+  maxBytes: 0,
+  averageDurationMs: 0,
+  maxDurationMs: 0,
+}
+
+const initial = (): SessionSnapshot => ({
+  version: 0,
+  connection: { status: 'waiting' },
+  eventCount: 0,
+  unknownEvents: 0,
+  render: null,
+  renders: [],
+  console: { entries: [], errors: 0, warnings: 0 },
+  actions: [],
+  navigation: { stack: [], history: [] },
+  state: { app: null, stores: [] },
+  bridge: { calls: [], events: [], pending: 0 },
+  performance: EMPTY_PERFORMANCE,
+})
+
+/**
+ * The model behind every inspector panel: consumes protocol events, keeps the
+ * derived state, and publishes immutable snapshots. It is the only place
+ * where protocol semantics live and it needs neither a DOM nor a framework.
+ */
+export function createSession(options: SessionOptions = {}): Session {
+  const limits: SessionLimits = { ...DEFAULT_LIMITS, ...options.limits }
+  let snapshot = initial()
+  const listeners = new Set<(snapshot: SessionSnapshot) => void>()
+  let batching = 0
+  let dirty = false
+
+  // Ids for entries that have no id of their own, and the running figures
+  // behind `performance`. Snapshots never expose these directly.
+  let nextId = 0
+  let renderTimes: number[] = []
+  let totalBytes = 0
+  let totalDuration = 0
+  let latestAt = 0
+  let performance = EMPTY_PERFORMANCE
+
+  const publish = (): void => {
+    if (batching > 0) {
+      dirty = true
+      return
+    }
+    for (const listener of Array.from(listeners)) {
+      listener(snapshot)
+    }
+  }
+
+  const update = (part: Partial<SessionSnapshot>): void => {
+    snapshot = { ...snapshot, ...part, version: snapshot.version + 1 }
+    publish()
+  }
+
+  // The figures as of the newest event; keeps the previous object when nothing
+  // changed so subscribers can compare by identity.
+  const perfStats = (): PerformanceStats => {
+    const cutoff = latestAt - 1000
+    const fresh = {
+      ...performance,
+      rendersLastSecond: renderTimes.filter(at => at >= cutoff).length,
+    }
+    const shown = snapshot.performance
+    return Object.keys(fresh).every(
+      key => fresh[key as keyof PerformanceStats] === shown[key as keyof PerformanceStats],
+    )
+      ? shown
+      : fresh
+  }
+
+  const onHello = (event: HelloEvent): Partial<SessionSnapshot> => ({
+    connection: {
+      status: 'connected',
+      hello: {
+        appId: typeof event.appId === 'string' ? event.appId : undefined,
+        platform: str(event.platform, 'unknown'),
+        protocolVersion: num(event.protocolVersion),
+        schemaVersion: num(event.schemaVersion),
+        at: event.at,
+      },
+    },
+  })
+
+  const onRender = (event: RenderEvent): Partial<SessionSnapshot> => {
+    const tree = buildTree(
+      event.payload,
+      typeof event.renderId === 'number' ? event.renderId : undefined,
+    )
+    const summary: RenderSummary = {
+      renderId: num(event.renderId),
+      screenId: str(event.screenId),
+      depth: num(event.depth),
+      bytes: num(event.bytes),
+      durationMs: num(event.durationMs),
+      at: event.at,
+      nodeCount: countNodes(tree),
+    }
+    const previous = performance
+    const count = previous.renderCount + 1
+    totalBytes += summary.bytes
+    totalDuration += summary.durationMs
+    renderTimes = renderTimes.filter(at => at >= latestAt - 1000)
+    renderTimes.push(event.at)
+    performance = {
+      renderCount: count,
+      rendersLastSecond: 0,
+      averageBytes: totalBytes / count,
+      maxBytes: Math.max(previous.maxBytes, summary.bytes),
+      averageDurationMs: totalDuration / count,
+      maxDurationMs: Math.max(previous.maxDurationMs, summary.durationMs),
+    }
+    return {
+      render: { ...summary, payload: event.payload, tree },
+      renders: append(snapshot.renders, summary, limits.renders),
+    }
+  }
+
+  const addConsole = (
+    level: ConsoleLevel,
+    text: string,
+    at: number,
+    context: string | undefined,
+    stackText: string | undefined,
+    headline: string | undefined,
+  ): Partial<SessionSnapshot> => {
+    const current = snapshot.console
+    const stack = parseStack(stackText, headline)
+    const last = current.entries[current.entries.length - 1]
+    const same =
+      last !== undefined &&
+      last.level === level &&
+      last.text === text &&
+      last.context === context &&
+      last.stack.length === stack.length &&
+      last.stack.every((frame, i) => frame.text === stack[i].text)
+    const entry: ConsoleEntry = same
+      ? { ...last, count: last.count + 1, lastAt: at }
+      : { id: ++nextId, level, text, context, stack, at, lastAt: at, count: 1 }
+    const entries = same
+      ? [...current.entries.slice(0, -1), entry]
+      : append(current.entries, entry, limits.console)
+    const next: ConsoleState = {
+      entries,
+      errors: current.errors + (level === 'error' ? 1 : 0),
+      warnings: current.warnings + (level === 'warn' ? 1 : 0),
+    }
+    return { console: next }
+  }
+
+  const onLog = (event: LogEvent): Partial<SessionSnapshot> => {
+    const level: ConsoleLevel =
+      event.level === 'debug' || event.level === 'warn' || event.level === 'error'
+        ? event.level
+        : 'info'
+    return addConsole(level, str(event.message), event.at, undefined, undefined, undefined)
+  }
+
+  const onError = (event: ErrorEvent): Partial<SessionSnapshot> => {
+    const headline = `${str(event.name, 'Error')}: ${str(event.message)}`
+    return addConsole(
+      'error',
+      headline,
+      event.at,
+      typeof event.context === 'string' ? event.context : undefined,
+      typeof event.stack === 'string' ? event.stack : undefined,
+      headline,
+    )
+  }
+
+  const onAction = (event: ActionEvent): Partial<SessionSnapshot> => {
+    const entry: ActionEntry = {
+      id: ++nextId,
+      handlerId: str(event.handlerId),
+      value: event.value,
+      renderId: typeof event.renderId === 'number' ? event.renderId : undefined,
+      outcome: str(event.outcome, 'unknown'),
+      at: event.at,
+    }
+    return { actions: append(snapshot.actions, entry, limits.actions) }
+  }
+
+  const onNavigation = (event: NavigationEvent): Partial<SessionSnapshot> => {
+    const stack = (Array.isArray(event.stack) ? event.stack : []).map(frame => ({
+      screenId: str(frame?.screenId),
+      params: frame?.params,
+    }))
+    const navigation: NavigationState = {
+      stack,
+      history: append(
+        snapshot.navigation.history,
+        { id: ++nextId, stack, reason: str(event.reason, 'unknown'), at: event.at },
+        limits.navigation,
+      ),
+    }
+    return { navigation }
+  }
+
+  const onState = (event: StateEvent): Partial<SessionSnapshot> => {
+    const changedKeys = strings(event.changedKeys)
+    const change: StateChange = { at: event.at, changedKeys, state: event.state }
+    const scopeOf = (previous: StateScope | undefined, name?: string): StateScope => ({
+      name,
+      state: event.state,
+      changedKeys,
+      at: event.at,
+      timeline: append(previous?.timeline ?? [], change, limits.state),
+    })
+    const current = snapshot.state
+    let next: StateModel
+    if (event.scope === 'store') {
+      const name = str(event.store, 'store')
+      const index = current.stores.findIndex(store => store.name === name)
+      const stores = current.stores.slice()
+      if (index === -1) {
+        stores.push(scopeOf(undefined, name))
+      } else {
+        stores[index] = scopeOf(current.stores[index], name)
+      }
+      next = { ...current, stores }
+    } else {
+      next = { ...current, app: scopeOf(current.app ?? undefined) }
+    }
+    return { state: next }
+  }
+
+  const onBridge = (event: BridgeEvent): Partial<SessionSnapshot> => {
+    const bridge = snapshot.bridge
+    if (event.phase === 'event') {
+      const entry: BridgeNativeEvent = {
+        id: ++nextId,
+        plugin: str(event.plugin),
+        event: str(event.event),
+        data: event.data,
+        at: event.at,
+      }
+      return { bridge: { ...bridge, events: append(bridge.events, entry, limits.bridge) } }
+    }
+    const id = str(event.callbackId)
+    let calls: BridgeCall[]
+    if (event.phase === 'request') {
+      const call: BridgeCall = {
+        id,
+        plugin: str(event.plugin),
+        method: str(event.method),
+        args: event.args,
+        pending: true,
+        at: event.at,
+      }
+      calls = append(bridge.calls, call, limits.bridge)
+    } else if (event.phase === 'response') {
+      const error = typeof event.error === 'string' && event.error !== '' ? event.error : undefined
+      const index = findLastIndex(bridge.calls, call => call.id === id && call.pending)
+      const base: BridgeCall =
+        index === -1
+          ? {
+              id,
+              plugin: str(event.plugin),
+              method: str(event.method),
+              pending: true,
+              at: event.at,
+            }
+          : bridge.calls[index]
+      const settled: BridgeCall = {
+        ...base,
+        pending: false,
+        durationMs: typeof event.durationMs === 'number' ? event.durationMs : undefined,
+        ...(error === undefined ? { result: event.data } : { error }),
+      }
+      if (index === -1) {
+        calls = append(bridge.calls, settled, limits.bridge)
+      } else {
+        calls = bridge.calls.slice()
+        calls[index] = settled
+      }
+    } else {
+      return {}
+    }
+    const model: BridgeModel = {
+      ...bridge,
+      calls,
+      pending: calls.filter(call => call.pending).length,
+    }
+    return { bridge: model }
+  }
+
+  const apply = (event: unknown): void => {
+    const known = isEventShape(event)
+    let part: Partial<SessionSnapshot> | undefined
+    if (known) {
+      latestAt = Math.max(latestAt, event.at)
+      switch (event.type) {
+        case 'hello':
+          part = onHello(event as HelloEvent)
+          break
+        case 'render':
+          part = onRender(event as RenderEvent)
+          break
+        case 'action':
+          part = onAction(event as ActionEvent)
+          break
+        case 'navigation':
+          part = onNavigation(event as NavigationEvent)
+          break
+        case 'state':
+          part = onState(event as StateEvent)
+          break
+        case 'bridge':
+          part = onBridge(event as BridgeEvent)
+          break
+        case 'log':
+          part = onLog(event as LogEvent)
+          break
+        case 'error':
+          part = onError(event as ErrorEvent)
+          break
+      }
+    }
+    update({
+      eventCount: snapshot.eventCount + 1,
+      unknownEvents: snapshot.unknownEvents + (part === undefined ? 1 : 0),
+      ...part,
+      performance: perfStats(),
+    })
+  }
+
+  const batch = (fn: () => void): void => {
+    batching++
+    try {
+      fn()
+    } finally {
+      batching--
+      if (batching === 0 && dirty) {
+        dirty = false
+        publish()
+      }
+    }
+  }
+
+  return {
+    get snapshot() {
+      return snapshot
+    },
+    push(event) {
+      apply(event)
+    },
+    pushAll(events) {
+      batch(() => events.forEach(apply))
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    reset() {
+      renderTimes = []
+      totalBytes = 0
+      totalDuration = 0
+      latestAt = 0
+      performance = EMPTY_PERFORMANCE
+      nextId = 0
+      update({ ...initial(), version: snapshot.version })
+    },
+    clear(section: SessionSection) {
+      switch (section) {
+        case 'renders':
+          update({ renders: [] })
+          break
+        case 'console':
+          update({ console: { entries: [], errors: 0, warnings: 0 } })
+          break
+        case 'actions':
+          update({ actions: [] })
+          break
+        case 'navigation':
+          update({ navigation: { ...snapshot.navigation, history: [] } })
+          break
+        case 'state':
+          update({
+            state: {
+              app: snapshot.state.app && { ...snapshot.state.app, timeline: [] },
+              stores: snapshot.state.stores.map(store => ({ ...store, timeline: [] })),
+            },
+          })
+          break
+        case 'bridge': {
+          const calls = snapshot.bridge.calls.filter(call => call.pending)
+          update({ bridge: { calls, events: [], pending: calls.length } })
+          break
+        }
+        case 'performance':
+          renderTimes = []
+          totalBytes = 0
+          totalDuration = 0
+          performance = EMPTY_PERFORMANCE
+          update({ performance: perfStats() })
+          break
+      }
+    },
+  }
+}
+
+const KNOWN_TYPES = new Set([
+  'hello',
+  'render',
+  'action',
+  'navigation',
+  'state',
+  'bridge',
+  'log',
+  'error',
+])
+
+function isEventShape(value: unknown): value is { type: string; at: number } {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const event = value as { type?: unknown; at?: unknown }
+  return (
+    typeof event.type === 'string' && KNOWN_TYPES.has(event.type) && typeof event.at === 'number'
+  )
+}
+
+function findLastIndex<T>(list: readonly T[], test: (item: T) => boolean): number {
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (test(list[i])) {
+      return i
+    }
+  }
+  return -1
+}

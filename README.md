@@ -101,17 +101,18 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 
 ## Packages
 
-| Package                                                    | Description                                                 |
-| ---------------------------------------------------------- | ----------------------------------------------------------- |
-| [`@wearjs/core`](packages/core)                            | Runtime: platform detection, plugin registry, native bridge |
-| [`@wearjs/ui`](packages/ui)                                | Glance DSL, reactive store, render-tree schema v1           |
-| [`@wearjs/wearx`](packages/wearx)                          | Global state: explicit, selector-based, computed values     |
-| [`@wearjs/cli`](packages/cli)                              | `wear` command: init, add, sync, build, run, open, doctor   |
-| [`@wearjs/preview`](packages/preview)                      | Browser preview of the render tree for development and docs |
-| [`@wearjs/plugin-haptics`](packages/plugins/haptics)       | Semantic haptics (WKHapticType / VibrationEffect)           |
-| [`@wearjs/plugin-storage`](packages/plugins/storage)       | Key-value storage (UserDefaults / SharedPreferences)        |
-| [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer)     |
-| [`@wearjs/plugin-health`](packages/plugins/health)         | Heart rate & workouts (HealthKit / Health Services)         |
+| Package                                                    | Description                                                             |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [`@wearjs/core`](packages/core)                            | Runtime: platform detection, plugin registry, native bridge             |
+| [`@wearjs/ui`](packages/ui)                                | Glance DSL, reactive store, render-tree schema v1                       |
+| [`@wearjs/wearx`](packages/wearx)                          | Global state: explicit, selector-based, computed values                 |
+| [`@wearjs/cli`](packages/cli)                              | `wear` command: init, add, sync, dev, build, run, devices, open, doctor |
+| [`@wearjs/preview`](packages/preview)                      | Browser preview of the render tree for development and docs             |
+| [`@wearjs/devtools`](packages/devtools)                    | Inspector for a running app: render tree and console                    |
+| [`@wearjs/plugin-haptics`](packages/plugins/haptics)       | Semantic haptics (WKHapticType / VibrationEffect)                       |
+| [`@wearjs/plugin-storage`](packages/plugins/storage)       | Key-value storage (UserDefaults / SharedPreferences)                    |
+| [`@wearjs/plugin-phone-link`](packages/plugins/phone-link) | Paired-phone messaging (WatchConnectivity / Data Layer)                 |
+| [`@wearjs/plugin-health`](packages/plugins/health)         | Heart rate & workouts (HealthKit / Health Services)                     |
 
 ## Platform support
 
