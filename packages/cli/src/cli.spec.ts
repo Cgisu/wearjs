@@ -7,8 +7,11 @@ import { ConfigError, loadConfig, validateConfig } from './config'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
-import { buildPlatform, doctor, openPlatform, runPlatform } from './commands/vendor'
+import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { getPlatformDefinition } from './platforms'
+import { parallelJobsArgs } from './platforms/watchos'
+import { describeWatch, parseDevicectlDevices, pickPhysicalWatch } from './platforms/watchos-device'
+import { parseAdbDevices } from './platforms/wearos'
 
 const makeProject = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-proj-'))
@@ -28,6 +31,15 @@ describe('config', () => {
     expect(validateConfig(valid)).toEqual(valid)
     expect(() => validateConfig({ ...valid, appId: 'nope' })).toThrow(/reverse-DNS/)
     expect(() => validateConfig({ ...valid, appDir: '' })).toThrow(ConfigError)
+  })
+
+  it('accepts a 10-character team id and rejects anything else', () => {
+    expect(validateConfig({ ...valid, watchos: { teamId: 'ABCDE12345' } }).watchos?.teamId).toBe(
+      'ABCDE12345',
+    )
+    for (const teamId of ['abcde12345', 'ABCDE1234', 'ABCDE-12345', '']) {
+      expect(() => validateConfig({ ...valid, watchos: { teamId } })).toThrow(/teamId/)
+    }
   })
 
   it('round-trips through init and loadConfig', () => {
@@ -380,6 +392,7 @@ describe('vendor commands', () => {
         },
         checker: () => true,
         capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
+        freeDiskGb: () => 100,
       },
     }
   }
@@ -474,6 +487,7 @@ describe('vendor commands', () => {
       runner: async () => ({ code: 0 }),
       checker: () => false,
       capture: async () => ({ code: 0, stdout: '' }),
+      freeDiskGb: () => 100,
     }
 
     await expect(buildPlatform(dir, 'watchos', deps)).rejects.toThrow(/XcodeGen/)
@@ -485,5 +499,268 @@ describe('vendor commands', () => {
     expect(report.checks.some(c => c.command === 'xcodebuild' && c.ok)).toBe(true)
     expect(report.checks.some(c => c.command === 'xcodegen' && !c.ok)).toBe(true)
     expect(doctor(() => true, 'v18.0.0').node.ok).toBe(false)
+  })
+})
+
+/**
+ * `xcrun devicectl list devices --json-output -`, trimmed to the fields the
+ * CLI reads. The shape follows real devicectl output (a paired watch, an
+ * iPhone, and a watch simulator); identifiers are
+ * made up. The watch name carries the non-breaking space devicectl reports.
+ */
+const devicectlJson = (watch: { developerMode?: string; tunnel?: string } = {}) =>
+  JSON.stringify({
+    info: { jsonVersion: 2, outcome: 'success' },
+    result: {
+      devices: [
+        {
+          identifier: 'SIM-WATCH',
+          connectionProperties: { pairingState: 'paired', tunnelState: 'disconnected' },
+          deviceProperties: { name: 'Apple Watch Series 12 (46mm)', osVersionNumber: '27.2' },
+          hardwareProperties: { platform: 'watchOS', reality: 'simulated', udid: 'SIM-WATCH' },
+        },
+        {
+          identifier: 'CORE-WATCH',
+          connectionProperties: {
+            pairingState: 'paired',
+            tunnelState: watch.tunnel ?? 'connected',
+          },
+          deviceProperties: {
+            name: 'Developer’s Apple\u00a0Watch',
+            developerModeStatus: watch.developerMode ?? 'enabled',
+            osVersionNumber: '27.2.1',
+          },
+          hardwareProperties: { platform: 'watchOS', reality: 'physical', udid: 'UDID-WATCH' },
+        },
+        {
+          identifier: 'CORE-PHONE',
+          connectionProperties: { pairingState: 'paired', tunnelState: 'disconnected' },
+          deviceProperties: { name: 'iPhone', developerModeStatus: 'enabled' },
+          hardwareProperties: { platform: 'iOS', reality: 'physical', udid: 'UDID-PHONE' },
+        },
+      ],
+    },
+  })
+
+describe('real Apple Watch targets', () => {
+  it('parses devicectl JSON and tolerates unreadable output', () => {
+    const devices = parseDevicectlDevices(devicectlJson())
+    expect(devices).toHaveLength(3)
+    expect(devices[1]).toMatchObject({
+      id: 'CORE-WATCH',
+      udid: 'UDID-WATCH',
+      platform: 'watchOS',
+      physical: true,
+      paired: true,
+      connected: true,
+      developerMode: true,
+      developerModeKnown: true,
+    })
+    expect(parseDevicectlDevices('not json')).toEqual([])
+    expect(parseDevicectlDevices('{}')).toEqual([])
+  })
+
+  it('picks the paired physical watch, never the simulator or the phone', () => {
+    expect(pickPhysicalWatch(parseDevicectlDevices(devicectlJson())).id).toBe('CORE-WATCH')
+    // A name typed with an ordinary space still matches.
+    expect(pickPhysicalWatch(parseDevicectlDevices(devicectlJson()), 'apple watch').id).toBe(
+      'CORE-WATCH',
+    )
+  })
+
+  it('says what to do when the watch is missing, misnamed, or not in Developer Mode', () => {
+    const onlySimulator = parseDevicectlDevices(devicectlJson()).filter(d => !d.physical)
+    expect(() => pickPhysicalWatch(onlySimulator)).toThrow(/Pair Nearby Device/)
+    expect(() => pickPhysicalWatch(parseDevicectlDevices(devicectlJson()), 'Ultra 9')).toThrow(
+      /No paired Apple Watch matches "Ultra 9"/,
+    )
+    expect(() =>
+      pickPhysicalWatch(parseDevicectlDevices(devicectlJson({ developerMode: 'disabled' }))),
+    ).toThrow(/Developer Mode is off.*Turn On/s)
+  })
+
+  it('tries a sleeping watch whose Developer Mode state is unknown, and says to wake it', () => {
+    const asleep = parseDevicectlDevices(
+      devicectlJson({ developerMode: 'unknown', tunnel: 'disconnected' }),
+    )
+    const watch = pickPhysicalWatch(asleep)
+    expect(watch.id).toBe('CORE-WATCH')
+    expect(watch.developerModeKnown).toBe(false)
+    expect(describeWatch(watch)).toBe('paired (wake and unlock it)')
+    expect(describeWatch({ ...watch, developerModeKnown: true })).toBe('developer mode off')
+  })
+
+  it('limits parallel compile jobs only on small Macs', () => {
+    expect(parallelJobsArgs(8 * 1024 ** 3)).toEqual(['-jobs', '2'])
+    expect(parallelJobsArgs(16 * 1024 ** 3)).toEqual([])
+  })
+})
+
+describe('deploying to a real watch', () => {
+  const recorder = (captured: Record<string, string>, freeGb = 100) => {
+    const calls: { command: string; args: string[] }[] = []
+    return {
+      calls,
+      deps: {
+        runner: async (command: string, args: string[]) => {
+          calls.push({ command, args })
+          return { code: 0 }
+        },
+        checker: () => true,
+        capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
+        freeDiskGb: () => freeGb,
+      },
+    }
+  }
+  const projectWithTeam = (teamId?: string) => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    if (teamId) {
+      const config = loadConfig(dir)
+      fs.writeFileSync(
+        path.join(dir, 'wear.config.json'),
+        JSON.stringify({ ...config, watchos: { teamId } }, null, 2),
+      )
+    }
+    return dir
+  }
+
+  it('builds signed with the configured team, installs, and launches on the watch', async () => {
+    const dir = projectWithTeam('ABCDE12345')
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = recorder({ xcrun: devicectlJson() })
+
+    const { executed } = await runPlatform(dir, 'watchos', deps, { device: true })
+
+    expect(executed.map(c => c.command)).toEqual(['xcodegen', 'xcodebuild', 'xcrun', 'xcrun'])
+    const build = calls.find(c => c.command === 'xcodebuild')!.args
+    expect(build).toEqual(
+      expect.arrayContaining([
+        'id=UDID-WATCH',
+        'build-device',
+        '-allowProvisioningUpdates',
+        '-allowProvisioningDeviceRegistration',
+        'DEVELOPMENT_TEAM=ABCDE12345',
+        'CODE_SIGN_STYLE=Automatic',
+      ]),
+    )
+    const [install, launch] = calls.filter(c => c.command === 'xcrun').map(c => c.args)
+    expect(install).toEqual([
+      'devicectl',
+      'device',
+      'install',
+      'app',
+      '--device',
+      'CORE-WATCH',
+      'build-device/Build/Products/Debug-watchos/MyWatchApp.app',
+    ])
+    expect(launch).toEqual(
+      expect.arrayContaining([
+        'launch',
+        '--terminate-existing',
+        'CORE-WATCH',
+        'com.example.mywatch',
+      ]),
+    )
+  })
+
+  it('refuses to guess a signing team', async () => {
+    const dir = projectWithTeam()
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = recorder({ xcrun: devicectlJson() })
+    await expect(runPlatform(dir, 'watchos', deps, { device: true })).rejects.toThrow(/teamId/)
+    await expect(buildPlatform(dir, 'watchos', deps, { device: true })).rejects.toThrow(/teamId/)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('builds a signed device app without installing it', async () => {
+    const dir = projectWithTeam('ABCDE12345')
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = recorder({})
+    await buildPlatform(dir, 'watchos', deps, { device: true })
+    expect(calls.map(c => c.command)).toEqual(['xcodegen', 'xcodebuild'])
+    expect(calls[1].args).toEqual(
+      expect.arrayContaining(['generic/platform=watchOS', 'DEVELOPMENT_TEAM=ABCDE12345']),
+    )
+  })
+
+  it('writes the team into the generated project so Xcode uses it too', () => {
+    const files = (teamId?: string) =>
+      getPlatformDefinition('watchos').generate({
+        projectDir: '/p',
+        platformDir: '/p/platforms/watchos',
+        config: {
+          appId: 'com.example.mywatch',
+          appName: 'My Watch App',
+          appDir: 'app',
+          ...(teamId ? { watchos: { teamId } } : {}),
+        },
+      })
+    const yml = (teamId?: string) => files(teamId).find(f => f.path === 'project.yml')!.content
+    // Both the app and its UI-test target are signed by the same team.
+    expect((yml('ABCDE12345') as string).match(/DEVELOPMENT_TEAM: ABCDE12345/g)).toHaveLength(2)
+    expect(yml()).not.toContain('DEVELOPMENT_TEAM')
+    expect(files().find(f => f.path === '.gitignore')!.content).toContain('build-device/')
+  })
+
+  it('stops before building when the disk is nearly full, but still opens Xcode', async () => {
+    const dir = projectWithTeam('ABCDE12345')
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = recorder({ xcrun: devicectlJson() }, 2.5)
+    await expect(runPlatform(dir, 'watchos', deps, { device: true })).rejects.toThrow(
+      /Only 2\.5 GB free/,
+    )
+    expect(calls).toHaveLength(0)
+
+    await openPlatform(dir, 'watchos', deps, 'darwin')
+    expect(calls.map(c => c.command)).toEqual(['xcodegen', 'open'])
+  })
+
+  it('targets a physical Wear OS watch by serial, never an emulator', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'wearos')
+    const adb = [
+      'List of devices attached',
+      'emulator-5554          device product:sdk model:sdk_gwear_x86_64 transport_id:1',
+      'adb-R3CW-abc._adb-tls-connect._tcp device product:gw model:SM_R960 transport_id:2',
+      '',
+    ].join('\n')
+    const { calls, deps } = recorder({ adb })
+
+    await runPlatform(dir, 'wearos', deps, { device: true })
+    const adbCalls = calls.filter(c => c.command === 'adb').map(c => c.args)
+    expect(adbCalls[0]).toEqual([
+      '-s',
+      'adb-R3CW-abc._adb-tls-connect._tcp',
+      'install',
+      '-r',
+      'app/build/outputs/apk/debug/app-debug.apk',
+    ])
+    expect(adbCalls[1].slice(0, 2)).toEqual(['-s', 'adb-R3CW-abc._adb-tls-connect._tcp'])
+
+    const emulatorOnly = recorder({ adb: 'List of devices attached\nemulator-5554\tdevice\n' })
+    await expect(runPlatform(dir, 'wearos', emulatorOnly.deps, { device: true })).rejects.toThrow(
+      /No physical Wear OS watch/,
+    )
+    expect(parseAdbDevices(adb)[1].model).toBe('SM_R960')
+  })
+
+  it('lists targets on both platforms and skips a platform whose tool is missing', async () => {
+    const listed = await listDevices({
+      capture: async command => {
+        if (command === 'adb') throw new Error('spawn adb ENOENT')
+        return { code: 0, stdout: devicectlJson({ tunnel: 'disconnected' }) }
+      },
+    })
+    expect(listed).toEqual([
+      expect.objectContaining({ platform: 'watchos', kind: 'simulator', state: 'shut down' }),
+      expect.objectContaining({
+        platform: 'watchos',
+        kind: 'physical',
+        state: 'paired (wake and unlock it)',
+        id: 'CORE-WATCH',
+      }),
+    ])
   })
 })

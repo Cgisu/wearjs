@@ -29,6 +29,23 @@ npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
 
+To run on a real Apple Watch, pair it in Xcode once (Product › Destination ›
+Manage Devices…, then + › Pair Nearby Device…, with Developer Mode on), add
+your Apple Developer team id to `wear.config.json`, and deploy:
+
+```json
+{ "watchos": { "teamId": "ABCDE12345" } }
+```
+
+```sh
+npx wear devices              # paired watches, simulators, emulators
+npx wear run watchos --device # build signed, install, and launch on the watch
+```
+
+Set `teamId` before `wear add watchos` so the generated Xcode project uses
+the same team; for a platform added earlier, re-add it or choose the team in
+Xcode's Signing & Capabilities.
+
 > **Status: pre-release.** The packages are not on npm yet — the first
 > published version will be the v0.2 alpha (see the [roadmap](ROADMAP.md)).
 > Install the CLI before running `npx wear`: the bare name `wear` on npm

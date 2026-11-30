@@ -80,11 +80,11 @@ around it. In order:
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the
      watch's own network, timers with the wrist down, and a long-running
-     session. `wear build` and `wear run` target only simulators and
-     emulators today; a device run needs a signing team and a device
-     destination (Apple:
+     session. `wear run watchos --device` deploys to a paired Apple Watch
+     (Apple:
      [running on a device](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices),
-     [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)).
+     [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device));
+     Wear OS needs the same pass on a physical watch.
    - _Native back._ The platform back gesture must pop the JS stack: swipe
      to dismiss and the back button on Wear OS (quality guideline WO-V3 —
      [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality)),

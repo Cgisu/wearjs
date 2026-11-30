@@ -1,7 +1,24 @@
-import type { PlatformContext, PlatformDefinition } from './types'
+import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { mainActivityKt, renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './wearos-kotlin'
 import { renderInteractionTestKt, renderTreeParseTestKt } from './wearos-kotlin-tests'
+
+/** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
+export const parseAdbDevices = (
+  stdout: string,
+): { serial: string; state: string; model: string }[] =>
+  stdout
+    .split('\n')
+    .slice(1)
+    .map(line => line.trim().split(/\s+/))
+    .filter(([serial]) => serial !== undefined && serial !== '')
+    .map(([serial, state, ...rest]) => ({
+      serial,
+      state: state ?? '',
+      model: (rest.find(field => field.startsWith('model:')) ?? '').replace('model:', ''),
+    }))
+
+const isEmulator = (serial: string): boolean => serial.startsWith('emulator-')
 
 const applicationIdFor = (ctx: PlatformContext): string =>
   ctx.config.wearos?.applicationId ?? ctx.config.appId.toLowerCase()
@@ -157,28 +174,62 @@ include ':app'
   },
   manifests: () => [],
   buildCommands: () => [{ command: 'gradle', args: ['assembleDebug'] }],
-  runCommands: async (ctx, deps) => {
-    const devices = await deps.capture('adb', ['devices'])
-    // "adb devices" output: a header line, then "<serial>\t<state>" rows.
-    const attached = devices.stdout
-      .split('\n')
-      .slice(1)
-      .map(line => line.trim().split('\t'))
-      .filter(([serial, state]) => serial !== '' && state === 'device')
-    if (attached.length === 0) {
+  runCommands: async (ctx, deps, options: TargetOptions = {}) => {
+    const devices = await deps.capture('adb', ['devices', '-l'])
+    const attached = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
+    const applicationId = applicationIdFor(ctx)
+    if (!options.device) {
+      if (attached.length === 0) {
+        throw new Error(
+          'No Wear OS device or emulator connected ("adb devices" lists none). ' +
+            'Start one from Android Studio > Device Manager, then rerun.',
+        )
+      }
+      return [
+        { command: 'gradle', args: ['installDebug'] },
+        {
+          command: 'adb',
+          args: ['shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
+        },
+      ]
+    }
+    const wanted = typeof options.device === 'string' ? options.device.toLowerCase() : undefined
+    const watch = attached
+      .filter(d => !isEmulator(d.serial))
+      .find(d => !wanted || `${d.serial} ${d.model}`.toLowerCase().includes(wanted))
+    if (!watch) {
       throw new Error(
-        'No Wear OS device or emulator connected ("adb devices" lists none). ' +
-          'Start one from Android Studio > Device Manager, then rerun.',
+        `No physical Wear OS watch${wanted ? ` matching "${options.device}"` : ''} is connected. ` +
+          'Turn on Wireless debugging on the watch (Settings › Developer options) and pair it with ' +
+          '"adb pair", then rerun (https://developer.android.com/training/wearables/get-started/debugging).',
       )
     }
-    const applicationId = applicationIdFor(ctx)
+    // ANDROID_SERIAL is not available here, so install with adb directly to
+    // reach exactly this watch rather than every connected device.
     return [
-      { command: 'gradle', args: ['installDebug'] },
+      { command: 'gradle', args: ['assembleDebug'] },
       {
         command: 'adb',
-        args: ['shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
+        args: ['-s', watch.serial, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
+      },
+      {
+        command: 'adb',
+        args: ['-s', watch.serial, 'shell', 'am', 'start', '-n', `${applicationId}/.MainActivity`],
       },
     ]
+  },
+  listDevices: async deps => {
+    const devices = await deps.capture('adb', ['devices', '-l'])
+    if (devices.code !== 0) {
+      return []
+    }
+    return parseAdbDevices(devices.stdout).map((d): DeviceListing => ({
+      platform: 'wearos',
+      name: d.model || d.serial,
+      kind: isEmulator(d.serial) ? 'simulator' : 'physical',
+      state: d.state === 'device' ? 'ready' : d.state,
+      id: d.serial,
+    }))
   },
   tools: [
     { command: 'gradle', hint: 'Gradle — https://gradle.org/install (or use Android Studio)' },

@@ -1,6 +1,20 @@
 import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
-import type { CommandSpec, GeneratedFile, PlatformContext, PlatformDefinition } from './types'
+import type {
+  CommandSpec,
+  DeviceListing,
+  GeneratedFile,
+  PlatformContext,
+  PlatformDefinition,
+  TargetOptions,
+} from './types'
+import {
+  DEVICECTL_LIST_ARGS,
+  describeWatch,
+  parseDevicectlDevices,
+  pickPhysicalWatch,
+} from './watchos-device'
 import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
 import {
   renderModelSwift,
@@ -11,15 +25,74 @@ import {
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { makeBootstrapJs } from './shell-bootstrap'
 
-const targetName = (ctx: PlatformContext): string =>
+export const targetName = (ctx: PlatformContext): string =>
   ctx.config.appName.replace(/[^a-zA-Z0-9]/g, '') || 'App'
 
+const bundleIdFor = (ctx: PlatformContext): string =>
+  ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
+
+/** Device builds live apart from simulator builds so one is never installed as the other. */
+const DEVICE_BUILD_DIR = 'build-device'
+
+/**
+ * Limit parallel compile jobs on small Macs: a watch build with the
+ * vendored engine otherwise pushes an 8 GB machine deep into swap.
+ */
+export const parallelJobsArgs = (totalMemBytes = os.totalmem()): string[] =>
+  totalMemBytes <= 8 * 1024 ** 3 ? ['-jobs', '2'] : []
+
+const requireTeamId = (ctx: PlatformContext): string => {
+  const teamId = ctx.config.watchos?.teamId
+  if (!teamId) {
+    throw new Error(
+      'Building for a real Apple Watch needs your Apple Developer team id. Add it to wear.config.json ' +
+        'as "watchos": { "teamId": "ABCDE12345" } — find it in Xcode › Settings › Accounts or at ' +
+        'developer.apple.com › Account › Membership details.',
+    )
+  }
+  return teamId
+}
+
+/**
+ * xcodebuild for a real watch: automatic signing with the configured team
+ * only, allowed to register the watch with that team and create its
+ * profile (Apple's automatic-signing flow, run from the command line).
+ */
+const deviceXcodebuild = (ctx: PlatformContext, destination: string): CommandSpec => {
+  const name = targetName(ctx)
+  return {
+    command: 'xcodebuild',
+    args: [
+      '-project',
+      `${name}.xcodeproj`,
+      '-scheme',
+      name,
+      '-configuration',
+      'Debug',
+      '-destination',
+      destination,
+      '-derivedDataPath',
+      DEVICE_BUILD_DIR,
+      ...parallelJobsArgs(),
+      '-allowProvisioningUpdates',
+      '-allowProvisioningDeviceRegistration',
+      `DEVELOPMENT_TEAM=${requireTeamId(ctx)}`,
+      'CODE_SIGN_STYLE=Automatic',
+      'build',
+    ],
+  }
+}
+
 const projectYml = (ctx: PlatformContext): string => {
-  const bundleId = ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
+  const bundleId = bundleIdFor(ctx)
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
   const name = targetName(ctx)
   // HealthKit requires a usage-description string or the app is rejected;
   // added only when the health capability is on.
+  // The configured team signs every target, so running from Xcode uses it
+  // too instead of whichever signed-in account Xcode would choose.
+  const teamId = ctx.config.watchos?.teamId
+  const team = teamId ? `      DEVELOPMENT_TEAM: ${teamId}\n` : ''
   const healthUsage = ctx.config.capabilities?.health
     ? `        NSHealthShareUsageDescription: ${ctx.config.appName} reads your heart rate during workouts.\n`
     : ''
@@ -48,7 +121,7 @@ targets:
       # macro stays a C string literal.
       OTHER_CFLAGS: -DCONFIG_VERSION=\\"2024-01-13\\" -DCONFIG_BIGNUM -D_GNU_SOURCE
       HEADER_SEARCH_PATHS: Vendor/quickjs
-    info:
+${team}    info:
       path: Info.plist
       properties:
         WKApplication: true
@@ -69,7 +142,7 @@ ${healthUsage}  ${name}UITests:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.uitests
       TEST_TARGET_NAME: ${name}
       GENERATE_INFOPLIST_FILE: YES
-schemes:
+${team}schemes:
   ${name}:
     build:
       targets:
@@ -146,11 +219,20 @@ export const watchosPlatform: PlatformDefinition = {
       content: renderInteractionUITestsSwift,
     },
     ...quickjsFiles(),
-    { path: '.gitignore', content: '*.xcodeproj/\nInfo.plist\nbuild/\nDerivedData/\n' },
+    {
+      path: '.gitignore',
+      content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\n`,
+    },
   ],
   manifests: () => [],
-  buildCommands: ctx => {
+  buildCommands: (ctx, options: TargetOptions = {}) => {
     const name = targetName(ctx)
+    if (options.device) {
+      return [
+        { command: 'xcodegen', args: ['generate'] },
+        deviceXcodebuild(ctx, 'generic/platform=watchOS'),
+      ]
+    }
     return [
       { command: 'xcodegen', args: ['generate'] },
       {
@@ -171,9 +253,49 @@ export const watchosPlatform: PlatformDefinition = {
       },
     ]
   },
-  runCommands: async (ctx, deps) => {
+  runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const name = targetName(ctx)
-    const bundleId = ctx.config.watchos?.bundleId ?? ctx.config.appId.toLowerCase()
+    const bundleId = bundleIdFor(ctx)
+    if (options.device) {
+      requireTeamId(ctx)
+      const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
+      if (listed.code !== 0) {
+        throw new Error('"xcrun devicectl list devices" failed — is Xcode 15 or later installed?')
+      }
+      const watch = pickPhysicalWatch(
+        parseDevicectlDevices(listed.stdout),
+        typeof options.device === 'string' ? options.device : undefined,
+      )
+      return [
+        { command: 'xcodegen', args: ['generate'] },
+        deviceXcodebuild(ctx, `id=${watch.udid}`),
+        {
+          command: 'xcrun',
+          args: [
+            'devicectl',
+            'device',
+            'install',
+            'app',
+            '--device',
+            watch.id,
+            `${DEVICE_BUILD_DIR}/Build/Products/Debug-watchos/${name}.app`,
+          ],
+        },
+        {
+          command: 'xcrun',
+          args: [
+            'devicectl',
+            'device',
+            'process',
+            'launch',
+            '--terminate-existing',
+            '--device',
+            watch.id,
+            bundleId,
+          ],
+        },
+      ]
+    }
     const list = await deps.capture('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])
     if (list.code !== 0) {
       throw new Error('"xcrun simctl list" failed — is Xcode installed with the watchOS platform?')
@@ -220,12 +342,27 @@ export const watchosPlatform: PlatformDefinition = {
     )
     return specs
   },
+  listDevices: async deps => {
+    const listed = await deps.capture('xcrun', DEVICECTL_LIST_ARGS)
+    if (listed.code !== 0) {
+      return []
+    }
+    return parseDevicectlDevices(listed.stdout)
+      .filter(d => d.platform === 'watchOS')
+      .map((d): DeviceListing => ({
+        platform: 'watchos',
+        name: d.name,
+        kind: d.physical ? 'physical' : 'simulator',
+        state: describeWatch(d),
+        id: d.physical ? d.id : d.udid,
+      }))
+  },
   tools: [
     { command: 'xcodebuild', hint: 'Xcode — https://developer.apple.com/xcode/' },
     { command: 'xcodegen', hint: 'XcodeGen — brew install xcodegen' },
   ],
   notes: [
     'watchOS has no WKWebView and no JavaScriptCore, so the shell runs your bundled app in a vendored QuickJS engine (bundled scripts only — no downloaded code).',
-    '"wear run watchos" builds, boots a watch simulator, installs, and launches; use "wear open watchos" for Xcode.',
+    '"wear run watchos" builds, boots a watch simulator, installs, and launches; "wear run watchos --device" does the same on a paired Apple Watch (set watchos.teamId first). Use "wear open watchos" for Xcode.',
   ],
 }

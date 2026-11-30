@@ -10,6 +10,13 @@ export interface WearConfig {
   watchos?: {
     bundleId?: string
     deploymentTarget?: string
+    /**
+     * Apple Developer team that signs builds for a real watch (10
+     * characters, shown in Xcode › Settings › Accounts and at
+     * developer.apple.com › Account › Membership). Required for
+     * `--device`; the CLI never picks a team on its own.
+     */
+    teamId?: string
   }
   wearos?: {
     applicationId?: string
@@ -36,6 +43,9 @@ export class ConfigError extends Error {
   }
 }
 
+/** Apple Developer team ids are 10 uppercase letters and digits. */
+const TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/
+
 const APP_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9-]*)+$/
 
 export function validateConfig(raw: unknown): WearConfig {
@@ -51,6 +61,12 @@ export function validateConfig(raw: unknown): WearConfig {
   if (!APP_ID_PATTERN.test(config.appId as string)) {
     throw new ConfigError(
       `appId "${config.appId}" must be reverse-DNS, e.g. "com.example.mywatchapp"`,
+    )
+  }
+  const teamId = config.watchos?.teamId
+  if (teamId !== undefined && !TEAM_ID_PATTERN.test(teamId)) {
+    throw new ConfigError(
+      `watchos.teamId "${teamId}" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"`,
     )
   }
   return config as WearConfig

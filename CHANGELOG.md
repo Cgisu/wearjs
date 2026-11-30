@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/cli`: run on a real Apple Watch. `wear run watchos --device [name]`
+  picks a paired watch from Xcode's device list, builds it signed with the team
+  set in `wear.config.json` (`"watchos": { "teamId": "…" }`), registers the
+  watch with that team when needed, then installs and launches it with
+  `devicectl`, so a failed install is reported rather than hidden.
+  `wear build watchos --device` builds the signed app without installing it,
+  and `wear devices` lists watches, simulators, and emulators with their
+  readiness. Missing pairing, Developer Mode, or team id each fail with the
+  step to take. A platform added after `teamId` is set also carries the team
+  in its generated Xcode project, so running from Xcode signs with it too; for
+  a platform added earlier, re-add it or pick the team in Xcode. Native builds
+  now stop early when less than 4 GB of disk is free, and use fewer parallel
+  jobs on Macs with 8 GB of memory. On Wear OS, `--device` targets a connected
+  physical watch by serial and never an emulator.
+
 - `@wearjs/ui`: navigation guards. A screen definition can add `canEnter(ctx)`,
   which runs before the screen is pushed by `navigate` (with the target's
   params in context) and either allows it (`true`/nothing), blocks it

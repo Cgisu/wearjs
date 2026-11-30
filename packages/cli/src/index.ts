@@ -5,7 +5,7 @@ import pc from 'picocolors'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
-import { buildPlatform, doctor, openPlatform, runPlatform } from './commands/vendor'
+import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand } from './exec'
 import { log } from './log'
 import { PLATFORM_NAMES } from './platforms'
@@ -15,7 +15,7 @@ export * from './platforms'
 export { initProject } from './commands/init'
 export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
-export { buildPlatform, runPlatform, openPlatform, doctor } from './commands/vendor'
+export { buildPlatform, runPlatform, openPlatform, doctor, listDevices } from './commands/vendor'
 
 const deps = { runner: runCommand, checker: commandExists, capture: captureCommand }
 const platformList = PLATFORM_NAMES.join(' | ')
@@ -87,27 +87,50 @@ export function buildProgram(cwd = process.cwd()): Command {
     .command('build')
     .description('Build with the vendor toolchain (xcodebuild, gradle)')
     .argument('<platform>', platformList)
-    .action(async (platform: string) => {
-      const executed = await buildPlatform(cwd, platform, deps)
+    .option('--device', 'build a signed app for a real watch instead of a simulator')
+    .action(async (platform: string, options: { device?: boolean }) => {
+      const executed = await buildPlatform(cwd, platform, deps, { device: options.device })
       log.success(`${platform} build finished (${executed.length} steps)`)
     })
 
   program
     .command('run')
-    .description('Sync, build, and launch on a simulator/emulator')
+    .description('Sync, build, and launch on a simulator/emulator, or a real watch with --device')
     .argument('<platform>', platformList)
-    .action(async (platform: string) => {
+    .option('--device [name]', 'run on a paired real watch (optionally matched by name)')
+    .action(async (platform: string, options: { device?: boolean | string }) => {
       // Like Capacitor's `cap run`: sync first so the deployed app always
       // carries the latest bundle, then build + deploy + launch.
       for (const result of syncProject(cwd, platform)) {
         log.step(`${result.platform}: synced app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)`)
       }
-      const { executed, notes } = await runPlatform(cwd, platform, deps)
+      const { executed, notes } = await runPlatform(cwd, platform, deps, {
+        device: options.device,
+      })
       if (executed.length > 0) {
-        log.success(`${platform} launched`)
+        log.success(`${platform} launched${options.device ? ' on the watch' : ''}`)
       }
       for (const note of notes) {
         log.warn(note)
+      }
+    })
+
+  program
+    .command('devices')
+    .description('List watches, simulators, and emulators available as run targets')
+    .action(async () => {
+      const devices = await listDevices(deps)
+      if (devices.length === 0) {
+        log.info(
+          'No watches, simulators, or emulators found. Run "wear doctor" to check toolchains.',
+        )
+        return
+      }
+      for (const device of devices) {
+        const mark = device.state === 'ready' ? pc.green('✔') : pc.yellow('○')
+        log.info(
+          `${mark} [${device.platform}] ${device.name} — ${device.kind}, ${device.state} (${device.id})`,
+        )
       }
     })
 

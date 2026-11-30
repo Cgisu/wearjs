@@ -34,6 +34,26 @@ export interface RunQueryDeps {
   capture: CommandCapturer
 }
 
+/**
+ * Target selection for `wear build` / `wear run`. Without `device` the
+ * target is a simulator or emulator; with it, a real watch — `true` for the
+ * first suitable one, or a string matched against the device name.
+ */
+export interface TargetOptions {
+  device?: boolean | string
+}
+
+/** One development target, as listed by `wear devices`. */
+export interface DeviceListing {
+  platform: PlatformName
+  name: string
+  /** `physical` for a real watch, `simulator` for a simulator/emulator. */
+  kind: 'physical' | 'simulator'
+  /** Human-readable readiness, e.g. `ready`, `developer mode off`. */
+  state: string
+  id: string
+}
+
 export interface ToolCheck {
   command: string
   /** Where the tool comes from, shown by `wear doctor`. */
@@ -52,14 +72,20 @@ export interface PlatformDefinition {
   /** Manifest files re-written on every `wear sync`. */
   manifests(ctx: PlatformContext): GeneratedFile[]
   /** Vendor commands executed by `wear build`. */
-  buildCommands(ctx: PlatformContext): CommandSpec[]
+  buildCommands(ctx: PlatformContext, options?: TargetOptions): CommandSpec[]
   /**
    * Vendor commands executed by `wear run`: build, then deploy to a
    * simulator/emulator/device and launch. Plans may query device state
    * through `deps.capture` and must throw a friendly error when no
    * target exists.
    */
-  runCommands(ctx: PlatformContext, deps: RunQueryDeps): Promise<CommandSpec[]>
+  runCommands(
+    ctx: PlatformContext,
+    deps: RunQueryDeps,
+    options?: TargetOptions,
+  ): Promise<CommandSpec[]>
+  /** Development targets for `wear devices`; empty when the tools are missing. */
+  listDevices(deps: RunQueryDeps): Promise<DeviceListing[]>
   /** Tools `wear doctor` verifies. */
   tools: ToolCheck[]
   /** Extra guidance printed after add/run. */

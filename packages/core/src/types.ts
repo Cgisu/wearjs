@@ -62,6 +62,8 @@ export interface WatchosConfig {
   bundleId?: string
   /** Minimum watchOS version, e.g. `9.0`. */
   deploymentTarget?: string
+  /** Apple Developer team that signs real-watch builds (`wear run --device`). */
+  teamId?: string
 }
 
 /** Wear OS settings (developer.android.com/training/wearables). */

@@ -1,7 +1,14 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { CommandCapturer, CommandChecker, CommandRunner } from '../exec'
-import { allPlatforms, CommandSpec, getPlatformDefinition, PlatformDefinition } from '../platforms'
+import {
+  allPlatforms,
+  CommandSpec,
+  DeviceListing,
+  getPlatformDefinition,
+  PlatformDefinition,
+  TargetOptions,
+} from '../platforms'
 import { platformContext, platformDirFor } from './add'
 
 export interface VendorCommandDeps {
@@ -9,6 +16,26 @@ export interface VendorCommandDeps {
   checker: CommandChecker
   /** Used by `wear run` for device/simulator discovery. */
   capture: CommandCapturer
+  /** Free space in GB at a path; defaults to the real disk. Injected by tests. */
+  freeDiskGb?: (dir: string) => number
+}
+
+/** Native builds of the shells need at least this much free disk. */
+export const MIN_FREE_DISK_GB = 4
+
+const realFreeDiskGb = (dir: string): number => {
+  const stats = fs.statfsSync(dir)
+  return (stats.bavail * stats.bsize) / 1024 ** 3
+}
+
+function checkDisk(dir: string, deps: VendorCommandDeps): void {
+  const free = (deps.freeDiskGb ?? realFreeDiskGb)(dir)
+  if (free < MIN_FREE_DISK_GB) {
+    throw new Error(
+      `Only ${free.toFixed(1)} GB free; a native build needs at least ${MIN_FREE_DISK_GB} GB. ` +
+        'Free some disk space and rerun.',
+    )
+  }
 }
 
 export interface ExecutedCommand {
@@ -21,6 +48,7 @@ async function runSpecs(
   definition: PlatformDefinition,
   specs: CommandSpec[],
   deps: VendorCommandDeps,
+  { needsDisk = true }: { needsDisk?: boolean } = {},
 ): Promise<ExecutedCommand[]> {
   const platformDir = platformDirFor(projectDir, definition.name)
   if (!fs.existsSync(platformDir)) {
@@ -29,6 +57,9 @@ async function runSpecs(
     )
   }
 
+  if (needsDisk) {
+    checkDisk(platformDir, deps)
+  }
   const executed: ExecutedCommand[] = []
   for (const spec of specs) {
     if (!deps.checker(spec.command)) {
@@ -52,25 +83,27 @@ async function runSpecs(
 }
 
 /** Run the vendor build for one platform (xcodegen/xcodebuild, gradle). */
-export function buildPlatform(
+export async function buildPlatform(
   projectDir: string,
   name: string,
   deps: VendorCommandDeps,
+  options: TargetOptions = {},
 ): Promise<ExecutedCommand[]> {
   const definition = getPlatformDefinition(name)
   const ctx = platformContext(projectDir, definition)
-  return runSpecs(projectDir, definition, definition.buildCommands(ctx), deps)
+  return runSpecs(projectDir, definition, definition.buildCommands(ctx, options), deps)
 }
 
-/** Build, deploy, and launch on a simulator/emulator for one platform. */
+/** Build, deploy, and launch on a simulator/emulator, or a real watch with `device`. */
 export async function runPlatform(
   projectDir: string,
   name: string,
   deps: VendorCommandDeps,
+  options: TargetOptions = {},
 ): Promise<{ executed: ExecutedCommand[]; notes: string[] }> {
   const definition = getPlatformDefinition(name)
   const ctx = platformContext(projectDir, definition)
-  const specs = await definition.runCommands(ctx, { capture: deps.capture })
+  const specs = await definition.runCommands(ctx, { capture: deps.capture }, options)
   const executed = await runSpecs(projectDir, definition, specs, deps)
   return { executed, notes: specs.length === 0 ? (definition.notes ?? []) : [] }
 }
@@ -98,7 +131,26 @@ export function openPlatform(
   } else {
     specs = [{ command: opener, args: ['.'] }]
   }
-  return runSpecs(projectDir, definition, specs, deps)
+  // Opening the IDE builds nothing, so a nearly full disk must not block it.
+  return runSpecs(projectDir, definition, specs, deps, { needsDisk: false })
+}
+
+/**
+ * Development targets across platforms for `wear devices`. A platform whose
+ * tools are missing contributes nothing rather than failing the listing.
+ */
+export async function listDevices(
+  deps: Pick<VendorCommandDeps, 'capture'>,
+): Promise<DeviceListing[]> {
+  const listings: DeviceListing[] = []
+  for (const platform of allPlatforms()) {
+    try {
+      listings.push(...(await platform.listDevices({ capture: deps.capture })))
+    } catch {
+      // The platform's tool is missing (spawn fails) or did not answer.
+    }
+  }
+  return listings
 }
 
 export interface DoctorCheck {
