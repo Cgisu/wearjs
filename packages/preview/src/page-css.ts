@@ -14,6 +14,13 @@ body { background: #15171a; color: #d7dae0; font: 13px/1.4 system-ui, sans-serif
 .wear-stage { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: auto; padding: 16px; }
 .wear-build-error { position: absolute; inset: 0; margin: 0; padding: 16px; overflow: auto; background: rgba(21, 23, 26, 0.96); color: #f07178; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 .wear-build-error[hidden] { display: none; }
+.wear-runtime-error { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 8px 10px; background: #2a1d1f; border: 1px solid #5a2f34; border-radius: 6px; color: #f07178; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+.wear-runtime-error[hidden] { display: none; }
+.wear-runtime-error-text { flex: 1 1 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wear-runtime-error button { background: none; border: 0; padding: 0; color: #8fb4e8; font: inherit; cursor: pointer; text-decoration: underline; }
+.wear-runtime-error button[hidden] { display: none; }
+.wear-runtime-error-close { margin-left: auto; color: #9aa1ac; text-decoration: none; }
+.wear-runtime-error-note { color: #e0b254; }
 .wear-console { display: flex; flex-direction: column; width: 380px; min-height: 0; border-left: 1px solid #2c3036; background: #1a1c20; }
 .wear-console-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid #2c3036; }
 .wear-console-title { font-weight: 600; }

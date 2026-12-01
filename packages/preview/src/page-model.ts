@@ -10,6 +10,8 @@ export type EntryKind = 'action' | 'navigation' | 'bridge' | 'render' | 'log' | 
 export interface ConsoleEntry {
   kind: EntryKind
   text: string
+  /** The error's stack as the engine printed it, for an `error` entry that has one. */
+  stack?: string
 }
 
 export interface PageSession {
@@ -17,6 +19,10 @@ export interface PageSession {
   eventsUrl: string
   /** Endpoint that receives `log` and `error` entries as a JSON array. */
   logUrl: string
+  /** Endpoint that maps positions of the served bundle to the developer's source. */
+  resolveUrl?: string
+  /** Endpoint that opens a source file in the editor. */
+  openUrl?: string
   /** Id of the build the page was loaded with; a different id in a message reloads the page. */
   buildId?: string
   /**
@@ -85,6 +91,61 @@ export const isSizeName = (value: unknown): value is DeviceSizeName =>
 export const truncate = (text: string, max: number = MAX_ENTRY_TEXT): string => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+export const MAX_STACK_TEXT = 3000
+
+/** A stack kept to a size a log request can carry. */
+export const cutStack = (stack: string): string =>
+  stack.length > MAX_STACK_TEXT ? stack.slice(0, MAX_STACK_TEXT) : stack
+
+/** A position in a script, as a browser stack prints it. */
+export interface StackLocation {
+  file: string
+  line: number
+  column: number
+}
+
+const STACK_LOCATION = /(https?:\/\/[^\s()]+?):(\d+):(\d+)\)?\s*$/
+
+/**
+ * The script positions of a stack in a browser's format: Chromium
+ * (`at fn (http://host/app.js:12:5)`, `at http://host/app.js:12:5`) and
+ * WebKit or Gecko (`fn@http://host/app.js:12:5`). Lines without a position,
+ * such as the message and native frames, are skipped.
+ */
+export const parseStackLocations = (stack: string | undefined, limit = 100): StackLocation[] => {
+  const found: StackLocation[] = []
+  for (const line of (stack ?? '').split(/\r?\n/)) {
+    const match = STACK_LOCATION.exec(line.trim())
+    if (match) {
+      found.push({ file: match[1], line: Number(match[2]), column: Number(match[3]) })
+      if (found.length >= limit) {
+        break
+      }
+    }
+  }
+  return found
+}
+
+/** Whether `url` is the script the dev server serves for the app, on the page's own origin. */
+export const isBundleUrl = (url: string, origin: string, route = '/__wear/app.js'): boolean =>
+  url === `${origin}${route}`
+
+/** What the log request carries per entry, in batches that stay under the server's body limit. */
+export const chunkEntries = <T>(entries: readonly T[], maxChars = 20000): T[][] => {
+  const chunks: T[][] = []
+  let size = 0
+  for (const entry of entries) {
+    const length = JSON.stringify(entry).length + 1
+    if (chunks.length === 0 || (size + length > maxChars && chunks[chunks.length - 1].length > 0)) {
+      chunks.push([])
+      size = 0
+    }
+    chunks[chunks.length - 1].push(entry)
+    size += length
+  }
+  return chunks
 }
 
 /** Compact one-line JSON of a value; never throws. */
@@ -156,6 +217,9 @@ export const eventToEntry = (event: unknown): ConsoleEntry | null => {
         text: truncate(
           `${str(event.name, 'Error')} in ${str(event.context, '?')}: ${str(event.message)}`,
         ),
+        ...(typeof event.stack === 'string' && event.stack !== ''
+          ? { stack: cutStack(event.stack) }
+          : {}),
       }
     case 'render': {
       const id = typeof event.renderId === 'number' ? event.renderId : '?'

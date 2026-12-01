@@ -17,7 +17,7 @@ export { mountPreview } from './dom'
 export type { PreviewHandle } from './dom'
 export { createPreviewHost } from './host'
 export { createPreviewPage } from './page'
-export type { PreviewPage, StatusKind } from './page'
+export type { PreviewPage, SourceLocation, StatusKind } from './page'
 export { PAGE_CSS } from './page-css'
 export {
   BoundedQueue,
@@ -56,4 +56,5 @@ export type {
   PickState,
   PreviewPageOptions,
   SessionMessage,
+  StackLocation,
 } from './page-model'

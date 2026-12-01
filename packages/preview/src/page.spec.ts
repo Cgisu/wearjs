@@ -1,6 +1,11 @@
 import {
   BoundedQueue,
   adapterKind,
+  chunkEntries,
+  cutStack,
+  isBundleUrl,
+  parseStackLocations,
+  MAX_STACK_TEXT,
   canInspect,
   currentTarget,
   initialTargets,
@@ -379,5 +384,70 @@ describe('targets', () => {
       ],
     })
     expect(parseSessionMessage('{"type":"sessions"}')).toEqual({ type: 'sessions', sessions: [] })
+  })
+})
+
+describe('stack positions of the page', () => {
+  const url = 'http://127.0.0.1:5180/__wear/app.js'
+
+  it('reads the Chromium and the WebKit and Gecko forms', () => {
+    const stack = [
+      'TypeError: x',
+      `    at onTap (${url}:12:5)`,
+      `    at ${url}:30:2`,
+      `    at async run (${url}:7:1)`,
+      `press@${url}:3:9`,
+      `@${url}:4:1`,
+      '    at new Promise (<anonymous>)',
+      'global code@',
+    ].join('\n')
+    expect(parseStackLocations(stack)).toEqual([
+      { file: url, line: 12, column: 5 },
+      { file: url, line: 30, column: 2 },
+      { file: url, line: 7, column: 1 },
+      { file: url, line: 3, column: 9 },
+      { file: url, line: 4, column: 1 },
+    ])
+    expect(parseStackLocations(undefined)).toEqual([])
+    expect(parseStackLocations(stack, 2)).toHaveLength(2)
+  })
+
+  it('knows the bundle by its address on the page origin', () => {
+    expect(isBundleUrl(url, 'http://127.0.0.1:5180')).toBe(true)
+    expect(isBundleUrl(url, 'http://localhost:5180')).toBe(false)
+    expect(isBundleUrl(`${url}?x`, 'http://127.0.0.1:5180')).toBe(false)
+    expect(isBundleUrl('http://127.0.0.1:5180/other.js', 'http://127.0.0.1:5180')).toBe(false)
+  })
+
+  it('carries the stack of an error event, cut to a size a request can hold', () => {
+    const entry = eventToEntry({
+      type: 'error',
+      name: 'TypeError',
+      context: 'handler',
+      message: 'x',
+      stack: `TypeError: x\n    at f (${url}:1:1)`,
+    })
+    expect(entry).toMatchObject({ kind: 'error', stack: expect.stringContaining(`${url}:1:1`) })
+    expect(
+      eventToEntry({ type: 'error', name: 'E', context: 'c', message: 'm' }),
+    ).not.toHaveProperty('stack')
+    expect(eventToEntry({ type: 'log', level: 'error', message: 'm' })).not.toHaveProperty('stack')
+    expect(cutStack('x'.repeat(MAX_STACK_TEXT + 50))).toHaveLength(MAX_STACK_TEXT)
+  })
+
+  it('splits entries into requests that stay under the size limit', () => {
+    const entries = Array.from({ length: 30 }, (_, index) => ({
+      kind: 'error',
+      text: 'x'.repeat(900),
+      index,
+    }))
+    const chunks = chunkEntries(entries, 10_000)
+    expect(chunks.length).toBeGreaterThan(2)
+    expect(chunks.flat()).toEqual(entries)
+    for (const chunk of chunks) {
+      expect(JSON.stringify(chunk).length).toBeLessThan(10_000 + 1000)
+    }
+    expect(chunkEntries([{ text: 'x'.repeat(50_000) }], 10_000)).toHaveLength(1)
+    expect(chunkEntries([], 10)).toEqual([])
   })
 })

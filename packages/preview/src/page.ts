@@ -6,16 +6,20 @@ import { createPreviewHost } from './host'
 import {
   BoundedQueue,
   canInspect,
+  chunkEntries,
   completePick,
   currentTarget,
   eventToEntry,
   formatArgs,
   initialTargets,
+  isBundleUrl,
   isSizeName,
   isSkin,
   mirrorOptions,
   normalizePageOptions,
+  cutStack,
   parseSessionMessage,
+  parseStackLocations,
   selectTarget,
   showTargetSelector,
   targetOptions,
@@ -23,7 +27,23 @@ import {
   truncate,
   updateTargets,
 } from './page-model'
-import type { ConsoleEntry, DeviceTarget, PageTarget, PreviewPageOptions } from './page-model'
+import type {
+  ConsoleEntry,
+  DeviceTarget,
+  PageTarget,
+  PreviewPageOptions,
+  StackLocation,
+} from './page-model'
+
+/** Where a position of the served bundle comes from in the developer's source. */
+export interface SourceLocation {
+  /** Project-relative path, or package name and path for a library. */
+  file: string
+  line: number
+  column: number
+  name?: string
+  inProject: boolean
+}
 
 export type StatusKind = 'info' | 'ok' | 'warn' | 'error'
 
@@ -64,6 +84,18 @@ export interface PreviewPage {
   clearBuildError(): void
   /** Add a line to the console panel. */
   log(entry: ConsoleEntry): void
+  /**
+   * Ask the dev server where positions of the served bundle come from in the
+   * developer's source. One item per position, `null` for one the server does
+   * not map (another script, an older build, a failed request). Answers are
+   * kept, and requests of the same moment travel together.
+   */
+  resolveFrames(positions: readonly StackLocation[]): Promise<(SourceLocation | null)[]>
+  /**
+   * Ask the dev server to open a project file in the editor. Resolves with a
+   * `message` when the server says it cannot (no editor is set up).
+   */
+  openInEditor(file: string, line: number, column?: number): Promise<{ message?: string } | void>
   destroy(): void
 }
 
@@ -74,6 +106,28 @@ const QUEUE_LIMIT = 100
 interface Hook {
   subscribe(listener: (event: unknown) => void): () => void
   buffered(): unknown[]
+}
+
+const asLocation = (value: unknown): SourceLocation | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const item = value as Record<string, unknown>
+  if (
+    typeof item.file !== 'string' ||
+    typeof item.line !== 'number' ||
+    typeof item.column !== 'number' ||
+    typeof item.inProject !== 'boolean'
+  ) {
+    return null
+  }
+  return {
+    file: item.file,
+    line: item.line,
+    column: item.column,
+    inProject: item.inProject,
+    ...(typeof item.name === 'string' ? { name: item.name } : {}),
+  }
 }
 
 const readStored = (): unknown => {
@@ -158,7 +212,18 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   mirrorWatch.hidden = true
   const overlay = el('pre', 'wear-build-error')
   overlay.hidden = true
-  stage.append(watch, mirrorWatch, overlay)
+  const banner = el('div', 'wear-runtime-error')
+  banner.setAttribute('role', 'alert')
+  banner.hidden = true
+  const bannerText = el('pre', 'wear-runtime-error-text')
+  const bannerFrame = el('button', 'wear-runtime-error-frame')
+  bannerFrame.type = 'button'
+  bannerFrame.hidden = true
+  const bannerNote = el('span', 'wear-runtime-error-note')
+  const bannerClose = el('button', 'wear-runtime-error-close', 'Dismiss')
+  bannerClose.type = 'button'
+  banner.append(bannerText, bannerFrame, bannerNote, bannerClose)
+  stage.append(watch, mirrorWatch, overlay, banner)
 
   const hasConsole = config.panel === 'console'
   const panelRoot = hasConsole ? undefined : el('div', 'wear-panel-root')
@@ -201,14 +266,22 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       return
     }
     lastFlush = Date.now()
-    win
-      .fetch(session.logUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(batch),
-        keepalive: true,
-      })
-      .catch(() => undefined)
+    // The build id tells the server which bundle a stack belongs to.
+    const body = batch.map(entry =>
+      entry.stack !== undefined && session.buildId !== undefined
+        ? { ...entry, build: session.buildId }
+        : entry,
+    )
+    for (const part of chunkEntries(body)) {
+      win
+        .fetch(session.logUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(part),
+          keepalive: true,
+        })
+        .catch(() => undefined)
+    }
   }
 
   const scheduleFlush = (): void => {
@@ -245,15 +318,164 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     errorCount.classList.remove('wear-has-errors')
   })
 
+  // Positions of the served bundle are mapped by the dev server and kept.
+  const resolved = new Map<string, Promise<SourceLocation | null>>()
+  let queued: { position: StackLocation; settle: (value: SourceLocation | null) => void }[] = []
+  let resolveTimer: ReturnType<typeof setTimeout> | undefined
+  const MAX_FRAMES = 100
+  const flushResolve = (): void => {
+    resolveTimer = undefined
+    const session = config.session
+    const wanted = queued
+    queued = []
+    for (let from = 0; from < wanted.length; from += MAX_FRAMES) {
+      const group = wanted.slice(from, from + MAX_FRAMES)
+      const none = (): void => group.forEach(item => item.settle(null))
+      if (!session?.resolveUrl || session.buildId === undefined) {
+        none()
+        continue
+      }
+      win
+        .fetch(session.resolveUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            build: session.buildId,
+            frames: group.map(({ position }) => ({
+              url: position.file,
+              line: position.line,
+              column: position.column,
+            })),
+          }),
+        })
+        .then(response => (response.ok ? response.json() : null))
+        .then((answer: { frames?: unknown } | null) => {
+          const frames = Array.isArray(answer?.frames) ? (answer?.frames as unknown[]) : []
+          group.forEach((item, index) => item.settle(asLocation(frames[index])))
+        })
+        .catch(none)
+    }
+  }
+  const resolveFrames = (positions: readonly StackLocation[]): Promise<(SourceLocation | null)[]> =>
+    Promise.all(
+      positions.map(position => {
+        const session = config.session
+        if (
+          !session?.resolveUrl ||
+          session.buildId === undefined ||
+          typeof win.fetch !== 'function' ||
+          !isBundleUrl(position.file, win.location.origin)
+        ) {
+          return Promise.resolve(null)
+        }
+        const key = `${position.file}:${position.line}:${position.column}`
+        const known = resolved.get(key)
+        if (known) {
+          return known
+        }
+        if (resolved.size > 2000) {
+          resolved.clear()
+        }
+        const answer = new Promise<SourceLocation | null>(settle => {
+          queued.push({ position, settle })
+        })
+        resolved.set(key, answer)
+        void answer.then(value => {
+          if (value === null) {
+            // A failed or unmapped position may be asked again later.
+            resolved.delete(key)
+          }
+        })
+        if (resolveTimer === undefined) {
+          resolveTimer = setTimeout(flushResolve, 10)
+        }
+        return answer
+      }),
+    )
+
+  const openInEditor = async (
+    file: string,
+    line: number,
+    column?: number,
+  ): Promise<{ message?: string } | void> => {
+    const session = config.session
+    if (!session?.openUrl || typeof win.fetch !== 'function') {
+      return { message: 'This page is not connected to a dev server that can open files.' }
+    }
+    try {
+      const response = await win.fetch(session.openUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ file, line, ...(column === undefined ? {} : { column }) }),
+      })
+      if (response.status === 501) {
+        return { message: (await response.text()).trim() }
+      }
+    } catch {
+      // The dev server is gone; the status label already says so.
+    }
+  }
+
+  // An uncaught error: a banner over the preview with the message and the
+  // first frame of the developer's own source. The page reloading after the
+  // next build clears it.
+  let bannerFor = 0
+  const hideBanner = (): void => {
+    bannerFor++
+    banner.hidden = true
+  }
+  const showRuntimeError = (message: string, stack: string | undefined): void => {
+    const mine = ++bannerFor
+    bannerText.textContent = message
+    bannerFrame.hidden = true
+    bannerNote.textContent = ''
+    banner.hidden = false
+    const positions = parseStackLocations(stack)
+    if (positions.length === 0) {
+      return
+    }
+    void resolveFrames(positions).then(found => {
+      const frame = found.find(item => item?.inProject)
+      if (mine !== bannerFor || !frame) {
+        return
+      }
+      bannerFrame.textContent = `${frame.file}:${frame.line}:${frame.column}`
+      bannerFrame.title = 'Open in the editor'
+      bannerFrame.onclick = () => {
+        void openInEditor(frame.file, frame.line, frame.column).then(result => {
+          if (result && result.message && mine === bannerFor) {
+            bannerNote.textContent = result.message
+          }
+        })
+      }
+      bannerFrame.hidden = false
+    })
+  }
+  bannerClose.addEventListener('click', hideBanner)
+
   const onError = (event: ErrorEvent): void => {
-    const where = event.filename ? ` (${event.filename}:${event.lineno})` : ''
-    log({ kind: 'error', text: truncate(`${event.message}${where}`) })
+    const error = event.error as { stack?: unknown } | null | undefined
+    const stack = typeof error?.stack === 'string' ? cutStack(error.stack) : undefined
+    // With a stack the position is in it; without one, the event's own is all there is.
+    const where = !stack && event.filename ? ` (${event.filename}:${event.lineno})` : ''
+    log({
+      kind: 'error',
+      text: truncate(`${event.message}${where}`),
+      ...(stack === undefined ? {} : { stack }),
+    })
+    showRuntimeError(truncate(event.message || 'Uncaught error'), stack)
   }
   const onRejection = (event: PromiseRejectionEvent): void => {
     const reason = event.reason
     const text =
       reason instanceof Error ? `${reason.name}: ${reason.message}` : formatArgs([reason])
-    log({ kind: 'error', text: `Unhandled rejection: ${text}` })
+    const stack = reason instanceof Error && reason.stack ? cutStack(reason.stack) : undefined
+    log({
+      kind: 'error',
+      text: `Unhandled rejection: ${text}`,
+      ...(stack === undefined ? {} : { stack }),
+    })
+    showRuntimeError(truncate(`Unhandled rejection: ${text}`), stack)
   }
   win.addEventListener('error', onError)
   win.addEventListener('unhandledrejection', onRejection)
@@ -472,8 +694,13 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     showBuildError,
     clearBuildError,
     log,
+    resolveFrames,
+    openInEditor,
     destroy() {
       destroyed = true
+      if (resolveTimer !== undefined) {
+        clearTimeout(resolveTimer)
+      }
       if (flushTimer !== undefined) {
         clearTimeout(flushTimer)
       }

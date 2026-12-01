@@ -426,6 +426,21 @@ export function createSession(options: SessionOptions = {}): Session {
       nextId = 0
       update({ ...initial(), version: snapshot.version })
     },
+    resolveStack(entryId, stack, resolved) {
+      const entries = snapshot.console.entries
+      const index = entries.findIndex(entry => entry.id === entryId && entry.stack === stack)
+      if (index < 0 || resolved.length !== stack.length) {
+        return
+      }
+      const next = [...entries]
+      next[index] = {
+        ...entries[index],
+        stack: stack.map((frame, i) =>
+          resolved[i] === undefined ? frame : { ...frame, resolved: resolved[i] },
+        ),
+      }
+      update({ console: { ...snapshot.console, entries: next } })
+    },
     clear(section: SessionSection) {
       switch (section) {
         case 'renders':

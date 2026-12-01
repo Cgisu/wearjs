@@ -1,4 +1,5 @@
 import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs/core/devtools'
+import type { FramePosition, ResolvedFrame } from './model'
 
 /** A live link to an app: send commands, stop listening. */
 export interface Connection {
@@ -23,8 +24,23 @@ export interface HostAdapter {
    */
   connect(onEvent: (event: DevtoolsEvent) => void): Connection
   storage: HostStorage
-  /** Open a source location in the editor. The UI offers it only when present. */
-  openInEditor?(file: string, line: number, column?: number): void
+  /**
+   * Open a source location in the editor. The UI offers it only when present.
+   * A host that can fail in a way the developer should read about (no editor
+   * is set up) may return a promise of a `message`; the console shows it once.
+   */
+  openInEditor?(
+    file: string,
+    line: number,
+    column?: number,
+  ): void | Promise<{ message?: string } | void>
+  /**
+   * Find the developer's source behind positions in a served script. One item
+   * per position, `null` for a position that has no source. The console asks
+   * after an entry has been drawn and shows the answer when it arrives; the
+   * promise may reject, which counts as no answer.
+   */
+  resolveFrames?(positions: readonly FramePosition[]): Promise<readonly (ResolvedFrame | null)[]>
   /** Outline the element for a payload path in the preview; `null` clears it. */
   highlight?(path: string | null): void
   /** Called when the user picks an element in the preview. Returns an unsubscribe. */
@@ -37,7 +53,7 @@ type HookHost = { __WEAR_DEVTOOLS__?: DevtoolsGlobalHook }
 
 export interface PageHookOptions extends Pick<
   HostAdapter,
-  'openInEditor' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
+  'openInEditor' | 'resolveFrames' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
 > {
   /** Delay between looks for the hook, in milliseconds. Default 250. */
   retryDelayMs?: number

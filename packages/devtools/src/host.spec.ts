@@ -114,6 +114,20 @@ describe('page hook adapter', () => {
     expect(highlight).toHaveBeenCalledWith('body.0')
     expect(adapter.colorScheme).toBe('dark')
     expect(adapter.openInEditor).toBeUndefined()
+    expect(adapter.resolveFrames).toBeUndefined()
+  })
+
+  it('passes the editor and frame features of a host through', async () => {
+    const openInEditor = jest.fn().mockResolvedValue({ message: 'no editor' })
+    const resolveFrames = jest.fn().mockResolvedValue([null])
+    const adapter = createPageHookAdapter({ openInEditor, resolveFrames })
+    await expect(adapter.openInEditor?.('app/app.js', 3, 4)).resolves.toEqual({
+      message: 'no editor',
+    })
+    expect(openInEditor).toHaveBeenCalledWith('app/app.js', 3, 4)
+    await expect(adapter.resolveFrames?.([{ file: 'u', line: 1, column: 1 }])).resolves.toEqual([
+      null,
+    ])
   })
 })
 

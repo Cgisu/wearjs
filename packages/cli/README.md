@@ -90,6 +90,7 @@ Serve the app in a browser preview that rebuilds and reloads on change.
 | `--open`              |         | open the page in the default browser                                                                  |
 | `--embed`             |         | also print an embed URL that lets an editor frame the page                                            |
 | `--devices`           |         | print the address and token a device-side client uses to connect                                      |
+| `--editor <command>`  |         | editor a click on a stack frame opens (default: WEAR_EDITOR, VISUAL, EDITOR, then code)               |
 | `--target <platform>` |         | also build and launch a development build (watchos \| wearos) that appears as a device session        |
 | `--device [name]`     |         | with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial) |
 

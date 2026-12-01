@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear dev` shows where an error came from in the developer's own source:
+  the Console panel's summary line and stack, the terminal line
+  (`[app:error] ... (app/app.js:12:5)`) and a dismissible banner over the
+  preview for an uncaught error. Frames of the runtime and of packages are
+  collapsed. It reads the source map of the served bundle with a decoder in
+  the CLI; device bundles are not mapped yet.
+- A click on a stack frame opens that file at that line in the editor:
+  `wear dev --editor <command>`, or `WEAR_EDITOR`, `VISUAL`, `EDITOR` and
+  `code` on `PATH`. Known editors get the position in their own form, the
+  server launches without a shell, at most once in 500 ms, and only a project
+  file the bundle was built from.
+- `POST /__wear/resolve` and `POST /__wear/open` on the dev server, with the
+  page token, `Origin` and `Host` checks of the other page routes.
 - Seventeen more `icon` names: `pause`, `stop`, `minus`, `timer`, `flame`,
   `bolt`, `walk`, `run`, `bike`, `moon`, `sun`, `cloud`, `drop`, `music`,
   `battery`, `clock` and `message`, which brings the set to 51. watchOS draws

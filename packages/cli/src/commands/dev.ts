@@ -15,6 +15,10 @@ import {
   kindOfName,
   sniffImage,
 } from '../assets'
+import { createEditorLauncher, resolveProjectFile } from './dev-editor'
+import type { LaunchOptions } from './dev-editor'
+import { MAX_RESOLVE_FRAMES, createFrameResolver, firstProjectFrame } from './dev-frames'
+import type { FramePosition, FrameResolver } from './dev-frames'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import { bundleDefine, resolveAppEntry } from './sync'
@@ -49,6 +53,14 @@ export interface DevServerOptions {
    * point this at a fixture.
    */
   devtoolsDir?: string
+  /**
+   * The editor a click on a stack frame opens, as a command (`code`,
+   * `"/path/to/editor" --reuse-window`). Without it the server reads
+   * `WEAR_EDITOR`, `VISUAL` and `EDITOR`, then looks for `code` on PATH.
+   */
+  editor?: string
+  /** Environment, process launch and clock of the editor launcher; tests replace them. */
+  editorHost?: Pick<LaunchOptions, 'env' | 'onPath' | 'spawn' | 'now'>
   /** Terminal output (default `console.log`). */
   log?: (line: string) => void
 }
@@ -71,6 +83,8 @@ export interface DevServer {
 export const DEFAULT_DEV_PORT = 5180
 
 const MAX_LOG_BODY = 64 * 1024
+const MAX_OPEN_BODY = 4 * 1024
+const MAX_POSITION = 10_000_000
 const MAX_LOG_ENTRIES = 200
 const MAX_LOG_TEXT = 2000
 const HEARTBEAT_MS = 25_000
@@ -81,6 +95,8 @@ const ROUTE = {
   devtoolsStyle: '/__wear/devtools.css',
   events: '/__wear/events',
   log: '/__wear/log',
+  resolve: '/__wear/resolve',
+  open: '/__wear/open',
 }
 /**
  * Prefix of the image route. A request path is `/__wear/` plus an image
@@ -203,7 +219,11 @@ if (tools && typeof tools.mountDevtools === 'function') {
   const adapterFor = target => {
     const relay = config.session && config.session.relay
     if (target.kind !== 'device' || !relay || typeof tools.createRelayAdapter !== 'function') {
-      return tools.createPageHookAdapter(shared)
+      // Frames of the console are mapped and opened through the dev server.
+      return tools.createPageHookAdapter(Object.assign({}, shared, {
+        openInEditor: (file, line, column) => page.openInEditor(file, line, column),
+        resolveFrames: positions => page.resolveFrames(positions),
+      }))
     }
     const base = tools.createRelayAdapter(Object.assign({
       eventsUrl: sessionUrl(relay.eventsUrl, target.session.id),
@@ -228,8 +248,10 @@ if (tools && typeof tools.mountDevtools === 'function') {
 }
 `
 
+// The bundle follows on the same line: a line of its own would move every
+// position of the source map by one for a page loaded while the build is broken.
 const buildErrorScript = (text: string): string =>
-  `(globalThis.__WEAR_PAGE__ && globalThis.__WEAR_PAGE__.showBuildError(${JSON.stringify(text)}))\n`
+  `(globalThis.__WEAR_PAGE__ && globalThis.__WEAR_PAGE__.showBuildError(${escapeScriptJson(text)}));`
 
 const formatErrors = async (errors: Message[]): Promise<string> =>
   (await formatMessages(errors, { kind: 'error', color: false, terminalWidth: 100 })).join('\n')
@@ -291,6 +313,9 @@ export async function startDevServer(
   let buildCount = 0
   let state: BuildState = { id: '0' }
   let lastGoodCode: string | undefined
+  // The positions the page reports belong to the bundle it loaded: the
+  // resolver is that of the last good build and answers only for its id.
+  let resolver: { id: string; get(): FrameResolver } | undefined
   let closed = false
 
   const send = (message: unknown): void => {
@@ -318,6 +343,11 @@ export async function startDevServer(
       const code = result.outputFiles[0].text
       lastGoodCode = code
       state = { id, code }
+      let built: FrameResolver | undefined
+      resolver = {
+        id,
+        get: () => (built ??= createFrameResolver(code, projectDir)),
+      }
       out(
         `rebuilt in ${Date.now() - startedAt} ms (${(Buffer.byteLength(code) / 1024).toFixed(1)} kB)`,
       )
@@ -448,9 +478,16 @@ export async function startDevServer(
       }
     }
 
-    const handleLog = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+    // Read a JSON body of at most `limit` bytes and hand it on; the failures
+    // (too large, malformed) are answered here.
+    const readJson = (
+      req: http.IncomingMessage,
+      res: http.ServerResponse,
+      limit: number,
+      onBody: (parsed: unknown) => void,
+    ): void => {
       const declared = Number(req.headers['content-length'] ?? 0)
-      if (declared > MAX_LOG_BODY) {
+      if (declared > limit) {
         res.setHeader('Connection', 'close')
         deny(res, 413, 'Payload too large')
         req.resume()
@@ -464,7 +501,7 @@ export async function startDevServer(
           return
         }
         size += chunk.length
-        if (size > MAX_LOG_BODY) {
+        if (size > limit) {
           rejected = true
           chunks.length = 0
           res.setHeader('Connection', 'close')
@@ -485,6 +522,35 @@ export async function startDevServer(
           deny(res, 400, 'Malformed JSON')
           return
         }
+        onBody(parsed)
+      })
+    }
+
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+
+    // The positions of a page belong to one served bundle; they are answered
+    // only while that bundle is still the current one.
+    const isBundleUrl = (url: string): boolean => {
+      try {
+        const parsed = new URL(url)
+        return (
+          parsed.protocol === 'http:' &&
+          parsed.pathname === ROUTE.app &&
+          parsed.search === '' &&
+          allowedHosts.has(parsed.host)
+        )
+      } catch {
+        return false
+      }
+    }
+    const resolverFor = (build: unknown): FrameResolver | undefined =>
+      resolver !== undefined && build === state.id && build === resolver.id
+        ? resolver.get()
+        : undefined
+
+    const handleLog = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_LOG_BODY, parsed => {
         if (!Array.isArray(parsed)) {
           deny(res, 400, 'Expected a JSON array')
           return
@@ -493,14 +559,88 @@ export async function startDevServer(
           if (typeof item !== 'object' || item === null) {
             continue
           }
-          const { kind, text } = item as { kind?: unknown; text?: unknown }
+          const { kind, text, stack, build } = item as {
+            kind?: unknown
+            text?: unknown
+            stack?: unknown
+            build?: unknown
+          }
           if (typeof text !== 'string') {
             continue
           }
-          out(`${kind === 'error' ? '[app:error]' : '[app]'} ${cleanLogText(text)}`)
+          // An error from the page names the first place in the developer's
+          // own source its stack passes through.
+          let where = ''
+          const current =
+            kind === 'error' && typeof stack === 'string' ? resolverFor(build) : undefined
+          if (current && typeof stack === 'string') {
+            const frame = firstProjectFrame(stack.slice(0, MAX_LOG_TEXT), current, isBundleUrl)
+            where = frame ? ` (${frame.file}:${frame.line}:${frame.column})` : ''
+          }
+          out(`${kind === 'error' ? '[app:error]' : '[app]'} ${cleanLogText(text + where)}`)
         }
         res.writeHead(204, securityHeaders)
         res.end()
+      })
+    }
+
+    const handleResolve = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_LOG_BODY, parsed => {
+        if (!isRecord(parsed) || !Array.isArray(parsed.frames)) {
+          deny(res, 400, 'Expected { build, frames }')
+          return
+        }
+        if (parsed.frames.length > MAX_RESOLVE_FRAMES) {
+          deny(res, 400, `At most ${MAX_RESOLVE_FRAMES} frames`)
+          return
+        }
+        const current = resolverFor(parsed.build)
+        const answers = current
+          ? current.resolve(parsed.frames as FramePosition[], isBundleUrl)
+          : parsed.frames.map(() => null)
+        reply(res, 200, 'application/json; charset=utf-8', JSON.stringify({ frames: answers }))
+      })
+    }
+
+    const launcher = createEditorLauncher({
+      projectDir,
+      editor: options.editor,
+      log: out,
+      ...options.editorHost,
+    })
+    const handleOpen = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_OPEN_BODY, parsed => {
+        if (!isRecord(parsed)) {
+          deny(res, 400, 'Expected { file, line }')
+          return
+        }
+        const { line, column } = parsed
+        const position = (value: unknown): value is number =>
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 1 &&
+          value <= MAX_POSITION
+        if (!position(line) || (column !== undefined && !position(column))) {
+          deny(res, 400, 'Expected a line and a column from 1')
+          return
+        }
+        // Only a file that the current bundle was made from, found inside the project.
+        const known =
+          typeof parsed.file === 'string' && resolver?.get().projectFiles().has(parsed.file)
+        const file = known ? resolveProjectFile(projectDir, parsed.file) : undefined
+        if (file === undefined) {
+          deny(res, 404, 'Not found')
+          return
+        }
+        const result = launcher.open(file, line, column ?? 1)
+        if (result.status === 204) {
+          res.writeHead(204, securityHeaders)
+          res.end()
+        } else if (result.status === 501) {
+          deny(res, 501, result.message ?? 'No editor')
+        } else {
+          deny(res, 429, 'Too many requests')
+        }
       })
     }
 
@@ -586,13 +726,23 @@ export async function startDevServer(
       }
       const route = url.pathname
       const tool = relay.isToolRoute(route)
-      const guarded = route === ROUTE.events || route === ROUTE.log || tool
+      const guarded =
+        route === ROUTE.events ||
+        route === ROUTE.log ||
+        route === ROUTE.resolve ||
+        route === ROUTE.open ||
+        tool
       if (guarded && !tokenMatches(tokenBuffer, url.searchParams.get('token'))) {
         deny(res, 403, 'Forbidden')
         return
       }
       if (req.method === 'POST') {
-        if (route !== ROUTE.log && route !== TOOL_ROUTE.commands) {
+        if (
+          route !== ROUTE.log &&
+          route !== ROUTE.resolve &&
+          route !== ROUTE.open &&
+          route !== TOOL_ROUTE.commands
+        ) {
           deny(res, 404, 'Not found')
           return
         }
@@ -605,6 +755,10 @@ export async function startDevServer(
         }
         if (route === TOOL_ROUTE.commands) {
           relay.handleTool(req, res, url)
+        } else if (route === ROUTE.resolve) {
+          handleResolve(req, res)
+        } else if (route === ROUTE.open) {
+          handleOpen(req, res)
         } else {
           handleLog(req, res)
         }
@@ -628,6 +782,8 @@ export async function startDevServer(
                 session: {
                   eventsUrl: `${ROUTE.events}?token=${token}`,
                   logUrl: `${ROUTE.log}?token=${token}`,
+                  resolveUrl: `${ROUTE.resolve}?token=${token}`,
+                  openUrl: `${ROUTE.open}?token=${token}`,
                   buildId: state.id,
                   relay: {
                     eventsUrl: `${TOOL_ROUTE.events}?token=${token}`,

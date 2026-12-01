@@ -1,7 +1,14 @@
 import { createApp, shallowRef } from 'vue'
 import type { HostAdapter } from '../host'
-import { createSession, resolveThresholds } from '../model'
-import type { Session, SessionLimits, Thresholds } from '../model'
+import { createSession, framePositions, pendingFrames, resolveThresholds } from '../model'
+import type {
+  FramePosition,
+  ResolvedFrame,
+  Session,
+  SessionLimits,
+  SessionSnapshot,
+  Thresholds,
+} from '../model'
 import { contextKey } from './context'
 import DevtoolsShell from './DevtoolsShell.vue'
 import { defaultPanels } from './panels'
@@ -37,6 +44,40 @@ export function mountDevtools(
   const stop = session.subscribe(next => {
     snapshot.value = next
   })
+  // Console frames are mapped after the entry is drawn, never before: a frame
+  // shows as the engine printed it until the host answers. A stack is asked
+  // about once; its array identity is what tells a new entry from a known one.
+  const asked = new WeakSet<object>()
+  const askForFrames = (next: SessionSnapshot): void => {
+    const resolve = adapter.resolveFrames?.bind(adapter)
+    if (!resolve) {
+      return
+    }
+    for (const entry of next.console.entries) {
+      const stack = entry.stack
+      if (asked.has(stack) || !pendingFrames(stack)) {
+        continue
+      }
+      asked.add(stack)
+      const positions = framePositions(stack)
+      const wanted = positions.filter((item): item is FramePosition => item !== null)
+      const settle = (answers: readonly (ResolvedFrame | null)[]): void => {
+        let at = 0
+        session.resolveStack(
+          entry.id,
+          stack,
+          positions.map(position => (position === null ? undefined : (answers[at++] ?? null))),
+        )
+      }
+      try {
+        resolve(wanted).then(settle, () => settle([]))
+      } catch {
+        settle([])
+      }
+    }
+  }
+  const stopAsking = session.subscribe(askForFrames)
+  askForFrames(session.snapshot)
   const connection = adapter.connect(event => session.push(event))
   const app = createApp(DevtoolsShell, { panels: options.panels ?? defaultPanels })
   app.provide(contextKey, {
@@ -51,6 +92,7 @@ export function mountDevtools(
     session,
     unmount() {
       stop()
+      stopAsking()
       connection.disconnect()
       app.unmount()
     },

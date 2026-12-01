@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
-import { formatTime } from '../model'
+import {
+  UNMAPPED_FRAME_MESSAGE,
+  describeFrame,
+  formatTime,
+  groupFrames,
+  isUnmappedFrame,
+  openTarget,
+  summaryFrame,
+} from '../model'
 import type { ConsoleEntry, StackFrame } from '../model'
 import { useDevtools } from './context'
 
@@ -18,6 +26,11 @@ const { adapter, session, snapshot } = useDevtools()
 const filter = ref<Filter>('all')
 const query = ref('')
 const expanded = shallowRef<ReadonlySet<number>>(new Set())
+const libraryShown = shallowRef<ReadonlySet<number>>(new Set())
+// A message the host gave when opening failed (no editor is set up); shown
+// once per message, and not again after it has been dismissed.
+const notice = ref('')
+const dismissed = new Set<string>()
 const list = ref<HTMLElement>()
 // True while the view follows the newest entry; scrolling up releases it.
 const stuck = ref(true)
@@ -71,20 +84,54 @@ function toggleStack(id: number): void {
   expanded.value = next
 }
 
+function toggleLibrary(id: number): void {
+  const next = new Set(libraryShown.value)
+  if (!next.delete(id)) {
+    next.add(id)
+  }
+  libraryShown.value = next
+}
+
+function dismissNotice(): void {
+  dismissed.add(notice.value)
+  notice.value = ''
+}
+
 function clear(): void {
   session.clear('console')
   expanded.value = new Set()
+  libraryShown.value = new Set()
   stuck.value = true
 }
 
+function show(message: string | undefined): void {
+  if (message && !dismissed.has(message)) {
+    notice.value = message
+  }
+}
+
 function open(frame: StackFrame): void {
-  if (frame.file !== undefined && frame.line !== undefined) {
-    adapter.openInEditor?.(frame.file, frame.line, frame.column)
+  const target = openTarget(frame)
+  if (target === undefined) {
+    return
+  }
+  try {
+    const result = adapter.openInEditor?.(target.file, target.line, target.column)
+    if (result) {
+      result.then(
+        answer => show(answer?.message),
+        () => undefined,
+      )
+    }
+  } catch {
+    // An adapter that throws must not break the panel.
   }
 }
 
 const canOpen = (frame: StackFrame): boolean =>
-  adapter.openInEditor !== undefined && frame.file !== undefined && frame.line !== undefined
+  adapter.openInEditor !== undefined && openTarget(frame) !== undefined
+
+const summary = (entry: ConsoleEntry): StackFrame | undefined => summaryFrame(entry.stack)
 </script>
 
 <template>
@@ -112,6 +159,11 @@ const canOpen = (frame: StackFrame): boolean =>
       <button type="button" class="wd-btn" @click="clear">Clear</button>
     </div>
 
+    <p v-if="notice" class="notice" role="status">
+      <span>{{ notice }}</span>
+      <button type="button" class="stack-toggle" @click="dismissNotice">Dismiss</button>
+    </p>
+
     <div ref="list" class="entries" role="log" aria-live="off" tabindex="0" @scroll="onScroll">
       <p v-if="entries.length === 0" class="empty">
         {{
@@ -131,6 +183,18 @@ const canOpen = (frame: StackFrame): boolean =>
         <div class="body">
           <p class="text wd-mono">{{ entry.text }}</p>
           <p v-if="entry.context" class="context wd-muted">{{ entry.context }}</p>
+          <p v-if="summary(entry)" class="summary wd-mono">
+            <button
+              v-if="canOpen(summary(entry)!)"
+              type="button"
+              class="frame"
+              :title="`Open ${summary(entry)!.resolved?.file}:${summary(entry)!.resolved?.line} in the editor`"
+              @click="open(summary(entry)!)"
+            >
+              {{ describeFrame(summary(entry)!) }}
+            </button>
+            <span v-else>{{ describeFrame(summary(entry)!) }}</span>
+          </p>
           <button
             v-if="entry.stack.length > 0"
             type="button"
@@ -140,20 +204,49 @@ const canOpen = (frame: StackFrame): boolean =>
           >
             {{ expanded.has(entry.id) ? 'Hide' : 'Show' }} stack ({{ entry.stack.length }})
           </button>
-          <ol v-if="expanded.has(entry.id)" class="stack">
-            <li v-for="(frame, index) in entry.stack" :key="index" class="wd-mono">
-              <button
-                v-if="canOpen(frame)"
-                type="button"
-                class="frame"
-                :title="`Open ${frame.file}:${frame.line} in the editor`"
-                @click="open(frame)"
+          <template v-if="expanded.has(entry.id)">
+            <ol class="stack">
+              <li
+                v-for="(frame, index) in groupFrames(entry.stack).shown"
+                :key="index"
+                class="wd-mono"
               >
-                {{ frame.text }}
+                <button
+                  v-if="canOpen(frame)"
+                  type="button"
+                  class="frame"
+                  :title="`Open ${openTarget(frame)?.file}:${openTarget(frame)?.line} in the editor`"
+                  @click="open(frame)"
+                >
+                  {{ describeFrame(frame) }}
+                </button>
+                <span v-else :title="isUnmappedFrame(frame) ? UNMAPPED_FRAME_MESSAGE : undefined">{{
+                  describeFrame(frame)
+                }}</span>
+              </li>
+            </ol>
+            <template v-if="groupFrames(entry.stack).library.length > 0">
+              <button
+                type="button"
+                class="stack-toggle"
+                :aria-expanded="libraryShown.has(entry.id)"
+                @click="toggleLibrary(entry.id)"
+              >
+                {{ libraryShown.has(entry.id) ? 'Hide' : 'Show' }} library frames ({{
+                  groupFrames(entry.stack).library.length
+                }})
               </button>
-              <span v-else>{{ frame.text }}</span>
-            </li>
-          </ol>
+              <ol v-if="libraryShown.has(entry.id)" class="stack">
+                <li
+                  v-for="(frame, index) in groupFrames(entry.stack).library"
+                  :key="index"
+                  class="wd-mono"
+                >
+                  {{ describeFrame(frame) }}
+                </li>
+              </ol>
+            </template>
+          </template>
         </div>
         <span v-if="entry.count > 1" class="count" :title="`${entry.count} identical entries`">
           {{ entry.count }}
@@ -277,6 +370,20 @@ const canOpen = (frame: StackFrame): boolean =>
 }
 
 .context {
+  font-size: 11px;
+}
+
+.notice {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-warn-bg);
+}
+
+.summary {
   font-size: 11px;
 }
 

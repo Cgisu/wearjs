@@ -16,6 +16,7 @@ npx wear dev
 | `--open`              | Opens the page in the default browser.                                 |
 | `--embed`             | Prints a second URL with a token that lets an editor frame the page.   |
 | `--devices`           | Prints the address and token a device-side client uses.                |
+| `--editor <command>`  | The editor that a click on a stack frame opens; see below.             |
 | `--target <platform>` | Also builds and launches a development build on a device target.       |
 | `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator. |
 
@@ -28,6 +29,28 @@ The terminal prints the page address as a line that starts with "wear dev:" and 
 - **Inspector.** Next to the preview, with the panels below. If `@wearjs/devtools` has not been built, the page falls back to a console panel and the terminal prints `inspector unavailable: ...; using the console panel`.
 
 The preview approximates the native renderers. Fonts, spacing, motion, and input differ from a real watch, and native navigation transitions, haptics, and the Digital Crown are not covered. The dev bundle is not lowered to ES5, so the preview does not enforce the limits of the watch engines; `wear sync` does (see [What the watch engines support](engines.md)).
+
+### Source positions and the editor
+
+An error of the app shows where it came from in your own source file, in the Console panel and in the terminal. The dev server keeps the source map of the bundle it serves and answers for positions of that bundle only, so the page's addresses (`http://127.0.0.1:5180/__wear/app.js:2171:9`) become project-relative paths and positions:
+
+- **Console panel.** An entry's summary line shows the first frame in your own code (`onTap (app/app.js:12:5)`). The stack lists your frames; frames of the runtime and of packages stay behind a "Show library frames" toggle, and a package is named by its package name and path (`@wearjs/ui/...`). The panel draws the entry first and replaces the frames when the answer arrives, so a slow or absent answer never delays it.
+- **Terminal.** A forwarded error ends with its first project frame: `[app:error] Error in handler on screen "home": boom (app/app.js:12:5)`.
+- **Error banner.** An error that nothing in the app caught (a failure in a timer or an unhandled rejection) shows a banner over the preview with the message and the first project frame as a button. Dismiss closes it, and the next reload of the page clears it.
+- **Open in the editor.** A project frame is a button. A click asks the dev server to start the editor with that file at that line. The server accepts only a project file that the bundle was built from, at most one launch every 500 ms, and takes no other argument from the page; it starts the editor without a shell and does not wait for it.
+
+The editor is the first of these that is set: the `--editor` option, the `WEAR_EDITOR` environment variable, `VISUAL`, `EDITOR`, then `code` if it is on `PATH`. A value is split into an executable and arguments (quotes group words, nothing else is expanded), for example `--editor "code -r"`. Editors that take a position are started with it:
+
+| Editor                                                  | Arguments added                                        |
+| ------------------------------------------------------- | ------------------------------------------------------ |
+| `code`, `code-insiders`, `codium`, `cursor`, `windsurf` | the editor's goto option with `<file>:<line>:<column>` |
+| `zed`, `subl`                                           | `<file>:<line>:<column>`                               |
+| `webstorm`, `idea`                                      | the launcher's line and column options, then `<file>`  |
+| any other                                               | `<file>`                                               |
+
+`vim`, `nvim`, `emacs` and other editors that need a terminal are not started from the server. If `VISUAL` or `EDITOR` names one, it is skipped and the search goes on; if `--editor` or `WEAR_EDITOR` names one, the panel says so.
+
+Limits: this covers the browser preview, that is the bundle `wear dev` serves. A device session sends positions in the lowered bundle that `wear sync` builds for the watch, and they are shown as the device printed them. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
 
 ### Skins and sizes
 

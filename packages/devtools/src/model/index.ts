@@ -22,6 +22,19 @@ export {
   platformSupport,
 } from './reference'
 export { describeOutcome, formatBytes, formatTime, formatValue, parseStack } from './format'
+export {
+  describeFrame,
+  framePositions,
+  groupFrames,
+  isLibraryFrame,
+  isScriptUrl,
+  isUnmappedFrame,
+  openTarget,
+  pendingFrames,
+  summaryFrame,
+  UNMAPPED_FRAME_MESSAGE,
+} from './frames'
+export type { FrameGroups, FramePosition } from './frames'
 export type * from './types'
 export {
   DEFAULT_FLATTEN,

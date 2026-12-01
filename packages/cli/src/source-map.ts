@@ -1,0 +1,228 @@
+/**
+ * Source map v3 reader: answers "generated line and column -> source, line,
+ * column, name". It needs no dependency, never throws on a map it cannot read
+ * and never guesses: a position the map does not cover has no answer.
+ *
+ * Lines and columns here follow the form of a browser stack: lines count from
+ * 1 and columns count from 1.
+ */
+
+export interface OriginalPosition {
+  /** The entry of the map's `sources`, with `sourceRoot` in front when the map has one. */
+  source: string
+  /** 1-based. */
+  line: number
+  /** 1-based. */
+  column: number
+  name?: string
+}
+
+export interface SourceMapIndex {
+  readonly sources: readonly string[]
+  /** The map's `sourcesContent` entry for `source`, when the map carries one. */
+  contentOf(source: string): string | undefined
+  /** `undefined` when the map does not cover the position. */
+  lookup(line: number, column: number): OriginalPosition | undefined
+}
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const DIGITS: Record<string, number> = {}
+for (let i = 0; i < BASE64.length; i++) {
+  DIGITS[BASE64[i]] = i
+}
+
+const CONTINUATION = 32
+const VALUE_MASK = 31
+// Beyond 32 bits of payload a value would not stay exact in a JavaScript number.
+const MAX_SHIFT = 30
+
+/**
+ * Decode the base64 VLQ values of one segment string (`AAgBC`) into numbers.
+ * Returns `undefined` for a character outside the alphabet or a value that
+ * stops in the middle.
+ */
+export const decodeVlq = (text: string): number[] | undefined => {
+  const values: number[] = []
+  let value = 0
+  let shift = 0
+  for (let i = 0; i < text.length; i++) {
+    const digit = DIGITS[text[i]]
+    if (digit === undefined) {
+      return undefined
+    }
+    if (shift > MAX_SHIFT) {
+      return undefined
+    }
+    value += (digit & VALUE_MASK) * 2 ** shift
+    if (digit & CONTINUATION) {
+      shift += 5
+    } else {
+      // The lowest bit is the sign.
+      const magnitude = Math.floor(value / 2)
+      values.push(value % 2 === 1 && magnitude !== 0 ? -magnitude : magnitude)
+      value = 0
+      shift = 0
+    }
+  }
+  return shift === 0 ? values : undefined
+}
+
+// One segment is stored as [generatedColumn, source, line, column, name], with
+// -1 for "absent"; a segment with a single field maps to nothing.
+const STRIDE = 5
+
+const decodeMappings = (mappings: string): Int32Array[] | undefined => {
+  const lines: Int32Array[] = []
+  let source = 0
+  let originalLine = 0
+  let originalColumn = 0
+  let name = 0
+  for (const text of mappings.split(';')) {
+    let generatedColumn = 0
+    const segments: number[] = []
+    if (text !== '') {
+      for (const part of text.split(',')) {
+        if (part === '') {
+          continue
+        }
+        const fields = decodeVlq(part)
+        if (
+          fields === undefined ||
+          (fields.length !== 1 && fields.length !== 4 && fields.length !== 5)
+        ) {
+          return undefined
+        }
+        generatedColumn += fields[0]
+        if (fields.length === 1) {
+          segments.push(generatedColumn, -1, -1, -1, -1)
+          continue
+        }
+        source += fields[1]
+        originalLine += fields[2]
+        originalColumn += fields[3]
+        if (fields.length === 5) {
+          name += fields[4]
+        }
+        segments.push(
+          generatedColumn,
+          source,
+          originalLine,
+          originalColumn,
+          fields.length === 5 ? name : -1,
+        )
+      }
+    }
+    lines.push(Int32Array.from(segments))
+  }
+  return lines
+}
+
+interface RawMap {
+  version?: unknown
+  sources?: unknown
+  sourcesContent?: unknown
+  sourceRoot?: unknown
+  names?: unknown
+  mappings?: unknown
+}
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(item => typeof item === 'string')
+
+const joinRoot = (root: string, source: string): string => {
+  if (root === '' || /^[a-z][a-z0-9+.-]*:/i.test(source) || source.startsWith('/')) {
+    return source
+  }
+  return `${root.replace(/\/+$/, '')}/${source}`
+}
+
+/**
+ * Read a source map (its JSON text or the parsed object). Returns `undefined`
+ * for anything that is not a version 3 map with readable mappings; index maps
+ * (`sections`) are not supported.
+ */
+export const parseSourceMap = (input: string | object): SourceMapIndex | undefined => {
+  let raw: RawMap
+  try {
+    raw = (typeof input === 'string' ? JSON.parse(input) : input) as RawMap
+  } catch {
+    return undefined
+  }
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    raw.version !== 3 ||
+    typeof raw.mappings !== 'string' ||
+    !isStringArray(raw.sources)
+  ) {
+    return undefined
+  }
+  const root = typeof raw.sourceRoot === 'string' ? raw.sourceRoot : ''
+  const sources = raw.sources.map(source => joinRoot(root, source))
+  const names = isStringArray(raw.names) ? raw.names : []
+  const contents = Array.isArray(raw.sourcesContent) ? raw.sourcesContent : []
+  const lines = decodeMappings(raw.mappings)
+  if (lines === undefined) {
+    return undefined
+  }
+  return {
+    sources,
+    contentOf(source) {
+      const content = contents[sources.indexOf(source)]
+      return typeof content === 'string' ? content : undefined
+    },
+    lookup(line, column) {
+      if (!Number.isInteger(line) || !Number.isInteger(column) || line < 1 || column < 1) {
+        return undefined
+      }
+      const segments = lines[line - 1]
+      if (segments === undefined || segments.length === 0) {
+        return undefined
+      }
+      // The last segment that starts at or before the column covers it.
+      const target = column - 1
+      let low = 0
+      let high = segments.length / STRIDE - 1
+      let found = -1
+      while (low <= high) {
+        const mid = (low + high) >> 1
+        if (segments[mid * STRIDE] <= target) {
+          found = mid
+          low = mid + 1
+        } else {
+          high = mid - 1
+        }
+      }
+      if (found < 0) {
+        return undefined
+      }
+      const at = found * STRIDE
+      const sourceIndex = segments[at + 1]
+      if (sourceIndex < 0 || sourceIndex >= sources.length) {
+        return undefined
+      }
+      const nameIndex = segments[at + 4]
+      const name = nameIndex >= 0 ? names[nameIndex] : undefined
+      return {
+        source: sources[sourceIndex],
+        line: segments[at + 2] + 1,
+        column: segments[at + 3] + 1,
+        ...(name === undefined ? {} : { name }),
+      }
+    },
+  }
+}
+
+const INLINE_MAP =
+  /\/\/# sourceMappingURL=data:application\/json(?:;charset=[^;,]+)?;base64,([A-Za-z0-9+/=]+)\s*$/
+
+/** The JSON text of the source map an esbuild `inline` bundle ends with. */
+export const extractInlineSourceMap = (code: string): string | undefined => {
+  // Only the tail can hold it; a search over the whole bundle would be slow.
+  const start = code.lastIndexOf('//# sourceMappingURL=')
+  if (start < 0) {
+    return undefined
+  }
+  const match = INLINE_MAP.exec(code.slice(start))
+  return match ? Buffer.from(match[1], 'base64').toString('utf8') : undefined
+}

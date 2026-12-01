@@ -43,7 +43,12 @@ root element needs a height; the inspector fills it. The layout works from a
 interface HostAdapter {
   connect(onEvent): { send(command): void; disconnect(): void }
   storage: { get(key): string | null; set(key, value): void }
-  openInEditor?(file: string, line: number, column?: number): void
+  openInEditor?(
+    file: string,
+    line: number,
+    column?: number,
+  ): void | Promise<{ message?: string } | void>
+  resolveFrames?(positions): Promise<(ResolvedFrame | null)[]>
   highlight?(path: string | null): void
   onPreviewSelect?(listener: (path: string) => void): () => void
   colorScheme?: 'light' | 'dark'
@@ -67,7 +72,11 @@ interface HostAdapter {
 
 `highlight` and `onPreviewSelect` connect the tree to a preview made with
 `@wearjs/preview`: node paths use the same scheme as its `data-wear-path`.
-Stack frames in the console become buttons when `openInEditor` is present.
+Stack frames in the console become buttons when `openInEditor` is present; a
+host that cannot open one may resolve to a `message`, which the console shows
+once. With `resolveFrames`, the console asks for the source position behind
+each frame of a served script after the entry is drawn, shows the mapped
+frames when the answer arrives, and collapses frames outside the project.
 
 ## Session model
 

@@ -142,6 +142,10 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--embed', 'also print an embed URL that lets an editor frame the page')
     .option('--devices', 'print the address and token a device-side client uses to connect')
     .option(
+      '--editor <command>',
+      'editor a click on a stack frame opens (default: WEAR_EDITOR, VISUAL, EDITOR, then code)',
+    )
+    .option(
       '--target <platform>',
       'also build and launch a development build (watchos | wearos) that appears as a device session',
     )
@@ -157,6 +161,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         open?: boolean
         embed?: boolean
         devices?: boolean
+        editor?: string
         target?: string
         device?: boolean | string
       }) => {
@@ -173,6 +178,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           open: options.open,
           embed: options.embed,
           devices: options.devices,
+          editor: options.editor,
         }
         const waitForStop = (): Promise<void> =>
           new Promise<void>(resolve => {

@@ -1,10 +1,14 @@
 // The dev page with the inspector, against the workouts example.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { launchBrowser } from './lib/browser.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
   buildErrorText,
   chooseOption,
+  clickByText,
   clickDetailsAction,
   clickPreview,
   clickTab,
@@ -20,7 +24,15 @@ import {
 await runSuite('dev page and inspector', async suite => {
   const project = createProject()
   suite.cleanup(() => project.remove())
-  const dev = await startDev(project)
+  // A stand-in editor named `code`, so the position is passed as `--goto file:line:column`;
+  // it records the arguments it receives.
+  const editorDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-editor-'))
+  suite.cleanup(() => fs.rmSync(editorDir, { recursive: true, force: true }))
+  const recorded = path.join(editorDir, 'opened.txt')
+  const editor = path.join(editorDir, 'code')
+  fs.writeFileSync(editor, `#!/bin/sh\nprintf '%s\\n' "$@" > '${recorded}'\n`, { mode: 0o755 })
+  const opened = () => (fs.existsSync(recorded) ? fs.readFileSync(recorded, 'utf8') : '')
+  const dev = await startDev(project, ['--editor', JSON.stringify(editor)])
   suite.cleanup(() => dev.stop())
   suite.cleanup(() => project.restore())
   const browser = await launchBrowser()
@@ -231,6 +243,93 @@ await runSuite('dev page and inspector', async suite => {
       'the inspector to show the recovered render',
     )
   })
+
+  await suite.step(
+    'an error thrown by a handler shows its source file and line, and a click opens the editor',
+    async () => {
+      project.edit(source =>
+        source.replace(
+          '            WToggle({',
+          `            WButton({ label: 'Explode', onTap: () => { throw new Error('e2e-boom') } }),
+            WButton({ label: 'Escape', onTap: () => { setTimeout(() => { throw new Error('e2e-uncaught') }, 0) } }),
+            WToggle({`,
+        ),
+      )
+      await waitTitle('Workouts', 'the page to reload with the edited app')
+      await page.waitFor(
+        async () => /Explode/.test(await previewText(page)),
+        'the preview to show the added button',
+      )
+      const lines = fs.readFileSync(project.appFile, 'utf8').split('\n')
+      const boomLine = lines.findIndex(line => line.includes('e2e-boom')) + 1
+      await clickTab(page, 'Console')
+      if (!(await clickPreview(page, '^Explode'))) throw new Error('no "Explode" button')
+      const place = new RegExp(`app/app\\.js:${boomLine}:\\d+`)
+      await page.waitFor(async () => {
+        const text = await panelText(page)
+        return text.includes('e2e-boom') && place.test(text)
+      }, `the Console panel to show the error with app/app.js:${boomLine}`)
+      const shown = (await panelText(page)).match(place)?.[0]
+      if (/__wear/.test(await panelText(page)))
+        throw new Error('the Console panel shows a position of the served bundle')
+      await dev.waitForOutput(
+        `\\[app:error\\] .*e2e-boom \\(app/app\\.js:${boomLine}:\\d+\\)`,
+        `the terminal line for the error with app/app.js:${boomLine}`,
+      )
+      if (!(await clickByText(page, '.wd-panel button.frame', `app/app\\.js:${boomLine}`)))
+        throw new Error(`no frame button for ${shown}`)
+      await page.waitFor(
+        () => new RegExp(`--goto\\n.*/app/app\\.js:${boomLine}:\\d+\\n`).test(opened()),
+        `the editor to be started at app/app.js:${boomLine}; it recorded: ${JSON.stringify(opened())}`,
+      )
+      if (!opened().includes(fs.realpathSync(project.dir)))
+        throw new Error(`the editor was not given the file inside the project: ${opened()}`)
+    },
+  )
+
+  await suite.step(
+    'an uncaught error shows a banner with a frame that opens the editor',
+    async () => {
+      const lines = fs.readFileSync(project.appFile, 'utf8').split('\n')
+      const line = lines.findIndex(text => text.includes('e2e-uncaught')) + 1
+      if (!(await clickPreview(page, '^Escape'))) throw new Error('no "Escape" button')
+      const banner = await page.waitFor(
+        () =>
+          page.evaluate(
+            `(() => { const b = document.querySelector('.wear-runtime-error'); return b && !b.hidden && b.textContent.includes('e2e-uncaught') && !b.querySelector('.wear-runtime-error-frame').hidden ? b.textContent : '' })()`,
+          ),
+        'the runtime error banner with its source frame',
+      )
+      if (!new RegExp(`app/app\\.js:${line}:\\d+`).test(banner))
+        throw new Error(`the banner has no frame for app/app.js:${line}: ${banner}`)
+      await dev.waitForOutput(
+        `\\[app:error\\] Uncaught Error: e2e-uncaught \\(app/app\\.js:${line}:\\d+\\)`,
+        'the terminal line for the uncaught error with its source frame',
+      )
+      // One launch per half second: retry the click until the editor has the new place.
+      await page.waitFor(async () => {
+        await page.evaluate("document.querySelector('.wear-runtime-error-frame')?.click()")
+        return new RegExp(`app/app\\.js:${line}:\\d+\\n`).test(opened())
+      }, `the banner frame to open the editor at app/app.js:${line}`)
+      await page.evaluate("document.querySelector('.wear-runtime-error-close').click()")
+      await page.waitFor(
+        async () => page.evaluate("document.querySelector('.wear-runtime-error').hidden"),
+        'the banner to close',
+      )
+      const seen = page.takeErrors()
+      if (!seen.some(error => error.text.includes('e2e-uncaught')))
+        throw new Error(
+          `the uncaught error did not reach the page's error log: ${JSON.stringify(seen)}`,
+        )
+      project.restore()
+      await waitTitle('Workouts', 'the page to reload with the original app')
+      await page.waitFor(
+        async () => !/Explode/.test(await previewText(page)),
+        'the added buttons to be gone after the reload',
+      )
+      page.takeErrors()
+    },
+  )
 
   await suite.step('the page reported no uncaught errors', async () => {
     page.expectNoErrors('the dev page')

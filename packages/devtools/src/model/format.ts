@@ -23,8 +23,21 @@ export function describeOutcome(outcome: string): string {
 // `file:line:column` at the end of a frame, optionally closed by a parenthesis:
 // `at fn (app.js:12:5)`, `at app.js:12`, `fn@app.js:12:5`.
 const LOCATION = /((?:[A-Za-z]:[\\/])?[^\s()@]+?):(\d+)(?::(\d+))?\)?\s*$/
+// Chromium: `at fn (location)`, `at async fn (location)`, `at new Foo (location)`.
+const CHROMIUM_NAMED = /^at\s+(?:async\s+)?(.+?)\s+\(.+\)$/
+// WebKit and Gecko: `fn@location`, `@location`, `fn/<@location`.
+const WEBKIT_NAMED = /^(.*?)@\S+:\d+(?::\d+)?$/
 
-/** Split a stack into lines and pick the file, line and column out of each frame. */
+const functionName = (line: string): string | undefined => {
+  const name = (CHROMIUM_NAMED.exec(line) ?? WEBKIT_NAMED.exec(line))?.[1].trim()
+  return name === undefined || name === '' || name === '<anonymous>' ? undefined : name
+}
+
+/**
+ * Split a stack into lines and pick the file, line, column and function name
+ * out of each frame. Reads the Chromium form (`at fn (url:L:C)`, `at url:L:C`)
+ * and the WebKit and Gecko form (`fn@url:L:C`).
+ */
 export function parseStack(stack: string | undefined, headline?: string): StackFrame[] {
   if (!stack) {
     return []
@@ -38,14 +51,17 @@ export function parseStack(stack: string | undefined, headline?: string): StackF
   }
   return lines.map(line => {
     const match = LOCATION.exec(line)
-    return match
-      ? {
-          text: line,
-          file: match[1],
-          line: Number(match[2]),
-          ...(match[3] === undefined ? {} : { column: Number(match[3]) }),
-        }
-      : { text: line }
+    if (!match) {
+      return { text: line }
+    }
+    const fn = functionName(line)
+    return {
+      text: line,
+      file: match[1],
+      line: Number(match[2]),
+      ...(match[3] === undefined ? {} : { column: Number(match[3]) }),
+      ...(fn === undefined ? {} : { fn }),
+    }
   })
 }
 

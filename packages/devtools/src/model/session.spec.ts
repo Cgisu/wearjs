@@ -189,8 +189,8 @@ describe('console', () => {
       context: 'handler on screen "home"',
     })
     expect(entry.stack).toEqual([
-      { text: 'at onTap (app.js:12:5)', file: 'app.js', line: 12, column: 5 },
-      { text: 'at run (/srv/app.js:3)', file: '/srv/app.js', line: 3 },
+      { text: 'at onTap (app.js:12:5)', file: 'app.js', line: 12, column: 5, fn: 'onTap' },
+      { text: 'at run (/srv/app.js:3)', file: '/srv/app.js', line: 3, fn: 'run' },
       { text: 'at native' },
     ])
     expect(session.snapshot.console.errors).toBe(1)
@@ -472,7 +472,7 @@ describe('reset and clear', () => {
 describe('format helpers', () => {
   it('parses frames in the common engine formats', () => {
     expect(parseStack('fn@file:///a/b.js:10:2\n@c.js:4')).toEqual([
-      { text: 'fn@file:///a/b.js:10:2', file: 'file:///a/b.js', line: 10, column: 2 },
+      { text: 'fn@file:///a/b.js:10:2', file: 'file:///a/b.js', line: 10, column: 2, fn: 'fn' },
       { text: '@c.js:4', file: 'c.js', line: 4 },
     ])
     expect(parseStack(undefined)).toEqual([])

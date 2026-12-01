@@ -1,3 +1,5 @@
+import type { ChildProcess, SpawnOptions } from 'child_process'
+import { EventEmitter } from 'events'
 import * as fs from 'fs'
 import * as http from 'http'
 import * as net from 'net'
@@ -1298,4 +1300,367 @@ describe('wear dev device sessions', () => {
     },
     WAIT,
   )
+})
+
+describe('wear dev source positions and the editor', () => {
+  let dir: string
+  let outside: string
+  let server: DevServer
+  let lines: string[]
+  let token: string
+  let build: string
+  let toolsDir: string
+  let clock: number
+  let launched: { command: string; args: string[]; options: SpawnOptions }[]
+  let children: EventEmitter[]
+
+  const bundleUrl = (): string => `http://127.0.0.1:${server.port}/__wear/app.js`
+  const origin = (): Record<string, string> => ({ Origin: `http://127.0.0.1:${server.port}` })
+  const post = (route: string, body: unknown, headers: Record<string, string> = origin()) =>
+    request(server, `/__wear/${route}?token=${token}`, {
+      method: 'POST',
+      headers,
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    })
+
+  /** The position of a unique token in the bundle the server serves. */
+  const positionOf = async (marker: string): Promise<{ line: number; column: number }> => {
+    const code = (await request(server, '/__wear/app.js')).body.split('\n')
+    const line = code.findIndex(text => text.includes(marker))
+    if (line < 0) {
+      throw new Error(`"${marker}" is not in the bundle`)
+    }
+    return { line: line + 1, column: code[line].indexOf(marker) + 1 }
+  }
+  const resolve = async (frames: unknown[], id: string = build) => {
+    const res = await post('resolve', { build: id, frames })
+    return {
+      status: res.status,
+      frames: (JSON.parse(res.body || '{}') as { frames?: unknown[] }).frames,
+    }
+  }
+
+  const start = async (options: Partial<Parameters<typeof startDevServer>[1]> = {}) => {
+    server = await startDevServer(dir, {
+      port: 0,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: toolsDir,
+      log: line => lines.push(line),
+      editor: 'code',
+      editorHost: {
+        env: {},
+        onPath: () => false,
+        now: () => clock,
+        spawn: (command: string, args: string[], spawnOptions: SpawnOptions): ChildProcess => {
+          launched.push({ command, args, options: spawnOptions })
+          const child = Object.assign(new EventEmitter(), { unref: () => undefined })
+          children.push(child)
+          return child as unknown as ChildProcess
+        },
+      },
+      ...options,
+    })
+    const page = (await request(server, '/')).body
+    token = tokenOf(page)
+    build = /"buildId":"(\d+)"/.exec(page)?.[1] ?? ''
+  }
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-pos-'))
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-out-'))
+    initProject({ projectDir: dir, appName: 'Dev', appId: 'com.example.dev' })
+    fs.writeFileSync(
+      path.join(dir, 'app/app.js'),
+      "import { shout } from './helper'\nglobalThis.flag = shout('MARK_APP')\n",
+    )
+    fs.writeFileSync(
+      path.join(dir, 'app/helper.js'),
+      "// helper\nexport const shout = text => text + 'MARK_HELPER'\n",
+    )
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret')
+    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 'app/link.js'))
+    toolsDir = devtoolsFixture()
+    lines = []
+    launched = []
+    children = []
+    clock = 1_000_000
+    await start()
+  }, WAIT)
+
+  afterEach(async () => {
+    await server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(outside, { recursive: true, force: true })
+    fs.rmSync(toolsDir, { recursive: true, force: true })
+  })
+
+  it('resolves positions of the current build to the developer source', async () => {
+    const helper = await positionOf('"MARK_HELPER"')
+    const app = await positionOf('"MARK_APP"')
+    const answer = await resolve([
+      { url: bundleUrl(), ...helper },
+      { url: bundleUrl(), ...app },
+    ])
+    expect(answer.status).toBe(200)
+    expect(answer.frames).toEqual([
+      expect.objectContaining({ file: 'app/helper.js', line: 2, inProject: true }),
+      expect.objectContaining({ file: 'app/app.js', line: 2, inProject: true }),
+    ])
+    expect(JSON.stringify(answer.frames)).not.toContain(os.tmpdir())
+  })
+
+  it('answers null for a stale build, a foreign url and nonsense positions', async () => {
+    const helper = await positionOf('"MARK_HELPER"')
+    const good = { url: bundleUrl(), ...helper }
+    expect((await resolve([good], String(Number(build) + 5))).frames).toEqual([null])
+    expect((await resolve([good], '')).frames).toEqual([null])
+    const answer = await resolve([
+      { url: 'http://127.0.0.1:1/__wear/app.js', ...helper },
+      { url: 'http://evil.example/__wear/app.js', ...helper },
+      { url: `${bundleUrl()}?x=1`, ...helper },
+      { url: bundleUrl(), line: 0, column: 1 },
+      { url: bundleUrl(), line: 1e6, column: 1 },
+      { url: bundleUrl(), line: helper.line, column: 100000 },
+      { url: bundleUrl(), line: 'a', column: 1 },
+      { url: 7, line: 1, column: 1 },
+      null,
+      'text',
+    ])
+    expect(answer.frames).toEqual(Array(10).fill(null))
+  })
+
+  it(
+    'does not resolve a position of an older build against the new bundle',
+    async () => {
+      const events = openEvents(server, token)
+      await events.waitFor('build-ok')
+      const from = events.messages.length
+      const old = build
+      const helper = await positionOf('"MARK_HELPER"')
+      fs.writeFileSync(
+        path.join(dir, 'app/helper.js'),
+        "// helper\n// moved\nexport const shout = text => text + 'MARK_HELPER'\n",
+      )
+      const reload = await events.waitFor('reload', from)
+      events.close()
+      expect((await resolve([{ url: bundleUrl(), ...helper }], old)).frames).toEqual([null])
+      const moved = await positionOf('"MARK_HELPER"')
+      const now = await resolve([{ url: bundleUrl(), ...moved }], String(reload.id))
+      expect(now.frames).toEqual([expect.objectContaining({ file: 'app/helper.js', line: 3 })])
+    },
+    WAIT * 2,
+  )
+
+  it('limits the frames and the body of the resolve route', async () => {
+    const frame = { url: bundleUrl(), line: 1, column: 1 }
+    expect((await resolve(Array(100).fill(frame))).frames).toHaveLength(100)
+    expect((await post('resolve', { build, frames: Array(101).fill(frame) })).status).toBe(400)
+    expect((await post('resolve', 'not json')).status).toBe(400)
+    expect((await post('resolve', [])).status).toBe(400)
+    expect((await post('resolve', { build })).status).toBe(400)
+    const big = await post('resolve', { build, frames: [], pad: 'x'.repeat(70 * 1024) })
+    expect(big.status).toBe(413)
+  })
+
+  it('applies the token, Origin, Host and cross-site checks to resolve and open', async () => {
+    for (const route of ['resolve', 'open']) {
+      const body = JSON.stringify({ build, frames: [], file: 'app/app.js', line: 1 })
+      const url = `/__wear/${route}`
+      expect((await request(server, url, { method: 'POST', headers: origin(), body })).status).toBe(
+        403,
+      )
+      expect(
+        (await request(server, `${url}?token=wrong`, { method: 'POST', headers: origin(), body }))
+          .status,
+      ).toBe(403)
+      expect(
+        (await request(server, `${url}?token=${token}`, { method: 'POST', body })).status,
+      ).toBe(403)
+      expect(
+        (
+          await request(server, `${url}?token=${token}`, {
+            method: 'POST',
+            headers: { Origin: 'http://evil.example' },
+            body,
+          })
+        ).status,
+      ).toBe(403)
+      expect(
+        (
+          await request(server, `${url}?token=${token}`, {
+            method: 'POST',
+            headers: { ...origin(), Host: 'evil.example' },
+            body,
+          })
+        ).status,
+      ).toBe(403)
+      expect(
+        (
+          await request(server, `${url}?token=${token}`, {
+            method: 'POST',
+            headers: { ...origin(), 'Sec-Fetch-Site': 'cross-site' },
+            body,
+          })
+        ).status,
+      ).toBe(403)
+      expect((await request(server, `${url}?token=${token}`)).status).toBe(404)
+    }
+    expect(launched).toHaveLength(0)
+  })
+
+  it('opens a file the resolver produced, at its position, with the editor from the option', async () => {
+    const res = await post('open', { file: 'app/helper.js', line: 2, column: 7 })
+    expect(res.status).toBe(204)
+    expect(launched).toHaveLength(1)
+    expect(launched[0].command).toBe('code')
+    expect(launched[0].args).toEqual(['--goto', `${fs.realpathSync(dir)}/app/helper.js:2:7`])
+    expect(launched[0].options).toMatchObject({ detached: true, stdio: 'ignore', shell: false })
+  })
+
+  it('defaults the column and rejects positions that are not whole numbers from 1', async () => {
+    expect((await post('open', { file: 'app/app.js', line: 3 })).status).toBe(204)
+    expect(launched[0].args[1]).toMatch(/app\/app\.js:3:1$/)
+    clock += 1000
+    for (const bad of [
+      { file: 'app/app.js' },
+      { file: 'app/app.js', line: 0 },
+      { file: 'app/app.js', line: 1.5 },
+      { file: 'app/app.js', line: '2' },
+      { file: 'app/app.js', line: 2, column: 0 },
+      { file: 'app/app.js', line: 1e9 },
+    ]) {
+      expect((await post('open', bad)).status).toBe(400)
+    }
+    expect((await post('open', 'nope')).status).toBe(400)
+    expect(launched).toHaveLength(1)
+  })
+
+  it('rejects traversal, absolute paths, links out, directories, missing files and files outside the bundle', async () => {
+    const attempts = [
+      '../secret.txt',
+      'app/../../secret.txt',
+      'app/../app/app.js',
+      path.join(outside, 'secret.txt'),
+      path.join(dir, 'app/app.js'),
+      'app/link.js',
+      'app',
+      'app/missing.js',
+      'package.json',
+      'wear.config.json',
+      '',
+      7,
+      null,
+    ]
+    for (const file of attempts) {
+      const res = await post('open', { file, line: 1 })
+      expect([file, res.status, res.body]).toEqual([file, 404, 'Not found\n'])
+    }
+    expect(launched).toHaveLength(0)
+  })
+
+  it('takes nothing but a file and a position from the request', async () => {
+    const res = await post('open', {
+      file: 'app/app.js',
+      line: 1,
+      editor: 'rm',
+      args: ['-rf', '/'],
+      command: 'rm',
+    })
+    expect(res.status).toBe(204)
+    expect(launched[0].command).toBe('code')
+    expect(launched[0].args).toEqual(['--goto', `${fs.realpathSync(dir)}/app/app.js:1:1`])
+  })
+
+  it('launches at most once in 500 ms', async () => {
+    expect((await post('open', { file: 'app/app.js', line: 1 })).status).toBe(204)
+    clock += 499
+    expect((await post('open', { file: 'app/app.js', line: 1 })).status).toBe(429)
+    clock += 1
+    expect((await post('open', { file: 'app/app.js', line: 1 })).status).toBe(204)
+    expect(launched).toHaveLength(2)
+  })
+
+  it('reports a launch that cannot start once in the terminal', async () => {
+    await post('open', { file: 'app/app.js', line: 1 })
+    children[0].emit('error', Object.assign(new Error('spawn code ENOENT'), { code: 'ENOENT' }))
+    clock += 1000
+    await post('open', { file: 'app/app.js', line: 1 })
+    children[1].emit('error', Object.assign(new Error('spawn code ENOENT'), { code: 'ENOENT' }))
+    expect(lines.filter(line => line.startsWith('could not start the editor'))).toEqual([
+      'could not start the editor "code" (ENOENT). Check --editor or WEAR_EDITOR.',
+    ])
+  })
+
+  it('answers 501 with the way to set an editor when none is configured', async () => {
+    await server.close()
+    await start({ editor: undefined })
+    const res = await post('open', { file: 'app/app.js', line: 1 })
+    expect(res.status).toBe(501)
+    expect(res.body).toContain('--editor')
+    expect(res.body).toContain('WEAR_EDITOR')
+    expect(launched).toHaveLength(0)
+  })
+
+  it('takes the editor from WEAR_EDITOR, VISUAL and EDITOR in that order, and code from PATH last', async () => {
+    const run = async (env: NodeJS.ProcessEnv, onPath: () => boolean) => {
+      await server.close()
+      launched.length = 0
+      await start({
+        editor: undefined,
+        editorHost: {
+          env,
+          onPath,
+          now: () => ++clock * 1000,
+          spawn: (command, args) => {
+            launched.push({ command, args, options: {} })
+            return Object.assign(new EventEmitter(), { unref: () => undefined }) as never
+          },
+        },
+      })
+      return post('open', { file: 'app/app.js', line: 4, column: 2 })
+    }
+    expect((await run({ WEAR_EDITOR: 'zed', VISUAL: 'v', EDITOR: 'e' }, () => true)).status).toBe(
+      204,
+    )
+    expect(launched[0].command).toBe('zed')
+    expect(launched[0].args).toEqual([`${fs.realpathSync(dir)}/app/app.js:4:2`])
+    await run({ VISUAL: 'subl', EDITOR: 'e' }, () => true)
+    expect(launched[0].command).toBe('subl')
+    await run({ EDITOR: 'my-editor' }, () => true)
+    expect(launched[0]).toMatchObject({
+      command: 'my-editor',
+      args: [`${fs.realpathSync(dir)}/app/app.js`],
+    })
+    await run({}, () => true)
+    expect(launched[0].command).toBe('code')
+    const none = await run({ EDITOR: 'vim' }, () => false)
+    expect(none.status).toBe(501)
+    expect(none.body).toContain('terminal')
+  })
+
+  it('prints a forwarded error with the first frame in the developer source', async () => {
+    const helper = await positionOf('"MARK_HELPER"')
+    const stack = [
+      'TypeError: boom',
+      `    at Array.map (<anonymous>)`,
+      `    at shout (${bundleUrl()}:${helper.line}:${helper.column})`,
+    ].join('\n')
+    const res = await post('log', [
+      { kind: 'error', text: 'TypeError: boom', stack, build },
+      { kind: 'error', text: 'old', stack, build: '999' },
+      {
+        kind: 'error',
+        text: 'no frame',
+        stack: 'Error: x\n    at f (http://evil.example/a.js:1:1)',
+        build,
+      },
+      { kind: 'log', text: 'plain', stack, build },
+    ])
+    expect(res.status).toBe(204)
+    const mapped = lines.find(line => line.startsWith('[app:error] TypeError: boom'))
+    expect(mapped).toMatch(/^\[app:error\] TypeError: boom \(app\/helper\.js:2:\d+\)$/)
+    expect(lines).toContain('[app:error] old')
+    expect(lines).toContain('[app:error] no frame')
+    expect(lines).toContain('[app] plain')
+  })
 })

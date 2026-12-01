@@ -128,11 +128,30 @@ export interface CurrentRender extends RenderSummary {
 
 export type ConsoleLevel = 'debug' | 'info' | 'warn' | 'error'
 
+/** Where a frame of the bundle comes from in the developer's source, as a host reports it. */
+export interface ResolvedFrame {
+  /** Project-relative path, or package name and path for a library. */
+  readonly file: string
+  readonly line: number
+  readonly column: number
+  readonly name?: string
+  /** False for a package or the runtime. */
+  readonly inProject: boolean
+}
+
 export interface StackFrame {
   readonly text: string
+  /** The location as the engine printed it; for a browser frame, the URL of the script. */
   readonly file?: string
   readonly line?: number
   readonly column?: number
+  /** The function name the engine printed, when there is one. */
+  readonly fn?: string
+  /**
+   * The source position behind the frame: `undefined` until a host has been
+   * asked, `null` once it answered that the position is not covered.
+   */
+  readonly resolved?: ResolvedFrame | null
 }
 
 export interface ConsoleEntry {
@@ -286,4 +305,16 @@ export interface Session {
   /** Forget everything, as after a page reload. */
   reset(): void
   clear(section: SessionSection): void
+  /**
+   * Attach source positions to the frames of one console entry. `stack` is the
+   * entry's `stack` array as it was when the frames were asked for; when the
+   * entry has been cleared or has a different stack by now, nothing changes.
+   * `resolved` has one item per frame of `stack`: `null` for no answer and
+   * `undefined` for a frame that was not asked about, which stays as it is.
+   */
+  resolveStack(
+    entryId: number,
+    stack: readonly StackFrame[],
+    resolved: readonly (ResolvedFrame | null | undefined)[],
+  ): void
 }
