@@ -47,6 +47,9 @@ const docsProject = {
 
 /** @type {import('jest').Config} */
 module.exports = {
+  // One temporary directory per run, removed when the run ends.
+  globalSetup: '<rootDir>/jest.global-setup.js',
+  globalTeardown: '<rootDir>/jest.global-teardown.js',
   projects: [
     project('core', ['core']),
     project('wearx', ['wearx']),
