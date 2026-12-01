@@ -4,16 +4,25 @@ import type { ResolvedFrame, StackFrame } from './types'
 export interface FramePosition {
   file: string
   line: number
-  column: number
+  /** Absent for an engine that prints lines only. */
+  column?: number
 }
 
 /** Shown on a frame of a served script that the host answered with no source file. */
 export const UNMAPPED_FRAME_MESSAGE =
   'This position could not be mapped to a source file. Reload the page after a rebuild.'
 
+/** Shown on a frame of a device's script that the host answered with no source file. */
+export const UNMAPPED_DEVICE_FRAME_MESSAGE =
+  'This position could not be mapped to a source file. The app runs a script this server did not build, or one it no longer keeps.'
+
+/** The message for a frame the host could not place. */
+export const unmappedMessage = (frame: StackFrame): string =>
+  isScriptUrl(frame.file) ? UNMAPPED_FRAME_MESSAGE : UNMAPPED_DEVICE_FRAME_MESSAGE
+
 /** A frame the host looked at and could not place. */
 export const isUnmappedFrame = (frame: StackFrame): boolean =>
-  frame.resolved === null && isScriptUrl(frame.file)
+  frame.resolved === null && isServedScript(frame.file)
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 
@@ -22,30 +31,42 @@ export const isScriptUrl = (file: string | undefined): boolean =>
   file !== undefined && SCHEME.test(file)
 
 /**
+ * The names under which the watch shells run the app's script: `app.js`
+ * (watchOS, and Wear OS after a reload) and `app/app.js` (the Wear OS asset).
+ * A frame with one of them is in a script the dev server may have built.
+ */
+export const isDeviceScript = (file: string | undefined): boolean =>
+  file === 'app.js' || file === 'app/app.js'
+
+/** A frame in a script a host can be asked about: a served URL, or an app's script on a device. */
+export const isServedScript = (file: string | undefined): boolean =>
+  isScriptUrl(file) || isDeviceScript(file)
+
+/** The position of a frame a host can be asked about; a URL needs a column, a device's script does not. */
+const askable = (frame: StackFrame): FramePosition | null =>
+  frame.resolved === undefined &&
+  frame.file !== undefined &&
+  frame.line !== undefined &&
+  (isDeviceScript(frame.file) || (isScriptUrl(frame.file) && frame.column !== undefined))
+    ? {
+        file: frame.file,
+        line: frame.line,
+        ...(frame.column === undefined ? {} : { column: frame.column }),
+      }
+    : null
+
+/**
  * The frames a host can still be asked about: they have a script URL with a
- * line and a column and no answer yet. A frame without an answer in either
- * direction stays as the engine printed it.
+ * line and a column, or the name of a device's script with a line, and no
+ * answer yet. A frame without an answer in either direction stays as the
+ * engine printed it.
  */
 export const pendingFrames = (stack: readonly StackFrame[]): boolean =>
-  stack.some(
-    frame =>
-      frame.resolved === undefined &&
-      isScriptUrl(frame.file) &&
-      frame.line !== undefined &&
-      frame.column !== undefined,
-  )
+  stack.some(frame => askable(frame) !== null)
 
 /** The positions to ask for, one per frame, `null` where a frame has none to ask about. */
 export const framePositions = (stack: readonly StackFrame[]): (FramePosition | null)[] =>
-  stack.map(frame =>
-    frame.resolved === undefined &&
-    isScriptUrl(frame.file) &&
-    frame.file !== undefined &&
-    frame.line !== undefined &&
-    frame.column !== undefined
-      ? { file: frame.file, line: frame.line, column: frame.column }
-      : null,
-  )
+  stack.map(askable)
 
 /**
  * A frame inside the runtime or a package: mapped to a library, or without any
@@ -88,7 +109,7 @@ export function describeFrame(frame: StackFrame): string {
   if (!at) {
     return frame.text
   }
-  const place = `${at.file}:${at.line}:${at.column}`
+  const place = `${at.file}:${at.line}${at.column === undefined ? '' : `:${at.column}`}`
   const name = frame.fn ?? at.name
   return name === undefined ? place : `${name} (${place})`
 }
@@ -101,13 +122,13 @@ export function openTarget(frame: StackFrame): ResolvedFrame | undefined {
   if (frame.resolved === null || frame.file === undefined || frame.line === undefined) {
     return undefined
   }
-  if (isScriptUrl(frame.file)) {
+  if (isServedScript(frame.file)) {
     return undefined
   }
   return {
     file: frame.file,
     line: frame.line,
-    column: frame.column ?? 1,
+    ...(frame.column === undefined ? {} : { column: frame.column }),
     inProject: true,
   }
 }

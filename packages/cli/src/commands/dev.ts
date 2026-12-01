@@ -17,11 +17,18 @@ import {
 } from '../assets'
 import { createEditorLauncher, resolveProjectFile } from './dev-editor'
 import type { LaunchOptions } from './dev-editor'
-import { MAX_RESOLVE_FRAMES, createFrameResolver, firstProjectFrame } from './dev-frames'
-import type { FramePosition, FrameResolver } from './dev-frames'
+import {
+  MAX_RESOLVE_FRAMES,
+  createDeviceFrameResolver,
+  createFrameResolver,
+  describePosition,
+  firstDeviceProjectFrame,
+  firstProjectFrame,
+} from './dev-frames'
+import type { DeviceFrameResolver, FramePosition, FrameResolver } from './dev-frames'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
-import { buildDeviceBundle, bundleDefine, resolveAppEntry } from './sync'
+import { buildDeviceBundleDetailed, bundleDefine, resolveAppEntry } from './sync'
 
 export interface DevServerOptions {
   /** Port to listen on (default 5180); 0 picks a free one. */
@@ -53,6 +60,12 @@ export interface DevServerOptions {
   deviceBundleDelayMs?: number
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
+  /**
+   * A device error that prints the same terminal line as one printed less
+   * than this long ago, for the same session, is not printed again
+   * (default 2000 ms).
+   */
+  deviceErrorRepeatMs?: number
   /** Module that provides `createPreviewPage`; tests point it at the preview sources. */
   previewEntry?: string
   /**
@@ -77,6 +90,8 @@ export interface DevServerOptions {
 export interface DeviceBuild {
   /** Increases with each successful device build; safe in a file name. */
   id: string
+  /** The content id the first line of `code` declares; see `buildDeviceBundleDetailed`. */
+  contentId: string
   code: string
   bytes: number
 }
@@ -110,6 +125,11 @@ export interface DevServer {
 }
 
 export const DEFAULT_DEV_PORT = 5180
+/**
+ * Device builds whose source maps the server keeps, newest first out of the
+ * count: an app that reloaded to an earlier build is still read correctly.
+ */
+export const KEPT_DEVICE_BUILDS = 8
 /** A debug build refuses a bundle over this size, and the server never announces one. */
 export const MAX_DEVICE_BUNDLE_BYTES = 8 * 1024 * 1024
 
@@ -256,11 +276,23 @@ if (tools && typeof tools.mountDevtools === 'function') {
         resolveFrames: positions => page.resolveFrames(positions),
       }))
     }
+    // The script the app runs is named by its latest hello; a position is
+    // asked about together with it, so a reload in between is not misread.
+    let script
     const base = tools.createRelayAdapter(Object.assign({
       eventsUrl: sessionUrl(relay.eventsUrl, target.session.id),
       commandsUrl: sessionUrl(relay.commandsUrl, target.session.id),
+      // Frames of the app's script are mapped and opened through the dev server.
+      openInEditor: (file, line, column) => page.openInEditor(file, line, column),
+      resolveFrames: positions => page.resolveDeviceFrames(target.session.id, positions, script),
     }, shared))
-    return Object.assign({}, base, { connect: withMirror(page.mirror, base.connect) })
+    const observing = onEvent => base.connect(event => {
+      if (event && event.type === 'hello') {
+        script = typeof event.bundleId === 'string' ? event.bundleId : undefined
+      }
+      onEvent(event)
+    })
+    return Object.assign({}, base, { connect: withMirror(page.mirror, observing) })
   }
   let mounted
   const mount = target => {
@@ -429,9 +461,54 @@ export async function startDevServer(
   let deviceCount = 0
   let deviceTimer: NodeJS.Timeout | undefined
   const deviceListeners = new Set<(build: DeviceBuild) => void>()
+  // The maps of the last few device builds, by the content id the bundle
+  // declares. The app reports that id, so a position is read through the map
+  // of the exact script that raised it and never through another build's.
+  const keptBuilds = new Map<string, DeviceFrameResolver>()
+  const keepBuild = (contentId: string, resolver: DeviceFrameResolver): void => {
+    keptBuilds.delete(contentId)
+    keptBuilds.set(contentId, resolver)
+    for (const oldest of Array.from(keptBuilds.keys())) {
+      if (keptBuilds.size <= KEPT_DEVICE_BUILDS) {
+        break
+      }
+      keptBuilds.delete(oldest)
+    }
+  }
+  const printedErrors = new Map<string, number>()
+  const printDeviceError = (
+    session: { id: string; name?: string },
+    event: Record<string, unknown>,
+    script: string | undefined,
+  ): void => {
+    if (event.type !== 'error' || typeof event.message !== 'string') {
+      return
+    }
+    const name = typeof event.name === 'string' && event.name !== '' ? event.name : 'Error'
+    const resolver = script === undefined ? undefined : keptBuilds.get(script)
+    const frame =
+      resolver && typeof event.stack === 'string'
+        ? firstDeviceProjectFrame(event.stack.slice(0, MAX_LOG_TEXT), resolver)
+        : undefined
+    const line = cleanLogText(
+      `[${session.name ?? session.id}:error] ${name}: ${event.message}${frame ? ` (${describePosition(frame)})` : ''}`,
+    )
+    const key = `${session.id}\0${line}`
+    const at = Date.now()
+    const before = printedErrors.get(key)
+    if (before !== undefined && at - before < (options.deviceErrorRepeatMs ?? 2000)) {
+      return
+    }
+    if (printedErrors.size >= 100) {
+      printedErrors.clear()
+    }
+    printedErrors.set(key, at)
+    out(line)
+  }
   const relay = createRelay(
     {
       deviceToken,
+      onEvent: printDeviceError,
       allowedHosts: () => allowedHosts,
       port: () => boundPort,
       bundle: () => deviceBuild,
@@ -466,14 +543,27 @@ export async function startDevServer(
     }
     const started = Date.now()
     try {
-      const code = buildDeviceBundle(projectDir, { dev: true, entry })
+      const detailed = buildDeviceBundleDetailed(projectDir, { dev: true, entry })
+      const { code } = detailed
       const bytes = Buffer.byteLength(code)
       if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
         throw new Error(
           `the device bundle is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
         )
       }
-      const build: DeviceBuild = { id: String(++deviceCount), code, bytes }
+      if (detailed.contentId === undefined || detailed.maps === undefined) {
+        throw new Error('the development bundle has no content id')
+      }
+      const build: DeviceBuild = {
+        id: String(++deviceCount),
+        contentId: detailed.contentId,
+        code,
+        bytes,
+      }
+      keepBuild(
+        detailed.contentId,
+        createDeviceFrameResolver({ code, maps: detailed.maps }, projectDir),
+      )
       deviceBuild = build
       if (!announce) {
         return
@@ -718,7 +808,7 @@ export async function startDevServer(
             kind === 'error' && typeof stack === 'string' ? resolverFor(build) : undefined
           if (current && typeof stack === 'string') {
             const frame = firstProjectFrame(stack.slice(0, MAX_LOG_TEXT), current, isBundleUrl)
-            where = frame ? ` (${frame.file}:${frame.line}:${frame.column})` : ''
+            where = frame ? ` (${describePosition(frame)})` : ''
           }
           out(`${kind === 'error' ? '[app:error]' : '[app]'} ${cleanLogText(text + where)}`)
         }
@@ -735,6 +825,27 @@ export async function startDevServer(
         }
         if (parsed.frames.length > MAX_RESOLVE_FRAMES) {
           deny(res, 400, `At most ${MAX_RESOLVE_FRAMES} frames`)
+          return
+        }
+        if (parsed.session !== undefined) {
+          // Positions of a device session, read through the map of the script
+          // the session reported. A page that names the script it asks about
+          // is answered only while the session still runs that script.
+          const id = parsed.session
+          if (typeof id !== 'string' || !relay.registry.has(id)) {
+            deny(res, 404, 'Unknown session')
+            return
+          }
+          const script = relay.registry.script(id)
+          const asked = parsed.script
+          const resolverOfScript =
+            script !== undefined && (asked === undefined || asked === script)
+              ? keptBuilds.get(script)
+              : undefined
+          const found = resolverOfScript
+            ? resolverOfScript.resolve(parsed.frames)
+            : parsed.frames.map(() => null)
+          reply(res, 200, 'application/json; charset=utf-8', JSON.stringify({ frames: found }))
           return
         }
         const current = resolverFor(parsed.build)
@@ -769,7 +880,11 @@ export async function startDevServer(
         }
         // Only a file that the current bundle was made from, found inside the project.
         const known =
-          typeof parsed.file === 'string' && resolver?.get().projectFiles().has(parsed.file)
+          typeof parsed.file === 'string' &&
+          (resolver?.get().projectFiles().has(parsed.file) ||
+            Array.from(keptBuilds.values()).some(kept =>
+              kept.projectFiles().has(String(parsed.file)),
+            ))
         const file = known ? resolveProjectFile(projectDir, parsed.file) : undefined
         if (file === undefined) {
           deny(res, 404, 'Not found')

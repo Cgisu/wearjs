@@ -9,6 +9,7 @@ import {
   chunkEntries,
   completePick,
   currentTarget,
+  deviceResolveBody,
   eventToEntry,
   formatArgs,
   initialTargets,
@@ -29,6 +30,7 @@ import {
 } from './page-model'
 import type {
   ConsoleEntry,
+  DeviceStackLocation,
   DeviceTarget,
   PageTarget,
   PreviewPageOptions,
@@ -40,7 +42,8 @@ export interface SourceLocation {
   /** Project-relative path, or package name and path for a library. */
   file: string
   line: number
-  column: number
+  /** Absent when the engine of a device printed a line only. */
+  column?: number
   name?: string
   inProject: boolean
 }
@@ -92,6 +95,19 @@ export interface PreviewPage {
    */
   resolveFrames(positions: readonly StackLocation[]): Promise<(SourceLocation | null)[]>
   /**
+   * Ask the dev server where positions in the script of a device session come
+   * from in the developer's source. `script` is the content id the session's
+   * app reported in its latest hello, when the caller has seen one: the answer
+   * is then given only while the session still runs that script. One item per
+   * position, `null` for one the server does not map. Nothing is kept: the
+   * same position means something else after the app reloads.
+   */
+  resolveDeviceFrames(
+    session: string,
+    positions: readonly DeviceStackLocation[],
+    script?: string,
+  ): Promise<(SourceLocation | null)[]>
+  /**
    * Ask the dev server to open a project file in the editor. Resolves with a
    * `message` when the server says it cannot (no editor is set up).
    */
@@ -116,7 +132,7 @@ const asLocation = (value: unknown): SourceLocation | null => {
   if (
     typeof item.file !== 'string' ||
     typeof item.line !== 'number' ||
-    typeof item.column !== 'number' ||
+    (item.column !== undefined && typeof item.column !== 'number') ||
     typeof item.inProject !== 'boolean'
   ) {
     return null
@@ -124,7 +140,7 @@ const asLocation = (value: unknown): SourceLocation | null => {
   return {
     file: item.file,
     line: item.line,
-    column: item.column,
+    ...(typeof item.column === 'number' ? { column: item.column } : {}),
     inProject: item.inProject,
     ...(typeof item.name === 'string' ? { name: item.name } : {}),
   }
@@ -393,6 +409,35 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       }),
     )
 
+  const resolveDeviceFrames = async (
+    session: string,
+    positions: readonly DeviceStackLocation[],
+    script?: string,
+  ): Promise<(SourceLocation | null)[]> => {
+    const url = config.session?.resolveUrl
+    const none = positions.map(() => null)
+    if (!url || typeof win.fetch !== 'function') {
+      return none
+    }
+    const answers: (SourceLocation | null)[] = []
+    for (let from = 0; from < positions.length; from += MAX_FRAMES) {
+      const group = positions.slice(from, from + MAX_FRAMES)
+      try {
+        const response = await win.fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(deviceResolveBody(session, script, group)),
+        })
+        const answer: { frames?: unknown } | null = response.ok ? await response.json() : null
+        const frames = Array.isArray(answer?.frames) ? (answer?.frames as unknown[]) : []
+        group.forEach((_, index) => answers.push(asLocation(frames[index])))
+      } catch {
+        group.forEach(() => answers.push(null))
+      }
+    }
+    return answers
+  }
+
   const openInEditor = async (
     file: string,
     line: number,
@@ -439,7 +484,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       if (mine !== bannerFor || !frame) {
         return
       }
-      bannerFrame.textContent = `${frame.file}:${frame.line}:${frame.column}`
+      bannerFrame.textContent = `${frame.file}:${frame.line}${frame.column === undefined ? '' : `:${frame.column}`}`
       bannerFrame.title = 'Open in the editor'
       bannerFrame.onclick = () => {
         void openInEditor(frame.file, frame.line, frame.column).then(result => {
@@ -695,6 +740,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     clearBuildError,
     log,
     resolveFrames,
+    resolveDeviceFrames,
     openInEditor,
     destroy() {
       destroyed = true

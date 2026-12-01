@@ -30,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`[app:error] ... (app/app.js:12:5)`) and a dismissible banner over the
   preview for an uncaught error. Frames of the runtime and of packages are
   collapsed. It reads the source map of the served bundle with a decoder in
-  the CLI; device bundles are not mapped yet.
+  the CLI.
 - A click on a stack frame opens that file at that line in the editor:
   `wear dev --editor <command>`, or `WEAR_EDITOR`, `VISUAL`, `EDITOR` and
   `code` on `PATH`. Known editors get the position in their own form, the
@@ -38,6 +38,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file the bundle was built from.
 - `POST /__wear/resolve` and `POST /__wear/open` on the dev server, with the
   page token, `Origin` and `Host` checks of the other page routes.
+- An error that an app reports while it runs on a simulator, an emulator or a
+  watch shows the position in the developer's own source: in the Console panel
+  of a device session, as a frame that opens the editor, and in the terminal
+  (`[<device name>:error] ... (app/app.js:12:5)`, once per identical line within
+  two seconds). Development device bundles start with a line that declares a
+  content id, which the runtime reports as `bundleId` in its `hello` and
+  `error` events; the server keeps the maps of its last eight device builds and
+  reads a position only through the map of the script the session reported.
+- The inspector reads the stack formats of QuickJS (line and column) and Rhino
+  (line only). `POST /__wear/resolve` takes a `session`, and the `script` the
+  page saw, for the frames of a device session.
 - Seventeen more `icon` names: `pause`, `stop`, `minus`, `timer`, `flame`,
   `bolt`, `walk`, `run`, `bike`, `moon`, `sun`, `cloud`, `drop`, `music`,
   `battery`, `clock` and `message`, which brings the set to 51. watchOS draws

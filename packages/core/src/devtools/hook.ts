@@ -9,6 +9,8 @@ import {
 } from './protocol'
 
 declare const __WEAR_DEV__: unknown
+/** Declared by the first line of a development bundle built for a device. */
+declare const __WEAR_BUNDLE_ID__: unknown
 
 const BUFFER_LIMIT = 200
 const MAX_DEPTH = 8
@@ -469,6 +471,17 @@ if (devtoolsEnabled()) {
   attach()
 }
 
+/**
+ * The content id the running development bundle declares, if any. A plain
+ * identifier lookup: the bundle declares it as a top-level variable, which
+ * every engine of the shells exposes to the script that follows.
+ */
+function bundleId(): string | undefined {
+  return typeof __WEAR_BUNDLE_ID__ === 'string' && __WEAR_BUNDLE_ID__ !== ''
+    ? __WEAR_BUNDLE_ID__
+    : undefined
+}
+
 /** Publish an event to tools. A no-op unless dev tools are enabled; never throws. */
 export function emitDevtools(event: DevtoolsEventInput): void {
   if (!devtoolsEnabled()) {
@@ -480,6 +493,13 @@ export function emitDevtools(event: DevtoolsEventInput): void {
     safe = toJsonSafe(event) as DevtoolsEvent
     if (typeof safe.at !== 'number') {
       safe.at = Date.now()
+    }
+    // The events that tell tools which script they are talking about.
+    if (safe.type === 'hello' || safe.type === 'error') {
+      const id = bundleId()
+      if (id !== undefined) {
+        safe.bundleId = id
+      }
     }
   } catch {
     return

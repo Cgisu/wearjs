@@ -18,6 +18,12 @@ export interface HelloEvent extends EventBase {
   platform: string
   protocolVersion: number
   schemaVersion: number
+  /**
+   * The content id of the script the app runs, when a development bundle
+   * declares one (`wear dev` and `wear sync --dev` do). Tools use it to find
+   * the source map that belongs to exactly that script.
+   */
+  bundleId?: string
 }
 
 export interface RenderEvent extends EventBase {
@@ -92,6 +98,8 @@ export interface ErrorEvent extends EventBase {
   name: string
   message: string
   stack?: string
+  /** As on `hello`: the script the error was raised in. */
+  bundleId?: string
 }
 
 export type DevtoolsEvent =

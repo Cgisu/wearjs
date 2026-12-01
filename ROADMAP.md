@@ -154,9 +154,8 @@ around it. In order:
    source file rebuilds the device bundle and the running debug app
    restarts its script with it, without a native rebuild or reinstall, and
    an app that connects or is relaunched after an edit is brought up to
-   date. Errors in the browser preview are mapped to source lines and open
-   in the editor. Remaining: source positions for errors reported by a
-   device, whose bundle goes through a second lowering stage. Loading a
+   date. Errors are mapped to source lines and open in the editor, in the
+   browser preview and for an app running on a device. Loading a
    bundle from the development machine is a debug-build-only path —
    release builds keep running the bundled script only (see Non-goals).
 2. **Docs generated from source** — the node reference is generated from
@@ -328,11 +327,10 @@ of the following hold.
   through the `devicectl` tunnel, since a physical Apple Watch cannot be
   assumed to reach the development machine over the network), and so
   does the Wear OS shell in debug builds (`wear dev --target wearos`).
-  A changed bundle reloads on the device without a rebuild, and errors in
-  the browser preview are mapped to source with open-in-editor.
-  Remaining: the Wear OS path run on an emulator and a watch, the watchOS
-  simulator path run on a simulator, source positions for errors reported
-  by a device, and diagnostics in the editor.
+  A changed bundle reloads on the device without a rebuild, and errors are
+  mapped to source with open-in-editor, in the browser preview and on a
+  device. Remaining: the Wear OS path run on an emulator and a watch, the
+  watchOS simulator path run on a simulator, and diagnostics in the editor.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

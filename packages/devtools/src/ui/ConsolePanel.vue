@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
-  UNMAPPED_FRAME_MESSAGE,
   describeFrame,
   formatTime,
   groupFrames,
   isUnmappedFrame,
   openTarget,
   summaryFrame,
+  unmappedMessage,
 } from '../model'
 import type { ConsoleEntry, StackFrame } from '../model'
 import { useDevtools } from './context'
@@ -220,7 +220,7 @@ const summary = (entry: ConsoleEntry): StackFrame | undefined => summaryFrame(en
                 >
                   {{ describeFrame(frame) }}
                 </button>
-                <span v-else :title="isUnmappedFrame(frame) ? UNMAPPED_FRAME_MESSAGE : undefined">{{
+                <span v-else :title="isUnmappedFrame(frame) ? unmappedMessage(frame) : undefined">{{
                   describeFrame(frame)
                 }}</span>
               </li>

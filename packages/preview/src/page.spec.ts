@@ -3,6 +3,7 @@ import {
   adapterKind,
   chunkEntries,
   cutStack,
+  deviceResolveBody,
   isBundleUrl,
   parseStackLocations,
   MAX_STACK_TEXT,
@@ -449,5 +450,26 @@ describe('stack positions of the page', () => {
     }
     expect(chunkEntries([{ text: 'x'.repeat(50_000) }], 10_000)).toHaveLength(1)
     expect(chunkEntries([], 10)).toEqual([])
+  })
+})
+
+describe('the request that maps positions of a device script', () => {
+  it('names the session, the script when one is known, and the frames with a column only when there is one', () => {
+    expect(
+      deviceResolveBody('s1', 'abc', [
+        { file: 'app.js', line: 12, column: 5 },
+        { file: 'app/app.js', line: 7 },
+      ]),
+    ).toEqual({
+      session: 's1',
+      script: 'abc',
+      frames: [
+        { file: 'app.js', line: 12, column: 5 },
+        { file: 'app/app.js', line: 7 },
+      ],
+    })
+    const without = deviceResolveBody('s1', undefined, [{ file: 'app.js', line: 1 }])
+    expect('script' in without).toBe(false)
+    expect(without.frames).toEqual([{ file: 'app.js', line: 1 }])
   })
 })

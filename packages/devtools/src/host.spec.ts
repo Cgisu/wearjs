@@ -370,6 +370,18 @@ describe('relay adapter', () => {
     adapter.highlight?.('0.1')
     expect(highlight).toHaveBeenCalledWith('0.1')
     expect(adapter.colorScheme).toBe('dark')
+    expect(adapter.resolveFrames).toBeUndefined()
+    const resolveFrames = jest.fn(() => Promise.resolve([null]))
+    const mapping = createRelayAdapter({
+      eventsUrl: 'e',
+      commandsUrl: 'c',
+      EventSource: FakeSource,
+      resolveFrames,
+      openInEditor: () => undefined,
+    })
+    void mapping.resolveFrames?.([{ file: 'app.js', line: 3 }])
+    expect(resolveFrames).toHaveBeenCalledWith([{ file: 'app.js', line: 3 }])
+    expect(mapping.openInEditor).toBeDefined()
     adapter.storage.set('k', 'v')
     expect(adapter.storage.get('k')).toBe('v')
     adapter.connect(() => undefined)

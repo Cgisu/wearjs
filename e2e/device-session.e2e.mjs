@@ -1,6 +1,7 @@
 // Device sessions in the dev page: a scripted device client, the target
 // selector, the mirror, the inspector following the device, and a tap in the
 // mirror reaching the device as a command.
+import fs from 'node:fs'
 import { launchBrowser } from './lib/browser.mjs'
 import { createDeviceClient } from './lib/device-client.mjs'
 import { createProject, startDev } from './lib/project.mjs'
@@ -8,7 +9,9 @@ import { runSuite } from './lib/suite.mjs'
 import {
   chooseOption,
   clickPreview,
+  clickTab,
   clickTreeRow,
+  panelText,
   previewText,
   previewTitle,
   treeText,
@@ -21,6 +24,8 @@ await runSuite('device sessions', async suite => {
   const project = createProject()
   suite.cleanup(() => project.remove())
   suite.cleanup(() => project.restore())
+  // A token that survives bundling: the device's errors point at it.
+  project.edit(source => `${source}\nglobalThis.e2eDeviceMarker = 'e2e-device-marker'\n`)
   const dev = await startDev(project, ['--devices'])
   suite.cleanup(() => dev.stop())
   if (!dev.device) throw new Error(`wear dev --devices printed no device line:\n${dev.output}`)
@@ -29,6 +34,7 @@ await runSuite('device sessions', async suite => {
     device: dev.device,
     platform: 'wearos',
     name: 'Scripted watch',
+    scriptFromBundle: true,
   })
   suite.cleanup(() => device.stop())
   const browser = await launchBrowser()
@@ -160,6 +166,65 @@ await runSuite('device sessions', async suite => {
       'a second dispatchAction command at the device',
     )
   })
+
+  await suite.step(
+    'an error the device reports shows its source file and line in the Console panel and the terminal',
+    async () => {
+      const sourceLine =
+        fs
+          .readFileSync(project.appFile, 'utf8')
+          .split('\n')
+          .findIndex(text => text.includes('e2e-device-marker')) + 1
+      if (sourceLine < 1) throw new Error('the marker is not in the app source')
+      // The position of the marker in the text the device runs, as an engine would print it.
+      const rows = device.script.text.split('\n')
+      const row = rows.findIndex(text => text.includes('e2e-device-marker'))
+      if (row < 0) throw new Error('the marker is not in the served device bundle')
+      const column = rows[row].indexOf('e2e-device-marker') + 1
+      await clickTab(page, 'Console')
+
+      // QuickJS (watchOS): lines and columns.
+      await device.reportError({
+        name: 'TypeError',
+        message: 'e2e-device-quickjs',
+        stack: [
+          `    at onTap (app.js:${row + 1}:${column})`,
+          '    at map (native)',
+          '    at <eval> (app.js:1:1)',
+        ].join('\n'),
+      })
+      const place = new RegExp(`app/app\\.js:${sourceLine}:\\d+`)
+      await page.waitFor(async () => {
+        const text = await panelText(page)
+        return text.includes('e2e-device-quickjs') && place.test(text)
+      }, `the Console panel to show the error with app/app.js:${sourceLine}:<column>`)
+      await dev.waitForOutput(
+        `\\[Scripted watch:error\\] TypeError: e2e-device-quickjs \\(app/app\\.js:${sourceLine}:\\d+\\)`,
+        'the terminal line for the QuickJS error',
+      )
+
+      // Rhino (Wear OS): lines only, the name after the position.
+      await device.reportError({
+        message: 'e2e-device-rhino',
+        stack: `\tat app/app.js:${row + 1} (onTap)\n\tat app/app.js:1`,
+      })
+      await page.waitFor(async () => {
+        const text = await panelText(page)
+        return (
+          text.includes('e2e-device-rhino') &&
+          new RegExp(`app/app\\.js:${sourceLine}(?!:)`).test(text)
+        )
+      }, `the Console panel to show the Rhino error with app/app.js:${sourceLine} and no column`)
+      await dev.waitForOutput(
+        `\\[Scripted watch:error\\] Error: e2e-device-rhino \\(app/app\\.js:${sourceLine}\\)`,
+        'the terminal line for the Rhino error',
+      )
+      const shown = (await panelText(page)).replace(/app\/app\.js/g, '')
+      if (/\bapp\.js:\d/.test(shown))
+        throw new Error(`the Console panel shows a position of the device bundle: ${shown}`)
+      await clickTab(page, 'Tree')
+    },
+  )
 
   await suite.step(
     'saving a source file reloads the device and the mirror shows its new render',

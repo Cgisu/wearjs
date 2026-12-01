@@ -87,6 +87,8 @@ interface SessionRecord extends SessionSummary {
   invalidEvents: number
   invalidCommands: number
   instructions: number
+  /** The content id the running script reported in its latest `hello` event. */
+  script?: string
   waiter?: { resolve: (commands: unknown[] | null) => void; stop: () => void }
   subscribers: Set<{ onEvent: (event: unknown) => void; onEnd?: () => void }>
 }
@@ -122,6 +124,16 @@ export interface RegistryOptions {
   removeMs?: number
   /** Sessions kept at once; the least recently seen is evicted. Default 16. */
   maxSessions?: number
+  /**
+   * Called for every event the registry accepted, after it was stored.
+   * `script` is the content id of the script the event came from: the one the
+   * event itself names, otherwise the one the session's latest `hello` named.
+   */
+  onEvent?: (
+    session: SessionSummary,
+    event: Record<string, unknown>,
+    script: string | undefined,
+  ) => void
 }
 
 export interface EventSubscription {
@@ -140,6 +152,16 @@ export const isEvent = (value: unknown): boolean =>
 
 /** What a device build id looks like: it is also a file name on the watch. */
 export const BUNDLE_ID = /^[A-Za-z0-9_-]{1,32}$/
+
+/**
+ * What the content id of a development bundle looks like (see
+ * `buildDeviceBundleDetailed`). The app reports it in its `hello` and `error`
+ * events as `bundleId`.
+ */
+export const CONTENT_ID = /^[0-9a-f]{16}$/
+
+const contentIdOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && CONTENT_ID.test(value) ? value : undefined
 
 /**
  * An object with a string `type`; unknown types pass. An object with a
@@ -208,6 +230,12 @@ export interface SessionRegistry {
   has(id: string): boolean
   get(id: string): SessionSummary | undefined
   stats(id: string): SessionStats | undefined
+  /**
+   * The content id of the script the session's app runs, as its latest
+   * `hello` event reported it. `undefined` until that event arrives after a
+   * (re)connect, and for an app that reports none.
+   */
+  script(id: string): string | undefined
   /** Store valid events; the rest are dropped and counted. `undefined` for an unknown session. */
   pushEvents(
     id: string,
@@ -370,6 +398,8 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
 
   const reset = (record: SessionRecord, reported?: string): void => {
     record.events = []
+    // The script that was running is not known to be the one that runs now.
+    record.script = undefined
     // Commands belong to the old process; a reload that was queued meanwhile
     // does not, or an edit saved while the app restarts would be lost.
     record.commands = record.commands
@@ -453,6 +483,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         }
       )
     },
+    script: id => known(id)?.script,
     pushEvents(id, events) {
       const record = known(id)
       if (!record) {
@@ -468,6 +499,10 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           continue
         }
         accepted++
+        const named = contentIdOf((event as { bundleId?: unknown }).bundleId)
+        if ((event as { type: unknown }).type === 'hello') {
+          record.script = named
+        }
         record.events.push(event)
         if (record.events.length > maxEvents) {
           record.events.shift()
@@ -475,6 +510,17 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         }
         for (const subscriber of Array.from(record.subscribers)) {
           subscriber.onEvent(event)
+        }
+        if (options.onEvent) {
+          try {
+            options.onEvent(
+              summarize(record),
+              event as Record<string, unknown>,
+              named ?? record.script,
+            )
+          } catch {
+            // An observer must not break the session.
+          }
         }
       }
       if (revived) {
@@ -615,6 +661,8 @@ export interface RelayContext {
    * runs. The dev server uses it to bring an app with an older script up to date.
    */
   onHello?: (session: SessionSummary, info: HelloInfo) => void
+  /** Called for every event a session reported; see `RegistryOptions.onEvent`. */
+  onEvent?: RegistryOptions['onEvent']
   /** The current device bundle, when the server keeps one. */
   bundle?: () => { id: string; code: string } | undefined
   /** Hosts a browser page may use (`127.0.0.1:<port>` and friends). */
@@ -694,7 +742,7 @@ const sendBodyError = (res: http.ServerResponse, body: { status: number; error: 
 }
 
 export function createRelay(context: RelayContext, options: RelayOptions = {}): Relay {
-  const registry = createSessionRegistry(options.registry)
+  const registry = createSessionRegistry({ ...options.registry, onEvent: context.onEvent })
   const deviceBuffer = Buffer.from(context.deviceToken)
   const pollMs = options.pollMs ?? 20_000
   const streams = new Set<http.ServerResponse>()

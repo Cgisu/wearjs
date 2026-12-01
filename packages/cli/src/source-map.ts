@@ -23,6 +23,12 @@ export interface SourceMapIndex {
   contentOf(source: string): string | undefined
   /** `undefined` when the map does not cover the position. */
   lookup(line: number, column: number): OriginalPosition | undefined
+  /**
+   * Every mapping of one generated line that points into a source, left to
+   * right, with the 1-based generated column it starts at. Empty for a line
+   * the map does not cover.
+   */
+  onLine(line: number): (OriginalPosition & { generatedColumn: number })[]
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
@@ -165,8 +171,33 @@ export const parseSourceMap = (input: string | object): SourceMapIndex | undefin
   if (lines === undefined) {
     return undefined
   }
+  const resolveAt = (segments: Int32Array, at: number): OriginalPosition | undefined => {
+    const sourceIndex = segments[at + 1]
+    if (sourceIndex < 0 || sourceIndex >= sources.length) {
+      return undefined
+    }
+    const nameIndex = segments[at + 4]
+    const name = nameIndex >= 0 ? names[nameIndex] : undefined
+    return {
+      source: sources[sourceIndex],
+      line: segments[at + 2] + 1,
+      column: segments[at + 3] + 1,
+      ...(name === undefined ? {} : { name }),
+    }
+  }
   return {
     sources,
+    onLine(line) {
+      const segments = Number.isInteger(line) && line >= 1 ? lines[line - 1] : undefined
+      const found: (OriginalPosition & { generatedColumn: number })[] = []
+      for (let at = 0; segments !== undefined && at < segments.length; at += STRIDE) {
+        const position = resolveAt(segments, at)
+        if (position) {
+          found.push({ generatedColumn: segments[at] + 1, ...position })
+        }
+      }
+      return found
+    },
     contentOf(source) {
       const content = contents[sources.indexOf(source)]
       return typeof content === 'string' ? content : undefined
@@ -196,19 +227,7 @@ export const parseSourceMap = (input: string | object): SourceMapIndex | undefin
       if (found < 0) {
         return undefined
       }
-      const at = found * STRIDE
-      const sourceIndex = segments[at + 1]
-      if (sourceIndex < 0 || sourceIndex >= sources.length) {
-        return undefined
-      }
-      const nameIndex = segments[at + 4]
-      const name = nameIndex >= 0 ? names[nameIndex] : undefined
-      return {
-        source: sources[sourceIndex],
-        line: segments[at + 2] + 1,
-        column: segments[at + 3] + 1,
-        ...(name === undefined ? {} : { name }),
-      }
+      return resolveAt(segments, found * STRIDE)
     },
   }
 }

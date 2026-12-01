@@ -26,13 +26,17 @@ export {
   describeFrame,
   framePositions,
   groupFrames,
+  isDeviceScript,
   isLibraryFrame,
   isScriptUrl,
+  isServedScript,
   isUnmappedFrame,
   openTarget,
   pendingFrames,
   summaryFrame,
+  UNMAPPED_DEVICE_FRAME_MESSAGE,
   UNMAPPED_FRAME_MESSAGE,
+  unmappedMessage,
 } from './frames'
 export type { FrameGroups, FramePosition } from './frames'
 export type * from './types'

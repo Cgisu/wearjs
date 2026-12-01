@@ -128,6 +128,34 @@ export const parseStackLocations = (stack: string | undefined, limit = 100): Sta
   return found
 }
 
+/** A position in the script a device runs, as its engine printed it. */
+export interface DeviceStackLocation {
+  file: string
+  line: number
+  /** Absent for an engine that prints lines only. */
+  column?: number
+}
+
+/**
+ * The body of a request to map positions of a device session's script.
+ * `script` is the content id the session's app reported in its latest hello,
+ * so the server answers only while the session still runs that script; it is
+ * left out when the page has not seen one.
+ */
+export const deviceResolveBody = (
+  session: string,
+  script: string | undefined,
+  positions: readonly DeviceStackLocation[],
+): { session: string; script?: string; frames: DeviceStackLocation[] } => ({
+  session,
+  ...(script === undefined ? {} : { script }),
+  frames: positions.map(position => ({
+    file: position.file,
+    line: position.line,
+    ...(position.column === undefined ? {} : { column: position.column }),
+  })),
+})
+
 /** Whether `url` is the script the dev server serves for the app, on the page's own origin. */
 export const isBundleUrl = (url: string, origin: string, route = '/__wear/app.js'): boolean =>
   url === `${origin}${route}`

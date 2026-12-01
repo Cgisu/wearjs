@@ -278,7 +278,17 @@ A frame that reads `http://127.0.0.1:<port>/__wear/app.js:<line>:<column>` was n
 This position could not be mapped to a source file. Reload the page after a rebuild.
 ```
 
-The server maps only positions of the build the page loaded, so an error from before a rebuild is not mapped against the new bundle. Code that is not part of the bundle (a browser extension, an injected script) is not mapped either, and device sessions show the positions the device printed.
+The server maps only positions of the build the page loaded, so an error from before a rebuild is not mapped against the new bundle. Code that is not part of the bundle (a browser extension, an injected script) is not mapped either, and a device session is mapped through its own bundle (see the next section).
+
+### A frame of a device shows `app.js` and a line
+
+A frame that reads `at app.js:<line>:<column>` (watchOS) or `at app.js:<line>` (Wear OS) was not mapped; the Console panel marks it with a tooltip:
+
+```text message
+This position could not be mapped to a source file. The app runs a script this server did not build, or one it no longer keeps.
+```
+
+The app reports which script it runs, and the server reads a position only through the map of exactly that script. This happens when the app was built from older source than the server's (rebuild and install it again, or let `wear dev` reload it), when the server restarted after an edit while the app kept running, when the app is a release build, and for errors raised before the app's first hello. A frame of a script other than the app's (`devchannel.js`) is never mapped. See [Source positions on a device](developer-tools.md#source-positions-on-a-device).
 
 ### A device target cannot start
 

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import { buildSync, transformSync } from 'esbuild'
@@ -38,18 +39,78 @@ export const bundleDefine = (dev: boolean): Record<string, string> => ({
   __WEAR_DEV__: dev ? 'true' : 'false',
 })
 
+/** The source maps of the two stages that make a development device bundle. */
+export interface DeviceBundleMaps {
+  /** esbuild's map: the esbuild output to the developer's source files. */
+  bundle: string
+  /** The TypeScript lowering's map: the lowered text to the esbuild output. */
+  lowering: string
+}
+
+export interface DeviceBundleBuild {
+  /** The text `wear sync` writes into the platform projects. */
+  code: string
+  /**
+   * Development bundles only: the content id the first line of `code`
+   * declares as `__WEAR_BUNDLE_ID__`, and the maps of the two stages.
+   */
+  contentId?: string
+  maps?: DeviceBundleMaps
+}
+
+/**
+ * Lines a development bundle carries in front of the lowered text (the line
+ * that declares its content id); a position of the bundle is this many lines
+ * further down than the same position of the lowered text the maps describe.
+ */
+export const BUNDLE_ID_LINES = 1
+
+/** The first line of a development bundle. */
+export const bundleIdLine = (contentId: string): string =>
+  `var __WEAR_BUNDLE_ID__ = ${JSON.stringify(contentId)};\n`
+
+/** The content id a development bundle declares in its first line, if it does. */
+export function readBundleId(code: string): string | undefined {
+  return /^var __WEAR_BUNDLE_ID__ = "([0-9a-f]{16})";\n/.exec(code.slice(0, 80))?.[1]
+}
+
+/**
+ * The id of a development bundle: a hash of the lowered text and of the two
+ * maps. The maps are part of it because two builds can print the same text
+ * from sources whose lines differ (a blank line, a comment), and a position
+ * must never be read through the map of the other one. A counter would not do:
+ * it starts over when the server restarts while the app keeps running.
+ */
+const contentIdOf = (lowered: string, maps: DeviceBundleMaps): string =>
+  createHash('sha256')
+    .update(lowered)
+    .update('\0')
+    .update(maps.bundle)
+    .update('\0')
+    .update(maps.lowering)
+    .digest('hex')
+    .slice(0, 16)
+
+const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=[^\r\n]*\s*$/
+
 /**
  * The device bundle: the app bundled with esbuild, lowered to ES5 and, for a
  * release, minified. It is what `wear sync` writes into the platform
  * projects and what `wear dev` hands to a running debug build; it is built
  * from the source and touches no file. `entry` defaults to the project's
  * app entry.
+ *
+ * A development bundle also returns the source maps of its two stages and
+ * starts with one line that declares its content id, which the app reports in
+ * its developer-tools events so tools know which maps belong to the script.
+ * A release bundle is the same text as ever and has neither.
  */
-export function buildDeviceBundle(
+export function buildDeviceBundleDetailed(
   projectDir: string,
   options: { dev?: boolean; entry?: string } = {},
-): string {
+): DeviceBundleBuild {
   const entry = options.entry ?? resolveAppEntry(projectDir)
+  const dev = Boolean(options.dev)
   const bundle = buildSync({
     entryPoints: [entry],
     bundle: true,
@@ -61,16 +122,28 @@ export function buildDeviceBundle(
     // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
-    define: bundleDefine(Boolean(options.dev)),
+    define: bundleDefine(dev),
     absWorkingDir: projectDir,
     logLevel: 'silent',
+    // The map is returned beside the text and the text carries no comment
+    // about it; `outfile` fixes where the map's source paths start (the
+    // project directory).
+    ...(dev
+      ? {
+          sourcemap: 'external' as const,
+          sourcesContent: false,
+          outfile: path.join(projectDir, 'app.js'),
+        }
+      : {}),
   })
-  // Stage 2: lower to ES5 with tsc. Rhino 1.7.15 (Wear OS) rejects
+  const bundleText = bundle.outputFiles.find(file => !file.path.endsWith('.map'))?.text ?? ''
+  const bundleMap = bundle.outputFiles.find(file => file.path.endsWith('.map'))?.text
+  // Stage 2 of 2: lower to ES5 with tsc. Rhino 1.7.15 (Wear OS) rejects
   // ES2015 syntax even at VERSION_ES6 — default and destructured
   // parameters fail to parse with "missing formal parameter"
   // (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle
   // ships to every shell; QuickJS (watchOS) executes ES5 identically.
-  const lowered = ts.transpileModule(bundle.outputFiles[0].text, {
+  const transpiled = ts.transpileModule(bundleText, {
     fileName: 'app.js',
     compilerOptions: {
       allowJs: true,
@@ -82,16 +155,35 @@ export function buildDeviceBundle(
       // it, the emitted helpers go through Symbol.iterator, which both
       // engines provide.
       downlevelIteration: true,
+      ...(dev ? { sourceMap: true } : {}),
     },
-  }).outputText
+  })
+  const lowered = dev
+    ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
+    : transpiled.outputText
   // Stage 3, release bundles only: minify. The engines parse the script on
   // every launch, and with `__WEAR_DEV__` false this also removes the
   // branches that only development builds take. Development bundles stay
   // readable so error positions are useful.
-  const appJs = options.dev
-    ? lowered
-    : transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code
-  return appJs
+  if (!dev) {
+    return {
+      code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,
+    }
+  }
+  const maps: DeviceBundleMaps = {
+    bundle: bundleMap ?? '',
+    lowering: transpiled.sourceMapText ?? '',
+  }
+  const contentId = contentIdOf(lowered, maps)
+  return { code: bundleIdLine(contentId) + lowered, contentId, maps }
+}
+
+/** The text of the device bundle; see `buildDeviceBundleDetailed`. */
+export function buildDeviceBundle(
+  projectDir: string,
+  options: { dev?: boolean; entry?: string } = {},
+): string {
+  return buildDeviceBundleDetailed(projectDir, options).code
 }
 
 /**

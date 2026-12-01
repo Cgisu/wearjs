@@ -2,6 +2,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { extractInlineSourceMap, parseSourceMap } from '../source-map'
 import type { SourceMapIndex } from '../source-map'
+import { BUNDLE_ID_LINES } from './sync'
+import type { DeviceBundleMaps } from './sync'
 
 /**
  * Where a position of the dev bundle comes from in the developer's source.
@@ -11,7 +13,8 @@ import type { SourceMapIndex } from '../source-map'
 export interface ResolvedFrame {
   file: string
   line: number
-  column: number
+  /** Absent when the engine gave a line only (Rhino, on Wear OS). */
+  column?: number
   name?: string
   inProject: boolean
 }
@@ -224,3 +227,174 @@ export function firstProjectFrame(
       .find(frame => frame !== null && frame.inProject) ?? undefined
   )
 }
+
+/** A position in the script of a device, as its engine prints it. */
+export interface DeviceFramePosition {
+  /** The script name the engine printed (`app.js`). */
+  file: string
+  line: number
+  /** Absent for an engine that prints lines only. */
+  column?: number
+}
+
+export interface DeviceFrameResolver {
+  /** Answers for positions of the bundle; `null` for any it cannot place. */
+  resolve(positions: readonly unknown[]): (ResolvedFrame | null)[]
+  /** Project files the bundle was made from, relative to the project. */
+  projectFiles(): ReadonlySet<string>
+}
+
+/**
+ * The names under which the shells evaluate the app's script: watchOS uses
+ * `app.js` for the built-in script and for a reloaded one; Wear OS uses
+ * `app/app.js` for the built-in asset and `app.js` after a reload. Any other
+ * name (`devchannel.js`, `<eval>`, `native`) is not the bundle.
+ */
+export const isDeviceScriptName = (file: unknown): boolean =>
+  file === 'app.js' || file === 'app/app.js'
+
+/**
+ * A resolver for one development device bundle, through its two maps: a
+ * position of the bundle is moved up past the line that declares its id, read
+ * in the lowering's map (lowered text to esbuild output) and then in esbuild's
+ * (esbuild output to the developer's file).
+ *
+ * With a line and no column, the answer is the source line of the first
+ * mapping of that line of the bundle, left to right, that both maps carry back
+ * to a source file. Each statement of the lowered text starts with a mapping,
+ * so on the line of a statement that is the statement's own source line; no
+ * column is given because the engine did not give one.
+ */
+export function createDeviceFrameResolver(
+  build: { code: string; maps: DeviceBundleMaps },
+  projectDir: string,
+  packageNameOf?: (dir: string) => string | undefined,
+): DeviceFrameResolver {
+  // The maps are read on the first question, not when the build is kept.
+  let parsed: { lowering: SourceMapIndex; bundle: SourceMapIndex } | null | undefined
+  const maps = (): { lowering: SourceMapIndex; bundle: SourceMapIndex } | null => {
+    if (parsed === undefined) {
+      const lowering = parseSourceMap(build.maps.lowering)
+      const bundle = parseSourceMap(build.maps.bundle)
+      parsed = lowering && bundle ? { lowering, bundle } : null
+    }
+    return parsed
+  }
+  let lengths: number[] | undefined
+  const described = new Map<string, { file: string; inProject: boolean }>()
+  const describe = (source: string): { file: string; inProject: boolean } => {
+    let found = described.get(source)
+    if (!found) {
+      found = describeSource(source, projectDir, packageNameOf)
+      described.set(source, found)
+    }
+    return found
+  }
+  const place = (
+    original: { source: string; line: number; column: number; name?: string },
+    withColumn: boolean,
+  ): ResolvedFrame => {
+    const { file, inProject } = describe(original.source)
+    return {
+      file,
+      line: original.line,
+      ...(withColumn ? { column: original.column } : {}),
+      ...(original.name === undefined ? {} : { name: original.name }),
+      inProject,
+    }
+  }
+  const resolveOne = (position: unknown): ResolvedFrame | null => {
+    const found = maps()
+    if (
+      found === null ||
+      typeof position !== 'object' ||
+      position === null ||
+      !isDeviceScriptName((position as DeviceFramePosition).file)
+    ) {
+      return null
+    }
+    const { line, column } = position as DeviceFramePosition
+    if (!Number.isInteger(line) || line < 1) {
+      return null
+    }
+    lengths ??= lineLengths(build.code)
+    // The line that declares the id is not in the lowered text.
+    const lowered = line - BUNDLE_ID_LINES
+    if (line > lengths.length || lowered < 1) {
+      return null
+    }
+    if (column === undefined) {
+      for (const mapping of found.lowering.onLine(lowered)) {
+        const original = found.bundle.lookup(mapping.line, mapping.column)
+        if (original) {
+          return place(original, false)
+        }
+      }
+      return null
+    }
+    if (!Number.isInteger(column) || column < 1 || column > lengths[line - 1] + 1) {
+      return null
+    }
+    const step = found.lowering.lookup(lowered, column)
+    const original = step && found.bundle.lookup(step.line, step.column)
+    return original ? place(original, true) : null
+  }
+  let files: Set<string> | undefined
+  return {
+    resolve: positions => positions.slice(0, MAX_RESOLVE_FRAMES).map(resolveOne),
+    projectFiles() {
+      if (!files) {
+        files = new Set<string>()
+        for (const source of maps()?.bundle.sources ?? []) {
+          const { file, inProject } = describe(source)
+          if (inProject) {
+            files.add(file)
+          }
+        }
+      }
+      return files
+    },
+  }
+}
+
+// QuickJS: `at fn (app.js:12:5)`, `at <anonymous> (app.js:12:5)`, `at app.js:12:5`;
+// Rhino: `at app.js:12`, `at app.js:12 (fn)`. Frames such as `at map (native)` have no position.
+const NAMED_LOCATION = /^at\s+(?:\S.*?\s+)?\(([^\s()]+?):(\d+)(?::(\d+))?\)$/
+const PLAIN_LOCATION = /^at\s+([^\s()]+?):(\d+)(?::(\d+))?(?:\s+\(.*\))?$/
+
+/** The script positions of a stack that QuickJS or Rhino printed, in order. */
+export function parseDeviceStackPositions(
+  stack: string,
+  limit = MAX_RESOLVE_FRAMES,
+): DeviceFramePosition[] {
+  const found: DeviceFramePosition[] = []
+  for (const text of stack.split(/\r?\n/)) {
+    const line = text.trim()
+    const match = NAMED_LOCATION.exec(line) ?? PLAIN_LOCATION.exec(line)
+    if (match) {
+      found.push({
+        file: match[1],
+        line: Number(match[2]),
+        ...(match[3] === undefined ? {} : { column: Number(match[3]) }),
+      })
+      if (found.length >= limit) {
+        break
+      }
+    }
+  }
+  return found
+}
+
+/** The first frame of a device stack that is in the developer's own source. */
+export function firstDeviceProjectFrame(
+  stack: string,
+  resolver: DeviceFrameResolver,
+): ResolvedFrame | undefined {
+  return (
+    resolver.resolve(parseDeviceStackPositions(stack)).find(frame => frame?.inProject) ?? undefined
+  )
+}
+
+/** `file:line:column`, or `file:line` when there is no column. */
+export const describePosition = (frame: ResolvedFrame): string =>
+  `${frame.file}:${frame.line}${frame.column === undefined ? '' : `:${frame.column}`}`

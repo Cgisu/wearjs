@@ -6,6 +6,11 @@
 // is checked against the instruction, and the device says hello again and posts
 // the render of its new script (here, the same screen with the build in its
 // title).
+//
+// With `scriptFromBundle`, the device also runs the bundle the server serves, as a
+// real app does: it reads the content id from the bundle's first line, names it in
+// its hello event (`bundleId`) and can report errors whose stacks point at
+// positions of that text.
 import { waitFor } from './env.mjs'
 
 /** A small valid render payload with a heading, a metric and a button. */
@@ -30,6 +35,7 @@ export const devicePayload = {
  * @param {string} [options.platform] 'watchos' or 'wearos'
  * @param {string} [options.name]
  * @param {unknown} [options.payload] what the render event carries
+ * @param {boolean} [options.scriptFromBundle] run the served bundle and report its content id
  */
 export function createDeviceClient({
   device,
@@ -37,6 +43,7 @@ export function createDeviceClient({
   name = 'Scripted watch',
   clientId = 'e2e-device',
   payload = devicePayload,
+  scriptFromBundle = false,
 }) {
   const commands = []
   const reloads = []
@@ -60,6 +67,12 @@ export function createDeviceClient({
 
   // The render of the script that runs now: after a reload, the title names the build.
   let build
+  // The script the device runs: its text and the content id its first line declares.
+  let script
+  const readScript = source => ({
+    text: source,
+    id: /^var __WEAR_BUNDLE_ID__ = "([0-9a-f]{16})";/.exec(source)?.[1],
+  })
   const current = () =>
     build === undefined
       ? payload
@@ -103,6 +116,12 @@ export function createDeviceClient({
     )
     if (!res.ok) throw new Error(`hello was refused: HTTP ${res.status}`)
     session = (await res.json()).sessionId
+    if (scriptFromBundle && script === undefined) {
+      // The built-in script is the bundle of the build the server started with.
+      const served = await call('bundle', { session })
+      if (!served.ok) throw new Error(`the bundle route answered HTTP ${served.status}`)
+      script = readScript(await served.text())
+    }
     const at = Date.now()
     await post([
       {
@@ -112,6 +131,7 @@ export function createDeviceClient({
         platform,
         protocolVersion: 1,
         schemaVersion: 1,
+        ...(script?.id === undefined ? {} : { bundleId: script.id }),
       },
     ])
     await render()
@@ -132,6 +152,7 @@ export function createDeviceClient({
     // A newer build exists: its own instruction follows.
     if (res.status !== 200 || id !== instruction.bundle) return
     build = instruction.bundle
+    if (scriptFromBundle) script = readScript(source)
     await hello()
     record.restarted = true
   }
@@ -171,6 +192,26 @@ export function createDeviceClient({
       running = true
       loop = poll()
     },
+    /** The script the device runs (`scriptFromBundle`): its text and content id. */
+    get script() {
+      return script
+    },
+    /**
+     * Report an error the app caught, as the runtime's `error` event does; `stack`
+     * is the text an engine printed.
+     */
+    reportError: ({ name = 'Error', message, stack, context = 'handler on screen "home"' }) =>
+      post([
+        {
+          type: 'error',
+          at: Date.now(),
+          context,
+          name,
+          message,
+          stack,
+          ...(script?.id === undefined ? {} : { bundleId: script.id }),
+        },
+      ]),
     /** Post a new render (for example an invalid payload) as the device. */
     postRender: render,
     waitForCommand: (predicate, description, timeout = 10000) =>

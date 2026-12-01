@@ -50,7 +50,7 @@ The editor is the first of these that is set: the `--editor` option, the `WEAR_E
 
 `vim`, `nvim`, `emacs` and other editors that need a terminal are not started from the server. If `VISUAL` or `EDITOR` names one, it is skipped and the search goes on; if `--editor` or `WEAR_EDITOR` names one, the panel says so.
 
-Limits: this covers the browser preview, that is the bundle `wear dev` serves. A device session sends positions in the lowered bundle that `wear sync` builds for the watch, and they are shown as the device printed them. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
+Limits: this section covers the browser preview, that is the bundle `wear dev` serves; [device sessions](#source-positions-on-a-device) are mapped through the device bundle. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
 
 ### Skins and sizes
 
@@ -123,6 +123,27 @@ With `--target` or `--devices`, saving a source file updates the running app wit
 Status: the Wear OS path is compiled and unit-tested and has not run on an emulator or a watch, and the watchOS simulator path has not run on a simulator; [ROADMAP.md](../../ROADMAP.md) lists both as remaining.
 
 `wear run <platform> --dev` builds and launches a development build without a session.
+
+### Source positions on a device
+
+An error that the runtime catches for the app (a handler or listener that threw) reaches the server as an `error` event with the stack the engine printed. The server maps it to your own source file, as it does for the browser preview:
+
+- **Console panel.** With the device session on show, an entry's summary line is the first frame in your own code (`onTap (app/app.js:12:5)`), library frames stay behind the toggle, and a project frame opens the editor. The entry is drawn first and its frames are replaced when the answer arrives.
+- **Terminal.** `[<device name>:error] TypeError: x is not a function (app/app.js:12:5)`. The name is the session's name, or its id when it has none. Without a frame in your source (no stack, a script the server did not build) the line ends after the message. An identical line for the same session is printed once and not again within two seconds. It is printed for both transports, over HTTP and through the console of a physical Apple Watch.
+
+How a position finds its map: the device bundle of a development build, which is what `wear sync --dev` writes and what the server hands to a running app, starts with one line that declares a content id (`var __WEAR_BUNDLE_ID__ = "…";`). The id is a hash of the bundle text and of the two source maps that belong to it (esbuild's, and the one of the lowering to ES5). The runtime reports it as `bundleId` in its `hello` and `error` events. The server keeps the maps of its last eight device builds under that id and reads a position only through the map of the script the session reported, so it answers with the right position or with none:
+
+- An app built from older source than the server's reports an id the server never built, and its positions stay unmapped.
+- An app that reloaded to an earlier build while the server is at a later one is still mapped, through that earlier build, as long as it is among the last eight.
+- After the server restarts while the app keeps running, the app is mapped when the new server built the same script (the source did not change) and unmapped when it did not.
+- A session forgets its script when the app connects again and learns it from the hello event that follows, so positions of the old script are never read through the new one. The inspector names the script it asks about, and the server answers only while the session still runs it.
+
+What is and is not mapped:
+
+- Only frames of the app's script, which the shells evaluate as `app.js` (watchOS, and Wear OS after a reload) or `app/app.js` (the Wear OS asset). Frames of other scripts and native frames (`at map (native)`) keep the text the engine printed.
+- QuickJS on watchOS prints a line and a column (`at onTap (app.js:12:5)`), and the frame is mapped to a line and a column. Rhino on Wear OS prints a line only (`at app.js:12 (onTap)`), so the frame is mapped to a line and shows no column: the line is that of the first mapping of the generated line, which is the statement that starts it.
+- A `console.log` or `console.error` call has no stack. An exception that nothing caught while the script loads is reported by the shell as its message only, so it has no frame to map.
+- A release bundle has no id and no maps; a device never reports one.
 
 ## Chrome extension
 

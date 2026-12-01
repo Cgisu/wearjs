@@ -50,6 +50,38 @@ describe('devtools hook (enabled)', () => {
       send(c: unknown): void
     }
 
+  describe('bundle id', () => {
+    const declared = globalThis as { __WEAR_BUNDLE_ID__?: unknown }
+    afterEach(() => {
+      delete declared.__WEAR_BUNDLE_ID__
+    })
+    const send = (): DevtoolsEvent[] => {
+      emitDevtools({ type: 'hello', platform: 'x', protocolVersion: 1, schemaVersion: 1 })
+      emitDevtools({ type: 'error', context: 'c', name: 'Error', message: 'm' })
+      emitDevtools({ type: 'log', level: 'info', message: 'l' })
+      return hookOf().buffered()
+    }
+
+    it('adds the id the bundle declares to hello and error events only', () => {
+      declared.__WEAR_BUNDLE_ID__ = 'abc123'
+      const [hello, error, log] = send() as unknown as { bundleId?: string }[]
+      expect(hello.bundleId).toBe('abc123')
+      expect(error.bundleId).toBe('abc123')
+      expect('bundleId' in log).toBe(false)
+    })
+
+    it('leaves the events as they were when no id is declared or it is not a string', () => {
+      let events = send() as unknown as object[]
+      expect(events.every(event => !('bundleId' in event))).toBe(true)
+      resetDevtools()
+      g.__WEAR_DEV__ = true
+      declared.__WEAR_BUNDLE_ID__ = 7
+      onDevtoolsCommand('requestSnapshot', () => undefined)
+      events = send() as unknown as object[]
+      expect(events.every(event => !('bundleId' in event))).toBe(true)
+    })
+  })
+
   it('publishes the global, stamps events, and delivers to subscribers', () => {
     emitDevtools({ type: 'log', level: 'info', message: 'first' })
     const seen: DevtoolsEvent[] = []

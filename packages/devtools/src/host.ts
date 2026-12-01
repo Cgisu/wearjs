@@ -170,7 +170,7 @@ export interface RelayFetchInit {
 
 export interface RelayOptions extends Pick<
   HostAdapter,
-  'openInEditor' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
+  'openInEditor' | 'resolveFrames' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
 > {
   /** Server-sent events stream of one device session (its URL carries the token and session). */
   eventsUrl: string
@@ -212,6 +212,7 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
   return {
     colorScheme: options.colorScheme,
     openInEditor: options.openInEditor,
+    resolveFrames: options.resolveFrames,
     highlight: options.highlight,
     onPreviewSelect: options.onPreviewSelect,
     storage: createStorage(storagePrefix),
