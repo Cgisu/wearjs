@@ -208,7 +208,11 @@ What happens:
 - `onEnter` runs again for each restored screen, from the bottom of the stack to the top, with that screen's parameters, because whatever an earlier `onEnter` started did not survive the process. `canEnter` guards do not run again: the state they read is restored with it.
 - The snapshot is removed when the app is in front again, when the app starts without `restore`, and on Wear OS when the user leaves the app for good (back from the root screen). The `wear dev` script reload starts fresh.
 
-What is not restored: timers, requests in flight, subscriptions, wearx stores, and the scroll position of a screen. Make `onEnter` start again what a screen needs.
+Each screen on the restored stack comes back scrolled to where the user left it. The shell, not the script, knows the scroll position, so it keeps one position per navigation level in the same file as the snapshot, beside it, and the position follows the same rules: the window, the version and the build, and use once. A position names a row of the screen's list: the row at the top on watchOS, and the item nearest the centre with its offset on Wear OS. After the first draw of the restored top screen the list is scrolled there once; the screens below it are scrolled when the user goes back to them. Later renders of a screen do not scroll it again. A screen that is covered by another while the app runs keeps its position as before.
+
+The limits: a row is identified by its place in the list, not by its content. When the list has changed since the app was saved, the row at that place is shown, which may be another one; when the list now has fewer rows than the saved place, the screen starts at the top. A position that cannot be read is ignored and the snapshot is still used. On watchOS the position is the row nearest the top of the list, taken from the rows' geometry; when the list has not reported that, the lowest row that has appeared is used instead, which can be a row or two above it.
+
+What is not restored: timers, requests in flight, subscriptions and wearx stores. Make `onEnter` start again what a screen needs.
 
 The state must be JSON-serializable and its snapshot at most 256 kB. When serializing throws or the snapshot is larger, the runtime reports one error, `[wear] saving the app snapshot: ...`, and saves nothing; the app starts normally at the next launch. Do not keep secrets in app state: the file is private to the app but is not encrypted. Use the SecureStorage plugin for those. The preview page ignores `restore`, since restoring is a native feature.
 

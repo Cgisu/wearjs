@@ -66,7 +66,7 @@ describe('Wear OS stack mirroring', () => {
   it('keeps one list state per depth', () => {
     expect(screen).toContain('mutableMapOf<Int, ScalingLazyListState>()')
     expect(screen).toContain('listStates.keys.removeAll { it > depth }')
-    expect(screen).toContain('listStates.getOrPut(level) { ScalingLazyListState() }')
+    expect(screen).toContain('listStates.getOrPut(level) {')
   })
 
   it('shows the in-list Back button only without a depth', () => {

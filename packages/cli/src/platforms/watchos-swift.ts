@@ -285,6 +285,8 @@ final class RenderModel: ObservableObject {
   /// Back actions sent for user pops whose renders have not arrived yet.
   private var pendingBacks = 0
   private var runtime: WearRuntime?
+  /// The row at the top of each level's list. Not published: see WearScrollTracker.
+  let scroll = WearScrollTracker()
   /// The last phase reported before the runtime existed, or since.
   private var phase: String?
 
@@ -296,6 +298,12 @@ final class RenderModel: ObservableObject {
     levels = payloads
   }
 
+  /// Whether a level is the one on screen (not covered by a pushed screen).
+  /// Read in event handlers, never in a view body.
+  func isTopLevel(_ level: Int) -> Bool {
+    level == path.count
+  }
+
   /// Takes an incoming payload (main thread). Never sends an action: programmatic
   /// path changes must not echo back to JS as a user pop.
   func apply(_ incoming: RenderPayload) {
@@ -304,6 +312,7 @@ final class RenderModel: ObservableObject {
       levels = []
       path = []
       pendingBacks = 0
+      scroll.forget(levelsAbove: -1)
       return
     }
     if pendingBacks > 0 {
@@ -316,6 +325,7 @@ final class RenderModel: ObservableObject {
       pendingBacks = 0
     }
     payload = incoming
+    scroll.forget(levelsAbove: depth)
     var next = Array(levels.prefix(depth))
     while next.count < depth { next.append(incoming) }
     next.append(incoming)
@@ -334,6 +344,7 @@ final class RenderModel: ObservableObject {
     }
     let popped = path.count - newPath.count
     path = newPath
+    scroll.forget(levelsAbove: newPath.count)
     levels = Array(levels.prefix(newPath.count + 1))
     pendingBacks = popped
     for _ in 0..<popped { send(handlerId: "__back") }
@@ -360,6 +371,7 @@ final class RenderModel: ObservableObject {
     levels = []
     path = []
     pendingBacks = 0
+    scroll.forget(levelsAbove: -1)
   }
 
   /// Development builds only: what the screen says when the new script did not load.
@@ -542,10 +554,21 @@ final class WearRuntime {
 #endif
       // A snapshot the app saved when it left the front, offered to the app
       // before its bundle runs. It is read once: the file is gone after this.
-      if let text = snapshots.take(
+      if let restored = snapshots.take(
         now: Date(), version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
       {
-        evaluateNow(WearSnapshot.restoreScript(text), filename: "restore.js")
+        // The scroll positions reach the render model before any render of the
+        // app does: both go through the main queue, in this order.
+        if !restored.scroll.isEmpty {
+          let positions = restored.scroll
+          let generation = self.generation
+          DispatchQueue.main.async { [weak self] in
+            if let self = self, self.generation == generation {
+              self.model.scroll.restore(positions)
+            }
+          }
+        }
+        evaluateNow(WearSnapshot.restoreScript(restored.snapshot), filename: "restore.js")
       }
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
@@ -1178,6 +1201,16 @@ ${
 
   /// Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on jsQueue.
   private func saveSnapshot(_ argsJson: String, _ complete: @escaping (String?, String?) -> Void) {
+    let positions = model.scroll.resolved()
+#if DEBUG
+    // Development builds only: which row each level saves and where it came from.
+    for (level, position) in positions.enumerated() {
+      if let position = position {
+        let line = position.line.map { String(format: "%.1f", $0) } ?? "none"
+        print("[wear] scroll save level=\\(level) row=\\(position.row) source=\\(position.source.rawValue) line=\\(line)")
+      }
+    }
+#endif
     guard
       let data = argsJson.data(using: .utf8),
       let args = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1185,7 +1218,8 @@ ${
       let maxAge = args["maxAgeSeconds"] as? Double,
       let envelope = WearSnapshot.encode(
         snapshot: snapshot, maxAgeSeconds: maxAge, now: Date(),
-        version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
+        version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild(),
+        scroll: positions.map { $0?.row })
     else {
       complete(nil, "invalid snapshot")
       return
@@ -1229,6 +1263,16 @@ enum WearSnapshot {
   /// A file larger than this is not read (the app saves at most 256 kB).
   static let maxFileBytes = 300_000
 
+  /// The most navigation levels whose scroll positions are kept.
+  static let maxScrollLevels = 64
+
+  /// What a readable, current file holds: the script's snapshot and, per
+  /// navigation level, the row that was at the top of the list (nil: unknown).
+  struct Restored: Equatable {
+    var snapshot: String
+    var scroll: [Int?]
+  }
+
   struct Envelope: Codable {
     var v: Int
     var savedAt: Double
@@ -1236,22 +1280,40 @@ enum WearSnapshot {
     var version: String
     var build: String
     var snapshot: String
+    /// Beside the script's snapshot, not inside it. Absent in a file written
+    /// before positions were kept.
+    var scroll: [Int?]?
+
+    enum CodingKeys: String, CodingKey {
+      case v, savedAt, maxAgeSeconds, version, build, snapshot, scroll
+    }
   }
 
-  /// The file's content: the snapshot with the time and the app's version and build.
+  /// Rows are never negative, and a list of levels has a limit; anything else
+  /// is treated as unknown.
+  static func cleanScroll(_ raw: [Int?]?) -> [Int?] {
+    guard let raw = raw, raw.count <= maxScrollLevels else { return [] }
+    return raw.map { row in row.flatMap { $0 >= 0 ? $0 : nil } }
+  }
+
+  /// The file's content: the snapshot with the time, the app's version and
+  /// build, and the scroll position of each navigation level.
   static func encode(
-    snapshot: String, maxAgeSeconds: Double, now: Date, version: String, build: String
+    snapshot: String, maxAgeSeconds: Double, now: Date, version: String, build: String,
+    scroll: [Int?] = []
   ) -> Data? {
     guard !snapshot.isEmpty, maxAgeSeconds > 0, maxAgeSeconds.isFinite else { return nil }
     let envelope = Envelope(
       v: layoutVersion, savedAt: now.timeIntervalSince1970, maxAgeSeconds: maxAgeSeconds,
-      version: version, build: build, snapshot: snapshot)
+      version: version, build: build, snapshot: snapshot, scroll: cleanScroll(scroll))
     return try? JSONEncoder().encode(envelope)
   }
 
-  /// The snapshot text when the file is readable, no older than its window,
-  /// not from the future, and written by this version and build; otherwise nil.
-  static func accept(_ data: Data, now: Date, version: String, build: String) -> String? {
+  /// The snapshot (and positions) when the file is readable, no older than its
+  /// window, not from the future, and written by this version and build;
+  /// otherwise nil. Positions that cannot be read are dropped on their own:
+  /// the snapshot is still returned.
+  static func accept(_ data: Data, now: Date, version: String, build: String) -> Restored? {
     guard data.count <= maxFileBytes,
       let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
       envelope.v == layoutVersion,
@@ -1259,7 +1321,8 @@ enum WearSnapshot {
       envelope.maxAgeSeconds > 0, envelope.maxAgeSeconds.isFinite, !envelope.snapshot.isEmpty
     else { return nil }
     let age = now.timeIntervalSince1970 - envelope.savedAt
-    return age >= 0 && age <= envelope.maxAgeSeconds ? envelope.snapshot : nil
+    guard age >= 0 && age <= envelope.maxAgeSeconds else { return nil }
+    return Restored(snapshot: envelope.snapshot, scroll: cleanScroll(envelope.scroll))
   }
 
   /// The script that defines __WEAR_RESTORE__ from the snapshot text. The text
@@ -1280,6 +1343,244 @@ enum WearSnapshot {
 
   static func appBuild() -> String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+  }
+}
+
+extension WearSnapshot.Envelope {
+  /// Decodes the fields as written; malformed positions are dropped without
+  /// losing the snapshot.
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    v = try c.decode(Int.self, forKey: .v)
+    savedAt = try c.decode(Double.self, forKey: .savedAt)
+    maxAgeSeconds = try c.decode(Double.self, forKey: .maxAgeSeconds)
+    version = try c.decode(String.self, forKey: .version)
+    build = try c.decode(String.self, forKey: .build)
+    snapshot = try c.decode(String.self, forKey: .snapshot)
+    scroll = (try? c.decodeIfPresent([Int?].self, forKey: .scroll)) ?? nil
+  }
+}
+
+/// Which row is at the top of each navigation level's list. Written on the main
+/// thread as rows come and go and as they report their geometry, read on the JS
+/// queue when a snapshot is saved, so access is locked. It is a plain class, not
+/// observable: recording a position never invalidates a view.
+///
+/// Two sources, in this order:
+/// 1. geometry: each row reports where its cell starts, in screen coordinates.
+///    The row at the top is the one whose cell start is nearest the line, the
+///    place where the list puts the first row at rest and where scrollTo(_:anchor: .top)
+///    puts a row (the lower index wins a tie). The line is learned from the list
+///    itself: it is the first value the level's probe row keeps for at least
+///    \`holdSeconds\`. Rows report their start while the list scrolls, but a value
+///    seen for less than that is provisional: a pushed screen first reports 0 and
+///    then its settled value, and an overscroll at the top moves the first row
+///    away from the line and back. A level that has learned no line uses the
+///    most recently learned line of any level in the process. With no line known
+///    at all, the area reported by the list is used: the first row whose cell
+///    starts at or below it. Geometry is used only when it is newer than the last
+///    appearance event of the level, so a value the list did not refresh while
+///    scrolling is never preferred.
+/// 2. appearance: the lowest row that has appeared and not disappeared. It is
+///    the fallback for a level without usable geometry, and tends to be a row or
+///    two above the first fully visible one.
+/// A saved position that has not been applied yet is kept as it was (restored).
+final class WearScrollTracker {
+  enum Source: String {
+    case geometry, appearance, restored
+  }
+
+  struct Resolved: Equatable {
+    var row: Int
+    var source: Source
+    /// The line the row was chosen against, when one is known.
+    var line: Double? = nil
+  }
+
+  /// Slack, in points, for a row edge that sits on the area's top.
+  static let edgeTolerance = 1.0
+  /// How long a probe row's value must stay the same to be taken as the line.
+  static let holdSeconds = 0.3
+  /// Two reports closer than this are the same value.
+  static let sameValue = 0.5
+
+  private let lock = NSLock()
+  private let now: () -> TimeInterval
+  /// A counter that orders reports and events.
+  private var clock = 0
+  private var visible: [Int: Set<Int>] = [:]
+  private var top: [Int: Int] = [:]
+  private var eventStamp: [Int: Int] = [:]
+  private var rowTops: [Int: [Int: Double]] = [:]
+  private var areaTop: [Int: Double] = [:]
+  private var geometryStamp: [Int: Int] = [:]
+  /// The row whose resting place is the line; row 0 unless a restore scroll targets another.
+  private var probeRow: [Int: Int] = [:]
+  /// The probe row's current value and when it first had it.
+  private var probeValue: [Int: (value: Double, since: TimeInterval)] = [:]
+  private var learned: [Int: Double] = [:]
+  private var lastLearned: Double?
+  /// Positions read from the saved file that have not been applied yet.
+  private var restored: [Int: Int] = [:]
+
+  /// \`now\` is the clock for the hold time, in seconds; the system uptime by default.
+  init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+    self.now = now
+  }
+
+  func appeared(level: Int, row: Int) {
+    lock.lock(); defer { lock.unlock() }
+    clock += 1
+    eventStamp[level] = clock
+    visible[level, default: []].insert(row)
+    top[level] = visible[level]?.min()
+  }
+
+  func disappeared(level: Int, row: Int) {
+    lock.lock(); defer { lock.unlock() }
+    clock += 1
+    eventStamp[level] = clock
+    visible[level]?.remove(row)
+    rowTops[level]?.removeValue(forKey: row)
+    // A list with no row left keeps its last position.
+    if let first = visible[level]?.min() { top[level] = first }
+  }
+
+  /// A row's cell start, in points from the top of the screen; nil when the
+  /// row no longer reports.
+  func reportTop(level: Int, row: Int, edge: Double?) {
+    lock.lock(); defer { lock.unlock() }
+    clock += 1
+    geometryStamp[level] = clock
+    if let edge = edge, edge.isFinite {
+      rowTops[level, default: [:]][row] = edge
+    } else {
+      rowTops[level]?.removeValue(forKey: row)
+    }
+    // A level that waits for its restore scroll has no probe row yet.
+    guard learned[level] == nil, restored[level] == nil, row == (probeRow[level] ?? 0) else { return }
+    let time = now()
+    if let current = probeValue[level] {
+      if let edge = edge, abs(edge - current.value) < WearScrollTracker.sameValue { return }
+      // The value changes: the one that is leaving was the line if it was held long enough.
+      if time - current.since >= WearScrollTracker.holdSeconds { learn(level, current.value) }
+    }
+    if let edge = edge, edge.isFinite, learned[level] == nil {
+      probeValue[level] = (edge, time)
+    } else {
+      probeValue[level] = nil
+    }
+  }
+
+  /// A scroll to \`row\` was issued for the level: that row is now the probe, and
+  /// what the old probe reported says nothing about the line.
+  func scrollIssued(level: Int, row: Int) {
+    lock.lock(); defer { lock.unlock() }
+    probeRow[level] = row
+    probeValue[level] = nil
+  }
+
+  private func learn(_ level: Int, _ value: Double) {
+    guard learned[level] == nil else { return }
+    learned[level] = value
+    lastLearned = value
+  }
+
+  /// Where the area below the navigation bar starts, in the same space. Used
+  /// only while no line has been learned anywhere.
+  func reportAreaTop(level: Int, edge: Double) {
+    lock.lock(); defer { lock.unlock() }
+    if edge.isFinite { areaTop[level] = edge }
+  }
+
+  /// Levels above \`depth\` were popped: their rows and positions are gone. A
+  /// line learned in the process stays.
+  func forget(levelsAbove depth: Int) {
+    lock.lock(); defer { lock.unlock() }
+    visible = visible.filter { $0.key <= depth }
+    top = top.filter { $0.key <= depth }
+    eventStamp = eventStamp.filter { $0.key <= depth }
+    rowTops = rowTops.filter { $0.key <= depth }
+    areaTop = areaTop.filter { $0.key <= depth }
+    geometryStamp = geometryStamp.filter { $0.key <= depth }
+    probeRow = probeRow.filter { $0.key <= depth }
+    probeValue = probeValue.filter { $0.key <= depth }
+    learned = learned.filter { $0.key <= depth }
+    restored = restored.filter { $0.key <= depth }
+  }
+
+  /// Takes the positions of a restored launch, one per level (nil: none).
+  func restore(_ positions: [Int?]) {
+    lock.lock(); defer { lock.unlock() }
+    restored = [:]
+    for (level, row) in positions.enumerated() {
+      if let row = row, row > 0 { restored[level] = row }
+    }
+  }
+
+  func hasRestored(level: Int) -> Bool {
+    lock.lock(); defer { lock.unlock() }
+    return restored[level] != nil
+  }
+
+  /// The saved row of a level, once: a later call returns nil.
+  func takeRestored(level: Int) -> Int? {
+    lock.lock(); defer { lock.unlock() }
+    return restored.removeValue(forKey: level)
+  }
+
+  /// The row whose cell start is nearest the line; the lower index on a tie.
+  static func nearestRow(to line: Double, tops: [Int: Double]) -> Int? {
+    tops.min { a, b in
+      let da = abs(a.value - line), db = abs(b.value - line)
+      return da != db ? da < db : a.key < b.key
+    }?.key
+  }
+
+  /// The first row whose cell start is at or below the line, or nil when no row
+  /// qualifies.
+  static func firstRow(atOrBelow line: Double, tops: [Int: Double]) -> Int? {
+    tops.filter { $0.value >= line - edgeTolerance }.min { $0.key < $1.key }?.key
+  }
+
+  /// One entry per level up to the highest known; nil where unknown.
+  func resolved() -> [Resolved?] {
+    lock.lock(); defer { lock.unlock() }
+    // A probe value that has been held long enough by now is the line.
+    let time = now()
+    for (level, current) in probeValue where learned[level] == nil {
+      if time - current.since >= WearScrollTracker.holdSeconds { learn(level, current.value) }
+    }
+    let levels = Set(top.keys).union(restored.keys)
+    guard let highest = levels.max() else { return [] }
+    return (0...min(highest, WearSnapshot.maxScrollLevels - 1)).map { level in
+      if let row = restored[level] { return Resolved(row: row, source: .restored) }
+      let line = learned[level] ?? lastLearned
+      if let stamp = geometryStamp[level], stamp > (eventStamp[level] ?? 0),
+        let tops = rowTops[level]
+      {
+        if let line = line, let row = WearScrollTracker.nearestRow(to: line, tops: tops) {
+          return Resolved(row: row, source: .geometry, line: line)
+        }
+        if line == nil, let area = areaTop[level],
+          let row = WearScrollTracker.firstRow(atOrBelow: area, tops: tops)
+        {
+          return Resolved(row: row, source: .geometry, line: nil)
+        }
+      }
+      return top[level].map { Resolved(row: $0, source: .appearance, line: line) }
+    }
+  }
+
+  /// The row per level, as written into the snapshot file.
+  func positions() -> [Int?] {
+    resolved().map { $0?.row }
+  }
+
+  /// The row to scroll to for a saved row, or nil when the list has no such
+  /// row (the screen has fewer rows now) or the row is the first.
+  static func target(row: Int, rowCount: Int) -> Int? {
+    row > 0 && row < rowCount ? row : nil
   }
 }
 
@@ -1312,8 +1613,8 @@ struct WearSnapshotFile {
   }
 
   /// Reads the file and deletes it, whatever it holds, so a snapshot that
-  /// makes the app fail cannot do so twice. Returns the snapshot text when it fits.
-  func take(now: Date, version: String, build: String) -> String? {
+  /// makes the app fail cannot do so twice. Returns the snapshot when it fits.
+  func take(now: Date, version: String, build: String) -> WearSnapshot.Restored? {
     guard let data = try? Data(contentsOf: url) else { return nil }
     remove()
     return WearSnapshot.accept(data, now: now, version: version, build: build)
@@ -1526,7 +1827,7 @@ struct RenderTreeView: View {
   /// back chevron.
   private func singleScreen(_ payload: RenderPayload) -> some View {
       NavigationStack {
-        ScreenScroll(payload: payload, model: model)
+        ScreenScroll(payload: payload, model: model, level: 0)
           .toolbar {
             if payload.canGoBack {
               // A native chevron in the leading nav slot — reliable and it
@@ -1557,7 +1858,7 @@ private struct LevelView: View {
   var body: some View {
     Group {
       if let payload = shown ?? (level < model.levels.count ? model.levels[level] : nil) {
-        ScreenScroll(payload: payload, model: model)
+        ScreenScroll(payload: payload, model: model, level: level)
       } else {
         ProgressView()
       }
@@ -1609,31 +1910,145 @@ private func screenRows(_ body: [BodyNode]) -> [ScreenRow] {
   return rows
 }
 
+/// The top edge of a row's cell, in screen coordinates.
+private struct WearRowTopKey: PreferenceKey {
+  static var defaultValue: Double? { nil }
+  static func reduce(value: inout Double?, nextValue: () -> Double?) {
+    value = nextValue() ?? value
+  }
+}
+
+/// Where the list's visible area starts under the navigation bar, in screen
+/// coordinates.
+private struct WearAreaTopKey: PreferenceKey {
+  static var defaultValue: Double { 0 }
+  static func reduce(value: inout Double, nextValue: () -> Double) {
+    value = nextValue()
+  }
+}
+
 /// One screen's scrollable content plus its title. Rendered at both the
 /// navigation root and the pushed destination so the current screen shows
 /// with a working native back affordance.
 private struct ScreenScroll: View {
   let payload: RenderPayload
   let model: RenderModel
+  /// The stack level this screen is drawn at (0 for the root).
+  let level: Int
+  /// A restored launch draws the top screen hidden until it has been scrolled to
+  /// its saved row, so the list does not show its first rows for a frame.
+  @State private var held: Bool
+  /// A scroll to the saved row has been scheduled.
+  @State private var scrolling = false
+
+  init(payload: RenderPayload, model: RenderModel, level: Int) {
+    self.payload = payload
+    self.model = model
+    self.level = level
+    _held = State(initialValue: model.isTopLevel(level) && model.scroll.hasRestored(level: level))
+  }
 
   var body: some View {
-    // A List rather than a ScrollView: the system plays Digital Crown detents
-    // as list rows scroll by, and plays none for a plain scroll view
-    // (developer.apple.com/design/human-interface-guidelines/digital-crown).
-    List {
-      // Stable positional identity keeps SwiftUI diffing effective across
-      // re-renders of the (small) glance tree.
-      ForEach(Array(screenRows(payload.screen.body).enumerated()), id: \\.offset) { _, row in
-        rowContent(row)
-          .frame(maxWidth: .infinity)
-          // Rows draw their own backgrounds, the same as inside a card.
-          .listRowBackground(Color.clear)
-          .listRowInsets(insets(for: row))
+    let rows = screenRows(payload.screen.body)
+    // ScrollViewReader and scrollTo(_:anchor:) are available from watchOS 7;
+    // the modifiers that read or set a scroll position by id need watchOS 10 or later, and the deployment target is 9.
+    ScrollViewReader { proxy in
+      // A List rather than a ScrollView: the system plays Digital Crown detents
+      // as list rows scroll by, and plays none for a plain scroll view
+      // (developer.apple.com/design/human-interface-guidelines/digital-crown).
+      List {
+        // Stable positional identity keeps SwiftUI diffing effective across
+        // re-renders of the (small) glance tree; the index is also the id
+        // that scrollTo addresses.
+        ForEach(Array(rows.enumerated()), id: \\.offset) { index, row in
+          rowContent(row)
+            .frame(maxWidth: .infinity)
+            // Rows draw their own backgrounds, the same as inside a card.
+            .listRowBackground(Color.clear)
+            .listRowInsets(insets(for: row))
+            // Which rows are on screen is recorded in a plain object, so
+            // scrolling does not change any state the view reads.
+            .onAppear { track(index, visible: true) }
+            .onDisappear { track(index, visible: false) }
+            // Where the row's cell starts, in screen coordinates, the same
+            // space the line under the navigation bar is measured in, so the
+            // two compare however the system lays the list out. The
+            // background does not take part in layout, and the value goes
+            // to a plain object, so scrolling changes no state of the view.
+            .background(
+              GeometryReader { geometry in
+                Color.clear.preference(
+                  key: WearRowTopKey.self,
+                  value: Double(geometry.frame(in: .global).minY)
+                    - Double(insets(for: row).top))
+              }
+            )
+            .onPreferenceChange(WearRowTopKey.self) { edge in
+              guard model.isTopLevel(level) else { return }
+              model.scroll.reportTop(level: level, row: index, edge: edge)
+            }
+        }
+      }
+      // The same frame as the list. Its top edge plus its top safe-area inset
+      // is where the navigation bar ends, whether the system lays the list out
+      // below the bar (no inset) or under it (an inset as high as the bar);
+      // that is where scrollTo(_:anchor: .top) puts a row.
+      .background(
+        GeometryReader { geometry in
+          Color.clear.preference(
+            key: WearAreaTopKey.self,
+            value: Double(geometry.frame(in: .global).minY) + Double(geometry.safeAreaInsets.top))
+        }
+      )
+      .onPreferenceChange(WearAreaTopKey.self) { edge in
+        model.scroll.reportAreaTop(level: level, edge: edge)
+      }
+      // Short rows (a divider, a caption) keep their own height.
+      .environment(\\.defaultMinListRowHeight, 1)
+      .opacity(held ? 0 : 1)
+      .onAppear { restoreScroll(proxy, rowCount: rows.count) }
+      // Safety net: the list is never left hidden if the scroll does not run.
+      .task(id: held) {
+        guard held else { return }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        held = false
       }
     }
-    // Short rows (a divider, a caption) keep their own height.
-    .environment(\\.defaultMinListRowHeight, 1)
     .navigationTitle(payload.screen.title ?? "")
+  }
+
+  /// A covered screen keeps what it recorded: its rows leave the screen when
+  /// another is pushed, which says nothing about where it was scrolled to.
+  private func track(_ row: Int, visible: Bool) {
+    guard model.isTopLevel(level) else { return }
+    if visible {
+      model.scroll.appeared(level: level, row: row)
+    } else {
+      model.scroll.disappeared(level: level, row: row)
+    }
+  }
+
+  /// Scrolls to the row saved for this level, once, when the level is on
+  /// screen. A saved row the screen no longer has leaves the list at the top.
+  private func restoreScroll(_ proxy: ScrollViewProxy, rowCount: Int) {
+    guard model.isTopLevel(level), let saved = model.scroll.takeRestored(level: level) else {
+      if !scrolling { held = false }
+      return
+    }
+    guard let row = WearScrollTracker.target(row: saved, rowCount: rowCount) else {
+      held = false
+      return
+    }
+    // The list has its rows after this turn of the run loop.
+    scrolling = true
+    // The row the list puts at its resting place is now the probe for the line.
+    model.scroll.scrollIssued(level: level, row: row)
+    DispatchQueue.main.async {
+      var transaction = Transaction(animation: nil)
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { proxy.scrollTo(row, anchor: .top) }
+      held = false
+    }
   }
 
   @ViewBuilder

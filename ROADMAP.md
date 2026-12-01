@@ -183,9 +183,8 @@ around it. In order:
    `stop`, and opt-in `restore`: when the system ends the process of an app
    that is not in front and the user returns within a window, the app comes
    back on the screen the user left, with the navigation stack, its
-   parameters and the app state. Remaining: each screen's scroll position
-   across a relaunch (it is already kept while a screen is covered by
-   another), and a run of both on a Wear OS watch.
+   parameters, the app state, and each screen scrolled to the row it was
+   left at. Remaining: a run of both on a Wear OS watch.
 5. **Digital Crown haptics** — scrolling is in place: a watchOS screen
    scrolls in a system list, which plays a detent per row
    ([Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/digital-crown)),

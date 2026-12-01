@@ -19,7 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window returns to the saved screen with its navigation stack, parameters
   and state. The snapshot is one private file, outside backups, read once and
   tied to the app's version and build; `onEnter` runs again for each restored
-  screen.
+  screen. Each screen on the stack comes back scrolled to where the user left
+  it: the shells keep a position per navigation level (the row at the top of the list on watchOS,
+  the centre item and its offset on Wear OS) in the snapshot file beside the
+  script's snapshot, and scroll to it once after the restored launch; a row
+  that no longer exists leaves the screen at the top.
 - The `Ui` plugin gains `saveSnapshot` and `seedLevels` calls and a
   `lifecycle` event; the generated shells include the snapshot file handling
   and, on Wear OS, JVM tests for its decisions.

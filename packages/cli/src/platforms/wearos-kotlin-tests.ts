@@ -1153,6 +1153,83 @@ class WearSnapshotTest {
     assertTrue(logged.any { it.contains("could not write") })
   }
 
+  private val positions = listOf(ScrollPosition(4, 12), null, ScrollPosition(1, -3))
+
+  @Test
+  fun scrollPositionsRoundTripBesideTheSnapshot() {
+    val file = WearSnapshot.encode(text, 600.0, now, "1.0.0", "3", positions)!!
+    val restored = WearSnapshot.acceptRestored(file, now, "1.0.0", "3")!!
+    assertEquals(text, restored.snapshot)
+    assertEquals(positions, restored.scroll)
+    // Beside the script's snapshot, not inside it.
+    assertTrue(org.json.JSONObject(file).has("scroll"))
+    assertEquals(text, org.json.JSONObject(file).getString("snapshot"))
+  }
+
+  @Test
+  fun aFileWrittenBeforePositionsWereKeptStillRestoresTheSnapshot() {
+    val old = org.json.JSONObject(envelope()).apply { remove("scroll") }.toString()
+    val restored = WearSnapshot.acceptRestored(old, now, "1.0.0", "3")!!
+    assertEquals(text, restored.snapshot)
+    assertEquals(emptyList<ScrollPosition?>(), restored.scroll)
+    assertEquals(text, WearSnapshot.accept(old, now, "1.0.0", "3"))
+  }
+
+  @Test
+  fun malformedPositionsAreIgnoredWithoutLosingTheSnapshot() {
+    for (bad in listOf("\\"x\\"", "7", "{}", "[[1]]", "[[1,2,3]]", "[[\\"a\\",1]]", "[[-1,0]]", "[[1.5,0]]", "[[1,0.5]]", "[[1,99999999]]", "[true]")) {
+      val file = org.json.JSONObject(envelope()).put("scroll", org.json.JSONTokener(bad).nextValue()).toString()
+      val restored = WearSnapshot.acceptRestored(file, now, "1.0.0", "3")!!
+      assertEquals(bad, text, restored.snapshot)
+      assertTrue(bad, restored.scroll.all { it == null })
+    }
+    val tooMany = org.json.JSONObject(envelope()).put("scroll", org.json.JSONArray(List(WearSnapshot.MAX_SCROLL_LEVELS + 1) { listOf(1, 0) })).toString()
+    assertEquals(emptyList<ScrollPosition?>(), WearSnapshot.acceptRestored(tooMany, now, "1.0.0", "3")!!.scroll)
+    // One bad entry is unknown on its own.
+    val mixed = org.json.JSONObject(envelope()).put("scroll", org.json.JSONArray("[[2,5],\\"x\\",[3,0]]")).toString()
+    assertEquals(listOf(ScrollPosition(2, 5), null, ScrollPosition(3, 0)), WearSnapshot.acceptRestored(mixed, now, "1.0.0", "3")!!.scroll)
+  }
+
+  @Test
+  fun positionsFollowTheAgeVersionBuildAndOneUseRules() {
+    val files = store()
+    assertTrue(files.save(text, 60.0, "1.0.0", "3", positions))
+    now += 61_000
+    assertNull(files.takeRestored("1.0.0", "3"))
+    assertTrue(files.save(text, 60.0, "1.0.0", "3", positions))
+    assertNull(files.takeRestored("1.0.1", "3"))
+    assertTrue(files.save(text, 60.0, "1.0.0", "3", positions))
+    assertEquals(positions, files.takeRestored("1.0.0", "3")!!.scroll)
+    assertNull(files.takeRestored("1.0.0", "3"))
+  }
+
+  @Test
+  fun aSavedPositionIsTakenOnceAndOnlyWhileTheItemExists() {
+    val scroll = WearScrollStore()
+    scroll.restore(listOf(ScrollPosition(4, 12), null, ScrollPosition(9, 0)))
+    assertEquals(ScrollPosition(4, 12), scroll.take(0, 10))
+    assertNull(scroll.take(0, 10))
+    assertNull(scroll.take(1, 10))
+    // The screen has fewer items now: the list starts at the top.
+    assertNull(scroll.take(2, 9))
+    assertNull(scroll.take(2, 10))
+  }
+
+  @Test
+  fun theStoreReportsRecordedPositionsAndKeepsUnappliedOnes() {
+    val scroll = WearScrollStore()
+    assertEquals(emptyList<ScrollPosition?>(), scroll.positions())
+    scroll.restore(listOf(ScrollPosition(5, 0), null, null))
+    scroll.record(1, ScrollPosition(2, 7))
+    assertEquals(listOf(ScrollPosition(5, 0), ScrollPosition(2, 7)), scroll.positions())
+    scroll.take(0, 10)
+    scroll.record(0, ScrollPosition(6, 1))
+    scroll.record(3, ScrollPosition(1, 0))
+    assertEquals(listOf(ScrollPosition(6, 1), ScrollPosition(2, 7), null, ScrollPosition(1, 0)), scroll.positions())
+    scroll.forget(1)
+    assertEquals(listOf(ScrollPosition(6, 1), ScrollPosition(2, 7)), scroll.positions())
+  }
+
   @Test
   fun theRestoreScriptCarriesTheTextAsAStringLiteral() {
     val script = WearSnapshot.restoreScript("{\\"a\\":\\"line\\u2028end\\"}")

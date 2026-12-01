@@ -1,5 +1,6 @@
 import {
   renderModelSwift,
+  renderTreeViewSwift,
   wearAppSwift,
   wearRuntimeSwift,
   wearSnapshotSwift,
@@ -7,6 +8,7 @@ import {
 import {
   mainActivityKt,
   renderModelKt,
+  renderTreeScreenKt,
   wearRuntimeKt,
   wearSnapshotKt,
 } from './platforms/wearos-kotlin'
@@ -55,7 +57,7 @@ describe('watchOS lifecycle', () => {
     const runtime = wearRuntimeSwift()
     const init = between(runtime, 'engine = wear_engine_new()', 'deinit {')
     const bootstrap = init.indexOf('loadBundledScript(name: "bootstrap"')
-    const restore = init.indexOf('WearSnapshot.restoreScript(text)')
+    const restore = init.indexOf('WearSnapshot.restoreScript(restored.snapshot)')
     const app = init.indexOf('loadBundledScript(name: "app"')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
@@ -130,12 +132,12 @@ describe('Wear OS lifecycle', () => {
   it('defines __WEAR_RESTORE__ after bootstrap.js and before the app bundle', () => {
     const start = between(runtime, 'fun start(launchIntent', 'fun shutdown(')
     const bootstrap = start.indexOf('evaluateAsset("bootstrap.js")')
-    const restore = start.indexOf('WearSnapshot.restoreScript(it)')
+    const restore = start.indexOf('WearSnapshot.restoreScript(it.snapshot)')
     const app = start.indexOf('evaluateAsset("app/app.js")')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
     expect(app).toBeGreaterThan(restore)
-    expect(start).toContain('snapshots.take(version, build)')
+    expect(start).toContain('snapshots.takeRestored(version, build)')
   })
 
   it('handles saveSnapshot and seedLevels, and seeds the level cache without drawing', () => {
@@ -174,9 +176,247 @@ describe('Wear OS lifecycle', () => {
       'savesAndTakesOnceThenTheFileIsGone',
       'deletesAMalformedFileAndAnOversizedOne',
       'reportsAWriteThatFailsThroughTheSink',
+      'scrollPositionsRoundTripBesideTheSnapshot',
+      'aFileWrittenBeforePositionsWereKeptStillRestoresTheSnapshot',
+      'malformedPositionsAreIgnoredWithoutLosingTheSnapshot',
+      'positionsFollowTheAgeVersionBuildAndOneUseRules',
+      'aSavedPositionIsTakenOnceAndOnlyWhileTheItemExists',
+      'theStoreReportsRecordedPositionsAndKeepsUnappliedOnes',
     ]) {
       expect(tests).toContain(`fun ${name}()`)
     }
     expect(tests).not.toContain('android.util.Log')
+  })
+})
+
+describe('scroll position across a relaunch', () => {
+  describe('watchOS', () => {
+    const runtime = wearRuntimeSwift()
+    const views = renderTreeViewSwift
+
+    it('records the rows on screen in a plain object, not in published state', () => {
+      expect(renderModelSwift).toContain('let scroll = WearScrollTracker()')
+      expect(renderModelSwift).not.toMatch(/@Published[^\n]*scroll/)
+      expect(wearSnapshotSwift).toContain('final class WearScrollTracker {')
+      expect(wearSnapshotSwift).not.toContain('ObservableObject')
+      expect(wearSnapshotSwift).toContain('private let lock = NSLock()')
+      const screen = between(
+        views,
+        'private struct ScreenScroll: View {',
+        'private func rowContent',
+      )
+      expect(screen).toContain('.onAppear { track(index, visible: true) }')
+      expect(screen).toContain('.onDisappear { track(index, visible: false) }')
+      // The handlers read the model, the body does not depend on a position.
+      expect(screen).not.toContain('@ObservedObject')
+      expect(screen).not.toContain('@Published')
+    })
+
+    it('records only for the level on screen and forgets popped levels', () => {
+      const track = between(views, 'private func track(', 'private func restoreScroll(')
+      expect(track).toContain('guard model.isTopLevel(level) else { return }')
+      expect(renderModelSwift).toContain('func isTopLevel(_ level: Int) -> Bool')
+      expect(renderModelSwift).toContain('scroll.forget(levelsAbove: depth)')
+      expect(renderModelSwift).toContain('scroll.forget(levelsAbove: newPath.count)')
+    })
+
+    it('writes the positions into the envelope when the snapshot is saved', () => {
+      const save = between(runtime, 'private func saveSnapshot(', 'private func seedLevels(')
+      expect(save).toContain('scroll: positions.map { $0?.row }')
+      expect(wearSnapshotSwift).toContain('var scroll: [Int?]?')
+      const encode = between(wearSnapshotSwift, 'static func encode(', 'static func accept(')
+      expect(encode).toContain('scroll: cleanScroll(scroll)')
+      // Beside the script's snapshot, not inside its text.
+      expect(encode).not.toContain('snapshot + ')
+    })
+
+    it('reads positions under the same rules and drops malformed ones alone', () => {
+      const accept = between(wearSnapshotSwift, 'static func accept(', 'static func restoreScript(')
+      expect(accept).toContain('envelope.version == version, envelope.build == build')
+      expect(accept).toContain('age >= 0 && age <= envelope.maxAgeSeconds')
+      expect(accept).toContain('cleanScroll(envelope.scroll)')
+      expect(wearSnapshotSwift).toContain(
+        'scroll = (try? c.decodeIfPresent([Int?].self, forKey: .scroll)) ?? nil',
+      )
+      expect(wearSnapshotSwift).toContain('$0 >= 0 ? $0 : nil')
+      const take = between(wearSnapshotSwift, 'func take(', 'func remove()')
+      expect(take.indexOf('remove()')).toBeLessThan(take.indexOf('WearSnapshot.accept'))
+    })
+
+    it('hands the positions to the model before the app runs, only on a restored launch', () => {
+      const init = between(runtime, 'engine = wear_engine_new()', 'deinit {')
+      const restore = init.indexOf('self.model.scroll.restore(positions)')
+      expect(restore).toBeGreaterThan(init.indexOf('snapshots.take('))
+      expect(restore).toBeLessThan(init.indexOf('loadBundledScript(name: "app"'))
+      const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+      expect(restart).not.toContain('scroll.restore')
+    })
+
+    it('scrolls once to the saved row after the level is drawn, and ignores a missing row', () => {
+      const apply = between(views, 'private func restoreScroll(', 'private func rowContent')
+      expect(apply).toContain(
+        'guard model.isTopLevel(level), let saved = model.scroll.takeRestored(level: level)',
+      )
+      expect(apply).toContain('WearScrollTracker.target(row: saved, rowCount: rowCount)')
+      expect(apply).toContain('proxy.scrollTo(row, anchor: .top)')
+      expect(views).toContain('ScrollViewReader { proxy in')
+      expect(views).toContain('.onAppear { restoreScroll(proxy, rowCount: rows.count) }')
+      expect(wearSnapshotSwift).toContain('row > 0 && row < rowCount ? row : nil')
+      expect(wearSnapshotSwift).toContain('return restored.removeValue(forKey: level)')
+      // Not the APIs the deployment target (watchOS 9) rules out.
+      expect(views).not.toContain('scrollPosition(')
+      expect(views).not.toContain('onScrollGeometryChange')
+    })
+
+    it('keeps a restored position that has not been applied when saving again', () => {
+      expect(wearSnapshotSwift).toContain('return Resolved(row: row, source: .restored)')
+    })
+
+    it('takes the top row from the rows geometry, in screen coordinates', () => {
+      const screen = between(
+        views,
+        'private struct ScreenScroll: View {',
+        'private func rowContent',
+      )
+      // Rows and the line under the navigation bar are measured in the same
+      // space; a named space of the list is not visible from its rows.
+      expect(screen).toContain('value: Double(geometry.frame(in: .global).minY)\n')
+      expect(screen).toContain('- Double(insets(for: row).top)')
+      expect(screen).toContain(
+        'Double(geometry.frame(in: .global).minY) + Double(geometry.safeAreaInsets.top)',
+      )
+      expect(screen).not.toContain('.named(')
+      expect(screen).not.toContain('.coordinateSpace(')
+      expect(screen).toContain('.onPreferenceChange(WearRowTopKey.self)')
+      expect(screen).toContain('model.scroll.reportTop(level: level, row: index, edge: edge)')
+      expect(screen).toContain('model.scroll.reportAreaTop(level: level, edge: edge)')
+      // The report goes to the plain tracker: no state of the view is written.
+      expect(screen).not.toMatch(/@State[^\n]*(top|edge|geometry)/i)
+      expect(wearSnapshotSwift).toContain(
+        'tops.filter { $0.value >= line - edgeTolerance }.min { $0.key < $1.key }?.key',
+      )
+    })
+
+    it('prefers fresh geometry, falls back to appearance, and names the source', () => {
+      const resolved = between(wearSnapshotSwift, 'func resolved()', 'func positions()')
+      const restored = resolved.indexOf('source: .restored')
+      const geometry = resolved.indexOf('source: .geometry')
+      const appearance = resolved.indexOf('source: .appearance')
+      expect(restored).toBeGreaterThanOrEqual(0)
+      expect(geometry).toBeGreaterThan(restored)
+      expect(appearance).toBeGreaterThan(geometry)
+      expect(resolved).toContain('stamp > (eventStamp[level] ?? 0)')
+      expect(wearSnapshotSwift).toContain('enum Source: String {')
+      expect(wearSnapshotSwift).toContain('case geometry, appearance, restored')
+      // A row that left the screen no longer holds an edge.
+      expect(between(wearSnapshotSwift, 'func disappeared(', 'func reportTop(')).toContain(
+        'rowTops[level]?.removeValue(forKey: row)',
+      )
+      const tracker = between(
+        wearSnapshotSwift,
+        'final class WearScrollTracker',
+        '/// The snapshot file',
+      )
+      expect(tracker).not.toContain('@Published')
+      expect(tracker).not.toContain('ObservableObject')
+    })
+
+    it('logs what each level saves, in development builds only', () => {
+      const runtime = wearRuntimeSwift()
+      const save = between(runtime, 'private func saveSnapshot(', 'private func seedLevels(')
+      const log = save.indexOf(
+        'print("[wear] scroll save level=\\(level) row=\\(position.row) source=\\(position.source.rawValue) line=\\(line)")',
+      )
+      expect(log).toBeGreaterThan(save.indexOf('#if DEBUG'))
+      expect(log).toBeLessThan(save.indexOf('#endif'))
+      expect(save.split('#if DEBUG').length).toBe(2)
+    })
+
+    it('learns the line from a probe row held for 0.3 seconds, and chooses the nearest row', () => {
+      const t = wearSnapshotSwift
+      expect(t).toContain('static let holdSeconds = 0.3')
+      expect(t).toContain(
+        'init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime })',
+      )
+      // The probe is row 0, or the row a restore scroll targets.
+      expect(t).toContain('row == (probeRow[level] ?? 0)')
+      expect(t).toContain('func scrollIssued(level: Int, row: Int)')
+      expect(views).toContain('model.scroll.scrollIssued(level: level, row: row)')
+      // Checked when the value leaves and when positions are resolved; learned once.
+      expect(t).toContain(
+        'if time - current.since >= WearScrollTracker.holdSeconds { learn(level, current.value) }',
+      )
+      expect(between(t, 'func resolved()', 'func positions()')).toContain(
+        'time - current.since >= WearScrollTracker.holdSeconds',
+      )
+      expect(between(t, 'private func learn(', 'func reportAreaTop(')).toContain(
+        'guard learned[level] == nil else { return }',
+      )
+      // Own line, else the most recent one of the process, else the area; then appearance.
+      const resolved = between(t, 'func resolved()', 'func positions()')
+      expect(resolved).toContain('let line = learned[level] ?? lastLearned')
+      expect(resolved.indexOf('nearestRow(to: line')).toBeLessThan(
+        resolved.indexOf('firstRow(atOrBelow: area'),
+      )
+      expect(resolved.indexOf('firstRow(atOrBelow: area')).toBeLessThan(
+        resolved.indexOf('source: .appearance'),
+      )
+      expect(t).toContain('return da != db ? da < db : a.key < b.key')
+      // Popping a level keeps what the process learned.
+      expect(between(t, 'func forget(', 'func restore(')).not.toContain('lastLearned')
+      expect(views).toContain('geometry.frame(in: .global).minY')
+    })
+
+    it('keeps the screen hidden only until the scroll, with a time limit', () => {
+      expect(views).toContain('.opacity(held ? 0 : 1)')
+      expect(views).toContain('.task(id: held)')
+    })
+  })
+
+  describe('Wear OS', () => {
+    const runtime = wearRuntimeKt('com.example.a')
+    const model = renderModelKt('com.example.a')
+    const screen = renderTreeScreenKt('com.example.a')
+
+    it('records the centre item and its offset outside composition', () => {
+      expect(model).toContain('val scroll = WearScrollStore()')
+      expect(screen).toContain(
+        'snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }',
+      )
+      expect(screen).toContain('.collect { model.scroll.record(level, it) }')
+      expect(screen).toContain('LaunchedEffect(listState, level)')
+      expect(between(model, 'fun update(', 'fun send(')).toContain(
+        'scroll.forget(next.depth ?: -1)',
+      )
+    })
+
+    it('writes the positions into the envelope when the snapshot is saved', () => {
+      const save = between(runtime, 'private fun saveSnapshot(', 'Ui.seedLevels')
+      expect(save).toContain('model.scroll.positions()')
+      const source = wearSnapshotKt('com.example.a')
+      expect(between(source, 'fun encode(', 'fun acceptRestored(')).toContain(
+        '.put("scroll", positions)',
+      )
+    })
+
+    it('hands the positions to the store before the app runs', () => {
+      const start = between(runtime, 'fun start(launchIntent', 'fun shutdown(')
+      const restore = start.indexOf('model.scroll.restore(it.scroll)')
+      expect(restore).toBeGreaterThan(start.indexOf('snapshots.takeRestored'))
+      expect(restore).toBeLessThan(start.indexOf('evaluateAsset("app/app.js")'))
+      const channel = wearDevChannelDebugKt('com.example.a')
+      const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
+      expect(restart).not.toContain('scroll.restore')
+    })
+
+    it('creates the list state of a level with its saved position, once, when the item exists', () => {
+      expect(screen).toContain('model.scroll.take(level, listItemCount(screen))')
+      expect(screen).toContain('ScalingLazyListState(saved.index, saved.offset)')
+      expect(screen).toContain('listStates.getOrPut(level)')
+      const source = wearSnapshotKt('com.example.a')
+      expect(source).toContain('val position = restored.remove(level) ?: return null')
+      expect(source).toContain('if (position.index < itemCount) position else null')
+      expect(source).not.toMatch(/import android\./)
+    })
   })
 })

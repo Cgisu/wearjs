@@ -444,7 +444,9 @@ ${
     try {
       val args = JSONObject(argsJson)
       val (version, build) = appVersionAndBuild()
-      val saved = snapshots.save(args.getString("snapshot"), args.getDouble("maxAgeSeconds"), version, build)
+      val saved = snapshots.save(
+        args.getString("snapshot"), args.getDouble("maxAgeSeconds"), version, build, model.scroll.positions(),
+      )
       complete(null, if (saved) null else "the snapshot could not be written")
     } catch (error: Exception) {
       complete(null, "invalid snapshot")
@@ -538,7 +540,11 @@ ${
       // A snapshot the app saved when it left the front, offered to the app
       // before its bundle runs. It is read once: the file is gone after this.
       val (version, build) = appVersionAndBuild()
-      snapshots.take(version, build)?.let { evaluateOnJsThread(WearSnapshot.restoreScript(it), "restore.js") }
+      snapshots.takeRestored(version, build)?.let {
+        // The positions are in place before any render of the app.
+        model.scroll.restore(it.scroll)
+        evaluateOnJsThread(WearSnapshot.restoreScript(it.snapshot), "restore.js")
+      }
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \\"wear sync\\"")
       }
@@ -1093,6 +1099,8 @@ class RenderModel {
   /** The last payload received for each stack depth (index = depth). */
   val levels = mutableStateOf<List<RenderPayload>>(emptyList())
   var runtime: WearRuntime? = null
+  /** Where each level's list is scrolled to; a plain object, never read by composition. */
+  val scroll = WearScrollStore()
 
   /**
    * The payloads of the screens below the top one, ahead of the first render of
@@ -1103,6 +1111,7 @@ class RenderModel {
   }
 
   fun update(next: RenderPayload) {
+    scroll.forget(next.depth ?: -1)
     levels.value = RenderPayload.cacheLevels(levels.value, next)
     payload.value = next
   }
@@ -1197,7 +1206,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -1403,7 +1414,10 @@ fun RenderTreeScreen(model: RenderModel) {
   // The JS stack owns navigation; the platform back gestures pop it.
   BackHandler(enabled = depth > 0) { model.send("__back") }
   // One list state per depth: a covered screen keeps its scroll position and a
-  // newly pushed one starts at the top.
+  // newly pushed one starts at the top. A level of a restored launch starts at
+  // its saved position: the state is created with it, so the first frame
+  // already shows it (ScalingLazyListState takes the initial centre item and
+  // its offset).
   val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
   listStates.keys.removeAll { it > depth }
   val background = model.levels.value.getOrNull(depth - 1) ?: payload
@@ -1414,9 +1428,19 @@ fun RenderTreeScreen(model: RenderModel) {
     hasBackground = depth > 0,
   ) { isBackground ->
     val level = if (isBackground) depth - 1 else depth
-    val listState = listStates.getOrPut(level) { ScalingLazyListState() }
+    val screen = if (isBackground) background else payload
+    val listState = listStates.getOrPut(level) {
+      val saved = model.scroll.take(level, listItemCount(screen))
+      if (saved == null) ScalingLazyListState() else ScalingLazyListState(saved.index, saved.offset)
+    }
+    // Recorded outside composition: reading the state in a flow does not
+    // recompose the screen as the list scrolls.
+    LaunchedEffect(listState, level) {
+      snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
+        .collect { model.scroll.record(level, it) }
+    }
     RenderScreenList(
-      if (isBackground) background else payload,
+      screen,
       model,
       listState,
       showBackButton = false,
@@ -1424,6 +1448,10 @@ fun RenderTreeScreen(model: RenderModel) {
     )
   }
 }
+
+/** The items a screen's list has: its title and one per run of the body. */
+private fun listItemCount(payload: RenderPayload): Int =
+  (if (payload.title != null) 1 else 0) + chipRuns(payload.body).size
 
 /** One screen's scrollable list; the Back button is only for the no-depth fallback. */
 @Composable
@@ -1967,6 +1995,7 @@ export const wearSnapshotKt = (
   packageName: string = SHELL_PACKAGE,
 ): string => `package ${packageName}
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -1983,9 +2012,27 @@ object WearSnapshot {
   /** A file larger than this is not read (the app saves at most 256 kB). */
   const val MAX_FILE_BYTES = 300_000L
 
-  /** The file's content: the snapshot with the time and the app's version and build. */
-  fun encode(snapshot: String, maxAgeSeconds: Double, nowMillis: Long, version: String, build: String): String? {
+  /** The most navigation levels whose scroll positions are kept. */
+  const val MAX_SCROLL_LEVELS = 64
+
+  /** The file's content: the snapshot with the time, the app's version and build, and the scroll positions. */
+  fun encode(
+    snapshot: String,
+    maxAgeSeconds: Double,
+    nowMillis: Long,
+    version: String,
+    build: String,
+    scroll: List<ScrollPosition?> = emptyList(),
+  ): String? {
     if (snapshot.isEmpty() || !(maxAgeSeconds > 0) || maxAgeSeconds.isInfinite()) return null
+    val positions = JSONArray()
+    for (position in scroll.take(MAX_SCROLL_LEVELS)) {
+      if (position == null) {
+        positions.put(JSONObject.NULL)
+      } else {
+        positions.put(JSONArray().put(position.index).put(position.offset))
+      }
+    }
     return JSONObject()
       .put("v", LAYOUT_VERSION)
       .put("savedAt", nowMillis)
@@ -1993,14 +2040,17 @@ object WearSnapshot {
       .put("version", version)
       .put("build", build)
       .put("snapshot", snapshot)
+      .put("scroll", positions)
       .toString()
   }
 
   /**
-   * The snapshot text when the file is readable, no older than its window, not
-   * from the future, and written by this version and build; otherwise null.
+   * The snapshot and its scroll positions when the file is readable, no older
+   * than its window, not from the future, and written by this version and
+   * build; otherwise null. Positions that cannot be read are dropped on their
+   * own: the snapshot is still returned.
    */
-  fun accept(text: String, nowMillis: Long, version: String, build: String): String? {
+  fun acceptRestored(text: String, nowMillis: Long, version: String, build: String): Restored? {
     return try {
       val envelope = JSONObject(text)
       if (envelope.getInt("v") != LAYOUT_VERSION) return null
@@ -2009,11 +2059,41 @@ object WearSnapshot {
       val snapshot = envelope.getString("snapshot")
       if (snapshot.isEmpty() || !(maxAgeSeconds > 0) || maxAgeSeconds.isInfinite()) return null
       val ageMillis = nowMillis - envelope.getLong("savedAt")
-      if (ageMillis >= 0 && ageMillis <= maxAgeSeconds * 1000) snapshot else null
+      if (ageMillis >= 0 && ageMillis <= maxAgeSeconds * 1000) Restored(snapshot, readScroll(envelope)) else null
     } catch (error: Exception) {
       null
     }
   }
+
+  /** The snapshot text alone; see [acceptRestored]. */
+  fun accept(text: String, nowMillis: Long, version: String, build: String): String? =
+    acceptRestored(text, nowMillis, version, build)?.snapshot
+
+  /**
+   * The positions of the envelope: one entry per level, [index, offset] or
+   * null. A file without them (written by an earlier shell), a field of
+   * another shape, or too many levels gives none; one malformed entry is
+   * unknown on its own.
+   */
+  private fun readScroll(envelope: JSONObject): List<ScrollPosition?> {
+    return try {
+      val array = envelope.optJSONArray("scroll") ?: return emptyList()
+      if (array.length() > MAX_SCROLL_LEVELS) return emptyList()
+      (0 until array.length()).map { level ->
+        val pair = array.optJSONArray(level)
+        val index = (pair?.opt(0) as? Number)?.toDouble()
+        val offset = (pair?.opt(1) as? Number)?.toDouble()
+        if (pair == null || pair.length() != 2 || index == null || offset == null) null
+        else if (index < 0 || index != Math.floor(index) || index > Int.MAX_VALUE) null
+        else if (offset != Math.floor(offset) || Math.abs(offset) > MAX_SCROLL_OFFSET) null
+        else ScrollPosition(index.toInt(), offset.toInt())
+      }
+    } catch (error: Exception) {
+      emptyList()
+    }
+  }
+
+  private const val MAX_SCROLL_OFFSET = 1_000_000.0
 
   /**
    * The script that defines __WEAR_RESTORE__ from the snapshot text. The text
@@ -2023,6 +2103,67 @@ object WearSnapshot {
   fun restoreScript(text: String): String {
     val quoted = JSONObject.quote(text).replace("\\u2028", "\\\\u2028").replace("\\u2029", "\\\\u2029")
     return "try { globalThis.__WEAR_RESTORE__ = JSON.parse(" + quoted + ") } catch (e) {}"
+  }
+}
+
+/** What a readable, current file holds: the script's snapshot and, per navigation level, its scroll position. */
+data class Restored(val snapshot: String, val scroll: List<ScrollPosition?>)
+
+/**
+ * Where a list was scrolled to: the item closest to the centre of the screen
+ * (an index among the list's items) and its offset, as
+ * ScalingLazyListState.centerItemIndex and centerItemScrollOffset report them.
+ */
+data class ScrollPosition(val index: Int, val offset: Int)
+
+/**
+ * The scroll position of each navigation level. The UI records into it as a
+ * list scrolls, the engine thread reads it when a snapshot is saved, and a
+ * restored launch fills it from the file; it is a plain object, so recording a
+ * position never recomposes anything.
+ */
+class WearScrollStore {
+  private val recorded = HashMap<Int, ScrollPosition>()
+  private val restored = HashMap<Int, ScrollPosition>()
+
+  @Synchronized
+  fun record(level: Int, position: ScrollPosition) {
+    recorded[level] = position
+  }
+
+  /** Takes the positions of a restored launch, one per level (null: none). */
+  @Synchronized
+  fun restore(positions: List<ScrollPosition?>) {
+    restored.clear()
+    positions.forEachIndexed { level, position -> if (position != null) restored[level] = position }
+  }
+
+  /**
+   * The saved position of a level, once: a later call returns null. A position
+   * whose item the list no longer has ([itemCount] items now) is dropped, and
+   * the list starts at the top.
+   */
+  @Synchronized
+  fun take(level: Int, itemCount: Int): ScrollPosition? {
+    val position = restored.remove(level) ?: return null
+    return if (position.index < itemCount) position else null
+  }
+
+  /** Levels above [levelsAbove] were popped: their positions are gone. */
+  @Synchronized
+  fun forget(levelsAbove: Int) {
+    recorded.keys.removeAll { it > levelsAbove }
+    restored.keys.removeAll { it > levelsAbove }
+  }
+
+  /**
+   * One entry per level up to the highest known, null where unknown. A saved
+   * position that has not been applied yet is kept as it was.
+   */
+  @Synchronized
+  fun positions(): List<ScrollPosition?> {
+    val highest = (recorded.keys + restored.keys).maxOrNull() ?: return emptyList()
+    return (0..minOf(highest, WearSnapshot.MAX_SCROLL_LEVELS - 1)).map { restored[it] ?: recorded[it] }
   }
 }
 
@@ -2038,8 +2179,14 @@ class WearSnapshotFile(
   private val log: (String) -> Unit,
 ) {
   /** Replaces the file in one step, so a reader sees the old or the new content. */
-  fun save(snapshot: String, maxAgeSeconds: Double, version: String, build: String): Boolean {
-    val content = WearSnapshot.encode(snapshot, maxAgeSeconds, clock(), version, build) ?: return false
+  fun save(
+    snapshot: String,
+    maxAgeSeconds: Double,
+    version: String,
+    build: String,
+    scroll: List<ScrollPosition?> = emptyList(),
+  ): Boolean {
+    val content = WearSnapshot.encode(snapshot, maxAgeSeconds, clock(), version, build, scroll) ?: return false
     return try {
       val directory = file.parentFile ?: return false
       directory.mkdirs()
@@ -2055,9 +2202,9 @@ class WearSnapshotFile(
 
   /**
    * Reads the file and deletes it, whatever it holds, so a snapshot that makes
-   * the app fail cannot do so twice. Returns the snapshot text when it fits.
+   * the app fail cannot do so twice. Returns the snapshot and its positions when it fits.
    */
-  fun take(version: String, build: String): String? {
+  fun takeRestored(version: String, build: String): Restored? {
     if (!file.exists()) return null
     val text = try {
       if (file.length() > WearSnapshot.MAX_FILE_BYTES) null else file.readText(Charsets.UTF_8)
@@ -2067,10 +2214,13 @@ class WearSnapshotFile(
     }
     remove()
     if (text == null) return null
-    val snapshot = WearSnapshot.accept(text, clock(), version, build)
-    if (snapshot == null) log("the saved snapshot was not used")
-    return snapshot
+    val restored = WearSnapshot.acceptRestored(text, clock(), version, build)
+    if (restored == null) log("the saved snapshot was not used")
+    return restored
   }
+
+  /** The snapshot text alone; see [takeRestored]. */
+  fun take(version: String, build: String): String? = takeRestored(version, build)?.snapshot
 
   fun remove() {
     try {

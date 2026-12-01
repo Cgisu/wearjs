@@ -46,8 +46,8 @@ const app = defineApp({
 ```
 
 The hooks receive `{ state, phase, set, navigate, back }`. The state must be
-JSON-serializable (at most 256 kB) and hold no secrets; timers, requests and scroll position are not
-restored, and `onEnter` runs again for each restored screen. The guide's app model page has the
+JSON-serializable (at most 256 kB) and hold no secrets; timers and requests are not restored, and
+`onEnter` runs again for each restored screen. Each screen comes back scrolled to the row the user left it at, as long as its list still has that row. The guide's app model page has the
 details.
 
 ## Render-tree reference
