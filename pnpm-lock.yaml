@@ -77,6 +77,12 @@ importers:
 
   packages/core: {}
 
+  packages/create-wear:
+    dependencies:
+      '@wearjs/cli':
+        specifier: workspace:^
+        version: link:../cli
+
   packages/devtools:
     dependencies:
       vue:

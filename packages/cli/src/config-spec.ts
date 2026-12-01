@@ -50,7 +50,7 @@ export const CONFIG_SPEC = {
     type: 'string',
     required: true,
     description:
-      'Directory, relative to the project, with the app source; `<appDir>/app.js` is the entry. `wear init` writes `app`.',
+      'Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.',
     pattern: NON_BLANK,
     example: 'app',
   },

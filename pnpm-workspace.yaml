@@ -7,4 +7,5 @@ packages:
   - 'packages/chrome-extension'
   - 'packages/vscode-extension'
   - 'packages/cli'
+  - 'packages/create-wear'
   - 'packages/plugins/*'

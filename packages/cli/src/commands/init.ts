@@ -4,16 +4,164 @@ import { CONFIG_FILE, WearConfig, validateConfig, writeConfig } from '../config'
 import { CONFIG_SCHEMA_PATH } from '../config-spec'
 import { writeFileEnsuring } from '../fsutil'
 import { starterAppJs } from '../platforms/shell-bootstrap'
+import { cliVersion } from '../version'
 
 export interface InitOptions {
   projectDir: string
   appName: string
   appId: string
   appDir?: string
+  /** Write the starter as `<appDir>/app.ts` with typed routes, and a `tsconfig.json`. */
+  typescript?: boolean
+  /**
+   * Write a `package.json` (when the project has none) with the `@wearjs`
+   * dependencies and the `dev` and `sync` scripts, and with `typescript` and a
+   * `typecheck` script for a TypeScript project.
+   */
+  packageJson?: boolean
+  /** The `name` of the written `package.json`; derived from the app name by default. */
+  packageName?: string
 }
 
-/** Create wear.config.json and a starter Glance app. */
-export function initProject(options: InitOptions): { configPath: string; config: WearConfig } {
+export interface InitResult {
+  configPath: string
+  config: WearConfig
+  /** The files this call wrote, relative to the project. */
+  files: string[]
+  /** What the developer has to do by hand, for example when a `package.json` already exists. */
+  notes: string[]
+}
+
+/**
+ * The range of the `typescript` devDependency of a TypeScript project. It is
+ * the range this repository type-checks with; a test keeps the two equal.
+ * Not 7: that release has no ES5 target and no programmatic API.
+ */
+export const TYPESCRIPT_RANGE = '^5.9.3'
+
+/** The packages every project depends on; the CLI is a devDependency. */
+export const PROJECT_DEPENDENCIES = ['@wearjs/core', '@wearjs/ui', '@wearjs/wearx'] as const
+
+/** An npm package name derived from free text. */
+export function packageNameFrom(text: string): string {
+  const name = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return name === '' ? 'wear-app' : name
+}
+
+/** Starter Glance app written by `wear init --typescript` into `<appDir>/app.ts`. */
+export const starterAppTs = `import { defineApp, screen, metric, list, button, progressRing } from '@wearjs/ui'
+
+interface State {
+  heartRate: number
+  goal: number
+}
+
+// Each screen id and the parameters it takes; \`undefined\` is a screen
+// without parameters. \`navigate\` is checked against this map.
+interface Routes {
+  home: undefined
+  detail: { workout: string }
+}
+
+const app = defineApp<State, Routes>({
+  state: {
+    heartRate: 72,
+    goal: 0.65,
+  },
+  screens: {
+    home: ({ state, navigate }) =>
+      screen({
+        title: 'Workouts',
+        body: [
+          metric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
+          progressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
+          list({
+            items: [
+              { id: 'run', label: 'Outdoor Run' },
+              { id: 'swim', label: 'Pool Swim' },
+            ],
+            // Hand the tapped workout to the detail screen as a route param,
+            // typed as \`Routes['detail']\`.
+            onSelect: id => navigate('detail', { workout: id }),
+          }),
+        ],
+      }),
+    detail: ({ params, back }) =>
+      screen({
+        title: 'Workout',
+        body: [
+          metric({ label: 'Selected', value: params.workout }),
+          button({ label: 'Done', onTap: () => back(), role: 'primary' }),
+        ],
+      }),
+  },
+})
+
+app.start()
+`
+
+/**
+ * The `tsconfig.json` of a TypeScript project. The bundler removes the types
+ * and `tsc --noEmit` checks them; `DOM` supplies the `console`, timer and
+ * `fetch` declarations the watch engines also provide.
+ */
+export const tsconfigFor = (appDir: string): string =>
+  `${JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2017',
+        lib: ['ES2017', 'DOM'],
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        strict: true,
+        noEmit: true,
+        isolatedModules: true,
+        skipLibCheck: true,
+        forceConsistentCasingInFileNames: true,
+      },
+      include: [appDir.split(path.sep).join('/')],
+    },
+    null,
+    2,
+  )}\n`
+
+/** The `package.json` of a new project. */
+export function packageJsonFor(options: {
+  name: string
+  appName: string
+  typescript: boolean
+}): string {
+  const range = `^${cliVersion()}`
+  const scripts: Record<string, string> = { dev: 'wear dev', sync: 'wear sync' }
+  const devDependencies: Record<string, string> = { '@wearjs/cli': range }
+  if (options.typescript) {
+    scripts.typecheck = 'tsc --noEmit'
+    devDependencies.typescript = TYPESCRIPT_RANGE
+  }
+  return `${JSON.stringify(
+    {
+      name: options.name,
+      version: '0.1.0',
+      private: true,
+      description: options.appName,
+      scripts,
+      dependencies: Object.fromEntries(PROJECT_DEPENDENCIES.map(name => [name, range])),
+      devDependencies,
+    },
+    null,
+    2,
+  )}\n`
+}
+
+/**
+ * Create wear.config.json and a starter Glance app (`app.js`, or `app.ts` with
+ * `typescript`). Files that exist are never overwritten, and an app that
+ * already has the other entry is not given a second one.
+ */
+export function initProject(options: InitOptions): InitResult {
   const { projectDir } = options
   const configPath = path.join(projectDir, CONFIG_FILE)
   if (fs.existsSync(configPath)) {
@@ -26,12 +174,46 @@ export function initProject(options: InitOptions): { configPath: string; config:
     appName: options.appName,
     appDir: options.appDir ?? 'app',
   })
+  const files: string[] = []
+  const notes: string[] = []
+  const write = (file: string, content: string): void => {
+    writeFileEnsuring(path.join(projectDir, file), content)
+    files.push(file)
+  }
   writeConfig(projectDir, config)
+  files.push(CONFIG_FILE)
 
-  const entry = path.join(projectDir, config.appDir, 'app.js')
-  if (!fs.existsSync(entry)) {
-    writeFileEnsuring(entry, starterAppJs)
+  const typescript = Boolean(options.typescript)
+  const entryName = typescript ? 'app.ts' : 'app.js'
+  const hasEntry = ['app.js', 'app.ts'].some(name =>
+    fs.existsSync(path.join(projectDir, config.appDir, name)),
+  )
+  if (!hasEntry) {
+    write(path.join(config.appDir, entryName), typescript ? starterAppTs : starterAppJs)
   }
 
-  return { configPath, config }
+  if (typescript && !fs.existsSync(path.join(projectDir, 'tsconfig.json'))) {
+    write('tsconfig.json', tsconfigFor(config.appDir))
+  }
+
+  if (options.packageJson) {
+    if (fs.existsSync(path.join(projectDir, 'package.json'))) {
+      notes.push(
+        typescript
+          ? 'package.json exists and was not changed. Add typescript to devDependencies and "typecheck": "tsc --noEmit" to scripts.'
+          : 'package.json exists and was not changed.',
+      )
+    } else {
+      write(
+        'package.json',
+        packageJsonFor({
+          name: options.packageName ?? packageNameFrom(config.appName),
+          appName: config.appName,
+          typescript,
+        }),
+      )
+    }
+  }
+
+  return { configPath, config, files, notes }
 }

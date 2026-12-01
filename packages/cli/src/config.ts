@@ -9,7 +9,7 @@ export interface WearConfig {
   $schema?: string
   appId: string
   appName: string
-  /** Directory with the app source; `<appDir>/app.js` is the entry. */
+  /** Directory with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. */
   appDir: string
   /** Marketing version shown in the stores, dotted numbers. Default `1.0.0`. */
   version?: string

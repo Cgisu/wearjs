@@ -1664,3 +1664,138 @@ describe('wear dev source positions and the editor', () => {
     expect(lines).toContain('[app] plain')
   })
 })
+
+describe('wear dev with a TypeScript entry', () => {
+  let dir: string
+  let server: DevServer
+  let lines: string[]
+  let token: string
+  let toolsDir: string
+  let launched: { command: string; args: string[] }[]
+  const entry = (): string => path.join(dir, 'app/app.ts')
+
+  // Interface and annotations above the marker, so a line of the bundle is
+  // not a line of the source.
+  const source = (word: string, extra = ''): string =>
+    [
+      'interface Greeting {',
+      '  word: string',
+      '  count: number',
+      '}',
+      extra,
+      `const greeting: Greeting = { word: '${word}', count: 1 }`,
+      'globalThis.flag = greeting.word + ":" + __WEAR_DEV__ + ":MARK_TS"',
+      '',
+    ].join('\n')
+
+  const bundleUrl = (): string => `http://127.0.0.1:${server.port}/__wear/app.js`
+  const post = (route: string, body: unknown) =>
+    request(server, `/__wear/${route}?token=${token}`, {
+      method: 'POST',
+      headers: { Origin: `http://127.0.0.1:${server.port}` },
+      body: JSON.stringify(body),
+    })
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-dev-ts-'))
+    initProject({ projectDir: dir, appName: 'Dev', appId: 'com.example.dev', typescript: true })
+    fs.writeFileSync(entry(), source('one'))
+    toolsDir = devtoolsFixture()
+    lines = []
+    launched = []
+    server = await startDevServer(dir, {
+      port: 0,
+      previewEntry: PREVIEW_ENTRY,
+      devtoolsDir: toolsDir,
+      deviceBundle: true,
+      editor: 'code',
+      editorHost: {
+        env: {},
+        onPath: () => false,
+        now: () => Date.now(),
+        spawn: (command: string, args: string[]): ChildProcess => {
+          launched.push({ command, args })
+          return Object.assign(new EventEmitter(), { unref: () => undefined }) as ChildProcess
+        },
+      },
+      log: line => lines.push(line),
+    })
+    token = tokenOf((await request(server, '/')).body)
+  }, WAIT)
+
+  afterEach(async () => {
+    await server.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(toolsDir, { recursive: true, force: true })
+  })
+
+  it('serves the browser bundle without the types', async () => {
+    const app = await request(server, '/__wear/app.js')
+    expect(app.status).toBe(200)
+    expect(app.body).toContain('"one"')
+    expect(app.body).toContain('sourceMappingURL=data:application/json;base64,')
+    expect(app.body).not.toMatch(/interface Greeting|: Greeting|word: string/)
+  })
+
+  it('keeps a device bundle of the entry, lowered to ES5, that declares its content id', () => {
+    const build = server.deviceBundles.current()
+    expect(build).toBeDefined()
+    expect(build!.code).toContain('"one"')
+    expect(build!.code).not.toMatch(/=>|\bconst\b|\blet\b|interface Greeting/)
+  })
+
+  it(
+    'rebuilds and reloads when the entry changes',
+    async () => {
+      const events = openEvents(server, token)
+      await events.waitFor('build-ok')
+      const from = events.messages.length
+      fs.writeFileSync(entry(), source('two'))
+      await events.waitFor('reload', from)
+      expect((await request(server, '/__wear/app.js')).body).toContain('"two"')
+      events.close()
+    },
+    WAIT * 2,
+  )
+
+  it(
+    'reports a type-position syntax error against app/app.ts and recovers',
+    async () => {
+      const events = openEvents(server, token)
+      await events.waitFor('build-ok')
+      let from = events.messages.length
+      fs.writeFileSync(entry(), source('one', 'type Broken = ;'))
+      const failure = await events.waitFor('build-error', from)
+      expect(String(failure.text)).toContain('app/app.ts')
+      expect((await request(server, '/__wear/app.js')).body).toContain('"one"')
+      from = events.messages.length
+      fs.writeFileSync(entry(), source('fixed'))
+      await events.waitFor('reload', from)
+      expect((await request(server, '/__wear/app.js')).body).toContain('"fixed"')
+      events.close()
+    },
+    WAIT * 2,
+  )
+
+  it('maps a position of the browser bundle to the line of app/app.ts', async () => {
+    const code = (await request(server, '/__wear/app.js')).body.split('\n')
+    const line = code.findIndex(text => text.includes('MARK_TS')) + 1
+    const column = code[line - 1].indexOf('MARK_TS') + 1
+    expect(line).toBeGreaterThan(0)
+    const build = /"buildId":"(\d+)"/.exec((await request(server, '/')).body)?.[1]
+    const res = await post('resolve', { build, frames: [{ url: bundleUrl(), line, column }] })
+    expect(res.status).toBe(200)
+    expect(JSON.parse(res.body).frames).toEqual([
+      expect.objectContaining({ file: 'app/app.ts', line: 7, inProject: true }),
+    ])
+  })
+
+  it('opens app/app.ts in the editor and nothing outside the bundle', async () => {
+    const opened = await post('open', { file: 'app/app.ts', line: 7, column: 3 })
+    expect(opened.status).toBe(204)
+    expect(launched).toHaveLength(1)
+    expect(launched[0].args).toEqual(['--goto', `${fs.realpathSync(dir)}/app/app.ts:7:3`])
+    fs.writeFileSync(path.join(dir, 'app/other.ts'), 'export {}\n')
+    expect((await post('open', { file: 'app/other.ts', line: 1 })).status).toBe(404)
+  })
+})

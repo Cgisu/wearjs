@@ -1,0 +1,51 @@
+{
+  "name": "create-wear",
+  "version": "0.1.0-alpha.1",
+  "description": "Create a wear.js smartwatch app: npm create wear@latest my-app",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git",
+    "directory": "packages/create-wear"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "wearable",
+    "watchos",
+    "wear-os",
+    "create",
+    "scaffold",
+    "wearjs"
+  ],
+  "bin": {
+    "create-wear": "bin/create-wear.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@wearjs/cli": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

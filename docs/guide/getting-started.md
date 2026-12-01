@@ -20,9 +20,37 @@ The packages are not published to npm yet. The commands below show how a project
 
 The generated projects target watchOS 9 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for the two platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
 
+## Create a project
+
+```sh
+npm create wear@latest my-app
+cd my-app
+npm install
+```
+
+`create-wear` makes the directory `my-app` (a new one, or an empty one that exists) and writes a complete TypeScript project in it. It needs the directory name and nothing else. The app name and the app id are derived from the name, and each can be set: `--app-name <name>` and `--app-id <id>`. npm passes flags to the initializer after `--`:
+
+```sh
+npm create wear@latest my-app -- --app-name "My Watch App" --app-id com.example.mywatchapp
+npm create wear@latest my-app -- --javascript
+```
+
+`--javascript` writes `app/app.js` and leaves out TypeScript. `create-wear` stops with a message when the directory is not empty, when the id is not reverse-DNS, or when the directory argument is missing, and it creates nothing in those cases.
+
+| File               | Content                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json`     | The `@wearjs/core`, `@wearjs/ui`, and `@wearjs/wearx` dependencies, `@wearjs/cli` and `typescript` as development dependencies, and the scripts `dev`, `sync`, and `typecheck`. |
+| `wear.config.json` | The app name and id, and the app directory (see [Configuration](configuration.md)).                                                                                             |
+| `app/app.ts`       | The starter app with [typed routes](app-model.md#typed-routes).                                                                                                                 |
+| `tsconfig.json`    | The configuration `npm run typecheck` uses.                                                                                                                                     |
+| `.gitignore`       | `node_modules/`, `.DS_Store`, and `*.log`.                                                                                                                                      |
+| `README.md`        | The commands of the project.                                                                                                                                                    |
+
+A project made with `--javascript` has no `tsconfig.json`, no `typecheck` script, and no `typescript` dependency. The next steps are the ones in the sections below: `npm run dev` for the browser preview, `npx wear add watchos` or `npx wear add wearos`, and `npm run sync`.
+
 ## Install
 
-Install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/ui` imports `@wearjs/wearx` and declares it as a peer, so install it too. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
+To add wear.js to a folder that already exists, install the CLI as a development dependency, and the runtime packages as dependencies. `@wearjs/ui` imports `@wearjs/wearx` and declares it as a peer, so install it too. Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated package.
 
 ```sh
 npm install --save-dev @wearjs/cli
@@ -31,7 +59,7 @@ npm install @wearjs/core @wearjs/ui @wearjs/wearx
 
 The plugins are separate packages, installed when the app uses them: `@wearjs/plugin-haptics`, `@wearjs/plugin-storage`, `@wearjs/plugin-health`, and `@wearjs/plugin-phone-link` (see [Plugins](plugins.md)).
 
-## Create a project
+## Initialize a project in the current folder
 
 ```sh
 npx wear init "My Watch App" com.example.mywatchapp
@@ -44,7 +72,19 @@ npx wear init "My Watch App" com.example.mywatchapp
 | `wear.config.json` | The app name and id, the app directory, and a `$schema` key that points editors at the JSON Schema (see [Configuration](configuration.md)).      |
 | `app/app.js`       | A starter app: a home screen with a metric, a progress ring, and a list, and a detail screen that receives the chosen item as a route parameter. |
 
-`--app-dir <dir>` puts the source somewhere other than `app`. The entry is always `<appDir>/app.js`; `wear sync` and `wear dev` stop with a message when it does not exist.
+`--app-dir <dir>` puts the source somewhere other than `app`. The entry is `<appDir>/app.js` or `<appDir>/app.ts`; `wear sync` and `wear dev` stop with a message when neither exists, and when both do ([A TypeScript app](#a-typescript-app)).
+
+## A TypeScript app
+
+```sh
+npx wear init "My Watch App" com.example.mywatchapp --typescript
+```
+
+`--typescript` writes the starter as `app/app.ts`, with typed routes, and a `tsconfig.json`. When the folder has no `package.json` it also writes one, with the dependencies, the scripts `dev`, `sync`, and `typecheck`, and `typescript` as a development dependency; an existing `package.json` is left as it is, and the command prints what to add. Files that exist are never overwritten, and an app that already has `app.js` is not given an `app.ts`.
+
+An app may have `<appDir>/app.ts` instead of `<appDir>/app.js`, whichever way the project was made. `wear dev`, `wear sync`, `wear build`, and `wear run` treat the two the same. The CLI does not check types: the bundler removes them, and type errors do not stop a build or a reload. Run your own `tsc` for that, which is what `npm run typecheck` does (`tsc --noEmit` with the project's `tsconfig.json`). Other files of the app may be `.ts` too; only the entry's name is fixed. Source positions in errors, and the editor a click opens, name the `.ts` file and its line.
+
+The `tsconfig.json` that `wear init --typescript` writes uses `moduleResolution` `Bundler`, strict checking, and the `DOM` library for the `console`, timer, and `fetch` declarations that the watch engines also provide. It does not describe the engines' limits ([What the watch engines support](engines.md)).
 
 ```json wear.config.json
 {

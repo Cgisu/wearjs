@@ -25,8 +25,8 @@ npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
 
-`wear init` writes `wear.config.json` and a starter app in `app/app.js`. `wear doctor` checks that
-the toolchains for each platform are installed.
+`wear init` writes `wear.config.json` and a starter app in `app/app.js`, or in `app/app.ts` with
+`--typescript`. `wear doctor` checks that the toolchains for each platform are installed.
 
 ## Generated platform projects
 
@@ -54,9 +54,10 @@ Create wear.config.json and a starter Glance app.
 | `<appName>` | human readable app name, e.g. "My Watch App" |
 | `<appId>`   | reverse-DNS id, e.g. com.example.mywatchapp  |
 
-| Option            | Default | Description                 |
-| ----------------- | ------- | --------------------------- |
-| `--app-dir <dir>` | `app`   | directory of the app source |
+| Option            | Default | Description                                                                                           |
+| ----------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| `--app-dir <dir>` | `app`   | directory of the app source                                                                           |
+| `--typescript`    |         | write the starter as app.ts with typed routes, a tsconfig.json, and a package.json when there is none |
 
 ### `wear add <platform>`
 
@@ -164,7 +165,7 @@ Check platform toolchains and review the project configuration.
 | -------------- | -------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `appId`        | string, required                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                     |
 | `appName`      | string, required                 |           | Human readable app name shown on the watch.                                                                                                                 |
-| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` is the entry. `wear init` writes `app`.                                          |
+| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                     |
 | `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                 |
 | `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.       |
 | `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated. |

@@ -19,19 +19,31 @@ export interface SyncResult {
   assets: { count: number; bytes: number; skipped: string[] }
 }
 
+/** The file names an app entry can have, in the order they are looked for. */
+export const APP_ENTRY_FILES = ['app.js', 'app.ts'] as const
+
 /**
  * The app entry file for a project, or an error that says how to fix it.
- * Shared by `wear sync` and `wear dev`.
+ * The entry is `<appDir>/app.js` or `<appDir>/app.ts`; the bundler removes the
+ * types of a TypeScript entry and does not check them. Shared by `wear sync`,
+ * `wear dev`, `wear build` and `wear run`.
  */
 export function resolveAppEntry(projectDir: string): string {
   const config = loadConfig(projectDir)
-  const entry = path.join(projectDir, config.appDir, 'app.js')
-  if (!fs.existsSync(entry)) {
+  const found = APP_ENTRY_FILES.map(name => path.join(projectDir, config.appDir, name)).filter(
+    file => fs.existsSync(file),
+  )
+  if (found.length > 1) {
     throw new Error(
-      `App entry "${config.appDir}/app.js" does not exist. Run "wear init" or fix appDir in wear.config.json.`,
+      `Both "${config.appDir}/app.js" and "${config.appDir}/app.ts" exist. Keep one app entry and remove the other.`,
     )
   }
-  return entry
+  if (found.length === 0) {
+    throw new Error(
+      `App entry "${config.appDir}/app.js" or "${config.appDir}/app.ts" does not exist. Run "wear init" or fix appDir in wear.config.json.`,
+    )
+  }
+  return found[0]
 }
 
 /** The compile-time constants every bundle defines; release bundles fold the dev hooks away. */

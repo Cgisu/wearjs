@@ -6,7 +6,7 @@ A wear.js app does not run in a browser or in Node.js. The watchOS shell runs th
 
 `wear sync` turns the app into one script per platform in three stages.
 
-1. **Bundle.** esbuild bundles `<appDir>/app.js` and everything it imports, including `@wearjs/ui`, into one script (an IIFE) with the target set to ES2017. It resolves packages with the `module` field before `main`. It defines `__WEAR_DEV__` as `false`, so branches that only development builds take are removed.
+1. **Bundle.** esbuild bundles `<appDir>/app.js` (or `<appDir>/app.ts`, whose types it removes without checking them) and everything it imports, including `@wearjs/ui`, into one script (an IIFE) with the target set to ES2017. It resolves packages with the `module` field before `main`. It defines `__WEAR_DEV__` as `false`, so branches that only development builds take are removed.
 2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to both shells; QuickJS runs it identically.
 3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
 

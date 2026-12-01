@@ -71,10 +71,18 @@ This is a warning from `wear sync` and `wear doctor`, not an error. It usually m
 ### The app entry is missing
 
 ```text message
-App entry "<dir>/app.js" does not exist. Run "wear init" or fix appDir in wear.config.json.
+App entry "<dir>/app.js" or "<dir>/app.ts" does not exist. Run "wear init" or fix appDir in wear.config.json.
 ```
 
-The entry is `<appDir>/app.js`, and nothing else is read.
+The entry is `<appDir>/app.js` or `<appDir>/app.ts`, and nothing else is read.
+
+### The app has two entries
+
+```text message
+Both "<dir>/app.js" and "<dir>/app.ts" exist. Keep one app entry and remove the other.
+```
+
+The CLI does not choose between them. Remove the one you do not use.
 
 ### The icon is rejected
 

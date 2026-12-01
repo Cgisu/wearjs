@@ -4,7 +4,7 @@ This page is for the author of a watch app. It lists what the runtime enforces, 
 
 ## What runs where
 
-- The app is one script, bundled by `wear sync` from `<appDir>/app.js` and everything it imports, and copied into each platform project as a file (`platforms/watchos/app/app.js`, `platforms/wearos/app/src/main/assets/app/app.js`). The watchOS shell executes only that bundled script; there is no path for downloading code ([Engines](engines.md#execution-limits)).
+- The app is one script, bundled by `wear sync` from `<appDir>/app.js` or `<appDir>/app.ts` and everything it imports, and copied into each platform project as a file (`platforms/watchos/app/app.js`, `platforms/wearos/app/src/main/assets/app/app.js`). The watchOS shell executes only that bundled script; there is no path for downloading code ([Engines](engines.md#execution-limits)).
 - Release bundles define `__WEAR_DEV__` as `false`, so the developer-tools hook and the code that only development builds take are removed ([Engines](engines.md#the-bundle-pipeline)).
 - The script is the author's own code. It handles untrusted data (network responses, phone messages), and nothing in the runtime inspects that data for it.
 

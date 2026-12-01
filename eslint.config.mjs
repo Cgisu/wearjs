@@ -19,7 +19,7 @@ export default [
   { ignores: ['!docs/', 'docs/*', '!docs/guide.spec.ts'] },
   js.configs.recommended,
   {
-    files: ['packages/cli/bin/**/*.js'],
+    files: ['packages/cli/bin/**/*.js', 'packages/create-wear/bin/**/*.js'],
     languageOptions: {
       sourceType: 'commonjs',
       globals: { require: 'readonly', process: 'readonly', console: 'readonly' },

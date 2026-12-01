@@ -19,7 +19,15 @@ import { cliVersion } from './version'
 export * from './config'
 export * from './config-spec'
 export * from './platforms'
-export { initProject } from './commands/init'
+export {
+  initProject,
+  packageNameFrom,
+  starterAppTs,
+  PROJECT_DEPENDENCIES,
+  TYPESCRIPT_RANGE,
+} from './commands/init'
+export type { InitOptions, InitResult } from './commands/init'
+export { resolveAppEntry, APP_ENTRY_FILES } from './commands/sync'
 export { addPlatform, addedPlatforms } from './commands/add'
 export { syncProject } from './commands/sync'
 export { runBuild } from './commands/build'
@@ -84,17 +92,32 @@ export function buildProgram(cwd = process.cwd()): Command {
     .argument('<appName>', 'human readable app name, e.g. "My Watch App"')
     .argument('<appId>', 'reverse-DNS id, e.g. com.example.mywatchapp')
     .option('--app-dir <dir>', 'directory of the app source', 'app')
-    .action((appName: string, appId: string, options: { appDir: string }) => {
-      const { configPath } = initProject({
+    .option(
+      '--typescript',
+      'write the starter as app.ts with typed routes, a tsconfig.json, and a package.json when there is none',
+    )
+    .action((appName: string, appId: string, options: { appDir: string; typescript?: boolean }) => {
+      const { configPath, notes } = initProject({
         projectDir: cwd,
         appName,
         appId,
         appDir: options.appDir,
+        typescript: options.typescript,
+        packageJson: options.typescript,
       })
       log.success(`Created ${configPath}`)
-      log.info(
-        `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx, then wear add <${platformList}>`,
-      )
+      for (const note of notes) {
+        log.warn(note)
+      }
+      if (options.typescript) {
+        log.info(
+          `Next: npm install, then wear add <${platformList}>. npm run typecheck checks the types; wear dev and wear sync remove them.`,
+        )
+      } else {
+        log.info(
+          `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx, then wear add <${platformList}>`,
+        )
+      }
     })
 
   program

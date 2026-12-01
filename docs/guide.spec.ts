@@ -23,6 +23,7 @@ import {
   unknownConfigKeys,
   validateConfig,
 } from '@wearjs/cli'
+import { FLAGS as CREATE_WEAR_FLAGS } from '../packages/create-wear/src'
 import { MAX_IMAGE_BYTES, MAX_PNG_SIDE, MAX_TOTAL_BYTES } from '../packages/cli/src/assets'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -795,7 +796,9 @@ const commands = new Map(
     new Set([...command.options.map(option => option.long as string), '--help']),
   ]),
 )
-const everyFlag = new Set([...commands.values()].flatMap(flags => [...flags]).concat('--version'))
+const everyFlag = new Set(
+  [...commands.values()].flatMap(flags => [...flags]).concat('--version', ...CREATE_WEAR_FLAGS),
+)
 
 /** Command lines the guide shows: inline code spans and `sh` fences. */
 function commandSegments(): { where: string; text: string }[] {
@@ -844,6 +847,40 @@ function invocations(): { calls: Invocation[]; loneFlags: { where: string; flag:
   }
   return { calls, loneFlags }
 }
+
+/** The flags of `npm create wear@latest <dir> -- <flags>` lines, which the `wear` program does not own. */
+function createWearFlags(): { where: string; flags: string[] }[] {
+  return commandSegments()
+    .filter(({ text }) => /\bcreate wear@|\bcreate-wear\b/.test(text))
+    .map(({ where, text }) => ({
+      where,
+      flags: text
+        .replace(/#.*$/, '')
+        .split(/\s+/)
+        .filter(token => /^--[a-z]/.test(token)),
+    }))
+}
+
+describe('npm create wear', () => {
+  const created = createWearFlags()
+
+  it('finds invocations to check', () => {
+    expect(created.length).toBeGreaterThan(0)
+    expect(created.some(entry => entry.flags.length > 0)).toBe(true)
+  })
+
+  test.each(created.map(entry => [entry.where, entry] as const))('%s', (_where, entry) => {
+    entry.flags.forEach(flag => expect([...CREATE_WEAR_FLAGS, '--help']).toContain(flag))
+  })
+
+  it('puts the flags after "--", where npm hands them to the initializer', () => {
+    const lines = commandSegments().filter(
+      ({ text }) => /create wear@/.test(text) && /--[a-z]/.test(text),
+    )
+    expect(lines.length).toBeGreaterThan(0)
+    lines.forEach(({ text }) => expect(text).toMatch(/ -- .*--[a-z]/))
+  })
+})
 
 describe('commands and flags', () => {
   const { calls, loneFlags } = invocations()

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A TypeScript app entry: `<appDir>/app.ts` works in place of `<appDir>/app.js` in
+  `wear sync`, `wear dev`, `wear build` and `wear run`, with error positions and
+  the open-in-editor route naming the `.ts` file. Both files present is an error.
+  Types are removed by the bundler and checked by the project's own `tsc`.
+- `wear init --typescript`: the starter as `app/app.ts` with typed routes, a
+  `tsconfig.json`, and, when there is no `package.json`, one with the
+  dependencies and `dev`, `sync` and `typecheck` scripts.
+- The `create-wear` package: `npm create wear@latest my-app` creates a complete
+  project from the CLI's init code (`--app-name`, `--app-id`, `--javascript`).
 - App hooks `onPause` and `onResume` on `defineApp`: `onPause` runs when the
   app stops being in front and interactive, `onResume` when it is again. The
   shells report the phase (`active`, `inactive`, `background`) from the

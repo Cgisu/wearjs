@@ -20,6 +20,12 @@ provided:
 - a **plugin bridge** for device APIs with one protocol on every platform
 
 ```sh
+npm create wear@latest my-app        # a new project, TypeScript starter; add -- --javascript for JavaScript
+```
+
+Or add wear.js to a folder that exists:
+
+```sh
 npm install --save-dev @wearjs/cli   # provides the `wear` command
 npm install @wearjs/core @wearjs/ui @wearjs/wearx
 npx wear init "My Watch App" com.example.mywatchapp

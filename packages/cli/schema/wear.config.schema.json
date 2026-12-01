@@ -22,7 +22,7 @@
     },
     "appDir": {
       "type": "string",
-      "description": "Directory, relative to the project, with the app source; `<appDir>/app.js` is the entry. `wear init` writes `app`.",
+      "description": "Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.",
       "pattern": "\\S",
       "examples": ["app"]
     },

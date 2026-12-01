@@ -56,6 +56,10 @@ module.exports = {
     project('chrome-extension', ['chrome-extension']),
     project('vscode-extension', ['vscode-extension']),
     project('cli', ['cli']),
+    {
+      ...project('create-wear', ['create-wear']),
+      moduleNameMapper: { ...moduleNameMapper, '^@wearjs/cli$': '<rootDir>/packages/cli/src' },
+    },
     project('plugins', ['plugins']),
     docsProject,
   ],
