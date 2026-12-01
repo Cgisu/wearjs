@@ -202,14 +202,15 @@ around it. In order:
      `MeasureClient` for heart rate, `BODY_SENSORS` up to API 35 and
      `READ_HEART_RATE` from API 36). The synthetic source is gone. Remaining:
      a run on a Wear OS watch.
-   - **phone-link**: wire the `WCSession` / Data Layer handlers behind an
-     opt-in `capabilities.phoneLink` flag, mirroring the health pattern (JS
-     API + dev fallback already ship; contract in the package README). Both
-     platforms need a companion phone app — on watchOS the app can no longer
-     be watch-only, and on Wear OS the phone app must share the package name
-     and signing key
-     ([Data Layer](https://developer.android.com/training/wearables/data/overview))
-     — so this item includes the companion-side contract and a sample.
+   - **phone-link** — in place behind `capabilities.phoneLink`: on watchOS
+     the iOS container becomes a companion iPhone app (WatchConnectivity on
+     both sides, the watch app still runs without it); on Wear OS a `phone`
+     module with the same application id and signing (Data Layer on both
+     sides, a listener service on the phone). Both carry the same JSON
+     payloads, and `wear run` installs the phone app. Remaining: a run on a
+     Wear OS watch and an Android phone, an App Store export with the
+     companion, and a Capacitor plugin over the same native modules (React
+     Native and Flutter adapters after 1.0).
 7. **create-wear → publish** — in place: a TypeScript app entry
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`

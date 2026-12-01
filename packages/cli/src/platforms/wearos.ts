@@ -3,7 +3,15 @@ import * as path from 'path'
 import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
-import type { DeviceListing, PlatformContext, PlatformDefinition, TargetOptions } from './types'
+import type {
+  CommandSpec,
+  DeviceListing,
+  GeneratedFile,
+  PlatformContext,
+  PlatformDefinition,
+  RunQueryDeps,
+  TargetOptions,
+} from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
@@ -30,6 +38,22 @@ import {
 } from './wearos-kotlin-tests'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
+import {
+  keepXml,
+  PHONE_COMPOSE_BOM,
+  PHONE_PACKAGE,
+  PHONE_VERSION_CODE_BASE,
+  phoneManifestXml,
+  phoneMainActivityKt,
+  phoneThemesXml,
+  phoneWearPhoneLinkKt,
+  phoneWearXml,
+  watchWearXml,
+  WEARABLE_VERSION,
+  wearPhoneLinkCodecKt,
+  wearPhoneLinkCodecTestKt,
+  wearPhoneLinkKt,
+} from './wearos-phonelink'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
 export const parseAdbDevices = (
@@ -331,6 +355,15 @@ export const KEYSTORE_PROPERTIES = 'keystore.properties'
 /** The signed bundle `bundleRelease` writes (developer.android.com/build/building-cmdline). */
 export const RELEASE_BUNDLE = 'app/build/outputs/bundle/release/app-release.aab'
 
+/** The phone app's signed bundle, built next to the watch's when the PhoneLink capability is on. */
+export const PHONE_RELEASE_BUNDLE = 'phone/build/outputs/bundle/release/phone-release.aab'
+
+/** The debug APK of the watch module, as `wear run` installs it. */
+export const APP_DEBUG_APK = 'app/build/outputs/apk/debug/app-debug.apk'
+
+/** The debug APK of the phone module, installed on a connected phone by `wear run`. */
+export const PHONE_DEBUG_APK = 'phone/build/outputs/apk/debug/phone-debug.apk'
+
 /** Keys with a value in a Java properties file; only names are ever reported. */
 const propertyKeys = (text: string): Set<string> => {
   const keys = new Set<string>()
@@ -380,6 +413,32 @@ const requireKeystoreProperties = (ctx: PlatformContext): void => {
   }
 }
 
+/**
+ * The release signing setup both Gradle modules share: the same key signs the
+ * watch app and the phone app, so the Data Layer links them.
+ */
+const SIGNING_PREAMBLE = `// Release signing comes from keystore.properties next to settings.gradle,
+// which stays out of source control (developer.android.com/studio/publish/app-signing).
+// Without a complete file the project still configures and debug builds work.
+def keystorePropertiesFile = rootProject.file('${KEYSTORE_PROPERTIES}')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def hasReleaseSigning = keystorePropertiesFile.exists() &&
+    [${KEYSTORE_KEYS.map(k => `'${k}'`).join(', ')}].every { keystoreProperties[it] }`
+
+const SIGNING_CONFIGS = `  signingConfigs {
+    if (hasReleaseSigning) {
+      release {
+        storeFile rootProject.file(keystoreProperties['storeFile'])
+        storePassword keystoreProperties['storePassword']
+        keyAlias keystoreProperties['keyAlias']
+        keyPassword keystoreProperties['keyPassword']
+      }
+    }
+  }`
+
 const appBuildGradle = (ctx: PlatformContext): string => {
   const caps = resolveCapabilities(ctx.config)
   const applicationId = applicationIdFor(ctx)
@@ -394,16 +453,7 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   id 'org.jetbrains.kotlin.android'
 }
 
-// Release signing comes from keystore.properties next to settings.gradle,
-// which stays out of source control (developer.android.com/studio/publish/app-signing).
-// Without a complete file the project still configures and debug builds work.
-def keystorePropertiesFile = rootProject.file('${KEYSTORE_PROPERTIES}')
-def keystoreProperties = new Properties()
-if (keystorePropertiesFile.exists()) {
-  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
-}
-def hasReleaseSigning = keystorePropertiesFile.exists() &&
-    [${KEYSTORE_KEYS.map(k => `'${k}'`).join(', ')}].every { keystoreProperties[it] }
+${SIGNING_PREAMBLE}
 
 android {
   namespace '${applicationId}'
@@ -418,16 +468,7 @@ android {
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
   }
 
-  signingConfigs {
-    if (hasReleaseSigning) {
-      release {
-        storeFile rootProject.file(keystoreProperties['storeFile'])
-        storePassword keystoreProperties['storePassword']
-        keyAlias keystoreProperties['keyAlias']
-        keyPassword keystoreProperties['keyPassword']
-      }
-    }
-  }
+${SIGNING_CONFIGS}
 
   buildTypes {
     // Cleartext HTTP is for a local development server only.
@@ -491,7 +532,15 @@ ${
 
 `
     : ''
-}  // Local JVM tests for the render-tree parser (no emulator needed).
+}${
+    caps.phoneLink
+      ? `  // PhoneLink plugin: the Wearable Data Layer client (messages, context items,
+  // capabilities) shared with the phone module.
+  implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
+
+`
+      : ''
+  }  // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
@@ -504,6 +553,156 @@ ${
 }
 `
 }
+
+/**
+ * Version code of the phone app. Play needs a watch APK's version code to be
+ * unique across form factors, so the phone's starts at a base far above the
+ * watch's build number and both can grow without meeting.
+ */
+export const phoneVersionCode = (build: number): number => PHONE_VERSION_CODE_BASE + build
+
+const phoneBuildGradle = (ctx: PlatformContext): string => {
+  const applicationId = applicationIdFor(ctx)
+  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 35
+  const versionName = ctx.config.version ?? '1.0.0'
+  return `plugins {
+  id 'com.android.application'
+  id 'org.jetbrains.kotlin.android'
+}
+
+${SIGNING_PREAMBLE}
+
+android {
+  // The application id is the watch app's: Play serves both under one
+  // listing, and the Data Layer links the two apps by it.
+  namespace '${applicationId}.phone'
+  compileSdk ${targetSdk}
+
+  defaultConfig {
+    applicationId '${applicationId}'
+    minSdk 26
+    targetSdk ${targetSdk}
+    // Distinct from the watch app's version code (Play requires it to be
+    // unique across form factors): the build number above a fixed base.
+    versionCode ${phoneVersionCode(ctx.config.build ?? 1)}
+    versionName '${versionName}'
+  }
+
+${SIGNING_CONFIGS}
+
+  buildTypes {
+    release {
+      minifyEnabled false
+      if (hasReleaseSigning) {
+        signingConfig signingConfigs.release
+      }
+    }
+  }
+
+  buildFeatures {
+    compose true
+  }
+  composeOptions {
+    kotlinCompilerExtensionVersion '1.5.14'
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+}
+
+dependencies {
+  implementation platform('androidx.compose:compose-bom:${PHONE_COMPOSE_BOM}')
+  implementation 'androidx.activity:activity-compose:1.9.3'
+  implementation 'androidx.compose.material3:material3'
+  implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
+
+  // Local JVM tests of the codec (org.json overrides the android.jar stub).
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20240303'
+}
+`
+}
+
+/** Every file of the phone module, which is generated only with the PhoneLink capability. */
+const phoneModuleFiles = (
+  ctx: PlatformContext,
+  icon: ReturnType<typeof resolveIcon>,
+): GeneratedFile[] => {
+  const packagePath = PHONE_PACKAGE.replace(/\./g, '/')
+  const sourceDir = `phone/src/main/java/${packagePath}`
+  const testDir = `phone/src/test/java/${packagePath}`
+  const resDir = 'phone/src/main/res'
+  return [
+    { path: 'phone/build.gradle', content: phoneBuildGradle(ctx) },
+    {
+      path: 'phone/src/main/AndroidManifest.xml',
+      content: phoneManifestXml(xmlAttr(ctx.config.appName)),
+    },
+    { path: `${sourceDir}/WearPhoneLinkCodec.kt`, content: wearPhoneLinkCodecKt(PHONE_PACKAGE) },
+    { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt() },
+    // The launcher screen is the app's own: generated once, never overwritten.
+    { path: `${sourceDir}/MainActivity.kt`, content: phoneMainActivityKt(), scaffold: true },
+    {
+      path: `${testDir}/WearPhoneLinkCodecTest.kt`,
+      content: wearPhoneLinkCodecTestKt(PHONE_PACKAGE),
+    },
+    { path: `${resDir}/values/wear.xml`, content: phoneWearXml },
+    { path: `${resDir}/raw/keep.xml`, content: keepXml },
+    { path: `${resDir}/values/themes.xml`, content: phoneThemesXml },
+    // The launcher icon is the watch app's.
+    { path: `${resDir}/values/ic_launcher_background.xml`, content: iconBackgroundXml },
+    { path: `${resDir}/mipmap-anydpi-v26/ic_launcher.xml`, content: adaptiveIconXml },
+    { path: `${resDir}/mipmap-anydpi-v26/ic_launcher_round.xml`, content: adaptiveIconXml },
+    {
+      path: `${resDir}/drawable/ic_launcher_foreground.xml`,
+      content: icon.configured ? bitmapForegroundInset : defaultForegroundVector,
+    },
+    ...(icon.configured
+      ? [{ path: `${resDir}/drawable-nodpi/ic_launcher_art.png`, content: icon.png }]
+      : []),
+  ]
+}
+
+/** Whether an attached adb device is a phone: its build characteristics do not name a watch. */
+const isPhoneDevice = async (deps: RunQueryDeps, serial: string): Promise<boolean> => {
+  const result = await deps.capture('adb', [
+    '-s',
+    serial,
+    'shell',
+    'getprop',
+    'ro.build.characteristics',
+  ])
+  const characteristics = result.stdout.trim()
+  return result.code === 0 && characteristics !== '' && !characteristics.includes('watch')
+}
+
+/** Printed after a run with the PhoneLink capability when no phone is attached. */
+export const NO_PHONE_NOTE =
+  'The phone app was not installed: no Android phone is connected. ' +
+  'Connect a phone with USB debugging on, run "gradle :phone:assembleDebug" in platforms/wearos, ' +
+  `then "adb -s <phone serial> install -r ${PHONE_DEBUG_APK}" ("adb devices -l" lists the serial).`
+
+/**
+ * With the PhoneLink capability, installing the phone app is part of a run:
+ * on each attached phone, or a note on the last step saying how to when there
+ * is none.
+ */
+const withPhoneSteps = (plan: CommandSpec[], phones: AdbDevice[]): CommandSpec[] =>
+  phones.length > 0
+    ? [
+        ...plan,
+        ...phones.map(phone => ({
+          command: 'adb',
+          args: ['-s', phone.serial, 'install', '-r', PHONE_DEBUG_APK],
+        })),
+      ]
+    : plan.map((spec, index) =>
+        index === plan.length - 1 ? { ...spec, note: NO_PHONE_NOTE } : spec,
+      )
 
 export const wearosPlatform: PlatformDefinition = {
   name: 'wearos',
@@ -536,7 +735,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = '${gradleProjectName(ctx.config.appName)}'
 include ':app'
-`,
+${caps.phoneLink ? "include ':phone'\n" : ''}`,
       },
       {
         path: 'build.gradle',
@@ -609,6 +808,20 @@ include ':app'
             { path: `${testDir}/WearHealthModelTest.kt`, content: wearHealthModelTestKt() },
           ]
         : []),
+      // The PhoneLink sources exist only with the capability on: the watch side
+      // with its capability declaration, and the phone module that is the other
+      // end of the wire format. `wear sync` deletes the managed ones when it is
+      // turned off again; the phone's MainActivity is yours and stays.
+      ...(caps.phoneLink
+        ? [
+            { path: `${sourceDir}/WearPhoneLinkCodec.kt`, content: wearPhoneLinkCodecKt() },
+            { path: `${sourceDir}/WearPhoneLink.kt`, content: wearPhoneLinkKt() },
+            { path: `${testDir}/WearPhoneLinkCodecTest.kt`, content: wearPhoneLinkCodecTestKt() },
+            { path: `${resDir}/values/wear.xml`, content: watchWearXml },
+            { path: `${resDir}/raw/keep.xml`, content: keepXml },
+            ...phoneModuleFiles(ctx, icon),
+          ]
+        : []),
       // The development channel is a source set: the debug variant has the
       // channel, the release variant a stand-in that does nothing.
       { path: devChannelPath('debug', packagePath), content: wearDevChannelDebugKt(SHELL_PACKAGE) },
@@ -649,14 +862,30 @@ include ':app'
     }
     return [{ command: gradleCommand(ctx), args: ['assembleDebug'] }]
   },
-  releaseSummary: () => [
-    `Signed app bundle: platforms/wearos/${RELEASE_BUNDLE}`,
-    'Upload it to a release in the Play Console; see https://developer.android.com/studio/publish/upload-bundle',
-  ],
+  releaseSummary: ctx =>
+    resolveCapabilities(ctx.config).phoneLink
+      ? [
+          `Signed watch app bundle: platforms/wearos/${RELEASE_BUNDLE}`,
+          `Signed phone app bundle: platforms/wearos/${PHONE_RELEASE_BUNDLE}`,
+          'Upload each to a release of its form factor in the Play Console (same application id, different version codes); see https://developer.android.com/studio/publish/upload-bundle',
+        ]
+      : [
+          `Signed app bundle: platforms/wearos/${RELEASE_BUNDLE}`,
+          'Upload it to a release in the Play Console; see https://developer.android.com/studio/publish/upload-bundle',
+        ],
   runCommands: async (ctx, deps, options: TargetOptions = {}) => {
     const devices = await deps.capture('adb', ['devices', '-l'])
-    const attached = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
+    const connected = parseAdbDevices(devices.stdout).filter(d => d.state === 'device')
     const applicationId = applicationIdFor(ctx)
+    // With PhoneLink, a connected phone is not a watch: it gets the phone app, and
+    // the watch is chosen among the rest. A development launch keeps its one target.
+    const phoneLink = resolveCapabilities(ctx.config).phoneLink && !options.launch
+    const phones: AdbDevice[] = []
+    const watches: AdbDevice[] = []
+    for (const d of connected) {
+      ;(phoneLink && (await isPhoneDevice(deps, d.serial)) ? phones : watches).push(d)
+    }
+    const attached = watches
     if (options.launch) {
       // A development launch: a debug build on exactly one device, started
       // with the channel settings as intent extras. `-S` stops a running copy
@@ -704,6 +933,32 @@ include ':app'
             'Start one from Android Studio > Device Manager, then rerun.',
         )
       }
+      if (phoneLink) {
+        // Phones and watches are both attached, so each step names its device.
+        const watch = attached[0]
+        return withPhoneSteps(
+          [
+            {
+              command: gradleCommand(ctx),
+              args: phones.length > 0 ? ['assembleDebug'] : [':app:assembleDebug'],
+            },
+            { command: 'adb', args: ['-s', watch.serial, 'install', '-r', APP_DEBUG_APK] },
+            {
+              command: 'adb',
+              args: [
+                '-s',
+                watch.serial,
+                'shell',
+                'am',
+                'start',
+                '-n',
+                `${applicationId}/${ACTIVITY_CLASS}`,
+              ],
+            },
+          ],
+          phones,
+        )
+      }
       return [
         { command: gradleCommand(ctx), args: ['installDebug'] },
         {
@@ -718,11 +973,14 @@ include ':app'
     }
     // ANDROID_SERIAL is not available here, so install with adb directly to
     // reach exactly this watch rather than every connected device.
-    return [
-      { command: gradleCommand(ctx), args: ['assembleDebug'] },
+    const plan: CommandSpec[] = [
+      {
+        command: gradleCommand(ctx),
+        args: phoneLink && phones.length === 0 ? [':app:assembleDebug'] : ['assembleDebug'],
+      },
       {
         command: 'adb',
-        args: ['-s', watch.serial, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
+        args: ['-s', watch.serial, 'install', '-r', APP_DEBUG_APK],
       },
       {
         command: 'adb',
@@ -737,6 +995,7 @@ include ':app'
         ],
       },
     ]
+    return phoneLink ? withPhoneSteps(plan, phones) : plan
   },
   listDevices: async deps => {
     const devices = await deps.capture('adb', ['devices', '-l'])

@@ -208,6 +208,11 @@ describe('config spec defaults', () => {
         def('capabilities.secureStorage'),
       )
     },
+    'capabilities.phoneLink': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).phoneLink).toBe(
+        def('capabilities.phoneLink'),
+      )
+    },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
     },

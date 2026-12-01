@@ -13,6 +13,7 @@ import {
   DEVICECTL_LIST_ARGS,
   describeWatch,
   parseDevicectlDevices,
+  pickPhysicalPhone,
   pickPhysicalWatch,
 } from './watchos-device'
 import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
@@ -27,6 +28,7 @@ import {
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
+import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { requireHealthUsageDescriptions } from '../config'
 import { resolveCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
@@ -86,7 +88,11 @@ export const requireTeamId = (
  * only, allowed to register the watch with that team and create its
  * profile (Apple's automatic-signing flow, run from the command line).
  */
-const deviceXcodebuild = (ctx: PlatformContext, destination: string): CommandSpec => {
+const deviceXcodebuild = (
+  ctx: PlatformContext,
+  destination: string,
+  scheme = targetName(ctx),
+): CommandSpec => {
   const name = targetName(ctx)
   return {
     command: 'xcodebuild',
@@ -94,7 +100,7 @@ const deviceXcodebuild = (ctx: PlatformContext, destination: string): CommandSpe
       '-project',
       `${name}.xcodeproj`,
       '-scheme',
-      name,
+      scheme,
       '-configuration',
       'Debug',
       '-destination',
@@ -181,6 +187,66 @@ const projectYml = (ctx: PlatformContext): string => {
           - workout-processing
 `
     : ''
+  // Phone link: the watch app declares the iPhone app that carries it and keeps
+  // running without it, and the container becomes a real iPhone app (the
+  // sample companion) instead of an empty wrapper.
+  const phoneLink = resolveCapabilities(ctx.config).phoneLink
+  const watchKind = phoneLink
+    ? `        WKCompanionAppBundleIdentifier: ${bundleId}
+        WKRunsIndependentlyOfCompanionApp: true
+`
+    : `        # Independent watch app with no iOS companion.
+        WKWatchOnly: true
+`
+  const containerYml = phoneLink
+    ? `  # The iPhone app that carries the watch app: XcodeGen embeds the watch
+  # target it depends on ("Embed Watch Content"), and "wear build watchos
+  # --release" archives this target for App Store Connect. Its sources are the
+  # phone-link module and the sample app in Companion/.
+  ${container}:
+    type: application
+    platform: iOS
+    deploymentTarget: '16.0'
+    sources:
+      - Companion
+    dependencies:
+      - target: ${name}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
+      PRODUCT_NAME: ${name}
+      MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
+      CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
+      INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      # An iPhone-only app: an iPad build would also need its own orientation keys.
+      TARGETED_DEVICE_FAMILY: '1'
+`
+    : `  # xcodebuild exports for App Store Connect only when the watch app sits in
+  # an iOS container: archiving the watch app alone yields no distributable
+  # app (XcodeGen sets SKIP_INSTALL for it), and with SKIP_INSTALL off
+  # "xcodebuild -exportArchive" offers no app-store-connect method for it
+  # (observed with Xcode 27). Xcode's own watch-only template has the same
+  # shape: this target embeds the watch app and Xcode marks it
+  # ITSWatchOnlyContainer. It has no sources.
+  ${container}:
+    type: application.watchapp2-container
+    platform: iOS
+    deploymentTarget: '16.0'
+    dependencies:
+      - target: ${name}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
+      PRODUCT_NAME: ${name}
+      MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
+      CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
+      INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
+`
   const healthEntitlements = health
     ? `    entitlements:
       path: ${HEALTH_ENTITLEMENTS}
@@ -229,9 +295,7 @@ ${team}${healthEntitlements}    info:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
-        # Independent watch app with no iOS companion.
-        WKWatchOnly: true
-        ITSAppUsesNonExemptEncryption: ${encryption}
+${watchKind}        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -247,28 +311,7 @@ ${healthInfo}  ${name}UITests:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.uitests
       TEST_TARGET_NAME: ${name}
       GENERATE_INFOPLIST_FILE: YES
-${team}  # xcodebuild exports for App Store Connect only when the watch app sits in
-  # an iOS container: archiving the watch app alone yields no distributable
-  # app (XcodeGen sets SKIP_INSTALL for it), and with SKIP_INSTALL off
-  # "xcodebuild -exportArchive" offers no app-store-connect method for it
-  # (observed with Xcode 27). Xcode's own watch-only template has the same
-  # shape: this target embeds the watch app and Xcode marks it
-  # ITSWatchOnlyContainer. It has no sources.
-  ${container}:
-    type: application.watchapp2-container
-    platform: iOS
-    deploymentTarget: '16.0'
-    dependencies:
-      - target: ${name}
-    settings:
-      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}
-      PRODUCT_NAME: ${name}
-      MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
-      CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
-      GENERATE_INFOPLIST_FILE: YES
-      INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
-      INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
-${team}schemes:
+${team}${containerYml}${team}schemes:
   ${name}:
     build:
       targets:
@@ -352,6 +395,42 @@ export const watchosPlatform: PlatformDefinition = {
         ? [
             { path: 'Sources/WearHealthModel.swift', content: wearHealthModelSwift },
             { path: 'Sources/WearHealth.swift', content: wearHealthSwift },
+          ]
+        : []),
+      // The watch side of the phone link, the iPhone app that carries the watch app,
+      // and its icon; only with the capability, and `wear sync` deletes the managed
+      // ones when it is turned off. The sample app is app-owned, so it stays.
+      ...(resolveCapabilities(ctx.config).phoneLink
+        ? [
+            { path: 'Sources/WearPhoneLink.swift', content: wearPhoneLinkSwift },
+            { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift },
+            { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
+            {
+              path: 'Companion/Assets.xcassets/Contents.json',
+              content: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`,
+            },
+            {
+              path: 'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json',
+              content: `${JSON.stringify(
+                {
+                  images: [
+                    {
+                      filename: 'icon.png',
+                      idiom: 'universal',
+                      platform: 'ios',
+                      size: '1024x1024',
+                    },
+                  ],
+                  info: { author: 'xcode', version: 1 },
+                },
+                null,
+                2,
+              )}\n`,
+            },
+            {
+              path: 'Companion/Assets.xcassets/AppIcon.appiconset/icon.png',
+              content: resolveIcon(ctx).png,
+            },
           ]
         : []),
       { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
@@ -453,7 +532,33 @@ export const watchosPlatform: PlatformDefinition = {
         ),
         typeof options.device === 'string' ? options.device : undefined,
       )
-      return [
+      // With the phone link the iPhone app that carries the watch app is built
+      // and installed too. A missing iPhone does not fail the watch run.
+      const phoneLink = resolveCapabilities(ctx.config).phoneLink
+      const phone = phoneLink ? pickPhysicalPhone(parseDevicectlDevices(listed.stdout)) : undefined
+      const phoneSteps: CommandSpec[] = phone
+        ? [
+            deviceXcodebuild(ctx, 'generic/platform=iOS', containerName(ctx)),
+            {
+              command: 'xcrun',
+              args: [
+                'devicectl',
+                'device',
+                'install',
+                'app',
+                '--device',
+                phone.id,
+                `${DEVICE_BUILD_DIR}/Build/Products/Debug-iphoneos/${name}.app`,
+              ],
+            },
+          ]
+        : []
+      const phoneNote =
+        phoneLink && !phone
+          ? 'The iPhone app was not installed: no connected iPhone with Developer Mode on was found. ' +
+            'Connect the iPhone that is paired with the watch, then run this again.'
+          : undefined
+      const plan: CommandSpec[] = [
         { command: 'xcodegen', args: ['generate'] },
         deviceXcodebuild(ctx, `id=${watch.udid}`),
         {
@@ -468,6 +573,7 @@ export const watchosPlatform: PlatformDefinition = {
             `${DEVICE_BUILD_DIR}/Build/Products/Debug-watchos/${name}.app`,
           ],
         },
+        ...phoneSteps,
         launch
           ? {
               // Streams the app's standard output until it exits; the
@@ -503,6 +609,10 @@ export const watchosPlatform: PlatformDefinition = {
               ],
             },
       ]
+      if (phoneNote) {
+        plan[plan.length - 1].note = phoneNote
+      }
+      return plan
     }
     const list = await deps.capture('xcrun', ['simctl', 'list', 'devices', 'available', '--json'])
     if (list.code !== 0) {
@@ -562,8 +672,11 @@ export const watchosPlatform: PlatformDefinition = {
     )
     return specs
   },
-  releaseSummary: () => [
+  releaseSummary: ctx => [
     `Exported to platforms/watchos/${RELEASE_DIR}/export`,
+    ...(resolveCapabilities(ctx.config).phoneLink
+      ? ['The archive is the iPhone app that carries the watch app.']
+      : []),
     'Upload it with Transporter, the Organizer in Xcode, or "xcrun altool --upload-app"; see https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds',
   ],
   listDevices: async deps => {

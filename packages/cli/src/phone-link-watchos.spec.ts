@@ -1,0 +1,381 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { addPlatform } from './commands/add'
+import { initProject } from './commands/init'
+import { syncProject } from './commands/sync'
+import { runPlatform } from './commands/vendor'
+import { loadConfig, writeConfig } from './config'
+import { getPlatformDefinition } from './platforms'
+import { pickPhysicalPhone, parseDevicectlDevices } from './platforms/watchos-device'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+const withLink = { ...base, capabilities: { phoneLink: true } }
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (config: object): Files =>
+  getPlatformDefinition('watchos').generate({
+    projectDir: '/p',
+    platformDir: '/p/platforms/watchos',
+    config: config as never,
+  })
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+const containerOf = (yml: string): string =>
+  yml.slice(yml.indexOf('AContainer:\n'), yml.indexOf('schemes:'))
+
+const PHONE_FILES = [
+  'Sources/WearPhoneLink.swift',
+  'Companion/WearPhoneLink.swift',
+  'Companion/CompanionApp.swift',
+  'Companion/Assets.xcassets/Contents.json',
+  'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json',
+  'Companion/Assets.xcassets/AppIcon.appiconset/icon.png',
+]
+
+describe('phone link capability off, watchOS', () => {
+  it.each([[undefined], [{ phoneLink: false }]])('keeps the watch-only shell (%p)', caps => {
+    const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
+    for (const file of PHONE_FILES) {
+      expect(find(files, file)).toBeUndefined()
+    }
+    const yml = text(files, 'project.yml')
+    expect(yml).toContain('WKWatchOnly: true')
+    expect(yml).not.toContain('WKCompanionAppBundleIdentifier')
+    expect(yml).not.toContain('WKRunsIndependentlyOfCompanionApp')
+    const container = containerOf(yml)
+    expect(container).toContain('type: application.watchapp2-container')
+    expect(container).not.toContain('Companion')
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).not.toContain('registerPhoneLinkPlugin')
+    expect(runtime).toContain('"PhoneLink": "phoneLink"')
+    expect(text(files, 'WearApp.swift')).not.toContain('WearPhoneLinkSource')
+    for (const file of files.filter(f => f.path.endsWith('.swift'))) {
+      expect(file.content.toString()).not.toContain('WatchConnectivity')
+    }
+  })
+
+  it('names only the watch export in the release summary', () => {
+    const summary = getPlatformDefinition('watchos').releaseSummary!({
+      projectDir: '/p',
+      platformDir: '/p/platforms/watchos',
+      config: base as never,
+    })
+    expect(summary.join('\n')).not.toContain('iPhone app')
+  })
+})
+
+describe('phone link capability on, watchOS', () => {
+  const files = generate(withLink)
+  const yml = text(files, 'project.yml')
+
+  it('declares the companion on the watch app and drops watch-only', () => {
+    expect(yml).not.toContain('WKWatchOnly')
+    expect(yml).not.toContain('Independent watch app with no iOS companion')
+    expect(yml).toContain('WKCompanionAppBundleIdentifier: com.example.a\n')
+    expect(yml).toContain('WKRunsIndependentlyOfCompanionApp: true')
+  })
+
+  it('makes the container an iPhone app that embeds the watch app', () => {
+    const container = containerOf(yml)
+    expect(container).toContain('type: application\n')
+    expect(container).not.toContain('watchapp2-container')
+    expect(container).toContain('platform: iOS')
+    expect(container).toMatch(/sources:\n\s+- Companion\n/)
+    expect(container).toMatch(/dependencies:\n\s+- target: A\n/)
+    expect(container).toContain('INFOPLIST_KEY_UILaunchScreen_Generation: YES')
+    expect(container).toContain('INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES')
+    expect(container).toContain('ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon')
+    expect(container).toContain('PRODUCT_BUNDLE_IDENTIFIER: com.example.a\n')
+    expect(container).toContain('PRODUCT_NAME: A\n')
+    expect(container).toContain('INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO')
+    expect(container).toContain('INFOPLIST_KEY_CFBundleDisplayName: "A"')
+  })
+
+  it('generates the files, the sample app as a scaffold and the rest managed', () => {
+    for (const file of PHONE_FILES) {
+      expect(find(files, file)).toBeDefined()
+    }
+    expect(find(files, 'Companion/CompanionApp.swift')!.scaffold).toBe(true)
+    for (const file of PHONE_FILES.filter(f => !f.endsWith('CompanionApp.swift'))) {
+      expect(find(files, file)!.scaffold).toBeFalsy()
+    }
+    const icon = JSON.parse(
+      text(files, 'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json'),
+    )
+    expect(icon.images).toEqual([
+      { filename: 'icon.png', idiom: 'universal', platform: 'ios', size: '1024x1024' },
+    ])
+  })
+
+  it('registers the handler and activates the session at launch', () => {
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).toContain('registerPhoneLinkPlugin()')
+    expect(runtime).toContain('emitPluginEvent("PhoneLink", event, dataJson:')
+    expect(runtime).not.toContain('"PhoneLink": "phoneLink"')
+    expect(text(files, 'WearApp.swift')).toContain('WearPhoneLinkSource.shared.activate()')
+  })
+
+  it('rejects an unreachable phone and an oversized payload on the watch', () => {
+    const source = text(files, 'Sources/WearPhoneLink.swift')
+    expect(source).toContain('"PhoneLink.send failed: the phone is not reachable"')
+    expect(source).toContain('guard session.isReachable')
+    expect(source).toContain('static let maxPayloadBytes = 65536')
+    expect(source).toContain(
+      'PhoneLink.\\(method) failed: the \\(noun) is \\(data.count) bytes as JSON; the limit is \\(maxPayloadBytes)',
+    )
+    expect(source).toContain('needs a \\(noun) that is a JSON object')
+    expect(source).toContain('sendMessageData(')
+    expect(source).toContain('updateApplicationContext(["json": text])')
+    expect(source).toContain('PhoneLink.updateContext failed: ')
+    expect(source).toContain('"reachable": session.isReachable')
+    for (const event of ['"message"', '"context"', '"reachabilityChange"']) {
+      expect(source).toContain(`emit(${event}`)
+    }
+    expect(source).toContain('receivedApplicationContext["json"]')
+  })
+
+  it('answers every message of the watch with an empty reply on the iPhone', () => {
+    const phone = text(files, 'Companion/WearPhoneLink.swift')
+    expect(phone).toMatch(
+      /didReceiveMessageData messageData: Data,\n\s+replyHandler: @escaping \(Data\) -> Void\n\s+\) \{\n\s+replyHandler\(Data\(\)\)/,
+    )
+    expect(phone).toContain('func sessionDidBecomeInactive')
+    expect(phone).toMatch(/func sessionDidDeactivate\(_ session: WCSession\) \{\n\s+activate\(\)/)
+    expect(phone).toContain('static let maxPayloadBytes = 65536')
+    for (const api of ['onMessage', 'onContext', 'onReachabilityChange', 'latestContext']) {
+      expect(phone).toContain(api)
+    }
+  })
+
+  it('keeps what arrived before a screen listened on the iPhone', () => {
+    const phone = text(files, 'Companion/WearPhoneLink.swift')
+    // A message can wake the app in the background before any callback is set.
+    expect(phone).toContain(
+      'public private(set) var latestMessage: [String: Any]? = WearPhoneLink.storedMessage()',
+    )
+    // The system may end the app a message woke before anyone opens it.
+    expect(phone).toContain('UserDefaults.standard.set(')
+    expect(phone).toMatch(/self\.latestMessage = object\n\s+self\.onMessage\?\(object\)/)
+    // The stored context exists only once the session is active, so it is
+    // reported then, with the reachability.
+    expect(phone).toMatch(
+      /activationDidCompleteWith[\s\S]*?guard activationState == \.activated[\s\S]*?self\.onContext\?\(context\)[\s\S]*?self\.onReachabilityChange\?\(reachable\)/,
+    )
+    const app = text(files, 'Companion/CompanionApp.swift')
+    expect(app).toContain('if let message = link.latestMessage')
+  })
+
+  it('gives the sample app identifiers a UI test can read', () => {
+    const app = text(files, 'Companion/CompanionApp.swift')
+    for (const id of ['reachable', 'lastMessage', 'lastContext', 'send', 'context']) {
+      expect(app).toContain(`.accessibilityIdentifier("phone.${id}")`)
+    }
+    expect(app).toContain('"kind": "ping"')
+    expect(app).toContain('"phoneTime"')
+  })
+
+  it('says in the release summary that the archive is the iPhone app', () => {
+    const summary = getPlatformDefinition('watchos').releaseSummary!({
+      projectDir: '/p',
+      platformDir: '/p/platforms/watchos',
+      config: withLink as never,
+    })
+    expect(summary.join('\n')).toContain('iPhone app that carries the watch app')
+  })
+})
+
+describe('real iPhone for the phone link', () => {
+  const device = (over: Record<string, unknown>) => ({
+    identifier: 'CORE-PHONE',
+    connectionProperties: { pairingState: 'paired', tunnelState: 'connected' },
+    deviceProperties: { name: 'iPhone', developerModeStatus: 'enabled' },
+    hardwareProperties: {
+      platform: 'iOS',
+      reality: 'physical',
+      udid: 'UDID-PHONE',
+      deviceType: 'iPhone',
+    },
+    ...over,
+  })
+  const parse = (...devices: object[]) =>
+    parseDevicectlDevices(JSON.stringify({ result: { devices } }))
+
+  it('picks a connected, paired iPhone with Developer Mode on', () => {
+    expect(pickPhysicalPhone(parse(device({})))?.id).toBe('CORE-PHONE')
+  })
+
+  it('skips an iPad, a disconnected iPhone and one with Developer Mode off', () => {
+    const ipad = device({
+      identifier: 'IPAD',
+      hardwareProperties: { platform: 'iOS', reality: 'physical', deviceType: 'iPad' },
+    })
+    const away = device({
+      connectionProperties: { pairingState: 'paired', tunnelState: 'disconnected' },
+    })
+    const locked = device({ deviceProperties: { name: 'iPhone', developerModeStatus: 'disabled' } })
+    expect(pickPhysicalPhone(parse(ipad, away, locked))).toBeUndefined()
+  })
+})
+
+describe('wear run watchos --device with the phone link', () => {
+  const watch = {
+    identifier: 'CORE-WATCH',
+    connectionProperties: { pairingState: 'paired', tunnelState: 'connected' },
+    deviceProperties: { name: 'Watch', developerModeStatus: 'enabled' },
+    hardwareProperties: { platform: 'watchOS', reality: 'physical', udid: 'UDID-WATCH' },
+  }
+  const phone = {
+    identifier: 'CORE-PHONE',
+    connectionProperties: { pairingState: 'paired', tunnelState: 'connected' },
+    deviceProperties: { name: 'iPhone', developerModeStatus: 'enabled' },
+    hardwareProperties: {
+      platform: 'iOS',
+      reality: 'physical',
+      udid: 'UDID-PHONE',
+      deviceType: 'iPhone',
+    },
+  }
+  const listing = (...devices: object[]) => JSON.stringify({ result: { devices } })
+
+  const plan = async (capabilities: object, stdout: string) => {
+    const definition = getPlatformDefinition('watchos')
+    return definition.runCommands(
+      {
+        projectDir: '/p',
+        platformDir: '/p/platforms/watchos',
+        config: {
+          ...base,
+          appName: 'My App',
+          capabilities,
+          watchos: { teamId: 'ABCDE12345' },
+        } as never,
+      },
+      { capture: async () => ({ code: 0, stdout }) },
+      { device: true },
+    )
+  }
+
+  it('builds the container for the iPhone and installs it after the watch app', async () => {
+    const specs = await plan({ phoneLink: true }, listing(watch, phone))
+    expect(specs.map(spec => spec.command)).toEqual([
+      'xcodegen',
+      'xcodebuild',
+      'xcrun',
+      'xcodebuild',
+      'xcrun',
+      'xcrun',
+    ])
+    expect(specs[1].args).toEqual(expect.arrayContaining(['MyApp', 'id=UDID-WATCH']))
+    expect(specs[3].args).toEqual(
+      expect.arrayContaining([
+        'MyAppContainer',
+        'generic/platform=iOS',
+        '-allowProvisioningUpdates',
+        '-allowProvisioningDeviceRegistration',
+        'DEVELOPMENT_TEAM=ABCDE12345',
+        'CODE_SIGN_STYLE=Automatic',
+      ]),
+    )
+    expect(specs[4].args).toEqual([
+      'devicectl',
+      'device',
+      'install',
+      'app',
+      '--device',
+      'CORE-PHONE',
+      'build-device/Build/Products/Debug-iphoneos/MyApp.app',
+    ])
+    expect(specs.some(spec => spec.note)).toBe(false)
+    expect(specs[5].args).toContain('com.example.a.watchkitapp')
+  })
+
+  it('goes on with the watch and says so when no iPhone is connected', async () => {
+    const specs = await plan({ phoneLink: true }, listing(watch))
+    expect(specs.map(spec => spec.command)).toEqual(['xcodegen', 'xcodebuild', 'xcrun', 'xcrun'])
+    const notes = specs.flatMap(spec => (spec.note ? [spec.note] : []))
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toContain('Connect the iPhone')
+  })
+
+  it('does not look for an iPhone with the capability off', async () => {
+    const specs = await plan({}, listing(watch, phone))
+    expect(specs.map(spec => spec.command)).toEqual(['xcodegen', 'xcodebuild', 'xcrun', 'xcrun'])
+    expect(specs.some(spec => spec.note)).toBe(false)
+  })
+
+  it('hands the note to the caller of runPlatform', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-phone-run-'))
+    try {
+      initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
+      fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      const config = loadConfig(dir)
+      writeConfig(dir, {
+        ...config,
+        capabilities: { phoneLink: true },
+        watchos: { teamId: 'ABCDE12345' },
+      })
+      addPlatform(dir, 'watchos')
+      const result = await runPlatform(
+        dir,
+        'watchos',
+        {
+          runner: async () => ({ code: 0 }),
+          checker: () => true,
+          capture: async () => ({ code: 0, stdout: listing(watch) }),
+          freeDiskGb: () => 100,
+        },
+        { device: true },
+      )
+      expect(result.notes.join('\n')).toContain('Connect the iPhone')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('phone link through add and sync, watchOS', () => {
+  it('adds the files with the flag and removes the managed ones without it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-phone-link-'))
+    const exists = (file: string): boolean =>
+      fs.existsSync(path.join(dir, 'platforms/watchos', file))
+    try {
+      initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
+      fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      addPlatform(dir, 'watchos')
+      expect(exists('Sources/WearPhoneLink.swift')).toBe(false)
+      expect(exists('Companion')).toBe(false)
+
+      const config = loadConfig(dir)
+      writeConfig(dir, { ...config, capabilities: { phoneLink: true } })
+      syncProject(dir)
+      for (const file of PHONE_FILES) {
+        expect(exists(file)).toBe(true)
+      }
+      const generated = JSON.parse(
+        fs.readFileSync(path.join(dir, 'platforms/watchos/.wear/generated.json'), 'utf8'),
+      ).files as string[]
+      expect(generated).toContain('Companion/WearPhoneLink.swift')
+      expect(generated).not.toContain('Companion/CompanionApp.swift')
+
+      writeConfig(dir, { ...config, capabilities: { phoneLink: false } })
+      syncProject(dir)
+      for (const file of PHONE_FILES.filter(f => !f.endsWith('CompanionApp.swift'))) {
+        expect(exists(file)).toBe(false)
+      }
+      // The sample app belongs to the app and is never deleted.
+      expect(exists('Companion/CompanionApp.swift')).toBe(true)
+      expect(fs.readFileSync(path.join(dir, 'platforms/watchos/project.yml'), 'utf8')).toContain(
+        'WKWatchOnly: true',
+      )
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -16,6 +16,16 @@ ${capabilities.health ? 'import WatchKit\n' : ''}
 @main
 struct WearShellApp: App {
 ${
+  capabilities.phoneLink
+    ? `  /// The phone link is activated at launch, so a message that wakes the app
+  /// is delivered once the runtime has registered the plugin.
+  init() {
+    WearPhoneLinkSource.shared.activate()
+  }
+
+`
+    : ''
+}${
   capabilities.health
     ? `  /// The system relaunches the app after a crash during a workout and calls
   /// handleActiveWorkoutRecovery on this delegate.
@@ -550,7 +560,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1119,6 +1129,25 @@ ${
       self?.emitPluginEvent("Health", event, dataJson: WearHealthModel.json(data))
     }
     registerPlugin("Health") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.phoneLink
+    ? `
+  // MARK: - built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in
+
+  /// The calls go to WearPhoneLinkSource (WearPhoneLink.swift), which owns the
+  /// WatchConnectivity session. Answers go through \`complete\`; events leave
+  /// through emitPluginEvent.
+  private func registerPhoneLinkPlugin() {
+    let source = WearPhoneLinkSource.shared
+    source.attach { [weak self] event, data in
+      self?.emitPluginEvent("PhoneLink", event, dataJson: WearPhoneLinkCodec.json(data))
+    }
+    registerPlugin("PhoneLink") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

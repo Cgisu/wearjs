@@ -69,6 +69,12 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     healthUpdateUsageDescription: 'Saves your workouts to Health.',
   },
   wearos: { applicationId: 'com.example.mywatchapp', minSdkVersion: 33, targetSdkVersion: 35 },
-  capabilities: { health: true, haptics: true, storage: true, secureStorage: true },
+  capabilities: {
+    health: true,
+    haptics: true,
+    storage: true,
+    secureStorage: true,
+    phoneLink: true,
+  },
   network: { allow: ['api.example.com'] },
 }

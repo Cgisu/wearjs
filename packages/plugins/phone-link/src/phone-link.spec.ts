@@ -2,6 +2,8 @@ import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/
 import {
   BridgePhoneLink,
   DevPhoneLink,
+  MAX_PAYLOAD_BYTES,
+  UNREACHABLE_MESSAGE,
   PhoneLink,
   type PhoneMessage,
   type ReachabilityState,
@@ -18,6 +20,10 @@ describe('DevPhoneLink', () => {
   it('records sends and the latest context, and reports reachability', async () => {
     const dev = new DevPhoneLink()
     await expect(dev.isReachable()).resolves.toEqual({ reachable: false })
+    // As on a watch, a message needs a reachable phone; context does not.
+    await expect(dev.send({ message: { kind: 'ping' } })).rejects.toThrow(UNREACHABLE_MESSAGE)
+    expect(dev.sent).toEqual([])
+    dev.reachable = true
 
     await dev.send({ message: { kind: 'ping', n: 1 } })
     await dev.send({ message: { kind: 'ping', n: 2 } })
@@ -31,8 +37,31 @@ describe('DevPhoneLink', () => {
     await dev.updateContext({ context: { hr: 72 } })
     expect(dev.context).toEqual({ hr: 72 })
 
-    dev.reachable = true
     await expect(dev.isReachable()).resolves.toEqual({ reachable: true })
+  })
+
+  it('rejects what the transports cannot carry', async () => {
+    const dev = new DevPhoneLink()
+    dev.reachable = true
+    for (const bad of [null, 'text', 3, ['a']]) {
+      await expect(dev.send({ message: bad as never })).rejects.toThrow(
+        'PhoneLink.send needs a message that is a JSON object',
+      )
+    }
+    await expect(dev.updateContext({ context: [] as never })).rejects.toThrow(
+      'PhoneLink.updateContext needs a context that is a JSON object',
+    )
+    // The limit counts UTF-8 bytes: 'é' is two, an emoji four.
+    const fits = { t: 'x'.repeat(MAX_PAYLOAD_BYTES - '{"t":""}'.length) }
+    await expect(dev.send({ message: fits })).resolves.toBeUndefined()
+    const over = { t: 'é'.repeat(MAX_PAYLOAD_BYTES / 2) }
+    await expect(dev.updateContext({ context: over })).rejects.toThrow(
+      `PhoneLink.updateContext failed: the context is ${MAX_PAYLOAD_BYTES + 8} bytes as JSON; the limit is ${MAX_PAYLOAD_BYTES}`,
+    )
+    const emoji = { t: '\u{1F600}'.repeat(MAX_PAYLOAD_BYTES / 4) }
+    await expect(dev.send({ message: emoji })).rejects.toThrow(
+      `the message is ${MAX_PAYLOAD_BYTES + 8} bytes`,
+    )
   })
 
   it('delivers simulated phone events to listeners and stops on remove', async () => {
@@ -96,6 +125,22 @@ describe('BridgePhoneLink', () => {
       JSON.stringify({ reachable: true }),
     )
     await expect(call).resolves.toEqual({ reachable: true })
+  })
+
+  it('checks a payload before it reaches the shell', async () => {
+    const messages: string[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: message => messages.push(message),
+    }
+    setPlatform('watchos')
+    const link = new BridgePhoneLink()
+    await expect(link.send({ message: { t: 'x'.repeat(MAX_PAYLOAD_BYTES) } })).rejects.toThrow(
+      'the limit is 65536',
+    )
+    await expect(link.updateContext({ context: null as never })).rejects.toThrow(
+      'needs a context that is a JSON object',
+    )
+    expect(messages).toEqual([])
   })
 
   it('routes native events to addListener subscribers', async () => {

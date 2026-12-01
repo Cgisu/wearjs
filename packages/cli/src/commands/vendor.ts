@@ -149,7 +149,12 @@ export async function runPlatform(
   const { executed, streams } = await runSpecs(projectDir, definition, specs, deps, {
     needsDisk: !launchOnly,
   })
-  return { executed, notes: specs.length === 0 ? (definition.notes ?? []) : [], streams }
+  const planNotes = launchOnly ? [] : specs.flatMap(spec => (spec.note ? [spec.note] : []))
+  return {
+    executed,
+    notes: [...(specs.length === 0 ? (definition.notes ?? []) : []), ...planNotes],
+    streams,
+  }
 }
 
 /** Open the platform project in the vendor IDE / file manager. */

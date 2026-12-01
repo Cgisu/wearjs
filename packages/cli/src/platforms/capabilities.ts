@@ -6,14 +6,16 @@ export interface ShellCapabilities {
   storage: boolean
   health: boolean
   secureStorage: boolean
+  phoneLink: boolean
 }
 
-/** haptics and storage are on unless disabled; health and secureStorage are opt-in. */
+/** haptics and storage are on unless disabled; health, secureStorage and phoneLink are opt-in. */
 export const DEFAULT_CAPABILITIES: ShellCapabilities = {
   haptics: true,
   storage: true,
   health: false,
   secureStorage: false,
+  phoneLink: false,
 }
 
 export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
@@ -21,6 +23,7 @@ export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
   storage: config.capabilities?.storage ?? DEFAULT_CAPABILITIES.storage,
   health: config.capabilities?.health ?? DEFAULT_CAPABILITIES.health,
   secureStorage: config.capabilities?.secureStorage ?? DEFAULT_CAPABILITIES.secureStorage,
+  phoneLink: config.capabilities?.phoneLink ?? DEFAULT_CAPABILITIES.phoneLink,
 })
 
 const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][] = [
@@ -28,6 +31,7 @@ const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][]
   ['Storage', 'storage'],
   ['Health', 'health'],
   ['SecureStorage', 'secureStorage'],
+  ['PhoneLink', 'phoneLink'],
 ]
 
 /**

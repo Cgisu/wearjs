@@ -394,7 +394,13 @@ A `watchos` or `wearos` factory returned a promise. Make the factory synchronous
 <plugin>.<method> is not implemented on watchos
 ```
 
-The shell has no handler by that name. `PhoneLink` has none (see [Plugins](plugins.md#phone-link)); a custom plugin needs a handler in `AppPlugins.swift` or `AppPlugins.kt`. The same message appears with `wearos`.
+The shell has no handler by that name: a custom plugin needs a handler in `AppPlugins.swift` or `AppPlugins.kt`. The same message appears with `wearos`.
+
+```text message
+PhoneLink.send failed: the phone is not reachable
+```
+
+No companion phone app can take a message right now: the phone is out of range, the phone app is not installed, or (on Wear OS) the phone app does not share the watch app's application id and signing key. `updateContext` still works and delivers when the phone is back. See [Plugins](plugins.md#phone-link).
 
 ### The shell and the engine
 

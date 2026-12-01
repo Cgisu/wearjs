@@ -49,6 +49,7 @@ const PLUGIN_PACKAGE: Record<keyof ShellCapabilities, string> = {
   storage: '@wearjs/plugin-storage',
   health: '@wearjs/plugin-health',
   secureStorage: '@wearjs/plugin-secure-storage',
+  phoneLink: '@wearjs/plugin-phone-link',
 }
 
 const KEBAB: Record<keyof ShellCapabilities, string> = {
@@ -56,6 +57,7 @@ const KEBAB: Record<keyof ShellCapabilities, string> = {
   storage: 'storage',
   health: 'health',
   secureStorage: 'secure-storage',
+  phoneLink: 'phone-link',
 }
 
 const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof ShellCapabilities)[]
@@ -164,6 +166,15 @@ export function reviewConfig(input: ReviewInput): Finding[] {
         'Set "watchos.teamId" in wear.config.json to the 10-character Apple Developer team id, so Xcode can sign with HealthKit.',
       )
     }
+  }
+
+  if (resolved.phoneLink && platforms.watchos) {
+    add(
+      'phone-link-companion',
+      'note',
+      'capabilities.phoneLink is on: the watchOS app ships inside a companion iPhone app instead of a watch-only container.',
+      'If the app is already on the App Store as a watch-only app, adding an iPhone app is not a plain update and existing users may not receive it; try the transition with TestFlight before releasing.',
+    )
   }
 
   // Store metadata at defaults.

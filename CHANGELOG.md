@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The development fallback of `@wearjs/plugin-phone-link` rejects `send` while
+  the phone is unreachable, as a watch does, and both `send` and
+  `updateContext` reject a payload that is not a JSON object or is larger
+  than 65536 bytes as JSON. A call with the capability off fails with
+  `PhoneLink is disabled: set "capabilities": { "phoneLink": true } …`
+  instead of `is not implemented`.
 - `capabilities.health` now reads real sensors. The synthetic source is gone
   from release and debug builds on both platforms (the development fallback of
   `@wearjs/plugin-health`, used off a watch, stays). With the capability on,
@@ -24,6 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `capabilities.phoneLink`: `@wearjs/plugin-phone-link` gets native handlers
+  and a companion phone app. On watchOS the iOS container becomes an iPhone
+  app that embeds the watch app (`WKCompanionAppBundleIdentifier`,
+  `WKRunsIndependentlyOfCompanionApp`), with `Companion/WearPhoneLink.swift`
+  for the iPhone side of WatchConnectivity and an app-owned sample screen. On
+  Wear OS a `phone` module with the watch app's application id and signing
+  joins the Gradle project, with the Data Layer on both sides
+  (`play-services-wearable` 20.0.1) and an app-owned sample screen. Payloads
+  are JSON objects of at most 65536 bytes as UTF-8 JSON, carried as the same
+  bytes on both platforms; `send` resolves once the phone has the message.
+  `wear run` installs the phone app on a connected phone, and `wear doctor`
+  reports `phone-link-companion`.
 - Health on watchOS: `HKWorkoutSession` with `HKLiveWorkoutBuilder` for
   `startWorkout` and `endWorkout`, an anchored HealthKit query for
   `startUpdates` outside a workout, recovery of a workout after a crash through

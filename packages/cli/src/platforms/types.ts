@@ -43,6 +43,8 @@ export interface CommandSpec {
   stream?: boolean
   /** The step that starts the app, so a relaunch can run it alone. */
   launch?: boolean
+  /** A line shown to the user after the run, for something the plan left out. */
+  note?: string
 }
 
 /** What a run plan may query before deciding which commands to execute. */

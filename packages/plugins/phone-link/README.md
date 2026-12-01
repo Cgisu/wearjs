@@ -1,24 +1,23 @@
 # @wearjs/plugin-phone-link
 
-One message API for the paired phone. Two native transports sit behind it —
-[WatchConnectivity](https://developer.apple.com/documentation/watchconnectivity)
-(`WCSession`) on watchOS and the
-[Wear OS Data Layer](https://developer.android.com/training/wearables/data/messages)
-(`MessageClient` / `DataClient` / `NodeClient`) on Wear OS — normalized to
-the same JSON message shape so app code never branches per platform.
+One message API for the companion phone app. Two native transports sit
+behind it — WatchConnectivity (`WCSession`) on watchOS and the Wear OS Data
+Layer (`MessageClient`, `DataClient`, `CapabilityClient`) on Wear OS — with
+the same JSON payloads on both, so app code never branches per platform.
+Turn it on with `"capabilities": { "phoneLink": true }` in `wear.config.json`.
 
 ```ts
 import { PhoneLink } from '@wearjs/plugin-phone-link'
 
-// Live request/response while both apps are foregrounded.
+// A message, delivered now; rejects when no phone is reachable.
 if ((await PhoneLink.isReachable()).reachable) {
   await PhoneLink.send({ message: { kind: 'startWorkout', id: 'run' } })
 }
 
-// Latest-state sync, delivered even when the phone is asleep.
+// The latest state, delivered when the phone can take it.
 await PhoneLink.updateContext({ context: { hr: 72, goal: 0.65 } })
 
-// Incoming messages from the phone.
+// Messages from the phone.
 const handle = await PhoneLink.addListener('message', msg => {
   console.log('phone said', msg)
 })
@@ -27,13 +26,20 @@ const handle = await PhoneLink.addListener('message', msg => {
 
 ## `send` vs `updateContext`
 
-- **`send`** is interactive and immediate: it needs a reachable phone and
-  rejects otherwise. Use it for live request/response (`WCSession.sendMessage`,
-  `MessageClient.sendMessage`).
-- **`updateContext`** is coalesced state: the phone always sees the most
-  recent context, never a queue of intermediate updates, and it arrives
-  opportunistically (`WCSession.updateApplicationContext`,
-  `DataClient` `PutDataMapRequest`).
+- **`send`** is immediate: it needs a reachable phone and rejects with
+  `PhoneLink.send failed: the phone is not reachable` otherwise. It resolves
+  once the phone has the message. On watchOS a message from the watch starts
+  the iPhone app in the background when it is not running, and on Wear OS
+  the phone app's listener service receives it while the app is closed. A
+  message from the phone reaches the watch only while the watch app is open,
+  on both platforms; state the watch needs later belongs in `updateContext`.
+- **`updateContext`** is the latest state: each side keeps only the most
+  recent context, never a queue of intermediate updates, and a context
+  published while the other app was closed arrives when it opens.
+
+A message and a context are JSON objects of at most 65536 bytes as UTF-8
+JSON (`MAX_PAYLOAD_BYTES`). Anything else is rejected before it reaches the
+shell, and the shells check again.
 
 ## Events
 
@@ -42,53 +48,56 @@ Subscribe with `addListener(event, cb)`; `await` the returned handle and call
 
 | Event                | Fires when                              | Data                     |
 | -------------------- | --------------------------------------- | ------------------------ |
-| `message`            | the phone sends an interactive message  | the message map          |
-| `context`            | the phone publishes new app context     | the context map          |
+| `message`            | the phone sends a message               | the message object       |
+| `context`            | the phone publishes new context         | the context object       |
 | `reachabilityChange` | the phone becomes reachable/unreachable | `{ reachable: boolean }` |
 
-The dev fallback records `send`/`updateContext` and lets tests simulate
-incoming events via `DevPhoneLink.emit(event, data)`; reachability defaults
-to `false` (no phone off-device) and is settable.
+The development fallback records `send` and `updateContext`, lets tests
+simulate incoming events with `DevPhoneLink.emit(event, data)`, and reports
+the phone as unreachable until `reachable` is set: `send` rejects meanwhile,
+as on a watch with no phone nearby.
+
+## Wire format
+
+Both platforms carry a payload as the UTF-8 bytes of its JSON, so nulls and
+nesting survive unchanged.
+
+| Payload             | watchOS (`WCSession`)                                   | Wear OS (Data Layer)                                                            |
+| ------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| message, either way | `sendMessageData`; the receiver replies with empty data | `MessageClient.sendMessage` at `/wearjs/message`                                |
+| context from watch  | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/watch`, string `json`                                |
+| context from phone  | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/phone`, string `json`                                |
+| reachability        | `isReachable`, `sessionReachabilityDidChange`           | reachable nodes with capability `wearjs_phone` (watch) / `wearjs_watch` (phone) |
 
 ## Native handler contract
 
-Both shells must register a `PhoneLink` handler for these methods and send
-the events above with `runtime.emitPluginEvent("PhoneLink", <event>, <json>)`,
-which calls the script's `__wearNativeEvent`.
+With the capability on, both shells register a `PhoneLink` handler and send
+the events above with `emitPluginEvent("PhoneLink", <event>, <json>)`.
 
-| Method          | Args                   | Result                    |
-| --------------- | ---------------------- | ------------------------- |
-| `send`          | `{ "message": { … } }` | — (reject if unreachable) |
-| `updateContext` | `{ "context": { … } }` | —                         |
-| `isReachable`   | —                      | `{ "reachable": bool }`   |
+| Method          | Args                   | Result                                     |
+| --------------- | ---------------------- | ------------------------------------------ |
+| `send`          | `{ "message": { … } }` | — once delivered; rejects when unreachable |
+| `updateContext` | `{ "context": { … } }` | —                                          |
+| `isReachable`   | —                      | `{ "reachable": bool }`                    |
 
-### watchOS (`WCSession`)
+## The phone app
 
-Activate a `WCSession` in the shell, register `PhoneLink`, and map:
-`send` → `sendMessage(_:replyHandler:errorHandler:)` (reject when
-`!session.isReachable`); `updateContext` → `updateApplicationContext(_:)`;
-`isReachable` → `session.isReachable`. Emit events from
-`session(_:didReceiveMessage:)`, `session(_:didReceiveApplicationContext:)`,
-and `sessionReachabilityDidChange(_:)`.
+- **watchOS:** the iOS container of the generated project becomes an iPhone
+  app that embeds the watch app. `Companion/WearPhoneLink.swift` is the
+  iPhone side of the link (`WearPhoneLink.shared`: `activate()`, `send`,
+  `updateContext`, `isReachable`, `onMessage`, `onContext`,
+  `onReachabilityChange`, and `latestMessage` / `latestContext`, which keep
+  what arrived while no screen listened) and can be added to any iPhone app with the
+  container's bundle id. `Companion/CompanionApp.swift` is a sample screen
+  that the app owns. The watch app keeps running without the iPhone app.
+- **Wear OS:** a `phone` module with the watch app's application id and
+  signing, which the Data Layer requires. Its `WearPhoneLink.kt` is the
+  phone side of the link, with a listener service so a message reaches a
+  closed phone app; `MainActivity.kt` is a sample screen that the app owns.
 
-### Wear OS (Data Layer)
-
-`send` → `MessageClient.sendMessage(nodeId, "/wearjs/message", bytes)` to a
-connected node (reject when `NodeClient.getConnectedNodes()` is empty);
-`updateContext` → `DataClient.putDataItem(PutDataMapRequest.create("/wearjs/context"))`;
-`isReachable` → connected nodes non-empty. Emit events from a
-`MessageClient.OnMessageReceivedListener`, a `DataClient.OnDataChangedListener`,
-and `CapabilityClient`/`NodeClient` reachability callbacks.
-
-## Opt-in
-
-Phone-link is **not** registered in the generated shells by default: it
-requires a companion phone app and, on watchOS, the WatchConnectivity
-capability. Register the native handler above from the app-owned files
-`platforms/watchos/Native/AppPlugins.swift` and
-`platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` to enable it.
-Generated shell sources are overwritten by `wear sync`; those two files are
-not. The JS API and dev fallback work everywhere in the meantime.
+A watch app already published without a companion is a different case: on
+watchOS, adding an iPhone app to a watch-only app in the store is not a
+plain update. `wear doctor` reports it.
 
 ## License
 

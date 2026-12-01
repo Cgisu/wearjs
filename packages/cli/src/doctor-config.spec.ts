@@ -164,6 +164,26 @@ describe('reviewConfig', () => {
       expect(ids(review({ config: { capabilities: { health: false } } }))).toEqual([])
     })
 
+    it('notes the companion iPhone app when phone-link is on for watchOS', () => {
+      const on = { capabilities: { phoneLink: true } }
+      const findings = review({
+        config: on,
+        dependencies: ['@wearjs/plugin-phone-link'],
+        platforms: { watchos: true, wearos: true },
+      })
+      expect(find(findings, 'phone-link-companion')).toMatchObject({ level: 'note' })
+      expect(find(findings, 'phone-link-companion').fix).toContain('TestFlight')
+      expect(
+        ids(
+          review({
+            config: on,
+            dependencies: ['@wearjs/plugin-phone-link'],
+            platforms: { watchos: false, wearos: true },
+          }),
+        ),
+      ).toEqual([])
+    })
+
     it('notes that plain storage is unencrypted unless secure storage is on', () => {
       const findings = review({ dependencies: ['@wearjs/plugin-storage'] })
       expect(find(findings, 'storage-not-encrypted')).toMatchObject({ level: 'note' })

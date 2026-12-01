@@ -189,6 +189,13 @@ export const CONFIG_SPEC = {
           'String values kept by the platform keystore through @wearjs/plugin-secure-storage: Keychain Services on watchOS and an Android Keystore key on Wear OS. On Wear OS it also excludes the encrypted values from cloud backup and device transfer.',
         example: true,
       },
+      phoneLink: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Messages and shared state with a companion phone app through @wearjs/plugin-phone-link. On watchOS the iOS container becomes a companion iPhone app (WatchConnectivity) and the watch app keeps running without it. On Wear OS it adds a `phone` module with the same application id and signing (Data Layer).',
+        example: true,
+      },
     },
   },
   network: {

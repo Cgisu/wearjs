@@ -217,9 +217,23 @@ In development this program grants the permission and starts a stream that emits
 
 ## Phone link
 
-`@wearjs/plugin-phone-link` is the JavaScript API for messaging the paired phone: `send({ message })` (interactive, rejects when no phone is reachable), `updateContext({ context })` (coalesced latest state), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. Its development fallback records calls and reports the phone as unreachable.
+`@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app: `send({ message })` (delivered now, rejects when no phone is reachable), `updateContext({ context })` (the latest state, delivered when the phone can take it), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
 
-Status: the JavaScript API and the development fallback exist. Neither shell registers a `PhoneLink` handler, and no capability flag enables one. On a watch, a call fails with `PhoneLink.<method> is not implemented on watchos` (or `wearos`). A native handler needs a companion phone app and can be registered from the app-owned native files described below; the contract is in the [package README](../../packages/plugins/phone-link/README.md), and the native side is planned work in [ROADMAP.md](../../ROADMAP.md).
+Status: with `capabilities.phoneLink` set to `true`, both shells carry the link and the project gains a phone app:
+
+- On watchOS the iOS container becomes a companion iPhone app that embeds the watch app, and the watch app talks to it through WatchConnectivity. The watch app keeps running without the iPhone app installed. `Companion/WearPhoneLink.swift` is the iPhone side of the link for any iPhone app; `Companion/CompanionApp.swift` is a sample screen that you own and replace.
+- On Wear OS a `phone` module joins the Gradle project with the same application id and the same signing as the watch app, which the Data Layer requires. Its `WearPhoneLink.kt` is the phone side of the link; `MainActivity.kt` is a sample screen that you own and replace.
+
+`wear run watchos --device` also installs the iPhone app on a connected iPhone paired with the watch, and `wear run wearos` installs the phone app on a connected Android phone; without one, the run prints how to install it.
+
+Things the app should know:
+
+- `send` resolves once the phone has the message. On watchOS a message from the watch starts the iPhone app in the background when it is not running, and on Wear OS the phone app's listener service receives it while the app is closed.
+- A message from the phone reaches the watch only while the watch app is open, on both platforms. State the watch needs later belongs in `updateContext`.
+- `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
+- The development fallback records calls, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
+
+The wire format and the native contract are in the [package README](../../packages/plugins/phone-link/README.md).
 
 ## Capabilities
 
@@ -231,6 +245,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                               |
 | `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS. |
 | `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
+| `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.               |
 
 ```json wear.config.json fragment
 {
@@ -248,7 +263,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the four is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the five is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 

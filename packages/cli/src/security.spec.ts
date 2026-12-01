@@ -255,26 +255,27 @@ describe('capability-gated bridge', () => {
   it('names the fix when a known plugin is disabled', () => {
     const swift = runtime('watchos', { storage: false, health: true })
     expect(swift).toContain(
-      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage"]',
+      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink"]',
     )
     expect(swift).toContain(
       '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
     )
     const kotlin = runtime('wearos', { storage: false, health: true })
-    expect(kotlin).toContain('mapOf("Storage" to "storage", "SecureStorage" to "secureStorage")')
+    expect(kotlin).toContain(
+      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink")',
+    )
     expect(kotlin).toContain(
       '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
     )
   })
 
-  it('lists health as disabled by default and nothing disabled when all are on', () => {
+  it('lists the opt-in plugins as disabled by default and nothing disabled when all are on', () => {
     expect(runtime('watchos')).toContain(
-      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage"]',
+      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink"]',
     )
-    expect(runtime('wearos', { health: true, secureStorage: true })).toContain('mapOf()')
-    expect(runtime('watchos', { health: true, secureStorage: true })).toContain(
-      'wearDisabledPlugins: [String: String] = [:]',
-    )
+    const allOn = { health: true, secureStorage: true, phoneLink: true }
+    expect(runtime('wearos', allOn)).toContain('mapOf()')
+    expect(runtime('watchos', allOn)).toContain('wearDisabledPlugins: [String: String] = [:]')
   })
 
   it('keeps the plain not-implemented message for unknown plugins', () => {
@@ -302,7 +303,7 @@ describe('capabilities validation', () => {
 
   it('accepts the known boolean flags', () => {
     expect(
-      check({ haptics: false, storage: true, health: true, secureStorage: true }),
+      check({ haptics: false, storage: true, health: true, secureStorage: true, phoneLink: true }),
     ).not.toThrow()
     expect(check({})).not.toThrow()
   })

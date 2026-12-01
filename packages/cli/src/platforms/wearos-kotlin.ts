@@ -249,7 +249,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -429,7 +429,30 @@ ${
 `
       : ''
   }
-  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
+${
+  capabilities.phoneLink
+    ? `
+  // ---- built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in ----
+
+  private lateinit var phoneLinkSource: WearPhoneLinkSource
+
+  /**
+   * The calls go to WearPhoneLinkSource (WearPhoneLink.kt), which owns the
+   * Data Layer clients. Its listeners run while the activity is resumed,
+   * which reportPhase tells it.
+   */
+  private fun registerPhoneLinkPlugin() {
+    val source = WearPhoneLinkSource(
+      appContext,
+      { event, dataJson -> emitPluginEvent("PhoneLink", event, dataJson) },
+      { message -> android.util.Log.w("wear", message) },
+    )
+    phoneLinkSource = source
+    registerPlugin("PhoneLink") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+    : ''
+}  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
     try {
       val args = JSONObject(argsJson)
@@ -478,7 +501,7 @@ ${
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}    jsHandler.post {
+${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.onPhase(phase)\n' : ''}    jsHandler.post {
       evaluateOnJsThread(
         "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"$phase\\"}')",
         "<lifecycle>",
@@ -543,7 +566,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}    jsHandler.p
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

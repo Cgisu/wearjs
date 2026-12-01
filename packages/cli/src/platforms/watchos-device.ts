@@ -26,6 +26,8 @@ export interface CoreDevice {
   osVersion: string
   /** For a simulator: whether it is booted. */
   booted: boolean
+  /** The hardware family devicectl reports ("iPhone", "iPad", "appleWatch"); empty when absent. */
+  deviceType: string
 }
 
 interface DevicectlDevice {
@@ -37,7 +39,7 @@ interface DevicectlDevice {
     osVersionNumber?: string
     bootState?: string
   }
-  hardwareProperties?: { platform?: string; reality?: string; udid?: string }
+  hardwareProperties?: { platform?: string; reality?: string; udid?: string; deviceType?: string }
 }
 
 /** Parse devicectl's JSON device list; unreadable input yields no devices. */
@@ -62,6 +64,7 @@ export function parseDevicectlDevices(json: string): CoreDevice[] {
       device.deviceProperties?.developerModeStatus === 'disabled',
     osVersion: device.deviceProperties?.osVersionNumber ?? '',
     booted: device.deviceProperties?.bootState === 'booted',
+    deviceType: device.hardwareProperties?.deviceType ?? '',
   }))
 }
 
@@ -109,6 +112,24 @@ export function pickPhysicalWatch(devices: CoreDevice[], wanted?: string): CoreD
     usable.find(d => d.connected && d.developerMode) ??
     usable.find(d => d.developerMode) ??
     usable[0]
+  )
+}
+
+/**
+ * The iPhone to install the container app on: a physical, paired iPhone with
+ * Developer Mode on that is connected right now. Undefined when there is none,
+ * because the watch run goes on without it. A device that reports no hardware
+ * family counts as an iPhone when its platform is iOS.
+ */
+export function pickPhysicalPhone(devices: CoreDevice[]): CoreDevice | undefined {
+  return devices.find(
+    d =>
+      d.physical &&
+      d.platform === 'iOS' &&
+      (d.deviceType === '' || d.deviceType === 'iPhone') &&
+      d.paired &&
+      d.developerMode &&
+      d.connected,
   )
 }
 
