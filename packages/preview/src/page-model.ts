@@ -4,6 +4,29 @@ import type { DeviceSizeName, Skin } from './devices'
 import type { PreviewHandle } from './dom'
 import { BACK_HANDLER } from './render'
 
+/** The page parts the lifecycle source reads; `document` satisfies it. */
+export interface VisibilitySource {
+  readonly visibilityState: string
+  addEventListener(type: 'visibilitychange', listener: () => void): void
+  removeEventListener(type: 'visibilitychange', listener: () => void): void
+}
+
+/**
+ * The page's counterpart of a watch's phases: a visible page is `active`, a
+ * hidden one `inactive`. The app's `onPause` and `onResume` hooks can be tried
+ * by switching tabs. Restoration is native only and does not use this.
+ */
+export const visibilityLifecycle = (
+  source: VisibilitySource,
+): ((listener: (phase: 'active' | 'inactive') => void) => () => void) => {
+  return listener => {
+    const onChange = (): void =>
+      listener(source.visibilityState === 'hidden' ? 'inactive' : 'active')
+    source.addEventListener('visibilitychange', onChange)
+    return () => source.removeEventListener('visibilitychange', onChange)
+  }
+}
+
 export type EntryKind = 'action' | 'navigation' | 'bridge' | 'render' | 'log' | 'error'
 
 /** One line of the console panel. */

@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- App hooks `onPause` and `onResume` on `defineApp`: `onPause` runs when the
+  app stops being in front and interactive, `onResume` when it is again. The
+  shells report the phase (`active`, `inactive`, `background`) from the
+  SwiftUI scene phase and the Activity lifecycle; the dev page reports tab
+  visibility.
+- Opt-in `restore` (`true` or `{ maxAgeSeconds }`, default 600): when the system
+  ends the process of an app that is not in front, a relaunch within the
+  window returns to the saved screen with its navigation stack, parameters
+  and state. The snapshot is one private file, outside backups, read once and
+  tied to the app's version and build; `onEnter` runs again for each restored
+  screen.
+- The `Ui` plugin gains `saveSnapshot` and `seedLevels` calls and a
+  `lifecycle` event; the generated shells include the snapshot file handling
+  and, on Wear OS, JVM tests for its decisions.
 - `wear dev --target` reloads the running app after a source change without
   a rebuild or reinstall: the server rebuilds the device bundle (the
   `wear sync --dev` pipeline), and the debug app restarts its script with it.

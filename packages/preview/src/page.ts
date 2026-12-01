@@ -27,6 +27,7 @@ import {
   togglePick,
   truncate,
   updateTargets,
+  visibilityLifecycle,
 } from './page-model'
 import type {
   ConsoleEntry,
@@ -264,7 +265,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
 
   const preview = mountPreview(watch, { skin, size, assetBase: config.assetBase })
   const mirror = mountPreview(mirrorWatch, { skin, size, assetBase: config.assetBase })
-  const host = createPreviewHost(preview)
+  const host = {
+    ...createPreviewHost(preview),
+    onLifecycle: visibilityLifecycle(doc),
+  }
   ;(globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ = host
 
   // Console panel and the bounded log queue the terminal reads.

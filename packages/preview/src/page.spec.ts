@@ -20,6 +20,7 @@ import {
   targetLabel,
   targetOptions,
   updateTargets,
+  visibilityLifecycle,
   withMirror,
   completePick,
   togglePick,
@@ -471,5 +472,29 @@ describe('the request that maps positions of a device script', () => {
     const without = deviceResolveBody('s1', undefined, [{ file: 'app.js', line: 1 }])
     expect('script' in without).toBe(false)
     expect(without.frames).toEqual([{ file: 'app.js', line: 1 }])
+  })
+})
+
+describe('visibilityLifecycle', () => {
+  it('reports a hidden page as inactive and a visible one as active, until unsubscribed', () => {
+    let listener: (() => void) | undefined
+    const source = {
+      visibilityState: 'visible',
+      addEventListener: (_type: 'visibilitychange', fn: () => void) => {
+        listener = fn
+      },
+      removeEventListener: (_type: 'visibilitychange', fn: () => void) => {
+        if (listener === fn) listener = undefined
+      },
+    }
+    const phases: string[] = []
+    const stop = visibilityLifecycle(source)(phase => phases.push(phase))
+    source.visibilityState = 'hidden'
+    listener?.()
+    source.visibilityState = 'visible'
+    listener?.()
+    expect(phases).toEqual(['inactive', 'active'])
+    stop()
+    expect(listener).toBeUndefined()
   })
 })

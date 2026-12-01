@@ -139,6 +139,79 @@ app.start()
 // expect: Home
 ```
 
+## App hooks and restoring the app
+
+Two app-level hooks follow the app as it leaves and returns to the front. `onPause` runs when the app stops being in front and interactive: the wrist goes down or the user leaves the app. `onResume` runs when it is in front and interactive again. Neither runs for `start()`, and `onResume` runs only after an `onPause`.
+
+| Option     | Meaning                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `onPause`  | Receives `{ state, phase, set, navigate, back }`; `phase` is `inactive` or `background`.                     |
+| `onResume` | Receives the same context; `phase` is `active`.                                                              |
+| `restore`  | `true`, or `{ maxAgeSeconds }`: return to the screen the user left after the system ended the app's process. |
+
+The shell reports one of three phases: `active` (in front and interactive), `inactive` (visible, not interactive) and `background` (not visible). watchOS reads them from the scene phase, Wear OS from the Activity lifecycle: resumed is `active`, started but not resumed is `inactive`, stopped is `background`. A move between `inactive` and `background` runs no hook. A hook that throws is reported like a handler error and does not stop the app. On a host that reports no phases, such as the console host and tests, the hooks never run; the dev page reports a hidden browser tab as `inactive` and a visible one as `active`, so switching tabs tries them.
+
+```js
+// run
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { pausedAt: 0, label: 'ready' },
+  onPause: ({ set }) => set({ pausedAt: Date.now() }),
+  onResume: ({ state, set }) => set({ label: state.pausedAt ? 'welcome back' : 'ready' }),
+  screens: {
+    home: ({ state }) => WScreen({ title: 'Hooks', body: [WText(state.label)] }),
+  },
+})
+
+app.start()
+// expect: Hooks
+```
+
+### Restoring after a relaunch
+
+A watch ends the process of an app that is not in front whenever it needs the memory. With `restore` on, the app comes back on the screen the user left when they return within the window, 600 seconds by default:
+
+```js
+// run
+import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { sets: 0 },
+  restore: { maxAgeSeconds: 900 },
+  screens: {
+    home: ({ state, navigate }) =>
+      WScreen({
+        title: 'Session',
+        body: [
+          WText(`${state.sets} sets`),
+          WButton({ label: 'Log a set', onTap: () => navigate('log', { exercise: 'squat' }) }),
+        ],
+      }),
+    log: {
+      render: ({ params, state }) =>
+        WScreen({ title: `Log ${params.exercise}`, body: [WText(`${state.sets}`)] }),
+      onEnter: ({ state, set }) => set({ sets: state.sets + 1 }),
+    },
+  },
+})
+
+app.start()
+// expect: Session
+```
+
+What happens:
+
+- When the app leaves the front, the runtime runs `onPause` and then saves a snapshot: the app state, the navigation stack and each frame's parameters, with the window. The shell keeps it in one file that backups and transfers to another device do not include, and writes it in one step. The file also holds the time and the app's version and build.
+- At the next launch, before the app script runs, the shell reads the file and deletes it, so a snapshot that makes the app fail does not do so twice. It hands the snapshot to the app when it is younger than its window and the version and build match.
+- `start()` uses it when every screen on the saved stack exists in `screens`; otherwise the whole snapshot is dropped and the app starts at `home`. The state is the initial state with the saved value for each key the initial state has; keys that the app no longer declares are dropped. The first render is the restored screen, and going back leads to the screens below it.
+- `onEnter` runs again for each restored screen, from the bottom of the stack to the top, with that screen's parameters, because whatever an earlier `onEnter` started did not survive the process. `canEnter` guards do not run again: the state they read is restored with it.
+- The snapshot is removed when the app is in front again, when the app starts without `restore`, and on Wear OS when the user leaves the app for good (back from the root screen). The `wear dev` script reload starts fresh.
+
+What is not restored: timers, requests in flight, subscriptions, wearx stores, and the scroll position of a screen. Make `onEnter` start again what a screen needs.
+
+The state must be JSON-serializable and its snapshot at most 256 kB. When serializing throws or the snapshot is larger, the runtime reports one error, `[wear] saving the app snapshot: ...`, and saves nothing; the app starts normally at the next launch. Do not keep secrets in app state: the file is private to the app but is not encrypted. Use the SecureStorage plugin for those. The preview page ignores `restore`, since restoring is a native feature.
+
 ## What a render is
 
 A render calls the current screen's function with a fresh context, serializes the returned tree, and sends it to the host with a new `renderId`. It happens

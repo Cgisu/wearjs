@@ -65,9 +65,12 @@ export {
 export type { GlanceOptions } from './components'
 export { Store } from './store'
 export { defineTheme } from './theme'
-export { defineApp, WearApp } from './app'
+export { defineApp, WearApp, DEFAULT_RESTORE_SECONDS, MAX_SNAPSHOT_BYTES } from './app'
 export type {
   AppDefinition,
+  AppContext,
+  AppPhase,
+  RestoreOptions,
   ScreenContext,
   ScreenFn,
   ScreenDefinition,

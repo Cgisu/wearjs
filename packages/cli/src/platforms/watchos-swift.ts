@@ -14,11 +14,25 @@ export const wearAppSwift = `import SwiftUI
 @main
 struct WearShellApp: App {
   @StateObject private var model = RenderModel()
+  /// The app's phase, as the system reports it (developer.apple.com/documentation/swiftui/scenephase).
+  @Environment(\\.scenePhase) private var scenePhase
 
   var body: some Scene {
     WindowGroup {
       RenderTreeView(model: model)
         .onAppear { model.startRuntimeIfNeeded() }
+        // Runs when the view appears and again each time the phase changes;
+        // the runtime tells the JS app, which runs its onPause and onResume.
+        .task(id: scenePhase) { model.reportPhase(Self.name(of: scenePhase)) }
+    }
+  }
+
+  private static func name(of phase: ScenePhase) -> String {
+    switch phase {
+    case .active: return "active"
+    case .inactive: return "inactive"
+    case .background: return "background"
+    @unknown default: return "inactive"
     }
   }
 }
@@ -271,6 +285,16 @@ final class RenderModel: ObservableObject {
   /// Back actions sent for user pops whose renders have not arrived yet.
   private var pendingBacks = 0
   private var runtime: WearRuntime?
+  /// The last phase reported before the runtime existed, or since.
+  private var phase: String?
+
+  /// Takes the payloads of the screens below the top one, ahead of the first
+  /// render of a restored stack. They fill the level cache and change nothing
+  /// on screen: the render that follows shows the top screen with the whole
+  /// path at once, so back goes to the screen below without animating through it.
+  func seed(_ payloads: [RenderPayload]) {
+    levels = payloads
+  }
 
   /// Takes an incoming payload (main thread). Never sends an action: programmatic
   /// path changes must not echo back to JS as a user pop.
@@ -318,7 +342,14 @@ final class RenderModel: ObservableObject {
   func startRuntimeIfNeeded() {
     if runtime == nil {
       runtime = WearRuntime(model: self)
+      if let phase = phase { runtime?.reportPhase(phase) }
     }
+  }
+
+  /// The app's phase changed: "active", "inactive" or "background".
+  func reportPhase(_ phase: String) {
+    self.phase = phase
+    runtime?.reportPhase(phase)
   }
 
 #if DEBUG
@@ -460,6 +491,8 @@ final class WearRuntime {
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
+  /// The snapshot a JS app saved for a relaunch (see WearSnapshot.swift).
+  private let snapshots = WearSnapshotFile.standard()
   /// Identifies the running script. A timer, a fetch or a plugin call remembers
   /// the value it was started under, and its answer is dropped when the value
   /// has moved on: ids such as timer 1 or callback 1 are reused by a new script.
@@ -507,6 +540,13 @@ final class WearRuntime {
         evaluateNow(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
 #endif
+      // A snapshot the app saved when it left the front, offered to the app
+      // before its bundle runs. It is read once: the file is gone after this.
+      if let text = snapshots.take(
+        now: Date(), version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
+      {
+        evaluateNow(WearSnapshot.restoreScript(text), filename: "restore.js")
+      }
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \\"wear sync\\"")
       }
@@ -536,7 +576,9 @@ final class WearRuntime {
   ///   engine is created; globals, closures and pending jobs are gone with it;
   /// - the dev channel says hello again and drops what the old script posted;
   /// - the render model forgets the old screens;
-  /// - bootstrap.js, the transport script and then \`source\` are evaluated.
+  /// - bootstrap.js, the transport script and then \`source\` are evaluated;
+  /// - a snapshot saved for a relaunch is discarded, and none is offered: the
+  ///   new script starts fresh.
   ///
   /// What stays: registered plugins and their native state (storage values,
   /// a running health stream, which the new script subscribes to again) and
@@ -550,6 +592,7 @@ final class WearRuntime {
       generationLock.unlock()
       for work in timers.values { work.cancel() }
       timers.removeAll()
+      snapshots.remove()
       if let old = engine {
         engine = nil
         wear_engine_free(old)
@@ -594,6 +637,28 @@ final class WearRuntime {
   func emitPluginEvent(_ plugin: String, _ event: String, dataJson: String) {
     jsQueue.async { [weak self] in
       self?.callGlobal("__wearNativeEvent", [plugin, event, dataJson])
+    }
+  }
+
+  /// Tell the JS app its phase: "active", "inactive" or "background". May be
+  /// called from any thread. The report is handled in one job on the JS queue,
+  /// so a snapshot saved while handling an earlier pause is in place before the
+  /// one removed here, once the app is in front again; the snapshot that
+  /// outlives a later pause is therefore the newest. Leaving the front keeps
+  /// the process running until the JS queue has handled the report (the app's
+  /// onPause and its save).
+  func reportPhase(_ phase: String) {
+    jsQueue.async { [weak self] in
+      guard let self = self else { return }
+      self.evaluateNow(
+        "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"\\(phase)\\"}')",
+        filename: "lifecycle.js")
+      if phase == "active" { self.snapshots.remove() }
+    }
+    if phase != "active" {
+      ProcessInfo.processInfo.performExpiringActivity(withReason: "wear.lifecycle") { [weak self] expired in
+        if !expired { self?.jsQueue.sync {} }
+      }
     }
   }
 
@@ -1065,6 +1130,16 @@ ${
 
   private func registerUiPlugin() {
     registerPlugin("Ui") { [weak self] method, argsJson, complete in
+      switch method {
+      case "saveSnapshot":
+        self?.saveSnapshot(argsJson, complete)
+        return
+      case "seedLevels":
+        self?.seedLevels(argsJson, complete)
+        return
+      default:
+        break
+      }
       guard method == "render", let data = argsJson.data(using: .utf8) else {
         complete(nil, "Ui.\\(method) is not supported")
         return
@@ -1099,6 +1174,153 @@ ${
         complete(nil, "invalid render payload: \\(error.localizedDescription)")
       }
     }
+  }
+
+  /// Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on jsQueue.
+  private func saveSnapshot(_ argsJson: String, _ complete: @escaping (String?, String?) -> Void) {
+    guard
+      let data = argsJson.data(using: .utf8),
+      let args = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let snapshot = args["snapshot"] as? String,
+      let maxAge = args["maxAgeSeconds"] as? Double,
+      let envelope = WearSnapshot.encode(
+        snapshot: snapshot, maxAgeSeconds: maxAge, now: Date(),
+        version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
+    else {
+      complete(nil, "invalid snapshot")
+      return
+    }
+    if snapshots.write(envelope) {
+      complete(nil, nil)
+    } else {
+      complete(nil, "the snapshot could not be written")
+    }
+  }
+
+  /// Ui.seedLevels: the payloads of the screens below the top one.
+  private func seedLevels(_ argsJson: String, _ complete: @escaping (String?, String?) -> Void) {
+    struct Seed: Decodable { let levels: [RenderPayload] }
+    guard
+      let data = argsJson.data(using: .utf8),
+      let seed = try? JSONDecoder().decode(Seed.self, from: data)
+    else {
+      complete(nil, "invalid levels")
+      return
+    }
+    let generation = self.generation
+    DispatchQueue.main.async { [weak self] in
+      if let self = self, self.generation == generation {
+        self.model.seed(seed.levels)
+      }
+      complete(nil, nil)
+    }
+  }
+}
+`
+
+/// The decisions about a snapshot the JS app saved for a relaunch, and the
+/// file it lives in. Foundation only, so the decisions can be compiled and run
+/// without the engine or a UI.
+export const wearSnapshotSwift = `import Foundation
+
+enum WearSnapshot {
+  /// The layout of the file; a different value is not read.
+  static let layoutVersion = 1
+  /// A file larger than this is not read (the app saves at most 256 kB).
+  static let maxFileBytes = 300_000
+
+  struct Envelope: Codable {
+    var v: Int
+    var savedAt: Double
+    var maxAgeSeconds: Double
+    var version: String
+    var build: String
+    var snapshot: String
+  }
+
+  /// The file's content: the snapshot with the time and the app's version and build.
+  static func encode(
+    snapshot: String, maxAgeSeconds: Double, now: Date, version: String, build: String
+  ) -> Data? {
+    guard !snapshot.isEmpty, maxAgeSeconds > 0, maxAgeSeconds.isFinite else { return nil }
+    let envelope = Envelope(
+      v: layoutVersion, savedAt: now.timeIntervalSince1970, maxAgeSeconds: maxAgeSeconds,
+      version: version, build: build, snapshot: snapshot)
+    return try? JSONEncoder().encode(envelope)
+  }
+
+  /// The snapshot text when the file is readable, no older than its window,
+  /// not from the future, and written by this version and build; otherwise nil.
+  static func accept(_ data: Data, now: Date, version: String, build: String) -> String? {
+    guard data.count <= maxFileBytes,
+      let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+      envelope.v == layoutVersion,
+      envelope.version == version, envelope.build == build,
+      envelope.maxAgeSeconds > 0, envelope.maxAgeSeconds.isFinite, !envelope.snapshot.isEmpty
+    else { return nil }
+    let age = now.timeIntervalSince1970 - envelope.savedAt
+    return age >= 0 && age <= envelope.maxAgeSeconds ? envelope.snapshot : nil
+  }
+
+  /// The script that defines __WEAR_RESTORE__ from the snapshot text. The text
+  /// travels as a string literal and is parsed inside try, so malformed content
+  /// defines nothing and is never run as code.
+  static func restoreScript(_ text: String) -> String {
+    let quoted = (try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]))
+      .flatMap { String(data: $0, encoding: .utf8) } ?? "\\"\\""
+    let safe = quoted
+      .replacingOccurrences(of: "\\u{2028}", with: "\\\\u2028")
+      .replacingOccurrences(of: "\\u{2029}", with: "\\\\u2029")
+    return "try { globalThis.__WEAR_RESTORE__ = JSON.parse(\\(safe)) } catch (e) {}"
+  }
+
+  static func appVersion() -> String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+  }
+
+  static func appBuild() -> String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+  }
+}
+
+/// The snapshot file: one file in the caches directory, which is not backed
+/// up, written atomically and read once.
+struct WearSnapshotFile {
+  let url: URL
+
+  static func standard() -> WearSnapshotFile {
+    let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+      ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    return WearSnapshotFile(url: base.appendingPathComponent("wear/snapshot.json"))
+  }
+
+  /// Replaces the file in one step, so a reader sees the old or the new content.
+  @discardableResult
+  func write(_ data: Data) -> Bool {
+    do {
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try data.write(to: url, options: .atomic)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      var target = url
+      try? target.setResourceValues(values)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /// Reads the file and deletes it, whatever it holds, so a snapshot that
+  /// makes the app fail cannot do so twice. Returns the snapshot text when it fits.
+  func take(now: Date, version: String, build: String) -> String? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    remove()
+    return WearSnapshot.accept(data, now: now, version: version, build: build)
+  }
+
+  func remove() {
+    try? FileManager.default.removeItem(at: url)
   }
 }
 `

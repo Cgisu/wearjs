@@ -64,8 +64,32 @@ class MainActivity : ComponentActivity() {
     runtime.start(intent)
   }
 
+  // The phases the JS app sees, from the Activity lifecycle
+  // (developer.android.com/guide/components/activities/activity-lifecycle):
+  // resumed is "active", started but not resumed is "inactive", stopped is "background".
+  override fun onStart() {
+    super.onStart()
+    runtime.reportPhase("inactive")
+  }
+
+  override fun onResume() {
+    super.onResume()
+    runtime.reportPhase("active")
+  }
+
+  override fun onPause() {
+    runtime.reportPhase("inactive")
+    super.onPause()
+  }
+
+  override fun onStop() {
+    runtime.reportPhase("background")
+    super.onStop()
+  }
+
   override fun onDestroy() {
-    runtime.shutdown()
+    // A finished activity was left on purpose: nothing is offered at the next launch.
+    runtime.shutdown(discardSnapshot = isFinishing)
     super.onDestroy()
   }
 }
@@ -83,6 +107,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import org.mozilla.javascript.BaseFunction
 import org.mozilla.javascript.ContextFactory
@@ -167,6 +192,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * or callback 1 are reused by a replacement script.
    */
   @Volatile internal var generation = 0
+  /** The snapshot a JS app saved for a relaunch; in the directory that is not backed up. */
+  internal val snapshots = WearSnapshotFile(
+    java.io.File(appContext.noBackupFilesDir, "wear/snapshot.json"),
+    { System.currentTimeMillis() },
+    { message -> android.util.Log.w("wear", message) },
+  )
   /** The link to the dev server; only ever set in a debug build that was launched with one. */
   @Volatile private var devChannel: WearDevChannel? = null
 
@@ -174,18 +205,21 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     // Compose click handlers reach JS through model.send → runtime.sendAction.
     model.runtime = this
     registerPlugin("Ui") { method, argsJson, complete ->
-      if (method == "render") {
-        val payload = RenderPayload.parse(argsJson)
-        if (payload != null) {
-          // A render of a script that has been replaced is not drawn.
-          val renderer = generation
-          mainHandler.post { if (renderer == generation) model.update(payload) }
-          complete(null, null)
-        } else {
-          complete(null, "invalid render payload")
+      when (method) {
+        "render" -> {
+          val payload = RenderPayload.parse(argsJson)
+          if (payload != null) {
+            // A render of a script that has been replaced is not drawn.
+            val renderer = generation
+            mainHandler.post { if (renderer == generation) model.update(payload) }
+            complete(null, null)
+          } else {
+            complete(null, "invalid render payload")
+          }
         }
-      } else {
-        complete(null, "Ui.$method is not supported")
+        "saveSnapshot" -> saveSnapshot(argsJson, complete)
+        "seedLevels" -> seedLevels(argsJson, complete)
+        else -> complete(null, "Ui.$method is not supported")
       }
     }
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
@@ -405,6 +439,62 @@ ${
 `
       : ''
   }
+  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
+  private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
+    try {
+      val args = JSONObject(argsJson)
+      val (version, build) = appVersionAndBuild()
+      val saved = snapshots.save(args.getString("snapshot"), args.getDouble("maxAgeSeconds"), version, build)
+      complete(null, if (saved) null else "the snapshot could not be written")
+    } catch (error: Exception) {
+      complete(null, "invalid snapshot")
+    }
+  }
+
+  /** Ui.seedLevels: the payloads of the screens below the top one. */
+  private fun seedLevels(argsJson: String, complete: (String?, String?) -> Unit) {
+    val levels = try {
+      val array = JSONObject(argsJson).getJSONArray("levels")
+      (0 until array.length()).map { RenderPayload.parse(array.getJSONObject(it).toString()) }
+    } catch (error: Exception) {
+      null
+    }
+    if (levels == null || levels.any { it == null }) {
+      complete(null, "invalid levels")
+      return
+    }
+    val owner = generation
+    mainHandler.post { if (owner == generation) model.seed(levels.filterNotNull()) }
+    complete(null, null)
+  }
+
+  /** The app's version name and build number, which a snapshot must match. */
+  @Suppress("DEPRECATION")
+  private fun appVersionAndBuild(): Pair<String, String> {
+    return try {
+      val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+      Pair(info.versionName ?: "", PackageInfoCompat.getLongVersionCode(info).toString())
+    } catch (error: Exception) {
+      Pair("", "")
+    }
+  }
+
+  /**
+   * Tell the JS app its phase: "active", "inactive" or "background". May be
+   * called from any thread. The report is handled in one job on the engine
+   * thread, so a snapshot saved while handling an earlier pause is in place
+   * before the one removed here, once the app is in front again.
+   */
+  fun reportPhase(phase: String) {
+    jsHandler.post {
+      evaluateOnJsThread(
+        "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"$phase\\"}')",
+        "<lifecycle>",
+      )
+      if (phase == "active") snapshots.remove()
+    }
+  }
+
   /** The application id, which a development channel reports as the app's identity. */
   val applicationId: String get() = appContext.packageName
 
@@ -445,15 +535,22 @@ ${
       if (channel != null) {
         evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       }
+      // A snapshot the app saved when it left the front, offered to the app
+      // before its bundle runs. It is read once: the file is gone after this.
+      val (version, build) = appVersionAndBuild()
+      snapshots.take(version, build)?.let { evaluateOnJsThread(WearSnapshot.restoreScript(it), "restore.js") }
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \\"wear sync\\"")
       }
     }
   }
 
-  fun shutdown() {
+  fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-    jsHandler.post { RhinoContext.exit() }
+    jsHandler.post {
+      if (discardSnapshot) snapshots.remove()
+      RhinoContext.exit()
+    }
     jsThread.quitSafely()
   }
 
@@ -996,6 +1093,14 @@ class RenderModel {
   /** The last payload received for each stack depth (index = depth). */
   val levels = mutableStateOf<List<RenderPayload>>(emptyList())
   var runtime: WearRuntime? = null
+
+  /**
+   * The payloads of the screens below the top one, ahead of the first render of
+   * a restored stack. They fill the level cache and change nothing on screen.
+   */
+  fun seed(payloads: List<RenderPayload>) {
+    levels.value = payloads
+  }
 
   fun update(next: RenderPayload) {
     levels.value = RenderPayload.cacheLevels(levels.value, next)
@@ -1849,6 +1954,131 @@ class KeystoreCipher(private val alias: String = KEY_ALIAS) : SecureCipher {
     const val PROVIDER = "AndroidKeyStore"
     const val KEY_ALIAS = "wearjs.secure-storage.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
+  }
+}
+`
+
+/**
+ * The snapshot a JS app saved for a relaunch: the decisions (age, version and
+ * build, malformed content) and the file handling. No Android class is used,
+ * so \`WearSnapshotTest\` runs them on the JVM.
+ */
+export const wearSnapshotKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * The decisions about a snapshot the JS app saved for a relaunch. Nothing here
+ * touches an Android class, so the decisions run in local JVM tests.
+ */
+object WearSnapshot {
+  /** The layout of the file; a different value is not read. */
+  const val LAYOUT_VERSION = 1
+
+  /** A file larger than this is not read (the app saves at most 256 kB). */
+  const val MAX_FILE_BYTES = 300_000L
+
+  /** The file's content: the snapshot with the time and the app's version and build. */
+  fun encode(snapshot: String, maxAgeSeconds: Double, nowMillis: Long, version: String, build: String): String? {
+    if (snapshot.isEmpty() || !(maxAgeSeconds > 0) || maxAgeSeconds.isInfinite()) return null
+    return JSONObject()
+      .put("v", LAYOUT_VERSION)
+      .put("savedAt", nowMillis)
+      .put("maxAgeSeconds", maxAgeSeconds)
+      .put("version", version)
+      .put("build", build)
+      .put("snapshot", snapshot)
+      .toString()
+  }
+
+  /**
+   * The snapshot text when the file is readable, no older than its window, not
+   * from the future, and written by this version and build; otherwise null.
+   */
+  fun accept(text: String, nowMillis: Long, version: String, build: String): String? {
+    return try {
+      val envelope = JSONObject(text)
+      if (envelope.getInt("v") != LAYOUT_VERSION) return null
+      if (envelope.getString("version") != version || envelope.getString("build") != build) return null
+      val maxAgeSeconds = envelope.getDouble("maxAgeSeconds")
+      val snapshot = envelope.getString("snapshot")
+      if (snapshot.isEmpty() || !(maxAgeSeconds > 0) || maxAgeSeconds.isInfinite()) return null
+      val ageMillis = nowMillis - envelope.getLong("savedAt")
+      if (ageMillis >= 0 && ageMillis <= maxAgeSeconds * 1000) snapshot else null
+    } catch (error: Exception) {
+      null
+    }
+  }
+
+  /**
+   * The script that defines __WEAR_RESTORE__ from the snapshot text. The text
+   * travels as a string literal and is parsed inside try, so malformed content
+   * defines nothing and is never run as code.
+   */
+  fun restoreScript(text: String): String {
+    val quoted = JSONObject.quote(text).replace("\\u2028", "\\\\u2028").replace("\\u2029", "\\\\u2029")
+    return "try { globalThis.__WEAR_RESTORE__ = JSON.parse(" + quoted + ") } catch (e) {}"
+  }
+}
+
+/**
+ * The snapshot file: one file, written atomically and read once. The shell
+ * puts it in the directory that is not backed up or transferred to another
+ * device. [clock] gives the time in milliseconds and [log] receives what went
+ * wrong; both are injected so tests need no Android classes.
+ */
+class WearSnapshotFile(
+  private val file: File,
+  private val clock: () -> Long,
+  private val log: (String) -> Unit,
+) {
+  /** Replaces the file in one step, so a reader sees the old or the new content. */
+  fun save(snapshot: String, maxAgeSeconds: Double, version: String, build: String): Boolean {
+    val content = WearSnapshot.encode(snapshot, maxAgeSeconds, clock(), version, build) ?: return false
+    return try {
+      val directory = file.parentFile ?: return false
+      directory.mkdirs()
+      val temporary = File(directory, file.name + ".tmp")
+      temporary.writeText(content, Charsets.UTF_8)
+      Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+      true
+    } catch (error: Exception) {
+      log("could not write the snapshot: " + error.message)
+      false
+    }
+  }
+
+  /**
+   * Reads the file and deletes it, whatever it holds, so a snapshot that makes
+   * the app fail cannot do so twice. Returns the snapshot text when it fits.
+   */
+  fun take(version: String, build: String): String? {
+    if (!file.exists()) return null
+    val text = try {
+      if (file.length() > WearSnapshot.MAX_FILE_BYTES) null else file.readText(Charsets.UTF_8)
+    } catch (error: Exception) {
+      log("could not read the snapshot: " + error.message)
+      null
+    }
+    remove()
+    if (text == null) return null
+    val snapshot = WearSnapshot.accept(text, clock(), version, build)
+    if (snapshot == null) log("the saved snapshot was not used")
+    return snapshot
+  }
+
+  fun remove() {
+    try {
+      file.delete()
+      File(file.parentFile, file.name + ".tmp").delete()
+    } catch (error: Exception) {
+      log("could not remove the snapshot: " + error.message)
+    }
   }
 }
 `

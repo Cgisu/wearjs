@@ -29,6 +29,27 @@ const app = defineApp({
 app.start()
 ```
 
+## App lifecycle
+
+`defineApp` takes `onPause` and `onResume` hooks that follow the app as it leaves and returns to the
+front, and an opt-in `restore` that brings the app back on the screen the user left after the system
+ended its process.
+
+```ts
+const app = defineApp({
+  state: { count: 0 },
+  restore: { maxAgeSeconds: 900 }, // `true` uses 600
+  onPause: ({ state, set }) => set({ count: state.count }),
+  onResume: ({ phase }) => console.log(phase), // 'active'
+  screens: { home: ({ state }) => WScreen({ title: String(state.count), body: [] }) },
+})
+```
+
+The hooks receive `{ state, phase, set, navigate, back }`. The state must be
+JSON-serializable (at most 256 kB) and hold no secrets; timers, requests and scroll position are not
+restored, and `onEnter` runs again for each restored screen. The guide's app model page has the
+details.
+
 ## Render-tree reference
 
 Everything below is generated from the schema specs, which are also exported for tooling as

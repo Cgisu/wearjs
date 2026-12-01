@@ -178,13 +178,14 @@ around it. In order:
    today). `input` is **deferred to v0.3**: text entry on a watch means
    dictation / scribble on watchOS and `RemoteInput` on Wear OS — a
    per-platform effort the publishable surface doesn't need.
-4. **App lifecycle** — `onResume` / `onPause` for foreground and wrist-down
-   transitions, alongside the existing `start` / `stop`. Small, and rounds
-   out the lifecycle story the router started. Include keeping state
-   across those transitions: the navigation stack and each screen's scroll
-   position survive wrist-down and returning to the app, so the user comes
-   back to where they were (scroll position is already kept while a screen
-   is covered by another).
+4. **App lifecycle** — in place: `onPause` / `onResume` on `defineApp` for
+   leaving the front and returning to it, alongside the existing `start` /
+   `stop`, and opt-in `restore`: when the system ends the process of an app
+   that is not in front and the user returns within a window, the app comes
+   back on the screen the user left, with the navigation stack, its
+   parameters and the app state. Remaining: each screen's scroll position
+   across a relaunch (it is already kept while a screen is covered by
+   another), and a run of both on a Wear OS watch.
 5. **Digital Crown haptics** — scrolling is in place: a watchOS screen
    scrolls in a system list, which plays a detent per row
    ([Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/digital-crown)),

@@ -7,7 +7,7 @@
  * types a consumer actually sees.
  */
 import { defineApp, screen, metric } from './index'
-import type { GuardResult } from './index'
+import type { AppPhase, GuardResult } from './index'
 
 interface Routes {
   home: undefined
@@ -69,5 +69,51 @@ export const untypedApp = defineApp<State>({
       const x: unknown = params.whatever // untyped params -> unknown
       return screen({ title: 'O', body: [metric({ label: 'x', value: String(x) })] })
     },
+  },
+})
+
+// App hooks: the context is typed against the app's state and routes.
+export const hookedApp = defineApp<State, Routes>({
+  state: { n: 0 },
+  restore: { maxAgeSeconds: 120 },
+  onPause: ({ state, phase, set, navigate, back }) => {
+    const n: number = state.n
+    const p: AppPhase = phase
+    set({ n: n + 1 })
+    navigate('detail', { workout: p })
+    // @ts-expect-error unknown route
+    navigate('nowhere')
+    // @ts-expect-error missing params
+    navigate('detail')
+    // @ts-expect-error unknown state key
+    set({ missing: 1 })
+    back()
+  },
+  onResume: () => undefined,
+  screens: {
+    home: () => screen({ body: [] }),
+    detail: () => screen({ body: [] }),
+    settings: () => screen({ body: [] }),
+  },
+})
+
+export const restoreTrue = defineApp<State, Routes>({
+  state: { n: 0 },
+  restore: true,
+  screens: {
+    home: () => screen({ body: [] }),
+    detail: () => screen({ body: [] }),
+    settings: () => screen({ body: [] }),
+  },
+})
+
+export const badRestore = defineApp<State, Routes>({
+  state: { n: 0 },
+  // @ts-expect-error the window is a number of seconds
+  restore: { maxAgeSeconds: '10' },
+  screens: {
+    home: () => screen({ body: [] }),
+    detail: () => screen({ body: [] }),
+    settings: () => screen({ body: [] }),
   },
 })

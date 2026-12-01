@@ -1027,3 +1027,138 @@ class SecureEnvelopeTest {
   }
 }
 `
+
+/** JVM tests for the snapshot decisions and file handling (\`gradle testDebugUnitTest\`). */
+export const wearSnapshotTestKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** The snapshot decisions and the file handling, on the JVM with a fake clock and a log sink. */
+class WearSnapshotTest {
+  @get:Rule val folder = TemporaryFolder()
+
+  private var now = 1_000_000L
+  private val logged = mutableListOf<String>()
+  private val text = "{\\"v\\":1,\\"state\\":{\\"n\\":1},\\"stack\\":[{\\"screenId\\":\\"home\\",\\"params\\":{}}],\\"maxAgeSeconds\\":600}"
+
+  private fun store(): WearSnapshotFile =
+    WearSnapshotFile(File(folder.root, "wear/snapshot.json"), { now }, { logged.add(it) })
+
+  private fun envelope(savedAt: Long = now, maxAge: Double = 600.0, version: String = "1.0.0", build: String = "3"): String =
+    WearSnapshot.encode(text, maxAge, savedAt, version, build)!!
+
+  @Test
+  fun acceptsAFreshSnapshotOfTheSameVersionAndBuild() {
+    assertEquals(text, WearSnapshot.accept(envelope(), now + 1000, "1.0.0", "3"))
+  }
+
+  @Test
+  fun acceptsUpToTheEdgeOfTheWindowAndNotBeyond() {
+    assertEquals(text, WearSnapshot.accept(envelope(maxAge = 60.0), now + 60_000, "1.0.0", "3"))
+    assertNull(WearSnapshot.accept(envelope(maxAge = 60.0), now + 60_001, "1.0.0", "3"))
+  }
+
+  @Test
+  fun rejectsASnapshotFromTheFuture() {
+    assertNull(WearSnapshot.accept(envelope(savedAt = now + 5000), now, "1.0.0", "3"))
+  }
+
+  @Test
+  fun rejectsAnotherVersionOrBuild() {
+    assertNull(WearSnapshot.accept(envelope(), now, "1.0.1", "3"))
+    assertNull(WearSnapshot.accept(envelope(), now, "1.0.0", "4"))
+  }
+
+  @Test
+  fun rejectsMalformedContent() {
+    for (bad in listOf("", "not json", "{}", "[]", "{\\"v\\":2}", "{\\"v\\":1,\\"savedAt\\":\\"x\\"}")) {
+      assertNull(bad, WearSnapshot.accept(bad, now, "1.0.0", "3"))
+    }
+    val wrongLayout = envelope().replace("\\"v\\":1", "\\"v\\":9")
+    assertNull(WearSnapshot.accept(wrongLayout, now, "1.0.0", "3"))
+  }
+
+  @Test
+  fun refusesToEncodeWithoutASnapshotOrAWindow() {
+    assertNull(WearSnapshot.encode("", 600.0, now, "1", "1"))
+    assertNull(WearSnapshot.encode(text, 0.0, now, "1", "1"))
+    assertNull(WearSnapshot.encode(text, Double.NaN, now, "1", "1"))
+    assertNull(WearSnapshot.encode(text, Double.POSITIVE_INFINITY, now, "1", "1"))
+  }
+
+  @Test
+  fun savesAndTakesOnceThenTheFileIsGone() {
+    val files = store()
+    assertTrue(files.save(text, 600.0, "1.0.0", "3"))
+    now += 5000
+    assertEquals(text, files.take("1.0.0", "3"))
+    assertNull(files.take("1.0.0", "3"))
+    assertFalse(File(folder.root, "wear/snapshot.json").exists())
+  }
+
+  @Test
+  fun deletesAFileItDoesNotUse() {
+    val files = store()
+    files.save(text, 10.0, "1.0.0", "3")
+    now += 11_000
+    assertNull(files.take("1.0.0", "3"))
+    assertFalse(File(folder.root, "wear/snapshot.json").exists())
+    assertTrue(logged.isNotEmpty())
+  }
+
+  @Test
+  fun deletesAMalformedFileAndAnOversizedOne() {
+    val file = File(folder.root, "wear/snapshot.json")
+    File(folder.root, "wear").mkdirs()
+    file.writeText("garbage")
+    assertNull(store().take("1.0.0", "3"))
+    assertFalse(file.exists())
+    file.writeText("x".repeat((WearSnapshot.MAX_FILE_BYTES + 1).toInt()))
+    assertNull(store().take("1.0.0", "3"))
+    assertFalse(file.exists())
+  }
+
+  @Test
+  fun savingReplacesTheEarlierFileAndLeavesNoTemporaryFile() {
+    val files = store()
+    files.save("first", 600.0, "1.0.0", "3")
+    files.save(text, 600.0, "1.0.0", "3")
+    assertEquals(listOf("snapshot.json"), File(folder.root, "wear").list()!!.toList())
+    assertEquals(text, files.take("1.0.0", "3"))
+  }
+
+  @Test
+  fun removeDeletesTheFile() {
+    val files = store()
+    files.save(text, 600.0, "1.0.0", "3")
+    files.remove()
+    assertNull(files.take("1.0.0", "3"))
+  }
+
+  @Test
+  fun reportsAWriteThatFailsThroughTheSink() {
+    val blocker = File(folder.root, "blocked")
+    blocker.writeText("a file where a directory is needed")
+    val files = WearSnapshotFile(File(blocker, "snapshot.json"), { now }, { logged.add(it) })
+    assertFalse(files.save(text, 600.0, "1.0.0", "3"))
+    assertTrue(logged.any { it.contains("could not write") })
+  }
+
+  @Test
+  fun theRestoreScriptCarriesTheTextAsAStringLiteral() {
+    val script = WearSnapshot.restoreScript("{\\"a\\":\\"line\\u2028end\\"}")
+    assertTrue(script.startsWith("try { globalThis.__WEAR_RESTORE__ = JSON.parse(\\""))
+    assertTrue(script.endsWith(") } catch (e) {}"))
+    assertFalse(script.contains("\\u2028"))
+  }
+}
+`

@@ -23,6 +23,7 @@ import {
   renderTreeViewSwift,
   wearAppSwift,
   wearRuntimeSwift,
+  wearSnapshotSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { resolveCapabilities } from './capabilities'
@@ -323,6 +324,7 @@ export const watchosPlatform: PlatformDefinition = {
         path: 'Sources/WearRuntime.swift',
         content: wearRuntimeSwift(resolveCapabilities(ctx.config), ctx.config.network?.allow ?? []),
       },
+      { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
       { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
       { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
       { path: 'Sources/WearShim.h', content: wearShimH },

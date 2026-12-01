@@ -613,7 +613,9 @@ class WearDevChannel internal constructor(
  *   scope, so globals, closures and the old script's objects are unreachable;
  * - the channel says hello again and drops what the old script posted;
  * - the render model forgets the old screens;
- * - bootstrap.js, the transport script and then [source] are evaluated.
+ * - bootstrap.js, the transport script and then [source] are evaluated;
+ * - a snapshot saved for a relaunch is discarded, and none is offered: the
+ *   new script starts fresh.
  *
  * What stays: registered plugins and their native state, and the channel.
  * When [source] throws while loading, the error goes through the channel and
@@ -624,6 +626,7 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
     generation += 1
     for (task in timers.values) jsHandler.removeCallbacks(task)
     timers.clear()
+    snapshots.remove()
     RhinoContext.exit()
     channel?.restarting()
     mainHandler.post {

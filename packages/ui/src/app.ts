@@ -81,6 +81,38 @@ export interface ScreenContext<S extends object, R = DefaultRoutes, K extends ke
   back(): void
 }
 
+/** Whether the app is in front and interactive (`active`), visible but not interactive, or not visible. */
+export type AppPhase = 'active' | 'inactive' | 'background'
+
+/**
+ * What an app hook (`onResume`, `onPause`) receives: the app state, the phase
+ * the app moved to, and the same `set`, `navigate` and `back` a screen has.
+ */
+export interface AppContext<S extends object, R = DefaultRoutes> {
+  state: Readonly<S>
+  /** The phase the app moved to: `active` in `onResume`, `inactive` or `background` in `onPause`. */
+  phase: AppPhase
+  /** Merge state; triggers a re-render of the current screen. */
+  set(partial: Partial<S>): void
+  /** Push a screen onto the navigation stack, optionally with route params. */
+  navigate: NavigateFn<R>
+  /** Pop the navigation stack (no-op at the root). */
+  back(): void
+}
+
+/** The window `restore: true` uses, in seconds. */
+export const DEFAULT_RESTORE_SECONDS = 600
+/** The largest snapshot the runtime saves, in bytes of UTF-8. */
+export const MAX_SNAPSHOT_BYTES = 256 * 1024
+/** The version of the saved snapshot's layout. */
+const SNAPSHOT_VERSION = 1
+
+/** `restore` as an option object. */
+export interface RestoreOptions {
+  /** How long after the app was left a relaunch still returns to it. Default 600. */
+  maxAgeSeconds?: number
+}
+
 /** One entry on the navigation stack: which screen, and the params it got. */
 interface StackFrame {
   screenId: string
@@ -129,6 +161,23 @@ export interface AppDefinition<S extends object, R extends RoutesBase = DefaultR
   /** Screens by id; `home` is required and is the root screen. Each screen's
    * context is typed against its own route params. */
   screens: { [K in keyof R]: Screen<S, R, K> }
+  /**
+   * Runs when the app is in front and interactive again after `onPause` (the
+   * wrist is raised, the user returns). Does not run for `start()`.
+   */
+  onResume?(ctx: AppContext<S, R>): void
+  /**
+   * Runs when the app stops being in front and interactive (the wrist goes
+   * down, the user leaves the app). A change between `inactive` and
+   * `background` does not run it again.
+   */
+  onPause?(ctx: AppContext<S, R>): void
+  /**
+   * Opt in to returning to the screen the user left when the system ended the
+   * app's process while it was not in front: `true` (600 seconds) or
+   * `{ maxAgeSeconds }`. The state must be JSON-serializable and holds no secrets.
+   */
+  restore?: boolean | RestoreOptions
 }
 
 /**
@@ -144,6 +193,38 @@ export interface UiHost {
   render(payload: RenderPayload): void
   /** Wire native → JS actions; returns an unsubscribe. */
   onAction(listener: (action: ActionPayload) => void): () => void
+  /** Wire native → JS phase changes; returns an unsubscribe. A host without it never pauses. */
+  onLifecycle?(listener: (phase: AppPhase) => void): () => void
+  /** Store a snapshot (JSON text) that a later launch may restore from. */
+  saveSnapshot?(snapshot: string, maxAgeSeconds: number): void
+  /** Hand over the render payloads of the screens below the top one before the first render of a restored stack. */
+  seedLevels?(payloads: RenderPayload[]): void
+}
+
+const PHASES: readonly string[] = ['active', 'inactive', 'background']
+const isPhase = (value: unknown): value is AppPhase =>
+  typeof value === 'string' && PHASES.includes(value)
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// Bytes of the text in UTF-8, without TextEncoder (not in every engine).
+const utf8Length = (text: string): number => {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4
+      i++
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
 }
 
 const injectedHost = (): UiHost | undefined => {
@@ -166,6 +247,25 @@ const bridgeHost = (): UiHost => {
         listener(data as ActionPayload)
       })
       return () => handle.remove()
+    },
+    onLifecycle: listener => {
+      const handle = bridge.addListener('Ui', 'lifecycle', data => {
+        const phase = (data as { phase?: unknown } | undefined)?.phase
+        if (isPhase(phase)) {
+          listener(phase)
+        }
+      })
+      return () => handle.remove()
+    },
+    saveSnapshot: (snapshot, maxAgeSeconds) => {
+      bridge.call('Ui', 'saveSnapshot', { snapshot, maxAgeSeconds }).catch((error: unknown) => {
+        reportError(error, 'saving the app snapshot')
+      })
+    },
+    seedLevels: payloads => {
+      bridge.call('Ui', 'seedLevels', { levels: payloads }).catch((error: unknown) => {
+        reportError(error, 'restoring the navigation stack')
+      })
     },
   }
 }
@@ -193,9 +293,27 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private devtoolsUnsubs: (() => void)[] = []
   private lastRender?: Parameters<typeof emitDevtools>[0]
   private lastState?: Readonly<S>
+  private unsubscribeLifecycle?: () => void
+  // The last phase the host reported; undefined until the first report.
+  private phase?: AppPhase
+  // True between an onPause and the next onResume.
+  private paused = false
+  private saveFailureReported = false
+  private readonly restoreSeconds?: number
 
   constructor(private definition: AppDefinition<S, R>) {
     this.store = new Store(definition.state)
+    const restore = definition.restore
+    if (restore) {
+      const seconds =
+        restore === true || restore.maxAgeSeconds === undefined
+          ? DEFAULT_RESTORE_SECONDS
+          : restore.maxAgeSeconds
+      if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
+        throw new Error('restore.maxAgeSeconds must be a positive number')
+      }
+      this.restoreSeconds = seconds
+    }
   }
 
   /** Start rendering. Uses the native bridge on watches unless a host is injected. */
@@ -204,6 +322,10 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       return
     }
     this.host = host ?? (isWatch() ? bridgeHost() : (injectedHost() ?? consoleHost()))
+    this.phase = undefined
+    this.paused = false
+    // Read before anything renders, so the first render is the restored screen.
+    const restored = this.takeRestored()
     this.unsubscribeStore = this.store.subscribe(() => {
       if (devtoolsEnabled()) {
         this.emitState()
@@ -215,14 +337,164 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (devtoolsEnabled()) {
       this.startDevtools()
     }
+    this.unsubscribeLifecycle = this.host.onLifecycle?.(phase => this.handlePhase(phase))
+    if (restored) {
+      this.seedLevels()
+    }
     this.render()
+    if (restored) {
+      // What an onEnter started did not survive the process: run each again,
+      // from the bottom of the stack to the top, with its own frame's context.
+      for (const frame of [...this.stack]) {
+        this.screenDef(frame.screenId).onEnter?.(this.contextFor(frame.params))
+      }
+      return
+    }
     // home is entered on start, symmetric with a pushed screen's onEnter.
     this.screenDef(this.currentFrame().screenId).onEnter?.(this.context())
+  }
+
+  // The snapshot a shell left in `__WEAR_RESTORE__`, applied when it fits this
+  // app. The global is always cleared: it is good for one start.
+  private takeRestored(): boolean {
+    const holder = globalThis as { __WEAR_RESTORE__?: unknown }
+    const snapshot = holder.__WEAR_RESTORE__
+    delete holder.__WEAR_RESTORE__
+    if (
+      this.restoreSeconds === undefined ||
+      !isRecord(snapshot) ||
+      snapshot.v !== SNAPSHOT_VERSION
+    ) {
+      return false
+    }
+    const frames = snapshot.stack
+    if (!isRecord(snapshot.state) || !Array.isArray(frames) || frames.length === 0) {
+      return false
+    }
+    const screens = this.definition.screens as Record<string, unknown>
+    const stack: StackFrame[] = []
+    for (const frame of frames) {
+      if (
+        !isRecord(frame) ||
+        typeof frame.screenId !== 'string' ||
+        !Object.prototype.hasOwnProperty.call(screens, frame.screenId) ||
+        (frame.params !== undefined && !isRecord(frame.params))
+      ) {
+        return false
+      }
+      stack.push({ screenId: frame.screenId, params: (frame.params as RouteParams) ?? {} })
+    }
+    if (stack[0].screenId !== 'home') {
+      return false
+    }
+    // The initial state, with the saved value for each key it has.
+    const saved = snapshot.state
+    const initial = this.definition.state as Record<string, unknown>
+    const merged: Record<string, unknown> = {}
+    for (const key of Object.keys(initial)) {
+      if (Object.prototype.hasOwnProperty.call(saved, key)) {
+        merged[key] = saved[key]
+      }
+    }
+    this.stack = stack
+    this.store.set(merged as Partial<S>)
+    return true
+  }
+
+  // The screens below the top, drawn without handlers, so the shell can keep
+  // them for back and swipe-back without showing them.
+  private seedLevels(): void {
+    if (this.stack.length < 2 || !this.host?.seedLevels) {
+      return
+    }
+    const payloads: RenderPayload[] = []
+    for (let depth = 0; depth < this.stack.length - 1; depth++) {
+      const frame = this.stack[depth]
+      beginCollect()
+      try {
+        const authored = this.screenDef(frame.screenId).render(this.contextFor(frame.params))
+        const screen = serializeScreen(authored, new HandlerRegistry())
+        payloads.push(renderPayload(screen, depth > 0, ++this.renderCount, depth))
+      } catch (error) {
+        reportError(error, `render of screen "${frame.screenId}"`)
+        return
+      } finally {
+        endCollect()
+      }
+    }
+    this.host.seedLevels(payloads)
+  }
+
+  private handlePhase(next: AppPhase): void {
+    const previous = this.phase
+    this.phase = next
+    if (previous === undefined || previous === next) {
+      return
+    }
+    if (previous === 'active') {
+      this.paused = true
+      this.runAppHook('onPause', next)
+      this.saveSnapshot()
+    } else if (next === 'active' && this.paused) {
+      this.paused = false
+      this.runAppHook('onResume', next)
+    }
+  }
+
+  private runAppHook(name: 'onPause' | 'onResume', phase: AppPhase): void {
+    const hook = this.definition[name]
+    if (!hook) {
+      return
+    }
+    try {
+      hook.call(this.definition, this.appContext(phase))
+    } catch (error) {
+      reportError(error, `${name} of the app`)
+    }
+  }
+
+  private appContext(phase: AppPhase): AppContext<S, R> {
+    const { state, set, navigate, back } = this.contextFor(this.currentFrame().params)
+    return { state, phase, set, navigate, back }
+  }
+
+  private saveSnapshot(): void {
+    if (this.restoreSeconds === undefined || !this.host?.saveSnapshot) {
+      return
+    }
+    let text: string
+    try {
+      text = JSON.stringify({
+        v: SNAPSHOT_VERSION,
+        state: this.store.get(),
+        stack: this.stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
+        maxAgeSeconds: this.restoreSeconds,
+      })
+      if (utf8Length(text) > MAX_SNAPSHOT_BYTES) {
+        throw new Error(
+          `the app state and navigation stack take more than ${MAX_SNAPSHOT_BYTES / 1024} kB`,
+        )
+      }
+    } catch (error) {
+      if (!this.saveFailureReported) {
+        this.saveFailureReported = true
+        reportError(error, 'saving the app snapshot')
+      }
+      return
+    }
+    // JSON allows these two characters inside strings; some engines do not
+    // accept them in a script, which is how a shell may hand the text back.
+    this.host.saveSnapshot(
+      text.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'),
+      this.restoreSeconds,
+    )
   }
 
   stop(): void {
     this.unsubscribeStore?.()
     this.unsubscribeActions?.()
+    this.unsubscribeLifecycle?.()
+    this.unsubscribeLifecycle = undefined
     this.unsubscribeTheme?.()
     this.registries.clear()
     this.renderPending = false
