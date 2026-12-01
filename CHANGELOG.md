@@ -514,6 +514,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `wear dev --target watchos --device`: a command sent to the watch could be
+  reported as not sent although the app had received it. The app deleted a
+  command file as soon as it had read it, and `devicectl` looks a file up
+  again after writing it. The app now delivers each file once and deletes it
+  a few seconds later.
 - `@wearjs/ui`: after a shell stopped a handler at its execution limit, the
   screen never updated again. The engines stop a script without running its
   `finally` blocks, which left the runtime waiting for a dispatch that would

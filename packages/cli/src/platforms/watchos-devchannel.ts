@@ -158,6 +158,13 @@ ${devChannelScript}"""
   private var notifyRegistered = false
   private var active = true
   private var lifecycle: [NSObjectProtocol] = []
+  /// Command files already handed on, by name, with the time each was read.
+  /// A file is deleted a few seconds after it was read, not at once: devicectl
+  /// looks a file up again after writing it, and when the file is already gone
+  /// the copy ends with an error on the Mac although the command arrived
+  /// (measured: about one copy in thirty). Used on the channel queue only.
+  private var deliveredCommands: [String: Date] = [:]
+  private static let commandFileGrace: TimeInterval = 3
 
   init(config: Config, runtime: WearRuntime) {
     self.config = config
@@ -620,12 +627,19 @@ ${devChannelScript}"""
     writeLine("${CONSOLE_EVENTS_PREFIX}\\(text)")
   }
 
-  /// Deliver the command files in name order and delete them.
+  /// Deliver the command files in name order, each one once, and delete a
+  /// delivered file after the grace period.
   private func drainCommands() {
     guard !stopped, let directory = commandsDirectory else { return }
     let manager = FileManager.default
+    let now = Date()
+    for (name, readAt) in deliveredCommands
+    where now.timeIntervalSince(readAt) >= WearDevChannel.commandFileGrace {
+      try? manager.removeItem(at: directory.appendingPathComponent(name))
+      deliveredCommands[name] = nil
+    }
     let names = ((try? manager.contentsOfDirectory(atPath: directory.path)) ?? [])
-      .filter { $0.hasSuffix(".json") }
+      .filter { $0.hasSuffix(".json") && deliveredCommands[$0] == nil }
       .sorted()
     for name in names {
       let file = directory.appendingPathComponent(name)
@@ -640,7 +654,7 @@ ${devChannelScript}"""
         continue
       }
       receive(String(decoding: data, as: UTF8.self))
-      try? manager.removeItem(at: file)
+      deliveredCommands[name] = Date()
     }
   }
 }

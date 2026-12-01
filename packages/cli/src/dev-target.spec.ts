@@ -221,6 +221,22 @@ describe('the generated watchOS shell', () => {
     expect(code.match(/^#if /gm)).toHaveLength(1)
   })
 
+  it('keeps a delivered command file for a grace period instead of deleting it at once', () => {
+    // devicectl looks the file up again after writing it; a file that is
+    // already gone turns a delivered command into a failed copy on the Mac.
+    const channel = generated().find(file => file.path.endsWith('WearDevChannel.swift'))
+    expect(channel).toBeDefined()
+    const swift = channel?.content ?? ''
+    const drain = swift.slice(swift.indexOf('private func drainCommands()'))
+    expect(drain).toContain('deliveredCommands[name] = Date()')
+    expect(drain).toContain('.filter { $0.hasSuffix(".json") && deliveredCommands[$0] == nil }')
+    expect(drain).toContain('now.timeIntervalSince(readAt) >= WearDevChannel.commandFileGrace')
+    expect(drain).not.toMatch(
+      /receive\(String\(decoding: data, as: UTF8\.self\)\)\s+try\? manager\.removeItem/,
+    )
+    expect(swift).toContain('private static let commandFileGrace: TimeInterval = 3')
+  })
+
   it('adds no entitlements or network-related Info.plist keys', () => {
     const definition = getPlatformDefinition('watchos')
     const files = definition.generate(platformContext(dir, definition))
