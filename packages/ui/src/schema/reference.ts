@@ -91,13 +91,13 @@ export function renderReference(): string {
       ],
     ),
     '### Icons',
-    `The glyphs of ${code('icon')} nodes and of the ${code('icon')} prop of buttons and list items, in sizes ${ICON_SIZES.map(code).join(', ')}. Each name maps to an SF Symbol on watchOS and to a Material icon of ${code('material-icons-core')} on Wear OS.`,
+    `The glyphs of ${code('icon')} nodes and of the ${code('icon')} prop of buttons and list items, in sizes ${ICON_SIZES.map(code).join(', ')}. Each name maps to an SF Symbol on watchOS and, on Wear OS, to a Material icon of ${code('material-icons-core')} or to a vector built from path data drawn for wear.js.`,
     table(
-      ['Name', 'SF Symbol', 'Material icon'],
+      ['Name', 'SF Symbol', 'Wear OS glyph'],
       Object.entries(ICONS).map(([name, mapping]) => [
         code(name),
         code(mapping.sf),
-        code(mapping.material),
+        'material' in mapping ? code(mapping.material) : 'vector drawn for wear.js',
       ]),
     ),
     '### Image sources',

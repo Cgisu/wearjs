@@ -5,6 +5,7 @@
  * @wearjs/ui serializer tests: the two ends of the render-tree schema.
  */
 import { IMAGE_SRC_CASES } from '../assets'
+import { pathIcons } from './icon-table'
 import { SHELL_PACKAGE } from './wearos-kotlin'
 
 /** A Kotlin string literal for a path of the image rule table ($ and non-ASCII characters escaped). */
@@ -12,6 +13,45 @@ const kotlinLiteral = (text: string): string =>
   JSON.stringify(text)
     .replace(/\$/g, '\\$')
     .replace(/[\u0080-\uffff]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+/**
+ * Builds every custom icon vector on the JVM, so a path that Compose's parser
+ * rejects fails `gradle testDebugUnitTest` instead of crashing on a watch.
+ */
+export const wearIconsTestKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WearIconsTest {
+
+  @Test
+  fun buildsEveryCustomVector() {
+    val expected = listOf(${pathIcons.map(({ name }) => `"${name}"`).join(', ')})
+    assertEquals(expected, WearIcons.all.keys.toList())
+    for ((name, vector) in WearIcons.all) {
+      val built = vector()
+      assertEquals(name, built.name)
+      assertEquals(24.dp, built.defaultWidth)
+      assertEquals(24.dp, built.defaultHeight)
+      assertEquals(24f, built.viewportWidth, 0f)
+      assertEquals(24f, built.viewportHeight, 0f)
+      assertEquals("one path for $name", 1, built.root.size)
+    }
+  }
+
+  @Test
+  fun buildsEachVectorOnce() {
+    for ((name, vector) in WearIcons.all) {
+      assertTrue("$name is cached", vector() === vector())
+    }
+  }
+}
+`
 
 export const renderTreeParseTestKt = (
   packageName: string = SHELL_PACKAGE,

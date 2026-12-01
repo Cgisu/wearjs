@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Seventeen more `icon` names: `pause`, `stop`, `minus`, `timer`, `flame`,
+  `bolt`, `walk`, `run`, `bike`, `moon`, `sun`, `cloud`, `drop`, `music`,
+  `battery`, `clock` and `message`, which brings the set to 51. watchOS draws
+  them with SF Symbols. `material-icons-core` has no counterpart, so a row of
+  the table can now carry SVG path data (`path`, optional `fillRule`) in place
+  of a Material icon; the paths are drawn for wear.js on a 24 by 24 grid.
+- On Wear OS, generated projects build a vector for each such name from its
+  path data (`WearIcons.kt`) and a unit test that builds all of them; the
+  preview draws the same path data.
 - `slider`, `stepper` and `chip` nodes (`slider`, `stepper`, `chip` and the
   `WSlider`, `WStepper`, `WChip` components). `onChange` of a slider or stepper
   receives a number: renderers send it as decimal text computed from the step

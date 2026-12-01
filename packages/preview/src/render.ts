@@ -95,7 +95,9 @@ const glyph = (
     },
     children: [
       node('path', [drawing.fill ? 'wear-icon-fill' : 'wear-icon-stroke'], '', {
-        attrs: { d: drawing.d },
+        attrs: drawing.fillRule
+          ? { d: drawing.d, 'fill-rule': drawing.fillRule }
+          : { d: drawing.d },
       }),
     ],
   })

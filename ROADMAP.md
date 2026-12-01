@@ -162,12 +162,10 @@ around it. In order:
    Remaining: the same for the JS API (from the
    TypeScript types), guide prose in the docs site, and wiring the generated
    pages into it.
-3. **Schema v2, second wave** — `icon` is in place: 34 glyphs drawn with
-   SF Symbols on watchOS and the Material icons that ship with Compose on
-   Wear OS, as a node and as an optional leading glyph on buttons and list
-   rows. Glyphs common in watch apps (pause, stop, timer, run, and others)
-   are missing because the core Material artifact has no counterpart; they
-   need vector paths of their own in the Wear OS shell. `image` is in
+3. **Schema v2, second wave** — `icon` is in place: 51 glyphs drawn with
+   SF Symbols on watchOS and, on Wear OS, the Material icons that ship with
+   Compose or vectors drawn for wear.js, as a node and as an optional leading
+   glyph on buttons and list rows. `image` is in
    place for pictures bundled with the app (PNG and JPEG under the app's
    `assets/` folder, copied by `wear sync` with size limits); loading
    from the network is not. `slider`, `stepper`, and `chip` are in place

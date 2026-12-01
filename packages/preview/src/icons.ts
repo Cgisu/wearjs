@@ -7,19 +7,39 @@
  *
  * The names are the schema's `ICONS` table; a test fails when the schema has a
  * name this table cannot draw, and when this table draws a name the schema lacks.
+ *
+ * Two sources feed the table. Names that Wear OS draws with a Material icon
+ * have a drawing here. Names that Wear OS draws from path data of its own take
+ * that same path from the schema row (`path`, `fillRule`), so the preview and
+ * the Wear OS shell draw one string and cannot drift; those rows are always
+ * solid shapes.
  */
+import { ICONS, type IconMapping } from '@wearjs/ui/schema'
 
 export interface IconDrawing {
   /** SVG path data on a 24 x 24 view box. */
   readonly d: string
   /** True for a solid shape, false for an outline stroke. */
   readonly fill: boolean
+  /** Fill rule of a solid shape; `nonzero` when absent. */
+  readonly fillRule?: 'evenodd'
 }
 
 const HEART =
   'M12 20.5C5 15.5 3 12 3 8.8C3 6.2 5 4.5 7.3 4.5C9.3 4.5 11 5.6 12 7.4C13 5.6 14.7 4.5 16.7 4.5C19 4.5 21 6.2 21 8.8C21 12 19 15.5 12 20.5Z'
 const STAR =
   'M12 3.5L14.7 9.1L20.8 9.9L16.3 14.1L17.4 20.2L12 17.2L6.6 20.2L7.7 14.1L3.2 9.9L9.3 9.1Z'
+
+const SCHEMA_PATHS: Record<string, IconDrawing> = {}
+for (const [name, mapping] of Object.entries<IconMapping>(ICONS)) {
+  if ('path' in mapping) {
+    SCHEMA_PATHS[name] = {
+      d: mapping.path,
+      fill: true,
+      ...(mapping.fillRule ? { fillRule: mapping.fillRule } : {}),
+    }
+  }
+}
 
 export const ICON_DRAWINGS: Readonly<Record<string, IconDrawing>> = {
   heart: { d: HEART, fill: true },
@@ -83,4 +103,5 @@ export const ICON_DRAWINGS: Readonly<Record<string, IconDrawing>> = {
     d: 'M3.5 11H7.5V20H3.5Z M7.5 11L11.5 4A2 2 0 0 1 14 6.5L13 10H19A2 2 0 0 1 21 12.4L19.8 18.4A2 2 0 0 1 17.8 20H7.5',
     fill: false,
   },
+  ...SCHEMA_PATHS,
 }

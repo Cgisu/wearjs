@@ -397,16 +397,24 @@ describe('icon table', () => {
     for (const name of ICON_NAMES) expect(name).toMatch(/^[a-z]+(-[a-z]+)*$/)
   })
 
-  it('maps every name to an SF Symbol and a Material icon of the core artifact', () => {
+  it('maps every name to an SF Symbol and a Material icon of the core artifact or a path', () => {
     for (const name of ICON_NAMES) {
-      const { sf, material } = ICONS[name]
-      expect(sf).toMatch(/^[a-z0-9]+(\.[a-z0-9]+)*$/)
-      expect(material).toMatch(/^(AutoMirrored\.)?(Filled|Outlined)\.[A-Z][A-Za-z]+$/)
+      const glyph: { sf: string; material?: string; path?: string } = ICONS[name]
+      expect(glyph.sf).toMatch(/^[a-z0-9]+(\.[a-z0-9]+)*$/)
+      if (glyph.material !== undefined) {
+        expect(glyph.path).toBeUndefined()
+        expect(glyph.material).toMatch(/^(AutoMirrored\.)?(Filled|Outlined)\.[A-Z][A-Za-z]+$/)
+      } else {
+        expect(glyph.path).toMatch(/^M[-0-9A-Z .]+Z$/)
+      }
     }
   })
 
   it('maps no two names to the same glyph pair', () => {
-    const pairs = ICON_NAMES.map(name => `${ICONS[name].sf}|${ICONS[name].material}`)
+    const pairs = ICON_NAMES.map(name => {
+      const glyph: { sf: string; material?: string; path?: string } = ICONS[name]
+      return `${glyph.sf}|${glyph.material ?? glyph.path}`
+    })
     expect(new Set(pairs).size).toBe(pairs.length)
   })
 

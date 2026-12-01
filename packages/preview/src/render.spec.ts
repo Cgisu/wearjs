@@ -278,6 +278,25 @@ describe('icons', () => {
     expect(new Set(keys).size).toBe(keys.length)
   })
 
+  it('draws the names that have a path in the schema from that very path, filled', () => {
+    const rows = ICON_NAMES.flatMap(name => {
+      const glyph: { path?: string; fillRule?: string } = ICONS[name]
+      return glyph.path === undefined ? [] : [[name, glyph] as const]
+    })
+    expect(rows).toHaveLength(17)
+    for (const [name, glyph] of rows) {
+      expect(ICON_DRAWINGS[name].d).toBe(glyph.path)
+      expect(ICON_DRAWINGS[name].fill).toBe(true)
+      expect(ICON_DRAWINGS[name].fillRule).toBe(glyph.fillRule)
+      const tree = renderPreview(withBody([{ type: 'icon', name }]), options)
+      const drawn = byClass(tree, 'wear-icon')[0].children[0]
+      expect(drawn.classes).toContain('wear-icon-fill')
+      expect(drawn.attrs.d).toBe(glyph.path)
+      expect(drawn.attrs['fill-rule']).toBe(glyph.fillRule)
+    }
+    expect(rows.some(([, glyph]) => glyph.fillRule === 'evenodd')).toBe(true)
+  })
+
   it('renders an icon node as an inline svg with size and semantic color classes', () => {
     for (const name of ICON_NAMES) {
       const tree = renderPreview(

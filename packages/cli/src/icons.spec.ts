@@ -2,13 +2,15 @@ import { ICONS, ICON_NAMES } from '@wearjs/ui/schema'
 import {
   NATIVE_ICONS,
   kotlinIconImports,
+  pathIconProperty,
+  pathIcons,
   materialAccessor,
   materialImport,
 } from './platforms/icon-table'
 import { getPlatformDefinition } from './platforms'
 import { renderModelSwift, renderTreeViewSwift } from './platforms/watchos-swift'
-import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
-import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { renderModelKt, renderTreeScreenKt, renderWearIconsKt } from './platforms/wearos-kotlin'
+import { renderTreeParseTestKt, wearIconsTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
  * The icon set in both native shells. The schema table is the source; the CLI
@@ -22,9 +24,18 @@ const kotlin = renderTreeScreenKt('com.example.app')
 
 describe('native icon table', () => {
   it('is the schema table, name for name and glyph for glyph', () => {
-    expect(NATIVE_ICONS.map(([name, sf, material]) => [name, { sf, material }])).toEqual(
+    expect(NATIVE_ICONS.map(({ name, ...glyph }) => [name, glyph])).toEqual(
       ICON_NAMES.map(name => [name, ICONS[name]]),
     )
+  })
+
+  it('has unique names, and exactly one of material and path per name', () => {
+    const names = NATIVE_ICONS.map(icon => icon.name)
+    expect(new Set(names).size).toBe(names.length)
+    for (const icon of NATIVE_ICONS) {
+      expect([icon.material, icon.path].filter(value => value !== undefined)).toHaveLength(1)
+    }
+    expect(pathIcons.length).toBe(17)
   })
 })
 
@@ -72,21 +83,32 @@ describe('watchOS icon renderer', () => {
 })
 
 describe('Wear OS icon renderer', () => {
-  it.each(ICON_NAMES)('maps %s to its Material icon and imports it', name => {
-    const { material } = ICONS[name]
+  const materialNames = ICON_NAMES.filter(name => 'material' in ICONS[name])
+  const pathNames = ICON_NAMES.filter(name => 'path' in ICONS[name])
+
+  it.each(materialNames)('maps %s to its Material icon and imports it', name => {
+    const { material } = ICONS[name] as { material: string }
     expect(kotlin).toContain(`"${name}" -> Icons.${materialAccessor(material)}\n`)
     expect(kotlin).toContain(`import ${materialImport(material)}\n`)
   })
 
+  it.each(pathNames)('maps %s to its own vector', name => {
+    expect(kotlin).toContain(`"${name}" -> WearIcons.${pathIconProperty(name)}\n`)
+  })
+
   it('maps no name outside the table', () => {
-    const names = [...kotlin.matchAll(/^ {4}"([a-z-]+)" -> Icons\./gm)].map(m => m[1])
+    const names = [...kotlin.matchAll(/^ {4}"([a-z-]+)" -> (?:Icons|WearIcons)\./gm)].map(m => m[1])
     expect(names).toEqual([...ICON_NAMES])
     expect(kotlinIconImports).toContain('import androidx.compose.material.icons.Icons\n')
   })
 
   it('imports only core icons: no extended-set package and no Icons.Default', () => {
     expect(kotlin).not.toMatch(/icons\.extended|Icons\.Default/)
-    const groups = new Set(ICON_NAMES.map(name => ICONS[name].material.replace(/\.[A-Za-z]+$/, '')))
+    const groups = new Set(
+      materialNames.map(name =>
+        (ICONS[name] as { material: string }).material.replace(/\.[A-Za-z]+$/, ''),
+      ),
+    )
     expect([...groups].sort()).toEqual(['AutoMirrored.Filled', 'Filled', 'Outlined'])
   })
 
@@ -144,6 +166,50 @@ describe('Wear OS icon renderer', () => {
   })
 })
 
+describe('Wear OS custom vectors', () => {
+  const vectors = renderWearIconsKt('com.example.app')
+
+  it('builds one lazy vector per path name, from its own path data', () => {
+    expect(pathIcons.map(icon => icon.name)).toEqual(
+      ICON_NAMES.filter(name => 'path' in ICONS[name]),
+    )
+    for (const { name, path, fillRule } of pathIcons) {
+      const property = pathIconProperty(name)
+      expect(vectors).toContain(
+        `val ${property}: ImageVector by lazy {\n    build("${name}", "${path}", ${fillRule === 'evenodd'})`,
+      )
+      expect(vectors).toContain(`"${name}" to { ${property} },`)
+    }
+    expect([...vectors.matchAll(/ by lazy \{/g)]).toHaveLength(pathIcons.length)
+  })
+
+  it('uses a 24 dp icon on a 24 unit view box with a solid fill the Icon composable tints', () => {
+    expect(vectors).toContain('defaultWidth = 24.dp,')
+    expect(vectors).toContain('defaultHeight = 24.dp,')
+    expect(vectors).toContain('viewportWidth = 24f,')
+    expect(vectors).toContain('viewportHeight = 24f,')
+    expect(vectors).toContain('addPathNodes(pathData)')
+    expect(vectors).toContain('fill = SolidColor(Color.Black),')
+    expect(vectors).toContain('PathFillType.EvenOdd')
+    expect(vectors).not.toMatch(/stroke/i)
+  })
+
+  it('generates a JVM test that builds every vector', () => {
+    const tests = wearIconsTestKt('com.example.app')
+    expect(tests).toContain('class WearIconsTest')
+    expect(tests).toContain(
+      `val expected = listOf(${pathIcons.map(i => `"${i.name}"`).join(', ')})`,
+    )
+    expect(tests).toContain('for ((name, vector) in WearIcons.all)')
+    expect(tests).toContain('val built = vector()')
+  })
+
+  it('declares the vectors in the same package as the renderer', () => {
+    expect(vectors).toMatch(/^package com\.example\.app\n/)
+    expect(kotlin).toMatch(/^package com\.example\.app\n/)
+  })
+})
+
 describe('generated projects', () => {
   const ctx = (platform: string) => ({
     projectDir: '/project',
@@ -160,7 +226,23 @@ describe('generated projects', () => {
     const screen = file('wearos', 'app/src/main/java/wearjs/shell/RenderTreeScreen.kt')
     for (const name of ICON_NAMES) {
       expect(view).toContain(`case "${name}": return "${ICONS[name].sf}"`)
-      expect(screen).toContain(`"${name}" -> Icons.${materialAccessor(ICONS[name].material)}\n`)
+      const glyph = ICONS[name]
+      expect(screen).toContain(
+        'material' in glyph
+          ? `"${name}" -> Icons.${materialAccessor(glyph.material)}\n`
+          : `"${name}" -> WearIcons.${pathIconProperty(name)}\n`,
+      )
+    }
+  })
+
+  it('generates the vector object and its JVM test into the Wear OS project, and no extended artifact', () => {
+    const files = getPlatformDefinition('wearos').generate(ctx('wearos'))
+    const paths = files.map(f => f.path)
+    expect(paths).toContain('app/src/main/java/wearjs/shell/WearIcons.kt')
+    expect(paths).toContain('app/src/test/java/wearjs/shell/WearIconsTest.kt')
+    for (const f of files) {
+      expect(String(f.content)).not.toContain('material-icons-extended')
+      expect(String(f.content)).not.toContain('icons.extended')
     }
   })
 

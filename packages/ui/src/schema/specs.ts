@@ -250,7 +250,7 @@ export const NODE_SPECS = {
   },
   icon: {
     summary:
-      'A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS.',
+      'A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and with Material icons or vectors drawn for wear.js on Wear OS.',
     builder: 'icon',
     component: 'WIcon',
     interactive: false,

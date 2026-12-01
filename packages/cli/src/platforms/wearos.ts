@@ -13,6 +13,7 @@ import {
   mainActivityKt,
   renderModelKt,
   renderTreeScreenKt,
+  renderWearIconsKt,
   secureEnvelopeKt,
   SHELL_PACKAGE,
   wearRuntimeKt,
@@ -23,6 +24,7 @@ import {
   renderInteractionTestKt,
   renderTreeParseTestKt,
   secureEnvelopeTestKt,
+  wearIconsTestKt,
 } from './wearos-kotlin-tests'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 
@@ -503,7 +505,9 @@ include ':app'
       },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
+      { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
+      { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
       // The SecureStorage sources exist only with the capability on; `wear sync`
       // deletes them when it is turned off again.
       ...(caps.secureStorage

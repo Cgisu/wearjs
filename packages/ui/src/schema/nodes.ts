@@ -126,7 +126,7 @@ export interface DividerNode {
 
 /**
  * A glyph from the cross-platform icon set, drawn with the platform's own
- * symbols (SF Symbols on watchOS, Material icons on Wear OS). A renderer that
+ * symbols (SF Symbols on watchOS, Material icons or vectors of its own on Wear OS). A renderer that
  * does not know the name shows its "unsupported" treatment.
  */
 export interface IconNode {

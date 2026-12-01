@@ -8,7 +8,7 @@
 import { normalizeAllowList } from '../network-policy'
 import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
-import { kotlinIconCases, kotlinIconImports } from './icon-table'
+import { kotlinIconCases, kotlinIconImports, pathIconProperty, pathIcons } from './icon-table'
 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
@@ -980,6 +980,55 @@ class RenderModel {
 }
 `
 
+/**
+ * The icons Wear OS draws from path data of their own: the core Material
+ * artifact has no counterpart for them. Each vector is built once, on first
+ * use, from the same SVG path string the preview draws, with a solid fill that
+ * `Icon` tints. `addPathNodes` has been part of androidx.compose.ui since 1.0.0
+ * (developer.android.com/reference/kotlin/androidx/compose/ui/graphics/vector/package-summary#addPathNodes(kotlin.String));
+ * compose-material 1.4.0 resolves androidx.compose.ui 1.7.0. A path the parser
+ * rejects throws, which `WearIconsTest` turns into a failing unit test.
+ */
+export const renderWearIconsKt = (
+  packageName: string = SHELL_PACKAGE,
+): string => `package ${packageName}
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** Vectors for the icon names that have no Material icon in material-icons-core. */
+internal object WearIcons {
+  private fun build(name: String, pathData: String, evenOdd: Boolean): ImageVector =
+    ImageVector.Builder(
+      name = name,
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+    ).addPath(
+      pathData = addPathNodes(pathData),
+      pathFillType = if (evenOdd) PathFillType.EvenOdd else PathFillType.NonZero,
+      fill = SolidColor(Color.Black),
+    ).build()
+
+${pathIcons
+  .map(
+    ({ name, path, fillRule }) =>
+      `  val ${pathIconProperty(name)}: ImageVector by lazy {\n    build("${name}", "${path}", ${fillRule === 'evenodd'})\n  }`,
+  )
+  .join('\n\n')}
+
+  /** Every vector by semantic icon name, in table order. */
+  val all: Map<String, () -> ImageVector> = linkedMapOf(
+${pathIcons.map(({ name }) => `    "${name}" to { ${pathIconProperty(name)} },`).join('\n')}
+  )
+}
+`
+
 export const renderTreeScreenKt = (
   packageName: string = SHELL_PACKAGE,
 ): string => `package ${packageName}
@@ -1065,7 +1114,7 @@ private fun themeColor(theme: Map<String, String>, name: String): Color? =
   }
 
 /**
- * Material icon for a semantic icon name; null for a name this shell does not
+ * Vector for a semantic icon name (a Material icon, or a path drawn for this project in WearIcons); null for a name this shell does not
  * know (a newer app on an older shell), which the caller shows as unsupported.
  * Every icon comes from androidx.compose.material:material-icons-core, which the
  * project declares itself: compose-material publishes it as a runtime-only
