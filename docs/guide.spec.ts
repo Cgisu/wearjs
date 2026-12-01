@@ -348,6 +348,60 @@ describe('executed blocks', () => {
   })
 })
 
+describe('number controls and chips in the guide', () => {
+  const example = (title: string): string => {
+    const fence = runBlocks.find(block => block.code.includes(`// expect: ${title}`))
+    if (!fence) throw new Error(`no run block expects ${title}`)
+    return fence.code
+  }
+
+  it('moves the slider value through its handler, snapped to the grid', async () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    await withProgram({ 'block.js': example('Slider') }, 'block.js', ({ host }) => {
+      expect(host.find('slider').value).toBe(0.3)
+      host.send(host.find('slider').onChange, '0.30000000000000004')
+      expect(host.find('slider').value).toBe(0.3)
+      host.send(host.find('slider').onChange, '0.7')
+      expect(host.find('slider').value).toBe(0.7)
+      expect(host.find('text', node => node.role === 'caption').value).toBe('Volume 0.7')
+      // Text that is not a decimal, and numbers outside the range, change nothing.
+      const rendered = host.payloads.length
+      host.send(host.find('slider').onChange, 'NaN')
+      host.send(host.find('slider').onChange, '2')
+      expect(host.payloads.length).toBe(rendered)
+      expect(host.find('slider').value).toBe(0.7)
+      const reported = errors.mock.calls.map(call => String(call[0]))
+      expect(reported).toHaveLength(2)
+      expect(reported[0]).toContain('slider action dropped')
+    })
+    errors.mockRestore()
+  })
+
+  it('moves the steppers by their step and keeps them inside their bounds', async () => {
+    await withProgram({ 'block.js': example('Stepper') }, 'block.js', ({ host }) => {
+      const sets = () => host.find('stepper', node => node.label === 'Sets')
+      const weight = () => host.find('stepper', node => node.label === 'Weight')
+      host.send(sets().onChange, '4')
+      expect(sets().value).toBe(4)
+      host.send(weight().onChange, '22.5')
+      expect(weight().value).toBe(22.5)
+      host.send(weight().onChange, '-17.5')
+      expect(weight().value).toBe(-17.5)
+      host.send(sets().onChange, '9')
+      expect(sets().value).toBe(4)
+    })
+  })
+
+  it('selects a chip by tapping it', async () => {
+    await withProgram({ 'block.js': example('Chip') }, 'block.js', ({ host }) => {
+      const chips = () => host.last.screen.body.filter((node: Json) => node.type === 'chip')
+      expect(chips().map((chip: Json) => chip.selected)).toEqual([true, false, false, false])
+      host.send(chips()[2].onTap)
+      expect(chips().map((chip: Json) => chip.selected)).toEqual([false, false, true, false])
+    })
+  })
+})
+
 /* ------------------------------------------------------------------ */
 /* The tutorial                                                        */
 /* ------------------------------------------------------------------ */

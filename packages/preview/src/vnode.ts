@@ -13,6 +13,11 @@ export interface PreviewNode {
   children: PreviewNode[]
   action?: PreviewAction
   /**
+   * Actions sent when a key is pressed while the element has focus, by
+   * `KeyboardEvent.key` (the arrows of a slider or a stepper).
+   */
+  keys?: Record<string, PreviewAction>
+  /**
    * Location of the source node in the payload (`screen`, `body.0`,
    * `body.3.body.1`, `body.2.items.0`); empty for chrome such as the frame.
    * Non-empty paths are also emitted as the `data-wear-path` attribute.

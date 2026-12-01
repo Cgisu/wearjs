@@ -91,6 +91,12 @@ class Stops {
   }
 }
 
+/**
+ * Starting numbers that make a fresh snippet valid: the upper bound and the step of
+ * a slider or stepper must not equal the lower bound, so they start at 1 and 0.1.
+ */
+const NUMBER_STARTS: Readonly<Record<string, string>> = { max: '1', step: '0.1' }
+
 const placeholder = (stops: Stops, text: string): string =>
   `\${${stops.take()}:${escapeText(text)}}`
 
@@ -99,7 +105,7 @@ const valueFor = (name: string, prop: PropSpec, stops: Stops, indent: string): s
     case 'string':
       return `'${placeholder(stops, name)}'`
     case 'number':
-      return placeholder(stops, String(prop.range ? prop.range[0] : 0))
+      return placeholder(stops, NUMBER_STARTS[name] ?? String(prop.range ? prop.range[0] : 0))
     case 'boolean':
       return placeholder(stops, 'false')
     case 'enum':

@@ -92,6 +92,14 @@ are independent: a watchOS skin can be drawn at a round size.
   is requested: the first case draws a labelled box and the second renders
   `unsupported: image <file name>`. `IMAGE_SRC_PATTERN` is a copy of the
   schema's rule; a test keeps the two equal.
+- A slider draws a track filled up to the value between a minus and a plus
+  button, and a stepper draws minus, the value with its unit, and plus. The
+  buttons and the left and right arrow keys of the focused track or value send
+  the decimal text of the neighbouring step (`0.3`, never
+  `0.30000000000000004`), the same text the shells send; a button at a bound is
+  disabled. The grid functions are a copy of those in `@wearjs/ui`, and a test
+  runs both on one table. Consecutive chips are drawn in one row that scrolls
+  sideways in the watchOS skin and wraps in the Wear OS skin.
 - A payload whose `version` is newer than this package supports renders one
   message asking to update, instead of the tree.
 - `PREVIEW_CSS` is plain CSS with no images or web fonts and is exported so a

@@ -5,9 +5,9 @@ import type { PreviewNode } from '@wearjs/preview'
 import type { RenderPayload } from '@wearjs/ui'
 import { ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
 import { describeNode, buildTree, findNode, pathTo, resolveSelection, visibleNodes } from './tree'
-import { ACTION_VALUES, LABEL_RULES, labelFor } from './tree'
+import { ACTION_VALUES, LABEL_RULES, labelFor, numberCommand } from './tree'
 import { LIST_ITEM_TYPE, handlerProps, nodeReference, platformSupport } from './reference'
-import type { TreeNode } from './types'
+import type { NodeAction, TreeNode } from './types'
 
 const allNodes = JSON.parse(
   fs.readFileSync(
@@ -45,7 +45,9 @@ describe('outline of all-nodes.json', () => {
     walk(renderPreview(allNodes, { skin: 'watchos' }))
     const mine = new Map(
       flatten(tree)
-        .filter(node => node.action)
+        // A slider or stepper is operated by the buttons inside it, which the preview
+        // draws without a path; the inspector reaches it through its Change control.
+        .filter(node => node.action && node.type !== 'slider' && node.type !== 'stepper')
         .map(node => [
           node.path,
           node.action?.value === undefined
@@ -134,7 +136,68 @@ describe('outline of all-nodes.json', () => {
       'body.6',
       'body.7',
       'body.9.body.1',
+      'body.12',
+      'body.13',
+      'body.14',
+      'body.15',
     ])
+  })
+
+  it('labels the number controls and chips', () => {
+    expect(at('body.12').label).toBe('Volume 0.4')
+    expect(at('body.13').label).toBe('3 reps')
+    expect(at('body.14').label).toBe('Run (selected)')
+    expect(at('body.15').label).toBe('Swim')
+    expect(labelFor('slider', { type: 'slider', value: 0.30000000000000004 })).toBe('0.3')
+    expect(labelFor('stepper', { type: 'stepper', value: -2.5 })).toBe('-2.5')
+    expect(labelFor('chip', { type: 'chip', label: 'A', selected: false })).toBe('A')
+  })
+
+  it('gives a slider and a stepper a number input and a suggested value', () => {
+    expect(at('body.12').action).toMatchObject({
+      verb: 'Change',
+      handlerId: 'h5',
+      value: '0.5',
+      input: { min: 0, max: 1, step: 0.1 },
+    })
+    expect(at('body.13').action).toMatchObject({
+      verb: 'Change',
+      handlerId: 'h6',
+      value: '4',
+      input: { min: 0, max: 10, step: 1 },
+    })
+    expect(at('body.14').action).toMatchObject({ verb: 'Tap', handlerId: 'h7' })
+    expect(at('body.14').action).not.toHaveProperty('input')
+    // At the top the suggestion steps down; an unbounded stepper steps up.
+    expect(ACTION_VALUES.slider({ value: 1 })).toBe('0.9')
+    expect(ACTION_VALUES.stepper({ value: 7 })).toBe('8')
+    expect(ACTION_VALUES.stepper({ value: 0.1, step: 0.1 })).toBe('0.2')
+  })
+
+  it('turns typed text into the command of a number control', () => {
+    const action = at('body.12').action as NodeAction
+    expect(numberCommand(action, ' 0.30000000000000004 ')).toEqual({
+      ok: true,
+      value: { type: 'dispatchAction', handlerId: 'h5', renderId: 4, value: '0.30000000000000004' },
+    })
+    expect(numberCommand(action, '1')).toMatchObject({ ok: true })
+    expect(numberCommand(action, '0')).toMatchObject({ ok: true })
+    for (const bad of ['', 'abc', '1e0', '+1', '.5', '0.5x', 'NaN', '1.5', '-0.1']) {
+      expect(numberCommand(action, bad)).toMatchObject({ ok: false })
+    }
+    const open = buildTree({
+      version: 1,
+      canGoBack: false,
+      screen: { type: 'screen', body: [{ type: 'stepper', value: 1, onChange: 'h1' }] },
+    } as unknown as RenderPayload) as TreeNode
+    const unbounded = findNode(open, 'body.0')?.action as NodeAction
+    expect(unbounded.input).toEqual({ min: undefined, max: undefined, step: 1 })
+    expect(numberCommand(unbounded, '-1000000')).toMatchObject({ ok: true })
+    expect(numberCommand(unbounded, '1.5')).toMatchObject({ ok: true })
+    expect(numberCommand(at('body.6').action as NodeAction, '1')).toEqual({
+      ok: false,
+      message: 'This node does not take a number.',
+    })
   })
 
   it('gives a list without onSelect no actions', () => {
@@ -167,7 +230,7 @@ describe('schema coverage', () => {
 
   it('has an action value rule for every node type with a handler prop', () => {
     const handlers = Object.keys(NODE_SPECS).filter(type => handlerProps(type).length > 0)
-    expect(handlers.sort()).toEqual(['button', 'list', 'toggle'])
+    expect(handlers.sort()).toEqual(['button', 'chip', 'list', 'slider', 'stepper', 'toggle'])
     for (const type of handlers) {
       expect(Object.keys(ACTION_VALUES)).toContain(type)
     }

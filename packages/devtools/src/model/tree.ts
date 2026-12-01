@@ -7,7 +7,9 @@ import {
   nodeReference,
   platformSupport,
 } from './reference'
-import type { NodeAction, NodeDetails, PropDetail, TreeNode } from './types'
+import type { DispatchActionCommand } from '@wearjs/core/devtools'
+import type { ParseResult } from './input'
+import type { NodeAction, NodeDetails, NumberInput, PropDetail, TreeNode } from './types'
 
 const SPECS: Readonly<Record<string, NodeSpec>> = NODE_SPECS
 const LABEL_LIMIT = 80
@@ -23,6 +25,57 @@ const clip = (value: string): string =>
 const count = (value: unknown, singular: string, plural = `${singular}s`): string => {
   const n = Array.isArray(value) ? value.length : 0
   return `${n} ${n === 1 ? singular : plural}`
+}
+
+/** A number as it is written on the wire: at most 9 decimals, no trailing zeros or exponent. */
+export const numberText = (value: unknown): string => {
+  const n = typeof value === 'number' && isFinite(value) ? value : 0
+  const written = n.toFixed(9).replace(/\.?0+$/, '')
+  return written === '-0' || written === '' ? '0' : written
+}
+
+const finite = (value: unknown): number | undefined =>
+  typeof value === 'number' && isFinite(value) ? value : undefined
+
+/** What a number control accepts, from its props; the registry applies the same bounds. */
+export function numberInputFor(type: string, props: Props): NumberInput | undefined {
+  if (type !== 'slider' && type !== 'stepper') {
+    return undefined
+  }
+  const slider = type === 'slider'
+  const min = finite(props.min) ?? (slider ? 0 : undefined)
+  const max = finite(props.max) ?? (slider ? 1 : undefined)
+  const step = finite(props.step) ?? (slider ? ((max as number) - (min as number)) / 10 : 1)
+  return { min, max, step }
+}
+
+/**
+ * The command that sends a typed number through a slider or stepper handler.
+ * The text must be a plain decimal inside the bounds; it is sent as written,
+ * because the app's registry parses and snaps it to the step grid itself.
+ */
+export function numberCommand(
+  action: NodeAction,
+  text: string,
+): ParseResult<DispatchActionCommand> {
+  const input = action.input
+  const typed = text.trim()
+  if (!input) {
+    return { ok: false, message: 'This node does not take a number.' }
+  }
+  if (!/^-?(0|[1-9]\d*)(\.\d+)?$/.test(typed) || !isFinite(Number(typed))) {
+    return { ok: false, message: 'Enter a plain number, such as 12, -0.5 or 0.25.' }
+  }
+  const value = Number(typed)
+  if (
+    (input.min !== undefined && value < input.min) ||
+    (input.max !== undefined && value > input.max)
+  ) {
+    const low = input.min === undefined ? 'no lower limit' : numberText(input.min)
+    const high = input.max === undefined ? 'no upper limit' : numberText(input.max)
+    return { ok: false, message: `Enter a number from ${low} to ${high}.` }
+  }
+  return { ok: true, value: { ...action.command, value: typed } }
 }
 
 /**
@@ -47,6 +100,10 @@ export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: P
   sectionHeader: p => text(p.label),
   divider: () => '',
   icon: p => text(p.name),
+  slider: p =>
+    p.label === undefined ? numberText(p.value) : `${text(p.label)} ${numberText(p.value)}`,
+  stepper: p => `${numberText(p.value)}${p.unit === undefined ? '' : ` ${text(p.unit)}`}`,
+  chip: p => `${text(p.label)}${p.selected === true ? ' (selected)' : ''}`,
   image: p => text(p.alt) || text(p.src).slice(text(p.src).lastIndexOf('/') + 1),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
 }
@@ -66,7 +123,18 @@ type ActionValue = (props: Props, row?: Props) => string | undefined
 export const ACTION_VALUES: Readonly<Record<string, ActionValue>> = {
   button: () => undefined,
   toggle: props => String(!props.value),
+  // A starting point for the Change control: one step up, or one step down at the top.
+  slider: props => stepSuggestion('slider', props),
+  stepper: props => stepSuggestion('stepper', props),
+  chip: () => undefined,
   list: (_props, row) => text(row?.id),
+}
+
+function stepSuggestion(type: string, props: Props): string {
+  const input = numberInputFor(type, props) as NumberInput
+  const value = finite(props.value) ?? input.min ?? 0
+  const up = value + input.step
+  return numberText(input.max !== undefined && up > input.max ? value - input.step : up)
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -86,11 +154,13 @@ const actionFor = (
     return undefined
   }
   const value = ACTION_VALUES[type]?.(props, row)
+  const input = numberInputFor(type, props)
   return {
     verb: verbOf(prop),
     prop,
     handlerId,
     value,
+    ...(input ? { input } : {}),
     command: {
       type: 'dispatchAction',
       handlerId,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { describeOutcome, formatValue } from '../model'
+import { computed, ref, watch } from 'vue'
+import { describeOutcome, formatValue, numberCommand } from '../model'
 import type { NodeDetails } from '../model'
 import { useDevtools } from './context'
 
@@ -13,13 +13,34 @@ const sent = ref<{ handlerId: string; after: number } | null>(null)
 const lastActionId = (): number =>
   snapshot.value.actions.reduce((max, action) => Math.max(max, action.id), 0)
 
+// A slider or stepper takes a typed number; the field starts at a suggestion.
+const typed = ref(props.details.action?.value ?? '')
+const problem = ref('')
+watch(
+  () => [props.details.path, props.details.action?.value],
+  () => {
+    typed.value = props.details.action?.value ?? ''
+    problem.value = ''
+  },
+)
+
 function trigger(): void {
   const action = props.details.action
   if (!action) {
     return
   }
+  let command = action.command
+  if (action.input) {
+    const result = numberCommand(action, typed.value)
+    if (!result.ok) {
+      problem.value = result.message
+      return
+    }
+    problem.value = ''
+    command = result.value
+  }
   sent.value = { handlerId: action.handlerId, after: lastActionId() }
-  send(action.command)
+  send(command)
 }
 
 // The app answers a command with an `action` event; the first one for this
@@ -64,11 +85,21 @@ const outcomeTone = computed(() =>
     <section v-if="details.action" class="block" aria-label="Action">
       <h3>Action</h3>
       <div class="action">
+        <input
+          v-if="details.action.input"
+          v-model="typed"
+          class="wd-input wd-mono"
+          type="text"
+          inputmode="decimal"
+          aria-label="Number to send"
+          @keydown.enter.prevent="trigger"
+        />
         <button type="button" class="wd-btn wd-btn-primary" @click="trigger">
           {{ details.action.verb }}
         </button>
         <span class="wd-mono wd-muted">{{ actionText }}</span>
       </div>
+      <p v-if="problem" class="outcome bad" role="alert">{{ problem }}</p>
       <p v-if="outcome" class="outcome" :class="outcomeTone" role="status">
         {{ describeOutcome(String(outcome.outcome)) }}
       </p>

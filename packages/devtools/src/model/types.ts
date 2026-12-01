@@ -20,6 +20,13 @@ export interface TreeNode {
   readonly action?: NodeAction
 }
 
+/** What the Change control of a slider or stepper accepts. */
+export interface NumberInput {
+  readonly min?: number
+  readonly max?: number
+  readonly step: number
+}
+
 export interface NodeAction {
   /** `Tap`, `Select`, `Change`: the handler prop name without its `on` prefix. */
   readonly verb: string
@@ -28,6 +35,8 @@ export interface NodeAction {
   readonly handlerId: string
   /** Value the command sends: the row id for a list row, the flipped state for a toggle. */
   readonly value?: string
+  /** Present when the control takes a typed number: its bounds and step. */
+  readonly input?: NumberInput
   readonly command: DispatchActionCommand
 }
 

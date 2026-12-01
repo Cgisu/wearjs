@@ -42,7 +42,10 @@ class RenderTreeParseTest {
           {"type": "divider"},
           {"type": "spacer"},
           {"type": "icon", "name": "heart", "color": "critical", "size": "large"},
-          {"type": "image", "src": "assets/route.png", "alt": "Route", "height": 80, "fit": "cover", "radius": 12}
+          {"type": "image", "src": "assets/route.png", "alt": "Route", "height": 80, "fit": "cover", "radius": 12},
+          {"type": "slider", "value": 0.4, "min": 0, "max": 1, "step": 0.1, "label": "Volume", "color": "accent", "onChange": "h4"},
+          {"type": "stepper", "value": 3, "min": 0, "max": 10, "step": 1, "label": "Sets", "unit": "reps", "onChange": "h5"},
+          {"type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h6"}
         ]
       }
     }"""
@@ -51,7 +54,7 @@ class RenderTreeParseTest {
     assertEquals(1, payload.version)
     assertTrue(payload.canGoBack)
     assertEquals("Home", payload.title)
-    assertEquals(11, payload.body.size)
+    assertEquals(14, payload.body.size)
     assertTrue(payload.body[0] is BodyNode.Text)
     assertTrue(payload.body[1] is BodyNode.Metric)
     assertTrue(payload.body[2] is BodyNode.ListView)
@@ -63,6 +66,29 @@ class RenderTreeParseTest {
     assertTrue(payload.body[8] is BodyNode.Spacer)
     assertTrue(payload.body[9] is BodyNode.Icon)
     assertTrue(payload.body[10] is BodyNode.Image)
+    assertTrue(payload.body[11] is BodyNode.Slider)
+    assertTrue(payload.body[12] is BodyNode.Stepper)
+    assertTrue(payload.body[13] is BodyNode.Chip)
+
+    val slider = payload.body[11] as BodyNode.Slider
+    assertEquals(0.4, slider.value, 0.0)
+    assertEquals(0.0, slider.min!!, 0.0)
+    assertEquals(1.0, slider.max!!, 0.0)
+    assertEquals(0.1, slider.step!!, 0.0)
+    assertEquals("Volume", slider.label)
+    assertEquals("accent", slider.color)
+    assertEquals("h4", slider.onChange)
+    val stepper = payload.body[12] as BodyNode.Stepper
+    assertEquals(3.0, stepper.value, 0.0)
+    assertEquals(10.0, stepper.max!!, 0.0)
+    assertEquals("Sets", stepper.label)
+    assertEquals("reps", stepper.unit)
+    assertEquals("h5", stepper.onChange)
+    val chip = payload.body[13] as BodyNode.Chip
+    assertEquals("Run", chip.label)
+    assertTrue(chip.selected)
+    assertEquals("heart", chip.icon)
+    assertEquals("h6", chip.onTap)
 
     val image = payload.body[10] as BodyNode.Image
     assertEquals("assets/route.png", image.src)
@@ -90,6 +116,112 @@ class RenderTreeParseTest {
     val toggle = payload.body[5] as BodyNode.Toggle
     assertTrue(toggle.value)
     assertEquals("h3", toggle.onChange)
+  }
+
+  @Test
+  fun controlPropsAreOptionalAndAMissingBoundStaysNull() {
+    val json = """{
+      "version": 1,
+      "canGoBack": false,
+      "screen": {"body": [
+        {"type": "slider", "value": 0.5, "onChange": "h1"},
+        {"type": "stepper", "value": 5, "onChange": "h2"},
+        {"type": "stepper", "value": 5, "max": 9, "onChange": "h3"},
+        {"type": "chip", "label": "A", "onTap": "h4"},
+        {"type": "card", "body": [{"type": "chip", "label": "B", "selected": false, "onTap": "h5"}]}
+      ]}
+    }"""
+    val payload = RenderPayload.parse(json)!!
+
+    val slider = payload.body[0] as BodyNode.Slider
+    assertNull(slider.min)
+    assertNull(slider.max)
+    assertNull(slider.step)
+    assertNull(slider.label)
+    assertNull(slider.color)
+    val open = payload.body[1] as BodyNode.Stepper
+    assertNull(open.min)
+    assertNull(open.max)
+    assertNull(open.step)
+    assertNull(open.unit)
+    val above = payload.body[2] as BodyNode.Stepper
+    assertNull(above.min)
+    assertEquals(9.0, above.max!!, 0.0)
+    val chip = payload.body[3] as BodyNode.Chip
+    assertEquals(false, chip.selected)
+    assertNull(chip.icon)
+    assertEquals(false, ((payload.body[4] as BodyNode.Card).body[0] as BodyNode.Chip).selected)
+  }
+
+  @Test
+  fun sliderGridCountsStepsWithTolerance() {
+    val tenths = StepGrid.forSlider(null, null, null)
+    assertEquals(10, tenths.highest)
+    assertEquals(0.1, tenths.step, 0.0)
+    assertEquals(3, StepGrid.forSlider(0.0, 0.3, 0.1).highest)
+    // 0..1 by 0.3 ends at 0.9; 1..13 by 5 ends at 11.
+    assertEquals(3, StepGrid.forSlider(0.0, 1.0, 0.3).highest)
+    assertEquals("0.9", StepGrid.forSlider(0.0, 1.0, 0.3).text(3))
+    val five = StepGrid.forSlider(1.0, 13.0, 5.0)
+    assertEquals(2, five.highest)
+    assertEquals("11", five.text(2))
+    assertEquals(2, five.indexOf(13.0))
+  }
+
+  @Test
+  fun gridValuesAreSentWithoutDrift() {
+    val tenths = StepGrid.forSlider(0.0, 1.0, 0.1)
+    val expected = listOf("0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1")
+    for (k in 0..10) assertEquals(expected[k], tenths.text(k))
+    assertEquals("0.3", tenths.text(3))
+    assertEquals("-0.3", StepGrid.forSlider(-1.0, 1.0, 0.1).text(7))
+    assertEquals("-1", StepGrid.forSlider(-1.0, 0.0, 0.25).text(0))
+    assertEquals("-0.75", StepGrid.forSlider(-1.0, 0.0, 0.25).text(1))
+    assertEquals("0", StepGrid.forSlider(-1.0, 0.0, 0.25).text(4))
+    assertEquals("100", StepGrid.forSlider(0.0, 100.0, 5.0).text(20))
+    assertEquals("0.000001", StepGrid.forSlider(0.0, 1.0, 0.000001).text(1))
+  }
+
+  @Test
+  fun indexOfSnapsAndClamps() {
+    val tenths = StepGrid.forSlider(0.0, 1.0, 0.1)
+    assertEquals(3, tenths.indexOf(0.30000000000000004))
+    assertEquals(3, tenths.indexOf(0.34))
+    assertEquals(4, tenths.indexOf(0.36))
+    assertEquals(0, tenths.indexOf(-5.0))
+    assertEquals(10, tenths.indexOf(5.0))
+    assertEquals(10, StepGrid.forSlider(-50.0, 50.0, 5.0).indexOf(0.0))
+  }
+
+  @Test
+  fun stepperGridAnchorsAtMinOrAtTheValue() {
+    val bounded = StepGrid.forStepper(3.0, 0.0, 10.0, null)
+    assertEquals(0, bounded.lowest)
+    assertEquals(10, bounded.highest)
+    assertEquals(3, bounded.indexOf(3.0))
+    assertEquals("4", bounded.text(4))
+    val open = StepGrid.forStepper(0.1, null, null, 0.1)
+    assertNull(open.lowest)
+    assertNull(open.highest)
+    assertEquals(0, open.indexOf(0.1))
+    assertEquals("0.3", open.text(2))
+    assertEquals("0", open.text(-1))
+    assertEquals("-0.1", open.text(-2))
+    val below = StepGrid.forStepper(5.0, null, 8.0, null)
+    assertEquals(3, below.highest)
+    assertEquals("8", below.text(3))
+    val stopped = StepGrid.forStepper(0.0, 0.0, 10.0, 4.0)
+    assertEquals(2, stopped.highest)
+  }
+
+  @Test
+  fun displayTextHasNoExponentAndNoTrailingZeros() {
+    assertEquals("5", StepGrid.display(5.0))
+    assertEquals("0.3", StepGrid.display(0.30000000000000004))
+    assertEquals("100", StepGrid.display(100.0))
+    assertEquals("0.00001", StepGrid.display(1.0E-5))
+    assertEquals("0", StepGrid.display(-0.0))
+    assertEquals("-2.5", StepGrid.display(-2.5))
   }
 
   @Test

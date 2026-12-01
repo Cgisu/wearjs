@@ -349,6 +349,109 @@ defineApp({
 // expect: Image
 ```
 
+### slider
+
+Pick a number in a range. `value` is required and must lie between `min` (0 when omitted) and `max` (1 when omitted); a value outside the range is a validation error, not clamped. `step` is the distance between values, a tenth of the range when omitted. `label` is shown above the control and read by VoiceOver and TalkBack, and `color` is the semantic color of the filled part of the bar. `onChange` receives a number.
+
+- The values are `min` plus whole multiples of `step`. If the step does not divide the range, the last value is the last one below `max`: 0 to 1 by 0.3 ends at 0.9, and `max` cannot be reached. The Wear OS slider ends the same way.
+- The renderer sends the new value as decimal text (actions carry strings), computed from the step index and written with the decimals of `min` and `step`, so a step of 0.1 sends `0.3` and never `0.30000000000000004`. The app parses it strictly and snaps it to the grid before the handler runs. Text that is not a plain decimal (`NaN`, `1e3`, `0.5x`, an empty string) or a number outside the range is dropped, reported like any handler error, and the handler is not called.
+- `step` must be at least 0.000001 and at most `max` minus `min`; `min` must be below `max`.
+- On watchOS the control is the SwiftUI slider with its decrease and increase buttons; on Wear OS it is the Wear Material inline slider with a decrease and an increase button. The app does not attach crown or rotary handling of its own; what the system does with the crown while a control is focused is up to the platform.
+- On an Apple Watch, a slider that has been tapped keeps the Digital Crown: turning the crown then changes that slider and does not scroll the screen. A drag that starts on a slider does not scroll either; a drag that starts on a label or on other content does. On a screen with several sliders, leave something else to drag, or put a slider on a screen of its own.
+
+```js
+// run
+import { defineApp, WScreen, WSlider, WText } from '@wearjs/ui'
+
+defineApp({
+  state: { volume: 0.3 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Slider',
+        body: [
+          WSlider({
+            label: 'Volume',
+            value: state.volume,
+            step: 0.1,
+            color: 'accent',
+            onChange: volume => set({ volume }),
+          }),
+          WText('Volume ' + state.volume, { role: 'caption', color: 'muted' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Slider
+```
+
+### stepper
+
+Raise or lower a number one step at a time, showing the value. `min` and `max` are both optional; a side without a bound is open. `step` is 1 when omitted. `label` names the value, `unit` is shown after it, and `onChange` receives a number. With a `min` the values are `min` plus whole multiples of `step`; without one they are the current value plus or minus whole multiples of `step`. The buttons are disabled at a bound. The value travels as decimal text, and the app parses and snaps it the way it does for a slider.
+
+On watchOS the row is the SwiftUI stepper (the Human Interface Guidelines list steppers as not supported in watchOS; the SwiftUI type is available from watchOS 9). The system draws it large — a labelled value with a button on each side can fill most of a small screen — so a screen holds one or two. On Wear OS the row is built from two buttons and the value, because the full-screen stepper of Wear Compose takes the whole screen.
+
+```js
+// run
+import { defineApp, WScreen, WStepper } from '@wearjs/ui'
+
+defineApp({
+  state: { sets: 3, weight: 20 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Stepper',
+        body: [
+          WStepper({
+            label: 'Sets',
+            value: state.sets,
+            min: 1,
+            max: 8,
+            onChange: sets => set({ sets }),
+          }),
+          WStepper({
+            label: 'Weight',
+            value: state.weight,
+            step: 2.5,
+            unit: 'kg',
+            onChange: weight => set({ weight }),
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Stepper
+```
+
+### chip
+
+A compact pill that is tapped. `label` and `onTap` are required, `selected` draws it as selected, and `icon` is a name from the icon set. Chips that follow each other form one row: on watchOS the row scrolls sideways, on Wear OS the chips wrap onto more lines. The app decides what selecting means; a chip does not deselect the others by itself.
+
+```js
+// run
+import { defineApp, WScreen, WChip } from '@wearjs/ui'
+
+const sports = ['Run', 'Swim', 'Row', 'Ride']
+
+defineApp({
+  state: { sport: 'Run' },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Chip',
+        body: sports.map(sport =>
+          WChip({
+            label: sport,
+            selected: state.sport === sport,
+            onTap: () => set({ sport }),
+          }),
+        ),
+      }),
+  },
+}).start()
+// expect: Chip
+```
+
 ## The render payload
 
 What the host receives for a screen is plain JSON. A shell that gets a payload whose `version` is newer than it supports draws a message to run `wear sync` instead of a partial screen.

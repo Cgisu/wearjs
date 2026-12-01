@@ -48,7 +48,29 @@
         "height": 80,
         "fit": "cover",
         "radius": 12
-      }
+      },
+      {
+        "type": "slider",
+        "value": 0.4,
+        "min": 0,
+        "max": 1,
+        "step": 0.1,
+        "label": "Volume",
+        "color": "accent",
+        "onChange": "h5"
+      },
+      {
+        "type": "stepper",
+        "value": 3,
+        "min": 0,
+        "max": 10,
+        "step": 1,
+        "label": "Sets",
+        "unit": "reps",
+        "onChange": "h6"
+      },
+      { "type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h7" },
+      { "type": "chip", "label": "Swim", "onTap": "h8" }
     ]
   },
   "canGoBack": true,

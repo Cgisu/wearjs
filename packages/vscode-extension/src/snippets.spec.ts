@@ -54,6 +54,18 @@ describe('generated snippets', () => {
     expect(metric.endsWith('$0')).toBe(true)
   })
 
+  it('starts the bounds and the step of the number controls at values that validate', () => {
+    for (const component of ['WSlider', 'WStepper']) {
+      const body = snippets[`wear.js ${component}`]?.body.join('\n') ?? ''
+      expect(body).toContain('value: ${1:0}')
+      expect(body).toContain('max: ${3:1}')
+      expect(body).toContain('step: ${4:0.1}')
+    }
+    const chip = snippets['wear.js WChip']?.body.join('\n') ?? ''
+    expect(chip).toContain("label: '${1:label}'")
+    expect(chip).toContain('onTap: ${4:() => {\\}}')
+  })
+
   it('offers every icon name as a choice for WIcon and for the icon prop of WButton', () => {
     const choices = `|${ICON_NAMES.join(',')}|`
     const icon = snippets['wear.js WIcon']?.body.join('\n') ?? ''

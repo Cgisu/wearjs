@@ -2,6 +2,7 @@ import type {
   BodyNode,
   ButtonNode,
   CardNode,
+  ChipNode,
   DividerNode,
   GlanceColor,
   IconName,
@@ -15,7 +16,9 @@ import type {
   ProgressRingNode,
   ScreenNode,
   SectionHeaderNode,
+  SliderNode,
   SpacerNode,
+  StepperNode,
   TextNode,
   TextRole,
   ToggleNode,
@@ -30,6 +33,8 @@ import type {
 export type SelectHandler = (itemId: string) => void
 export type TapHandler = () => void
 export type ChangeHandler = (value: boolean) => void
+/** Receives the new value of a slider or stepper, already parsed and snapped to the step grid. */
+export type NumberChangeHandler = (value: number) => void
 
 export interface AuthoredList extends Omit<ListNode, 'onSelect'> {
   onSelect?: SelectHandler
@@ -41,6 +46,18 @@ export interface AuthoredButton extends Omit<ButtonNode, 'onTap'> {
 
 export interface AuthoredToggle extends Omit<ToggleNode, 'onChange'> {
   onChange: ChangeHandler
+}
+
+export interface AuthoredSlider extends Omit<SliderNode, 'onChange'> {
+  onChange: NumberChangeHandler
+}
+
+export interface AuthoredStepper extends Omit<StepperNode, 'onChange'> {
+  onChange: NumberChangeHandler
+}
+
+export interface AuthoredChip extends Omit<ChipNode, 'onTap'> {
+  onTap: TapHandler
 }
 
 /** A card whose children are authored nodes (serialized recursively). */
@@ -61,6 +78,9 @@ export type AuthoredBodyNode =
   | DividerNode
   | IconNode
   | ImageNode
+  | AuthoredSlider
+  | AuthoredStepper
+  | AuthoredChip
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -154,5 +174,38 @@ export const image = (props: {
   fit?: ImageFit
   radius?: number
 }): ImageNode => ({ type: 'image', ...props })
+
+/**
+ * Pick a number in a range. `onChange` receives a number on the step grid
+ * from `min` (see `stepping.ts`); `validatePayload` checks the range.
+ */
+export const slider = (props: {
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  label?: string
+  color?: GlanceColor
+  onChange: NumberChangeHandler
+}): AuthoredSlider => ({ type: 'slider', ...props })
+
+/** Raise or lower a number one step at a time; a bound left out leaves that side open. */
+export const stepper = (props: {
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  label?: string
+  unit?: string
+  onChange: NumberChangeHandler
+}): AuthoredStepper => ({ type: 'stepper', ...props })
+
+/** A compact pill that is tapped, optionally drawn as selected. */
+export const chip = (props: {
+  label: string
+  selected?: boolean
+  icon?: IconName
+  onTap: TapHandler
+}): AuthoredChip => ({ type: 'chip', ...props })
 
 export type BodyNodes = BodyNode[]

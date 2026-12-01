@@ -2,7 +2,7 @@ import type { ActionPayload, RenderPayload } from '@wearjs/ui'
 import { PREVIEW_CSS } from './css'
 import { BACK_HANDLER, renderPreview } from './render'
 import type { PreviewOptions } from './devices'
-import type { PreviewNode } from './vnode'
+import type { PreviewAction, PreviewNode } from './vnode'
 
 const STYLE_ATTR = 'data-wear-preview-style'
 
@@ -52,7 +52,7 @@ const SVG_TAGS = new Set(['svg', 'circle', 'path'])
 const build = (
   doc: Document,
   node: PreviewNode,
-  onActivate: (node: PreviewNode) => void,
+  onActivate: (action: PreviewAction) => void,
 ): Element => {
   const el = SVG_TAGS.has(node.tag)
     ? doc.createElementNS(SVG_NS, node.tag)
@@ -76,7 +76,21 @@ const build = (
     el.addEventListener('error', () => el.classList.add('wear-image-missing'))
   }
   if (node.action) {
-    el.addEventListener('click', () => onActivate(node))
+    const action = node.action
+    el.addEventListener('click', () => onActivate(action))
+  }
+  const keys = node.keys
+  if (keys) {
+    // The arrow keys of a focused slider or stepper; other keys keep their meaning.
+    el.addEventListener('keydown', event => {
+      const key = (event as KeyboardEvent).key
+      const action = Object.prototype.hasOwnProperty.call(keys, key) ? keys[key] : undefined
+      if (action) {
+        event.preventDefault()
+        event.stopPropagation()
+        onActivate(action)
+      }
+    })
   }
   for (const child of node.children) {
     el.appendChild(build(doc, child, onActivate))
@@ -141,9 +155,20 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     }
     shownDepth = last.depth ?? 0
     const tree = renderPreview(last, current)
-    const frame = build(doc, tree, n => n.action && emit(n.action.handlerId, n.action.value))
+    const frame = build(doc, tree, action => emit(action.handlerId, action.value))
+    // A redraw replaces every element; keep the keyboard on the control that had it.
+    const active = doc.activeElement
+    const focused = active && root.contains(active) ? active.getAttribute('data-wear-focus') : null
     root.textContent = ''
     root.appendChild(frame)
+    if (focused) {
+      const candidates = root.querySelectorAll('[data-wear-focus]')
+      for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].getAttribute('data-wear-focus') === focused) {
+          ;(candidates[i] as HTMLElement).focus()
+        }
+      }
+    }
     const next = screenEl()
     if (next) {
       next.scrollTop = scrollByDepth.get(shownDepth) ?? 0

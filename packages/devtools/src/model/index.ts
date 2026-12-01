@@ -10,6 +10,8 @@ export {
   labelFor,
   LABEL_RULES,
   ACTION_VALUES,
+  numberCommand,
+  numberText,
 } from './tree'
 export type { VisibleNode } from './tree'
 export {

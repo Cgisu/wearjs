@@ -5,6 +5,8 @@ import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from
 /** A handler stored in the registry; native may pass a string value back. */
 type ValueHandler = (value?: string) => void
 import { currentTheme } from './theme'
+import { parseStepValue, sliderRange, stepperRange } from './stepping'
+import type { StepRange } from './stepping'
 
 /**
  * Handlers live in JS; the render tree carries stable string ids for them.
@@ -19,6 +21,25 @@ export class HandlerRegistry {
     const id = `h${++this.nextId}`
     this.handlers.set(id, handler as ValueHandler)
     return id
+  }
+
+  /**
+   * Register a handler that receives a number. The renderer's string is parsed
+   * and snapped to the step grid of `range`; a string that is not a plain
+   * decimal, or a number outside the range, throws before the handler runs, so
+   * a faulty renderer cannot put NaN or a stray number into app state. The
+   * throw is reported the way any handler error is.
+   */
+  registerNumber(handler: (value: number) => void, range: StepRange, what: string): string {
+    return this.register((value?: string) => {
+      let parsed: number
+      try {
+        parsed = parseStepValue(value, range)
+      } catch (error) {
+        throw new Error(`${what} action dropped: ${(error as Error).message}`)
+      }
+      handler(parsed)
+    })
   }
 
   dispatch(handlerId: string, value?: string): boolean {
@@ -49,6 +70,18 @@ const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry): BodyN
         ...node,
         onChange: registry.register((value?: string) => node.onChange(value === 'true')),
       }
+    case 'slider':
+      return {
+        ...node,
+        onChange: registry.registerNumber(node.onChange, sliderRange(node), 'slider'),
+      }
+    case 'stepper':
+      return {
+        ...node,
+        onChange: registry.registerNumber(node.onChange, stepperRange(node), 'stepper'),
+      }
+    case 'chip':
+      return { ...node, onTap: registry.register(node.onTap) }
     case 'card':
       // Recurse so nested children register their handlers too.
       return { ...node, body: node.body.map(child => serializeNode(child, registry)) }

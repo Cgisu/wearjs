@@ -156,6 +156,64 @@ export interface ImageNode {
   radius?: number
 }
 
+/**
+ * Pick a number in a range. On a watch it is the platform's slider: a bar with
+ * decrease and increase buttons. The value moves on a grid of whole steps from
+ * `min` (see `stepping.ts`); the last grid value below `max` is the highest.
+ */
+export interface SliderNode {
+  type: 'slider'
+  /** Current value, from `min` to `max`. */
+  value: number
+  /** Lowest value; 0 when omitted. */
+  min?: number
+  /** Highest value; 1 when omitted. */
+  max?: number
+  /** Distance between values; a tenth of the range when omitted. */
+  step?: number
+  /** Shown above the control and announced by assistive technology. */
+  label?: string
+  /** Semantic color of the filled part of the bar. */
+  color?: GlanceColor
+  /** Handler id; native sends the new value as a decimal string. */
+  onChange: string
+}
+
+/**
+ * Raise or lower a number one step at a time, showing the value. A bound that
+ * is left out leaves that side open.
+ */
+export interface StepperNode {
+  type: 'stepper'
+  /** Current value; between `min` and `max` where those are given. */
+  value: number
+  min?: number
+  max?: number
+  /** Distance between values; 1 when omitted. */
+  step?: number
+  /** Describes the value; announced by assistive technology. */
+  label?: string
+  /** Shown after the value. */
+  unit?: string
+  /** Handler id; native sends the new value as a decimal string. */
+  onChange: string
+}
+
+/**
+ * A compact pill that is tapped, optionally drawn as selected. Consecutive
+ * chips form one row that scrolls sideways (watchOS) or wraps (Wear OS).
+ */
+export interface ChipNode {
+  type: 'chip'
+  label: string
+  /** Drawn as selected; false when omitted. */
+  selected?: boolean
+  /** Glyph drawn before the label, by semantic name. */
+  icon?: IconName
+  /** Handler id; native sends an action when tapped. */
+  onTap: string
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -169,6 +227,9 @@ export type BodyNode =
   | DividerNode
   | IconNode
   | ImageNode
+  | SliderNode
+  | StepperNode
+  | ChipNode
 
 export interface ScreenNode {
   type: 'screen'

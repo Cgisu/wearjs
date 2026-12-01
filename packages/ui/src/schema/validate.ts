@@ -117,7 +117,48 @@ function checkNode(node: unknown, path: string, isRoot: boolean, problems: strin
     problems.push(`${path}.type: unknown node type ${JSON.stringify(type)}`)
     return
   }
+  const before = problems.length
   checkProps(NODE_SPECS[type].props, node, path, problems)
+  // The cross-prop rules need every number to be valid on its own first.
+  if (problems.length === before && (type === 'slider' || type === 'stepper')) {
+    checkRange(type, node, path, problems)
+  }
+}
+
+/** Smallest step: the numbers of a control travel with at most 9 decimals. */
+const MIN_STEP = 0.000001
+
+/** The rules of `slider` and `stepper` that involve more than one prop. */
+function checkRange(
+  type: 'slider' | 'stepper',
+  node: Record<string, unknown>,
+  path: string,
+  problems: string[],
+): void {
+  const value = node.value as number
+  const slider = type === 'slider'
+  const min = typeof node.min === 'number' ? node.min : slider ? 0 : undefined
+  const max = typeof node.max === 'number' ? node.max : slider ? 1 : undefined
+  if (min !== undefined && max !== undefined && !(min < max)) {
+    problems.push(`${path}.min: ${min} is not below max ${max}`)
+    return
+  }
+  const span = min !== undefined && max !== undefined ? max - min : undefined
+  const step = typeof node.step === 'number' ? node.step : undefined
+  if (step !== undefined) {
+    if (!(step > 0)) {
+      problems.push(`${path}.step: ${step} is not above 0`)
+    } else if (step < MIN_STEP) {
+      problems.push(`${path}.step: ${step} is below the smallest step ${MIN_STEP}`)
+    } else if (span !== undefined && step > span) {
+      problems.push(`${path}.step: ${step} is larger than the range ${span}`)
+    }
+  }
+  if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
+    problems.push(
+      `${path}.value: ${value} is outside ${min === undefined ? '-inf' : min}..${max === undefined ? 'inf' : max}`,
+    )
+  }
 }
 
 /**

@@ -1,6 +1,14 @@
 import type { BodyNode, ListItem, RenderPayload } from '@wearjs/ui'
 import { resolveSize, type PreviewOptions } from './devices'
 import { ICON_DRAWINGS } from './icons'
+import {
+  formatNumber,
+  indexOfValue,
+  sliderGrid,
+  stepperGrid,
+  textAtIndex,
+  type Grid,
+} from './steps'
 import { themeVariables } from './theme'
 import type { PreviewAction, PreviewNode } from './vnode'
 
@@ -36,7 +44,7 @@ const node = (
   tag: string,
   classes: string[],
   path = '',
-  extra: Partial<Pick<PreviewNode, 'attrs' | 'text' | 'children' | 'action'>> = {},
+  extra: Partial<Pick<PreviewNode, 'attrs' | 'text' | 'children' | 'action' | 'keys'>> = {},
 ): PreviewNode => {
   const attrs: Record<string, string> = {}
   if (path) {
@@ -50,6 +58,7 @@ const node = (
     text: extra.text,
     children: extra.children ?? [],
     action: extra.action,
+    keys: extra.keys,
     path,
   }
 }
@@ -215,8 +224,164 @@ const renderRing = (n: NodeOf<'progressRing'>, path: string): PreviewNode => {
   })
 }
 
-const renderChildren = (nodes: unknown, path: string, ctx: Context): PreviewNode[] =>
-  (Array.isArray(nodes) ? nodes : []).map((child, i) => renderBody(child, `${path}.${i}`, ctx))
+const isChip = (value: unknown): boolean => (value as { type?: unknown } | null)?.type === 'chip'
+
+/**
+ * The nodes of a body. Consecutive chips are drawn inside one row element, which
+ * scrolls sideways in the watchOS skin and wraps in the Wear OS skin (the shells
+ * do the same); each chip keeps its own payload path.
+ */
+const renderChildren = (nodes: unknown, path: string, ctx: Context): PreviewNode[] => {
+  const out: PreviewNode[] = []
+  let row: PreviewNode | undefined
+  ;(Array.isArray(nodes) ? nodes : []).forEach((child, i) => {
+    const rendered = renderBody(child, `${path}.${i}`, ctx)
+    if (!isChip(child)) {
+      row = undefined
+      out.push(rendered)
+    } else if (row) {
+      row.children.push(rendered)
+    } else {
+      row = node('div', ['wear-chip-row'], '', { children: [rendered] })
+      out.push(row)
+    }
+  })
+  return out
+}
+
+/** A finite number from a payload value, or a fallback for anything else. */
+const num = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && isFinite(value) ? value : fallback
+
+/** A minus or plus button of a control; without an action it is disabled. */
+const stepButton = (
+  glyphText: string,
+  name: string,
+  direction: 'decrease' | 'increase',
+  action: PreviewAction | undefined,
+): PreviewNode =>
+  node('button', ['wear-step-button', `wear-step-${direction}`], '', {
+    attrs: {
+      type: 'button',
+      'aria-label': `${direction === 'decrease' ? 'Decrease' : 'Increase'} ${name}`,
+      ...(action ? {} : { disabled: '' }),
+    },
+    text: glyphText,
+    action,
+  })
+
+/** What the buttons and the arrow keys of a control send, one step down and up. */
+const stepActions = (
+  handlerId: string,
+  grid: Grid | undefined,
+  k: number,
+): { down?: PreviewAction; up?: PreviewAction } => {
+  if (!grid) return {}
+  const at = (index: number): PreviewAction => ({ handlerId, value: textAtIndex(grid, index) })
+  return {
+    down: grid.lowest === undefined || k > grid.lowest ? at(k - 1) : undefined,
+    up: grid.highest === undefined || k < grid.highest ? at(k + 1) : undefined,
+  }
+}
+
+/**
+ * A slider: a track filled up to the value between a minus and a plus button.
+ * The buttons and the left and right arrow keys of the focused track send the
+ * decimal text of the neighbouring grid value, as the shells do.
+ */
+const renderSlider = (n: NodeOf<'slider'>, path: string): PreviewNode => {
+  const grid = sliderGrid(n)
+  const name = n.label === undefined ? 'Slider' : str(n.label)
+  const k = grid ? indexOfValue(grid, num(n.value, 0)) : 0
+  const highest = grid?.highest ?? 0
+  const shown = grid ? Number(textAtIndex(grid, k)) : 0
+  const { down, up } = stepActions(str(n.onChange), grid, k)
+  const children: PreviewNode[] = []
+  if (n.label !== undefined) {
+    children.push(node('span', ['wear-control-label'], '', { text: str(n.label) }))
+  }
+  children.push(
+    node('div', ['wear-slider-row'], '', {
+      children: [
+        stepButton('\u2212', name, 'decrease', down),
+        node('div', ['wear-slider-track'], '', {
+          attrs: {
+            role: 'slider',
+            tabindex: '0',
+            'data-wear-focus': path,
+            'aria-label': name,
+            'aria-valuemin': formatNumber(num(n.min, 0)),
+            'aria-valuemax': formatNumber(num(n.max, 1)),
+            'aria-valuenow': formatNumber(shown),
+            'aria-valuetext': formatNumber(shown),
+          },
+          keys: { ...(down ? { ArrowLeft: down } : {}), ...(up ? { ArrowRight: up } : {}) },
+          children: [
+            node('span', ['wear-slider-fill'], '', {
+              attrs: { style: `width:${highest > 0 ? Math.round((k / highest) * 1000) / 10 : 0}%` },
+            }),
+          ],
+        }),
+        stepButton('+', name, 'increase', up),
+      ],
+    }),
+  )
+  return node('div', ['wear-slider', colorClass(n.color ?? 'accent')], path, {
+    attrs: { role: 'group', 'aria-label': name },
+    children,
+  })
+}
+
+/** A stepper: minus, the value with its unit, plus; arrow keys move it by one step. */
+const renderStepper = (n: NodeOf<'stepper'>, path: string): PreviewNode => {
+  const value = num(n.value, 0)
+  const grid = stepperGrid({ ...n, value })
+  const name = n.label === undefined ? 'Stepper' : str(n.label)
+  const { down, up } = stepActions(str(n.onChange), grid, grid ? indexOfValue(grid, value) : 0)
+  const unit = n.unit === undefined ? '' : ` ${str(n.unit)}`
+  const shown = `${formatNumber(value)}${unit}`
+  const children: PreviewNode[] = []
+  if (n.label !== undefined) {
+    children.push(node('span', ['wear-control-label'], '', { text: str(n.label) }))
+  }
+  children.push(
+    node('div', ['wear-stepper-row'], '', {
+      children: [
+        stepButton('\u2212', name, 'decrease', down),
+        node('span', ['wear-stepper-value'], '', {
+          attrs: {
+            role: 'spinbutton',
+            tabindex: '0',
+            'data-wear-focus': path,
+            'aria-label': name,
+            'aria-valuenow': formatNumber(value),
+            'aria-valuetext': shown,
+            ...(typeof n.min === 'number' ? { 'aria-valuemin': formatNumber(n.min) } : {}),
+            ...(typeof n.max === 'number' ? { 'aria-valuemax': formatNumber(n.max) } : {}),
+          },
+          keys: { ...(down ? { ArrowLeft: down } : {}), ...(up ? { ArrowRight: up } : {}) },
+          text: shown,
+        }),
+        stepButton('+', name, 'increase', up),
+      ],
+    }),
+  )
+  return node('div', ['wear-stepper'], path, {
+    attrs: { role: 'group', 'aria-label': name },
+    children,
+  })
+}
+
+/** A pill button; the selected one is filled and reports `aria-pressed`. */
+const renderChip = (n: NodeOf<'chip'>, path: string): PreviewNode => {
+  const leading = inlineGlyph(n.icon)
+  const selected = n.selected === true
+  return node('button', ['wear-chip', selected ? 'wear-chip-selected' : 'wear-chip-plain'], path, {
+    attrs: { type: 'button', 'aria-pressed': selected ? 'true' : 'false' },
+    children: [...leading, node('span', ['wear-chip-label'], '', { text: str(n.label) })],
+    action: { handlerId: str(n.onTap) },
+  })
+}
 
 const RENDERERS: Renderers = {
   text: (n, path) =>
@@ -277,6 +442,9 @@ const RENDERERS: Renderers = {
       str(n.name).replace(/-/g, ' '),
     ) ?? node('div', ['wear-unsupported'], path, { text: `unsupported: icon ${str(n.name)}` }),
   image: (n, path, ctx) => renderImage(n, path, ctx.assetBase),
+  slider: renderSlider,
+  stepper: renderStepper,
+  chip: renderChip,
 }
 
 const renderBody = (value: unknown, path: string, ctx: Context): PreviewNode => {

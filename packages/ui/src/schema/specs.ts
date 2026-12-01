@@ -317,6 +317,115 @@ export const NODE_SPECS = {
       },
     },
   },
+  slider: {
+    summary:
+      'Pick a number in a range, drawn as the platform slider with decrease and increase buttons.',
+    builder: 'slider',
+    component: 'WSlider',
+    interactive: true,
+    container: false,
+    props: {
+      value: {
+        kind: 'number',
+        required: true,
+        doc: 'Current value, from min to max. A value outside the range is a validation error, not clamped.',
+      },
+      min: {
+        kind: 'number',
+        required: false,
+        doc: 'Lowest value; 0 when omitted. Must be below max.',
+      },
+      max: { kind: 'number', required: false, doc: 'Highest value; 1 when omitted.' },
+      step: {
+        kind: 'number',
+        required: false,
+        doc: 'Distance between values, at least 0.000001 and at most max minus min; a tenth of the range when omitted. Values are min plus whole multiples of the step; when the step does not divide the range the last value is the last one below max.',
+      },
+      label: {
+        kind: 'string',
+        required: false,
+        doc: 'Shown above the control and announced by assistive technology.',
+      },
+      color: {
+        kind: 'color',
+        required: false,
+        values: GLANCE_COLORS,
+        doc: 'Semantic color of the filled part of the bar.',
+      },
+      onChange: {
+        kind: 'handler',
+        required: true,
+        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number.',
+      },
+    },
+  },
+  stepper: {
+    summary: 'Raise or lower a number one step at a time, showing the value.',
+    builder: 'stepper',
+    component: 'WStepper',
+    interactive: true,
+    container: false,
+    props: {
+      value: {
+        kind: 'number',
+        required: true,
+        doc: 'Current value; between min and max where those are given, otherwise a validation error.',
+      },
+      min: {
+        kind: 'number',
+        required: false,
+        doc: 'Lowest value; without it the value is unbounded below. When present it is the origin of the step grid.',
+      },
+      max: {
+        kind: 'number',
+        required: false,
+        doc: 'Highest value; without it the value is unbounded above. Must be above min.',
+      },
+      step: {
+        kind: 'number',
+        required: false,
+        doc: 'Distance between values, at least 0.000001 and, with both bounds, at most max minus min; 1 when omitted. Without min the grid starts at the current value.',
+      },
+      label: {
+        kind: 'string',
+        required: false,
+        doc: 'Describes the value; shown above it and announced by assistive technology.',
+      },
+      unit: { kind: 'string', required: false, doc: 'Shown after the value.' },
+      onChange: {
+        kind: 'handler',
+        required: true,
+        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number.',
+      },
+    },
+  },
+  chip: {
+    summary:
+      'A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.',
+    builder: 'chip',
+    component: 'WChip',
+    interactive: true,
+    container: false,
+    props: {
+      label: { kind: 'string', required: true, doc: 'Text of the chip.' },
+      selected: {
+        kind: 'boolean',
+        required: false,
+        doc: 'Draw the chip as selected; false when omitted.',
+      },
+      icon: {
+        kind: 'enum',
+        required: false,
+        values: ICON_NAMES,
+        doc: 'Glyph drawn before the label, by semantic icon name.',
+      },
+      onTap: {
+        kind: 'handler',
+        required: true,
+        doc: 'Handler id sent as an action on tap; the builder takes a function.',
+      },
+    },
+  },
 } as const satisfies Record<string, NodeSpec>
 
 export type NodeTypeName = keyof typeof NODE_SPECS
@@ -370,7 +479,7 @@ export const ACTION_SPEC = {
   value: {
     kind: 'string',
     required: false,
-    doc: 'Action value, for example the selected row id or the new toggle state.',
+    doc: 'Action value, always a string: for example the selected row id, the new toggle state (true or false) or the new number of a slider or stepper as plain decimal text.',
   },
   renderId: {
     kind: 'number',

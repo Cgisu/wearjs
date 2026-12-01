@@ -1,6 +1,7 @@
 import {
   button,
   card,
+  chip,
   divider,
   icon,
   image,
@@ -9,7 +10,9 @@ import {
   progressRing,
   screen,
   sectionHeader,
+  slider,
   spacer,
+  stepper,
   text,
   toggle,
 } from './builders'
@@ -33,6 +36,9 @@ export const WSectionHeader = sectionHeader
 export const WDivider = divider
 export const WIcon = icon
 export const WImage = image
+export const WSlider = slider
+export const WStepper = stepper
+export const WChip = chip
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

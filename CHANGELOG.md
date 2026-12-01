@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `slider`, `stepper` and `chip` nodes (`slider`, `stepper`, `chip` and the
+  `WSlider`, `WStepper`, `WChip` components). `onChange` of a slider or stepper
+  receives a number: renderers send it as decimal text computed from the step
+  index, and the app parses it strictly, snaps it to the step grid and drops
+  and reports anything that is not a plain decimal or lies outside the range.
+  A slider runs from `min` to `max` in steps of `step` (0 to 1 in tenths by
+  default); a stepper has optional bounds and a `unit`; consecutive chips form
+  a row that scrolls sideways on watchOS and wraps on Wear OS. The schema
+  version stays 1. The preview and the inspector draw and label them, and the
+  inspector's Change control takes a typed number.
 - Browser end-to-end checks (`pnpm test:e2e`, `e2e/`) for the dev page, the
   inspector, device sessions, embed mode and the extension panel, run in
   headless Chrome with no added dependencies and in their own CI job.

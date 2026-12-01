@@ -669,6 +669,8 @@ export const renderModelKt = (
 ): string => `package ${packageName}
 
 import androidx.compose.runtime.mutableStateOf
+import java.math.BigDecimal
+import java.math.RoundingMode
 import org.json.JSONObject
 
 /** Parsed mirror of the @wearjs/ui render-tree schema v1 (org.json based). */
@@ -701,7 +703,92 @@ sealed class BodyNode {
     val fit: String?,
     val radius: Int?,
   ) : BodyNode()
+  data class Slider(
+    val value: Double,
+    val min: Double?,
+    val max: Double?,
+    val step: Double?,
+    val label: String?,
+    val color: String?,
+    val onChange: String,
+  ) : BodyNode()
+  data class Stepper(
+    val value: Double,
+    val min: Double?,
+    val max: Double?,
+    val step: Double?,
+    val label: String?,
+    val unit: String?,
+    val onChange: String,
+  ) : BodyNode()
+  data class Chip(
+    val label: String,
+    val selected: Boolean,
+    val icon: String?,
+    val onTap: String,
+  ) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
+}
+
+/**
+ * The number rules of slider and stepper, the same as stepping.ts in @wearjs/ui.
+ * Values are \`anchor + k * step\` for whole k. A slider anchors at min (default 0),
+ * has max 1 and a tenth of the range as step by default, and ends at the last
+ * grid value at or below max (the Wear Compose slider documents the same:
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable).
+ * A stepper anchors at min, or at its own value without one. The text sent for
+ * index k is exact decimal arithmetic rounded to the decimals of anchor and step
+ * (at most 9), written without exponent or trailing zeros and with no locale,
+ * so 3 * 0.1 is sent as 0.3.
+ */
+class StepGrid(val anchor: Double, val step: Double, val lowest: Int?, val highest: Int?) {
+  /** The index nearest to a value, kept inside the bounds. */
+  fun indexOf(value: Double): Int {
+    var k = Math.floor((value - anchor) / step + 0.5).toInt()
+    if (highest != null && k > highest) k = highest
+    if (lowest != null && k < lowest) k = lowest
+    return k
+  }
+
+  /** The decimal text of the grid value at index k: what an action carries. */
+  fun text(k: Int): String {
+    val places = minOf(MAX_DECIMALS, maxOf(decimals(anchor), decimals(step)))
+    val exact = BigDecimal.valueOf(anchor).add(BigDecimal.valueOf(step).multiply(BigDecimal(k)))
+    return plain(exact.setScale(places, RoundingMode.HALF_UP))
+  }
+
+  companion object {
+    const val MAX_DECIMALS = 9
+    private const val TOLERANCE = 1e-9
+
+    fun forSlider(min: Double?, max: Double?, step: Double?): StepGrid {
+      val low = min ?: 0.0
+      val high = max ?: 1.0
+      return build(low, step ?: ((high - low) / 10), low, high)
+    }
+
+    fun forStepper(value: Double, min: Double?, max: Double?, step: Double?): StepGrid =
+      build(min ?: value, step ?: 1.0, min, max)
+
+    private fun build(anchor: Double, step: Double, min: Double?, max: Double?): StepGrid {
+      val safeStep = if (step > 0 && step.isFinite()) step else 1.0
+      val highest = max?.let { Math.max(0, Math.floor((it - anchor) / safeStep + TOLERANCE).toInt()) }
+      return StepGrid(anchor, safeStep, if (min != null) 0 else null, highest)
+    }
+
+    /** Decimals needed to write a number, from its shortest form. */
+    fun decimals(value: Double): Int =
+      Math.max(0, BigDecimal.valueOf(Math.abs(value)).stripTrailingZeros().scale())
+
+    /** Plain decimal text: at most 9 decimals, no exponent, no trailing zeros, no -0. */
+    fun plain(value: BigDecimal): String {
+      val rounded = value.setScale(MAX_DECIMALS, RoundingMode.HALF_UP).stripTrailingZeros()
+      return if (rounded.signum() == 0) "0" else rounded.toPlainString()
+    }
+
+    /** The text of a displayed number. */
+    fun display(value: Double): String = plain(BigDecimal.valueOf(value))
+  }
 }
 
 data class RenderPayload(
@@ -834,6 +921,30 @@ data class RenderPayload(
         node.optString("fit", null),
         if (node.has("radius") && !node.isNull("radius")) node.getInt("radius") else null,
       )
+      "slider" -> BodyNode.Slider(
+        node.getDouble("value"),
+        if (node.has("min") && !node.isNull("min")) node.getDouble("min") else null,
+        if (node.has("max") && !node.isNull("max")) node.getDouble("max") else null,
+        if (node.has("step") && !node.isNull("step")) node.getDouble("step") else null,
+        node.optString("label", null),
+        node.optString("color", null),
+        node.getString("onChange"),
+      )
+      "stepper" -> BodyNode.Stepper(
+        node.getDouble("value"),
+        if (node.has("min") && !node.isNull("min")) node.getDouble("min") else null,
+        if (node.has("max") && !node.isNull("max")) node.getDouble("max") else null,
+        if (node.has("step") && !node.isNull("step")) node.getDouble("step") else null,
+        node.optString("label", null),
+        node.optString("unit", null),
+        node.getString("onChange"),
+      )
+      "chip" -> BodyNode.Chip(
+        node.getString("label"),
+        node.optBoolean("selected", false),
+        node.optString("icon", null),
+        node.getString("onTap"),
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
@@ -877,7 +988,10 @@ import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -906,11 +1020,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.CompactChip
+import androidx.wear.compose.material.InlineSlider
+import androidx.wear.compose.material.InlineSliderDefaults
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
@@ -1155,8 +1275,8 @@ private fun RenderScreenList(
           )
         }
       }
-      payload.body.forEach { node ->
-        item { RenderNodeContent(node, model, theme, renderId) }
+      chipRuns(payload.body).forEach { run ->
+        item { RenderRun(run, model, theme, renderId) }
       }
       if (showBackButton && payload.canGoBack) {
         item {
@@ -1167,6 +1287,159 @@ private fun RenderScreenList(
           ) { Text("Back") }
         }
       }
+    }
+  }
+}
+
+/**
+ * Consecutive chips form one run, drawn as one wrapping row; every other node is a
+ * run of its own.
+ */
+private fun chipRuns(body: List<BodyNode>): List<List<BodyNode>> {
+  val runs = mutableListOf<MutableList<BodyNode>>()
+  for (node in body) {
+    val last = runs.lastOrNull()
+    if (node is BodyNode.Chip && last != null && last.first() is BodyNode.Chip) {
+      last.add(node)
+    } else {
+      runs.add(mutableListOf(node))
+    }
+  }
+  return runs
+}
+
+@Composable
+private fun RenderRun(
+  run: List<BodyNode>,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  if (run.first() is BodyNode.Chip) {
+    ChipFlow(run.filterIsInstance<BodyNode.Chip>(), model, renderId)
+  } else {
+    RenderNodeContent(run.first(), model, theme, renderId)
+  }
+}
+
+/**
+ * Chips of one run, wrapped onto as many lines as the width needs. A chip is
+ * Wear Material CompactChip (developer.android.com/reference/kotlin/androidx/wear/compose/material/CompactChip.composable):
+ * primary colors for the selected chip, secondary colors for the others, and the
+ * semantic selected state for assistive technology. FlowRow is
+ * androidx.compose.foundation.layout.FlowRow, opted into as experimental.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipFlow(chips: List<BodyNode.Chip>, model: RenderModel, renderId: Int?) {
+  FlowRow(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+  ) {
+    chips.forEach { chip ->
+      CompactChip(
+        onClick = { model.send(chip.onTap, null, renderId) },
+        modifier = Modifier
+          .testTag("wear-chip:" + chip.label)
+          .semantics { selected = chip.selected },
+        colors = if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+        // A name this shell does not know leaves the chip without a glyph.
+        icon = iconVector(chip.icon)?.let { vector ->
+          { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
+        },
+        label = { Text(chip.label, maxLines = 1) },
+      )
+    }
+  }
+}
+
+/**
+ * The slider row: the Wear Material InlineSlider, a bar with a decrease and an
+ * increase button (developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable).
+ * The Int overload runs over the step index 0..highest, and the value sent is
+ * the exact decimal text of the grid value at that index, never a float.
+ * Rotary input: not described on the InlineSlider page, so none is added here.
+ */
+@Composable
+private fun SliderRow(
+  node: BodyNode.Slider,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  val grid = StepGrid.forSlider(node.min, node.max, node.step)
+  val highest = grid.highest ?: 0
+  val name = node.label ?: "Slider"
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+  ) {
+    node.label?.let {
+      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+    }
+    if (highest < 1) {
+      // A range without a second value cannot be moved.
+      Text(StepGrid.display(node.value), style = MaterialTheme.typography.body1)
+    } else {
+      InlineSlider(
+        value = grid.indexOf(node.value),
+        onValueChange = { k -> model.send(node.onChange, grid.text(k), renderId) },
+        valueProgression = 0..highest,
+        decreaseIcon = { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) },
+        increaseIcon = { Icon(InlineSliderDefaults.Increase, "Increase " + name) },
+        colors = InlineSliderDefaults.colors(
+          selectedBarColor = if (node.color == null) MaterialTheme.colors.primary else glanceColor(node.color, theme),
+        ),
+        modifier = Modifier
+          .testTag("wear-slider:" + name)
+          .semantics { contentDescription = name + " " + StepGrid.display(node.value) },
+      )
+    }
+  }
+}
+
+/**
+ * The stepper row, built from inline parts: a decrease Button, the value and an
+ * increase Button (Wear Material Button, developer.android.com/reference/kotlin/androidx/wear/compose/material/Button.composable).
+ * The full-screen Stepper composable of Wear Compose is a whole-screen control
+ * and is not used. A button is disabled at its bound; rotary input is not added.
+ */
+@Composable
+private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int?) {
+  val grid = StepGrid.forStepper(node.value, node.min, node.max, node.step)
+  val k = grid.indexOf(node.value)
+  val name = node.label ?: "Stepper"
+  val canDecrease = grid.lowest == null || k > grid.lowest
+  val canIncrease = grid.highest == null || k < grid.highest
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+  ) {
+    node.label?.let {
+      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+    }
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Button(
+        onClick = { model.send(node.onChange, grid.text(k - 1), renderId) },
+        enabled = canDecrease,
+        colors = ButtonDefaults.secondaryButtonColors(),
+        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-decrease:" + name),
+      ) { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) }
+      Text(
+        text = StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: ""),
+        style = MaterialTheme.typography.title3,
+        modifier = Modifier.semantics { contentDescription = name + " " + StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: "") },
+      )
+      Button(
+        onClick = { model.send(node.onChange, grid.text(k + 1), renderId) },
+        enabled = canIncrease,
+        colors = ButtonDefaults.secondaryButtonColors(),
+        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-increase:" + name),
+      ) { Icon(InlineSliderDefaults.Increase, "Increase " + name) }
     }
   }
 }
@@ -1256,7 +1529,7 @@ private fun RenderNodeContent(
         .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
         .padding(12.dp),
     ) {
-      node.body.forEach { child -> RenderNodeContent(child, model, theme, renderId) }
+      chipRuns(node.body).forEach { run -> RenderRun(run, model, theme, renderId) }
     }
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),
@@ -1284,6 +1557,9 @@ private fun RenderNodeContent(
       }
     }
     is BodyNode.Image -> BundledImage(node)
+    is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
+    is BodyNode.Stepper -> StepperRow(node, model, renderId)
+    is BodyNode.Chip -> ChipFlow(listOf(node), model, renderId)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

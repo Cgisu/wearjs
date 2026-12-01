@@ -40,21 +40,24 @@ repository root to regenerate this section.
 
 ### Nodes
 
-| Node            | Builder         | Component        | Summary                                                                                                   |
-| --------------- | --------------- | ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `screen`        | `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                       |
-| `text`          | `text`          | `WText`          | A run of text styled by role and semantic color.                                                          |
-| `metric`        | `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                              |
-| `list`          | `list`          | `WList`          | A selectable list of labelled rows.                                                                       |
-| `button`        | `button`        | `WButton`        | A tappable button.                                                                                        |
-| `progressRing`  | `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                     |
-| `spacer`        | `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                       |
-| `toggle`        | `toggle`        | `WToggle`        | An on/off switch row.                                                                                     |
-| `card`          | `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                           |
-| `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                     |
-| `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                                                       |
-| `icon`          | `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS. |
-| `image`         | `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.               |
+| Node            | Builder         | Component        | Summary                                                                                                                                   |
+| --------------- | --------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen`        | `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                                                       |
+| `text`          | `text`          | `WText`          | A run of text styled by role and semantic color.                                                                                          |
+| `metric`        | `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                                                              |
+| `list`          | `list`          | `WList`          | A selectable list of labelled rows.                                                                                                       |
+| `button`        | `button`        | `WButton`        | A tappable button.                                                                                                                        |
+| `progressRing`  | `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                                                     |
+| `spacer`        | `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                                                       |
+| `toggle`        | `toggle`        | `WToggle`        | An on/off switch row.                                                                                                                     |
+| `card`          | `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                                                           |
+| `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                                                     |
+| `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                                                                                       |
+| `icon`          | `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and Material icons on Wear OS.                                 |
+| `image`         | `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.                                               |
+| `slider`        | `slider`        | `WSlider`        | Pick a number in a range, drawn as the platform slider with decrease and increase buttons.                                                |
+| `stepper`       | `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                            |
+| `chip`          | `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS. |
 
 ### `screen`
 
@@ -185,6 +188,45 @@ A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory 
 | `fit`    | enum: contain, cover     | no       | How the picture fills the box when height is set: contain (the whole picture, the default) or cover (fills the box and crops).                                                                                |
 | `radius` | number, 0 to 32, whole   | no       | Corner radius in points or dp; 0 when omitted.                                                                                                                                                                |
 
+### `slider`
+
+Pick a number in a range, drawn as the platform slider with decrease and increase buttons. Interactive. Leaf node.
+
+| Prop       | Kind                                                       | Required | Description                                                                                                                                                                                                                                               |
+| ---------- | ---------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`    | number                                                     | yes      | Current value, from min to max. A value outside the range is a validation error, not clamped.                                                                                                                                                             |
+| `min`      | number                                                     | no       | Lowest value; 0 when omitted. Must be below max.                                                                                                                                                                                                          |
+| `max`      | number                                                     | no       | Highest value; 1 when omitted.                                                                                                                                                                                                                            |
+| `step`     | number                                                     | no       | Distance between values, at least 0.000001 and at most max minus min; a tenth of the range when omitted. Values are min plus whole multiples of the step; when the step does not divide the range the last value is the last one below max.               |
+| `label`    | string                                                     | no       | Shown above the control and announced by assistive technology.                                                                                                                                                                                            |
+| `color`    | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the filled part of the bar.                                                                                                                                                                                                             |
+| `onChange` | handler                                                    | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number. |
+
+### `stepper`
+
+Raise or lower a number one step at a time, showing the value. Interactive. Leaf node.
+
+| Prop       | Kind    | Required | Description                                                                                                                                                                                                                             |
+| ---------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`    | number  | yes      | Current value; between min and max where those are given, otherwise a validation error.                                                                                                                                                 |
+| `min`      | number  | no       | Lowest value; without it the value is unbounded below. When present it is the origin of the step grid.                                                                                                                                  |
+| `max`      | number  | no       | Highest value; without it the value is unbounded above. Must be above min.                                                                                                                                                              |
+| `step`     | number  | no       | Distance between values, at least 0.000001 and, with both bounds, at most max minus min; 1 when omitted. Without min the grid starts at the current value.                                                                              |
+| `label`    | string  | no       | Describes the value; shown above it and announced by assistive technology.                                                                                                                                                              |
+| `unit`     | string  | no       | Shown after the value.                                                                                                                                                                                                                  |
+| `onChange` | handler | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number. |
+
+### `chip`
+
+A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS. Interactive. Leaf node.
+
+| Prop       | Kind                                                                                                                                                                                                                                                                                                      | Required | Description                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------ |
+| `label`    | string                                                                                                                                                                                                                                                                                                    | yes      | Text of the chip.                                                  |
+| `selected` | boolean                                                                                                                                                                                                                                                                                                   | no       | Draw the chip as selected; false when omitted.                     |
+| `icon`     | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up | no       | Glyph drawn before the label, by semantic icon name.               |
+| `onTap`    | handler                                                                                                                                                                                                                                                                                                   | yes      | Handler id sent as an action on tap; the builder takes a function. |
+
 ### Semantic colors
 
 Colors are names, never raw values. Each renderer maps them to its own palette, and an app theme can override every name except `default`. Values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`.
@@ -262,10 +304,10 @@ Sent to the renderer on every render.
 
 Sent back by the renderer when the user acts.
 
-| Prop        | Kind   | Required | Description                                                                          |
-| ----------- | ------ | -------- | ------------------------------------------------------------------------------------ |
-| `handlerId` | string | yes      | Handler id from the tree, or the reserved id `__back` for the platform back gesture. |
-| `value`     | string | no       | Action value, for example the selected row id or the new toggle state.               |
-| `renderId`  | number | no       | The renderId of the render the action came from, when the shell sent one.            |
+| Prop        | Kind   | Required | Description                                                                                                                                                          |
+| ----------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `handlerId` | string | yes      | Handler id from the tree, or the reserved id `__back` for the platform back gesture.                                                                                 |
+| `value`     | string | no       | Action value, always a string: for example the selected row id, the new toggle state (true or false) or the new number of a slider or stepper as plain decimal text. |
+| `renderId`  | number | no       | The renderId of the render the action came from, when the shell sent one.                                                                                            |
 
 <!-- reference:end -->

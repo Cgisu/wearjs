@@ -170,8 +170,10 @@ around it. In order:
    need vector paths of their own in the Wear OS shell. `image` is in
    place for pictures bundled with the app (PNG and JPEG under the app's
    `assets/` folder, copied by `wear sync` with size limits); loading
-   from the network is not. Next: `slider`, `stepper`, `chip`. Each lands
-   schema → DSL → both renderers → docs in one commit.
+   from the network is not. `slider`, `stepper`, and `chip` are in place
+   with the platforms' own controls; numbers travel as decimal text on a
+   step grid, so a handler never sees floating-point drift. Each node
+   landed schema → DSL → both renderers → docs in one commit.
    `slider` and `stepper` need numeric action values (actions carry strings
    today). `input` is **deferred to v0.3**: text entry on a watch means
    dictation / scribble on watchOS and `RemoteInput` on Wear OS — a
@@ -188,8 +190,9 @@ around it. In order:
    ([Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/digital-crown)),
    and the Wear OS list handles rotary input with haptics by default
    ([Wear Compose 1.4](https://developer.android.com/jetpack/androidx/releases/wear-compose)).
-   Remaining: a tick as the crown steps a value, which lands with `slider`
-   and `stepper`, and a check of rotary haptics on a physical Wear OS watch.
+   A tapped slider takes the crown on watchOS, which is the system's
+   behaviour for that control. Remaining: a check of rotary input and its
+   haptics on a physical Wear OS watch, for scrolling and for the slider.
 6. **Device capabilities** — the native side of the two opt-in plugins.
    - **health**: replace the synthetic source with
      [`HKWorkoutSession` and `HKLiveWorkoutBuilder`](https://developer.apple.com/documentation/healthkit/running-workout-sessions)
