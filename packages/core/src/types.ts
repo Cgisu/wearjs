@@ -91,6 +91,10 @@ export interface WatchosConfig {
   teamId?: string
   /** Whether the app uses encryption Apple does not exempt. Default false. */
   usesNonExemptEncryption?: boolean
+  /** NSHealthShareUsageDescription; required when `capabilities.health` is on. */
+  healthShareUsageDescription?: string
+  /** NSHealthUpdateUsageDescription; required when `capabilities.health` is on. */
+  healthUpdateUsageDescription?: string
 }
 
 /** Wear OS settings (developer.android.com/training/wearables). */

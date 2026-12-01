@@ -26,6 +26,10 @@ const base: WearConfig = {
   appName: 'App',
   appDir: 'app',
   capabilities: { health: true },
+  watchos: {
+    healthShareUsageDescription: 'Reads your heart rate.',
+    healthUpdateUsageDescription: 'Saves your workout.',
+  },
 }
 
 /** An XML attribute value is well formed: no raw `<`, `"`, or stray `&`. */
@@ -54,10 +58,22 @@ describe('generator input handling', () => {
 
   it.each(hostile)('emits app name %j as double-quoted YAML in project.yml', name => {
     const yml = content(generate('watchos', { ...base, appName: name }), 'project.yml')
-    const usage = /NSHealthShareUsageDescription: (".*")$/m.exec(yml)![1]
-    expect(JSON.parse(usage)).toBe(`${name} reads your heart rate during workouts.`)
     const display = /CFBundleDisplayName: (".*")$/m.exec(yml)![1]
     expect(JSON.parse(display)).toBe(name)
+  })
+
+  it.each(hostile)('emits usage description %j as double-quoted YAML in project.yml', text => {
+    const yml = content(
+      generate('watchos', {
+        ...base,
+        watchos: { healthShareUsageDescription: text, healthUpdateUsageDescription: `${text}!` },
+      }),
+      'project.yml',
+    )
+    const share = /NSHealthShareUsageDescription: (".*")$/m.exec(yml)![1]
+    const update = /NSHealthUpdateUsageDescription: (".*")$/m.exec(yml)![1]
+    expect(JSON.parse(share)).toBe(text)
+    expect(JSON.parse(update)).toBe(`${text}!`)
   })
 
   it('keeps settings.gradle a valid single-quoted Groovy string', () => {

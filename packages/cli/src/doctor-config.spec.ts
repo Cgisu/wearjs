@@ -110,8 +110,8 @@ describe('reviewConfig', () => {
         review({
           config: { capabilities: { health: true } },
           dependencies: ['@wearjs/plugin-health'],
-        }),
-      ).toEqual([])
+        }).map(f => f.id),
+      ).toEqual(['health-store-declarations'])
     })
 
     it('is a problem when the plugin is a dependency and the capability is off', () => {
@@ -138,8 +138,30 @@ describe('reviewConfig', () => {
 
     it('skips the dependency rules when package.json is unreadable', () => {
       expect(
-        review({ dependencies: undefined, config: { capabilities: { health: true } } }),
-      ).toEqual([])
+        review({ dependencies: undefined, config: { capabilities: { health: true } } }).map(
+          f => f.id,
+        ),
+      ).toEqual(['health-store-declarations'])
+    })
+
+    it('reviews the health capability: a store reminder, and a team for the HealthKit entitlement', () => {
+      const on = { capabilities: { health: true } }
+      const findings = review({
+        config: on,
+        dependencies: ['@wearjs/plugin-health'],
+        platforms: { watchos: true, wearos: true },
+      })
+      expect(find(findings, 'health-store-declarations')).toMatchObject({ level: 'note' })
+      expect(find(findings, 'health-store-declarations').fix).toContain('Play Console')
+      expect(find(findings, 'health-needs-team')).toMatchObject({ level: 'warning' })
+      expect(find(findings, 'health-needs-team').fix).toContain('watchos.teamId')
+      const signed = review({
+        config: { ...on, watchos: { teamId: 'ABCDE12345' } },
+        dependencies: ['@wearjs/plugin-health'],
+        platforms: { watchos: true, wearos: true },
+      })
+      expect(ids(signed)).toEqual(['health-store-declarations'])
+      expect(ids(review({ config: { capabilities: { health: false } } }))).toEqual([])
     })
 
     it('notes that plain storage is unencrypted unless secure storage is on', () => {
@@ -306,15 +328,24 @@ describe('wear doctor', () => {
 
   it('groups findings by level, each with a fix line', () => {
     writeProject(
-      { ...COMPLETE, network: undefined, icon: undefined, capabilities: { health: true } },
+      {
+        ...COMPLETE,
+        network: undefined,
+        icon: undefined,
+        capabilities: { health: true },
+        watchos: {
+          healthShareUsageDescription: 'Reads your heart rate.',
+          healthUpdateUsageDescription: 'Saves your workout.',
+        },
+      },
       { dependencies: { '@wearjs/plugin-secure-storage': '*' } },
     )
     const { lines } = run()
     const section = lines.slice(lines.indexOf('Configuration'))
     const headings = section.filter(line => /^(Problems|Warnings|Notes) \(\d+\)$/.test(line))
-    expect(headings).toEqual(['Problems (1)', 'Warnings (2)', 'Notes (1)'])
+    expect(headings).toEqual(['Problems (1)', 'Warnings (2)', 'Notes (2)'])
     const fixes = section.filter(line => line.trimStart().startsWith('fix: '))
-    expect(fixes).toHaveLength(4)
+    expect(fixes).toHaveLength(5)
     expect(section[section.indexOf('Problems (1)') + 1]).toContain(
       '[plugin-without-capability-secure-storage]',
     )

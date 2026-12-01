@@ -1,3 +1,5 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
 import { BridgeHealth, DevHealth, Health, type HealthSample } from './index'
 
@@ -31,6 +33,16 @@ describe('DevHealth', () => {
     await dev.endWorkout()
     expect(dev.workout).toEqual({ active: false })
     expect(states).toEqual([true, false])
+  })
+
+  it('records whether the workout is kept: saved unless told otherwise', async () => {
+    const dev = new DevHealth()
+    await dev.startWorkout({ activity: 'cycling' })
+    await dev.endWorkout()
+    expect(dev.lastWorkoutSaved).toBe(true)
+    await dev.startWorkout({ activity: 'cycling' })
+    await dev.endWorkout({ save: false })
+    expect(dev.lastWorkoutSaved).toBe(false)
   })
 
   it('delivers simulated samples to listeners and stops on remove', async () => {
@@ -112,5 +124,45 @@ describe('BridgeHealth', () => {
       JSON.stringify({ metric: 'heartRate', value: 68, timestamp: 4200 }),
     )
     expect(samples).toEqual([{ metric: 'heartRate', value: 68, timestamp: 4200 }])
+  })
+})
+
+describe('BridgeHealth endWorkout', () => {
+  it('sends the save option, and an empty object without one', async () => {
+    const messages: string[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: message => messages.push(message),
+    }
+    setPlatform('watchos')
+    const health = new BridgeHealth()
+    void health.endWorkout({ save: false })
+    void health.endWorkout()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(JSON.parse(messages[0])).toMatchObject({ method: 'endWorkout', args: { save: false } })
+    expect(JSON.parse(messages[1])).toMatchObject({ method: 'endWorkout', args: {} })
+  })
+})
+
+describe('README', () => {
+  const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8')
+
+  it('uses only methods, events and metrics the API has', () => {
+    const methods = new Set(Object.getOwnPropertyNames(DevHealth.prototype))
+    const used = [...readme.matchAll(/Health\.([a-zA-Z]+)\(/g)].map(m => m[1])
+    expect(used.length).toBeGreaterThan(0)
+    for (const name of used) expect(methods.has(name)).toBe(true)
+    for (const event of ['sample', 'workout']) expect(readme).toContain(`\`${event}\``)
+    for (const metric of ['heartRate', 'steps', 'activeEnergy']) expect(readme).toContain(metric)
+  })
+
+  it('runs its quick start against the development fallback', async () => {
+    const dev = new DevHealth()
+    const { granted } = await dev.requestPermissions({ read: ['heartRate'] })
+    expect(granted).toContain('heartRate')
+    await dev.startWorkout({ activity: 'running' })
+    await dev.startUpdates({ metric: 'heartRate' })
+    await dev.stopUpdates({ metric: 'heartRate' })
+    await dev.endWorkout()
+    expect(dev.workout.active).toBe(false)
   })
 })

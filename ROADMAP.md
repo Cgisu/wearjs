@@ -76,8 +76,8 @@ at app and screen level (below).
 - **Plugin APIs: phone-link and health** ✅ — one JS API each, with dev
   fallbacks and live event streams. The opt-in `capabilities.health` flag
   wires the permission and usage-description plumbing plus a _synthetic_
-  heart-rate source into both shells; the real sensor handlers are item 5
-  below.
+  heart-rate source into both shells; real sensors replaced it (item 6
+  below).
 - **One brand design system** ✅ shared by both renderers.
 
 ### Remaining — the path to publishing
@@ -194,13 +194,14 @@ around it. In order:
    behaviour for that control. Remaining: a check of rotary input and its
    haptics on a physical Wear OS watch, for scrolling and for the slider.
 6. **Device capabilities** — the native side of the two opt-in plugins.
-   - **health**: replace the synthetic source with
-     [`HKWorkoutSession` and `HKLiveWorkoutBuilder`](https://developer.apple.com/documentation/healthkit/running-workout-sessions)
-     on watchOS (HealthKit capability, share and update usage descriptions,
-     the workout-processing background mode) and Health Services on Wear OS
-     ([permissions](https://developer.android.com/health-and-fitness/guides/health-services/permissions):
-     `BODY_SENSORS` up to API 35, `READ_HEART_RATE` from API 36; a
-     foreground service for workouts).
+   - **health** — in place: `HKWorkoutSession` with `HKLiveWorkoutBuilder`
+     on watchOS (HealthKit entitlement, share and update usage descriptions
+     from the configuration, the workout-processing background mode,
+     recovery of a workout after a crash) and Health Services on Wear OS
+     (`ExerciseClient` in a foreground service of the health type,
+     `MeasureClient` for heart rate, `BODY_SENSORS` up to API 35 and
+     `READ_HEART_RATE` from API 36). The synthetic source is gone. Remaining:
+     a run on a Wear OS watch.
    - **phone-link**: wire the `WCSession` / Data Layer handlers behind an
      opt-in `capabilities.phoneLink` flag, mirroring the health pattern (JS
      API + dev fallback already ship; contract in the package README). Both

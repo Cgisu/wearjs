@@ -168,9 +168,19 @@ defineApp({
 
 ## Health
 
-`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `requestPermissions({ read })` (resolves with the subset that was `granted`, and does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout()`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or kilocalories.
+`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `requestPermissions({ read })` (resolves with the subset that was `granted`, and does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
 
-Status: the native side is a synthetic source. Setting `capabilities.health` to `true` in `wear.config.json` makes both shells generate a health handler that produces heart-rate samples for development, and adds the HealthKit usage description on watchOS and the `BODY_SENSORS` permission on Wear OS. It does not read a sensor. The HealthKit and Health Services handlers are listed as planned work in [ROADMAP.md](../../ROADMAP.md), and the contract they have to meet is in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples in tests.
+Status: with `capabilities.health` set to `true`, both shells read the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the two platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples in tests.
+
+With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected.
+
+Things the app should know:
+
+- On watchOS, heart rate is sampled at workout frequency only during a workout. Outside one, the system's own rate applies.
+- On watchOS, `granted` lists the requested metrics once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples.
+- `endWorkout()` saves the finished workout to Apple Health unless `save` is `false`. On Wear OS the option has no effect.
+- On Wear OS, steps and energy are available during a workout only, and energy is the platform's total calories, which include the basal rate.
+- On a physical watch, heart rate needs the watch to be worn.
 
 ```js
 // run
@@ -203,7 +213,7 @@ defineApp({
 // expect: Heart rate
 ```
 
-In development this program grants the permission and starts a stream that emits nothing, because the fallback produces samples only when a test calls its `emit`. On a watch with `capabilities.health` on, the synthetic source emits samples.
+In development this program grants the permission and starts a stream that emits nothing, because the fallback produces samples only when a test calls its `emit`. On a watch with `capabilities.health` on, the platform's sensor source emits the samples.
 
 ## Phone link
 
@@ -215,15 +225,21 @@ Status: the JavaScript API and the development fallback exist. Neither shell reg
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
 
-| Key                          | Default | Effect when on                                                                                    |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                    |
-| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                   |
-| `capabilities.health`        | `false` | The synthetic health handler, the HealthKit usage description, and the `BODY_SENSORS` permission. |
-| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.        |
+| Key                          | Default | Effect when on                                                                                                                                                                                |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                                                                                                                |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                               |
+| `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS. |
+| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
 
 ```json wear.config.json fragment
-{ "capabilities": { "haptics": true, "storage": true, "health": true, "secureStorage": true } }
+{
+  "capabilities": { "haptics": true, "storage": true, "health": true, "secureStorage": true },
+  "watchos": {
+    "healthShareUsageDescription": "Reads your heart rate and energy burned during a workout.",
+    "healthUpdateUsageDescription": "Saves your finished workouts to Health."
+  }
+}
 ```
 
 A call to a built-in plugin whose capability is off fails with the setting to change, for example:

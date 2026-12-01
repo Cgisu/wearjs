@@ -277,6 +277,14 @@ describe('health capability', () => {
     appName: 'My Watch App',
     appDir: 'app',
     ...(health === undefined ? {} : { capabilities: { health } }),
+    ...(health
+      ? {
+          watchos: {
+            healthShareUsageDescription: 'Reads your heart rate during a workout.',
+            healthUpdateUsageDescription: 'Saves your workout to Health.',
+          },
+        }
+      : {}),
   })
   const wearosFile = (health: boolean | undefined, path: string) =>
     getPlatformDefinition('wearos')
@@ -289,7 +297,7 @@ describe('health capability', () => {
 
   it('is off by default: no handler, permission, or usage string', () => {
     expect(wearosFile(undefined, 'app/src/main/java/wearjs/shell/WearRuntime.kt')).not.toMatch(
-      /registerHealthPlugin\(\)/,
+      /registerHealthPlugin\(\)\s*$/m,
     )
     expect(wearosFile(undefined, 'app/src/main/AndroidManifest.xml')).not.toContain('BODY_SENSORS')
     expect(watchosFile(undefined, 'project.yml')).not.toContain('NSHealthShareUsageDescription')
@@ -298,8 +306,7 @@ describe('health capability', () => {
   it('wires the wearos handler and BODY_SENSORS permission when enabled', () => {
     const runtime = wearosFile(true, 'app/src/main/java/wearjs/shell/WearRuntime.kt')
     expect(runtime).toContain('registerHealthPlugin()')
-    expect(runtime).toContain('__wearNativeEvent')
-    expect(runtime).toContain('"metric"')
+    expect(runtime).toContain('WearHealthSource(')
     expect(wearosFile(true, 'app/src/main/AndroidManifest.xml')).toContain(
       'android.permission.BODY_SENSORS',
     )
@@ -308,15 +315,15 @@ describe('health capability', () => {
   it('wires the watchos handler and HealthKit usage string when enabled', () => {
     const runtime = watchosFile(true, 'Sources/WearRuntime.swift')
     expect(runtime).toContain('registerHealthPlugin()')
-    expect(runtime).toContain('streamHeartRate')
+    expect(runtime).toContain('WearHealthSource.shared')
     expect(watchosFile(true, 'project.yml')).toContain('NSHealthShareUsageDescription')
   })
 
   it('keeps the watchos sample timestamp 64-bit for arm64_32 watches', () => {
-    const runtime = watchosFile(true, 'Sources/WearRuntime.swift')
+    const model = watchosFile(true, 'Sources/WearHealthModel.swift')
     // Int is 32 bits on arm64_32; epoch milliseconds overflow it and trap.
-    expect(runtime).toContain('Int64(Date().timeIntervalSince1970 * 1000)')
-    expect(runtime).not.toMatch(/[^A-Za-z0-9]Int\(Date\(\)/)
+    expect(model).toContain('Int64((date.timeIntervalSince1970 * 1000).rounded())')
+    expect(model).not.toMatch(/[^A-Za-z0-9]Int\(Date\(\)/)
   })
 })
 

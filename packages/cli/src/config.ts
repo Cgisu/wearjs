@@ -32,6 +32,10 @@ export interface WearConfig {
      * URLSession is exempt). Written as ITSAppUsesNonExemptEncryption.
      */
     usesNonExemptEncryption?: boolean
+    /** NSHealthShareUsageDescription; required when `capabilities.health` is on. */
+    healthShareUsageDescription?: string
+    /** NSHealthUpdateUsageDescription; required when `capabilities.health` is on. */
+    healthUpdateUsageDescription?: string
   }
   wearos?: {
     applicationId?: string
@@ -84,6 +88,27 @@ const DEPLOYMENT_TARGET_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.deployme
 const MIN_API_LEVEL = CONFIG_SPEC.wearos.fields.minSdkVersion.minimum
 
 const CAPABILITY_KEYS = Object.keys(CONFIG_SPEC.capabilities.fields)
+
+export const HEALTH_USAGE_KEYS = [
+  'healthShareUsageDescription',
+  'healthUpdateUsageDescription',
+] as const
+
+/**
+ * HealthKit makes the app fail App Review without usage descriptions, so the
+ * text comes from the developer; the CLI does not make one up.
+ */
+export function requireHealthUsageDescriptions(config: Partial<WearConfig>): void {
+  for (const key of HEALTH_USAGE_KEYS) {
+    const text = config.watchos?.[key]
+    if (typeof text !== 'string' || text.trim() === '') {
+      throw new ConfigError(
+        `capabilities.health is true, so watchos.${key} is required: the permission prompt on the watch shows this text and App Review rejects an app without it. ` +
+          `Add "${key}" under "watchos" in ${CONFIG_FILE}, saying what the app reads or saves and why.`,
+      )
+    }
+  }
+}
 
 export const isValidAndroidId = (id: string): boolean => ANDROID_ID_PATTERN.test(id)
 
@@ -170,6 +195,12 @@ export function validateConfig(raw: unknown): WearConfig {
   if (encryption !== undefined && typeof encryption !== 'boolean') {
     throw new ConfigError('watchos.usesNonExemptEncryption must be true or false')
   }
+  for (const key of HEALTH_USAGE_KEYS) {
+    const text = config.watchos?.[key] as unknown
+    if (text !== undefined && (typeof text !== 'string' || text.trim() === '')) {
+      throw new ConfigError(`watchos.${key} must be a non-empty string`)
+    }
+  }
   const bundleId = config.watchos?.bundleId as unknown
   if (
     bundleId !== undefined &&
@@ -205,6 +236,7 @@ export function validateConfig(raw: unknown): WearConfig {
       }
     }
   }
+  if (config.capabilities?.health === true) requireHealthUsageDescriptions(config)
   const allow = config.network?.allow
   if (allow !== undefined) {
     if (!Array.isArray(allow)) {

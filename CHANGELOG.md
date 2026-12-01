@@ -7,8 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `capabilities.health` now reads real sensors. The synthetic source is gone
+  from release and debug builds on both platforms (the development fallback of
+  `@wearjs/plugin-health`, used off a watch, stays). With the capability on,
+  `watchos.healthShareUsageDescription` and `watchos.healthUpdateUsageDescription`
+  are required: a configuration without them is rejected, and they were
+  generated from the app name before. `endWorkout` takes `{ save }`; the
+  workout is saved to Apple Health unless `save` is `false`.
+- On watchOS, `requestPermissions` resolves with the requested metrics once the
+  prompt has been answered, because HealthKit does not report refused read
+  access. On Wear OS, `activeEnergy` is the platform's total calories, which
+  include the basal rate, and `steps` and `activeEnergy` exist during a
+  workout only.
+
 ### Added
 
+- Health on watchOS: `HKWorkoutSession` with `HKLiveWorkoutBuilder` for
+  `startWorkout` and `endWorkout`, an anchored HealthKit query for
+  `startUpdates` outside a workout, recovery of a workout after a crash through
+  the app delegate, and the HealthKit entitlement, the workout-processing
+  background mode and both usage descriptions in the generated project. All of
+  it, including the `import HealthKit` sources, exists only with the
+  capability on.
+- Health on Wear OS: `ExerciseClient` owned by a foreground service of the
+  `health` type, `MeasureClient` for heart rate while the app is in front,
+  capability checks before each data type, runtime permissions requested by
+  `requestPermissions`, and manifest permissions that follow
+  `wearos.targetSdkVersion` (`BODY_SENSORS` up to API 35, `READ_HEART_RATE`
+  from API 36). Adds `androidx.health:health-services-client` 1.0.0 and
+  `com.google.guava:guava` 31.1-android, the version that library brings, to
+  the Gradle file, and JVM tests for the permission set, the value shapes and
+  the workout phases. The generated `gradle.properties` gives the Gradle
+  daemon a 2 GB heap, as the Android Studio project template does; the default
+  512 MB runs out while dexing these libraries.
+- `wear doctor` reports `health-store-declarations` and `health-needs-team`;
+  the guide describes what to declare on each store for health data.
 - A TypeScript app entry: `<appDir>/app.ts` works in place of `<appDir>/app.js` in
   `wear sync`, `wear dev`, `wear build` and `wear run`, with error positions and
   the open-in-editor route naming the `.ts` file. Both files present is an error.

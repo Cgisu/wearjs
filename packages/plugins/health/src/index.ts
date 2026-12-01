@@ -10,8 +10,10 @@ import {
  * Health metrics streamed as samples. Values are normalized in JS so app
  * code reads one unit per metric on every platform:
  * - `heartRate` — beats per minute
- * - `steps` — cumulative count for the session
- * - `activeEnergy` — kilocalories
+ * - `steps` — cumulative count since the workout started (or since
+ *   `startUpdates`, outside a workout)
+ * - `activeEnergy` — cumulative kilocalories, counted the same way; on
+ *   Wear OS the platform's figure includes basal energy
  */
 export type HealthMetric = 'heartRate' | 'steps' | 'activeEnergy'
 
@@ -57,10 +59,16 @@ export interface HealthPlugin {
   /**
    * Start a workout session. On watchOS this raises heart-rate sampling to
    * workout frequency; on Wear OS it starts an `ExerciseClient` session.
+   * Rejects when a workout already runs.
    */
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
-  /** End the active workout session. */
-  endWorkout(): Promise<void>
+  /**
+   * End the active workout session. `save` (default `true`) keeps the
+   * finished workout in Apple Health on watchOS; `false` discards it. Wear OS
+   * has no workout store in Health Services, so `save` has no effect there.
+   * Rejects when no workout runs.
+   */
+  endWorkout(options?: { save?: boolean }): Promise<void>
   /** Subscribe to a health event; await the handle and call `remove()` to stop. */
   addListener(
     event: HealthEvent,
@@ -86,8 +94,8 @@ class BridgeHealth implements HealthPlugin {
     await getBridge(getPlatform()).call('Health', 'startWorkout', options)
   }
 
-  async endWorkout(): Promise<void> {
-    await getBridge(getPlatform()).call('Health', 'endWorkout')
+  async endWorkout(options?: { save?: boolean }): Promise<void> {
+    await getBridge(getPlatform()).call('Health', 'endWorkout', options ?? {})
   }
 
   async addListener(
@@ -110,6 +118,8 @@ export class DevHealth implements HealthPlugin {
   granted = new Set<HealthMetric>()
   streaming = new Set<HealthMetric>()
   workout: WorkoutState = { active: false }
+  /** Whether the last `endWorkout` asked to keep the workout (default true). */
+  lastWorkoutSaved: boolean | undefined
   private events = new EventEmitter()
 
   async requestPermissions(options: {
@@ -134,7 +144,8 @@ export class DevHealth implements HealthPlugin {
     this.events.emit('workout', this.workout)
   }
 
-  async endWorkout(): Promise<void> {
+  async endWorkout(options?: { save?: boolean }): Promise<void> {
+    this.lastWorkoutSaved = options?.save ?? true
     this.workout = { active: false }
     this.events.emit('workout', this.workout)
   }

@@ -30,14 +30,22 @@ A wildcard `*.example.org` matches subdomains and not `example.org` itself. List
 
 A native handler, and the permission or manifest entry it needs, is generated only for an enabled capability. A call to a plugin whose capability is off fails; it does not fall back to anything.
 
-| Capability                   | Default | What it adds to the generated projects                                                            |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                    |
-| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                   |
-| `capabilities.health`        | `false` | The synthetic health handler, the HealthKit usage description, and the `BODY_SENSORS` permission. |
-| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.        |
+| Capability                   | Default | What it adds to the generated projects                                                                                                                                                        |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                                                                                                                |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                               |
+| `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS. |
+| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
 
 Turn off what the app does not use. The plugins are covered in [Plugins](plugins.md#capabilities).
+
+## Health data on the stores
+
+Reading heart rate, steps, or energy makes the app a health and fitness app in both stores, whatever it does with the numbers. What to declare, in plain words:
+
+- **App Store Connect.** In the app's privacy answers, say that the app collects health and fitness data, and what it is used for; if the app never sends the data off the watch, say that too. Both usage descriptions in `wear.config.json` have to say, in the user's terms, what is read and what is saved, because the permission prompt shows them and App Review compares them with what the app does. Apple's rules for apps that use HealthKit apply: do not use the data for advertising, and do not store it in iCloud. Archive and upload with a team set in `watchos.teamId`, because the HealthKit entitlement needs a provisioning profile that includes the HealthKit capability.
+- **Google Play.** Complete the health apps declaration in Play Console, and the Data safety form for the heart rate and fitness data the app reads. An app that targets API 36 or higher asks for `READ_HEART_RATE`; an app that targets a lower level asks for `BODY_SENSORS`. The foreground service type `health` is declared in the manifest, and Play Console asks what the foreground service is for: it keeps a workout running with the screen off.
+- **Both.** Say in the privacy policy what is read and where it goes. `wear doctor` reports `health-store-declarations` as a reminder while the capability is on.
 
 ## Storage and secure storage
 
@@ -88,6 +96,8 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `network-allow-broad`                         | warning | An entry is a wildcard whose suffix has fewer than two labels (`*.com`).                                                             |
 | `capability-without-plugin-<name>`            | warning | A capability is explicitly `true` and its plugin package is in neither `dependencies` nor `devDependencies`.                         |
 | `plugin-without-capability-<name>`            | problem | The plugin package is a dependency and its capability is off (an explicit `false`, or the default for `health` and `secureStorage`). |
+| `health-store-declarations`                   | note    | `capabilities.health` is on.                                                                                                         |
+| `health-needs-team`                           | warning | `capabilities.health` is on, `platforms/watchos` exists and `watchos.teamId` is not set.                                             |
 | `storage-not-encrypted`                       | note    | `@wearjs/plugin-storage` is a dependency and `capabilities.secureStorage` is off.                                                    |
 | `store-version-default`, `store-icon-default` | note    | `version` or `build`, or `icon`, is not set.                                                                                         |
 | `signing-material-tracked`                    | problem | git tracks `platforms/wearos/keystore.properties`, a `.jks` file, or a `.keystore` file.                                             |

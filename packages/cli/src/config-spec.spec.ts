@@ -34,6 +34,14 @@ function withValue(dotted: string, value: unknown): Record<string, unknown> {
     target = (target[key] ??= {}) as Record<string, unknown>
   }
   target[keys[keys.length - 1]] = value
+  if (dotted === 'capabilities.health' && value === true) {
+    // The capability needs the texts of the two permission prompts.
+    config.watchos = {
+      healthShareUsageDescription: 'Reads your heart rate.',
+      healthUpdateUsageDescription: 'Saves your workout.',
+      ...(config.watchos as object | undefined),
+    }
+  }
   return config
 }
 

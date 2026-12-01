@@ -28,19 +28,61 @@ if (granted.includes('heartRate')) {
 
 Samples carry a normalized `value` whose unit is implied by `metric`:
 
-| Metric         | Unit             | watchOS type               | Wear OS `DataType` |
-| -------------- | ---------------- | -------------------------- | ------------------ |
-| `heartRate`    | beats per minute | `HKQuantityType.heartRate` | `HEART_RATE_BPM`   |
-| `steps`        | cumulative count | `HKQuantityType.stepCount` | `STEPS`            |
-| `activeEnergy` | kilocalories     | `activeEnergyBurned`       | `CALORIES`         |
+| Metric         | Unit                    | watchOS type                        | Wear OS `DataType`              |
+| -------------- | ----------------------- | ----------------------------------- | ------------------------------- |
+| `heartRate`    | beats per minute        | `HKQuantityType.heartRate`          | `HEART_RATE_BPM`                |
+| `steps`        | cumulative count        | `HKQuantityType.stepCount`          | `STEPS_TOTAL` (workout only)    |
+| `activeEnergy` | cumulative kilocalories | `HKQuantityType.activeEnergyBurned` | `CALORIES_TOTAL` (workout only) |
 
-`requestPermissions` never rejects on denial — it resolves with the subset
-the user actually `granted`, so app code degrades gracefully.
+Heart rate is rounded to a whole number, steps are whole numbers and energy
+has one decimal. `timestamp` is epoch milliseconds.
 
-`startWorkout` matters for heart rate: on watchOS an `HKWorkoutSession`
-raises sampling to workout frequency; on Wear OS an `ExerciseClient` session
-does the same. Streaming a metric without a workout still works for
-on-demand readings.
+`steps` and `activeEnergy` are cumulative. During a workout they count from
+its start; outside a workout (watchOS only) they count from the call to
+`startUpdates`. Differences between the platforms:
+
+- Wear OS reports **total** calories (`CALORIES_TOTAL` includes the basal
+  rate), so `activeEnergy` there is larger than the active energy HealthKit
+  reports on watchOS.
+- On Wear OS, `steps` and `activeEnergy` exist only during a workout, because
+  `MeasureClient` offers heart rate only. `startUpdates` for either one
+  outside a workout rejects with a message that says to start a workout.
+- A metric the watch or the granted permissions do not offer during a
+  workout makes `startUpdates` reject for that metric.
+
+`requestPermissions` never rejects on denial. It resolves with the metrics
+that were `granted`, so app code degrades gracefully:
+
+- **Wear OS** reports exactly what the user granted.
+- **watchOS** cannot: HealthKit never tells an app whether _read_ access was
+  refused. `granted` lists the requested metrics once the prompt has been
+  answered without an error; a refused metric simply delivers no samples. The
+  request always includes permission to save workouts, which `startWorkout`
+  needs.
+
+## Workouts and readings
+
+`startWorkout` matters for heart rate. On watchOS an `HKWorkoutSession` raises
+sampling to workout frequency; **outside a workout watchOS samples heart rate
+only at the system's own rate**, which is lower, and `startUpdates` delivers
+whatever HealthKit records. On Wear OS an `ExerciseClient` session delivers
+heart rate continuously, and `MeasureClient` serves `startUpdates` for heart
+rate outside a workout for as long as the app is in front.
+
+`startWorkout` rejects while a workout runs; `endWorkout` rejects when none
+does. `endWorkout({ save })` keeps the finished workout in Apple Health when
+`save` is `true` (the default) and discards it when `false`. Wear OS has no
+workout store in Health Services, so `save` has no effect there.
+
+A workout can also end without `endWorkout` (another app starts one, a
+permission is revoked, the system ends the session). The `workout` event
+reports `{ active: false }` once in every case.
+
+Recovery: if the app is relaunched while its workout session still exists
+(a crash on watchOS; a new activity on Wear OS), the app receives
+`{ active: true, activity }` when the workout is found and again with its
+first call. The new script has no streams running; it calls `startUpdates`
+for its metrics again.
 
 ## Events
 
@@ -55,51 +97,85 @@ Subscribe with `addListener(event, cb)`; `await` the handle and call
 The dev fallback grants requested permissions (so app flow proceeds
 off-device), records streaming/workout state, emits `workout` on
 start/end, and lets tests simulate readings via `DevHealth.emit('sample', …)`.
+It records the `save` option of `endWorkout` in `lastWorkoutSaved`.
 
 ## Native handler contract
 
-Both shells must register a `Health` handler for these methods and send the
+Both shells register a `Health` handler for these methods and send the
 events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
-calls the script's `__wearNativeEvent`.
+calls the script's `__wearNativeEvent`. A call made while the capability is
+off fails with the "disabled" message that names `capabilities.health`.
 
-| Method               | Args                           | Result                       |
-| -------------------- | ------------------------------ | ---------------------------- |
-| `requestPermissions` | `{ "read": [<metric>…] }`      | `{ "granted": [<metric>…] }` |
-| `startUpdates`       | `{ "metric": "<metric>" }`     | —                            |
-| `stopUpdates`        | `{ "metric": "<metric>" }`     | —                            |
-| `startWorkout`       | `{ "activity": "<activity>" }` | —                            |
-| `endWorkout`         | —                              | —                            |
+| Method               | Args                               | Result                       |
+| -------------------- | ---------------------------------- | ---------------------------- |
+| `requestPermissions` | `{ "read": [<metric>…] }`          | `{ "granted": [<metric>…] }` |
+| `startUpdates`       | `{ "metric": "<metric>" }`         | —                            |
+| `stopUpdates`        | `{ "metric": "<metric>" }`         | —                            |
+| `startWorkout`       | `{ "activity": "<activity>" }`     | —                            |
+| `endWorkout`         | `{ "save": <boolean> }` (optional) | —                            |
 
 ### watchOS (HealthKit)
 
-`requestPermissions` → `HKHealthStore.requestAuthorization(toShare:read:)`
-for the mapped `HKQuantityType`s. `startUpdates` → an `HKAnchoredObjectQuery`
-whose update handler emits `sample` (heart rate in
-`HKUnit.count().unitDivided(by: .minute())`). `startWorkout` /
-`endWorkout` → `HKWorkoutSession` with an `HKWorkoutConfiguration` for the
-activity. Requires the HealthKit capability and the
-`NSHealthShareUsageDescription` Info.plist key.
+- `requestPermissions` → `HKHealthStore.requestAuthorization(toShare:read:)`
+  with the workout type to share and the workout type plus the mapped
+  `HKQuantityType`s to read.
+- `startWorkout` → an `HKWorkoutSession` with an `HKWorkoutConfiguration` for
+  the activity, its `HKLiveWorkoutBuilder` and an `HKLiveWorkoutDataSource`
+  (step counting enabled), started with `startActivity(with:)` and
+  `beginCollection(withStart:)`. The builder's delegate turns the collected
+  statistics into `sample` events for the metrics that have `startUpdates`.
+- `endWorkout` → `end()` on the session, then `endCollection(withEnd:)` and
+  `finishWorkout` (or `discardWorkout`).
+- `startUpdates` outside a workout → an `HKAnchoredObjectQuery` for samples
+  that start after the call, with an update handler (heart rate in
+  `HKUnit.count().unitDivided(by: .minute())`). A workout takes over the
+  metrics being streamed and the queries resume when it ends.
+- Recovery → the app delegate's `handleActiveWorkoutRecovery` calls
+  `HKHealthStore.recoverActiveWorkoutSession`; the recovered session and
+  builder get their delegates back and are not started again.
+- Project settings (generated with the capability): the HealthKit
+  entitlement on the watch app, `NSHealthShareUsageDescription` and
+  `NSHealthUpdateUsageDescription` from `watchos.healthShareUsageDescription`
+  and `watchos.healthUpdateUsageDescription` in `wear.config.json` (both
+  required), and the `workout-processing` value of `WKBackgroundModes`.
 
 ### Wear OS (Health Services)
 
-`requestPermissions` → the `BODY_SENSORS` (and `ACTIVITY_RECOGNITION`)
-runtime permissions. `startUpdates` →
-`MeasureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, …)` emitting
-`sample`. `startWorkout` / `endWorkout` →
-`ExerciseClient.startExercise` / `endExercise`. Requires the `BODY_SENSORS`
-manifest permission.
+- `requestPermissions` → runtime permissions per metric: heart rate needs
+  `BODY_SENSORS` (up to API 35) or `READ_HEART_RATE` (from API 36, for an app
+  that targets 36 or higher); steps and energy need `ACTIVITY_RECOGNITION`.
+  The manifest carries the set that fits `wearos.targetSdkVersion`.
+- `startWorkout` → the capabilities of the activity are checked, then a
+  foreground service of the `health` type starts and calls
+  `ExerciseClient.startExerciseAsync` with the data types the device supports
+  and the granted permissions cover. The service shows the notification a
+  foreground service needs; there is no ongoing-activity entry on the watch
+  face (the sessions plugin owns long-running task UI).
+- `endWorkout` → `ExerciseClient.endExerciseAsync`; the ended state stops the
+  service.
+- `startUpdates` → inside a workout, the exercise updates
+  (`HEART_RATE_BPM`, `STEPS_TOTAL`, `CALORIES_TOTAL`). Outside a workout,
+  `MeasureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, …)` after a
+  capability check, and only while the app is in front.
+
+Generated sources use `androidx.health:health-services-client` 1.0.0, the
+release built with a Kotlin version the project's Kotlin 1.9 compiler reads.
+The 1.1 line is built with Kotlin 2.1 and comes with the shell's move to
+Kotlin 2.
 
 ## Opt-in
 
 Health is **not** registered in the generated shells by default: it needs
-platform capabilities/permissions and user consent. Setting
-`"capabilities": { "health": true }` in `wear.config.json` generates a
-synthetic handler for development. Register the real native handler above
-from the app-owned files `platforms/watchos/Native/AppPlugins.swift` and
-`platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` (a handler
-registered there replaces the generated one). Generated shell sources are
-overwritten by `wear sync`; those two files are not. The JS API and dev fallback work
-everywhere in the meantime, including a simulated sample stream.
+platform capabilities, permissions and user consent. Setting
+`"capabilities": { "health": true }` in `wear.config.json` generates the
+native source described above, together with the two usage descriptions
+(`watchos.healthShareUsageDescription` and `watchos.healthUpdateUsageDescription`,
+required while the capability is on). Run `wear sync` after changing either.
+Generated shell sources are overwritten by `wear sync`; the app-owned
+`platforms/watchos/Native/AppPlugins.swift` and
+`platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` are not, and a
+handler registered there replaces the generated one. Off a watch, the JS API
+and its dev fallback work everywhere, including a simulated sample stream.
 
 ## License
 

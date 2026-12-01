@@ -65,6 +65,8 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     deploymentTarget: '10.0',
     teamId: 'ABCDE12345',
     usesNonExemptEncryption: true,
+    healthShareUsageDescription: 'Reads your heart rate during a workout.',
+    healthUpdateUsageDescription: 'Saves your workouts to Health.',
   },
   wearos: { applicationId: 'com.example.mywatchapp', minSdkVersion: 33, targetSdkVersion: 35 },
   capabilities: { health: true, haptics: true, storage: true, secureStorage: true },

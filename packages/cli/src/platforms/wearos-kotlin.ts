@@ -42,24 +42,47 @@ fun registerAppPlugins(runtime: WearRuntime) {
 
 export const mainActivityKt = (
   packageName: string = SHELL_PACKAGE,
+  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
 ): string => `package ${packageName}
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+${capabilities.health ? 'import androidx.activity.result.contract.ActivityResultContracts\n' : ''}import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : ComponentActivity() {
 
   private lateinit var runtime: WearRuntime
   private val model = RenderModel()
-
+${
+  capabilities.health
+    ? `  // Runtime permissions for the Health plugin: one launcher, registered before
+  // the activity starts, answering every request that waits for its result.
+  private val permissionWaiting = mutableListOf<() -> Unit>()
+  private val permissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      val waiting = permissionWaiting.toList()
+      permissionWaiting.clear()
+      waiting.forEach { it() }
+    }
+`
+    : ''
+}
   override fun onCreate(savedInstanceState: Bundle?) {
     // Must run before the superclass onCreate (developer.android.com/training/wearables/apps/splash-screen).
     installSplashScreen()
     super.onCreate(savedInstanceState)
     runtime = WearRuntime(this, model)
-    setContent { RenderTreeScreen(model) }
+${
+  capabilities.health
+    ? `    runtime.permissionPrompt = { names, done ->
+      permissionWaiting.add(done)
+      permissionLauncher.launch(names)
+      true
+    }
+`
+    : ''
+}    setContent { RenderTreeScreen(model) }
     // The launching intent may carry a development channel (debug builds only).
     runtime.start(intent)
   }
@@ -384,57 +407,24 @@ ${
       ? `
   // ---- built-in Health plugin (@wearjs/plugin-health), opt-in ----
 
-  private var healthStreaming = false
-  private var heartRate = 72
+  /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
+  @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
+  private lateinit var healthSource: WearHealthSource
 
+  /**
+   * The calls go to WearHealthSource (WearHealth.kt), which owns Health
+   * Services. Its answers go through \`complete\`, so the runtime drops one
+   * whose script has been replaced; events leave through emitPluginEvent.
+   */
   private fun registerHealthPlugin() {
-    registerPlugin("Health") { method, argsJson, complete ->
-      val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
-      when (method) {
-        "requestPermissions" -> {
-          // Echo requested metrics as granted. On device this maps to the
-          // BODY_SENSORS runtime permission + Health Services setup.
-          val read = args.optJSONArray("read") ?: org.json.JSONArray()
-          complete(JSONObject().put("granted", read).toString(), null)
-        }
-        "startUpdates" -> {
-          if (args.optString("metric") == "heartRate" && !healthStreaming) {
-            healthStreaming = true
-            jsHandler.post { streamHeartRate() }
-          }
-          complete(null, null)
-        }
-        "stopUpdates" -> { healthStreaming = false; complete(null, null) }
-        "startWorkout" -> {
-          val state = JSONObject().put("active", true).put("activity", args.optString("activity", "other"))
-          emitEvent("Health", "workout", state.toString())
-          complete(null, null)
-        }
-        "endWorkout" -> {
-          emitEvent("Health", "workout", JSONObject().put("active", false).toString())
-          complete(null, null)
-        }
-        else -> complete(null, "Health.$method is not supported")
-      }
-    }
-  }
-
-  // Demo heart-rate source: a wandering value emitted on a timer. On device,
-  // replace with Health Services MeasureClient.registerMeasureCallback(
-  // DataType.HEART_RATE_BPM, ...) and emit each reading through emitEvent.
-  private fun streamHeartRate() {
-    if (!healthStreaming) return
-    heartRate = (heartRate + (-2..2).random()).coerceIn(60, 88)
-    val sample = JSONObject()
-      .put("metric", "heartRate")
-      .put("value", heartRate)
-      .put("timestamp", System.currentTimeMillis())
-    emitEvent("Health", "sample", sample.toString())
-    jsHandler.postDelayed({ streamHeartRate() }, 1500)
-  }
-
-  private fun emitEvent(plugin: String, event: String, dataJson: String) {
-    callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson))
+    val source = WearHealthSource(
+      appContext,
+      { event, dataJson -> emitPluginEvent("Health", event, dataJson) },
+      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
+      { message -> android.util.Log.w("wear", message) },
+    )
+    healthSource = source
+    registerPlugin("Health") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 `
       : ''
@@ -488,7 +478,7 @@ ${
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-    jsHandler.post {
+${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}    jsHandler.post {
       evaluateOnJsThread(
         "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"$phase\\"}')",
         "<lifecycle>",
@@ -553,6 +543,7 @@ ${
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
+${capabilities.health ? '    healthSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

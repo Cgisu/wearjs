@@ -51,6 +51,12 @@ capabilities.<key> is not a known capability (known: <list>)
 ```
 
 ```text message
+capabilities.health is true, so watchos.<key> is required: the permission prompt on the watch shows this text and App Review rejects an app without it. Add "<key>" under "watchos" in wear.config.json, saying what the app reads or saves and why.
+```
+
+With `capabilities.health` on, set `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health) to non-empty text.
+
+```text message
 network.allow entry "<entry>" <problem>
 ```
 

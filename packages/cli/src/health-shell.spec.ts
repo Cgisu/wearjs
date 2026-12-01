@@ -1,0 +1,351 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { addPlatform } from './commands/add'
+import { initProject } from './commands/init'
+import { syncProject } from './commands/sync'
+import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
+import { CONFIG_SPEC, configJsonSchema } from './config-spec'
+import { getPlatformDefinition } from './platforms'
+import { healthManifestPermissions } from './platforms/wearos'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+const SHARE = 'A reads your heart rate and energy during a workout.'
+const UPDATE = 'A saves your finished workouts to Health.'
+const withHealth = {
+  ...base,
+  capabilities: { health: true },
+  watchos: { healthShareUsageDescription: SHARE, healthUpdateUsageDescription: UPDATE },
+}
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (platform: 'watchos' | 'wearos', config: object): Files =>
+  getPlatformDefinition(platform).generate({
+    projectDir: '/p',
+    platformDir: `/p/platforms/${platform}`,
+    config: config as never,
+  })
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const KOTLIN = 'wearjs/shell/'
+const MANIFEST = 'AndroidManifest.xml'
+const GRADLE = 'app/build.gradle'
+
+describe('health usage descriptions', () => {
+  it('are strings in the configuration spec and the JSON Schema', () => {
+    const fields = CONFIG_SPEC.watchos.fields
+    expect(fields.healthShareUsageDescription.type).toBe('string')
+    expect(fields.healthUpdateUsageDescription.type).toBe('string')
+    const schema = configJsonSchema() as any
+    expect(schema.properties.watchos.properties.healthShareUsageDescription).toMatchObject({
+      type: 'string',
+    })
+  })
+
+  it('are required when the capability is on, with a message naming the key', () => {
+    expect(() => validateConfig({ ...base, capabilities: { health: true } })).toThrow(
+      'capabilities.health is true, so watchos.healthShareUsageDescription is required',
+    )
+    expect(() =>
+      validateConfig({
+        ...base,
+        capabilities: { health: true },
+        watchos: { healthShareUsageDescription: SHARE },
+      }),
+    ).toThrow('watchos.healthUpdateUsageDescription is required')
+    expect(() =>
+      validateConfig({
+        ...base,
+        capabilities: { health: true },
+        watchos: { healthShareUsageDescription: SHARE, healthUpdateUsageDescription: '  ' },
+      }),
+    ).toThrow('watchos.healthUpdateUsageDescription must be a non-empty string')
+    expect(() => validateConfig(withHealth)).not.toThrow()
+  })
+
+  it('are not needed while the capability is off, and must be strings when given', () => {
+    expect(() => validateConfig(base)).not.toThrow()
+    expect(() => validateConfig({ ...base, capabilities: { health: false } })).not.toThrow()
+    expect(() => validateConfig({ ...base, watchos: { healthShareUsageDescription: 3 } })).toThrow(
+      'watchos.healthShareUsageDescription must be a non-empty string',
+    )
+  })
+
+  it('stop the generator when the capability is on and one is missing', () => {
+    expect(() => generate('watchos', { ...base, capabilities: { health: true } })).toThrow(
+      'watchos.healthShareUsageDescription is required',
+    )
+  })
+})
+
+describe('health capability off', () => {
+  it.each([[undefined], [{ health: false }]])('generates nothing health-related (%p)', caps => {
+    const config = caps === undefined ? base : { ...base, capabilities: caps }
+    const watch = generate('watchos', config)
+    const wear = generate('wearos', config)
+    const yml = text(watch, 'project.yml')
+    for (const key of [
+      'healthkit',
+      'entitlements',
+      'NSHealthShareUsageDescription',
+      'NSHealthUpdateUsageDescription',
+      'WKBackgroundModes',
+      'workout-processing',
+    ]) {
+      expect(yml).not.toContain(key)
+    }
+    expect(find(watch, 'WearHealth.swift')).toBeUndefined()
+    expect(find(watch, 'WearHealthModel.swift')).toBeUndefined()
+    expect(find(watch, '.gitignore')!.content.toString()).not.toContain('entitlements')
+    const app = text(watch, 'WearApp.swift')
+    expect(app).not.toContain('WKApplicationDelegateAdaptor')
+    expect(app).not.toContain('handleActiveWorkoutRecovery')
+    for (const file of watch.filter(f => f.path.endsWith('.swift'))) {
+      expect(file.content.toString()).not.toContain('HealthKit')
+    }
+
+    const manifest = text(wear, MANIFEST)
+    for (const key of [
+      'BODY_SENSORS',
+      'READ_HEART_RATE',
+      'ACTIVITY_RECOGNITION',
+      'FOREGROUND_SERVICE',
+      '<service',
+      'foregroundServiceType',
+    ]) {
+      expect(manifest).not.toContain(key)
+    }
+    const gradle = text(wear, GRADLE)
+    expect(gradle).not.toContain('health-services-client')
+    expect(gradle).not.toContain('com.google.guava')
+    expect(gradle).not.toContain('skip-metadata-version-check')
+    expect(find(wear, 'WearHealth.kt')).toBeUndefined()
+    expect(find(wear, 'WearHealthModel.kt')).toBeUndefined()
+    expect(find(wear, 'WearHealthModelTest.kt')).toBeUndefined()
+    expect(text(wear, 'MainActivity.kt')).not.toContain('permissionLauncher')
+    expect(text(wear, 'WearRuntime.kt')).not.toContain('WearHealthSource')
+  })
+
+  it('keeps the disabled answer for a call to the plugin', () => {
+    expect(text(generate('watchos', base), 'WearRuntime.swift')).toContain('"Health": "health"')
+    expect(text(generate('wearos', base), 'WearRuntime.kt')).toContain('"Health" to "health"')
+  })
+})
+
+describe('health capability on, watchOS', () => {
+  const files = generate('watchos', withHealth)
+  const yml = text(files, 'project.yml')
+
+  it('declares the HealthKit entitlement on the watch target only', () => {
+    expect(yml).toContain('path: Watch.entitlements')
+    expect(yml).toContain('com.apple.developer.healthkit: true')
+    expect(yml).toContain('com.apple.developer.healthkit.access: []')
+    expect(yml.match(/entitlements:/g)).toHaveLength(1)
+    const container = yml.slice(yml.indexOf('AContainer:\n  type'))
+    expect(container).not.toContain('healthkit')
+  })
+
+  it('writes both usage descriptions from the configuration and the background mode', () => {
+    expect(yml).toContain(`NSHealthShareUsageDescription: ${JSON.stringify(SHARE)}`)
+    expect(yml).toContain(`NSHealthUpdateUsageDescription: ${JSON.stringify(UPDATE)}`)
+    expect(yml).toMatch(/WKBackgroundModes:\n\s+- workout-processing/)
+    expect(find(files, '.gitignore')!.content.toString()).toContain('Watch.entitlements')
+  })
+
+  it('generates the HealthKit sources and no synthetic source', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    expect(source).toContain('HKWorkoutSession(healthStore: store, configuration: configuration)')
+    expect(source).toContain('session.associatedWorkoutBuilder()')
+    expect(source).toContain('HKLiveWorkoutDataSource(')
+    expect(source).toContain('HKAnchoredObjectQuery(')
+    expect(source).toContain('requestAuthorization(toShare: [HKObjectType.workoutType()]')
+    expect(source).toContain('recoverActiveWorkoutSession')
+    expect(source).toContain('builder.finishWorkout')
+    expect(source).toContain('builder.discardWorkout()')
+    expect(source).toContain('import HealthKit')
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).toContain('WearHealthSource.shared')
+    expect(runtime).not.toContain('streamHeartRate')
+    expect(runtime).not.toContain('Demo heart-rate source')
+    expect(runtime).not.toContain('Int.random')
+    expect(runtime).not.toContain('"Health": "health"')
+    // HealthKit appears in no other source.
+    for (const file of files.filter(f => f.path.endsWith('.swift'))) {
+      if (file.path.endsWith('WearHealth.swift')) continue
+      expect(file.content.toString()).not.toMatch(/import HealthKit/)
+    }
+  })
+
+  it('saves the workout by default and maps the metrics to the documented types', () => {
+    const model = text(files, 'Sources/WearHealthModel.swift')
+    expect(model).toContain('(args["save"] as? Bool) ?? true')
+    const source = text(files, 'Sources/WearHealth.swift')
+    expect(source).toContain('HKQuantityType(.heartRate)')
+    expect(source).toContain('HKQuantityType(.stepCount)')
+    expect(source).toContain('HKQuantityType(.activeEnergyBurned)')
+    expect(source).toContain('HKUnit.count().unitDivided(by: .minute())')
+    expect(source).toContain('.kilocalorie()')
+  })
+
+  it('hooks the app delegate that recovers a workout', () => {
+    const app = text(files, 'WearApp.swift')
+    expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
+    expect(app).toContain('func handleActiveWorkoutRecovery()')
+    expect(app).toContain('WearHealthSource.shared.recoverActiveWorkout()')
+  })
+
+  it('answers through the call and keeps events on the runtime', () => {
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).toContain('emitPluginEvent("Health", event, dataJson:')
+    expect(runtime).toContain(
+      'source.handle(method: method, argsJson: argsJson, complete: complete)',
+    )
+  })
+})
+
+describe('health capability on, Wear OS', () => {
+  const files = generate('wearos', withHealth)
+  const manifest = text(files, MANIFEST)
+  const gradle = text(files, GRADLE)
+
+  it('declares the permissions for the default target API', () => {
+    expect(manifest).toContain('android.permission.BODY_SENSORS" />')
+    expect(manifest).not.toContain('READ_HEART_RATE')
+    for (const name of [
+      'FOREGROUND_SERVICE',
+      'FOREGROUND_SERVICE_HEALTH',
+      'ACTIVITY_RECOGNITION',
+    ]) {
+      expect(manifest).toContain(`android.permission.${name}"`)
+    }
+  })
+
+  it('follows the target API level', () => {
+    const at = (targetSdkVersion: number) =>
+      text(generate('wearos', { ...withHealth, wearos: { targetSdkVersion } }), MANIFEST)
+    expect(at(35)).not.toContain('maxSdkVersion')
+    expect(at(36)).toContain('android.permission.BODY_SENSORS" android:maxSdkVersion="35" />')
+    expect(at(36)).toContain('android.permission.health.READ_HEART_RATE" />')
+    expect(healthManifestPermissions(34).map(p => p.name)).not.toContain(
+      'android.permission.health.READ_HEART_RATE',
+    )
+    expect(healthManifestPermissions(36).find(p => p.name.endsWith('BODY_SENSORS'))).toEqual({
+      name: 'android.permission.BODY_SENSORS',
+      maxSdkVersion: 35,
+    })
+  })
+
+  it('declares the workout service as a private foreground service of the health type', () => {
+    expect(manifest).toContain('android:name="wearjs.shell.WearWorkoutService"')
+    expect(manifest).toContain('android:foregroundServiceType="health"')
+    expect(manifest).toMatch(/WearWorkoutService"\s+android:exported="false"/)
+    // The workout takes no location data, so the location type is not declared.
+    expect(manifest).not.toContain('location')
+  })
+
+  it('depends on Health Services with exact versions, and needs no compiler flag for it', () => {
+    expect(gradle).toContain("implementation 'androidx.health:health-services-client:1.0.0'")
+    expect(gradle).toContain("implementation 'com.google.guava:guava:31.1-android'")
+    // 1.0.0 is built with Kotlin 1.8; 1.1 needs a Kotlin 2 compiler.
+    expect(gradle).not.toContain('skip-metadata-version-check')
+    expect(gradle).not.toContain('freeCompilerArgs')
+  })
+
+  it('gives the Gradle daemon the heap that dexing those libraries needs', () => {
+    expect(text(files, 'gradle.properties')).toContain('org.gradle.jvmargs=-Xmx2048m')
+  })
+
+  it('generates the sources and the JVM test, and no synthetic source', () => {
+    for (const name of ['WearHealth.kt', 'WearHealthModel.kt', 'WearHealthModelTest.kt']) {
+      expect(find(files, name)).toBeDefined()
+    }
+    expect(find(files, 'WearHealth.kt')!.path).toContain(KOTLIN)
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).toContain('WearHealthSource(')
+    expect(runtime).not.toContain('streamHeartRate')
+    expect(runtime).not.toContain('healthStreaming')
+    expect(runtime).not.toContain('"Health" to "health"')
+    const source = text(files, 'WearHealth.kt')
+    expect(source).toContain('measureClient')
+    expect(source).toContain('exerciseClient')
+    expect(source).toContain('getCapabilitiesAsync()')
+    expect(source).toContain('ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH')
+    expect(source).toContain('startExerciseAsync(config)')
+    expect(source).toContain('DataType.STEPS_TOTAL')
+    expect(source).toContain('DataType.CALORIES_TOTAL')
+    expect(text(files, 'WearHealthModel.kt')).toContain(
+      '"android.permission.health.READ_HEART_RATE"',
+    )
+  })
+
+  it('takes a log sink in the source and keeps android.util.Log out of the model', () => {
+    expect(text(files, 'WearHealth.kt')).not.toContain('android.util.Log')
+    expect(text(files, 'WearHealthModel.kt')).not.toContain('android.util.Log')
+    expect(text(files, 'WearRuntime.kt')).toContain('android.util.Log.w("wear", message)')
+  })
+
+  it('asks for runtime permissions from the activity', () => {
+    const activity = text(files, 'MainActivity.kt')
+    expect(activity).toContain('ActivityResultContracts.RequestMultiplePermissions()')
+    expect(activity).toContain('runtime.permissionPrompt')
+  })
+
+  it('tests the model on the JVM: permissions by API level and the workout phases', () => {
+    const test = text(files, 'WearHealthModelTest.kt')
+    expect(test).toContain('heartRateUsesTheLegacyPermissionUnlessDeviceAndTargetAreApi36')
+    expect(test).toContain('workoutRunsThroughItsPhases')
+    expect(test).toContain('samplesCarryTheUnitOfTheirMetric')
+  })
+})
+
+describe('health capability through add and sync', () => {
+  const makeProject = (): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-health-'))
+    initProject({ projectDir: dir, appName: 'Health App', appId: 'com.example.healthapp' })
+    fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+    return dir
+  }
+  const read = (dir: string, file: string): string =>
+    fs.readFileSync(path.join(dir, 'platforms', file), 'utf8')
+  const exists = (dir: string, file: string): boolean =>
+    fs.existsSync(path.join(dir, 'platforms', file))
+
+  it('adds the sources when the flag is turned on and removes them when it is turned off', () => {
+    const dir = makeProject()
+    try {
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      const kotlin = 'wearos/app/src/main/java/wearjs/shell/WearHealth.kt'
+      expect(exists(dir, 'watchos/Sources/WearHealth.swift')).toBe(false)
+      expect(exists(dir, kotlin)).toBe(false)
+
+      const config = loadConfig(dir)
+      writeConfig(dir, {
+        ...config,
+        capabilities: { health: true },
+        watchos: { healthShareUsageDescription: SHARE, healthUpdateUsageDescription: UPDATE },
+      })
+      syncProject(dir)
+      expect(exists(dir, 'watchos/Sources/WearHealth.swift')).toBe(true)
+      expect(exists(dir, kotlin)).toBe(true)
+      expect(read(dir, 'watchos/project.yml')).toContain('com.apple.developer.healthkit')
+
+      writeConfig(dir, { ...config, capabilities: { health: false } })
+      syncProject(dir)
+      expect(exists(dir, 'watchos/Sources/WearHealth.swift')).toBe(false)
+      expect(exists(dir, 'watchos/Sources/WearHealthModel.swift')).toBe(false)
+      expect(exists(dir, kotlin)).toBe(false)
+      expect(read(dir, 'watchos/project.yml')).not.toContain('healthkit')
+      expect(fs.existsSync(path.join(dir, CONFIG_FILE))).toBe(true)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

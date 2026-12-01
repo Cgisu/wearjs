@@ -148,6 +148,24 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     }
   }
 
+  // Health data is declared to each store, whatever the code does with it.
+  if (resolved.health) {
+    add(
+      'health-store-declarations',
+      'note',
+      'capabilities.health is on: the app reads heart rate, steps or energy, and both stores ask what health data an app handles.',
+      'Answer the health and fitness data questions in App Store Connect and complete the health apps declaration in Play Console before uploading (see "Health data on the stores" in docs/guide/security.md).',
+    )
+    if (platforms.watchos && config.watchos?.teamId === undefined) {
+      add(
+        'health-needs-team',
+        'warning',
+        'capabilities.health adds the HealthKit entitlement, which only a signed build carries, and watchos.teamId is not set.',
+        'Set "watchos.teamId" in wear.config.json to the 10-character Apple Developer team id, so Xcode can sign with HealthKit.',
+      )
+    }
+  }
+
   // Store metadata at defaults.
   if (config.version === undefined || config.build === undefined) {
     const parts = [

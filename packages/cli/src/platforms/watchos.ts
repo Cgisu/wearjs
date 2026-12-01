@@ -21,11 +21,13 @@ import {
   appPluginsSwift,
   renderModelSwift,
   renderTreeViewSwift,
-  wearAppSwift,
+  wearAppSwiftFor,
   wearRuntimeSwift,
   wearSnapshotSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
+import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
+import { requireHealthUsageDescriptions } from '../config'
 import { resolveCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
@@ -148,6 +150,9 @@ ${
 /** A YAML double-quoted scalar (JSON string syntax is valid YAML). */
 export const yamlString = (value: string): string => JSON.stringify(value)
 
+/** The entitlements file XcodeGen writes for the watch app when the health capability is on. */
+const HEALTH_ENTITLEMENTS = 'Watch.entitlements'
+
 const projectYml = (ctx: PlatformContext): string => {
   const bundleId = bundleIdFor(ctx)
   const watchId = watchAppBundleId(ctx)
@@ -159,14 +164,30 @@ const projectYml = (ctx: PlatformContext): string => {
   const encryption = ctx.config.watchos?.usesNonExemptEncryption === true
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
   const name = targetName(ctx)
-  // HealthKit requires a usage-description string or the app is rejected;
-  // added only when the health capability is on.
   // The configured team signs every target, so running from Xcode uses it
   // too instead of whichever signed-in account Xcode would choose.
   const teamId = ctx.config.watchos?.teamId
   const team = teamId ? `      DEVELOPMENT_TEAM: ${teamId}\n` : ''
-  const healthUsage = ctx.config.capabilities?.health
-    ? `        NSHealthShareUsageDescription: ${yamlString(`${ctx.config.appName} reads your heart rate during workouts.`)}\n`
+  // HealthKit: the capability (entitlement), both usage descriptions, which App
+  // Review requires and the permission prompt shows, and the background mode
+  // that keeps a workout session running with the app out of front.
+  // Added only when the health capability is on.
+  const health = resolveCapabilities(ctx.config).health
+  if (health) requireHealthUsageDescriptions(ctx.config)
+  const healthInfo = health
+    ? `        NSHealthShareUsageDescription: ${yamlString(ctx.config.watchos?.healthShareUsageDescription ?? '')}
+        NSHealthUpdateUsageDescription: ${yamlString(ctx.config.watchos?.healthUpdateUsageDescription ?? '')}
+        WKBackgroundModes:
+          - workout-processing
+`
+    : ''
+  const healthEntitlements = health
+    ? `    entitlements:
+      path: ${HEALTH_ENTITLEMENTS}
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+`
     : ''
   return `name: ${name}
 options:
@@ -201,7 +222,7 @@ targets:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
       CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
-${team}    info:
+${team}${healthEntitlements}    info:
       path: Info.plist
       properties:
         CFBundleDisplayName: ${yamlString(ctx.config.appName)}
@@ -214,7 +235,7 @@ ${team}    info:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-${healthUsage}  ${name}UITests:
+${healthInfo}  ${name}UITests:
     type: bundle.ui-testing
     platform: watchOS
     deploymentTarget: '${deploymentTarget}'
@@ -318,13 +339,21 @@ export const watchosPlatform: PlatformDefinition = {
   generate: ctx =>
     withGeneratedMarkers([
       { path: 'project.yml', content: projectYml(ctx) },
-      { path: 'Sources/WearApp.swift', content: wearAppSwift },
+      { path: 'Sources/WearApp.swift', content: wearAppSwiftFor(resolveCapabilities(ctx.config)) },
       { path: 'Sources/RenderModel.swift', content: renderModelSwift },
       {
         path: 'Sources/WearRuntime.swift',
         content: wearRuntimeSwift(resolveCapabilities(ctx.config), ctx.config.network?.allow ?? []),
       },
       { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
+      // HealthKit exists only in these two files, and only with the capability on;
+      // `wear sync` deletes them when it is turned off again.
+      ...(resolveCapabilities(ctx.config).health
+        ? [
+            { path: 'Sources/WearHealthModel.swift', content: wearHealthModelSwift },
+            { path: 'Sources/WearHealth.swift', content: wearHealthSwift },
+          ]
+        : []),
       { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
       { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
       { path: 'Sources/WearShim.h', content: wearShimH },
@@ -362,7 +391,7 @@ export const watchosPlatform: PlatformDefinition = {
       ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
+        content: `*.xcodeproj/\nInfo.plist\n${resolveCapabilities(ctx.config).health ? `${HEALTH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {

@@ -111,6 +111,20 @@ export const CONFIG_SPEC = {
           'Whether the app uses encryption that Apple does not exempt; HTTPS through URLSession is exempt. It is written as `ITSAppUsesNonExemptEncryption`, which spares the export-compliance questions on each upload.',
         example: false,
       },
+      healthShareUsageDescription: {
+        type: 'string',
+        description:
+          'Text of `NSHealthShareUsageDescription`, which the permission prompt shows when the app reads health data. Required when `capabilities.health` is true; say what the app reads and why.',
+        pattern: NON_BLANK,
+        example: 'Workouts reads your heart rate and energy burned during a workout.',
+      },
+      healthUpdateUsageDescription: {
+        type: 'string',
+        description:
+          'Text of `NSHealthUpdateUsageDescription`, which the permission prompt shows when the app saves a workout to Health. Required when `capabilities.health` is true; say what the app saves and why.',
+        pattern: NON_BLANK,
+        example: 'Workouts saves your finished workouts to Health.',
+      },
     },
   },
   wearos: {
@@ -165,7 +179,7 @@ export const CONFIG_SPEC = {
         type: 'boolean',
         default: false,
         description:
-          'Heart rate and workout streaming through @wearjs/plugin-health; it adds the HealthKit usage description on watchOS and the BODY_SENSORS permission on Wear OS.',
+          'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API.',
         example: true,
       },
       secureStorage: {

@@ -70,6 +70,10 @@ describe('wear sync keeps the shell current', () => {
 
     updateConfig(dir, c => {
       c.capabilities = { health: true }
+      c.watchos = {
+        healthShareUsageDescription: 'Reads your heart rate.',
+        healthUpdateUsageDescription: 'Saves your workout.',
+      }
     })
     const results = syncProject(dir)
 
@@ -229,6 +233,10 @@ describe('wear sync keeps the shell current', () => {
       fs.writeFileSync(path.join(dir, kotlinFile), '// mine\n')
       updateConfig(dir, c => {
         c.capabilities = { health: true }
+        c.watchos = {
+          healthShareUsageDescription: 'Reads your heart rate.',
+          healthUpdateUsageDescription: 'Saves your workout.',
+        }
       })
       const results = syncProject(dir)
       expect(read(dir, swiftFile)).toBe('// mine\n')

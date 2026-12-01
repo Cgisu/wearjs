@@ -9,11 +9,20 @@ import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from '.
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { swiftSymbolCases } from './icon-table'
 
-export const wearAppSwift = `import SwiftUI
-
+export const wearAppSwiftFor = (
+  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
+): string => `import SwiftUI
+${capabilities.health ? 'import WatchKit\n' : ''}
 @main
 struct WearShellApp: App {
-  @StateObject private var model = RenderModel()
+${
+  capabilities.health
+    ? `  /// The system relaunches the app after a crash during a workout and calls
+  /// handleActiveWorkoutRecovery on this delegate.
+  @WKApplicationDelegateAdaptor(WearAppDelegate.self) private var appDelegate
+`
+    : ''
+}  @StateObject private var model = RenderModel()
   /// The app's phase, as the system reports it (developer.apple.com/documentation/swiftui/scenephase).
   @Environment(\\.scenePhase) private var scenePhase
 
@@ -36,7 +45,19 @@ struct WearShellApp: App {
     }
   }
 }
+${
+  capabilities.health
+    ? `
+final class WearAppDelegate: NSObject, WKApplicationDelegate {
+  func handleActiveWorkoutRecovery() {
+    WearHealthSource.shared.recoverActiveWorkout()
+  }
+}
 `
+    : ''
+}`
+
+export const wearAppSwift = wearAppSwiftFor()
 
 export const renderModelSwift = `import Foundation
 
@@ -1089,62 +1110,17 @@ ${
     ? `
   // MARK: - built-in Health plugin (@wearjs/plugin-health), opt-in
 
-  private var healthStreaming = false
-  private var heartRate = 72
-
+  /// The calls go to WearHealthSource (WearHealth.swift), which owns HealthKit.
+  /// Answers go through \`complete\`, so the runtime drops one whose script has
+  /// been replaced; events leave through emitPluginEvent.
   private func registerHealthPlugin() {
-    registerPlugin("Health") { [weak self] method, argsJson, complete in
-      guard let self = self else { return }
-      let args = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
-      switch method {
-      case "requestPermissions":
-        // Echo requested metrics as granted. On device this maps to
-        // HKHealthStore.requestAuthorization for the mapped quantity types.
-        let read = args["read"] as? [Any] ?? []
-        let data = try? JSONSerialization.data(withJSONObject: ["granted": read])
-        complete(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{\\"granted\\":[]}", nil)
-      case "startUpdates":
-        if (args["metric"] as? String) == "heartRate", !self.healthStreaming {
-          self.healthStreaming = true
-          self.jsQueue.async { self.streamHeartRate() }
-        }
-        complete(nil, nil)
-      case "stopUpdates":
-        self.healthStreaming = false
-        complete(nil, nil)
-      case "startWorkout":
-        let activity = (args["activity"] as? String) ?? "other"
-        self.emitEvent("Health", "workout", ["active": true, "activity": activity])
-        complete(nil, nil)
-      case "endWorkout":
-        self.emitEvent("Health", "workout", ["active": false])
-        complete(nil, nil)
-      default:
-        complete(nil, "Health.\\(method) is not supported")
-      }
+    let source = WearHealthSource.shared
+    source.attach { [weak self] event, data in
+      self?.emitPluginEvent("Health", event, dataJson: WearHealthModel.json(data))
     }
-  }
-
-  // Demo heart-rate source: a wandering value emitted on a timer. On device,
-  // replace with an HKAnchoredObjectQuery on HKQuantityType(.heartRate) and
-  // emit each sample through emitEvent instead.
-  private func streamHeartRate() {
-    guard healthStreaming else { return }
-    heartRate = min(88, max(60, heartRate + Int.random(in: -2...2)))
-    emitEvent("Health", "sample", [
-      "metric": "heartRate",
-      "value": heartRate,
-      // Int64, not Int: on arm64_32 watches Int is 32 bits and epoch
-      // milliseconds do not fit, so the conversion would trap.
-      "timestamp": Int64(Date().timeIntervalSince1970 * 1000),
-    ])
-    jsQueue.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.streamHeartRate() }
-  }
-
-  private func emitEvent(_ plugin: String, _ event: String, _ data: [String: Any]) {
-    let json = (try? JSONSerialization.data(withJSONObject: data))
-      .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-    callGlobal("__wearNativeEvent", [plugin, event, json])
+    registerPlugin("Health") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
   }
 `
     : ''

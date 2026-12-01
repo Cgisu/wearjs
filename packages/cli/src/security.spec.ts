@@ -19,6 +19,14 @@ const generate = (
       ...base,
       ...(network ? { network } : {}),
       ...(capabilities ? { capabilities } : {}),
+      ...(capabilities?.health
+        ? {
+            watchos: {
+              healthShareUsageDescription: 'Reads your heart rate.',
+              healthUpdateUsageDescription: 'Saves your workout.',
+            },
+          }
+        : {}),
     },
   })
 
@@ -282,7 +290,15 @@ describe('capability-gated bridge', () => {
 })
 
 describe('capabilities validation', () => {
-  const check = (capabilities: unknown) => () => validateConfig({ ...base, capabilities })
+  const check = (capabilities: unknown) => () =>
+    validateConfig({
+      ...base,
+      capabilities,
+      watchos: {
+        healthShareUsageDescription: 'Reads your heart rate.',
+        healthUpdateUsageDescription: 'Saves your workout.',
+      },
+    })
 
   it('accepts the known boolean flags', () => {
     expect(

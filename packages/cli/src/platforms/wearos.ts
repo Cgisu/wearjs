@@ -28,6 +28,7 @@ import {
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
+import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
@@ -177,14 +178,59 @@ const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
 </data-extraction-rules>
 `
 
+/**
+ * Health Services client library. 1.0.0 is the release built with a Kotlin
+ * version the shell's Kotlin 1.9 compiler reads; the 1.1 line is built with
+ * Kotlin 2.1 and comes with the shell's move to Kotlin 2.
+ */
+export const HEALTH_SERVICES_VERSION = '1.0.0'
+/**
+ * Health Services returns Guava's ListenableFuture and brings Guava at run
+ * time; this is the same version, declared so the type is on the compile
+ * classpath as well.
+ */
+export const GUAVA_VERSION = '31.1-android'
+
+/** The service that owns a workout (a foreground service of the health type). */
+export const WORKOUT_SERVICE = `${SHELL_PACKAGE}.WearWorkoutService`
+
+/**
+ * The manifest entries of the health capability for a target API level:
+ * BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36, ACTIVITY_RECOGNITION
+ * for steps and energy, and the foreground service permissions a workout needs.
+ */
+export const healthManifestPermissions = (
+  targetSdk: number,
+): { name: string; maxSdkVersion?: number }[] => [
+  { name: 'android.permission.FOREGROUND_SERVICE' },
+  { name: 'android.permission.FOREGROUND_SERVICE_HEALTH' },
+  { name: 'android.permission.ACTIVITY_RECOGNITION' },
+  ...(targetSdk >= 36
+    ? [
+        { name: 'android.permission.BODY_SENSORS', maxSdkVersion: 35 },
+        { name: 'android.permission.health.READ_HEART_RATE' },
+      ]
+    : [{ name: 'android.permission.BODY_SENSORS' }]),
+]
+
 const androidManifest = (
   appName: string,
   caps: ShellCapabilities,
+  targetSdk: number,
 ): string => `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
   <uses-permission android:name="android.permission.INTERNET" />
-${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" />\n' : ''}${caps.health ? '  <uses-permission android:name="android.permission.BODY_SENSORS" />\n' : ''}  <uses-feature android:name="android.hardware.type.watch" />
+${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" />\n' : ''}${
+  caps.health
+    ? healthManifestPermissions(targetSdk)
+        .map(
+          ({ name, maxSdkVersion }) =>
+            `  <uses-permission android:name="${name}"${maxSdkVersion === undefined ? '' : ` android:maxSdkVersion="${maxSdkVersion}"`} />\n`,
+        )
+        .join('')
+    : ''
+}  <uses-feature android:name="android.hardware.type.watch" />
 
   <application
       android:label="${xmlAttr(appName)}"
@@ -206,7 +252,18 @@ ${caps.secureStorage ? `      android:dataExtractionRules="@xml/${EXTRACTION_RUL
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-  </application>
+${
+  caps.health
+    ? `
+    <!-- Owns a workout: Health Services needs a foreground service of the
+         health type for an exercise to run with the screen off. -->
+    <service
+        android:name="${WORKOUT_SERVICE}"
+        android:exported="false"
+        android:foregroundServiceType="health" />
+`
+    : ''
+}  </application>
 </manifest>
 `
 
@@ -324,6 +381,7 @@ const requireKeystoreProperties = (ctx: PlatformContext): void => {
 }
 
 const appBuildGradle = (ctx: PlatformContext): string => {
+  const caps = resolveCapabilities(ctx.config)
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
   // Google Play requires Wear OS apps to target API 35 or higher:
@@ -423,7 +481,17 @@ dependencies {
   // github.com/mozilla/rhino/security/advisories/GHSA-3w8q-xq97-5j7x
   implementation 'org.mozilla:rhino:1.7.15.1'
 
-  // Local JVM tests for the render-tree parser (no emulator needed).
+${
+  caps.health
+    ? `  // Health plugin: Health Services for workouts and heart-rate readings. Its
+  // calls return Guava's ListenableFuture; Guava is declared at the version
+  // the library brings at run time, so the type compiles.
+  implementation 'androidx.health:health-services-client:${HEALTH_SERVICES_VERSION}'
+  implementation 'com.google.guava:guava:${GUAVA_VERSION}'
+
+`
+    : ''
+}  // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
@@ -478,7 +546,12 @@ include ':app'
 }
 `,
       },
-      { path: 'gradle.properties', content: 'android.useAndroidX=true\n' },
+      // The heap the Android Studio project template gives the Gradle daemon;
+      // the default 512 MB runs out while dexing the health libraries.
+      {
+        path: 'gradle.properties',
+        content: 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n',
+      },
       // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
       // developer.android.com/build/releases/about-agp. The wrapper JAR and
       // scripts come from "gradle wrapper" (docs.gradle.org/current/userguide/gradle_wrapper.html).
@@ -498,9 +571,13 @@ include ':app'
         : []),
       {
         path: 'app/src/main/AndroidManifest.xml',
-        content: androidManifest(ctx.config.appName, caps),
+        content: androidManifest(
+          ctx.config.appName,
+          caps,
+          ctx.config.wearos?.targetSdkVersion ?? 35,
+        ),
       },
-      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt() },
+      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(SHELL_PACKAGE, caps) },
       {
         path: `${sourceDir}/WearRuntime.kt`,
         content: wearRuntimeKt(SHELL_PACKAGE, caps, ctx.config.network?.allow ?? []),
@@ -521,6 +598,15 @@ include ':app'
             { path: `${testDir}/SecureEnvelopeTest.kt`, content: secureEnvelopeTestKt() },
             { path: `${resDir}/xml/${BACKUP_RULES}.xml`, content: backupRulesXml },
             { path: `${resDir}/xml/${EXTRACTION_RULES}.xml`, content: dataExtractionRulesXml },
+          ]
+        : []),
+      // The Health sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.health
+        ? [
+            { path: `${sourceDir}/WearHealthModel.kt`, content: wearHealthModelKt() },
+            { path: `${sourceDir}/WearHealth.kt`, content: wearHealthKt() },
+            { path: `${testDir}/WearHealthModelTest.kt`, content: wearHealthModelTestKt() },
           ]
         : []),
       // The development channel is a source set: the debug variant has the
