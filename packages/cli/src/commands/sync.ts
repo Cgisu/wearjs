@@ -39,31 +39,17 @@ export const bundleDefine = (dev: boolean): Record<string, string> => ({
 })
 
 /**
- * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
- * every added platform (or one platform), regenerating the native shell when the CLI or
- * wear.config.json changed it.
- * Watch engines execute plain scripts, so the bundle is an IIFE with all
- * dependencies (including @wearjs/ui) inlined. With `dev`, the bundle is built
- * with `__WEAR_DEV__` true so the runtime emits developer-tools events;
- * release bundles define it false and the hooks fold away.
+ * The device bundle: the app bundled with esbuild, lowered to ES5 and, for a
+ * release, minified. It is what `wear sync` writes into the platform
+ * projects and what `wear dev` hands to a running debug build; it is built
+ * from the source and touches no file. `entry` defaults to the project's
+ * app entry.
  */
-export function syncProject(
+export function buildDeviceBundle(
   projectDir: string,
-  only?: string,
-  options: { dev?: boolean } = {},
-): SyncResult[] {
-  const entry = resolveAppEntry(projectDir)
-
-  // Read and checked before anything is written: an image over a limit stops
-  // the sync with the platforms untouched. The platform generators read the
-  // same folder, so the files are copied as managed files of the shell.
-  const assets = scanAssets(path.dirname(entry))
-
-  const targets = only ? [only] : addedPlatforms(projectDir)
-  if (targets.length === 0) {
-    throw new Error('No platforms added yet. Run "wear add <platform>" first.')
-  }
-
+  options: { dev?: boolean; entry?: string } = {},
+): string {
+  const entry = options.entry ?? resolveAppEntry(projectDir)
   const bundle = buildSync({
     entryPoints: [entry],
     bundle: true,
@@ -105,6 +91,36 @@ export function syncProject(
   const appJs = options.dev
     ? lowered
     : transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code
+  return appJs
+}
+
+/**
+ * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
+ * every added platform (or one platform), regenerating the native shell when the CLI or
+ * wear.config.json changed it.
+ * Watch engines execute plain scripts, so the bundle is an IIFE with all
+ * dependencies (including @wearjs/ui) inlined. With `dev`, the bundle is built
+ * with `__WEAR_DEV__` true so the runtime emits developer-tools events;
+ * release bundles define it false and the hooks fold away.
+ */
+export function syncProject(
+  projectDir: string,
+  only?: string,
+  options: { dev?: boolean } = {},
+): SyncResult[] {
+  const entry = resolveAppEntry(projectDir)
+
+  // Read and checked before anything is written: an image over a limit stops
+  // the sync with the platforms untouched. The platform generators read the
+  // same folder, so the files are copied as managed files of the shell.
+  const assets = scanAssets(path.dirname(entry))
+
+  const targets = only ? [only] : addedPlatforms(projectDir)
+  if (targets.length === 0) {
+    throw new Error('No platforms added yet. Run "wear add <platform>" first.')
+  }
+
+  const appJs = buildDeviceBundle(projectDir, { dev: options.dev })
 
   const results: SyncResult[] = []
   for (const name of targets) {

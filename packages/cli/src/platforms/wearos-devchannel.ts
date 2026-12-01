@@ -17,6 +17,14 @@
  *   placeholder in app/build.gradle (usesCleartextTraffic).
  * - Rhino contexts are bound to one thread, so network work runs on its own
  *   threads and commands are handed to the engine thread through the runtime.
+ *
+ * Reload: the server sends an instruction, {"channel":"reload","bundle":"<id>"},
+ * in the same array as the protocol commands. The channel recognises it by its
+ * channel key and does not hand it to JavaScript. The script comes from one
+ * place only, the bundle route of the dev server, at most 8 MB, and only when
+ * the build id in the response header is the one the instruction names. The
+ * restart itself is an extension of WearRuntime in this source set, so the
+ * release variant contains no way to replace the script.
  */
 import { devTransportScript } from './dev-transport-script'
 
@@ -26,6 +34,13 @@ export const DEV_EXTRAS = {
   token: 'wearDevToken',
   client: 'wearDevClient',
 } as const
+
+/** Route of the dev server that serves the current device bundle. */
+export const BUNDLE_ROUTE = '/__wear/device/bundle'
+/** Response header of that route: the id of the build the body is. */
+export const BUNDLE_ID_HEADER = 'X-Wear-Bundle-Id'
+/** A development build refuses a script larger than this; a device bundle is a few hundred kB. */
+export const MAX_BUNDLE_BYTES = 8 * 1024 * 1024
 
 /** Relative path of the channel in a source set (`debug` or `release`). */
 export const devChannelPath = (variant: 'debug' | 'release', packagePath: string): string =>
@@ -39,7 +54,10 @@ import android.os.Build
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.javascript.Context as RhinoContext
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -88,6 +106,10 @@ object DevProtocol {
   const val HELLO = "/__wear/device/hello"
   const val EVENTS = "/__wear/device/events"
   const val COMMANDS = "/__wear/device/commands"
+  const val BUNDLE = "${BUNDLE_ROUTE}"
+  const val BUNDLE_ID_HEADER = "${BUNDLE_ID_HEADER}"
+  /** The largest script, and the largest response, a development build reads. */
+  const val MAX_BUNDLE_BYTES = ${MAX_BUNDLE_BYTES}
   const val REQUEST_SNAPSHOT = """{"type":"requestSnapshot"}"""
 
   /** The token comes first, then the other parameters; every value is percent-encoded. */
@@ -98,14 +120,21 @@ object DevProtocol {
     return server.trimEnd('/') + route + "?" + query
   }
 
-  fun helloBody(clientId: String, appId: String, name: String): String =
-    JSONObject()
+  /**
+   * [bundle] is the id of the build the running script was loaded from by a
+   * reload; it is left out while the app runs its built-in bundle. The server
+   * uses it to bring a session that connects with an older script up to date.
+   */
+  fun helloBody(clientId: String, appId: String, name: String, bundle: String? = null): String {
+    val body = JSONObject()
       .put("clientId", clientId)
       .put("platform", "wearos")
       .put("appId", appId)
       .put("name", name)
       .put("protocolVersion", VERSION)
-      .toString()
+    if (bundle != null) body.put("bundle", bundle)
+    return body.toString()
+  }
 
   /** The session id of a hello answer, or null when the answer is not one. */
   fun parseSessionId(body: String): String? {
@@ -121,6 +150,60 @@ object DevProtocol {
     } catch (error: Exception) {
       null
     }
+  }
+}
+
+/** One part of a commands answer, in the order the server sent it. */
+sealed class DevItem {
+  /** Consecutive protocol commands, as one JSON array for JavaScript. */
+  data class Commands(val json: String) : DevItem()
+
+  /** An instruction to load the named device build. */
+  data class Reload(val bundle: String) : DevItem()
+
+  /** An instruction this build does not act on. */
+  data class Ignored(val reason: String) : DevItem()
+}
+
+/** Splitting of a commands answer into protocol commands and channel instructions. */
+object DevItems {
+  private val ID = Regex("^[A-Za-z0-9_-]{1,32}$")
+
+  fun isBundleId(id: String): Boolean = ID.matches(id)
+
+  /**
+   * An item with a channel key is an instruction for the channel, anything
+   * else a command for JavaScript. Order is kept: commands on either side of
+   * an instruction stay on either side of it. An answer that is not a JSON
+   * array has no items.
+   */
+  fun parse(body: String): List<DevItem> {
+    val array = try { JSONArray(body) } catch (error: Exception) { return emptyList() }
+    val items = ArrayList<DevItem>()
+    var run = JSONArray()
+    fun closeRun() {
+      if (run.length() > 0) items.add(DevItem.Commands(run.toString()))
+      run = JSONArray()
+    }
+    for (index in 0 until array.length()) {
+      val item = array.opt(index)
+      if (item is JSONObject && item.has("channel")) {
+        closeRun()
+        val channel = item.optString("channel", "")
+        val bundle = item.optString("bundle", "")
+        items.add(
+          when {
+            channel != "reload" -> DevItem.Ignored("unknown instruction")
+            !isBundleId(bundle) -> DevItem.Ignored("reload without a valid bundle id")
+            else -> DevItem.Reload(bundle)
+          },
+        )
+      } else if (item != null) {
+        run.put(item)
+      }
+    }
+    closeRun()
+    return items
   }
 }
 
@@ -169,7 +252,10 @@ class DevOutbox(private val capacity: Int) {
   }
 }
 
-class DevHttpResponse(val status: Int, val body: String)
+/** [headers] holds the response headers the channel reads, by lower-case name. */
+class DevHttpResponse(val status: Int, val body: String, val headers: Map<String, String> = emptyMap()) {
+  fun header(name: String): String? = headers[name.lowercase()]
+}
 
 /** The only network seam of the channel; tests replace it. */
 interface DevHttp {
@@ -200,9 +286,14 @@ class UrlConnectionHttp : DevHttp {
         connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
       }
       val status = connection.responseCode
+      if (connection.contentLengthLong > DevProtocol.MAX_BUNDLE_BYTES) {
+        throw IOException("the response is larger than " + DevProtocol.MAX_BUNDLE_BYTES + " bytes")
+      }
       val stream = if (status >= 400) connection.errorStream else connection.inputStream
-      val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-      return DevHttpResponse(status, text)
+      val text = stream?.use { readBounded(it, DevProtocol.MAX_BUNDLE_BYTES) } ?: ""
+      val bundleId = connection.getHeaderField(DevProtocol.BUNDLE_ID_HEADER)
+      val headers = if (bundleId == null) emptyMap<String, String>() else mapOf(DevProtocol.BUNDLE_ID_HEADER.lowercase() to bundleId)
+      return DevHttpResponse(status, text, headers)
     } finally {
       active.remove(connection)
       connection.disconnect()
@@ -220,7 +311,27 @@ class UrlConnectionHttp : DevHttp {
   companion object {
     /** Longer than the server's poll, so an idle poll ends at the server and not here. */
     const val TIMEOUT_MS = (DevProtocol.POLL_SECONDS + 15) * 1000
+
+    /** The whole stream as text, or an IOException when it holds more than [limit] bytes. */
+    fun readBounded(stream: InputStream, limit: Int): String {
+      val out = ByteArrayOutputStream()
+      val buffer = ByteArray(8192)
+      var total = 0
+      while (true) {
+        val count = stream.read(buffer)
+        if (count < 0) break
+        total += count
+        if (total > limit) throw IOException("the response is larger than $limit bytes")
+        out.write(buffer, 0, count)
+      }
+      return out.toString("UTF-8")
+    }
   }
+}
+
+/** Logcat, where the channel writes its notes unless it is given another place. */
+private fun logcat(warning: Boolean, message: String) {
+  if (warning) Log.w("wear", message) else Log.i("wear", message)
 }
 
 /**
@@ -236,6 +347,10 @@ class WearDevChannel internal constructor(
   private val appId: String,
   private val deviceName: String,
   private val http: DevHttp,
+  /** Starts the new script: called with its source and the build id, on a thread of the channel. */
+  private val onReload: ((source: String, build: String) -> Unit)? = null,
+  /** Where the channel writes what it did. Logcat on a device; the JVM tests pass their own, since android.util.Log does not exist there. */
+  private val note: (warning: Boolean, message: String) -> Unit = ::logcat,
   private val deliver: (String) -> Unit,
 ) {
   private val lock = ReentrantLock()
@@ -243,6 +358,10 @@ class WearDevChannel internal constructor(
   private val outbox = DevOutbox(MAX_OUTBOX)
   private var sessionId: String? = null
   private var everConnected = false
+  /** The script restarted: the next hello does not ask the new script for a snapshot, it sends one itself. */
+  private var rehello = false
+  /** The build the running script came from, once a reload loaded one; sent with every later hello. */
+  private var loadedBundle: String? = null
   private var stopped = false
   private val threads = ArrayList<Thread>()
 
@@ -262,6 +381,34 @@ class WearDevChannel internal constructor(
       outbox.add(json)
       changed.signalAll()
     }
+  }
+
+  /**
+   * The script restarts with a new bundle. What the old script posted is
+   * dropped and the session says hello again with the same client id: the
+   * relay clears its buffer for it, the tools start over, and the new script's
+   * starting snapshot follows. Called before the new script is evaluated, so
+   * its events queue up behind this.
+   */
+  fun restarting() {
+    lock.withLock {
+      if (stopped) return
+      outbox.clear()
+      sessionId = null
+      rehello = true
+      changed.signalAll()
+    }
+  }
+
+  /** An event of the channel itself, posted as the app (for example a failed reload). */
+  fun postError(context: String, message: String) {
+    val event = JSONObject()
+      .put("type", "error")
+      .put("at", System.currentTimeMillis())
+      .put("context", context)
+      .put("name", "Error")
+      .put("message", message)
+    post(JSONArray().put(event).toString())
   }
 
   /** Ends both threads, including a poll in flight. */
@@ -308,12 +455,13 @@ class WearDevChannel internal constructor(
   }
 
   private fun hello(): Boolean {
-    val body = DevProtocol.helloBody(config.clientId, appId, deviceName)
+    val body = DevProtocol.helloBody(config.clientId, appId, deviceName, lock.withLock { loadedBundle })
     val response = attempt("POST", endpoint(DevProtocol.HELLO), body) ?: return false
     val id = (if (response.status == 200) DevProtocol.parseSessionId(response.body) else null) ?: return false
     val again = lock.withLock {
       sessionId = id
-      val seenBefore = everConnected
+      val seenBefore = everConnected && !rehello
+      rehello = false
       everConnected = true
       changed.signalAll()
       seenBefore
@@ -354,6 +502,28 @@ class WearDevChannel internal constructor(
     }
   }
 
+  /** The server's current bundle, when it is the build the instruction names. */
+  private fun reload(bundle: String) {
+    val id = lock.withLock { sessionId } ?: return
+    val response = attempt("GET", endpoint(DevProtocol.BUNDLE, listOf("session" to id)), null)
+    if (response == null || response.status != 200) {
+      note(true, "dev channel: the bundle request failed (status " + (response?.status ?: 0) + ")")
+      return
+    }
+    // A newer build exists: its own instruction is queued behind this one.
+    if (response.header(DevProtocol.BUNDLE_ID_HEADER) != bundle) {
+      note(false, "dev channel: skipped build " + bundle + "; the server holds build " + response.header(DevProtocol.BUNDLE_ID_HEADER))
+      return
+    }
+    if (response.body.toByteArray(Charsets.UTF_8).size > DevProtocol.MAX_BUNDLE_BYTES) {
+      note(true, "dev channel: build " + bundle + " is too large; not loaded")
+      return
+    }
+    note(false, "dev channel: loading build " + bundle + " (" + response.body.length + " characters)")
+    lock.withLock { loadedBundle = bundle }
+    onReload?.invoke(response.body, bundle)
+  }
+
   private fun pollLoop() {
     val backoff = DevBackoff()
     try {
@@ -375,8 +545,13 @@ class WearDevChannel internal constructor(
           response == null -> if (!pause(backoff.next())) return
           response.status == 200 -> {
             backoff.reset()
-            val commands = DevProtocol.parseCommands(response.body)
-            if (commands != null) deliver(commands)
+            for (item in DevItems.parse(response.body)) {
+              when (item) {
+                is DevItem.Commands -> deliver(item.json)
+                is DevItem.Reload -> reload(item.bundle)
+                is DevItem.Ignored -> note(true, "dev channel: ignored an instruction: " + item.reason)
+              }
+            }
           }
           response.status == 404 -> lose(id)
           else -> if (!pause(backoff.next())) return
@@ -412,18 +587,63 @@ class WearDevChannel internal constructor(
         }
         return null
       }
+      var created: WearDevChannel? = null
       val channel = WearDevChannel(
         config,
         runtime.applicationId,
         Build.MODEL ?: "Wear OS",
         UrlConnectionHttp(),
+        { source, build -> runtime.restartScript(source, build, created) },
       ) { json -> runtime.deliverDevCommand(json) }
+      created = channel
       channel.begin()
       Log.i("wear", "dev channel connecting to " + config.server)
       return channel
     }
   }
 }
+
+/**
+ * Debug builds only. Runs [source] as the app script in place of the current
+ * one, on the engine thread:
+ * - the generation moves on, so no answer to a request of the old script
+ *   (fetch, plugin call, render) reaches the new one, and every timer of the
+ *   old script is removed (their ids start again at 1);
+ * - the Rhino context is exited and a new one entered, with a new global
+ *   scope, so globals, closures and the old script's objects are unreachable;
+ * - the channel says hello again and drops what the old script posted;
+ * - the render model forgets the old screens;
+ * - bootstrap.js, the transport script and then [source] are evaluated.
+ *
+ * What stays: registered plugins and their native state, and the channel.
+ * When [source] throws while loading, the error goes through the channel and
+ * the screen says that the reload failed; the next successful reload recovers.
+ */
+internal fun WearRuntime.restartScript(source: String, build: String, channel: WearDevChannel?) {
+  jsHandler.post {
+    generation += 1
+    for (task in timers.values) jsHandler.removeCallbacks(task)
+    timers.clear()
+    RhinoContext.exit()
+    channel?.restarting()
+    mainHandler.post {
+      model.payload.value = null
+      model.levels.value = emptyList()
+    }
+    newScope()
+    evaluateAsset("bootstrap.js")
+    if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
+    val error = evaluateOnJsThread(source, "app.js")
+    if (error != null) {
+      channel?.postError("reload of build " + build, error)
+      val failure = RenderPayload.parse(RELOAD_FAILED)
+      if (failure != null) mainHandler.post { model.update(failure) }
+    }
+  }
+}
+
+private const val RELOAD_FAILED =
+  """{"version":1,"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"""
 `
 
 /** The release variant: the same entry points, no behaviour and no network code. */

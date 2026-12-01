@@ -150,12 +150,15 @@ around it. In order:
    `--dev`), the browser preview renderer (`@wearjs/preview`), and
    `wear dev`, which runs the app in a browser preview with rebuild, reload,
    a build-error overlay, and logs in the page and the terminal.
-   Remaining: the same loop on a device — `wear run` watches the app
-   sources, re-syncs, and relaunches on the simulator, emulator, or watch,
-   with the app's console output and errors streamed back to the terminal
-   and mapped to source lines. Loading a bundle from the development machine
-   is a debug-build-only path — release builds keep running the bundled
-   script only (see Non-goals).
+   The same loop runs on a device: with `wear dev --target`, saving a
+   source file rebuilds the device bundle and the running debug app
+   restarts its script with it, without a native rebuild or reinstall, and
+   an app that connects or is relaunched after an edit is brought up to
+   date. Errors in the browser preview are mapped to source lines and open
+   in the editor. Remaining: source positions for errors reported by a
+   device, whose bundle goes through a second lowering stage. Loading a
+   bundle from the development machine is a debug-build-only path —
+   release builds keep running the bundled script only (see Non-goals).
 2. **Docs generated from source** — the node reference is generated from
    the schema descriptors, and the CLI's command and `wear.config.json`
    references from the registered commands and the configuration spec.
@@ -269,11 +272,11 @@ of the following hold.
   through the `devicectl` tunnel, since a physical Apple Watch cannot be
   assumed to reach the development machine over the network), and so
   does the Wear OS shell in debug builds (`wear dev --target wearos`).
+  A changed bundle reloads on the device without a rebuild, and errors in
+  the browser preview are mapped to source with open-in-editor.
   Remaining: the Wear OS path run on an emulator and a watch, the watchOS
-  simulator path run on a simulator, reloading a changed bundle on the
-  device without a rebuild,
-  logs and errors mapped to source with open-in-editor, and diagnostics in
-  the editor.
+  simulator path run on a simulator, source positions for errors reported
+  by a device, and diagnostics in the editor.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

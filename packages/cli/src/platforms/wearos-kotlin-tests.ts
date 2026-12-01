@@ -534,6 +534,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -573,6 +574,14 @@ class WearDevChannelTest {
     assertEquals("com.example.app", body.getString("appId"))
     assertEquals("Test Watch", body.getString("name"))
     assertEquals(1, body.getInt("protocolVersion"))
+    assertFalse(body.has("bundle"))
+  }
+
+  @Test
+  fun helloBodyNamesTheLoadedBuildOnlyAfterAReload() {
+    val body = JSONObject(DevProtocol.helloBody("client-1", "com.example.app", "Test Watch", "7"))
+    assertEquals("7", body.getString("bundle"))
+    assertEquals("client-1", body.getString("clientId"))
   }
 
   @Test
@@ -613,6 +622,65 @@ class WearDevChannelTest {
     assertNull(DevProtocol.parseCommands("not json"))
     assertNull(DevProtocol.parseCommands("{}"))
     assertEquals("""[{"type":"back"}]""", DevProtocol.parseCommands("""[ {"type": "back"} ]"""))
+  }
+
+  @Test
+  fun splitsAnAnswerIntoCommandsAndInstructionsInOrder() {
+    val items = DevItems.parse(
+      """[{"type":"a"},{"channel":"reload","bundle":"3"},{"type":"b"},{"type":"c"}]""",
+    )
+    assertEquals(
+      listOf(
+        DevItem.Commands("""[{"type":"a"}]"""),
+        DevItem.Reload("3"),
+        DevItem.Commands("""[{"type":"b"},{"type":"c"}]"""),
+      ),
+      items,
+    )
+  }
+
+  @Test
+  fun anAnswerWithoutInstructionsIsOneCommandsItem() {
+    assertEquals(
+      listOf(DevItem.Commands("""[{"type":"back"},{"type":"requestSnapshot"}]""")),
+      DevItems.parse("""[{"type":"back"},{"type":"requestSnapshot"}]"""),
+    )
+    assertEquals(emptyList<DevItem>(), DevItems.parse("[]"))
+    assertEquals(emptyList<DevItem>(), DevItems.parse("not json"))
+  }
+
+  @Test
+  fun refusesInstructionsItDoesNotActOn() {
+    val items = DevItems.parse(
+      """[{"channel":"other"},{"channel":"reload"},{"channel":"reload","bundle":"../x"},{"channel":"reload","bundle":""}]""",
+    )
+    assertEquals(4, items.size)
+    assertTrue(items.all { it is DevItem.Ignored })
+  }
+
+  @Test
+  fun bundleIdsAreShortAndMadeOfSafeCharacters() {
+    assertTrue(DevItems.isBundleId("12"))
+    assertTrue(DevItems.isBundleId("a-b_C9"))
+    assertFalse(DevItems.isBundleId(""))
+    assertFalse(DevItems.isBundleId("a/b"))
+    assertFalse(DevItems.isBundleId("a.js"))
+    assertFalse(DevItems.isBundleId("x".repeat(33)))
+  }
+
+  @Test
+  fun aDevelopmentBuildLoadsAtMostEightMegabytes() {
+    assertEquals(8 * 1024 * 1024, DevProtocol.MAX_BUNDLE_BYTES)
+    val text = "x".repeat(100)
+    assertEquals(text, UrlConnectionHttp.readBounded(text.byteInputStream(), 100))
+    assertThrows(IOException::class.java) { UrlConnectionHttp.readBounded(text.byteInputStream(), 99) }
+  }
+
+  @Test
+  fun readsTheBundleHeaderWhateverItsCase() {
+    val response = DevHttpResponse(200, "", mapOf("x-wear-bundle-id" to "7"))
+    assertEquals("7", response.header("X-Wear-Bundle-Id"))
+    assertNull(DevHttpResponse(200, "").header("X-Wear-Bundle-Id"))
   }
 
   @Test
@@ -698,6 +766,122 @@ class WearDevChannelTest {
     assertTrue(seen.any { it.startsWith("GET ") && it.endsWith("&session=s1&wait=25") })
     channel.post("[3]")
     assertFalse(http.requests.any { it.endsWith(" [3]") })
+  }
+
+  /** Serves a poll that mixes a command with a reload, then the bundle route. */
+  private class ReloadHttp(private val bundleId: String) : DevHttp {
+    val requests = LinkedBlockingQueue<String>()
+    private val released = CountDownLatch(1)
+    @Volatile private var served = false
+
+    override fun request(method: String, url: String, body: String?, readTimeoutMs: Int): DevHttpResponse {
+      requests.add(method + " " + url + (if (body != null) " " + body else ""))
+      if (url.contains("/__wear/device/hello")) return DevHttpResponse(200, """{"sessionId":"s1","pollMs":25000}""")
+      if (url.contains("/__wear/device/events")) return DevHttpResponse(200, "")
+      if (url.contains("/__wear/device/bundle")) {
+        return DevHttpResponse(200, "var app = 1", mapOf("x-wear-bundle-id" to bundleId))
+      }
+      if (!served) {
+        served = true
+        return DevHttpResponse(200, """[{"type":"back"},{"channel":"reload","bundle":"2"},{"type":"requestSnapshot"}]""")
+      }
+      released.await()
+      throw IOException("cancelled")
+    }
+
+    override fun cancel() {
+      released.countDown()
+    }
+  }
+
+  @Test
+  fun keepsInstructionsAwayFromJavaScriptAndLoadsTheNamedBuild() {
+    val http = ReloadHttp("2")
+    val delivered = LinkedBlockingQueue<String>()
+    val loaded = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val notes = LinkedBlockingQueue<String>()
+    val channel = WearDevChannel(
+      config, "com.example.app", "Test Watch", http,
+      { source, build -> loaded.add(build + ":" + source) },
+      note = { _, message -> notes.add(message) },
+    ) { delivered.add(it) }
+    channel.begin()
+
+    assertEquals("""[{"type":"back"}]""", delivered.poll(5, TimeUnit.SECONDS))
+    assertEquals("2:var app = 1", loaded.poll(5, TimeUnit.SECONDS))
+    assertEquals("""[{"type":"requestSnapshot"}]""", delivered.poll(5, TimeUnit.SECONDS))
+    channel.stop()
+    assertTrue(notes.any { it.contains("loading build 2") })
+    assertTrue(http.requests.any { it.startsWith("GET ") && it.contains("/__wear/device/bundle?token=tok&session=s1") })
+  }
+
+  @Test
+  fun theHelloAfterAReloadNamesTheLoadedBuild() {
+    val http = ReloadHttp("2")
+    val loaded = LinkedBlockingQueue<String>()
+    val notes = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val channel = WearDevChannel(
+      config, "com.example.app", "Test Watch", http,
+      { source, build -> loaded.add(build + ":" + source) },
+      note = { _, message -> notes.add(message) },
+    ) { }
+    channel.begin()
+    assertEquals("2:var app = 1", loaded.poll(5, TimeUnit.SECONDS))
+    channel.restarting()
+    val hellos = ArrayList<String>()
+    while (hellos.size < 2) {
+      val request = http.requests.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("timed out")
+      if (request.contains("/__wear/device/hello")) hellos.add(request)
+    }
+    channel.stop()
+    assertFalse(JSONObject(hellos[0].substringAfter("token=tok ")).has("bundle"))
+    assertEquals("2", JSONObject(hellos[1].substringAfter("token=tok ")).getString("bundle"))
+  }
+
+  @Test
+  fun doesNotLoadABundleThatIsNotTheBuildTheInstructionNames() {
+    val http = ReloadHttp("3")
+    val delivered = LinkedBlockingQueue<String>()
+    val loaded = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val notes = LinkedBlockingQueue<String>()
+    val channel = WearDevChannel(
+      config, "com.example.app", "Test Watch", http,
+      { source, build -> loaded.add(build + ":" + source) },
+      note = { _, message -> notes.add(message) },
+    ) { delivered.add(it) }
+    channel.begin()
+
+    assertEquals("""[{"type":"back"}]""", delivered.poll(5, TimeUnit.SECONDS))
+    assertEquals("""[{"type":"requestSnapshot"}]""", delivered.poll(5, TimeUnit.SECONDS))
+    channel.stop()
+    assertNull(loaded.poll())
+    assertTrue(notes.any { it.contains("skipped build 2; the server holds build 3") })
+  }
+
+  @Test
+  fun sayingHelloAgainAfterARestartDoesNotAskForASnapshot() {
+    val http = ScriptedHttp()
+    val delivered = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val channel = WearDevChannel(config, "com.example.app", "Test Watch", http) { delivered.add(it) }
+    channel.begin()
+    assertEquals("""[{"type":"back"}]""", delivered.poll(5, TimeUnit.SECONDS))
+    channel.post("[1]")
+    channel.restarting()
+    channel.post("[2]")
+    val seen = ArrayList<String>()
+    while (seen.count { it.contains("/hello") } < 2 || seen.none { it.endsWith(" [2]") }) {
+      seen.add(http.requests.poll(5, TimeUnit.SECONDS) ?: throw AssertionError("timed out"))
+    }
+    channel.stop()
+    assertNull(delivered.poll(200, TimeUnit.MILLISECONDS))
+    // The new script's events follow the second hello, never precede it.
+    val hellos = seen.withIndex().filter { it.value.contains("/hello") }.map { it.index }
+    assertTrue(hellos.size >= 2)
+    assertTrue(seen.indexOfFirst { it.endsWith(" [2]") } > hellos[1])
   }
 }
 `

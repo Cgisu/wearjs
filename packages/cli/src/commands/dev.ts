@@ -21,7 +21,7 @@ import { MAX_RESOLVE_FRAMES, createFrameResolver, firstProjectFrame } from './de
 import type { FramePosition, FrameResolver } from './dev-frames'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
-import { bundleDefine, resolveAppEntry } from './sync'
+import { buildDeviceBundle, bundleDefine, resolveAppEntry } from './sync'
 
 export interface DevServerOptions {
   /** Port to listen on (default 5180); 0 picks a free one. */
@@ -43,6 +43,14 @@ export interface DevServerOptions {
    * flag the token is never printed.
    */
   devices?: boolean
+  /**
+   * Keep a device bundle (the bundle `wear sync --dev` writes, built again
+   * after a source change) and tell the connected apps to load it. Default:
+   * on with `devices`, off otherwise; `wear dev --target` turns it on.
+   */
+  deviceBundle?: boolean
+  /** Quiet time after the last source change before the device bundle is built (default 150 ms). */
+  deviceBundleDelayMs?: number
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
   /** Module that provides `createPreviewPage`; tests point it at the preview sources. */
@@ -65,6 +73,25 @@ export interface DevServerOptions {
   log?: (line: string) => void
 }
 
+/** One successful build of the device bundle. */
+export interface DeviceBuild {
+  /** Increases with each successful device build; safe in a file name. */
+  id: string
+  code: string
+  bytes: number
+}
+
+/** The device bundle of a running server. */
+export interface DeviceBundles {
+  /** The latest successful device build, if there was one. */
+  current(): DeviceBuild | undefined
+  /**
+   * Called after each device build that follows the first one, once the
+   * instruction was queued for the HTTP sessions. Returns the unsubscribe function.
+   */
+  subscribe(listener: (build: DeviceBuild) => void): () => void
+}
+
 export interface DevServer {
   url: string
   /** The page URL with the embed token; set when the `embed` option is on. */
@@ -76,11 +103,15 @@ export interface DevServer {
    * a device that has no route to the server (the console transport).
    */
   sessions: SessionRegistry
+  /** The device bundle; `current()` is undefined when the server keeps none. */
+  deviceBundles: DeviceBundles
   port: number
   close(): Promise<void>
 }
 
 export const DEFAULT_DEV_PORT = 5180
+/** A debug build refuses a bundle over this size, and the server never announces one. */
+export const MAX_DEVICE_BUNDLE_BYTES = 8 * 1024 * 1024
 
 const MAX_LOG_BODY = 64 * 1024
 const MAX_OPEN_BODY = 4 * 1024
@@ -240,6 +271,29 @@ if (tools && typeof tools.mountDevtools === 'function') {
   }
   mount(page.target)
   page.onTargetChange(mount)
+  // An app that restarts its script (a reload from the dev server, or a
+  // relaunch) says hello again with the same client id; the relay clears the
+  // session's buffer and keeps its id, so the page's target does not change.
+  // The session list carries the time of the last hello: when it moves for
+  // the session on show, the inspector (and the mirror it feeds) starts over.
+  try {
+    const connectedAt = {}
+    const follow = new EventSource(config.session.eventsUrl)
+    follow.onmessage = message => {
+      try {
+        const data = JSON.parse(message.data)
+        if (data.type !== 'sessions') return
+        for (const item of data.sessions) {
+          const before = connectedAt[item.id]
+          connectedAt[item.id] = item.connectedAt
+          const target = page.target
+          if (before !== undefined && before !== item.connectedAt && target.kind === 'device' && target.session.id === item.id) {
+            mount(target)
+          }
+        }
+      } catch (ignored) {}
+    }
+  } catch (ignored) {}
   globalThis.__WEAR_PAGE__ = page
 } else {
   globalThis.__WEAR_PAGE__ = createPreviewPage(root, config)
@@ -354,6 +408,7 @@ export async function startDevServer(
       send({ type: 'build-ok', id })
       if (!first) {
         send({ type: 'reload', id })
+        scheduleDeviceBuild()
       }
     }
     first = false
@@ -364,12 +419,97 @@ export async function startDevServer(
   let server: http.Server | undefined
   let allowedHosts = new Set<string>()
   let boundPort = 0
+
+  // The device bundle: the pipeline of `wear sync --dev`, rebuilt after a
+  // source change. The browser build's watch is the only trigger. A build
+  // waits for a quiet moment, so a burst of saves gives one build and one
+  // reload, and a build that fails leaves the previous bundle in place.
+  const deviceEnabled = options.deviceBundle ?? Boolean(options.devices)
+  let deviceBuild: DeviceBuild | undefined
+  let deviceCount = 0
+  let deviceTimer: NodeJS.Timeout | undefined
+  const deviceListeners = new Set<(build: DeviceBuild) => void>()
   const relay = createRelay(
-    { deviceToken, allowedHosts: () => allowedHosts, port: () => boundPort },
+    {
+      deviceToken,
+      allowedHosts: () => allowedHosts,
+      port: () => boundPort,
+      bundle: () => deviceBuild,
+      // An app that connects, or connects again, running an older script than
+      // the newest build (it was built before an edit, or was relaunched) gets
+      // a reload for that build. The built-in bundle can only be build 1, so
+      // nothing is sent while no later build exists. The app reports the build
+      // it loaded in every hello after a reload, so this cannot repeat: it
+      // queues only when a build newer than the reported one exists. The
+      // registry replaces an older queued reload, so one is queued at most.
+      onHello: (session, info) => {
+        const build = deviceBuild
+        if (!deviceEnabled || build === undefined || deviceCount < 2 || info.bundle === build.id) {
+          return
+        }
+        if (
+          relay.registry.sendInstruction(session.id, { channel: 'reload', bundle: build.id }) ===
+          'queued'
+        ) {
+          out(
+            `session ${session.name ?? session.id} connected with ${info.bundle === undefined ? 'its built-in script' : `build ${info.bundle}`}; reload to build ${build.id} queued`,
+          )
+        }
+      },
+    },
     options.sessions,
   )
+  const buildDevice = (announce: boolean): void => {
+    deviceTimer = undefined
+    if (closed) {
+      return
+    }
+    const started = Date.now()
+    try {
+      const code = buildDeviceBundle(projectDir, { dev: true, entry })
+      const bytes = Buffer.byteLength(code)
+      if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
+        throw new Error(
+          `the device bundle is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
+        )
+      }
+      const build: DeviceBuild = { id: String(++deviceCount), code, bytes }
+      deviceBuild = build
+      if (!announce) {
+        return
+      }
+      // The bundle is current before the instruction exists, so an app that
+      // acts on it at once finds the build it was told about.
+      const sessions = relay.registry.broadcastInstruction({ channel: 'reload', bundle: build.id })
+      const size = `${(bytes / 1024).toFixed(1)} kB, ${Date.now() - started} ms`
+      if (sessions > 0) {
+        out(
+          `device build ${build.id} (${size}): reload sent to ${sessions} session${sessions === 1 ? '' : 's'}`,
+        )
+      } else if (deviceListeners.size === 0) {
+        out(`device build ${build.id} (${size}): no device session is connected`)
+      }
+      for (const listener of Array.from(deviceListeners)) {
+        listener(build)
+      }
+    } catch (error) {
+      const text = `device build failed: ${error instanceof Error ? error.message : String(error)}`
+      out(`${text}\nthe device keeps running the previous build`)
+      send({ type: 'build-error', text })
+    }
+  }
+  function scheduleDeviceBuild(): void {
+    if (!deviceEnabled || closed) {
+      return
+    }
+    clearTimeout(deviceTimer)
+    deviceTimer = setTimeout(() => buildDevice(true), options.deviceBundleDelayMs ?? 150)
+  }
   relay.registry.subscribe(sessions => send({ type: 'sessions', sessions }))
   const cleanup = async (): Promise<void> => {
+    clearTimeout(deviceTimer)
+    deviceTimer = undefined
+    deviceListeners.clear()
     relay.close()
     for (const client of clients) {
       client.end()
@@ -404,6 +544,9 @@ export async function startDevServer(
     })
     await ctx.watch()
     await firstBuild
+    if (deviceEnabled && lastGoodCode !== undefined) {
+      buildDevice(false)
+    }
 
     const loaded = loadDevtoolsAssets(options.devtoolsDir)
     const devtools = loaded.assets
@@ -869,6 +1012,15 @@ export async function startDevServer(
       embedUrl,
       deviceToken,
       sessions: relay.registry,
+      deviceBundles: {
+        current: () => deviceBuild,
+        subscribe(listener) {
+          deviceListeners.add(listener)
+          return () => {
+            deviceListeners.delete(listener)
+          }
+        },
+      },
       port,
       async close() {
         if (closed) {

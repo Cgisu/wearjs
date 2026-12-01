@@ -16,7 +16,16 @@
  *   files that the Mac copies in.
  * - A watch app is suspended almost at once when the display is off, so no
  *   part of the channel relies on timers firing; every step is retried from
- *   whatever event wakes the app next.
+ *   whatever event wakes the app next. A reload sent then takes effect when
+ *   the app is active again.
+ *
+ * Reload: the server (or the Mac, on the console transport) sends an
+ * instruction, `{"channel":"reload","bundle":"<id>"}`, in the same array as
+ * the protocol commands. The channel recognises it by its `channel` key and
+ * does not hand it to JavaScript. The script comes from exactly two places:
+ * the bundle route of the dev server (http) or
+ * `Documents/wear-dev/bundle/<id>.js` (console), at most 8 MB, under an id
+ * made of letters, digits, `-` and `_`.
  */
 
 import { devTransportScript } from './dev-transport-script'
@@ -35,6 +44,14 @@ export const CONSOLE_EVENTS_PREFIX = '@@wear-devtools '
 export const CONSOLE_READY_PREFIX = '@@wear-devtools-ready '
 /** Where the console transport looks for command files, relative to Documents/. */
 export const COMMANDS_DIR = 'wear-dev/commands'
+/** Where the Mac copies device bundles for the console transport, relative to Documents/. */
+export const BUNDLE_DIR = 'wear-dev/bundle'
+/** Route of the dev server that serves the current device bundle (http transport). */
+export const BUNDLE_ROUTE = '/__wear/device/bundle'
+/** Response header of that route: the id of the build the body is. */
+export const BUNDLE_ID_HEADER = 'X-Wear-Bundle-Id'
+/** A development build refuses a script larger than this; a device bundle is a few hundred kB. */
+export const MAX_BUNDLE_BYTES = 8 * 1024 * 1024
 /** Darwin notification posted after a command file was copied in. */
 export const COMMAND_NOTIFICATION = 'dev.wearjs.devtools.command'
 
@@ -62,6 +79,12 @@ import notify
 ///
 /// Without ${DEV_ENV.transport} the channel does not exist. It holds the runtime
 /// weakly and every network or file error is retried, never raised.
+///
+/// A "reload" instruction, an item of the commands array with a "channel" key
+/// that is never passed to JavaScript, makes the runtime restart its script
+/// with a new bundle. It is read from the dev
+/// server's bundle route (http) or from Documents/${BUNDLE_DIR}/<id>.js
+/// (console); nothing else can supply a script.
 final class WearDevChannel {
   enum Kind {
     case http(server: URL, token: String)
@@ -104,6 +127,8 @@ ${devChannelScript}"""
   private static let protocolVersion = 1
   private static let pollSeconds = 25
   private static let maxOutbox = 100
+  /// The largest script a development build loads.
+  static let maxBundleBytes = ${MAX_BUNDLE_BYTES}
 
   private weak var runtime: WearRuntime?
   private let config: Config
@@ -121,6 +146,11 @@ ${devChannelScript}"""
   private var polling = false
   private var backoff: TimeInterval = 1
   private var retry: DispatchWorkItem?
+  /// The script restarted: say hello again (same client id) once no batch of the old script is in flight.
+  private var rehello = false
+  /// The build the running script was loaded from by a reload; sent with every later hello so the
+  /// server can tell whether this app runs an older script than the newest build.
+  private var loadedBundle: String?
 
   // console transport
   private var timer: DispatchSourceTimer?
@@ -179,9 +209,98 @@ ${devChannelScript}"""
     }
   }
 
+  /// The script restarts with a new bundle. Everything the old script posted
+  /// is dropped and the session says hello again: the relay clears its buffer
+  /// for this client id, the tools start over, and the new script's starting
+  /// snapshot follows. Called before the new script is evaluated, so its
+  /// events queue up behind this.
+  func scriptRestarting() {
+    queue.async { [weak self] in
+      guard let self = self, !self.stopped else { return }
+      self.outbox = []
+      switch self.config.kind {
+      case .http:
+        self.sessionId = nil
+        self.rehello = true
+        self.pump()
+      case .console:
+        // A second ready line from the same process: the Mac says hello again for it.
+        self.writeLine("${CONSOLE_READY_PREFIX}\\(self.config.clientId)")
+      }
+    }
+  }
+
   /// Hand commands (a JSON object or array) to JavaScript on its own queue.
   private func deliver(_ json: String) {
     runtime?.callGlobal("__wearDevtoolsCommand", [json])
+  }
+
+  /// Split what the server or the Mac sent: items with a "channel" key are
+  /// instructions for this class, the rest are protocol commands for JavaScript,
+  /// passed on in their order. Without an instruction the text goes through unchanged.
+  private func receive(_ json: String) {
+    guard
+      let data = json.data(using: .utf8),
+      let parsed = try? JSONSerialization.jsonObject(with: data)
+    else {
+      deliver(json)
+      return
+    }
+    let items = (parsed as? [Any]) ?? [parsed]
+    let hasInstruction = items.contains { ($0 as? [String: Any])?["channel"] != nil }
+    guard hasInstruction else {
+      deliver(json)
+      return
+    }
+    var commands: [Any] = []
+    func passCommands(_ owner: WearDevChannel) {
+      guard !commands.isEmpty,
+        let data = try? JSONSerialization.data(withJSONObject: commands),
+        let text = String(data: data, encoding: .utf8)
+      else { return }
+      commands = []
+      owner.deliver(text)
+    }
+    for item in items {
+      if let object = item as? [String: Any], let channel = object["channel"] as? String {
+        passCommands(self)
+        instruct(channel, object)
+      } else {
+        commands.append(item)
+      }
+    }
+    passCommands(self)
+  }
+
+  static func isBundleId(_ id: String) -> Bool {
+    !id.isEmpty && id.utf8.count <= 32
+      && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 95 }
+  }
+
+  private func instruct(_ channel: String, _ item: [String: Any]) {
+    guard channel == "reload" else {
+      print("[wear] dev channel: ignored an unknown instruction")
+      return
+    }
+    guard let id = item["bundle"] as? String, WearDevChannel.isBundleId(id) else {
+      print("[wear] dev channel: ignored a reload without a valid bundle id")
+      return
+    }
+    switch config.kind {
+    case .http: fetchBundle(id)
+    case .console: loadBundleFile(id)
+    }
+  }
+
+  /// Start the script of a loaded bundle. Called on the channel queue.
+  private func restart(with data: Data, build: String) {
+    guard data.count <= WearDevChannel.maxBundleBytes, let source = String(data: data, encoding: .utf8) else {
+      print("[wear] dev channel: build \\(build) is too large or not text; not loaded")
+      return
+    }
+    print("[wear] dev channel: loading build \\(build) (\\(data.count) bytes)")
+    loadedBundle = build
+    runtime?.restartScript(source, build: build)
   }
 
   // MARK: - http transport
@@ -240,13 +359,14 @@ ${devChannelScript}"""
   private func connect() {
     guard !stopped, sessionId == nil, !connecting else { return }
     connecting = true
-    let hello: [String: Any] = [
+    var hello: [String: Any] = [
       "clientId": config.clientId,
       "platform": "watchos",
       "appId": Bundle.main.bundleIdentifier ?? "unknown",
       "name": WKInterfaceDevice.current().name,
       "protocolVersion": WearDevChannel.protocolVersion,
     ]
+    if let bundle = loadedBundle { hello["bundle"] = bundle }
     let body = try? JSONSerialization.data(withJSONObject: hello)
     send("POST", "${'/__wear/device/hello'}", body: body) { [weak self] status, data in
       guard let self = self else { return }
@@ -261,10 +381,12 @@ ${devChannelScript}"""
       }
       self.sessionId = id
       self.backoff = 1
-      if self.everConnected {
+      if self.everConnected && !self.rehello {
         // The server forgot the session: ask the app to describe itself again.
+        // (After a reload the new script describes itself on its own.)
         self.deliver("{\\"type\\":\\"requestSnapshot\\"}")
       }
+      self.rehello = false
       self.everConnected = true
       self.pump()
       self.poll()
@@ -272,7 +394,12 @@ ${devChannelScript}"""
   }
 
   private func pump() {
-    guard !stopped, !sending, let id = sessionId, let batch = outbox.first else { return }
+    guard !stopped, !sending else { return }
+    guard let id = sessionId else {
+      if rehello { connect() }
+      return
+    }
+    guard let batch = outbox.first else { return }
     sending = true
     send(
       "POST", "${'/__wear/device/events'}", query: [URLQueryItem(name: "session", value: id)],
@@ -309,7 +436,7 @@ ${devChannelScript}"""
       switch status {
       case 200:
         if let data = data, let text = String(data: data, encoding: .utf8), text != "[]" {
-          self.deliver(text)
+          self.receive(text)
         }
         self.backoff = 1
         self.poll()
@@ -358,7 +485,68 @@ ${devChannelScript}"""
     resume()
   }
 
+  /// The server's current bundle, if it is the build the instruction names.
+  private func fetchBundle(_ id: String) {
+    guard
+      case .http = config.kind, let session = sessionId,
+      let url = endpoint("${BUNDLE_ROUTE}", [URLQueryItem(name: "session", value: session)])
+    else { return }
+    let download = WearBundleDownload(limit: WearDevChannel.maxBundleBytes) { [weak self] status, header, data in
+      self?.queue.async {
+        guard let self = self, !self.stopped else { return }
+        guard status == 200, let data = data else {
+          print("[wear] dev channel: the bundle request failed (status \\(status))")
+          return
+        }
+        // A newer build exists: its own instruction is queued behind this one.
+        guard header == id else {
+          print("[wear] dev channel: skipped build \\(id); the server holds build \\(header ?? "?")")
+          return
+        }
+        self.restart(with: data, build: id)
+      }
+    }
+    download.start(url)
+  }
+
   // MARK: - console transport
+
+  private var bundlesDirectory: URL? {
+    FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("${BUNDLE_DIR}", isDirectory: true)
+  }
+
+  /// Read the bundle the Mac copied in before it sent the instruction, then
+  /// delete the bundle files that are not newer than it. A newer file is the
+  /// next build, which the Mac may already have copied while its instruction
+  /// is still on the way; deleting it would make that reload fail.
+  private func loadBundleFile(_ id: String) {
+    guard let directory = bundlesDirectory else { return }
+    let manager = FileManager.default
+    let name = "\\(id).js"
+    let file = directory.appendingPathComponent(name)
+    guard
+      let attributes = try? manager.attributesOfItem(atPath: file.path),
+      let size = (attributes[.size] as? NSNumber)?.intValue
+    else {
+      print("[wear] dev channel: build \\(id) is not in Documents/${BUNDLE_DIR}")
+      return
+    }
+    guard size <= WearDevChannel.maxBundleBytes, let data = try? Data(contentsOf: file) else {
+      print("[wear] dev channel: build \\(id) is too large or unreadable; not loaded")
+      return
+    }
+    restart(with: data, build: id)
+    let loadedDate = attributes[.modificationDate] as? Date
+    for other in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] where other != name {
+      let path = directory.appendingPathComponent(other)
+      let otherDate = (try? manager.attributesOfItem(atPath: path.path))?[.modificationDate] as? Date
+      // Without both dates the file is left alone.
+      if let loadedDate = loadedDate, let otherDate = otherDate, otherDate <= loadedDate {
+        try? manager.removeItem(at: path)
+      }
+    }
+  }
 
   private var commandsDirectory: URL? {
     FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
@@ -375,6 +563,12 @@ ${devChannelScript}"""
       for name in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] {
         try? manager.removeItem(at: directory.appendingPathComponent(name))
       }
+    }
+    // Bundles of an earlier run are stale: the app starts with the one it was built with.
+    if let directory = bundlesDirectory {
+      let manager = FileManager.default
+      try? manager.removeItem(at: directory)
+      try? manager.createDirectory(at: directory, withIntermediateDirectories: true)
     }
     // While the app runs, poll; a Darwin notification from the Mac makes the
     // next look immediate.
@@ -445,8 +639,73 @@ ${devChannelScript}"""
         try? manager.removeItem(at: file)
         continue
       }
-      deliver(String(decoding: data, as: UTF8.self))
+      receive(String(decoding: data, as: UTF8.self))
       try? manager.removeItem(at: file)
+    }
+  }
+}
+
+/// One bounded download of a bundle: it reads the status and the build id
+/// header, and ends the transfer as soon as more than \`limit\` bytes arrive.
+private final class WearBundleDownload: NSObject, URLSessionDataDelegate {
+  private let limit: Int
+  private let finished: (Int, String?, Data?) -> Void
+  private var received = Data()
+  private var status = 0
+  private var header: String?
+  private var tooLarge = false
+
+  init(limit: Int, finished: @escaping (Int, String?, Data?) -> Void) {
+    self.limit = limit
+    self.finished = finished
+  }
+
+  func start(_ url: URL) {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = 30
+    configuration.timeoutIntervalForResource = 60
+    let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+    var request = URLRequest(url: url)
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    session.dataTask(with: request).resume()
+    // The session keeps this object alive until the task ends.
+    session.finishTasksAndInvalidate()
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    if let http = response as? HTTPURLResponse {
+      status = http.statusCode
+      header = http.value(forHTTPHeaderField: "${BUNDLE_ID_HEADER}")
+      if http.expectedContentLength > Int64(limit) {
+        tooLarge = true
+        completionHandler(.cancel)
+        return
+      }
+    }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    received.append(data)
+    if received.count > limit {
+      tooLarge = true
+      dataTask.cancel()
+    }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if tooLarge {
+      print("[wear] dev channel: refused a bundle over \\(limit) bytes")
+      finished(0, nil, nil)
+    } else if error != nil {
+      finished(0, nil, nil)
+    } else {
+      finished(status, header, received)
     }
   }
 }

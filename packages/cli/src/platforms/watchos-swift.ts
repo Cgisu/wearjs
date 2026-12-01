@@ -321,6 +321,25 @@ final class RenderModel: ObservableObject {
     }
   }
 
+#if DEBUG
+  /// Development builds only: the script restarts, so the UI forgets the old
+  /// app's screens and stack; the new script draws its first screen. Main thread.
+  func resetForReload() {
+    payload = nil
+    levels = []
+    path = []
+    pendingBacks = 0
+  }
+
+  /// Development builds only: what the screen says when the new script did not load.
+  func showReloadFailure() {
+    let json = #"{"version":1,"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"#
+    if let payload = try? JSONDecoder().decode(RenderPayload.self, from: Data(json.utf8)) {
+      apply(payload)
+    }
+  }
+#endif
+
   func send(handlerId: String, value: String? = nil, renderId: Int? = nil) {
     runtime?.sendAction(handlerId: handlerId, value: value, renderId: renderId)
   }
@@ -441,6 +460,16 @@ final class WearRuntime {
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
+  /// Identifies the running script. A timer, a fetch or a plugin call remembers
+  /// the value it was started under, and its answer is dropped when the value
+  /// has moved on: ids such as timer 1 or callback 1 are reused by a new script.
+  private let generationLock = NSLock()
+  private var scriptGeneration = 0
+  private var generation: Int {
+    generationLock.lock()
+    defer { generationLock.unlock() }
+    return scriptGeneration
+  }
 #if DEBUG
   /// Development builds only: the link to the dev server (see WearDevChannel).
   private var devChannel: WearDevChannel?
@@ -496,6 +525,65 @@ final class WearRuntime {
     }
   }
 
+#if DEBUG
+  /// Development builds only. Runs \`source\` as the app script in place of the
+  /// current one, on the JS queue:
+  ///
+  /// - the generation moves on, so no answer to a request of the old script
+  ///   (fetch, plugin call, render) reaches the new one, and every timer of the
+  ///   old script is cancelled and forgotten (their ids start again at 1);
+  /// - the QuickJS runtime and context of the old script are freed and a new
+  ///   engine is created; globals, closures and pending jobs are gone with it;
+  /// - the dev channel says hello again and drops what the old script posted;
+  /// - the render model forgets the old screens;
+  /// - bootstrap.js, the transport script and then \`source\` are evaluated.
+  ///
+  /// What stays: registered plugins and their native state (storage values,
+  /// a running health stream, which the new script subscribes to again) and
+  /// the dev channel. When \`source\` throws while loading, the error goes
+  /// through the channel and the screen says that the reload failed; the next
+  /// successful reload recovers.
+  func restartScript(_ source: String, build: String) {
+    jsQueue.async { [self] in
+      generationLock.lock()
+      scriptGeneration += 1
+      generationLock.unlock()
+      for work in timers.values { work.cancel() }
+      timers.removeAll()
+      if let old = engine {
+        engine = nil
+        wear_engine_free(old)
+      }
+      devChannel?.scriptRestarting()
+      DispatchQueue.main.async { [weak self] in self?.model.resetForReload() }
+      engine = wear_engine_new()
+      loadBundledScript(name: "bootstrap", subdirectory: nil)
+      if devChannel != nil {
+        evaluateNow(WearDevChannel.bootstrapScript, filename: "devchannel.js")
+      }
+      if let error = evaluateNow(source, filename: "app.js") {
+        reportReloadFailure(build: build, message: error)
+      }
+    }
+  }
+
+  private func reportReloadFailure(build: String, message: String) {
+    let event: [String: Any] = [
+      "type": "error",
+      "at": Int64(Date().timeIntervalSince1970 * 1000),
+      "context": "reload of build \\(build)",
+      "name": "Error",
+      "message": message,
+    ]
+    if let data = try? JSONSerialization.data(withJSONObject: [event]),
+      let json = String(data: data, encoding: .utf8)
+    {
+      devChannel?.post(json)
+    }
+    DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
+  }
+#endif
+
   /// Register a native plugin so JS calls through @wearjs/core reach it.
   func registerPlugin(_ name: String, handler: @escaping WearPluginHandler) {
     plugins[name] = handler
@@ -520,29 +608,35 @@ final class WearRuntime {
     return true
   }
 
-  /// Thread-safe: hops to the JS queue.
-  func evaluate(_ code: String, filename: String = "<eval>") {
+  /// Thread-safe: hops to the JS queue. With \`generation\`, the code is dropped
+  /// when the script it was meant for has been replaced.
+  func evaluate(_ code: String, filename: String = "<eval>", generation: Int? = nil) {
     jsQueue.async { [self] in
+      if let generation = generation, generation != self.generation { return }
       evaluateNow(code, filename: filename)
     }
   }
 
-  /// Must be called on jsQueue.
-  private func evaluateNow(_ code: String, filename: String = "<eval>") {
-    guard let engine = engine else { return }
-    if let error = wear_engine_eval(engine, code, filename) {
-      print("[wear js error] \\(String(cString: error))")
-      free(error)
-    }
+  /// Must be called on jsQueue. Returns the engine's error message, if any.
+  @discardableResult
+  private func evaluateNow(_ code: String, filename: String = "<eval>") -> String? {
+    guard let engine = engine else { return nil }
+    guard let error = wear_engine_eval(engine, code, filename) else { return nil }
+    let message = String(cString: error)
+    print("[wear js error] \\(message)")
+    free(error)
+    return message
   }
 
   /// Call a JS global with JSON-encoded arguments (safe quoting).
-  func callGlobal(_ name: String, _ args: [Any]) {
+  func callGlobal(_ name: String, _ args: [Any], generation: Int? = nil) {
     let encoded = args.map { argument -> String in
       let data = try? JSONSerialization.data(withJSONObject: argument, options: [.fragmentsAllowed])
       return data.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
     }
-    evaluate("typeof \\(name) === 'function' && \\(name)(\\(encoded.joined(separator: ",")))")
+    evaluate(
+      "typeof \\(name) === 'function' && \\(name)(\\(encoded.joined(separator: ",")))",
+      generation: generation)
   }
 
   /// Forward a UI action (tap/select/back) into the JS app.
@@ -598,15 +692,17 @@ final class WearRuntime {
       let spec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       let id = spec["id"] as? Int
     else { return }
-    armTimer(id: id, ms: (spec["ms"] as? Double) ?? 0, repeats: (spec["repeat"] as? Bool) ?? false)
+    armTimer(
+      id: id, ms: (spec["ms"] as? Double) ?? 0, repeats: (spec["repeat"] as? Bool) ?? false,
+      generation: generation)
   }
 
   /// Arms one cycle; repeating timers re-arm with a fresh work item.
-  private func armTimer(id: Int, ms: Double, repeats: Bool) {
+  private func armTimer(id: Int, ms: Double, repeats: Bool, generation: Int) {
     let work = DispatchWorkItem { [weak self] in
-      guard let self = self, self.timers[id] != nil else { return }
+      guard let self = self, self.generation == generation, self.timers[id] != nil else { return }
       if repeats {
-        self.armTimer(id: id, ms: ms, repeats: true)
+        self.armTimer(id: id, ms: ms, repeats: true, generation: generation)
       } else {
         self.timers.removeValue(forKey: id)
       }
@@ -626,8 +722,10 @@ final class WearRuntime {
       let urlString = spec["url"] as? String,
       let url = URL(string: urlString)
     else { return }
+    // Read on the JS queue, where the request was made: the answer is for this script only.
+    let generation = self.generation
     if let reason = wearNetworkViolation(url) {
-      callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"])
+      callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"], generation: generation)
       return
     }
     var request = URLRequest(url: url)
@@ -646,12 +744,15 @@ final class WearRuntime {
     session.dataTask(with: request) { [weak self] data, response, error in
       // callGlobal hops to the JS queue itself; no main-thread detour.
       if let reason = redirectGuard.violation {
-        self?.callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"])
+        self?.callGlobal(
+          "__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"], generation: generation)
         return
       }
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
       let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-      self?.callGlobal("__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""])
+      self?.callGlobal(
+        "__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""],
+        generation: generation)
     }.resume()
     session.finishTasksAndInvalidate()
   }
@@ -672,6 +773,7 @@ final class WearRuntime {
     let argsJson = (request["args"] as Any?)
       .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }
       .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    let generation = self.generation
 
     guard let handler = plugins[plugin] else {
       let message: String
@@ -680,17 +782,19 @@ final class WearRuntime {
       } else {
         message = "\\(plugin).\\(method) is not implemented on watchos"
       }
-      respond(callbackId: callbackId, dataJson: nil, errorMessage: message)
+      respond(callbackId: callbackId, dataJson: nil, errorMessage: message, generation: generation)
       return
     }
     handler(method, argsJson) { [weak self] dataJson, errorMessage in
       // respond → callGlobal is thread-safe (hops to the JS queue).
-      self?.respond(callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage)
+      self?.respond(
+        callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage, generation: generation)
     }
   }
 
-  private func respond(callbackId: String, dataJson: String?, errorMessage: String?) {
-    callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""])
+  private func respond(callbackId: String, dataJson: String?, errorMessage: String?, generation: Int) {
+    callGlobal(
+      "__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""], generation: generation)
   }
 
 ${
@@ -965,10 +1069,14 @@ ${
         complete(nil, "Ui.\\(method) is not supported")
         return
       }
+      // The script that rendered; a render of a replaced script is not drawn.
+      let generation = self?.generation
       do {
         let payload = try JSONDecoder().decode(RenderPayload.self, from: data)
         DispatchQueue.main.async {
-          self?.model.apply(payload)
+          if let self = self, self.generation == generation {
+            self.model.apply(payload)
+          }
           complete(nil, nil)
         }
       } catch {
@@ -979,9 +1087,11 @@ ${
           probe.version > supportedSchemaVersion
         {
           DispatchQueue.main.async {
-            self?.model.apply(RenderPayload(
-              version: probe.version, screen: ScreenNode(title: nil, body: []),
-              canGoBack: false, theme: nil, renderId: nil, depth: nil))
+            if let self = self, self.generation == generation {
+              self.model.apply(RenderPayload(
+                version: probe.version, screen: ScreenNode(title: nil, body: []),
+                canGoBack: false, theme: nil, renderId: nil, depth: nil))
+            }
             complete(nil, nil)
           }
           return

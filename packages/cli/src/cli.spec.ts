@@ -122,7 +122,7 @@ describe('watchos template', () => {
   it('keeps swift interpolation intact through template escaping', () => {
     const files = getPlatformDefinition('watchos').generate(ctx())
     const runtime = files.find(f => f.path === 'Sources/WearRuntime.swift')!.content as string
-    expect(runtime).toContain('print("[wear js error] \\(String(cString: error))")')
+    expect(runtime).toContain('print("[wear js error] \\(message)")')
     expect(runtime).toContain('__wearNativeResponse')
 
     const bootstrap = files.find(f => f.path === 'Resources/bootstrap.js')!.content as string

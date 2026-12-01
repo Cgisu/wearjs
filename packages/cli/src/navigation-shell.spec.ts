@@ -9,7 +9,7 @@ describe('watchOS stack mirroring', () => {
     expect(renderModelSwift).toContain('@Published private(set) var levels: [RenderPayload]')
     expect(renderModelSwift).toContain('while next.count < depth { next.append(incoming) }')
     expect(renderModelSwift).toContain('levels.prefix(depth)')
-    expect(wearRuntimeSwift()).toContain('self?.model.apply(payload)')
+    expect(wearRuntimeSwift()).toContain('self.model.apply(payload)')
   })
 
   it('mirrors the stack with a NavigationStack path in depth mode', () => {

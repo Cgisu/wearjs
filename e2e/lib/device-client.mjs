@@ -1,6 +1,11 @@
 // A scripted device: speaks the session protocol that `wear dev --devices`
 // exposes, the way a development build of the app does. It says hello, posts a
-// render, long-polls for commands and records each one.
+// render, long-polls for commands and records each one. A channel instruction
+// in the commands (`{ channel: 'reload', bundle }`) is handled like the app's
+// channel handles it: the bundle is fetched from the bundle route, its build id
+// is checked against the instruction, and the device says hello again and posts
+// the render of its new script (here, the same screen with the build in its
+// title).
 import { waitFor } from './env.mjs'
 
 /** A small valid render payload with a heading, a metric and a button. */
@@ -30,9 +35,11 @@ export function createDeviceClient({
   device,
   platform = 'wearos',
   name = 'Scripted watch',
+  clientId = 'e2e-device',
   payload = devicePayload,
 }) {
   const commands = []
+  const reloads = []
   let session
   let running = false
   let loop
@@ -51,18 +58,28 @@ export function createDeviceClient({
     return res
   }
 
+  // The render of the script that runs now: after a reload, the title names the build.
+  let build
+  const current = () =>
+    build === undefined
+      ? payload
+      : {
+          ...payload,
+          screen: { ...payload.screen, title: `${payload.screen.title} (build ${build})` },
+        }
   const render = () => {
     const at = Date.now()
+    const shown = current()
     return post([
       {
         type: 'render',
         at,
         screenId: 'home',
-        renderId: payload.renderId ?? 1,
-        depth: payload.depth ?? 0,
-        payload,
+        renderId: shown.renderId ?? 1,
+        depth: shown.depth ?? 0,
+        payload: shown,
         durationMs: 1,
-        bytes: JSON.stringify(payload).length,
+        bytes: JSON.stringify(shown).length,
       },
     ])
   }
@@ -74,7 +91,9 @@ export function createDeviceClient({
       {
         method: 'POST',
         body: JSON.stringify({
-          clientId: 'e2e-device',
+          clientId,
+          // After a reload, the build the script came from; absent while it runs its built-in script.
+          ...(build === undefined ? {} : { bundle: build }),
           platform,
           appId: 'com.example.scripted',
           name,
@@ -98,6 +117,25 @@ export function createDeviceClient({
     await render()
   }
 
+  // What the app's channel does with a reload instruction.
+  const reload = async instruction => {
+    const res = await call('bundle', { session })
+    const source = await res.text()
+    const id = res.headers.get('x-wear-bundle-id')
+    const record = {
+      bundle: instruction.bundle,
+      status: res.status,
+      id,
+      bytes: Buffer.byteLength(source),
+    }
+    reloads.push(record)
+    // A newer build exists: its own instruction follows.
+    if (res.status !== 200 || id !== instruction.bundle) return
+    build = instruction.bundle
+    await hello()
+    record.restarted = true
+  }
+
   const poll = async () => {
     while (running) {
       const res = await call('commands', { session, wait: '2' }).catch(() => undefined)
@@ -111,6 +149,10 @@ export function createDeviceClient({
         continue
       }
       for (const command of await res.json()) {
+        if (command.channel === 'reload') {
+          await reload(command)
+          continue
+        }
         commands.push(command)
         // Answer a snapshot request the way the app does, so a tool can redraw.
         if (command.type === 'requestSnapshot') await render()
@@ -120,6 +162,7 @@ export function createDeviceClient({
 
   return {
     commands,
+    reloads,
     get session() {
       return session
     },
@@ -132,6 +175,11 @@ export function createDeviceClient({
     postRender: render,
     waitForCommand: (predicate, description, timeout = 10000) =>
       waitFor(() => commands.find(predicate), description, { timeout }),
+    /** Wait for a reload instruction to be fetched and acted on (the device said hello again). */
+    waitForReload: (predicate, description, timeout = 15000) =>
+      waitFor(() => reloads.find(item => item.restarted && predicate(item)), description, {
+        timeout,
+      }),
     async stop() {
       running = false
       await Promise.race([loop, new Promise(resolve => setTimeout(resolve, 3000))]) // long poll ends within its wait

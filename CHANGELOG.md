@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `wear dev --target` reloads the running app after a source change without
+  a rebuild or reinstall: the server rebuilds the device bundle (the
+  `wear sync --dev` pipeline), and the debug app restarts its script with it.
+  A simulator, an emulator and a Wear OS watch fetch it from
+  `GET /__wear/device/bundle`; a physical Apple Watch receives it as a file
+  copied into its data container, followed by the instruction.
+- A reload instruction (`{ "channel": "reload", "bundle": "<id>" }`) travels
+  in the same array as the protocol commands and is handled by the app's
+  channel, never by JavaScript. Tools cannot send one.
+- Debug builds only: a release build contains no code that loads a bundle.
+  Loading is limited to 8 MB and to those two sources; state is not kept
+  across a reload.
+- An app that connects after an edit (a native build that started earlier, or a
+  relaunch) is told to load the newest device build at once: the HTTP hello
+  names the build the script came from, and the console transport pushes the
+  newest build when a process reports ready.
 - `wear dev` shows where an error came from in the developer's own source:
   the Console panel's summary line and stack, the terminal line
   (`[app:error] ... (app/app.js:12:5)`) and a dismissible banner over the

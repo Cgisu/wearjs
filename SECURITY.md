@@ -51,6 +51,13 @@ Notes for researchers:
   builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS.
   It is configured at launch (environment variables, intent extras) and
   does nothing in an app launched without that configuration.
+- A debug build launched with that configuration can replace its script
+  with one from the development machine: from the dev server's bundle
+  route, which requires the device token, or, on a physical Apple Watch,
+  from a file copied into the app's data container with `devicectl`. It
+  loads at most 8 MB, and a tool connected to the dev server cannot issue
+  the instruction. Release builds contain no code that loads a script from
+  outside the app bundle.
 - `@wearjs/plugin-secure-storage` (`capabilities.secureStorage`, off by
   default) keeps values in Keychain Services on watchOS and under a
   non-exportable Android Keystore key on Wear OS, with the values file

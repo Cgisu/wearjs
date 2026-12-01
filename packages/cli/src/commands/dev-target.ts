@@ -7,6 +7,7 @@ import type { StreamHandle, StreamSpawner } from '../exec'
 import { getPlatformDefinition, PLATFORM_NAMES } from '../platforms'
 import type { TargetOptions } from '../platforms'
 import {
+  BUNDLE_DIR,
   COMMAND_NOTIFICATION,
   COMMANDS_DIR,
   CONSOLE_EVENTS_PREFIX,
@@ -24,8 +25,8 @@ import type { CoreDevice } from '../platforms/watchos-device'
 import { requireTeamId, watchAppBundleId } from '../platforms/watchos'
 import { platformContext, platformDirFor } from './add'
 import { startDevServer } from './dev'
-import type { DevServer, DevServerOptions } from './dev'
-import { EMULATOR_HOST } from './dev-sessions'
+import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
+import { EMULATOR_HOST, isChannelItem } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
 import { runPlatform } from './vendor'
@@ -50,6 +51,15 @@ import type { VendorCommandDeps } from './vendor'
  * 127.0.0.1:<port> (developer.android.com/tools/adb, port forwarding). The CLI
  * only launches the app with the address, token and client id as intent
  * extras and streams its log.
+ *
+ * Saving a source file reloads the running app without a rebuild: the dev
+ * server rebuilds the device bundle and tells the app's channel to load it.
+ * Over HTTP the app fetches the bundle itself. On the console transport this
+ * process copies the bundle into the app's data container with devicectl and
+ * only then sends the instruction as a command file; devicectl and the file
+ * are the only way in, because the watch cannot reach the Mac (measured). A
+ * watch app is suspended while the display is off, so a reload sent then takes
+ * effect when the app is active again.
  */
 
 const COMMAND_WAIT_MS = 25_000
@@ -121,6 +131,14 @@ interface ProxyOptions {
   hello: HelloInfo
   /** Carry one JSON array of commands to the app. Rejects when it could not. */
   deliver: (json: string) => Promise<void>
+  /** Put a device build where the app loads it from. Rejects when it could not. */
+  copyBundle: (build: DeviceBuild) => Promise<void>
+  /**
+   * The newest build the app may not have: the current device build when a
+   * build after the first exists, otherwise undefined. A process that starts
+   * (a launch or a relaunch) begins with the bundle it was built with.
+   */
+  newest: () => DeviceBuild | undefined
   out: (line: string) => void
 }
 
@@ -138,6 +156,9 @@ class ConsoleProxy {
   private chain: Promise<void> = Promise.resolve()
   private stopped = false
   private looping = false
+  private readySeen = false
+  /** The newest build the server announced; an older one is never sent after it. */
+  private latest: DeviceBuild | undefined
   private readonly abort = new AbortController()
 
   constructor(private readonly options: ProxyOptions) {}
@@ -147,9 +168,10 @@ class ConsoleProxy {
     this.detach()
     this.handle = handle
     this.ready = false
+    this.readySeen = false
     this.malformedReported = false
     this.queue = []
-    this.sessionId = this.options.registry.hello(this.options.hello).id
+    this.sessionId = this.options.registry.hello(this.helloInfo()).id
     handle.onLine(line => {
       if (this.handle === handle) {
         this.line(line)
@@ -175,6 +197,59 @@ class ConsoleProxy {
     }
   }
 
+  private helloInfo(): HelloInfo {
+    return { ...this.options.hello, transport: 'console' }
+  }
+
+  /**
+   * The server built a newer device bundle: copy it into the app's data
+   * container, then send the instruction that names it. The copy comes first,
+   * so the app never looks for a file that is not there yet; a failed copy
+   * sends nothing. Builds are handled in order and one that a newer build
+   * replaced is skipped.
+   */
+  reload(build: DeviceBuild): void {
+    this.latest = build
+    // Before the app is ready the build is pushed at its first ready line.
+    if (this.ready) {
+      this.pushBuild(build)
+    }
+  }
+
+  private pushBuild(build: DeviceBuild): void {
+    this.chain = this.chain.then(async () => {
+      if (this.latest !== build || !this.ready) {
+        return
+      }
+      try {
+        await this.options.copyBundle(build)
+      } catch (error) {
+        this.options.out(
+          `could not copy device build ${build.id} to the watch: ${error instanceof Error ? error.message : String(error)}; the app keeps running its current script`,
+        )
+        return
+      }
+      // A newer build may have arrived during the copy; it sends its own.
+      if (this.latest !== build || !this.ready) {
+        return
+      }
+      this.queue = this.queue.filter(
+        item =>
+          !(
+            typeof item === 'object' &&
+            item !== null &&
+            (item as { channel?: unknown }).channel === 'reload'
+          ),
+      )
+      this.queue.push({ channel: 'reload', bundle: build.id })
+      this.options.out(
+        `device build ${build.id} (${(build.bytes / 1024).toFixed(1)} kB): copied to the watch, reload queued; it takes effect when the app is active`,
+      )
+      this.flush()
+    })
+    this.chain = this.chain.catch(() => undefined)
+  }
+
   /** End the console process without announcing it. */
   detach(): void {
     const handle = this.handle
@@ -195,10 +270,28 @@ class ConsoleProxy {
       case 'log':
         this.options.out(`[app] ${message.text}`)
         return
-      case 'ready':
+      case 'ready': {
+        if (this.readySeen) {
+          // A second ready line from the same process: the app restarted its
+          // script. Say hello again for it, which clears the session's buffer
+          // so the tools start over, and drop commands meant for the old script.
+          this.sessionId = this.options.registry.hello(this.helloInfo()).id
+          this.queue = this.queue.filter(isChannelItem)
+        }
+        const firstReady = !this.readySeen
+        this.readySeen = true
         this.ready = true
+        if (firstReady) {
+          // A new process runs the bundle it was built with: bring it up to date.
+          const newest = this.options.newest()
+          if (newest) {
+            this.latest = newest
+            this.pushBuild(newest)
+          }
+        }
         this.flush()
         return
+      }
       case 'malformed':
         if (!this.malformedReported) {
           this.malformedReported = true
@@ -206,10 +299,10 @@ class ConsoleProxy {
         }
         return
       case 'events': {
-        const { registry, hello } = this.options
+        const { registry } = this.options
         if (registry.pushEvents(this.sessionId, message.events) === undefined) {
           // The session was removed (for example after a long silence): register again.
-          this.sessionId = registry.hello(hello).id
+          this.sessionId = registry.hello(this.helloInfo()).id
           registry.pushEvents(this.sessionId, message.events)
         }
       }
@@ -219,7 +312,7 @@ class ConsoleProxy {
   /** Commands the tools queue, taken as a long poll so the session counts as alive. */
   private async loop(): Promise<void> {
     this.looping = true
-    const { registry, hello } = this.options
+    const { registry } = this.options
     while (!this.stopped) {
       const started = Date.now()
       const commands = await registry.takeCommands(
@@ -231,7 +324,7 @@ class ConsoleProxy {
         break
       }
       if (commands === null) {
-        this.sessionId = registry.hello(hello).id
+        this.sessionId = registry.hello(this.helloInfo()).id
         continue
       }
       this.queue.push(...commands)
@@ -340,8 +433,10 @@ export async function startDevTarget(
 
   const server = await (deps.startServer ?? startDevServer)(projectDir, {
     ...options.server,
+    deviceBundle: true,
     log: out,
   })
+  let unsubscribe: (() => void) | undefined
   try {
     out('bundling the app with developer tools on')
     for (const result of (deps.sync ?? syncProject)(projectDir, 'watchos', { dev: true })) {
@@ -367,6 +462,8 @@ export async function startDevTarget(
           },
         }
 
+    // The app is built from the source as it is now: that is build `baseline`.
+    const baseline = server.deviceBundles.current()?.id
     const proxy = watch
       ? new ConsoleProxy({
           registry: server.sessions,
@@ -378,9 +475,17 @@ export async function startDevTarget(
             protocolVersion: 1,
           },
           deliver: makeDelivery(deps, watch.id, watchAppBundleId(ctx)),
+          copyBundle: makeBundleCopy(deps, watch.id, watchAppBundleId(ctx)),
+          newest: () => {
+            const current = server.deviceBundles.current()
+            return current && current.id !== baseline ? current : undefined
+          },
           out,
         })
       : undefined
+    if (proxy) {
+      unsubscribe = server.deviceBundles.subscribe(build => proxy.reload(build))
+    }
 
     const first = await runPlatform(projectDir, 'watchos', deps, targetOptions)
     if (proxy && first.streams[0]) {
@@ -407,13 +512,55 @@ export async function startDevTarget(
         }
       },
       async close() {
+        unsubscribe?.()
         proxy?.stop()
         await server.close()
       },
     }
   } catch (error) {
+    unsubscribe?.()
     await server.close()
     throw error
+  }
+}
+
+/**
+ * A device build reaches a physical watch as a file in the app's data
+ * container, `Documents/wear-dev/bundle/<id>.js`, copied with devicectl. The
+ * instruction that names it follows as a command file once this resolves.
+ */
+function makeBundleCopy(
+  deps: DevTargetDeps,
+  deviceId: string,
+  bundleId: string,
+): (build: DeviceBuild) => Promise<void> {
+  return async build => {
+    const staging = fs.mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), 'wear-dev-'))
+    try {
+      const source = path.join(staging, `${build.id}.js`)
+      fs.writeFileSync(source, build.code)
+      const copied = await deps.capture('xcrun', [
+        'devicectl',
+        'device',
+        'copy',
+        'to',
+        '--device',
+        deviceId,
+        '--source',
+        source,
+        '--destination',
+        `Documents/${BUNDLE_DIR}/${build.id}.js`,
+        '--domain-type',
+        'appDataContainer',
+        '--domain-identifier',
+        bundleId,
+      ])
+      if (copied.code !== 0) {
+        throw new Error(`"devicectl device copy to" failed with exit code ${copied.code}`)
+      }
+    } finally {
+      fs.rmSync(staging, { recursive: true, force: true })
+    }
   }
 }
 
@@ -503,6 +650,7 @@ async function startWearosTarget(
 
   const server = await (deps.startServer ?? startDevServer)(projectDir, {
     ...options.server,
+    deviceBundle: true,
     log: out,
   })
   let logs: StreamHandle | undefined

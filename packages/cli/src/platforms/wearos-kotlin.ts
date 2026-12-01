@@ -149,16 +149,24 @@ class WearContextFactory : ContextFactory() {
  * multiplexed through the single __wearHost(op, payload) funnel that
  * bootstrap.js uses, mirroring the watchOS shell.
  */
-class WearRuntime(private val appContext: Context, private val model: RenderModel) {
+class WearRuntime(private val appContext: Context, internal val model: RenderModel) {
 
   private val jsThread = HandlerThread("wear-js").apply { start() }
-  private val jsHandler = Handler(jsThread.looper)
-  private val mainHandler = Handler(Looper.getMainLooper())
+  // Internal, not private: the debug source set restarts the script from outside this file.
+  internal val jsHandler = Handler(jsThread.looper)
+  internal val mainHandler = Handler(Looper.getMainLooper())
   private val contextFactory = WearContextFactory()
   private lateinit var rhino: RhinoContext
   private lateinit var scope: ScriptableObject
-  private val timers = mutableMapOf<Int, Runnable>()
+  internal val timers = mutableMapOf<Int, Runnable>()
   private val plugins = mutableMapOf<String, WearPluginHandler>()
+  /**
+   * Identifies the running script; written on the engine thread only. A timer,
+   * a fetch or a plugin call remembers the value it was started under, and its
+   * answer is dropped when the value has moved on, because ids such as timer 1
+   * or callback 1 are reused by a replacement script.
+   */
+  @Volatile internal var generation = 0
   /** The link to the dev server; only ever set in a debug build that was launched with one. */
   @Volatile private var devChannel: WearDevChannel? = null
 
@@ -169,7 +177,9 @@ class WearRuntime(private val appContext: Context, private val model: RenderMode
       if (method == "render") {
         val payload = RenderPayload.parse(argsJson)
         if (payload != null) {
-          mainHandler.post { model.update(payload) }
+          // A render of a script that has been replaced is not drawn.
+          val renderer = generation
+          mainHandler.post { if (renderer == generation) model.update(payload) }
           complete(null, null)
         } else {
           complete(null, "invalid render payload")
@@ -403,23 +413,29 @@ ${
     callGlobal("__wearDevtoolsCommand", listOf(json))
   }
 
+  /**
+   * Enter an engine context on the engine thread and build its global scope
+   * with the host funnel. Safe objects omit Packages, java and getClass, so
+   * scripts cannot reach host-language APIs.
+   */
+  internal fun newScope() {
+    rhino = contextFactory.enterContext()
+    scope = rhino.initSafeStandardObjects()
+    val host = object : BaseFunction() {
+      override fun call(
+        cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
+      ): Any? {
+        val op = args.getOrNull(0)?.toString() ?: return null
+        val payload = args.getOrNull(1)?.toString() ?: ""
+        return handleHost(op, payload)
+      }
+    }
+    ScriptableObject.putProperty(scope, "__wearHost", host)
+  }
+
   fun start(launchIntent: Intent? = null) {
     jsHandler.post {
-      rhino = contextFactory.enterContext()
-      // Safe objects omit Packages, java and getClass, so scripts cannot reach host-language APIs.
-      scope = rhino.initSafeStandardObjects()
-
-      val host = object : BaseFunction() {
-        override fun call(
-          cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
-        ): Any? {
-          val op = args.getOrNull(0)?.toString() ?: return null
-          val payload = args.getOrNull(1)?.toString() ?: ""
-          return handleHost(op, payload)
-        }
-      }
-      ScriptableObject.putProperty(scope, "__wearHost", host)
-
+      newScope()
       evaluateAsset("bootstrap.js")
       // Created on the engine thread, before the app runs, so every command
       // queued afterwards runs after this block. The channel is null in release
@@ -454,7 +470,7 @@ ${
     jsHandler.post { callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson)) }
   }
 
-  private fun evaluateAsset(name: String): Boolean {
+  internal fun evaluateAsset(name: String): Boolean {
     return try {
       val source = appContext.assets.open(name).bufferedReader().use { it.readText() }
       evaluateOnJsThread(source, name)
@@ -464,23 +480,30 @@ ${
     }
   }
 
-  private fun evaluateOnJsThread(code: String, filename: String) {
+  /** Engine thread only. Returns the error message when the code threw, otherwise null. */
+  internal fun evaluateOnJsThread(code: String, filename: String): String? {
     contextFactory.beginEvaluation()
     try {
       rhino.evaluateString(scope, code, filename, 1, null)
+      return null
     } catch (error: WearScriptTimeout) {
       android.util.Log.e("wear", "js evaluation aborted in $filename: \${error.message}")
+      return error.message ?: "aborted"
     } catch (error: Exception) {
       android.util.Log.e("wear", "js error in $filename: \${error.message}")
+      return error.message ?: error.javaClass.simpleName
     }
   }
 
-  private fun evaluate(code: String, filename: String = "<eval>") {
-    jsHandler.post { evaluateOnJsThread(code, filename) }
+  /** With \`forGeneration\`, the code is dropped when the script it was meant for has been replaced. */
+  private fun evaluate(code: String, filename: String = "<eval>", forGeneration: Int? = null) {
+    jsHandler.post {
+      if (forGeneration == null || forGeneration == generation) evaluateOnJsThread(code, filename)
+    }
   }
 
   /** Call a JS global with JSON-encoded arguments (safe quoting). */
-  private fun callGlobal(name: String, args: List<Any?>) {
+  private fun callGlobal(name: String, args: List<Any?>, forGeneration: Int? = null) {
     val encoded = args.joinToString(",") { arg ->
       when (arg) {
         null -> "null"
@@ -489,7 +512,7 @@ ${
         else -> JSONObject.quote(arg.toString())
       }
     }
-    evaluate("typeof $name === 'function' && $name($encoded)")
+    evaluate("typeof $name === 'function' && $name($encoded)", forGeneration = forGeneration)
   }
 
   /** Forward a UI action (tap/select/back) into the JS app. */
@@ -526,8 +549,10 @@ ${
     if (id < 0) return
     val ms = spec.optLong("ms", 0)
     val repeats = spec.optBoolean("repeat", false)
+    val owner = generation
     val task = object : Runnable {
       override fun run() {
+        if (owner != generation) return
         if (repeats) {
           jsHandler.postDelayed(this, ms)
         } else {
@@ -569,6 +594,8 @@ ${
   private fun startFetch(payload: String) {
     val spec = try { JSONObject(payload) } catch (error: Exception) { return }
     val id = spec.optInt("id", -1)
+    // Read on the engine thread, where the request was made: the answer is for this script only.
+    val owner = generation
     Thread {
       var status = 0
       var body = ""
@@ -629,7 +656,7 @@ ${
       } catch (error: Exception) {
         errorMessage = error.message ?: "network error"
       }
-      callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage))
+      callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage), owner)
     }.start()
   }
 
@@ -641,6 +668,7 @@ ${
     val plugin = request.optString("plugin")
     val method = request.optString("method")
     val argsJson = request.opt("args")?.toString() ?: "{}"
+    val owner = generation
 
     val handler = plugins[plugin]
     if (handler == null) {
@@ -650,16 +678,16 @@ ${
       } else {
         "$plugin.$method is not implemented on wearos"
       }
-      respond(callbackId, null, message)
+      respond(callbackId, null, message, owner)
       return
     }
     handler(method, argsJson) { dataJson, errorMessage ->
-      respond(callbackId, dataJson, errorMessage)
+      respond(callbackId, dataJson, errorMessage, owner)
     }
   }
 
-  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?) {
-    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", errorMessage ?: ""))
+  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?, owner: Int) {
+    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", errorMessage ?: ""), owner)
   }
 }
 `

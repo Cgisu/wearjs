@@ -20,6 +20,7 @@ const MIRROR = '.wear-stage .wear-watch:not([hidden])'
 await runSuite('device sessions', async suite => {
   const project = createProject()
   suite.cleanup(() => project.remove())
+  suite.cleanup(() => project.restore())
   const dev = await startDev(project, ['--devices'])
   suite.cleanup(() => dev.stop())
   if (!dev.device) throw new Error(`wear dev --devices printed no device line:\n${dev.output}`)
@@ -160,6 +161,76 @@ await runSuite('device sessions', async suite => {
     )
   })
 
+  await suite.step(
+    'saving a source file reloads the device and the mirror shows its new render',
+    async () => {
+      project.edit(source => source.replace("title: 'Workouts'", "title: 'Sessions'"))
+      // The device is told about the new build, fetches it, checks its id and says hello again.
+      const reload = await device.waitForReload(
+        item => item.status === 200,
+        'the device to fetch the new bundle after the edit',
+      )
+      if (reload.id !== reload.bundle)
+        throw new Error(
+          `the bundle carries build ${reload.id}, the instruction named ${reload.bundle}`,
+        )
+      if (reload.bytes < 1000)
+        throw new Error(
+          `the device bundle is only ${reload.bytes} bytes: ${JSON.stringify(reload)}`,
+        )
+      await dev.waitForOutput(
+        `device build ${reload.bundle} .*reload sent to 1 session`,
+        'the terminal to report the reload',
+      )
+      // The page reloads on a source change and starts on the web preview; choose the device again.
+      await page.waitFor(
+        async () => (await previewTitle(page)) === 'Sessions',
+        'the page to reload with the edited title',
+      )
+      const label = await page.waitFor(
+        () =>
+          page.evaluate(
+            `(() => { const s = document.querySelector('${TARGET}'); return s && !s.hidden ? [...s.options].map(o => o.textContent.trim()).find(t => t.includes('Scripted watch')) : false })()`,
+          ),
+        'the device to be listed again after its hello',
+      )
+      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      await page.waitFor(
+        async () =>
+          (await previewTitle(page, MIRROR)) === `Scripted screen (build ${reload.bundle})`,
+        'the mirror to draw the render of the reloaded device',
+      )
+      await page.waitFor(
+        async () => /Pulse/.test(await treeText(page)),
+        'the inspector to show the reloaded device',
+      )
+    },
+  )
+
+  await suite.step(
+    'a device that connects after the edit is brought up to date at once',
+    async () => {
+      const late = createDeviceClient({
+        device: dev.device,
+        platform: 'wearos',
+        name: 'Late watch',
+        clientId: 'e2e-late-device',
+      })
+      suite.cleanup(() => late.stop())
+      await late.start()
+      // Its hello carries no build (it runs its built-in script), so its first poll brings the instruction.
+      const loaded = await late.waitForReload(
+        item => item.status === 200,
+        'the late device to be told to reload',
+      )
+      if (loaded.id !== loaded.bundle || loaded.bytes < 1000)
+        throw new Error(`the late device got an unexpected bundle: ${JSON.stringify(loaded)}`)
+      if (late.reloads.length !== 1)
+        throw new Error(`the late device reloaded ${late.reloads.length} times, expected once`)
+      await late.stop()
+    },
+  )
+
   await suite.step('choosing the web preview again restores it', async () => {
     const label = await page.evaluate(
       `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => /Web preview/.test(t))`,
@@ -167,7 +238,7 @@ await runSuite('device sessions', async suite => {
     if (!(await chooseOption(page, TARGET, label)))
       throw new Error('could not choose the web preview')
     await page.waitFor(
-      async () => (await previewTitle(page, MIRROR)) === 'Workouts',
+      async () => (await previewTitle(page, MIRROR)) === 'Sessions',
       'the stage to show the web preview again',
     )
     await page.waitFor(

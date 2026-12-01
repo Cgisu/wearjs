@@ -56,6 +56,7 @@ Turn off what the app does not use. The plugins are covered in [Plugins](plugins
 - The dev server listens on `127.0.0.1` only, accepts loopback `Host` headers, and refuses requests a browser marks as cross-site.
 - The event and log routes need a per-start token. Device sessions use a separate per-start token that is not part of the page, and `--embed` prints a third token that only lets an editor frame the page ([Developer tools](developer-tools.md)).
 - The shells' side of the channel is compiled into debug builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS. It does nothing in an app launched without its configuration.
+- A debug build launched with that configuration can replace its script with a newer one from the development machine ([Reload without a rebuild](developer-tools.md#reload-without-a-rebuild)): from the dev server's bundle route, which needs the device token, or, on a physical Apple Watch, from a file `devicectl` copies into the app's data container. It loads at most 8 MB, and a tool connected to the dev server cannot send the instruction. Release builds contain no code that loads a script from outside the app bundle.
 - Cleartext HTTP is allowed in Wear OS debug builds only.
 
 Do not hand a `wear dev --devices` line or a development bundle to anyone outside the project; the token in it is valid until the server stops.

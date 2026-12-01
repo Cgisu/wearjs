@@ -102,6 +102,24 @@ When a session exists, the page shows a target selector. With a device selected,
 - On a physical Apple Watch the app is suspended while the display is off, and commands wait until it is active again.
 - The channel exists in debug builds only. On watchOS it adds no entitlements or Info.plist keys; on Wear OS the release source set holds a stand-in with no network code, and cleartext HTTP is allowed in debug builds only.
 
+### Reload without a rebuild
+
+With `--target` or `--devices`, saving a source file updates the running app without building or installing it again. The browser page rebuilds as before. The server also builds a device bundle after a short quiet period of about 150 ms (a burst of saves gives one build) with the same steps `wear sync --dev` uses: esbuild, then lowering to ES5. It gives each successful build an id and tells the connected app to load it. The app restarts its script with the new bundle and shows the app's first screen. A build that fails is reported in the terminal and in the page like any build error, and the app keeps running what it has.
+
+| Target                          | How the bundle reaches the app                                                                                                                                                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `watchos` (simulator), `wearos` | The app receives a reload instruction on its commands long poll, fetches `GET /__wear/device/bundle` with the device token and its session, checks that the build id in the `X-Wear-Bundle-Id` header is the one it was told about, and restarts.   |
+| `watchos --device [name]`       | The CLI copies the bundle to `Documents/wear-dev/bundle/<id>.js` in the app's data container with `devicectl device copy to`, and only then copies a command file that carries the instruction. A failed copy is reported and sends no instruction. |
+
+- Time to appear: the rebuild and lowering take a fraction of a second for a typical app. Over HTTP the app is told within its poll, so the restart follows at once. On a physical Apple Watch the app looks for command files every 500 ms (and when the Mac posts a notification) while it is active, and each `devicectl` copy takes about as long as one command; plan on a few seconds in total.
+- A reload for an older build is never delivered after a newer one: a queued reload is replaced by the next one, and the CLI skips a build that a newer one overtook.
+- State is not preserved. A reload starts the script again from its first screen: navigation, store values and timers of the old script are gone. Plugin data that is stored natively (for example Storage) stays.
+- A watch whose display is off suspends the app, so the reload is applied when the app is active again; the terminal line for a physical watch says so.
+- When the new bundle throws while it loads, the app shows a plain "Reload failed" screen and reports the error to the terminal and the Console panel. The next successful reload recovers.
+- After a restart the app says hello again with the same client id, the server clears the session's buffer, and the new script's starting snapshot follows. The page starts the inspector over for the session on show.
+- An app that connects after an edit is brought up to date at once. The native build bundles the source as it was when `wear dev` started, and a relaunch with `r` starts from that bundle. Over HTTP the hello carries the build the running script was loaded from (absent for the built-in bundle), and the server queues a reload when a newer build exists. On a physical Apple Watch the CLI pushes the newest build at the first ready line of each app process. Nothing is sent while only the first build exists, and the hello after a reload names the loaded build, so a reload is never repeated.
+- A debug build refuses a bundle over 8 MB and loads one only from the dev server's bundle route or from `Documents/wear-dev/bundle` (physical Apple Watch). None of this exists in release builds: on watchOS it sits inside `#if DEBUG`, and on Wear OS in the debug source set, while the release stand-in holds no bundle loading.
+
 Status: the Wear OS path is compiled and unit-tested and has not run on an emulator or a watch, and the watchOS simulator path has not run on a simulator; [ROADMAP.md](../../ROADMAP.md) lists both as remaining.
 
 `wear run <platform> --dev` builds and launches a development build without a session.

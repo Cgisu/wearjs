@@ -12,6 +12,12 @@ import type * as http from 'http'
  * - The server stays on 127.0.0.1. A simulator shares the host's loopback, an
  *   Android emulator reaches it as 10.0.2.2, and a physical Wear OS watch goes
  *   through `adb reverse`.
+ * - Items on the commands long-poll are of two kinds. A protocol command has a
+ *   string `type`; a channel instruction (`{ "channel": "reload", "bundle":
+ *   "<id>" }`) has a string `channel` and no `type`. The app's channel acts on
+ *   instructions itself and passes only commands on to JavaScript. Only this
+ *   process queues instructions: a tool's command that carries a `channel`
+ *   key is refused, so a page cannot forge one.
  * - The guards below mirror `isDevtoolsEvent` / `isDevtoolsCommand` of
  *   `@wearjs/core/devtools` (the CLI does not depend on that package).
  */
@@ -20,7 +26,10 @@ export const DEVICE_ROUTE = {
   hello: '/__wear/device/hello',
   events: '/__wear/device/events',
   commands: '/__wear/device/commands',
+  bundle: '/__wear/device/bundle',
 }
+/** Response header of the bundle route: the id of the device build the body is. */
+export const BUNDLE_ID_HEADER = 'X-Wear-Bundle-Id'
 export const TOOL_ROUTE = {
   events: '/__wear/sessions/events',
   commands: '/__wear/sessions/commands',
@@ -38,6 +47,18 @@ export type SessionStatus = 'connected' | 'idle'
 
 export interface HelloInfo {
   clientId: string
+  /**
+   * Set by a client that runs in this process and speaks for a device that
+   * has no route to the server (the console transport); a hello that arrives
+   * over HTTP never carries it. Such a session gets no HTTP instructions.
+   */
+  transport?: 'console'
+  /**
+   * The id of the device build the app's running script was loaded from by a
+   * reload; absent while it runs its built-in bundle. A value that is not a
+   * valid build id is dropped, never an error.
+   */
+  bundle?: string
   platform: string
   appId?: string
   name?: string
@@ -58,12 +79,14 @@ export interface SessionSummary {
 
 interface SessionRecord extends SessionSummary {
   clientId: string
+  transport?: 'console'
   events: unknown[]
   commands: unknown[]
   droppedEvents: number
   droppedCommands: number
   invalidEvents: number
   invalidCommands: number
+  instructions: number
   waiter?: { resolve: (commands: unknown[] | null) => void; stop: () => void }
   subscribers: Set<{ onEvent: (event: unknown) => void; onEnd?: () => void }>
 }
@@ -75,6 +98,15 @@ export interface SessionStats {
   droppedCommands: number
   invalidEvents: number
   invalidCommands: number
+  /** Channel instructions accepted for the session. */
+  instructions: number
+}
+
+/** What the dev server tells a running app's channel to do; never passed to JavaScript. */
+export interface ChannelInstruction {
+  channel: 'reload'
+  /** The id of the device build to load. */
+  bundle: string
 }
 
 export interface RegistryOptions {
@@ -106,9 +138,27 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const isEvent = (value: unknown): boolean =>
   isRecord(value) && typeof value.type === 'string' && typeof value.at === 'number'
 
-/** An object with a string `type`; unknown types pass. */
+/** What a device build id looks like: it is also a file name on the watch. */
+export const BUNDLE_ID = /^[A-Za-z0-9_-]{1,32}$/
+
+/**
+ * An object with a string `type`; unknown types pass. An object with a
+ * `channel` key is never a command: that key marks an instruction.
+ */
 export const isCommand = (value: unknown): boolean =>
-  isRecord(value) && typeof value.type === 'string'
+  isRecord(value) && typeof value.type === 'string' && !('channel' in value)
+
+/** A channel instruction as the server queues it. */
+export const isInstruction = (value: unknown): value is ChannelInstruction =>
+  isRecord(value) &&
+  value.channel === 'reload' &&
+  typeof value.bundle === 'string' &&
+  BUNDLE_ID.test(value.bundle) &&
+  !('type' in value)
+
+/** True for an item of the commands array that is an instruction, not a command. */
+export const isChannelItem = (value: unknown): boolean =>
+  isRecord(value) && typeof value.channel === 'string'
 
 const shortString = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined
@@ -131,6 +181,9 @@ export const parseHello = (value: unknown): HelloInfo | undefined => {
     return undefined
   }
   const info: HelloInfo = { clientId, platform, protocolVersion: version }
+  if (typeof value.bundle === 'string' && BUNDLE_ID.test(value.bundle)) {
+    info.bundle = value.bundle
+  }
   const appId = shortString(value.appId, 256)
   const name = shortString(value.name, 128)
   if (appId !== undefined) {
@@ -169,6 +222,17 @@ export interface SessionRegistry {
   takeCommands(id: string, waitMs: number, signal?: AbortSignal): Promise<unknown[] | null>
   /** Queue a command for the device. `unknown` session, `invalid` command, or `queued`. */
   sendCommand(id: string, command: unknown): 'queued' | 'invalid' | 'unknown'
+  /**
+   * Queue a channel instruction for one session, behind what is already
+   * queued. A reload replaces an older reload that is still waiting: only the
+   * newest build matters.
+   */
+  sendInstruction(id: string, instruction: unknown): 'queued' | 'invalid' | 'unknown'
+  /**
+   * Queue an instruction for every session that reaches the server over HTTP
+   * (not the sessions a console client speaks for). Returns how many got it.
+   */
+  broadcastInstruction(instruction: ChannelInstruction): number
   list(): SessionSummary[]
   /** Called with the list after every change of membership or status. */
   subscribe(listener: (sessions: SessionSummary[]) => void): () => void
@@ -281,9 +345,38 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
     return sessions.get(id)
   }
 
-  const reset = (record: SessionRecord): void => {
+  const enqueue = (record: SessionRecord, item: unknown): void => {
+    record.commands.push(item)
+    if (record.commands.length > maxCommands) {
+      record.commands.shift()
+      record.droppedCommands++
+    }
+    if (record.waiter) {
+      const taken = record.commands
+      record.commands = []
+      record.lastSeenAt = now()
+      settleWaiter(record, taken)
+    }
+  }
+  const queueInstruction = (record: SessionRecord, instruction: ChannelInstruction): void => {
+    record.instructions++
+    if (instruction.channel === 'reload') {
+      record.commands = record.commands.filter(
+        item => !(isRecord(item) && item.channel === 'reload'),
+      )
+    }
+    enqueue(record, instruction)
+  }
+
+  const reset = (record: SessionRecord, reported?: string): void => {
     record.events = []
-    record.commands = []
+    // Commands belong to the old process; a reload that was queued meanwhile
+    // does not, or an edit saved while the app restarts would be lost.
+    record.commands = record.commands
+      .filter(isChannelItem)
+      .slice(-1)
+      // A reload for the build the app just reported it runs is moot.
+      .filter(item => !(isRecord(item) && reported !== undefined && item.bundle === reported))
     settleWaiter(record, [])
     endSubscribers(record)
   }
@@ -295,10 +388,11 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
       let record = Array.from(sessions.values()).find(item => item.clientId === info.clientId)
       if (record) {
         // A relaunched app starts over: stale events and commands belong to the old process.
-        reset(record)
+        reset(record, info.bundle)
         record.platform = info.platform
         record.appId = info.appId
         record.name = info.name
+        record.transport = info.transport
         record.protocolVersion = info.protocolVersion
         record.connectedAt = at
         record.lastSeenAt = at
@@ -318,6 +412,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         record = {
           id: newId(),
           clientId: info.clientId,
+          transport: info.transport,
           platform: info.platform,
           appId: info.appId,
           name: info.name,
@@ -331,6 +426,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           droppedCommands: 0,
           invalidEvents: 0,
           invalidCommands: 0,
+          instructions: 0,
           subscribers: new Set(),
         }
         sessions.set(record.id, record)
@@ -353,6 +449,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           droppedCommands: record.droppedCommands,
           invalidEvents: record.invalidEvents,
           invalidCommands: record.invalidCommands,
+          instructions: record.instructions,
         }
       )
     },
@@ -429,18 +526,31 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         record.invalidCommands++
         return 'invalid'
       }
-      record.commands.push(command)
-      if (record.commands.length > maxCommands) {
-        record.commands.shift()
-        record.droppedCommands++
-      }
-      if (record.waiter) {
-        const taken = record.commands
-        record.commands = []
-        record.lastSeenAt = now()
-        settleWaiter(record, taken)
-      }
+      enqueue(record, command)
       return 'queued'
+    },
+    sendInstruction(id, instruction) {
+      const record = known(id)
+      if (!record) {
+        return 'unknown'
+      }
+      if (!isInstruction(instruction)) {
+        record.invalidCommands++
+        return 'invalid'
+      }
+      queueInstruction(record, instruction)
+      return 'queued'
+    },
+    broadcastInstruction(instruction) {
+      sweep()
+      let count = 0
+      for (const record of sessions.values()) {
+        if (record.transport !== 'console') {
+          queueInstruction(record, instruction)
+          count++
+        }
+      }
+      return count
     },
     list() {
       sweep()
@@ -500,6 +610,13 @@ export interface RelayOptions {
 export interface RelayContext {
   /** The device token. */
   deviceToken: string
+  /**
+   * Called after a hello over HTTP, with the session and what the app said it
+   * runs. The dev server uses it to bring an app with an older script up to date.
+   */
+  onHello?: (session: SessionSummary, info: HelloInfo) => void
+  /** The current device bundle, when the server keeps one. */
+  bundle?: () => { id: string; code: string } | undefined
   /** Hosts a browser page may use (`127.0.0.1:<port>` and friends). */
   allowedHosts: () => ReadonlySet<string>
   port: () => number
@@ -616,7 +733,8 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
         return
       }
       const route = url.pathname
-      const expected = route === DEVICE_ROUTE.commands ? 'GET' : 'POST'
+      const expected =
+        route === DEVICE_ROUTE.commands || route === DEVICE_ROUTE.bundle ? 'GET' : 'POST'
       if (req.method !== expected) {
         reject(405, 'method-not-allowed')
         return
@@ -638,6 +756,7 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
             return
           }
           const session = registry.hello(info)
+          context.onHello?.(session, info)
           json(res, 200, { sessionId: session.id, pollMs })
         })
         return
@@ -665,6 +784,23 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
           res.writeHead(204, SECURITY_HEADERS)
           res.end()
         })
+        return
+      }
+
+      if (route === DEVICE_ROUTE.bundle) {
+        const bundle = context.bundle?.()
+        if (!bundle) {
+          fail(res, 404, 'no-device-bundle')
+          return
+        }
+        const body = Buffer.from(bundle.code, 'utf8')
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Content-Length': String(body.length),
+          [BUNDLE_ID_HEADER]: bundle.id,
+        })
+        res.end(body)
         return
       }
 
@@ -721,7 +857,9 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
         'Content-Type': 'text/event-stream',
         Connection: 'keep-alive',
       })
-      res.write(': connected\n\n')
+      // The stream ends when the app says hello again (a reload or a relaunch);
+      // a short retry makes the page's EventSource come back at once.
+      res.write('retry: 500\n\n: connected\n\n')
       streams.add(res)
       const stop = registry.subscribeEvents(
         id,
