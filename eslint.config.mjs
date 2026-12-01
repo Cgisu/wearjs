@@ -98,6 +98,24 @@ export default [
     },
   },
   {
+    // Browser end-to-end checks: plain Node 22 scripts. Lint them with `npx eslint e2e`.
+    files: ['e2e/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        Buffer: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        fetch: 'readonly',
+        WebSocket: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
+    },
+  },
+  {
     files: ['examples/**/*.js'],
     languageOptions: {
       sourceType: 'module',

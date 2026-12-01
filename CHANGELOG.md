@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Browser end-to-end checks (`pnpm test:e2e`, `e2e/`) for the dev page, the
+  inspector, device sessions, embed mode and the extension panel, run in
+  headless Chrome with no added dependencies and in their own CI job.
 - `wear doctor` reviews the project configuration after the toolchain checks:
   findings with an id, a level (`problem`, `warning`, `note`), what was found
   and what to do, covering the network allow list, capabilities against the

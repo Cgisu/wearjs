@@ -1,0 +1,182 @@
+// Device sessions in the dev page: a scripted device client, the target
+// selector, the mirror, the inspector following the device, and a tap in the
+// mirror reaching the device as a command.
+import { launchBrowser } from './lib/browser.mjs'
+import { createDeviceClient } from './lib/device-client.mjs'
+import { createProject, startDev } from './lib/project.mjs'
+import { runSuite } from './lib/suite.mjs'
+import {
+  chooseOption,
+  clickPreview,
+  clickTreeRow,
+  previewText,
+  previewTitle,
+  treeText,
+} from './lib/inspector.mjs'
+
+const TARGET = 'select[aria-label=Target]'
+const MIRROR = '.wear-stage .wear-watch:not([hidden])'
+
+await runSuite('device sessions', async suite => {
+  const project = createProject()
+  suite.cleanup(() => project.remove())
+  const dev = await startDev(project, ['--devices'])
+  suite.cleanup(() => dev.stop())
+  if (!dev.device) throw new Error(`wear dev --devices printed no device line:\n${dev.output}`)
+
+  const device = createDeviceClient({
+    device: dev.device,
+    platform: 'wearos',
+    name: 'Scripted watch',
+  })
+  suite.cleanup(() => device.stop())
+  const browser = await launchBrowser()
+  suite.cleanup(() => browser.close())
+  const page = await browser.newPage({ url: dev.url })
+  suite.onFailure(
+    async () =>
+      `screenshot: ${await page.screenshot('device-session-failure')}\n# device commands: ${JSON.stringify(device.commands)}`,
+  )
+
+  await suite.step('the web preview and the inspector load first', async () => {
+    await page.waitFor(
+      async () => (await previewTitle(page)) === 'Workouts',
+      'the web preview to show Workouts',
+    )
+    await page.waitFor(
+      async () => (await treeText(page)).includes('Outdoor Run'),
+      'the inspector tree to show the web preview',
+    )
+    const hidden = await page.evaluate(`document.querySelector('${TARGET}')?.hidden`)
+    if (hidden !== true)
+      throw new Error(
+        `the target selector should be hidden while no device is connected (hidden=${hidden})`,
+      )
+  })
+
+  await suite.step('the scripted device says hello and posts a render', async () => {
+    await device.start()
+    if (!device.session) throw new Error('the server did not return a session id')
+  })
+
+  await suite.step('the target selector appears and lists the device', async () => {
+    const options = await page.waitFor(
+      () =>
+        page.evaluate(
+          `(() => { const s = document.querySelector('${TARGET}'); return s && !s.hidden ? [...s.options].map(o => o.textContent.trim()) : false })()`,
+        ),
+      'the target selector to appear',
+    )
+    if (!options.some(o => /Web preview/.test(o)))
+      throw new Error(`no web preview option: ${options.join(' | ')}`)
+    if (!options.some(o => o.includes('Scripted watch')))
+      throw new Error(`the device is not listed: ${options.join(' | ')}`)
+  })
+
+  await suite.step(
+    'choosing the device mirrors it with its skin and points the inspector at it',
+    async () => {
+      const label = await page.evaluate(
+        `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => t.includes('Scripted watch'))`,
+      )
+      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      await page.waitFor(
+        async () => (await previewTitle(page, MIRROR)) === 'Scripted screen',
+        'the mirror to draw the device screen',
+      )
+      const frame = await page.evaluate(
+        `document.querySelector('${MIRROR} .wear-device')?.className ?? ''`,
+      )
+      if (!/wear-skin-wearos/.test(frame))
+        throw new Error(`the mirror does not use the Wear OS skin of the device: ${frame}`)
+      await page.waitFor(
+        async () => /Pulse/.test(await treeText(page)) && /Stop/.test(await treeText(page)),
+        'the inspector tree to show the device render',
+      )
+      if ((await treeText(page)).includes('Outdoor Run'))
+        throw new Error('the inspector still shows the web preview')
+      const hiddenWeb = await page.evaluate(
+        "document.querySelector('.wear-stage .wear-watch').hidden",
+      )
+      if (hiddenWeb !== true) throw new Error('the web preview is still visible next to the mirror')
+    },
+  )
+
+  await suite.step('the inspector finds the device render valid against the schema', async () => {
+    // Every tree row is selected in turn; the details pane flags a node type that is not in the
+    // render-tree schema, an unknown prop (a `unknown` flag) and a missing required prop.
+    const rows = await page.evaluate("document.querySelectorAll('[role=treeitem]').length")
+    if (rows < 3)
+      throw new Error(`the tree has ${rows} rows; expected the screen, the metric and the button`)
+    const inspect = `(() => {
+      const d = document.querySelector('.details-pane')
+      if (!d || !d.querySelector('.details')) return false
+      const clean = t => t.replace(/\\s+/g, ' ').trim()
+      return { text: clean(d.innerText).slice(0, 80), notes: [...d.querySelectorAll('[role=note], .flag')].map(n => clean(n.textContent)) }
+    })()`
+    for (let i = 0; i < rows; i++) {
+      await page.evaluate(`document.querySelectorAll('[role=treeitem]')[${i}].click()`)
+      const shown = await page.waitFor(
+        () => page.evaluate(inspect),
+        `the details pane for tree row ${i + 1}`,
+      )
+      if (shown.notes.length > 0) {
+        throw new Error(
+          `the inspector flags row ${i + 1} (${shown.text}): ${shown.notes.join(' ; ')}`,
+        )
+      }
+    }
+  })
+
+  await suite.step(
+    'a tap in the mirror reaches the device as a dispatchAction command',
+    async () => {
+      if (!(await clickPreview(page, '^Stop$', MIRROR)))
+        throw new Error(`no Stop button in the mirror: ${await previewText(page, MIRROR)}`)
+      const command = await device.waitForCommand(
+        c => c.type === 'dispatchAction',
+        'a dispatchAction command at the device',
+      )
+      if (command.handlerId !== 'h1')
+        throw new Error(
+          `the command names handler ${command.handlerId}, not h1: ${JSON.stringify(command)}`,
+        )
+    },
+  )
+
+  await suite.step('an action from the inspector reaches the device too', async () => {
+    const before = device.commands.filter(c => c.type === 'dispatchAction').length
+    if (!(await clickTreeRow(page, 'Stop'))) throw new Error('no Stop row in the tree')
+    await page.waitFor(
+      () =>
+        page.evaluate(
+          "[...document.querySelectorAll('.details-pane button')].some(b => b.textContent.trim() === 'Tap') && ([...document.querySelectorAll('.details-pane button')].find(b => b.textContent.trim() === 'Tap').click(), true)",
+        ),
+      'a Tap control in the details pane',
+    )
+    await device.waitForCommand(
+      () => device.commands.filter(c => c.type === 'dispatchAction').length > before,
+      'a second dispatchAction command at the device',
+    )
+  })
+
+  await suite.step('choosing the web preview again restores it', async () => {
+    const label = await page.evaluate(
+      `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => /Web preview/.test(t))`,
+    )
+    if (!(await chooseOption(page, TARGET, label)))
+      throw new Error('could not choose the web preview')
+    await page.waitFor(
+      async () => (await previewTitle(page, MIRROR)) === 'Workouts',
+      'the stage to show the web preview again',
+    )
+    await page.waitFor(
+      async () => (await treeText(page)).includes('Outdoor Run'),
+      'the inspector to follow the web preview again',
+    )
+  })
+
+  await suite.step('the page reported no uncaught errors', async () => {
+    page.expectNoErrors('the dev page')
+  })
+})

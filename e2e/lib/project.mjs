@@ -1,0 +1,112 @@
+// A scratch project on disk, and `wear dev` running against it.
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { cliBin, repoRoot, requireBuilt, sleep, waitFor } from './env.mjs'
+
+/** Workspace packages the example imports, by the name the project resolves. */
+const LINKS = {
+  core: 'packages/core',
+  wearx: 'packages/wearx',
+  ui: 'packages/ui',
+  'plugin-haptics': 'packages/plugins/haptics',
+  'plugin-storage': 'packages/plugins/storage',
+}
+
+/**
+ * Copy `examples/workouts` into the OS temp directory and make the workspace
+ * packages resolvable from it with symlinks (their built `dist` is what the
+ * bundler reads). Edits made by a check stay in the copy.
+ */
+export function createProject() {
+  requireBuilt()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-project-'))
+  fs.cpSync(path.join(repoRoot, 'examples/workouts'), dir, {
+    recursive: true,
+    filter: source => !/(README\.md|node_modules)$/.test(source),
+  })
+  const scope = path.join(dir, 'node_modules', '@wearjs')
+  fs.mkdirSync(scope, { recursive: true })
+  for (const [name, from] of Object.entries(LINKS)) {
+    fs.symlinkSync(path.join(repoRoot, from), path.join(scope, name), 'dir')
+  }
+  const appFile = path.join(dir, 'app/app.js')
+  return {
+    dir,
+    appFile,
+    /** Rewrite the app entry; the original text is restored by `restore()`. */
+    edit(transform) {
+      const original = fs.readFileSync(appFile, 'utf8')
+      const next = transform(original)
+      if (next === original)
+        throw new Error('the edit did not change app/app.js (the example may have changed)')
+      fs.writeFileSync(appFile, next)
+    },
+    original: fs.readFileSync(appFile, 'utf8'),
+    restore() {
+      fs.writeFileSync(appFile, this.original)
+    },
+    remove() {
+      fs.rmSync(dir, { recursive: true, force: true })
+    },
+  }
+}
+
+/**
+ * Start `wear dev` on a port the OS picks (`--port 0`) in `project.dir`, and
+ * read the lines it prints. Resolves once the page URL line has appeared.
+ */
+export async function startDev(project, args = []) {
+  const child = spawn(process.execPath, [cliBin, 'dev', '--port', '0', ...args], {
+    cwd: project.dir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let output = ''
+  child.stdout.on('data', chunk => (output += chunk))
+  child.stderr.on('data', chunk => (output += chunk))
+  let exited
+  child.once('exit', (code, signal) => {
+    exited = { code, signal }
+  })
+  const line = pattern => {
+    const found = new RegExp(pattern, 'm').exec(output)
+    return found ?? undefined
+  }
+  const stop = async () => {
+    if (exited) return
+    child.kill('SIGINT')
+    const ended = await Promise.race([
+      new Promise(resolve => child.once('exit', () => resolve(true))),
+      sleep(5000).then(() => false), // bounded wait for the server to leave; its exit is the only signal
+    ])
+    if (!ended) child.kill('SIGKILL')
+  }
+  try {
+    const page = await waitFor(
+      () => {
+        if (exited) throw new Error(`wear dev exited (${JSON.stringify(exited)}):\n${output}`)
+        return line('wear dev: (http://\\S+)')
+      },
+      'wear dev to print its URL',
+      { timeout: 30000 },
+    )
+    const embed = line('embed: (http://\\S+)')
+    const device = line('device: (http://\\S+) (\\S+)')
+    return {
+      url: page[1],
+      embedUrl: embed?.[1],
+      device: device ? { base: device[1], token: device[2] } : undefined,
+      get output() {
+        return output
+      },
+      /** Wait for a line of terminal output that matches. */
+      waitForOutput: (pattern, description, timeout = 15000) =>
+        waitFor(() => new RegExp(pattern).test(output), description, { timeout }),
+      stop,
+    }
+  } catch (error) {
+    await stop()
+    throw error
+  }
+}

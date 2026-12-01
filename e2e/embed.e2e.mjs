@@ -1,0 +1,128 @@
+// `wear dev --embed`: an editor frames the page. A page on another site frames
+// the dev page through the embed URL and it loads; without the token the
+// server refuses the frame.
+import { launchBrowser } from './lib/browser.mjs'
+import { createProject, startDev } from './lib/project.mjs'
+import { startStaticServer } from './lib/static-server.mjs'
+import { runSuite } from './lib/suite.mjs'
+import { treeText, previewTitle } from './lib/inspector.mjs'
+
+const framing = src =>
+  `<!doctype html><meta charset="utf-8"><title>framing page</title><iframe id="frame" src="${src}" style="width:900px;height:700px;border:0"></iframe>`
+
+await runSuite('embed mode', async suite => {
+  const project = createProject()
+  suite.cleanup(() => project.remove())
+  const dev = await startDev(project, ['--embed'])
+  suite.cleanup(() => dev.stop())
+  if (!dev.embedUrl) throw new Error(`wear dev --embed printed no embed line:\n${dev.output}`)
+  const devOrigin = new URL(dev.url).origin
+  const wrongUrl = `${dev.url}?embed=${'0'.repeat(48)}`
+  const server = await startStaticServer({
+    pages: {
+      '/with-token': framing(dev.embedUrl),
+      '/without-token': framing(dev.url),
+      '/wrong-token': framing(wrongUrl),
+    },
+  })
+  suite.cleanup(() => server.close())
+  // `localhost` and `127.0.0.1` are different sites, the way an editor's webview is another origin.
+  const framingOrigin = `http://localhost:${server.port}`
+  const browser = await launchBrowser()
+  suite.cleanup(() => browser.close())
+  const top = await browser.newPage({ width: 1000, height: 760 })
+  suite.onFailure(async () => `screenshot: ${await top.screenshot('embed-failure')}`)
+
+  /** Open a framing page and attach to the frame it loads. */
+  const frameOf = async (route, frameUrl) => {
+    await top.navigate(`${framingOrigin}${route}`)
+    await top.waitForExpression("!!document.getElementById('frame')", 'the framing page to load')
+    return browser.attachFrame(
+      url => url === frameUrl,
+      `the frame for ${frameUrl.replace(/\?.*/, '')}`,
+    )
+  }
+
+  await suite.step('the embed URL carries a token and the page URL does not', async () => {
+    if (!dev.embedUrl.startsWith(`${dev.url}?embed=`))
+      throw new Error(`unexpected embed URL ${dev.embedUrl}`)
+    if (new URL(dev.url).search !== '') throw new Error('the page URL carries a query')
+  })
+
+  await suite.step(
+    'the page loads in a frame on another origin through the embed URL',
+    async () => {
+      const frame = await frameOf('/with-token', dev.embedUrl)
+      const origin = await frame.waitForExpression(
+        'location.origin',
+        'the frame to commit a document',
+      )
+      if (origin !== devOrigin)
+        throw new Error(`the frame is on ${origin}, not the dev server ${devOrigin}`)
+      if ((await top.evaluate('location.origin')) === origin)
+        throw new Error('the framing page is on the same origin as the frame')
+      await frame.waitFor(
+        async () => (await previewTitle(frame)) === 'Workouts',
+        'the framed page to render the app',
+      )
+      await frame.waitFor(
+        async () => (await treeText(frame)).includes('Outdoor Run'),
+        'the framed inspector to show the render',
+      )
+      await frame.detach()
+    },
+  )
+
+  for (const [route, url, what] of [
+    ['/without-token', dev.url, 'without the embed token'],
+    ['/wrong-token', wrongUrl, 'with a wrong embed token'],
+  ]) {
+    await suite.step(`the frame is refused ${what}`, async () => {
+      const frame = await frameOf(route, url)
+      const body = await frame.waitForExpression(
+        "document.body ? document.body.innerText : ''",
+        'the frame to commit its refusal',
+      )
+      if (!/Forbidden/.test(body))
+        throw new Error(`the frame did not show a refusal: ${body.slice(0, 120)}`)
+      if ((await frame.evaluate("!!document.querySelector('.wear-watch')")) !== false)
+        throw new Error('the page rendered inside the refused frame')
+      await frame.detach()
+    })
+  }
+
+  await suite.step(
+    'the server refuses a cross-site request for anything but the tokened page',
+    async () => {
+      const headers = { 'sec-fetch-site': 'cross-site' }
+      const get = (url, extra = {}) =>
+        fetch(url, { headers: { ...headers, ...extra }, redirect: 'manual' })
+      const withToken = await get(dev.embedUrl)
+      if (withToken.status !== 200) throw new Error(`the embed URL answered ${withToken.status}`)
+      if (withToken.headers.get('x-frame-options'))
+        throw new Error('the embed response forbids framing')
+      const plain = await get(dev.url)
+      if (plain.status !== 403)
+        throw new Error(`the plain URL answered ${plain.status} to a cross-site request`)
+      const script = await get(
+        `${devOrigin}/__wear/app.js?embed=${new URL(dev.embedUrl).searchParams.get('embed')}`,
+      )
+      if (script.status !== 403)
+        throw new Error(
+          `the app bundle answered ${script.status} to a cross-site request with the token`,
+        )
+      const direct = await fetch(dev.url)
+      if (direct.status !== 200 || direct.headers.get('x-frame-options') !== 'DENY') {
+        throw new Error(
+          `a direct load answered ${direct.status} with x-frame-options ${direct.headers.get('x-frame-options')}`,
+        )
+      }
+    },
+  )
+
+  await suite.step('the framing page reported no uncaught errors', async () => {
+    const errors = top.takeErrors().filter(e => !/Failed to load resource.*403/.test(e.text))
+    if (errors.length > 0)
+      throw new Error(`the framing page reported: ${errors.map(e => e.text).join(' ;; ')}`)
+  })
+})

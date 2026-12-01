@@ -54,6 +54,47 @@ jobs:
         # the type-tests resolve sibling packages through their built types.
         run: pnpm -r run typecheck
 
+  browser-e2e:
+    # Drives the dev page, the inspector, device sessions, embed mode and the
+    # extension panel in headless Chrome (`pnpm test:e2e`); their DOM code has
+    # no unit tests. Independent of the other lanes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install and build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run the browser checks
+        # `ubuntu-latest` is Ubuntu 26.04 (README of github.com/actions/runner-images,
+        # "Available Images"), and images/ubuntu/Ubuntu2604-Readme.md lists Google
+        # Chrome under "Browsers and Drivers"; images/ubuntu/scripts/build/
+        # install-google-chrome.sh installs it from Google's stable .deb package.
+        # The checks look for `google-chrome` on PATH (or CHROME_PATH); the
+        # version line below fails the job early if that is not so. CI=true makes
+        # them start the browser without its sandbox, which hosted runners restrict.
+        run: |
+          google-chrome --version
+          pnpm test:e2e
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: e2e/.artifacts/
+          if-no-files-found: ignore
+
   wearos-shell:
     # The generated Wear OS project must pass its native render-tree parser
     # tests and compile; macOS runners cover the watchOS shell in a later lane.
