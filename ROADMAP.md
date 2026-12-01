@@ -227,11 +227,65 @@ around it. In order:
   migrating also moves the shell to Kotlin 2 and a current Android Gradle
   Plugin.
 - **`input` node** — text entry via dictation/scribble on watchOS and
-  `RemoteInput` on Wear OS (deferred from v0.2).
+  `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
+  system's own input on both platforms. The node is not for credentials: no
+  password is typed on the watch.
 - **Per-node animation hints** in the schema.
-- **Always-on display states** and background refresh conventions.
+- **Always-on display states** — the runtime tells the script and the
+  renderers when the display is dimmed with the app still in front, so a
+  screen can show a reduced variant: no fast-changing values, no animation,
+  mostly black. The lifecycle hooks (item 4) take this state into account,
+  because an app can stay resumed with the wrist down.
 - **Submission guides** — App Store / Play packaging and review docs per
-  platform; watch-face complication marketplace guidance.
+  platform, including the declarations each capability brings with it: usage
+  strings, a justification for each background mode or foreground-service
+  type, and the health and location declarations. `wear doctor` lists the
+  ones a project's configuration calls for. Watch-face complication
+  marketplace guidance.
+
+### Capability plugins
+
+A capability is a plugin, `@wearjs/plugin-<name>`: one JS API, a development
+fallback, and a native handler on both platforms. Each one is opt-in through
+`capabilities.<name>` in `wear.config.json`, and the CLI adds the
+entitlement, usage strings, permissions and service declarations only to an
+app that asks for them. A script runs only while the app's process runs, so
+an entry says what works with the app in front and what a native session
+keeps alive. In this order:
+
+1. **sessions** — a long-running task of the user (a timer, a workout, a
+   breathing exercise) stays alive and visible with the wrist down: an
+   extended runtime or workout session on watchOS, a foreground service
+   with an Ongoing Activity on Wear OS (a Live Update on Wear OS 7). The
+   elapsed time the system shows advances without the script.
+2. **notifications** — local notifications: permission, immediate and
+   scheduled delivery, actions, and priority. The system draws the
+   notification; the script supplies its content and receives the chosen
+   action when the app is running or opens for it.
+3. **health, beyond workouts** — a heart-rate reading with the app in front
+   and daily totals such as steps, distance and energy. The CLI writes the
+   Wear OS permissions that match the configured target API.
+4. **motion** — accelerometer and gyroscope readings, and step count and
+   altitude where the watch has the sensor, as events while the app is in
+   front, at a capped sampling rate.
+5. **location** — one position, or a stream while the app is in front, with
+   when-in-use permission. Location in the background belongs to a workout
+   session only.
+6. **gesture and button input** — a button marked as the screen's primary
+   action answers the system's one-handed gesture (Double Tap from
+   watchOS 11, the one-handed gesture of Wear OS 7), and presses of a
+   watch's extra hardware buttons reach the script on Wear OS.
+7. **speech and cues** — spoken text and short cue sounds for timers and
+   workouts.
+8. **sign-in** — Sign in with Apple and saved passwords on watchOS,
+   Credential Manager on Wear OS, and OAuth that hands the browser step to
+   the phone. Tokens go to secure storage; no password is typed on the
+   watch.
+
+A capability that only one platform offers, or that needs an entitlement
+granted on request (home automation, water depth, fall detection, nearby
+ranging, on-device language models), is not a plugin in the box: app-owned
+native code covers it.
 
 ## Toward 1.0
 
@@ -240,8 +294,10 @@ of the following hold.
 
 - **Framework** — core, ui, wearx, the CLI, and the plugins cover the
   documented surface: the planned schema nodes on both renderers, app
-  lifecycle with state restoration, background sessions, real health
-  sensors, and phone-link with a companion contract.
+  lifecycle with state restoration, always-on display states, real health
+  sensors, phone-link with a companion contract, and the capabilities
+  listed for 0.x (sessions, notifications, motion, location, gesture and
+  button input, speech and cues, sign-in).
 - **Platforms** — watchOS and Wear OS both pass on physical watches and meet
   the store requirements current at release time.
 - **Developer tools** — one inspector, built once and embedded in three
@@ -308,8 +364,27 @@ engine sandbox in release hardening.
 
 - **Huawei Lite Wearable target** — compile the render tree to the JS+HML+CSS
   stack (the DSL was designed as a transpile source).
-- **Complications & tiles from the DSL** — WidgetKit complication and
-  ProtoLayout tile generated from a `glance()` declaration.
+- **Glanceable surfaces from the DSL** — generated from a `glance()`
+  declaration: complications and Smart Stack widgets on watchOS;
+  complications, tiles and, from Wear OS 7, widgets on Wear OS. The system
+  draws these without the script, so a declaration is serialized ahead of
+  time.
+- **Background tasks** — a handler the runtime runs without UI for a few
+  seconds: background refresh on watchOS, WorkManager on Wear OS. It
+  arrives with the glanceable surfaces, which are its main use and, on
+  watchOS, a condition for the system to grant the time.
+- **Push notifications** — token registration and delivery through APNs
+  and FCM into the notifications plugin.
+- **Bluetooth LE** — the central role: scan, connect, read, write and
+  subscribe with the app in front, then reconnection and alerts in the
+  background within each platform's limits.
+- **Audio** — long-form playback and recording with the background modes
+  and foreground-service types they need, and media controls.
+- **Passive health data** — background delivery of health samples and
+  events to a native listener that hands them to the script when it next
+  runs.
+- **Calendar and reminders, payments, and voice and system actions** — as
+  each has a counterpart on both platforms.
 
 ## Known architectural debts (tracked, not hidden)
 
@@ -339,6 +414,12 @@ engine sandbox in release hardening.
   inert in release builds but still part of the bundle, because the packages
   build as CommonJS and the bundler cannot remove calls across modules.
   Minification keeps the cost small; ESM builds would remove it.
+- **Wear OS target API**: the shell targets API 35, the current floor for
+  Wear OS apps on Google Play. Target 36 replaces the heart-rate permission
+  and keeps an app resumed in ambient mode; target 37 adds a local-network
+  permission and stricter rules for audio in the background. The move is
+  made together with the Material 3 migration, which already takes the
+  shell to Kotlin 2 and a current Android Gradle Plugin.
 - **Engine currency and the lowering stage**: the vendored QuickJS is the
   2026-06-04 release and the Wear OS shell pins Rhino 1.7.15.1, the patch
   release of its line. Both need re-checking against upstream before each
@@ -371,3 +452,7 @@ syntax at parse time.
   only, per the
   [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/),
   2.5.2). The dev loop's reload path exists only in debug builds.
+- What the platforms do not give a watch app: a web view on either
+  platform, speech recognition as an API and NFC tag reading on watchOS,
+  starting a Live Activity from the watch, starting an ECG measurement
+  (recorded ones can be read), and the Wear OS Data Layer with an iPhone.
