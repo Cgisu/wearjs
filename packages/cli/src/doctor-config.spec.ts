@@ -184,6 +184,42 @@ describe('reviewConfig', () => {
       ).toEqual([])
     })
 
+    it('notes the App ID capability for Sign in with Apple, and the key without the capability', () => {
+      const on = {
+        capabilities: { signIn: true },
+        watchos: { teamId: 'ABCDE12345', signInWithApple: true },
+      }
+      const findings = review({
+        config: on,
+        dependencies: ['@wearjs/plugin-sign-in'],
+        platforms: { watchos: true, wearos: false },
+      })
+      expect(find(findings, 'sign-in-with-apple')).toMatchObject({ level: 'note' })
+      expect(find(findings, 'sign-in-with-apple').fix).toContain('.watchkitapp')
+      expect(find(findings, 'sign-in-with-apple').fix).toContain('guideline 4.8')
+      // Web sign-in alone, or no watchOS platform: nothing to say.
+      expect(
+        ids(
+          review({
+            config: { capabilities: { signIn: true }, watchos: { teamId: 'ABCDE12345' } },
+            dependencies: ['@wearjs/plugin-sign-in'],
+            platforms: { watchos: true, wearos: true },
+          }),
+        ),
+      ).toEqual([])
+      expect(
+        ids(
+          review({
+            config: on,
+            dependencies: ['@wearjs/plugin-sign-in'],
+            platforms: { watchos: false, wearos: true },
+          }),
+        ),
+      ).toEqual([])
+      const unused = review({ config: { watchos: { signInWithApple: true } } })
+      expect(find(unused, 'sign-in-with-apple-unused')).toMatchObject({ level: 'warning' })
+    })
+
     it('notes that plain storage is unencrypted unless secure storage is on', () => {
       const findings = review({ dependencies: ['@wearjs/plugin-storage'] })
       expect(find(findings, 'storage-not-encrypted')).toMatchObject({ level: 'note' })

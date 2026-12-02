@@ -42,6 +42,12 @@ export interface WearConfig {
     locationUsageDescription?: string
     /** Extended runtime session type; required for the watchOS shell when `capabilities.sessions` is on. */
     sessionType?: 'self-care' | 'mindfulness' | 'physical-therapy'
+    /**
+     * Adds the Sign in with Apple entitlement to the watch app when
+     * `capabilities.signIn` is on. The App ID needs the capability in the
+     * developer account first, or builds for a real watch fail. Default false.
+     */
+    signInWithApple?: boolean
   }
   wearos?: {
     applicationId?: string
@@ -57,7 +63,7 @@ export interface WearConfig {
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
    * `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`,
-   * `buttons` and `speech` are opt-in.
+   * `buttons`, `speech` and `signIn` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -84,6 +90,8 @@ export interface WearConfig {
     buttons?: boolean
     /** Spoken text and cue sounds via @wearjs/plugin-speech. Default off. */
     speech?: boolean
+    /** Sign in with Apple, Credential Manager and OAuth via @wearjs/plugin-sign-in. Default off. */
+    signIn?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -233,6 +241,10 @@ export function validateConfig(raw: unknown): WearConfig {
   const encryption = config.watchos?.usesNonExemptEncryption as unknown
   if (encryption !== undefined && typeof encryption !== 'boolean') {
     throw new ConfigError('watchos.usesNonExemptEncryption must be true or false')
+  }
+  const signInWithApple = config.watchos?.signInWithApple as unknown
+  if (signInWithApple !== undefined && typeof signInWithApple !== 'boolean') {
+    throw new ConfigError('watchos.signInWithApple must be true or false')
   }
   for (const key of HEALTH_USAGE_KEYS) {
     const text = config.watchos?.[key] as unknown

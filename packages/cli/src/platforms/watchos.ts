@@ -32,9 +32,10 @@ import { wearNotificationsSwift } from './watchos-notifications'
 import { wearMotionSwift } from './watchos-motion'
 import { wearLocationSwift } from './watchos-location'
 import { wearSpeechSwift } from './watchos-speech'
+import { wearSignInSwift } from './watchos-signin'
 import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
-import { ConfigError, requireHealthUsageDescriptions } from '../config'
+import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
@@ -165,7 +166,7 @@ export const yamlString = (value: string): string => JSON.stringify(value)
 const WATCH_ENTITLEMENTS = 'Watch.entitlements'
 
 /** Entitlements of the watch app, one block of YAML properties per capability. */
-const entitlementProperties = (capabilities: ShellCapabilities): string[] => [
+const entitlementProperties = (capabilities: ShellCapabilities, config: WearConfig): string[] => [
   ...(capabilities.health
     ? ['com.apple.developer.healthkit: true', 'com.apple.developer.healthkit.access: []']
     : []),
@@ -174,6 +175,11 @@ const entitlementProperties = (capabilities: ShellCapabilities): string[] => [
     : []),
   // Rewritten to production by the export for distribution.
   ...(capabilities.push ? ['aps-environment: development'] : []),
+  // Sign in with Apple only when asked for: a build for a real watch fails
+  // unless the App ID has the capability, and web sign-in does not need it.
+  ...(capabilities.signIn && config.watchos?.signInWithApple === true
+    ? ['com.apple.developer.applesignin: [Default]']
+    : []),
 ]
 
 const projectYml = (ctx: PlatformContext): string => {
@@ -307,7 +313,7 @@ const projectYml = (ctx: PlatformContext): string => {
       INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
       INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
 `
-  const entitlements = entitlementProperties(resolveCapabilities(ctx.config))
+  const entitlements = entitlementProperties(resolveCapabilities(ctx.config), ctx.config)
   const watchEntitlements = entitlements.length
     ? `    entitlements:
       path: ${WATCH_ENTITLEMENTS}
@@ -472,6 +478,16 @@ export const watchosPlatform: PlatformDefinition = {
       ...(resolveCapabilities(ctx.config).speech
         ? [{ path: 'Sources/WearSpeech.swift', content: wearSpeechSwift }]
         : []),
+      // Sign in with Apple, the web session and the plugin calls; only with the
+      // capability. Sign in with Apple runs only with watchos.signInWithApple.
+      ...(resolveCapabilities(ctx.config).signIn
+        ? [
+            {
+              path: 'Sources/WearSignIn.swift',
+              content: wearSignInSwift(ctx.config.watchos?.signInWithApple === true),
+            },
+          ]
+        : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications
         ? [
@@ -554,7 +570,7 @@ export const watchosPlatform: PlatformDefinition = {
       ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\n${entitlementProperties(resolveCapabilities(ctx.config)).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
+        content: `*.xcodeproj/\nInfo.plist\n${entitlementProperties(resolveCapabilities(ctx.config), ctx.config).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {

@@ -36,6 +36,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-sign-in` behind `capabilities.signIn`: Sign in with Apple
+  on watchOS (its entitlement only with the new `watchos.signInWithApple`),
+  Google accounts and saved passwords through Credential Manager on Wear OS,
+  and OAuth 2 with PKCE (S256) that returns the authorization code for the
+  app's server: in a web session on the watch on watchOS, with the browser
+  step on the phone on Wear OS. The shells create the verifier and the
+  state and check the state on return; credentials are never logged. Also
+  `getCredentialState` and the `revoked` event on watchOS, and `signOut`. A
+  development reload drops a sign-in that waits.
+- `NativeBridge.call` takes a `redact` option that keeps a call's arguments
+  and result out of developer-tools events.
 - `@wearjs/plugin-speech` behind `capabilities.speech`: spoken text with a
   rate and a language, interrupted by the next `speak` or by `stop`, and
   five short cue sounds synthesized as tones (AVSpeechSynthesizer and

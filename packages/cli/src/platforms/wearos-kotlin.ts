@@ -81,15 +81,22 @@ ${
     super.onCreate(savedInstanceState)
     runtime = WearRuntime(this, model)
 ${
-  needsPermissionLauncher
-    ? `    runtime.permissionPrompt = { names, done ->
+  capabilities.signIn
+    ? `    // Credential Manager shows its sheet from this activity, and the sign-in
+    // calls run in its lifecycle scope.
+    runtime.signInActivity = this
+`
+    : ''
+}${
+    needsPermissionLauncher
+      ? `    runtime.permissionPrompt = { names, done ->
       permissionWaiting.add(done)
       permissionLauncher.launch(names)
       true
     }
 `
-    : ''
-}${
+      : ''
+  }${
     capabilities.notifications
       ? `    // A notification's tap or button opened the app: hand the choice to the script.
     // Not when the system restores the activity (savedInstanceState) or brings it back
@@ -294,7 +301,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}${capabilities.signIn ? '    registerSignInPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -590,6 +597,32 @@ ${
 `
       : ''
   }${
+    capabilities.signIn
+      ? `
+  // ---- built-in SignIn plugin (@wearjs/plugin-sign-in), opt-in ----
+
+  /**
+   * Set by MainActivity: Credential Manager shows its sheet from the activity,
+   * and the sign-in calls run in the activity's lifecycle scope.
+   */
+  @Volatile internal var signInActivity: androidx.activity.ComponentActivity? = null
+
+  private lateinit var signInSource: WearSignInSource
+
+  /**
+   * The calls go to WearSignInSource (WearSignInSource.kt): Credential Manager
+   * and RemoteAuthClient. Its results carry credentials and are never logged.
+   */
+  private fun registerSignInPlugin() {
+    val source = WearSignInSource(appContext) { signInActivity }
+    signInSource = source
+    // A sign-in the old script started is dropped when a reload replaces it.
+    scriptResetHooks.add { source.reset() }
+    registerPlugin("SignIn") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
+  }${
     capabilities.motion
       ? `
   // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
@@ -752,7 +785,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}${capabilities.signIn ? '    signInSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

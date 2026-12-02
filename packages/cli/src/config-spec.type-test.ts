@@ -70,6 +70,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     motionUsageDescription: 'Counts your steps.',
     locationUsageDescription: 'Shows how far you walked.',
     sessionType: 'mindfulness',
+    signInWithApple: true,
   },
   wearos: {
     applicationId: 'com.example.mywatchapp',
@@ -91,6 +92,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     location: true,
     buttons: true,
     speech: true,
+    signIn: true,
   },
   network: { allow: ['api.example.com'] },
   push: {

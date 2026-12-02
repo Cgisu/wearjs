@@ -321,11 +321,17 @@ keeps alive. In this order:
    play, the shell asks the system to lower other audio
    (AVSpeechSynthesizer and AVAudioEngine on watchOS, TextToSpeech and
    AudioTrack on Wear OS). Remaining: a run on a Wear OS watch.
-9. **sign-in** — Sign in with Apple and saved passwords on watchOS,
-   Credential Manager on Wear OS, and OAuth that hands the browser step to
-   the phone. Tokens go to secure storage; no password is typed on the
-   watch. The guide covers the server side: verifying an Apple sign-in and
-   revoking its tokens when the user deletes the account.
+9. **sign-in** — in place behind `capabilities.signIn`: Sign in with
+   Apple on watchOS (its entitlement with `watchos.signInWithApple`),
+   Google accounts and saved passwords through Credential Manager on
+   Wear OS, and OAuth with PKCE whose code the app's server exchanges, in a
+   web session on the watch on watchOS and with the browser step on the
+   phone on Wear OS. The app keeps its session in secure storage; no
+   password is typed on the watch, and saved passwords are left out on
+   watchOS, where the password request never completes. Remaining: the
+   `revoked` event on a watch, a run on a Wear OS watch, and the server
+   side in the guide: verifying an Apple sign-in and revoking its tokens
+   when the user deletes the account.
 10. **app attestation** — evidence for the app's own server that a request
     comes from the genuine app on a genuine device: App Attest and
     DeviceCheck on watchOS, the Play Integrity API on Wear OS. The script

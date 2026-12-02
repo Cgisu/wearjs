@@ -40,6 +40,7 @@ import {
 import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './wearos-location'
 import { wearButtonsKt, wearButtonsModelKt, wearButtonsModelTestKt } from './wearos-buttons'
 import { wearSpeechKt, wearSpeechModelKt, wearSpeechModelTestKt } from './wearos-speech'
+import { wearSignInKt, wearSignInModelKt, wearSignInModelTestKt } from './wearos-signin'
 import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
@@ -252,6 +253,19 @@ export const WEAR_INPUT_VERSION = '1.2.0'
 
 /** Ongoing activity library of the Sessions plugin. */
 export const WEAR_ONGOING_VERSION = '1.1.0'
+
+/** Credential Manager of the SignIn plugin, with its Google Play services provider. */
+export const CREDENTIALS_VERSION = '1.6.0'
+
+/**
+ * Sign in with Google for Credential Manager (GetGoogleIdOption). 1.2.x
+ * carries Kotlin 2.4 metadata, which the shell's Kotlin 2.1 compiler
+ * rejects; 1.1.1 compiles.
+ */
+export const GOOGLE_ID_VERSION = '1.1.1'
+
+/** RemoteAuthClient of the SignIn plugin: OAuth with the browser step on the phone. */
+export const WEAR_PHONE_INTERACTIONS_VERSION = '1.1.1'
 
 /** Fragment over the old release Google Play services libraries bring along. */
 const FRAGMENT_VERSION = '1.8.5'
@@ -797,6 +811,18 @@ ${
 `
       : ''
   }${
+    caps.signIn
+      ? `  // SignIn plugin: Credential Manager with its Google Play services provider,
+  // Sign in with Google, and RemoteAuthClient for OAuth on the phone. googleid
+  // stays at 1.1.1: 1.2.x carries Kotlin 2.4 metadata, which Kotlin 2.1 rejects.
+  implementation 'androidx.credentials:credentials:${CREDENTIALS_VERSION}'
+  implementation 'androidx.credentials:credentials-play-services-auth:${CREDENTIALS_VERSION}'
+  implementation 'com.google.android.libraries.identity.googleid:googleid:${GOOGLE_ID_VERSION}'
+  implementation 'androidx.wear:wear-phone-interactions:${WEAR_PHONE_INTERACTIONS_VERSION}'
+
+`
+      : ''
+  }${
     caps.push
       ? `  // Push: Firebase Cloud Messaging. The BoM picks the version of firebase-messaging;
   // the google-services plugin reads app/google-services.json.
@@ -1116,6 +1142,15 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearSpeechModel.kt`, content: wearSpeechModelKt() },
             { path: `${sourceDir}/WearSpeechSource.kt`, content: wearSpeechKt() },
             { path: `${testDir}/WearSpeechModelTest.kt`, content: wearSpeechModelTestKt() },
+          ]
+        : []),
+      // The SignIn sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.signIn
+        ? [
+            { path: `${sourceDir}/WearSignInModel.kt`, content: wearSignInModelKt() },
+            { path: `${sourceDir}/WearSignInSource.kt`, content: wearSignInKt() },
+            { path: `${testDir}/WearSignInModelTest.kt`, content: wearSignInModelTestKt() },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

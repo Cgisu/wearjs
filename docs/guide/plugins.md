@@ -403,6 +403,57 @@ Things the app should know:
 
 The native contract is in the [package README](../../packages/plugins/speech/README.md).
 
+## Sign-in
+
+`@wearjs/plugin-sign-in` signs the user in on the watch and hands the credential to the script: `getAvailability()`, `signInWithPlatform({ scopes?, nonce?, googleServerClientId? })`, `getCredentialState({ userId })`, `signInWithPassword()`, `signInWithWeb({ authorizationUrl, clientId, scope?, callbackScheme? })`, `signOut()`, and the `revoked` event. It keeps nothing: the app sends the credential to its own server, which verifies it and answers with the app's session, and the app keeps that session in [secure storage](#secure-storage).
+
+|                      | watchOS                                             | Wear OS                                      |
+| -------------------- | --------------------------------------------------- | -------------------------------------------- |
+| `signInWithPlatform` | Sign in with Apple, with `watchos.signInWithApple`  | Google accounts through Credential Manager   |
+| `signInWithPassword` | not available                                       | saved passwords through Credential Manager   |
+| `signInWithWeb`      | OAuth with PKCE, the page opens on the watch        | OAuth with PKCE, the page opens on the phone |
+| `getCredentialState` | the Apple ID credential state, and `revoked` events | not available                                |
+
+```ts
+import { SignIn } from '@wearjs/plugin-sign-in'
+import { SecureStorage } from '@wearjs/plugin-secure-storage'
+
+const grant = await SignIn.signInWithWeb({
+  authorizationUrl: 'https://auth.example.com/authorize',
+  clientId: 'watch-app',
+  scope: 'openid profile',
+  callbackScheme: 'com.example.app',
+})
+// The server exchanges grant.code with grant.codeVerifier and grant.redirectUri.
+const response = await fetch('https://api.example.com/session', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(grant),
+})
+const { session } = await response.json()
+await SecureStorage.set({ key: 'session', value: session })
+```
+
+Things the app should know:
+
+- The id token of `signInWithPlatform` proves nothing until the app's server verifies its signature, issuer, audience, expiry and nonce. `userId` is Apple's user identifier, or the `sub` claim of the Google token read without checking it.
+- Apple shares `email` and `name` on the first authorization only, when the scopes ask for them; the server keeps them then. On Wear OS they come with every Google sign-in that has them. A user who stops using Sign in with Apple with the app fires `revoked`, and `getCredentialState` answers `revoked` from then on.
+- `signInWithWeb` returns the authorization code, not tokens. The shell creates the PKCE verifier and the `state` with the platform's secure random source and checks the `state` on return; the app's server exchanges the code at the provider's token endpoint. On watchOS the redirect is `<callbackScheme>:/oauth`; on Wear OS the platform fixes it to `https://wear.googleapis.com/3p_auth/<application id>`, and the result's `redirectUri` is the one used.
+- Sign in with Apple needs `watchos.signInWithApple`, which adds its entitlement, and the Sign in with Apple capability on the App ID of the watch app in the Apple Developer account. Without them `signInWithPlatform` and `getCredentialState` reject:
+
+```text message
+SignIn.<method> failed: Sign in with Apple is not set up for this app (set "watchos.signInWithApple": true in wear.config.json, run wear sync, and give the App ID the Sign in with Apple capability)
+```
+
+- The App ID capability can be added in the Apple Developer account; with automatic signing, signing in to Xcode with the team's account and building once lets Xcode add it.
+- Sign in with Apple on watchOS needs a passcode on the watch. Without one the system asks the user to create one, and the call ends as `cancelled`.
+- Wear OS needs the server's OAuth client id for Google accounts: `SignIn.signInWithPlatform needs googleServerClientId on Wear OS`. Credential Manager needs a recent Wear OS version and Google Play services on the watch; check `getAvailability()` and fall back to web sign-in.
+- App Review guideline 4.8 asks an app that offers a third-party or social login to offer an equivalent option such as Sign in with Apple as well. The Wear OS app quality guidelines ask that the user never types a password on the watch, that the app offers at least two ways to sign in, and that it keeps a guest mode where it can work without an account.
+- One sign-in runs at a time; a second call rejects with `SignIn.<method> failed: a sign-in is already in progress`. Closing the sheet or the page rejects with `SignIn.<method> failed: cancelled`.
+- In a development build with the developer tools attached, the inspector shows the sign-in calls with `[redacted]` in place of their arguments and results.
+
+The native contract is in the [package README](../../packages/plugins/sign-in/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -421,6 +472,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.buttons`       | `false` | The buttons handler; on Wear OS `androidx.wear:wear-input` for the button list.                                                                                                                      |
 | `capabilities.location`      | `false` | The location handler; on watchOS `NSLocationWhenInUseUsageDescription` from `watchos.locationUsageDescription`, on Wear OS the fine and coarse location permissions and the fused location provider. |
 | `capabilities.speech`        | `false` | The speech handler; on Wear OS a `<queries>` entry for the text-to-speech service in the manifest.                                                                                                   |
+| `capabilities.signIn`        | `false` | The sign-in handler; on watchOS the Sign in with Apple entitlement when `watchos.signInWithApple` is true, on Wear OS Credential Manager, Sign in with Google and `wear-phone-interactions`.         |
 
 ```json wear.config.json fragment
 {
@@ -438,7 +490,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the twelve is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the thirteen is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -495,4 +547,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), [buttons](../../packages/plugins/buttons/README.md), and [speech](../../packages/plugins/speech/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), [buttons](../../packages/plugins/buttons/README.md), [speech](../../packages/plugins/speech/README.md), and [sign-in](../../packages/plugins/sign-in/README.md).

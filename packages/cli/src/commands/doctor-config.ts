@@ -57,6 +57,7 @@ const PLUGIN_PACKAGE: Record<Exclude<keyof ShellCapabilities, 'push'>, string> =
   location: '@wearjs/plugin-location',
   buttons: '@wearjs/plugin-buttons',
   speech: '@wearjs/plugin-speech',
+  signIn: '@wearjs/plugin-sign-in',
 }
 
 const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
@@ -71,6 +72,7 @@ const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
   location: 'location',
   buttons: 'buttons',
   speech: 'speech',
+  signIn: 'sign-in',
 }
 
 const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof typeof PLUGIN_PACKAGE)[]
@@ -187,6 +189,24 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'capabilities.phoneLink is on: the watchOS app ships inside a companion iPhone app instead of a watch-only container.',
       'If the app is already on the App Store as a watch-only app, adding an iPhone app is not a plain update and existing users may not receive it; try the transition with TestFlight before releasing.',
+    )
+  }
+
+  // Sign in with Apple: an entitlement the App ID has to allow, and a review rule.
+  if (resolved.signIn && platforms.watchos && config.watchos?.signInWithApple === true) {
+    add(
+      'sign-in-with-apple',
+      'note',
+      'watchos.signInWithApple is on: the watch app carries the Sign in with Apple entitlement, and a build for a real watch fails unless its App ID allows it.',
+      'Turn on Sign in with Apple for the App ID of the watch app (the bundle id plus ".watchkitapp") in the Apple Developer account; with automatic signing, signing in to Xcode with the team\'s account and building once adds it. App Review asks that an app offering another account sign-in also offers Sign in with Apple (guideline 4.8).',
+    )
+  }
+  if (config.watchos?.signInWithApple === true && !resolved.signIn) {
+    add(
+      'sign-in-with-apple-unused',
+      'warning',
+      'watchos.signInWithApple is true but capabilities.signIn is off, so the entitlement is not added.',
+      'Set "capabilities.signIn" to true in wear.config.json and run "wear sync", or remove "watchos.signInWithApple".',
     )
   }
 

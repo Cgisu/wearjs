@@ -139,6 +139,13 @@ export const CONFIG_SPEC = {
         pattern: NON_BLANK,
         example: 'Shows how far you have walked.',
       },
+      signInWithApple: {
+        type: 'boolean',
+        default: false,
+        description:
+          'With `capabilities.signIn`, adds the Sign in with Apple entitlement (`com.apple.developer.applesignin`) to the watch app. The App ID needs the Sign in with Apple capability in the developer account first, or builds for a real watch fail. Off, `SignIn.signInWithPlatform` rejects on watchOS and web sign-in still works.',
+        example: true,
+      },
       sessionType: {
         type: 'string',
         enum: ['self-care', 'mindfulness', 'physical-therapy'],
@@ -278,6 +285,13 @@ export const CONFIG_SPEC = {
         default: false,
         description:
           'Spoken text and short cue sounds through @wearjs/plugin-speech. On watchOS AVSpeechSynthesizer and synthesized tones; on Wear OS TextToSpeech, with the text-to-speech service query in the manifest, and synthesized tones.',
+        example: true,
+      },
+      signIn: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Sign-in through @wearjs/plugin-sign-in. On watchOS Sign in with Apple (its entitlement only with `watchos.signInWithApple`) and OAuth in a web session on the watch; on Wear OS Credential Manager with Google accounts and saved passwords, and OAuth with the browser step on the phone (androidx.credentials, googleid and wear-phone-interactions).',
         example: true,
       },
     },

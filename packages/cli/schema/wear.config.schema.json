@@ -99,6 +99,12 @@
           "pattern": "\\S",
           "examples": ["Shows how far you have walked."]
         },
+        "signInWithApple": {
+          "type": "boolean",
+          "description": "With `capabilities.signIn`, adds the Sign in with Apple entitlement (`com.apple.developer.applesignin`) to the watch app. The App ID needs the Sign in with Apple capability in the developer account first, or builds for a real watch fail. Off, `SignIn.signInWithPlatform` rejects on watchOS and web sign-in still works.",
+          "default": false,
+          "examples": [true]
+        },
         "sessionType": {
           "type": "string",
           "description": "The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.",
@@ -221,6 +227,12 @@
         "speech": {
           "type": "boolean",
           "description": "Spoken text and short cue sounds through @wearjs/plugin-speech. On watchOS AVSpeechSynthesizer and synthesized tones; on Wear OS TextToSpeech, with the text-to-speech service query in the manifest, and synthesized tones.",
+          "default": false,
+          "examples": [true]
+        },
+        "signIn": {
+          "type": "boolean",
+          "description": "Sign-in through @wearjs/plugin-sign-in. On watchOS Sign in with Apple (its entitlement only with `watchos.signInWithApple`) and OAuth in a web session on the watch; on Wear OS Credential Manager with Google accounts and saved passwords, and OAuth with the browser step on the phone (androidx.credentials, googleid and wear-phone-interactions).",
           "default": false,
           "examples": [true]
         }

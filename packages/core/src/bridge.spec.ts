@@ -4,6 +4,7 @@ import {
   createNativeBridge,
   getBridge,
   NativeBridge,
+  REDACTED,
   resetBridge,
 } from './bridge'
 import { resetDevtools } from './devtools/hook'
@@ -191,6 +192,27 @@ describe('NativeBridge developer-tools events', () => {
     await expect(call).rejects.toThrow('not found')
 
     expect(bridgeEvents()[1]).toMatchObject({ phase: 'response', error: 'not found' })
+  })
+
+  it('records a redacted call without its arguments and result', async () => {
+    const { bridge, posted } = make()
+    const call = bridge.call('SignIn', 'signInWithPassword', { hint: 'a' }, { redact: true })
+    expect(posted[0].args).toEqual({ hint: 'a' })
+    bridge.handleResponse(posted[0].callbackId, JSON.stringify({ password: 'secret' }))
+    await expect(call).resolves.toEqual({ password: 'secret' })
+    const failed = bridge.call('SignIn', 'signInWithWeb', { clientId: 'c' }, { redact: true })
+    bridge.handleResponse(posted[1].callbackId, undefined, 'SignIn.signInWithWeb failed: cancelled')
+    await expect(failed).rejects.toThrow('cancelled')
+
+    const events = bridgeEvents()
+    expect(events.map(event => [event.phase, event.args, event.data, event.error])).toEqual([
+      ['request', REDACTED, undefined, undefined],
+      ['response', undefined, REDACTED, undefined],
+      ['request', REDACTED, undefined, undefined],
+      ['response', undefined, undefined, 'SignIn.signInWithWeb failed: cancelled'],
+    ])
+    expect(JSON.stringify(events)).not.toContain('secret')
+    expect(typeof events[1].durationMs).toBe('number')
   })
 
   it('records a native event', () => {

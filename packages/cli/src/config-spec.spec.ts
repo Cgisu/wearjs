@@ -232,6 +232,21 @@ describe('config spec defaults', () => {
     'capabilities.speech': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).speech).toBe(def('capabilities.speech'))
     },
+    'capabilities.signIn': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).signIn).toBe(def('capabilities.signIn'))
+    },
+    'watchos.signInWithApple': () => {
+      // Off by default: the entitlement is left out even with the capability on.
+      expect(def('watchos.signInWithApple')).toBe(false)
+      const files = getPlatformDefinition('watchos').generate({
+        projectDir: '/p',
+        platformDir: '/p/platforms/watchos',
+        config: validateConfig({ ...MINIMAL, capabilities: { signIn: true } }),
+      })
+      const project = files.find(f => f.path === 'project.yml')?.content.toString() ?? ''
+      expect(project).toContain('PRODUCT_BUNDLE_IDENTIFIER')
+      expect(project).not.toContain('com.apple.developer.applesignin')
+    },
     'capabilities.sessions': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
         def('capabilities.sessions'),

@@ -66,7 +66,7 @@ export interface WearNetworkConfig {
   allow?: string[]
 }
 
-/** Native capabilities: `health`, `secureStorage`, `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`, `buttons` and `speech` are opt-in; `haptics` and `storage` default to on. */
+/** Native capabilities: `health`, `secureStorage`, `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`, `buttons`, `speech` and `signIn` are opt-in; `haptics` and `storage` default to on. */
 export interface WearCapabilities {
   /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
   health?: boolean
@@ -92,6 +92,8 @@ export interface WearCapabilities {
   buttons?: boolean
   /** Spoken text and cue sounds via @wearjs/plugin-speech. Default off. */
   speech?: boolean
+  /** Sign in with Apple, Credential Manager and OAuth via @wearjs/plugin-sign-in. Default off. */
+  signIn?: boolean
 }
 
 /** Apple watchOS settings (developer.apple.com/watchos). */
@@ -111,6 +113,8 @@ export interface WatchosConfig {
   healthShareUsageDescription?: string
   /** NSHealthUpdateUsageDescription; required when `capabilities.health` is on. */
   healthUpdateUsageDescription?: string
+  /** The Sign in with Apple entitlement, with `capabilities.signIn`. Default false. */
+  signInWithApple?: boolean
 }
 
 /** Wear OS settings (developer.android.com/training/wearables). */

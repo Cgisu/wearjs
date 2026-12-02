@@ -54,7 +54,7 @@ Reading heart rate, steps, or energy makes the app a health and fitness app in b
 `@wearjs/plugin-secure-storage` keeps values in Keychain Services on watchOS and under a non-exportable Android Keystore key on Wear OS, and excludes the values file from backup and device transfer ([Plugins](plugins.md#secure-storage)). Its limits:
 
 - It does not protect against a compromised device or a debugger attached to the app.
-- In a debug build with the developer tools attached, the inspector shows bridge arguments and results, including stored values. Release builds do not attach the tools.
+- In a debug build with the developer tools attached, the inspector shows bridge arguments and results, including stored values. Calls made with the bridge's `redact` option, the credential-carrying calls of `@wearjs/plugin-sign-in` among them, show `[redacted]` in their place. Release builds do not attach the tools.
 - In development outside a watch, the fallback keeps values in memory only.
 
 ## The development channel

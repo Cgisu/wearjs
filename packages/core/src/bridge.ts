@@ -23,7 +23,23 @@ interface PendingCall {
   plugin: string
   method: string
   startedAt: number
+  redact: boolean
 }
+
+/** Options of {@link NativeBridge.call}. */
+export interface BridgeCallOptions {
+  /** Rejects with a TIMEOUT WearError when the host has not answered by then. */
+  timeoutMs?: number
+  /**
+   * Keeps the arguments and the result out of developer-tools events, which
+   * show {@link REDACTED} in their place; the call, its duration and an error
+   * message are still recorded. For calls that carry credentials.
+   */
+  redact?: boolean
+}
+
+/** What developer-tools events show in place of redacted arguments and results. */
+export const REDACTED = '[redacted]'
 
 export interface BridgeGlobals extends PlatformGlobals {
   WearWatchosBridge?: { postMessage(message: string): void }
@@ -49,13 +65,14 @@ export class NativeBridge {
   /**
    * Call a native plugin method. `timeoutMs` (opt-in) rejects with a
    * TIMEOUT WearError if the host never answers, so a broken native
-   * handler cannot leak a pending promise forever.
+   * handler cannot leak a pending promise forever. `redact` keeps the
+   * arguments and the result out of developer-tools events.
    */
   call<R = unknown>(
     plugin: string,
     method: string,
     args: unknown = {},
-    options: { timeoutMs?: number } = {},
+    options: BridgeCallOptions = {},
   ): Promise<R> {
     const callbackId = `${plugin}.${method}.${++this.nextId}`
     return new Promise<R>((resolve, reject) => {
@@ -68,17 +85,27 @@ export class NativeBridge {
         fn(value)
       }
       const startedAt = devtoolsEnabled() ? Date.now() : 0
+      const redact = options.redact === true
       this.pending.set(callbackId, {
         resolve: settle(resolve as (value: never) => void) as (value: unknown) => void,
         reject: settle(reject as (value: never) => void),
         plugin,
         method,
         startedAt,
+        redact,
       })
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => {
           if (this.pending.delete(callbackId)) {
-            this.traceResponse(plugin, method, callbackId, startedAt, undefined, 'timed out')
+            this.traceResponse(
+              plugin,
+              method,
+              callbackId,
+              startedAt,
+              redact,
+              undefined,
+              'timed out',
+            )
             reject(
               new WearError(
                 `${plugin}.${method} timed out after ${options.timeoutMs}ms`,
@@ -90,11 +117,18 @@ export class NativeBridge {
       }
       try {
         if (devtoolsEnabled()) {
-          emitDevtools({ type: 'bridge', phase: 'request', plugin, method, callbackId, args })
+          emitDevtools({
+            type: 'bridge',
+            phase: 'request',
+            plugin,
+            method,
+            callbackId,
+            args: redact ? REDACTED : args,
+          })
         }
         this.transport.post(JSON.stringify({ callbackId, plugin, method, args }))
       } catch (error) {
-        this.traceResponse(plugin, method, callbackId, startedAt, undefined, String(error))
+        this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, String(error))
         if (timer !== undefined) {
           clearTimeout(timer)
         }
@@ -119,18 +153,34 @@ export class NativeBridge {
       return
     }
     this.pending.delete(callbackId)
-    const { plugin, method } = pending
+    const { plugin, method, redact } = pending
     if (errorMessage) {
-      this.traceResponse(plugin, method, callbackId, pending.startedAt, undefined, errorMessage)
+      this.traceResponse(
+        plugin,
+        method,
+        callbackId,
+        pending.startedAt,
+        redact,
+        undefined,
+        errorMessage,
+      )
       pending.reject(new WearError(errorMessage, 'INVALID_RESPONSE'))
       return
     }
     try {
       const data = dataJson === undefined || dataJson === '' ? undefined : JSON.parse(dataJson)
-      this.traceResponse(plugin, method, callbackId, pending.startedAt, data)
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, data)
       pending.resolve(data)
     } catch {
-      this.traceResponse(plugin, method, callbackId, pending.startedAt, undefined, 'malformed')
+      this.traceResponse(
+        plugin,
+        method,
+        callbackId,
+        pending.startedAt,
+        redact,
+        undefined,
+        'malformed',
+      )
       pending.reject(new WearError(`Malformed response for ${callbackId}`, 'INVALID_RESPONSE'))
     }
   }
@@ -161,6 +211,7 @@ export class NativeBridge {
     method: string,
     callbackId: string,
     startedAt: number,
+    redact: boolean,
     data?: unknown,
     error?: string,
   ): void {
@@ -171,7 +222,7 @@ export class NativeBridge {
         plugin,
         method,
         callbackId,
-        data,
+        data: redact && data !== undefined ? REDACTED : data,
         error,
         durationMs: Date.now() - startedAt,
       })
