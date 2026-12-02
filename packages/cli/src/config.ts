@@ -41,6 +41,8 @@ export interface WearConfig {
     applicationId?: string
     minSdkVersion?: number
     targetSdkVersion?: number
+    /** Firebase google-services.json for push on Wear OS (relative to the project, or `~/…`). */
+    googleServicesFile?: string
   }
   /**
    * Platform capabilities. Each flag gates both the native handler
@@ -79,6 +81,8 @@ export interface WearConfig {
   push?: {
     apnsKeyId?: string
     apnsKeyPath?: string
+    /** Firebase service account key for sending to Wear OS; outside the project. */
+    fcmServiceAccountPath?: string
   }
 }
 
@@ -270,6 +274,22 @@ export function validateConfig(raw: unknown): WearConfig {
   const apnsKeyPath = config.push?.apnsKeyPath as unknown
   if (apnsKeyPath !== undefined && (typeof apnsKeyPath !== 'string' || apnsKeyPath.trim() === '')) {
     throw new ConfigError('push.apnsKeyPath must be a path to the .p8 key file')
+  }
+  const serviceAccount = config.push?.fcmServiceAccountPath as unknown
+  if (
+    serviceAccount !== undefined &&
+    (typeof serviceAccount !== 'string' || serviceAccount.trim() === '')
+  ) {
+    throw new ConfigError(
+      'push.fcmServiceAccountPath must be a path to the service account JSON file',
+    )
+  }
+  const googleServices = config.wearos?.googleServicesFile as unknown
+  if (
+    googleServices !== undefined &&
+    (typeof googleServices !== 'string' || googleServices.trim() === '')
+  ) {
+    throw new ConfigError('wearos.googleServicesFile must be a path to google-services.json')
   }
   const allow = config.network?.allow
   if (allow !== undefined) {

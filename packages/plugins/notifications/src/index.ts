@@ -66,7 +66,7 @@ export interface NotificationActionEvent {
 
 /** What `registerForPush` resolves with: the device token and where it is valid. */
 export interface PushRegistration {
-  /** The device token as lowercase hex (APNs) or the registration token (FCM). */
+  /** The device token as lowercase hex (APNs, watchOS) or the registration token (FCM, Wear OS). */
   token: string
   platform: 'apns' | 'fcm'
   /** Which push service environment the token belongs to. */
@@ -235,7 +235,7 @@ export interface NotificationsPlugin {
    * registration after an install can take minutes, so register at each
    * start and send the token to whoever sends pushes. Without notification
    * permission, alert pushes arrive silently: ask with `requestPermissions`
-   * first. Needs `capabilities.push`; rejects when it is off and on Wear OS.
+   * first. Needs `capabilities.push`; rejects when it is off.
    */
   registerForPush(): Promise<PushRegistration>
   /**

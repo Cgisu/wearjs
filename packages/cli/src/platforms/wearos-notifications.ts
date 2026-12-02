@@ -7,6 +7,7 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
+import { PUSH_DISABLED_MESSAGE } from './wearos-push'
 
 /** The receiver an alarm starts; the manifest declares it. */
 export const NOTIFICATION_RECEIVER = `${SHELL_PACKAGE}.WearNotificationReceiver`
@@ -411,6 +412,7 @@ class WearNotificationsStoreTest {
 export const wearNotificationsKt = (
   applicationId: string,
   packageName: string = SHELL_PACKAGE,
+  push = false,
 ): string => `package ${packageName}
 
 import android.annotation.SuppressLint
@@ -604,7 +606,11 @@ class WearNotificationsSource(
           "cancel" -> cancel(args, once)
           "getPending" -> getPending(once)
           "takeActions" -> takeActions(once)
-          "registerForPush" -> once(null, "Notifications.registerForPush is not available on Wear OS yet")
+${
+  push
+    ? '          "registerForPush" -> WearPush.request(once)'
+    : `          "registerForPush" -> once(null, "${PUSH_DISABLED_MESSAGE.replace(/"/g, '\\"')}")`
+}
           else -> once(null, "Notifications.$method is not supported")
         }
       } catch (error: Exception) {

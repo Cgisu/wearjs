@@ -275,14 +275,15 @@ keeps alive. In this order:
    action when the app is running or opens for it, also when the action
    launched the app. Remaining: a run on a Wear OS watch, repeating
    schedules, and handling an action without opening the app.
-3. **push notifications** — in place on watchOS behind `capabilities.push`:
-   token registration and delivery straight to the watch app through APNs,
-   into the notifications plugin; the system shows a pushed notification at
+3. **push notifications** — in place behind `capabilities.push`: token
+   registration and delivery straight to the watch app through APNs on
+   watchOS and Firebase Cloud Messaging on Wear OS, into the notifications
+   plugin; the system shows a pushed notification at
    once, also while the app is closed, and a tap reaches the same `action`
    listener. `wear push` sends one from the developer's machine, with the
    signing key kept outside the project, so a script or a build can notify
-   the watch when it finishes. Remaining: FCM on Wear OS, actions on pushed
-   notifications, and a production send from a TestFlight build.
+   the watch when it finishes. Remaining: a run on a Wear OS watch, actions
+   on pushed notifications, and a production send from a TestFlight build.
 4. **health, beyond workouts** — a heart-rate reading with the app in front
    and daily totals such as steps, distance and energy. The CLI writes the
    Wear OS permissions that match the configured target API.

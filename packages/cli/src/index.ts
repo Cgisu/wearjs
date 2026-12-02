@@ -331,13 +331,14 @@ export function buildProgram(cwd = process.cwd()): Command {
 
   program
     .command('push')
-    .description('Send a push notification to the app on a watch through APNs')
+    .description('Send a push notification to the app on a watch through APNs or Firebase')
     .requiredOption('--title <text>', 'notification title')
     .option('--body <text>', 'notification text')
     .option('--data <json>', 'a JSON object delivered to the app with the notification')
     .option('--priority <level>', 'low | default | high', 'default')
     .option('--id <id>', 'notification id (default: push- and the time in milliseconds)')
-    .option('--token <hex>', 'device token (default: the cached one, else read from the watch)')
+    .option('--platform <platform>', 'watchos | wearos (default: the platform the project has)')
+    .option('--token <token>', 'device token (default: the cached one, else read from the watch)')
     .option('--production', 'send through api.push.apple.com instead of the sandbox')
     .option(
       '--project <dir>',

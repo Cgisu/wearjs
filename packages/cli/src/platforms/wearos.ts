@@ -1,4 +1,5 @@
 import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
 import { assetFiles } from '../assets'
@@ -45,6 +46,15 @@ import {
   wearNotificationsStoreKt,
   wearNotificationsStoreTestKt,
 } from './wearos-notifications'
+import {
+  FIREBASE_BOM_VERSION,
+  GOOGLE_SERVICES_PLUGIN_VERSION,
+  GOOGLE_SERVICES_TARGET,
+  PUSH_SERVICE,
+  wearPushKt,
+  wearPushModelKt,
+  wearPushModelTestKt,
+} from './wearos-push'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 import {
   keepXml,
@@ -346,6 +356,20 @@ ${
     </receiver>
 `
     : ''
+}${
+  caps.push
+    ? `
+    <!-- Firebase Cloud Messaging delivers the push data messages here. Only
+         the system sends MESSAGING_EVENT, so the service is not exported. -->
+    <service
+        android:name="${PUSH_SERVICE}"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+`
+    : ''
 }  </application>
 </manifest>
 `
@@ -498,6 +522,65 @@ const SIGNING_CONFIGS = `  signingConfigs {
     }
   }`
 
+/** A configured path: `~` or `~/…` from the home folder, anything else from the project. */
+export const resolveConfigPath = (
+  projectDir: string,
+  configured: string,
+  home: string = os.homedir(),
+): string =>
+  path.resolve(
+    projectDir,
+    configured === '~'
+      ? home
+      : configured.startsWith('~/')
+        ? path.join(home, configured.slice(2))
+        : configured,
+  )
+
+/**
+ * The google-services.json the config names, checked to belong to this
+ * application id. Never prints its contents (they carry an API key).
+ */
+const googleServicesContent = (ctx: PlatformContext): string => {
+  const applicationId = applicationIdFor(ctx)
+  const configured = ctx.config.wearos?.googleServicesFile
+  if (configured === undefined) {
+    throw new ConfigError(
+      'capabilities.push needs wearos.googleServicesFile: download google-services.json from the Firebase console ' +
+        `for the Android app with application id "${applicationId}" and set "wearos": { "googleServicesFile": "<path>" } in wear.config.json.`,
+    )
+  }
+  const file = resolveConfigPath(ctx.projectDir, configured)
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    throw new ConfigError(`wearos.googleServicesFile "${configured}" cannot be read (${file}).`)
+  }
+  let packages: string[]
+  try {
+    const clients = (JSON.parse(text) as { client?: unknown }).client
+    packages = (Array.isArray(clients) ? clients : []).flatMap(client => {
+      const name = (
+        client as { client_info?: { android_client_info?: { package_name?: unknown } } }
+      )?.client_info?.android_client_info?.package_name
+      return typeof name === 'string' ? [name] : []
+    })
+  } catch {
+    throw new ConfigError(
+      `wearos.googleServicesFile "${configured}" is not a google-services.json: it is not valid JSON.`,
+    )
+  }
+  if (!packages.includes(applicationId)) {
+    throw new ConfigError(
+      `wearos.googleServicesFile "${configured}" has no Android app for application id "${applicationId}" ` +
+        `(it lists: ${packages.length > 0 ? packages.join(', ') : 'none'}). ` +
+        'Download the google-services.json of that app from the Firebase console.',
+    )
+  }
+  return text
+}
+
 const appBuildGradle = (ctx: PlatformContext): string => {
   const caps = resolveCapabilities(ctx.config)
   const applicationId = applicationIdFor(ctx)
@@ -511,7 +594,7 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
   id 'org.jetbrains.kotlin.plugin.compose'
-}
+${caps.push ? "  id 'com.google.gms.google-services'\n" : ''}}
 
 ${SIGNING_PREAMBLE}
 
@@ -598,6 +681,22 @@ ${
   // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
   implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
 
+`
+      : ''
+  }${
+    caps.push
+      ? `  // Push: Firebase Cloud Messaging. The BoM picks the version of firebase-messaging;
+  // the google-services plugin reads app/google-services.json.
+  implementation platform('com.google.firebase:firebase-bom:${FIREBASE_BOM_VERSION}')
+  implementation 'com.google.firebase:firebase-messaging'
+${
+  caps.phoneLink
+    ? ''
+    : `  // play-services-base brings Fragment 1.1.0, which release lint rejects next
+  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
+  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
+`
+}
 `
       : ''
   }  // Local JVM tests for the render-tree parser (no emulator needed).
@@ -803,7 +902,7 @@ ${caps.phoneLink ? "include ':phone'\n" : ''}`,
   id 'com.android.application' version '8.6.0' apply false
   id 'org.jetbrains.kotlin.android' version '${KOTLIN_VERSION}' apply false
   id 'org.jetbrains.kotlin.plugin.compose' version '${KOTLIN_VERSION}' apply false
-}
+${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_PLUGIN_VERSION}' apply false\n` : ''}}
 `,
       },
       // The heap the Android Studio project template gives the Gradle daemon;
@@ -876,13 +975,23 @@ ${caps.phoneLink ? "include ':phone'\n" : ''}`,
             { path: `${sourceDir}/WearNotificationsStore.kt`, content: wearNotificationsStoreKt() },
             {
               path: `${sourceDir}/WearNotifications.kt`,
-              content: wearNotificationsKt(applicationIdFor(ctx)),
+              content: wearNotificationsKt(applicationIdFor(ctx), SHELL_PACKAGE, caps.push),
             },
             {
               path: `${testDir}/WearNotificationsStoreTest.kt`,
               content: wearNotificationsStoreTestKt(),
             },
             { path: `${resDir}/drawable/wearjs_notification.xml`, content: notificationIconXml },
+          ]
+        : []),
+      // The push sources and the Firebase client configuration exist only with
+      // the capability on; `wear sync` deletes them when it is turned off again.
+      ...(caps.push
+        ? [
+            { path: `${sourceDir}/WearPushModel.kt`, content: wearPushModelKt() },
+            { path: `${sourceDir}/WearPush.kt`, content: wearPushKt(applicationIdFor(ctx)) },
+            { path: `${testDir}/WearPushModelTest.kt`, content: wearPushModelTestKt() },
+            { path: GOOGLE_SERVICES_TARGET, content: googleServicesContent(ctx) },
           ]
         : []),
       // The PhoneLink sources exist only with the capability on: the watch side

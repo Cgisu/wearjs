@@ -277,7 +277,7 @@ Things the app should know:
 
 ### Push
 
-With `capabilities.push` set to `true` (it turns notifications on too), the watchOS app can receive push notifications straight from Apple's push service, which shows them at once, also while the app is closed. `Notifications.registerForPush()` resolves with `{ token, platform, environment }`: the device token to send to, `apns` on watchOS, and `development` or `production` after the signing. Register at each start and hand the token to whatever sends the pushes; the first registration after an install can take a few minutes. Ask for permission first: without it, pushes arrive silently. A tap on a pushed notification reaches the same `action` listener as a local one. Wear OS (Firebase Cloud Messaging) is not supported yet; `registerForPush` rejects there.
+With `capabilities.push` set to `true` (it turns notifications on too), the watchOS app can receive push notifications straight from Apple's push service, which shows them at once, also while the app is closed. `Notifications.registerForPush()` resolves with `{ token, platform, environment }`: the device token to send to, `apns` on watchOS, and `development` or `production` after the signing. Register at each start and hand the token to whatever sends the pushes; the first registration after an install can take a few minutes. Ask for permission first: without it, pushes arrive silently. A tap on a pushed notification reaches the same `action` listener as a local one. On Wear OS the token comes from Firebase Cloud Messaging (`platform: 'fcm'`): set `wearos.googleServicesFile` to the `google-services.json` of the Firebase Android app with the Wear OS application id, and `wear sync` adds it, the Google services Gradle plugin and Firebase Messaging to the project. The shell turns each pushed message into a notification on its own channels, so taps and priorities work as for local ones.
 
 `wear push` sends one from the development machine, for example when a long command finishes:
 
@@ -286,6 +286,8 @@ npm run build && npx wear push --title "Build finished" --body "All tests passed
 ```
 
 It signs with an APNs authentication key (a `.p8` file from the Apple Developer account, under Keys) that stays outside the project: set `push.apnsKeyId` in `wear.config.json`, and keep the file at `~/.wearjs/AuthKey_<Key ID>.p8` or name it with `push.apnsKeyPath` or `WEAR_APNS_KEY_PATH`. The topic is the watch app's bundle id and the team is `watchos.teamId`. The first send reads the device token from the connected watch (open the app once with push on, and keep the watch awake) and keeps it in `~/.wearjs/push-tokens.json`; `--token` passes one directly. From another folder, `--project <dir>` or `WEAR_PROJECT` names the project. Builds from `wear run` use the sandbox; `--production` sends to TestFlight and App Store builds.
+
+For Wear OS, `wear push --platform wearos` (the default when the project has only `platforms/wearos`) sends a data message through the Firebase Cloud Messaging HTTP v1 API, signed with a Firebase service account key that stays outside the project: set `push.fcmServiceAccountPath` or `WEAR_FCM_SERVICE_ACCOUNT`. The first send reads the token from a connected debug build over adb and caches it in `~/.wearjs/push-tokens.json`; `--token` passes one directly.
 
 The native contract is in the [package README](../../packages/plugins/notifications/README.md).
 

@@ -155,6 +155,12 @@ export const CONFIG_SPEC = {
         minimum: 30,
         example: 35,
       },
+      googleServicesFile: {
+        type: 'string',
+        description:
+          'The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.',
+        example: 'firebase/google-services.json',
+      },
     },
   },
   capabilities: {
@@ -228,7 +234,7 @@ export const CONFIG_SPEC = {
   push: {
     type: 'object',
     description:
-      'The APNs signing key that `wear push` uses to send a notification to the watch. The key file stays outside the project.',
+      'The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project.',
     fields: {
       apnsKeyId: {
         type: 'string',
@@ -242,6 +248,12 @@ export const CONFIG_SPEC = {
         description:
           'The .p8 key file, outside the project; `~` is the home folder. The WEAR_APNS_KEY_PATH environment variable takes precedence.',
         example: '~/.wearjs/AuthKey_ABC123DEFG.p8',
+      },
+      fcmServiceAccountPath: {
+        type: 'string',
+        description:
+          'The Firebase service account key (JSON) that `wear push` uses to send to Wear OS, outside the project; `~` is the home folder. The WEAR_FCM_SERVICE_ACCOUNT environment variable takes precedence.',
+        example: '~/.wearjs/firebase-service-account.json',
       },
     },
   },

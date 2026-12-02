@@ -140,19 +140,20 @@ Open the platform project in the vendor IDE.
 
 ### `wear push`
 
-Send a push notification to the app on a watch through APNs.
+Send a push notification to the app on a watch through APNs or Firebase.
 
-| Option               | Default   | Description                                                           |
-| -------------------- | --------- | --------------------------------------------------------------------- |
-| `--title <text>`     |           | notification title                                                    |
-| `--body <text>`      |           | notification text                                                     |
-| `--data <json>`      |           | a JSON object delivered to the app with the notification              |
-| `--priority <level>` | `default` | low \| default \| high                                                |
-| `--id <id>`          |           | notification id (default: push- and the time in milliseconds)         |
-| `--token <hex>`      |           | device token (default: the cached one, else read from the watch)      |
-| `--production`       |           | send through api.push.apple.com instead of the sandbox                |
-| `--project <dir>`    |           | project directory (default: WEAR_PROJECT, else the nearest one above) |
-| `--dry-run`          |           | print the request without sending it or reading the key               |
+| Option                  | Default   | Description                                                           |
+| ----------------------- | --------- | --------------------------------------------------------------------- |
+| `--title <text>`        |           | notification title                                                    |
+| `--body <text>`         |           | notification text                                                     |
+| `--data <json>`         |           | a JSON object delivered to the app with the notification              |
+| `--priority <level>`    | `default` | low \| default \| high                                                |
+| `--id <id>`             |           | notification id (default: push- and the time in milliseconds)         |
+| `--platform <platform>` |           | watchos \| wearos (default: the platform the project has)             |
+| `--token <token>`       |           | device token (default: the cached one, else read from the watch)      |
+| `--production`          |           | send through api.push.apple.com instead of the sandbox                |
+| `--project <dir>`       |           | project directory (default: WEAR_PROJECT, else the nearest one above) |
+| `--dry-run`             |           | print the request without sending it or reading the key               |
 
 ### `wear doctor`
 
@@ -177,19 +178,19 @@ Check platform toolchains and review the project configuration.
 
 ### Top-level keys
 
-| Key            | Type                             | Default   | Description                                                                                                                                                 |
-| -------------- | -------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `appId`        | string, required                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                     |
-| `appName`      | string, required                 |           | Human readable app name shown on the watch.                                                                                                                 |
-| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                     |
-| `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                 |
-| `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.       |
-| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated. |
-| `watchos`      | object, see `watchos` below      |           | Apple watchOS settings.                                                                                                                                     |
-| `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                    |
-| `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                              |
-| `network`      | object, see `network` below      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                |
-| `push`         | object, see `push` below         |           | The APNs signing key that `wear push` uses to send a notification to the watch. The key file stays outside the project.                                     |
+| Key            | Type                             | Default   | Description                                                                                                                                                         |
+| -------------- | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appId`        | string, required                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                             |
+| `appName`      | string, required                 |           | Human readable app name shown on the watch.                                                                                                                         |
+| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                             |
+| `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                         |
+| `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.               |
+| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated.         |
+| `watchos`      | object, see `watchos` below      |           | Apple watchOS settings.                                                                                                                                             |
+| `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                            |
+| `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                                      |
+| `network`      | object, see `network` below      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                        |
+| `push`         | object, see `push` below         |           | The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project. |
 
 ### `watchos`
 
@@ -204,11 +205,12 @@ Check platform toolchains and review the project configuration.
 
 ### `wearos`
 
-| Key                       | Type    | Default                                                      | Description                                                                                                                                                               |
-| ------------------------- | ------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wearos.applicationId`    | string  | `appId` in lower case, which must then be a valid Android id | Gradle applicationId and namespace: dot-separated segments of letters, digits and underscores, each starting with a letter.                                               |
-| `wearos.minSdkVersion`    | integer | `30`                                                         | Minimum Android API level (minSdk). The shell needs API 30 (Wear OS 3) or later.                                                                                          |
-| `wearos.targetSdkVersion` | integer | `35`                                                         | Android API level the app targets; the project also compiles against it. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`. |
+| Key                         | Type    | Default                                                      | Description                                                                                                                                                                                                  |
+| --------------------------- | ------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `wearos.applicationId`      | string  | `appId` in lower case, which must then be a valid Android id | Gradle applicationId and namespace: dot-separated segments of letters, digits and underscores, each starting with a letter.                                                                                  |
+| `wearos.minSdkVersion`      | integer | `30`                                                         | Minimum Android API level (minSdk). The shell needs API 30 (Wear OS 3) or later.                                                                                                                             |
+| `wearos.targetSdkVersion`   | integer | `35`                                                         | Android API level the app targets; the project also compiles against it. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`.                                    |
+| `wearos.googleServicesFile` | string  |                                                              | The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project. |
 
 ### `capabilities`
 
@@ -230,10 +232,11 @@ Check platform toolchains and review the project configuration.
 
 ### `push`
 
-| Key                | Type   | Default                            | Description                                                                                                                  |
-| ------------------ | ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `push.apnsKeyId`   | string |                                    | The 10-character Key ID of an APNs authentication key.                                                                       |
-| `push.apnsKeyPath` | string | `~/.wearjs/AuthKey_<apnsKeyId>.p8` | The .p8 key file, outside the project; `~` is the home folder. The WEAR_APNS_KEY_PATH environment variable takes precedence. |
+| Key                          | Type   | Default                            | Description                                                                                                                                                                                        |
+| ---------------------------- | ------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `push.apnsKeyId`             | string |                                    | The 10-character Key ID of an APNs authentication key.                                                                                                                                             |
+| `push.apnsKeyPath`           | string | `~/.wearjs/AuthKey_<apnsKeyId>.p8` | The .p8 key file, outside the project; `~` is the home folder. The WEAR_APNS_KEY_PATH environment variable takes precedence.                                                                       |
+| `push.fcmServiceAccountPath` | string |                                    | The Firebase service account key (JSON) that `wear push` uses to send to Wear OS, outside the project; `~` is the home folder. The WEAR_FCM_SERVICE_ACCOUNT environment variable takes precedence. |
 
 <!-- config:end -->
 

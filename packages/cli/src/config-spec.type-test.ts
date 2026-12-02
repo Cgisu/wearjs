@@ -68,7 +68,12 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     healthShareUsageDescription: 'Reads your heart rate during a workout.',
     healthUpdateUsageDescription: 'Saves your workouts to Health.',
   },
-  wearos: { applicationId: 'com.example.mywatchapp', minSdkVersion: 33, targetSdkVersion: 35 },
+  wearos: {
+    applicationId: 'com.example.mywatchapp',
+    minSdkVersion: 33,
+    targetSdkVersion: 35,
+    googleServicesFile: 'firebase/google-services.json',
+  },
   capabilities: {
     health: true,
     haptics: true,
@@ -79,5 +84,9 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     push: true,
   },
   network: { allow: ['api.example.com'] },
-  push: { apnsKeyId: 'ABC123DEFG', apnsKeyPath: '~/.wearjs/AuthKey_ABC123DEFG.p8' },
+  push: {
+    apnsKeyId: 'ABC123DEFG',
+    apnsKeyPath: '~/.wearjs/AuthKey_ABC123DEFG.p8',
+    fcmServiceAccountPath: '~/.wearjs/firebase-service-account.json',
+  },
 }

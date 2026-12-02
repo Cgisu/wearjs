@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Push notifications on Wear OS through Firebase Cloud Messaging behind
+  `capabilities.push`: `wearos.googleServicesFile` names the
+  `google-services.json` that `wear sync` checks against the application id
+  and copies into the project with the Google services Gradle plugin and
+  Firebase Messaging (BoM 35.2.0); `registerForPush` returns the FCM token,
+  and the shell shows each pushed data message on its notification channels,
+  with taps reaching `action`. `wear push --platform wearos` sends through the
+  FCM HTTP v1 API with a service account key kept outside the project
+  (`push.fcmServiceAccountPath`, `WEAR_FCM_SERVICE_ACCOUNT`), reading the token
+  over adb once and caching it.
 - Push notifications on watchOS behind `capabilities.push`:
   `Notifications.registerForPush()` returns the APNs device token, a pushed
   notification shows at once also while the app is closed, and a tap reaches

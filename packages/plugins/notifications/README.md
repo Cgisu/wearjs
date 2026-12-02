@@ -83,9 +83,9 @@ its banner is tapped: the app is already open.
 
 `registerForPush()` resolves with `{ token, platform: 'apns' | 'fcm',
 environment: 'development' | 'production' }`. It needs
-`"capabilities": { "push": true }` in `wear.config.json` and works on
-watchOS; on Wear OS it rejects with `Notifications.registerForPush is not
-available on Wear OS yet`. The first registration after an install can take
+`"capabilities": { "push": true }` in `wear.config.json` and works on both
+platforms: APNs on watchOS, Firebase Cloud Messaging (`platform: 'fcm'`,
+`environment: 'production'`) on Wear OS. The first registration after an install can take
 minutes, so register at each start and send the token to whoever sends
 pushes. Without notification permission, alert pushes arrive silently: call
 `requestPermissions()` first.
@@ -108,6 +108,33 @@ The shell reads this payload:
 developer's machine. On watchOS the shell also writes the token to
 `Library/Application Support/wearjs/push-token.json` in the app container
 (`token`, `environment`, `topic`, `updated`) for tools.
+
+On Wear OS, push goes through Firebase Cloud Messaging. The app needs the
+`google-services.json` of its Firebase Android app, set as
+`"wearos": { "googleServicesFile": "…" }`; `wear sync` copies it into the
+project and checks that it lists the app's application id. The shell
+declares a `FirebaseMessagingService` (not exported) and receives data
+messages only, with the notification in `data.wearjs`:
+
+```json
+{
+  "message": {
+    "token": "<registration token>",
+    "data": {
+      "wearjs": "{\"id\":\"run-42\",\"title\":\"Run done\",\"body\":\"5.2 km\",\"priority\":\"high\",\"data\":{\"run\":42}}"
+    },
+    "android": { "priority": "high" }
+  }
+}
+```
+
+`wearjs` is a JSON string `{ id, title, body?, priority?, data? }`. The shell
+shows it like a local notification (same channels, icon, tap and `action`
+path); a message without `data.wearjs`, or with a damaged one, is ignored.
+The token is also written to `files/wearjs/push-token.json` in the app's
+data (`token`, `environment`, `topic` with the application id, `updated`);
+on a debug build read it with
+`adb exec-out run-as <applicationId> cat files/wearjs/push-token.json`.
 
 ## Native handler contract
 
@@ -169,6 +196,14 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
 - Manifest entries (generated with the capability): `POST_NOTIFICATIONS`,
   `RECEIVE_BOOT_COMPLETED`, the two receivers (not exported), and a
   monochrome notification icon.
+- `registerForPush` (with `capabilities.push`) → asks Firebase Cloud
+  Messaging for a registration token and answers with it
+  (`platform: "fcm"`); a token already known in the process answers at once,
+  a call that gets no token within 300 seconds rejects. The service
+  `WearPushService` posts each data message through the same code as
+  `schedule`, and adds the Firebase messaging dependency, the
+  `google-services` Gradle plugin and `app/google-services.json` to the
+  project.
 
 ## Opt-in
 

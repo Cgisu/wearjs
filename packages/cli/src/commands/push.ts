@@ -6,6 +6,7 @@ import * as path from 'path'
 import { CONFIG_FILE, loadConfig } from '../config'
 import type { CommandCapturer } from '../exec'
 import { watchAppBundleId, requireTeamId } from '../platforms/watchos'
+import { parseAdbDevices, pickWearTarget, wearosApplicationId } from '../platforms/wearos'
 import {
   DEVICECTL_LIST_ARGS,
   parseDevicectlDevices,
@@ -14,6 +15,7 @@ import {
 
 export type PushPriority = 'low' | 'default' | 'high'
 export type PushEnvironment = 'development' | 'production'
+export type PushPlatform = 'watchos' | 'wearos'
 
 export interface PushOptions {
   title?: string
@@ -25,6 +27,19 @@ export interface PushOptions {
   production?: boolean
   project?: string
   dryRun?: boolean
+  platform?: string
+}
+
+export interface HttpRequest {
+  url: string
+  method: string
+  headers: Record<string, string>
+  body: string
+}
+
+export interface HttpResponse {
+  status: number
+  body: string
 }
 
 /** Everything `runPush` touches outside the process, so tests can replace it. */
@@ -35,9 +50,21 @@ export interface PushDeps {
   env: Record<string, string | undefined>
   cwd: string
   now: () => number
+  /** One HTTPS request, for the Firebase calls; the default uses global fetch. */
+  http?: (request: HttpRequest, timeoutMs: number) => Promise<HttpResponse>
   timeoutMs?: number
   /** Pause between attempts to copy the token off the watch. */
   retryDelayMs?: number
+}
+
+async function defaultHttp(request: HttpRequest, timeoutMs: number): Promise<HttpResponse> {
+  const response = await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: request.body,
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  return { status: response.status, body: await response.text() }
 }
 
 export const defaultPushDeps = (capture: CommandCapturer, cwd: string): PushDeps => ({
@@ -47,6 +74,7 @@ export const defaultPushDeps = (capture: CommandCapturer, cwd: string): PushDeps
   env: process.env,
   cwd,
   now: () => Date.now(),
+  http: defaultHttp,
 })
 
 export const APNS_SANDBOX_HOST = 'api.sandbox.push.apple.com'
@@ -382,6 +410,19 @@ const redact = (headers: Record<string, string>): Record<string, string> => ({
   authorization: 'bearer <redacted>',
 })
 
+/** --platform, else watchos when the project has it, else wearos when it has that. */
+export function choosePlatform(requested: string | undefined, projectDir: string): PushPlatform {
+  if (requested !== undefined) {
+    if (requested !== 'watchos' && requested !== 'wearos') {
+      throw new Error(`--platform must be watchos or wearos, not "${requested}".`)
+    }
+    return requested
+  }
+  if (fs.existsSync(path.join(projectDir, 'platforms', 'watchos'))) return 'watchos'
+  if (fs.existsSync(path.join(projectDir, 'platforms', 'wearos'))) return 'wearos'
+  return 'watchos'
+}
+
 /** Run `wear push`; returns the lines to print and throws with a fix on failure. */
 export async function runPush(options: PushOptions, deps: PushDeps): Promise<string[]> {
   if (!options.title) throw new Error('--title <text> is required.')
@@ -405,10 +446,13 @@ export async function runPush(options: PushOptions, deps: PushDeps): Promise<str
     }
     data = parsed as Record<string, unknown>
   }
-  const payload = buildPayload({ title: options.title, body: options.body, id, priority, data })
-
   const projectDir = findProject(options.project, deps.env, deps.cwd)
   const config = loadConfig(projectDir)
+  const platform = choosePlatform(options.platform, projectDir)
+  if (platform === 'wearos') {
+    return runFcmPush(options, { id, priority, data }, { projectDir, config }, deps)
+  }
+  const payload = buildPayload({ title: options.title, body: options.body, id, priority, data })
   const ctx = { projectDir, config, platformDir: path.join(projectDir, 'platforms', 'watchos') }
   const teamId = requireTeamId(ctx, 'wear push')
   const topic = watchAppBundleId(ctx)
@@ -485,4 +529,368 @@ export async function runPush(options: PushOptions, deps: PushDeps): Promise<str
   }
   if (response.status !== 200) throw new Error(describeFailure(response, environment, topic))
   return [`push sent to ${topic} (${envName})`]
+}
+
+// ---- Wear OS: Firebase Cloud Messaging (HTTP v1) ----
+
+export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging'
+export const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+/** Where the Wear OS app writes its FCM token, in its private files directory. */
+export const WEAROS_TOKEN_SOURCE = 'files/wearjs/push-token.json'
+const NO_FCM_TOKEN_HELP =
+  'Open the app once on the watch with capabilities.push on (a debug build), keep the watch connected over adb, then run this again, or pass --token <token>'
+
+export interface ServiceAccount {
+  client_email: string
+  private_key: string
+  project_id: string
+}
+
+/** An RS256 JWT that a service account exchanges for an access token. */
+export function createServiceAccountJwt(
+  account: Pick<ServiceAccount, 'client_email' | 'private_key'>,
+  nowMs: number,
+): string {
+  const iat = Math.floor(nowMs / 1000)
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
+  const claims = base64url(
+    JSON.stringify({
+      iss: account.client_email,
+      scope: FCM_SCOPE,
+      aud: OAUTH_TOKEN_URL,
+      iat,
+      exp: iat + 3600,
+    }),
+  )
+  const data = `${header}.${claims}`
+  const signer = crypto.createSign('RSA-SHA256')
+  signer.update(data)
+  return `${data}.${base64url(signer.sign(account.private_key))}`
+}
+
+export function buildFcmBody(token: string, input: PushPayloadInput): string {
+  const wearjs: Record<string, unknown> = { id: input.id, title: input.title }
+  if (input.body !== undefined) wearjs.body = input.body
+  wearjs.priority = input.priority
+  if (input.data !== undefined) wearjs.data = input.data
+  const body = JSON.stringify({
+    message: {
+      token,
+      data: { wearjs: JSON.stringify(wearjs) },
+      android: { priority: 'HIGH' },
+    },
+  })
+  const bytes = Buffer.byteLength(body, 'utf8')
+  if (bytes > MAX_PAYLOAD_BYTES) {
+    throw new Error(
+      `The push message is ${bytes} bytes; FCM accepts at most ${MAX_PAYLOAD_BYTES}. Shorten the text or --data.`,
+    )
+  }
+  return body
+}
+
+const insideProject = (file: string, projectDir: string): boolean => {
+  const relative = path.relative(realOrResolved(projectDir), realOrResolved(file))
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+/** The service account file path; refuses one inside the project directory. */
+export function resolveServiceAccountFile(
+  configured: string | undefined,
+  projectDir: string,
+  deps: Pick<PushDeps, 'env' | 'home' | 'cwd'>,
+): string {
+  const chosen = deps.env.WEAR_FCM_SERVICE_ACCOUNT || configured
+  if (!chosen) {
+    throw new Error(
+      'No Firebase service account. Set push.fcmServiceAccountPath in wear.config.json or WEAR_FCM_SERVICE_ACCOUNT to the key file (Firebase console > Project settings > Service accounts).',
+    )
+  }
+  const file = path.resolve(deps.cwd, expandHome(chosen, deps.home))
+  if (insideProject(file, projectDir)) {
+    throw new Error(
+      `The service account file ${file} is inside the project directory. Move it out (for example to ~/.wearjs/) so it is never committed.`,
+    )
+  }
+  return file
+}
+
+function readServiceAccount(file: string): ServiceAccount {
+  if (!fs.existsSync(file)) throw new Error(`The service account file ${file} does not exist.`)
+  let parsed: Partial<ServiceAccount>
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ServiceAccount>
+  } catch {
+    throw new Error(`The service account file ${file} is not valid JSON.`)
+  }
+  for (const key of ['client_email', 'private_key', 'project_id'] as const) {
+    if (typeof parsed[key] !== 'string' || parsed[key] === '') {
+      throw new Error(`The service account file ${file} has no "${key}".`)
+    }
+  }
+  return parsed as ServiceAccount
+}
+
+/** Fail before sending when google-services.json names another Firebase project. */
+function checkProjectMatch(
+  configured: string | undefined,
+  account: ServiceAccount,
+  projectDir: string,
+  deps: Pick<PushDeps, 'home'>,
+): void {
+  if (!configured) return
+  const file = path.resolve(projectDir, expandHome(configured, deps.home))
+  let projectId: unknown
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      project_info?: { project_id?: unknown }
+    }
+    projectId = parsed.project_info?.project_id
+  } catch {
+    return
+  }
+  if (typeof projectId === 'string' && projectId !== account.project_id) {
+    throw new Error(
+      `The Firebase project differs: ${file} is for "${projectId}" but the service account is for "${account.project_id}". Use a service account key from "${projectId}".`,
+    )
+  }
+}
+
+interface FcmError {
+  status?: string
+  message?: string
+  errorCode?: string
+}
+
+const parseFcmError = (body: string): FcmError => {
+  try {
+    const error = (JSON.parse(body) as { error?: Record<string, unknown> }).error
+    if (!error || typeof error !== 'object') return {}
+    const details = Array.isArray(error.details) ? (error.details as Record<string, unknown>[]) : []
+    const code = details.find(detail => typeof detail?.errorCode === 'string')?.errorCode
+    return {
+      status: typeof error.status === 'string' ? error.status : undefined,
+      message: typeof error.message === 'string' ? error.message : undefined,
+      errorCode: typeof code === 'string' ? code : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+
+const isBadToken = (status: number, error: FcmError): boolean => {
+  const code = error.errorCode ?? error.status
+  return (
+    code === 'UNREGISTERED' ||
+    status === 404 ||
+    (code === 'INVALID_ARGUMENT' && /token/i.test(error.message ?? ''))
+  )
+}
+
+/** Message for a failed FCM send, with what to change. */
+export function describeFcmFailure(response: HttpResponse, applicationId: string): string {
+  const error = parseFcmError(response.body)
+  const code = error.errorCode ?? error.status
+  switch (code) {
+    case 'UNREGISTERED':
+      return `FCM no longer knows this token (UNREGISTERED): the app was uninstalled or the token rotated. Open the app on the watch, then send again.`
+    case 'SENDER_ID_MISMATCH':
+      return `The token belongs to another Firebase project than the service account (SENDER_ID_MISMATCH). Use a service account from the project in wearos.googleServicesFile.`
+    case 'UNAUTHENTICATED':
+    case 'PERMISSION_DENIED':
+      return `FCM refused the service account (${code}). Check the key file, and that the Firebase Cloud Messaging API is enabled in the project and the account may send messages.`
+    case 'QUOTA_EXCEEDED':
+      return 'FCM is rate limiting this project (QUOTA_EXCEEDED). Wait a moment and send again.'
+    case 'UNAVAILABLE':
+    case 'INTERNAL':
+      return `FCM is temporarily unavailable (${code}). Try again later.`
+    case 'INVALID_ARGUMENT':
+      if (/token/i.test(error.message ?? '')) {
+        return `The registration token is not a valid FCM token (INVALID_ARGUMENT). Pass a fresh --token, or open the app on the watch to register ${applicationId} again.`
+      }
+      return `FCM rejected the message (INVALID_ARGUMENT): ${error.message ?? 'no detail'}.`
+    default:
+      return `FCM answered ${response.status}${code ? ` ${code}` : ''}${error.message ? `: ${error.message}` : ''}.`
+  }
+}
+
+/** Exchange the service account for an access token. */
+async function fetchAccessToken(
+  account: ServiceAccount,
+  deps: Pick<PushDeps, 'http' | 'now' | 'timeoutMs'>,
+): Promise<string> {
+  const http = deps.http ?? defaultHttp
+  let assertion: string
+  try {
+    assertion = createServiceAccountJwt(account, deps.now())
+  } catch {
+    throw new Error('The service account private_key could not be used to sign (RS256).')
+  }
+  const form = new URLSearchParams({
+    grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion,
+  })
+  let response: HttpResponse
+  try {
+    response = await http(
+      {
+        url: OAUTH_TOKEN_URL,
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+      },
+      deps.timeoutMs ?? 15000,
+    )
+  } catch (error) {
+    throw new Error(`Could not reach oauth2.googleapis.com: ${(error as Error).message}`)
+  }
+  let parsed: { access_token?: unknown; error?: unknown; error_description?: unknown } = {}
+  try {
+    parsed = JSON.parse(response.body) as typeof parsed
+  } catch {
+    // reported below
+  }
+  if (response.status !== 200 || typeof parsed.access_token !== 'string') {
+    const reason = typeof parsed.error === 'string' ? parsed.error : `status ${response.status}`
+    throw new Error(
+      `Google rejected the service account (${reason}). The key may have been revoked or deleted, or this computer's clock is off; create a new key in the Firebase console and check the date.`,
+    )
+  }
+  return parsed.access_token
+}
+
+/** Read the FCM token the watch app wrote, over adb, and cache it. */
+export async function readFcmTokenFromWatch(
+  applicationId: string,
+  deps: Pick<PushDeps, 'capture' | 'home' | 'retryDelayMs'>,
+): Promise<string> {
+  const listed = await deps.capture('adb', ['devices', '-l'])
+  if (listed.code !== 0) {
+    throw new Error(`No push token found and "adb devices -l" failed. ${NO_FCM_TOKEN_HELP}.`)
+  }
+  const attached = parseAdbDevices(listed.stdout).filter(device => device.state === 'device')
+  let serial: string
+  try {
+    serial = pickWearTarget(attached, true).serial
+  } catch {
+    try {
+      serial = pickWearTarget(attached, false).serial
+    } catch {
+      throw new Error(`No watch or emulator is connected over adb. ${NO_FCM_TOKEN_HELP}.`)
+    }
+  }
+  const args = ['-s', serial, 'exec-out', 'run-as', applicationId, 'cat', WEAROS_TOKEN_SOURCE]
+  let result = await deps.capture('adb', args, { quiet: true })
+  for (let attempt = 1; attempt < COPY_ATTEMPTS && result.code !== 0; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, deps.retryDelayMs ?? 2000))
+    result = await deps.capture('adb', args, { quiet: true })
+  }
+  if (result.code !== 0) {
+    throw new Error(`Could not read the push token from ${serial}. ${NO_FCM_TOKEN_HELP}.`)
+  }
+  let info: { token?: unknown; updated?: unknown }
+  try {
+    info = JSON.parse(result.stdout) as typeof info
+  } catch {
+    throw new Error(`The push token file on ${serial} is not valid JSON. ${NO_FCM_TOKEN_HELP}.`)
+  }
+  if (typeof info.token !== 'string' || info.token.trim() === '') {
+    throw new Error(`The watch has no push token yet. ${NO_FCM_TOKEN_HELP}.`)
+  }
+  const token = info.token.trim()
+  writeCachedToken(
+    deps.home,
+    applicationId,
+    'production',
+    token,
+    typeof info.updated === 'number'
+      ? new Date(info.updated).toISOString()
+      : typeof info.updated === 'string'
+        ? info.updated
+        : new Date().toISOString(),
+  )
+  return token
+}
+
+async function runFcmPush(
+  options: PushOptions,
+  message: { id: string; priority: PushPriority; data?: Record<string, unknown> },
+  project: { projectDir: string; config: ReturnType<typeof loadConfig> },
+  deps: PushDeps,
+): Promise<string[]> {
+  const { projectDir, config } = project
+  const applicationId = wearosApplicationId({
+    projectDir,
+    config,
+    platformDir: path.join(projectDir, 'platforms', 'wearos'),
+  })
+  const input: PushPayloadInput = { title: options.title as string, body: options.body, ...message }
+
+  let token: string
+  let fromCache = false
+  if (options.token) {
+    token = options.token.trim()
+  } else {
+    const cached = readCache(deps.home)[applicationId]?.production?.token
+    if (cached) {
+      token = cached
+      fromCache = true
+    } else {
+      token = await readFcmTokenFromWatch(applicationId, deps)
+    }
+  }
+
+  const sendUrl = (projectId: string): string =>
+    `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`
+
+  if (options.dryRun) {
+    const body = buildFcmBody(token, input)
+    return [
+      `POST ${sendUrl('<project_id>')}`,
+      'authorization: Bearer <redacted>',
+      'content-type: application/json',
+      '',
+      body,
+    ]
+  }
+
+  const file = resolveServiceAccountFile(config.push?.fcmServiceAccountPath, projectDir, deps)
+  const account = readServiceAccount(file)
+  checkProjectMatch(config.wearos?.googleServicesFile, account, projectDir, deps)
+  const body = buildFcmBody(token, input)
+  const accessToken = await fetchAccessToken(account, deps)
+  const http = deps.http ?? defaultHttp
+  const send = async (payload: string): Promise<HttpResponse> => {
+    try {
+      return await http(
+        {
+          url: sendUrl(account.project_id),
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${accessToken}`,
+            'content-type': 'application/json',
+          },
+          body: payload,
+        },
+        deps.timeoutMs ?? 15000,
+      )
+    } catch (error) {
+      throw new Error(`Could not reach fcm.googleapis.com: ${(error as Error).message}`)
+    }
+  }
+
+  let response = await send(body)
+  if (
+    fromCache &&
+    response.status !== 200 &&
+    isBadToken(response.status, parseFcmError(response.body))
+  ) {
+    const fresh = await readFcmTokenFromWatch(applicationId, deps)
+    if (fresh !== token) {
+      token = fresh
+      response = await send(buildFcmBody(token, input))
+    }
+  }
+  if (response.status !== 200) throw new Error(describeFcmFailure(response, applicationId))
+  return [`push sent to ${applicationId} (Firebase)`]
 }

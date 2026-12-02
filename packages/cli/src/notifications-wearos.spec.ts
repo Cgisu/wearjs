@@ -1,4 +1,8 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 import { getPlatformDefinition } from './platforms'
+import { resolveConfigPath } from './platforms/wearos'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withNotifications = { ...base, capabilities: { notifications: true } }
@@ -186,13 +190,13 @@ describe('notifications capability on, Wear OS', () => {
     )
   })
 
-  it('rejects registerForPush until FCM support exists', () => {
+  it('rejects registerForPush with the capability off, with the watchOS text', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     expect(source).toContain(
-      '"registerForPush" -> once(null, "Notifications.registerForPush is not available on Wear OS yet")',
+      '"registerForPush" -> once(null, "Notifications.registerForPush is disabled: set \\"capabilities\\": { \\"push\\": true } in wear.config.json and run wear sync")',
     )
-    const pushed = generate({ ...base, capabilities: { notifications: true, push: true } })
-    expect(text(pushed, `${SRC}WearNotifications.kt`)).toBe(source)
+    expect(source).not.toContain('not available on Wear OS')
+    expect(source).not.toContain('WearPush')
   })
 
   it('completes each call once', () => {
@@ -252,5 +256,117 @@ describe('permission launcher of the activity', () => {
       'WearRuntime.kt',
     )
     expect(runtime.match(/var permissionPrompt/g)).toHaveLength(1)
+  })
+})
+
+describe('push capability, Wear OS', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-push-'))
+  const services = (packages: string[]) =>
+    JSON.stringify({
+      project_info: { project_id: 'demo' },
+      client: packages.map(name => ({
+        client_info: { android_client_info: { package_name: name } },
+      })),
+    })
+  fs.writeFileSync(path.join(dir, 'google-services.json'), services(['com.example.a', 'other.app']))
+  fs.writeFileSync(path.join(dir, 'wrong.json'), services(['other.app']))
+  fs.writeFileSync(path.join(dir, 'broken.json'), '{nope')
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const pushConfig = (wearos?: object) => ({
+    ...base,
+    capabilities: { push: true },
+    ...(wearos ? { wearos } : {}),
+  })
+  const generateIn = (config: object): Files =>
+    getPlatformDefinition('wearos').generate({
+      projectDir: dir,
+      platformDir: path.join(dir, 'platforms/wearos'),
+      config: config as never,
+    })
+  const pushed = generateIn(pushConfig({ googleServicesFile: 'google-services.json' }))
+
+  it('generates nothing of Firebase without push', () => {
+    const files = generate(withNotifications)
+    expect(files.filter(f => /Push|google-services/.test(f.path))).toEqual([])
+    for (const file of ['build.gradle', 'app/build.gradle', MANIFEST]) {
+      const content = text(files, file)
+      expect(content).not.toMatch(/firebase|google-services|gms\.google|MESSAGING_EVENT/i)
+    }
+  })
+
+  it('needs wearos.googleServicesFile and names the key and the application id', () => {
+    expect(() => generateIn(pushConfig())).toThrow(
+      /capabilities\.push needs wearos\.googleServicesFile: download google-services\.json from the Firebase console for the Android app with application id "com\.example\.a"/,
+    )
+  })
+
+  it('checks the file is JSON listing the application id', () => {
+    expect(() => generateIn(pushConfig({ googleServicesFile: 'wrong.json' }))).toThrow(
+      /application id "com\.example\.a".*lists: other\.app/,
+    )
+    expect(() => generateIn(pushConfig({ googleServicesFile: 'broken.json' }))).toThrow(
+      /not valid JSON/,
+    )
+    expect(() => generateIn(pushConfig({ googleServicesFile: 'missing.json' }))).toThrow(
+      /cannot be read/,
+    )
+    expect(() =>
+      generateIn(pushConfig({ googleServicesFile: 'wrong.json', applicationId: 'other.app' })),
+    ).not.toThrow()
+  })
+
+  it('resolves ~ against the home folder and other paths against the project', () => {
+    expect(resolveConfigPath('/work/app', '~/keys/services.json', '/home/me')).toBe(
+      '/home/me/keys/services.json',
+    )
+    expect(resolveConfigPath('/work/app', '~', '/home/me')).toBe('/home/me')
+    expect(resolveConfigPath('/work/app', 'firebase/services.json', '/home/me')).toBe(
+      '/work/app/firebase/services.json',
+    )
+    expect(resolveConfigPath('/work/app', '/abs/services.json', '/home/me')).toBe(
+      '/abs/services.json',
+    )
+  })
+
+  it('copies the file as a managed file of the app module', () => {
+    const file = find(pushed, 'app/google-services.json')!
+    expect(file.scaffold).toBeFalsy()
+    expect(file.content).toBe(fs.readFileSync(path.join(dir, 'google-services.json'), 'utf8'))
+  })
+
+  it('adds the Gradle plugin and the Firebase dependencies', () => {
+    expect(text(pushed, 'build.gradle')).toContain(
+      "id 'com.google.gms.google-services' version '4.6.0' apply false",
+    )
+    const app = text(pushed, 'app/build.gradle')
+    expect(app).toContain("  id 'com.google.gms.google-services'\n")
+    expect(app).toContain("implementation platform('com.google.firebase:firebase-bom:35.2.0')")
+    expect(app).toContain("implementation 'com.google.firebase:firebase-messaging'\n")
+  })
+
+  it('declares the messaging service, not exported', () => {
+    expect(text(pushed, MANIFEST)).toMatch(
+      /<service\s+android:name="wearjs\.shell\.WearPushService"\s+android:exported="false">\s+<intent-filter>\s+<action android:name="com\.google\.firebase\.MESSAGING_EVENT" \/>/,
+    )
+  })
+
+  it('generates the service, the pure model and its test', () => {
+    const service = text(pushed, `${SRC}WearPush.kt`)
+    expect(service).toContain('class WearPushService : FirebaseMessagingService()')
+    expect(service).toContain('override fun onRegistered(token: String)')
+    expect(service).toContain('WearNotificationSystem.post(applicationContext, notification)')
+    expect(service).toContain('messaging.register()')
+    expect(service).toContain(
+      '"Notifications.registerForPush failed: no answer from the push service within $TIMEOUT_SECONDS seconds"',
+    )
+    expect(service).toContain('File(context.filesDir, "wearjs/push-token.json")')
+    expect(service).toContain('WearPushToken.write(tokenFile(context), value, "com.example.a"')
+    expect(text(pushed, `${SRC}WearPushModel.kt`)).not.toContain('import android')
+    expect(text(pushed, 'WearPushModelTest.kt')).toContain('readsTheNotificationOfAPushMessage')
+    expect(text(pushed, `${SRC}WearNotifications.kt`)).toContain(
+      '"registerForPush" -> WearPush.request(once)',
+    )
+    expect(text(pushed, 'WearRuntime.kt')).toContain('registerNotificationsPlugin()')
   })
 })
