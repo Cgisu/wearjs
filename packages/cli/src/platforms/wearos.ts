@@ -216,7 +216,17 @@ const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
  * version the shell's Kotlin 1.9 compiler reads; the 1.1 line is built with
  * Kotlin 2.1 and comes with the shell's move to Kotlin 2.
  */
-export const HEALTH_SERVICES_VERSION = '1.0.0'
+export const HEALTH_SERVICES_VERSION = '1.1.0'
+
+/** Fragment over the old release Google Play services libraries bring along. */
+const FRAGMENT_VERSION = '1.8.5'
+
+/**
+ * Kotlin Gradle plugin and Compose compiler plugin version. Kotlin 2.1.x is
+ * supported by Android Gradle Plugin 8.6 and Gradle 8.7
+ * (kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin).
+ */
+export const KOTLIN_VERSION = '2.1.21'
 /**
  * Health Services returns Guava's ListenableFuture and brings Guava at run
  * time; this is the same version, declared so the type is on the compile
@@ -500,6 +510,7 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   return `plugins {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
+  id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 ${SIGNING_PREAMBLE}
@@ -538,9 +549,6 @@ ${SIGNING_CONFIGS}
 
   buildFeatures {
     compose true
-  }
-  composeOptions {
-    kotlinCompilerExtensionVersion '1.5.14'
   }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
@@ -586,6 +594,9 @@ ${
       ? `  // PhoneLink plugin: the Wearable Data Layer client (messages, context items,
   // capabilities) shared with the phone module.
   implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
+  // play-services-base brings Fragment 1.1.0, which release lint rejects next
+  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
+  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
 
 `
       : ''
@@ -617,6 +628,7 @@ const phoneBuildGradle = (ctx: PlatformContext): string => {
   return `plugins {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
+  id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 ${SIGNING_PREAMBLE}
@@ -651,9 +663,6 @@ ${SIGNING_CONFIGS}
   buildFeatures {
     compose true
   }
-  composeOptions {
-    kotlinCompilerExtensionVersion '1.5.14'
-  }
   compileOptions {
     sourceCompatibility JavaVersion.VERSION_17
     targetCompatibility JavaVersion.VERSION_17
@@ -668,6 +677,8 @@ dependencies {
   implementation 'androidx.activity:activity-compose:1.9.3'
   implementation 'androidx.compose.material3:material3'
   implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
+  // See the watch module: play-services-base brings an old Fragment.
+  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
 
   // Local JVM tests of the codec (org.json overrides the android.jar stub).
   testImplementation 'junit:junit:4.13.2'
@@ -790,7 +801,8 @@ ${caps.phoneLink ? "include ':phone'\n" : ''}`,
         path: 'build.gradle',
         content: `plugins {
   id 'com.android.application' version '8.6.0' apply false
-  id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+  id 'org.jetbrains.kotlin.android' version '${KOTLIN_VERSION}' apply false
+  id 'org.jetbrains.kotlin.plugin.compose' version '${KOTLIN_VERSION}' apply false
 }
 `,
       },

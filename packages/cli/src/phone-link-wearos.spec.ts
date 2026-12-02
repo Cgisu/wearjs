@@ -273,7 +273,8 @@ describe('phoneLink capability on, Wear OS phone module', () => {
     expect(gradle).toContain(
       "implementation 'com.google.android.gms:play-services-wearable:20.0.1'",
     )
-    expect(gradle).toContain("kotlinCompilerExtensionVersion '1.5.14'")
+    expect(gradle).toContain("id 'org.jetbrains.kotlin.plugin.compose'")
+    expect(gradle).not.toContain('kotlinCompilerExtensionVersion')
     const watch = text(files, 'app/build.gradle')
     expect(watch).toContain("applicationId 'com.example.a'")
     // The same targets as the watch module.

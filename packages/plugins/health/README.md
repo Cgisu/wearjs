@@ -158,10 +158,8 @@ off fails with the "disabled" message that names `capabilities.health`.
   `MeasureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, …)` after a
   capability check, and only while the app is in front.
 
-Generated sources use `androidx.health:health-services-client` 1.0.0, the
-release built with a Kotlin version the project's Kotlin 1.9 compiler reads.
-The 1.1 line is built with Kotlin 2.1 and comes with the shell's move to
-Kotlin 2.
+Generated sources use `androidx.health:health-services-client` 1.1.0, which
+is built with Kotlin 2.1. The generated project compiles with Kotlin 2.1.
 
 ## Opt-in
 

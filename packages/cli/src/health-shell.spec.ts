@@ -251,9 +251,9 @@ describe('health capability on, Wear OS', () => {
   })
 
   it('depends on Health Services with exact versions, and needs no compiler flag for it', () => {
-    expect(gradle).toContain("implementation 'androidx.health:health-services-client:1.0.0'")
+    expect(gradle).toContain("implementation 'androidx.health:health-services-client:1.1.0'")
     expect(gradle).toContain("implementation 'com.google.guava:guava:31.1-android'")
-    // 1.0.0 is built with Kotlin 1.8; 1.1 needs a Kotlin 2 compiler.
+    // 1.1.0 is built with Kotlin 2.1, which the project's Kotlin 2.1 compiler reads.
     expect(gradle).not.toContain('skip-metadata-version-check')
     expect(gradle).not.toContain('freeCompilerArgs')
   })

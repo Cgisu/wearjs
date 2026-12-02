@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Wear OS project builds with Kotlin 2.1.21 and the Compose compiler
+  Gradle plugin (AGP 8.6.0 and Gradle 8.7 stay), so it can use libraries
+  built with Kotlin 2, and `capabilities.health` moves to Health Services
+  1.1.0. Run `wear sync` to regenerate an existing project. With phone-link
+  on, both modules depend on a current Fragment release, which release lint
+  requires next to the Activity library.
 - The development fallback of `@wearjs/plugin-phone-link` rejects `send` while
   the phone is unreachable, as a watch does, and both `send` and
   `updateContext` reject a payload that is not a JSON object or is larger
