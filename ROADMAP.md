@@ -265,10 +265,14 @@ keeps alive. In this order:
    extended runtime or workout session on watchOS, a foreground service
    with an Ongoing Activity on Wear OS (a Live Update on Wear OS 7). The
    elapsed time the system shows advances without the script.
-2. **notifications** — local notifications: permission, immediate and
-   scheduled delivery, actions, and priority. The system draws the
+2. **notifications** — in place behind `capabilities.notifications`:
+   permission, immediate and scheduled delivery, up to three actions, and
+   priority (UserNotifications on watchOS; `NotificationManager` with
+   inexact alarms on Wear OS, re-armed after a restart). The system draws the
    notification; the script supplies its content and receives the chosen
-   action when the app is running or opens for it.
+   action when the app is running or opens for it, also when the action
+   launched the app. Remaining: a run on a Wear OS watch, repeating
+   schedules, and handling an action without opening the app.
 3. **health, beyond workouts** — a heart-rate reading with the app in front
    and daily totals such as steps, distance and energy. The CLI writes the
    Wear OS permissions that match the configured target API.

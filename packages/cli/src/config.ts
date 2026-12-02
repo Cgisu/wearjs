@@ -45,8 +45,8 @@ export interface WearConfig {
   /**
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
-   * needs. `haptics` and `storage` default to on; `health`, `secureStorage` and
-   * `phoneLink` are opt-in.
+   * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
+   * `phoneLink` and `notifications` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -59,6 +59,8 @@ export interface WearConfig {
     secureStorage?: boolean
     /** Messages with a companion phone app via @wearjs/plugin-phone-link. Default off. */
     phoneLink?: boolean
+    /** Local notifications via @wearjs/plugin-notifications. Default off. */
+    notifications?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS

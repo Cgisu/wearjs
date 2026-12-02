@@ -43,11 +43,13 @@ fun registerAppPlugins(runtime: WearRuntime) {
 export const mainActivityKt = (
   packageName: string = SHELL_PACKAGE,
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
-): string => `package ${packageName}
+): string => {
+  const needsPermissionLauncher = capabilities.health || capabilities.notifications
+  return `package ${packageName}
 
-import android.os.Bundle
+${capabilities.notifications ? 'import android.content.Intent\n' : ''}import android.os.Bundle
 import androidx.activity.ComponentActivity
-${capabilities.health ? 'import androidx.activity.result.contract.ActivityResultContracts\n' : ''}import androidx.activity.compose.setContent
+${needsPermissionLauncher ? 'import androidx.activity.result.contract.ActivityResultContracts\n' : ''}import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 class MainActivity : ComponentActivity() {
@@ -55,8 +57,8 @@ class MainActivity : ComponentActivity() {
   private lateinit var runtime: WearRuntime
   private val model = RenderModel()
 ${
-  capabilities.health
-    ? `  // Runtime permissions for the Health plugin: one launcher, registered before
+  needsPermissionLauncher
+    ? `  // Runtime permissions for the Health and Notifications plugins: one launcher, registered before
   // the activity starts, answering every request that waits for its result.
   private val permissionWaiting = mutableListOf<() -> Unit>()
   private val permissionLauncher =
@@ -74,7 +76,7 @@ ${
     super.onCreate(savedInstanceState)
     runtime = WearRuntime(this, model)
 ${
-  capabilities.health
+  needsPermissionLauncher
     ? `    runtime.permissionPrompt = { names, done ->
       permissionWaiting.add(done)
       permissionLauncher.launch(names)
@@ -82,11 +84,32 @@ ${
     }
 `
     : ''
-}    setContent { RenderTreeScreen(model) }
+}${
+    capabilities.notifications
+      ? `    // A notification's tap or button opened the app: hand the choice to the script.
+    // Not when the system restores the activity (savedInstanceState) or brings it back
+    // from recents, where the intent is the one that started it earlier.
+    if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+      WearNotificationActions.record(this, intent)
+    }
+`
+      : ''
+  }    setContent { RenderTreeScreen(model) }
     // The launching intent may carry a development channel (debug builds only).
     runtime.start(intent)
   }
-
+${
+  capabilities.notifications
+    ? `
+  // A tap or button on a notification while the activity is already running.
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    WearNotificationActions.record(this, intent)
+  }
+`
+    : ''
+}
   // The phases the JS app sees, from the Activity lifecycle
   // (developer.android.com/guide/components/activities/activity-lifecycle):
   // resumed is "active", started but not resumed is "inactive", stopped is "background".
@@ -117,6 +140,7 @@ ${
   }
 }
 `
+}
 
 export const wearRuntimeKt = (
   packageName: string = SHELL_PACKAGE,
@@ -249,7 +273,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -407,8 +431,6 @@ ${
       ? `
   // ---- built-in Health plugin (@wearjs/plugin-health), opt-in ----
 
-  /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
-  @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
   private lateinit var healthSource: WearHealthSource
 
   /**
@@ -430,8 +452,35 @@ ${
       : ''
   }
 ${
-  capabilities.phoneLink
+  capabilities.health || capabilities.notifications
     ? `
+  /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
+  @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
+`
+    : ''
+}${
+    capabilities.notifications
+      ? `
+  // ---- built-in Notifications plugin (@wearjs/plugin-notifications), opt-in ----
+
+  /**
+   * The calls go to WearNotificationsSource (WearNotifications.kt). A tap or
+   * button that opened the app waits in a process-wide buffer; this runtime
+   * announces it to the script with the internal event \`actions\`.
+   */
+  private fun registerNotificationsPlugin() {
+    val source = WearNotificationsSource(
+      appContext,
+      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
+    )
+    WearNotificationActions.onArrive = { emitPluginEvent("Notifications", "actions", "{}") }
+    registerPlugin("Notifications") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
+  }${
+    capabilities.phoneLink
+      ? `
   // ---- built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in ----
 
   private lateinit var phoneLinkSource: WearPhoneLinkSource
@@ -451,8 +500,8 @@ ${
     registerPlugin("PhoneLink") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 `
-    : ''
-}  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
+      : ''
+  }  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
     try {
       val args = JSONObject(argsJson)

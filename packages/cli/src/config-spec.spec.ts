@@ -213,6 +213,11 @@ describe('config spec defaults', () => {
         def('capabilities.phoneLink'),
       )
     },
+    'capabilities.notifications': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).notifications).toBe(
+        def('capabilities.notifications'),
+      )
+    },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
     },

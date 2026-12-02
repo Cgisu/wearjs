@@ -1,0 +1,154 @@
+# @wearjs/plugin-notifications
+
+One local-notification API for every watch:
+[UserNotifications](https://developer.apple.com/documentation/usernotifications)
+on watchOS and
+[`NotificationManager`](https://developer.android.com/develop/ui/views/notifications)
+with alarms on Wear OS. The system draws the notification; the script
+supplies its content and receives the action the user chose, while the app
+runs or when it opens for that action.
+
+```ts
+import { Notifications } from '@wearjs/plugin-notifications'
+
+const { display } = await Notifications.requestPermissions()
+if (display === 'granted') {
+  await Notifications.addListener('action', ({ id, actionId, data }) => {
+    console.log(id, actionId, data) // e.g. "stretch snooze { minutes: 10 }"
+  })
+  await Notifications.schedule({
+    notifications: [
+      {
+        id: 'stretch',
+        title: 'Time to stretch',
+        body: 'Two minutes, standing',
+        at: Date.now() + 30 * 60 * 1000,
+        actions: [{ id: 'snooze', title: 'Snooze' }],
+        data: { minutes: 10 },
+      },
+    ],
+  })
+}
+```
+
+## Notifications
+
+| Field      | Type                         | Notes                                                                     |
+| ---------- | ---------------------------- | ------------------------------------------------------------------------- |
+| `id`       | string                       | 1 to 64 letters, digits, `.`, `_` or `-`; scheduling it again replaces it |
+| `title`    | string                       | required                                                                  |
+| `body`     | string                       | optional                                                                  |
+| `at`       | number                       | epoch milliseconds; omitted or in the past shows it now                   |
+| `priority` | `low` \| `default` \| `high` | default `default`                                                         |
+| `actions`  | `{ id, title }[]`            | up to 3 buttons; an action id cannot be `tap`                             |
+| `data`     | JSON object                  | up to 4096 bytes as UTF-8 JSON; handed back with the chosen action        |
+
+At most 64 notifications can be pending at once; `schedule` rejects past
+that with `Notifications.schedule failed: at most 64 notifications can be
+pending`. Notifications are checked in JS, so an invalid one is rejected with
+the same message on every platform and nothing reaches the shell.
+
+A scheduled notification never shows early. On Wear OS it uses an inexact
+alarm, the kind the platform recommends for a time the user picked, and the
+system may deliver it later than `at` to save battery. A watch notification
+shows on that watch only.
+
+| Priority  | watchOS `interruptionLevel` | Wear OS channel importance |
+| --------- | --------------------------- | -------------------------- |
+| `low`     | `.passive`                  | `IMPORTANCE_LOW`           |
+| `default` | `.active`                   | `IMPORTANCE_DEFAULT`       |
+| `high`    | `.timeSensitive`            | `IMPORTANCE_HIGH`          |
+
+A time-sensitive notification breaks through Focus on watchOS unless the
+user turned that off for the app.
+
+## Permission
+
+`checkPermissions()` and `requestPermissions()` resolve with
+`{ display: 'granted' | 'denied' | 'prompt' }`; `prompt` means the user has
+not been asked. `requestPermissions` never rejects on denial. On Wear OS
+below API 33 there is no runtime permission and the answer reflects whether
+notifications are on for the app.
+
+## Actions
+
+`addListener('action', listener)` receives `{ id, actionId, data }`. A tap on
+the notification itself is `actionId: 'tap'`. Choosing any action opens the
+app, so the script receives it the same way on both platforms; a tap that
+launched the app is held until the first `action` listener is added. On
+watchOS, a notification shown while the app is in front is not reported when
+its banner is tapped: the app is already open.
+
+## Native handler contract
+
+Both shells register a `Notifications` handler for these methods. The
+arguments always carry the complete shape that `normalizeNotification`
+produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
+`{}` when not given). A call made while the capability is off fails with the
+"disabled" message that names `capabilities.notifications`.
+
+| Method               | Args                                     | Result                                                                       |
+| -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `checkPermissions`   | —                                        | `{ "display": "granted" \| "denied" \| "prompt" }`                           |
+| `requestPermissions` | —                                        | `{ "display": … }`                                                           |
+| `schedule`           | `{ "notifications": [<notification>…] }` | `{ "ids": [<id>…] }`                                                         |
+| `cancel`             | `{ "ids": [<id>…] }`                     | —                                                                            |
+| `getPending`         | —                                        | `{ "notifications": [<notification>…] }`, earliest first                     |
+| `takeActions`        | —                                        | `{ "actions": [{ "id", "actionId", "data" }…] }`, oldest first; removes them |
+
+`schedule` replaces pending and shown notifications with the same id, and
+rejects with the pending-limit message when the pending count would pass 64
+(notifications shown now do not count). `getPending` returns the scheduled
+ones not yet shown, in the shape they were scheduled with. The shell holds
+chosen actions (at most 20, oldest dropped) and emits the event `actions`
+(`{}`) each time one arrives; the plugin then calls `takeActions`.
+
+### watchOS (UserNotifications)
+
+- `requestPermissions` → `UNUserNotificationCenter.requestAuthorization`
+  with `.alert` and `.sound`; `checkPermissions` maps `notDetermined` to
+  `prompt`, `denied` to `denied`, everything else to `granted`.
+- `schedule` → a `UNNotificationRequest` per notification, with no trigger
+  for now and a `UNTimeIntervalNotificationTrigger` for a later `at`. The
+  notification JSON rides in `userInfo`, so `getPending` reads it back from
+  `pendingNotificationRequests`. Actions become a `UNNotificationCategory`
+  per action list, registered with the categories already set; every
+  `UNNotificationAction` has the `.foreground` option.
+- The app delegate sets the notification center's delegate when the app
+  finishes launching, so a tap that launches the app is not missed.
+  `willPresent` shows a notification that arrives while the app is in front
+  (banner, list and sound; list only for `low`). `didReceive` records the
+  action in memory owned by the app, not by the script's runtime.
+- Project settings (generated with the capability): the
+  `com.apple.developer.usernotifications.time-sensitive` entitlement on the
+  watch app.
+
+### Wear OS (NotificationManager and AlarmManager)
+
+- `requestPermissions` → the `POST_NOTIFICATIONS` runtime permission from
+  API 33; `checkPermissions` also reads `areNotificationsEnabled`.
+- Three channels, created before the first notification: one per priority.
+- `schedule` → posts now, or keeps the notification in the app's files and
+  arms `AlarmManager.setAndAllowWhileIdle` for `at`. A receiver posts it when
+  the alarm fires; a boot receiver arms the stored ones again after a restart
+  (`RECEIVE_BOOT_COMPLETED`), and shows those whose time passed.
+- A tap and each action open the app's activity through
+  `PendingIntent.getActivity`; the activity hands the chosen action to the
+  handler, which removes the notification it came from.
+- Manifest entries (generated with the capability): `POST_NOTIFICATIONS`,
+  `RECEIVE_BOOT_COMPLETED`, the two receivers (not exported), and a
+  monochrome notification icon.
+
+## Opt-in
+
+Notifications are **not** registered in the generated shells by default.
+Setting `"capabilities": { "notifications": true }` in `wear.config.json`
+generates the native source, entitlement and manifest entries described
+above. Run `wear sync` after changing it. Off a watch, the JS API and its dev
+fallback work everywhere: `DevNotifications` records what was shown, keeps
+scheduled ones pending until `deliver()`, and `choose(id, actionId)`
+simulates the user.
+
+## License
+
+MIT

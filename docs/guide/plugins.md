@@ -237,6 +237,46 @@ Things the app should know:
 
 The wire format and the native contract are in the [package README](../../packages/plugins/phone-link/README.md).
 
+## Notifications
+
+`@wearjs/plugin-notifications` shows local notifications: `checkPermissions()` and `requestPermissions()` (`{ display: 'granted' | 'denied' | 'prompt' }`), `schedule({ notifications })`, `cancel({ ids })`, `getPending()`, and the event `action`. A notification has an `id`, a `title`, and optionally a `body`, a time `at` in epoch milliseconds, a `priority` (`low`, `default` or `high`), up to three `actions`, and `data` that comes back with the chosen action.
+
+```ts
+import { Notifications } from '@wearjs/plugin-notifications'
+
+await Notifications.addListener('action', ({ id, actionId, data }) => {
+  // actionId is 'tap' for a tap on the notification itself.
+  console.log(id, actionId, data)
+})
+
+if ((await Notifications.requestPermissions()).display === 'granted') {
+  await Notifications.schedule({
+    notifications: [
+      {
+        id: 'stretch',
+        title: 'Time to stretch',
+        at: Date.now() + 30 * 60 * 1000,
+        actions: [{ id: 'snooze', title: 'Snooze' }],
+        data: { minutes: 10 },
+      },
+    ],
+  })
+}
+```
+
+Status: with `capabilities.notifications` set to `true`, both shells carry the handler: UserNotifications on watchOS, and `NotificationManager` with alarms on Wear OS.
+
+Things the app should know:
+
+- The system shows the notification, also while the app is closed. A tap or an action opens the app, and the script receives it through `action`; a tap that launched the app waits until the first `action` listener is added, so add the listener at start.
+- A scheduled notification never shows early. On Wear OS it uses an inexact alarm, the kind the platform recommends for a time the user picked, and may show later than `at`.
+- At most 64 notifications can be pending, and a notification is checked before it leaves the script, with the same error on every platform.
+- `high` is time sensitive on watchOS: it breaks through Focus unless the user turned that off for the app.
+- A notification posted on the watch shows on that watch only.
+- The development fallback records what was shown, keeps scheduled notifications pending until a test calls `deliver()`, and `choose(id, actionId)` stands in for the user.
+
+The native contract is in the [package README](../../packages/plugins/notifications/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -248,6 +288,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS. |
 | `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
 | `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.               |
+| `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.            |
 
 ```json wear.config.json fragment
 {
@@ -265,7 +306,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the five is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the six is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -322,4 +363,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), and [phone-link](../../packages/plugins/phone-link/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), and [notifications](../../packages/plugins/notifications/README.md).

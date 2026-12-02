@@ -129,6 +129,12 @@ importers:
         specifier: workspace:^
         version: link:../../core
 
+  packages/plugins/notifications:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/plugins/phone-link:
     devDependencies:
       '@wearjs/core':

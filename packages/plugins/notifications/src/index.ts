@@ -1,0 +1,403 @@
+import {
+  EventEmitter,
+  getBridge,
+  getPlatform,
+  registerPlugin,
+  reportError,
+  type PluginListenerHandle,
+} from '@wearjs/core'
+
+/**
+ * How a notification interrupts: `low` is delivered quietly (watchOS
+ * passive level, Wear OS low-importance channel), `default` makes a sound,
+ * and `high` is time sensitive on watchOS (it breaks through Focus) and
+ * goes to the high-importance channel on Wear OS.
+ */
+export type NotificationPriority = 'low' | 'default' | 'high'
+
+/** A button on the notification. Choosing it opens the app. */
+export interface NotificationAction {
+  /** Reported as `actionId`; letters, digits, `.`, `_` and `-`, at most 64. Not `tap`. */
+  id: string
+  title: string
+}
+
+/** A notification as the app schedules it. */
+export interface LocalNotification {
+  /**
+   * The app's id: letters, digits, `.`, `_` and `-`, at most 64 characters.
+   * Scheduling an id again replaces the earlier notification.
+   */
+  id: string
+  title: string
+  body?: string
+  /**
+   * When to show it, in epoch milliseconds. Omitted or in the past: now.
+   * Never earlier; on Wear OS the system may deliver it later, within the
+   * window it gives inexact alarms.
+   */
+  at?: number
+  /** Default `default`. */
+  priority?: NotificationPriority
+  /** Up to {@link MAX_ACTIONS} buttons. */
+  actions?: NotificationAction[]
+  /** Handed back with the chosen action: a JSON object of at most {@link MAX_DATA_BYTES}. */
+  data?: Record<string, unknown>
+}
+
+/** A notification as the shell keeps it: every field present. */
+export interface ScheduledNotification {
+  id: string
+  title: string
+  body: string
+  /** Epoch milliseconds; 0 for "now". */
+  at: number
+  priority: NotificationPriority
+  actions: NotificationAction[]
+  data: Record<string, unknown>
+}
+
+/** What the user chose. A plain tap on the notification is `actionId: 'tap'`. */
+export interface NotificationActionEvent {
+  id: string
+  actionId: string
+  data: Record<string, unknown>
+}
+
+export type PermissionState = 'granted' | 'denied' | 'prompt'
+
+export interface NotificationPermission {
+  display: PermissionState
+}
+
+/** Events: `action` — the user tapped a notification or chose one of its actions. */
+export type NotificationsEvent = 'action'
+
+/** The most notifications an app may have pending at once, on every platform. */
+export const MAX_PENDING = 64
+/** The most action buttons on one notification. */
+export const MAX_ACTIONS = 3
+/** The largest `data`, in bytes of its UTF-8 JSON. */
+export const MAX_DATA_BYTES = 4096
+/** The rejection of `schedule` past {@link MAX_PENDING}; the shells use the same text. */
+export const PENDING_LIMIT_MESSAGE = `Notifications.schedule failed: at most ${MAX_PENDING} notifications can be pending`
+
+const ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
+const PRIORITIES: NotificationPriority[] = ['low', 'default', 'high']
+
+/** Bytes of the UTF-8 encoding of a string; engines on the watch have no TextEncoder. */
+const utf8Length = (text: string): number => {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) bytes += 1
+    else if (code < 0x800) bytes += 2
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      bytes += 4
+      i++
+    } else bytes += 3
+  }
+  return bytes
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const fail = (detail: string): never => {
+  throw new Error(`Notifications.schedule failed: ${detail}`)
+}
+
+/**
+ * Checks one notification and fills in the defaults, so every shell
+ * receives the same complete shape and app code gets the same errors on
+ * every platform.
+ */
+export const normalizeNotification = (value: unknown): ScheduledNotification => {
+  if (!isObject(value)) return fail('each notification must be an object')
+  const { id, title, body, at, priority, actions, data } = value as Partial<LocalNotification>
+  if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
+    return fail(`the id ${JSON.stringify(id)} must be 1 to 64 letters, digits, '.', '_' or '-'`)
+  }
+  if (typeof title !== 'string' || title.length === 0) {
+    return fail(`notification ${id} needs a title`)
+  }
+  if (body !== undefined && typeof body !== 'string') {
+    return fail(`the body of notification ${id} must be a string`)
+  }
+  if (at !== undefined && (typeof at !== 'number' || !isFinite(at))) {
+    return fail(`the time of notification ${id} must be epoch milliseconds`)
+  }
+  if (priority !== undefined && PRIORITIES.indexOf(priority) < 0) {
+    return fail(`the priority of notification ${id} must be low, default or high`)
+  }
+  const buttons: NotificationAction[] = []
+  if (actions !== undefined) {
+    if (!Array.isArray(actions)) return fail(`the actions of notification ${id} must be a list`)
+    if (actions.length > MAX_ACTIONS) {
+      return fail(`notification ${id} has ${actions.length} actions; the limit is ${MAX_ACTIONS}`)
+    }
+    for (const action of actions) {
+      if (
+        !isObject(action) ||
+        typeof action.id !== 'string' ||
+        !ID_PATTERN.test(action.id) ||
+        action.id === 'tap'
+      ) {
+        return fail(
+          `an action id of notification ${id} must be 1 to 64 letters, digits, '.', '_' or '-', and not 'tap'`,
+        )
+      }
+      if (typeof action.title !== 'string' || action.title.length === 0) {
+        return fail(`action ${action.id} of notification ${id} needs a title`)
+      }
+      if (buttons.some(button => button.id === action.id)) {
+        return fail(`notification ${id} has the action ${action.id} twice`)
+      }
+      buttons.push({ id: action.id, title: action.title })
+    }
+  }
+  if (data !== undefined) {
+    if (!isObject(data)) return fail(`the data of notification ${id} must be a JSON object`)
+    const size = utf8Length(JSON.stringify(data))
+    if (size > MAX_DATA_BYTES) {
+      return fail(
+        `the data of notification ${id} is ${size} bytes as JSON; the limit is ${MAX_DATA_BYTES}`,
+      )
+    }
+  }
+  return {
+    id,
+    title,
+    body: body ?? '',
+    at: at !== undefined && at > 0 ? Math.floor(at) : 0,
+    priority: priority ?? 'default',
+    actions: buttons,
+    data: data ?? {},
+  }
+}
+
+/** Checks a `schedule` call: a non-empty list, ids unique within it. */
+export const normalizeSchedule = (options: unknown): ScheduledNotification[] => {
+  const list = isObject(options) ? options.notifications : undefined
+  if (!Array.isArray(list) || list.length === 0) {
+    return fail('it needs a non-empty list of notifications')
+  }
+  if (list.length > MAX_PENDING) throw new Error(PENDING_LIMIT_MESSAGE)
+  const notifications = list.map(normalizeNotification)
+  const seen: Record<string, true> = {}
+  for (const notification of notifications) {
+    if (seen[notification.id]) return fail(`the id ${notification.id} appears twice`)
+    seen[notification.id] = true
+  }
+  return notifications
+}
+
+const checkIds = (options: unknown): string[] => {
+  const ids = isObject(options) ? options.ids : undefined
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
+    throw new Error('Notifications.cancel needs a list of ids')
+  }
+  return ids as string[]
+}
+
+/**
+ * One local-notification API for every watch: UserNotifications on watchOS
+ * and NotificationManager with alarms on Wear OS. The system draws the
+ * notification; the script supplies its content and receives the action the
+ * user chose, while the app runs or when it opens for that action.
+ */
+export interface NotificationsPlugin {
+  /** Whether the app may show notifications; `prompt` until the user was asked. */
+  checkPermissions(): Promise<NotificationPermission>
+  /** Ask the user (once); resolves with the answer and never rejects on denial. */
+  requestPermissions(): Promise<NotificationPermission>
+  /**
+   * Show notifications now or at `at`. Resolves with their ids once the
+   * system has them. Rejects on an invalid notification and when more than
+   * {@link MAX_PENDING} would be pending.
+   */
+  schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }>
+  /** Remove pending notifications and ones on screen, by id. Unknown ids are ignored. */
+  cancel(options: { ids: string[] }): Promise<void>
+  /** The notifications scheduled for later that have not been shown yet, earliest first. */
+  getPending(): Promise<{ notifications: ScheduledNotification[] }>
+  /**
+   * Subscribe to `action`. A tap or action that opened the app is delivered
+   * once the first listener is added.
+   */
+  addListener(
+    event: NotificationsEvent,
+    listener: (event: NotificationActionEvent) => void,
+  ): Promise<PluginListenerHandle>
+}
+
+type ActionListener = (event: NotificationActionEvent) => void
+
+/**
+ * Watch implementation. The shell holds chosen actions until the script
+ * takes them with `takeActions`: once an `action` listener exists, and on
+ * each internal `actions` event the shell emits when another one arrives.
+ */
+class BridgeNotifications implements NotificationsPlugin {
+  private listeners = new Set<ActionListener>()
+  private watching: PluginListenerHandle | undefined
+  private pulling = false
+  private pullAgain = false
+
+  checkPermissions(): Promise<NotificationPermission> {
+    return getBridge(getPlatform()).call<NotificationPermission>(
+      'Notifications',
+      'checkPermissions',
+    )
+  }
+
+  requestPermissions(): Promise<NotificationPermission> {
+    return getBridge(getPlatform()).call<NotificationPermission>(
+      'Notifications',
+      'requestPermissions',
+    )
+  }
+
+  async schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }> {
+    const notifications = normalizeSchedule(options)
+    return getBridge(getPlatform()).call<{ ids: string[] }>('Notifications', 'schedule', {
+      notifications,
+    })
+  }
+
+  async cancel(options: { ids: string[] }): Promise<void> {
+    const ids = checkIds(options)
+    await getBridge(getPlatform()).call('Notifications', 'cancel', { ids })
+  }
+
+  getPending(): Promise<{ notifications: ScheduledNotification[] }> {
+    return getBridge(getPlatform()).call<{ notifications: ScheduledNotification[] }>(
+      'Notifications',
+      'getPending',
+    )
+  }
+
+  async addListener(
+    event: NotificationsEvent,
+    listener: ActionListener,
+  ): Promise<PluginListenerHandle> {
+    if (event !== 'action') throw new Error(`Notifications has no event ${String(event)}`)
+    this.listeners.add(listener)
+    if (!this.watching) {
+      this.watching = getBridge(getPlatform()).addListener('Notifications', 'actions', () =>
+        this.pull(),
+      )
+    }
+    void this.pull()
+    return {
+      remove: async () => {
+        this.listeners.delete(listener)
+      },
+    }
+  }
+
+  /** Hands the actions the shell holds to the listeners, in the order they were chosen. */
+  private async pull(): Promise<void> {
+    if (this.listeners.size === 0) return
+    if (this.pulling) {
+      this.pullAgain = true
+      return
+    }
+    this.pulling = true
+    try {
+      do {
+        this.pullAgain = false
+        const { actions } = await getBridge(getPlatform()).call<{
+          actions: NotificationActionEvent[]
+        }>('Notifications', 'takeActions')
+        for (const action of actions ?? []) {
+          for (const listener of [...this.listeners]) {
+            try {
+              listener(action)
+            } catch (error) {
+              reportError(error, 'Notifications action listener')
+            }
+          }
+        }
+      } while (this.pullAgain)
+    } finally {
+      this.pulling = false
+    }
+  }
+}
+
+/**
+ * Dev fallback: notifications are recorded, scheduled ones stay pending
+ * until {@link DevNotifications.deliver}, and {@link DevNotifications.choose}
+ * simulates the user's tap or action. Permission starts at `prompt` and
+ * becomes `granted` on request.
+ */
+export class DevNotifications implements NotificationsPlugin {
+  /** Everything shown, in order. */
+  shown: ScheduledNotification[] = []
+  permission: PermissionState = 'prompt'
+  private pending: ScheduledNotification[] = []
+  private events = new EventEmitter()
+
+  constructor(private now: () => number = () => Date.now()) {}
+
+  async checkPermissions(): Promise<NotificationPermission> {
+    return { display: this.permission }
+  }
+
+  async requestPermissions(): Promise<NotificationPermission> {
+    if (this.permission === 'prompt') this.permission = 'granted'
+    return { display: this.permission }
+  }
+
+  async schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }> {
+    const notifications = normalizeSchedule(options)
+    const ids = notifications.map(notification => notification.id)
+    const kept = this.pending.filter(entry => ids.indexOf(entry.id) < 0)
+    const later = notifications.filter(notification => notification.at > this.now())
+    if (kept.length + later.length > MAX_PENDING) throw new Error(PENDING_LIMIT_MESSAGE)
+    this.pending = kept.concat(later).sort((a, b) => a.at - b.at)
+    for (const notification of notifications) {
+      if (notification.at <= this.now()) this.shown.push(notification)
+    }
+    return { ids }
+  }
+
+  async cancel(options: { ids: string[] }): Promise<void> {
+    const ids = checkIds(options)
+    this.pending = this.pending.filter(entry => ids.indexOf(entry.id) < 0)
+  }
+
+  async getPending(): Promise<{ notifications: ScheduledNotification[] }> {
+    return { notifications: this.pending.slice() }
+  }
+
+  async addListener(
+    event: NotificationsEvent,
+    listener: ActionListener,
+  ): Promise<PluginListenerHandle> {
+    if (event !== 'action') throw new Error(`Notifications has no event ${String(event)}`)
+    return this.events.addListener(event, listener as (data: unknown) => void)
+  }
+
+  /** Shows the pending notifications that are due. */
+  deliver(): void {
+    const due = this.pending.filter(entry => entry.at <= this.now())
+    this.pending = this.pending.filter(entry => entry.at > this.now())
+    this.shown.push(...due)
+  }
+
+  /** Simulates the user tapping notification `id` (`actionId` `tap`) or choosing an action. */
+  choose(id: string, actionId = 'tap'): void {
+    const notification = this.shown.filter(entry => entry.id === id).pop()
+    this.events.emit('action', { id, actionId, data: notification ? notification.data : {} })
+  }
+}
+
+export { BridgeNotifications }
+
+export const Notifications = registerPlugin<NotificationsPlugin>('Notifications', {
+  watchos: () => new BridgeNotifications(),
+  wearos: () => new BridgeNotifications(),
+  dev: () => new DevNotifications(),
+})

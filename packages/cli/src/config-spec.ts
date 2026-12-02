@@ -196,6 +196,13 @@ export const CONFIG_SPEC = {
           'Messages and shared state with a companion phone app through @wearjs/plugin-phone-link. On watchOS the iOS container becomes a companion iPhone app (WatchConnectivity) and the watch app keeps running without it. On Wear OS it adds a `phone` module with the same application id and signing (Data Layer).',
         example: true,
       },
+      notifications: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.',
+        example: true,
+      },
     },
   },
   network: {

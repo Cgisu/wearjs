@@ -28,9 +28,10 @@ import {
 } from './watchos-swift'
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
+import { wearNotificationsSwift } from './watchos-notifications'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { requireHealthUsageDescriptions } from '../config'
-import { resolveCapabilities } from './capabilities'
+import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
@@ -156,8 +157,18 @@ ${
 /** A YAML double-quoted scalar (JSON string syntax is valid YAML). */
 export const yamlString = (value: string): string => JSON.stringify(value)
 
-/** The entitlements file XcodeGen writes for the watch app when the health capability is on. */
-const HEALTH_ENTITLEMENTS = 'Watch.entitlements'
+/** The entitlements file XcodeGen writes for the watch app when a capability needs entitlements. */
+const WATCH_ENTITLEMENTS = 'Watch.entitlements'
+
+/** Entitlements of the watch app, one block of YAML properties per capability. */
+const entitlementProperties = (capabilities: ShellCapabilities): string[] => [
+  ...(capabilities.health
+    ? ['com.apple.developer.healthkit: true', 'com.apple.developer.healthkit.access: []']
+    : []),
+  ...(capabilities.notifications
+    ? ['com.apple.developer.usernotifications.time-sensitive: true']
+    : []),
+]
 
 const projectYml = (ctx: PlatformContext): string => {
   const bundleId = bundleIdFor(ctx)
@@ -247,13 +258,12 @@ const projectYml = (ctx: PlatformContext): string => {
       INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
       INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
 `
-  const healthEntitlements = health
+  const entitlements = entitlementProperties(resolveCapabilities(ctx.config))
+  const watchEntitlements = entitlements.length
     ? `    entitlements:
-      path: ${HEALTH_ENTITLEMENTS}
+      path: ${WATCH_ENTITLEMENTS}
       properties:
-        com.apple.developer.healthkit: true
-        com.apple.developer.healthkit.access: []
-`
+${entitlements.map(line => `        ${line}\n`).join('')}`
     : ''
   return `name: ${name}
 options:
@@ -288,7 +298,7 @@ targets:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
       CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
-${team}${healthEntitlements}    info:
+${team}${watchEntitlements}    info:
       path: Info.plist
       properties:
         CFBundleDisplayName: ${yamlString(ctx.config.appName)}
@@ -397,6 +407,10 @@ export const watchosPlatform: PlatformDefinition = {
             { path: 'Sources/WearHealth.swift', content: wearHealthSwift },
           ]
         : []),
+      // The notification center's delegate and the plugin calls; only with the capability.
+      ...(resolveCapabilities(ctx.config).notifications
+        ? [{ path: 'Sources/WearNotifications.swift', content: wearNotificationsSwift }]
+        : []),
       // The watch side of the phone link, the iPhone app that carries the watch app,
       // and its icon; only with the capability, and `wear sync` deletes the managed
       // ones when it is turned off. The sample app is app-owned, so it stays.
@@ -470,7 +484,7 @@ export const watchosPlatform: PlatformDefinition = {
       ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\n${resolveCapabilities(ctx.config).health ? `${HEALTH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
+        content: `*.xcodeproj/\nInfo.plist\n${entitlementProperties(resolveCapabilities(ctx.config)).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {

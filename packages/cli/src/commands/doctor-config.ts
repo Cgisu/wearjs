@@ -50,6 +50,7 @@ const PLUGIN_PACKAGE: Record<keyof ShellCapabilities, string> = {
   health: '@wearjs/plugin-health',
   secureStorage: '@wearjs/plugin-secure-storage',
   phoneLink: '@wearjs/plugin-phone-link',
+  notifications: '@wearjs/plugin-notifications',
 }
 
 const KEBAB: Record<keyof ShellCapabilities, string> = {
@@ -58,6 +59,7 @@ const KEBAB: Record<keyof ShellCapabilities, string> = {
   health: 'health',
   secureStorage: 'secure-storage',
   phoneLink: 'phone-link',
+  notifications: 'notifications',
 }
 
 const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof ShellCapabilities)[]

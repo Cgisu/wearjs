@@ -1,0 +1,247 @@
+import { getPlatformDefinition } from './platforms'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+const withNotifications = { ...base, capabilities: { notifications: true } }
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (config: object): Files =>
+  getPlatformDefinition('wearos').generate({
+    projectDir: '/p',
+    platformDir: '/p/platforms/wearos',
+    config: config as never,
+  })
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const SRC = 'app/src/main/java/wearjs/shell/'
+const MANIFEST = 'app/src/main/AndroidManifest.xml'
+
+describe('notifications capability off, Wear OS', () => {
+  it.each([[undefined], [{ notifications: false }]])('generates nothing for it (%p)', caps => {
+    const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
+    expect(files.filter(f => /Notification|wearjs_notification/.test(f.path))).toEqual([])
+    const manifest = text(files, MANIFEST)
+    expect(manifest).not.toContain('POST_NOTIFICATIONS')
+    expect(manifest).not.toContain('RECEIVE_BOOT_COMPLETED')
+    expect(manifest).not.toContain('WearNotificationReceiver')
+    expect(manifest).not.toContain('BOOT_COMPLETED')
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).not.toContain('registerNotificationsPlugin')
+    expect(runtime).not.toContain('WearNotificationsSource')
+    expect(runtime).toContain('"Notifications" to "notifications"')
+    const activity = text(files, 'MainActivity.kt')
+    expect(activity).not.toContain('WearNotificationActions')
+    expect(activity).not.toContain('onNewIntent')
+  })
+})
+
+describe('notifications capability on, Wear OS', () => {
+  const files = generate(withNotifications)
+
+  it('generates the sources, the JVM test and the icon as managed files', () => {
+    for (const name of ['WearNotificationsStore.kt', 'WearNotifications.kt']) {
+      const file = find(files, `${SRC}${name}`)!
+      expect(file).toBeDefined()
+      expect(file.scaffold).toBeFalsy()
+    }
+    expect(
+      find(files, 'app/src/test/java/wearjs/shell/WearNotificationsStoreTest.kt'),
+    ).toBeDefined()
+    const icon = text(files, 'app/src/main/res/drawable/wearjs_notification.xml')
+    expect(icon).toContain('android:width="24dp"')
+    expect(icon).toContain('android:fillColor="#FFFFFFFF"')
+    expect(icon).not.toContain('tint')
+  })
+
+  it('declares the permissions and the two receivers, neither exported, and no exact alarm', () => {
+    const manifest = text(files, MANIFEST)
+    expect(manifest).toContain('android.permission.POST_NOTIFICATIONS')
+    expect(manifest).toContain('android.permission.RECEIVE_BOOT_COMPLETED')
+    expect(manifest).not.toContain('SCHEDULE_EXACT_ALARM')
+    expect(manifest).not.toContain('USE_EXACT_ALARM')
+    expect(manifest).toMatch(
+      /<receiver\s+android:name="wearjs\.shell\.WearNotificationReceiver"\s+android:exported="false" \/>/,
+    )
+    expect(manifest).toMatch(
+      /<receiver\s+android:name="wearjs\.shell\.WearNotificationBootReceiver"\s+android:exported="false">\s+<intent-filter>\s+<action android:name="android.intent.action.BOOT_COMPLETED" \/>/,
+    )
+  })
+
+  it('registers the handler and announces choices with the internal actions event', () => {
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).toContain('registerNotificationsPlugin()')
+    expect(runtime).toContain('registerPlugin("Notifications")')
+    expect(runtime).toContain('emitPluginEvent("Notifications", "actions", "{}")')
+    expect(runtime).not.toContain('"Notifications" to "notifications"')
+    expect(runtime).toContain('internal var permissionPrompt')
+  })
+
+  it('gives every notification, tap and action its own PendingIntent through the activity', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain(
+      'Uri.Builder().scheme(WearNotificationKeys.SCHEME).authority(id).build()',
+    )
+    expect(source).toContain('idUri(notification.id).buildUpon().appendPath(actionId).build()')
+    expect(text(files, `${SRC}WearNotificationsStore.kt`)).toContain(
+      'const val SCHEME = "wearjs-notification"',
+    )
+    expect(source).toContain('PendingIntent.getActivity(')
+    expect(source).toContain('Intent(context, MainActivity::class.java)')
+    expect(source).toContain(
+      'Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP',
+    )
+    expect(source).toContain('PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT')
+    expect(source).toContain('choice(context, notification, WearNotificationKeys.TAP)')
+    expect(source).toContain(
+      'builder.addAction(0, action.title, choice(context, notification, action.id))',
+    )
+    // The only broadcast PendingIntent is the alarm's.
+    expect(source.match(/PendingIntent\.getBroadcast/g)).toHaveLength(1)
+    expect(source).toContain('Intent(context, WearNotificationReceiver::class.java)')
+    expect(source).toContain(
+      'NotificationManagerCompat.from(context).notify(notification.id, 0, builder.build())',
+    )
+  })
+
+  it('arms an inexact alarm and posts what is already due', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain('alarms.setAndAllowWhileIdle(')
+    expect(source).toContain('AlarmManager.RTC_WAKEUP')
+    expect(source).not.toContain('setExact')
+    expect(source).toContain(
+      'if (notification.at <= now) WearNotificationSystem.post(context, notification)',
+    )
+    expect(source).toContain('class WearNotificationReceiver : BroadcastReceiver()')
+    expect(source).toContain('class WearNotificationBootReceiver : BroadcastReceiver()')
+    expect(source).toContain('intent.action != Intent.ACTION_BOOT_COMPLETED')
+  })
+
+  it('creates the three channels with their importance and names', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain('NotificationManagerCompat.IMPORTANCE_LOW')
+    expect(source).toContain('NotificationManagerCompat.IMPORTANCE_DEFAULT')
+    expect(source).toContain('NotificationManagerCompat.IMPORTANCE_HIGH')
+    expect(source).toContain('.setName("Quiet notifications")')
+    expect(source).toContain('.setName("Notifications")')
+    expect(source).toContain('.setName("Important notifications")')
+    const keys = text(files, `${SRC}WearNotificationsStore.kt`)
+    expect(keys).toContain('const val CHANNEL_LOW = "wearjs_low"')
+    expect(keys).toContain('const val CHANNEL_DEFAULT = "wearjs_default"')
+    expect(keys).toContain('const val CHANNEL_HIGH = "wearjs_high"')
+  })
+
+  it('answers permissions by API level and rejects only when there is no screen', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain('Build.VERSION.SDK_INT < 33')
+    expect(source).toContain('areNotificationsEnabled()')
+    expect(source).toContain('prefs.getBoolean(ASKED, false)')
+    expect(source).toContain('askPermissions(arrayOf(WearNotificationSystem.POST_NOTIFICATIONS))')
+    expect(source).toContain(
+      '"Notifications.requestPermissions failed: the app has no screen to ask on"',
+    )
+  })
+
+  it('rejects past the pending limit with the exact message before changing anything', () => {
+    const store = text(files, `${SRC}WearNotificationsStore.kt`)
+    expect(store).toContain(
+      'const val PENDING_LIMIT_MESSAGE = "Notifications.schedule failed: at most 64 notifications can be pending"',
+    )
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    const schedule = source.slice(source.indexOf('private fun schedule('))
+    expect(schedule.indexOf('store.exceedsLimit(incoming, now)')).toBeLessThan(
+      schedule.indexOf('store.replace(incoming, now)'),
+    )
+    expect(source).toContain('complete(null, WearNotificationsStore.PENDING_LIMIT_MESSAGE)')
+  })
+
+  it('keeps the store pure and the pending list in the app files', () => {
+    const store = text(files, `${SRC}WearNotificationsStore.kt`)
+    expect(store).not.toContain('import android')
+    expect(store).toContain('StandardCopyOption.ATOMIC_MOVE')
+    expect(text(files, `${SRC}WearNotifications.kt`)).toContain(
+      'File(context.filesDir, "wearjs/notifications.json")',
+    )
+    const test = text(files, 'WearNotificationsStoreTest.kt')
+    expect(test).toContain('limitsPendingNotificationsToSixtyFour')
+    expect(test).toContain('bufferHoldsTwentyChoicesAndDropsTheOldest')
+    expect(test).toContain('savesAtomicallyAndLoadsAgain')
+  })
+
+  it('takes the chosen actions oldest first and announces each one', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain('"takeActions" -> takeActions(once)')
+    expect(source).toContain('WearNotificationActions.buffer.take()')
+    expect(source).toContain('onArrive?.invoke()')
+    expect(source).toContain(
+      'if (actionId != WearNotificationKeys.TAP) WearNotificationSystem.cancelShown(context, id)',
+    )
+    expect(text(files, `${SRC}WearNotificationsStore.kt`)).toContain(
+      'class NotificationChoiceBuffer(private val limit: Int = 20)',
+    )
+  })
+
+  it('completes each call once', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain('if (!answered) {')
+    expect(source).toContain('"Notifications.$method failed: "')
+  })
+
+  it('reads a notification intent in onCreate only on a fresh launch and in onNewIntent', () => {
+    const activity = text(files, 'MainActivity.kt')
+    const create = activity.slice(
+      activity.indexOf('override fun onCreate'),
+      activity.indexOf('override fun onStart'),
+    )
+    expect(create).toContain(
+      'if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {',
+    )
+    expect(create).toContain('WearNotificationActions.record(this, intent)')
+    // After the runtime exists, so the announcement reaches it, and before the dev channel starts.
+    expect(create.indexOf('runtime = WearRuntime(this, model)')).toBeLessThan(
+      create.indexOf('WearNotificationActions.record'),
+    )
+    expect(create).toContain('runtime.start(intent)')
+    expect(activity).toContain('override fun onNewIntent(intent: Intent) {')
+    expect(activity).toMatch(
+      /super\.onNewIntent\(intent\)\s+setIntent\(intent\)\s+WearNotificationActions\.record\(this, intent\)/,
+    )
+  })
+})
+
+describe('permission launcher of the activity', () => {
+  const launcher = (caps: object) =>
+    text(generate({ ...base, capabilities: caps }), 'MainActivity.kt')
+
+  it.each([
+    [{ health: true }, true],
+    [{ notifications: true }, true],
+    [{ health: true, notifications: true }, true],
+    [{}, false],
+  ])('for %p: %p', (caps, expected) => {
+    const activity = launcher(caps)
+    for (const part of [
+      'ActivityResultContracts.RequestMultiplePermissions()',
+      'private val permissionLauncher',
+      'runtime.permissionPrompt',
+      'import androidx.activity.result.contract.ActivityResultContracts',
+    ]) {
+      expect(activity.includes(part)).toBe(expected)
+    }
+    const runtime = text(generate({ ...base, capabilities: caps }), 'WearRuntime.kt')
+    expect(runtime.includes('internal var permissionPrompt')).toBe(expected)
+  })
+
+  it('declares permissionPrompt once when both capabilities are on', () => {
+    const runtime = text(
+      generate({ ...base, capabilities: { health: true, notifications: true } }),
+      'WearRuntime.kt',
+    )
+    expect(runtime.match(/var permissionPrompt/g)).toHaveLength(1)
+  })
+})

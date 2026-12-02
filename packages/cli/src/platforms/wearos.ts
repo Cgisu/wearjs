@@ -37,6 +37,14 @@ import {
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
+import {
+  NOTIFICATION_BOOT_RECEIVER,
+  NOTIFICATION_RECEIVER,
+  notificationIconXml,
+  wearNotificationsKt,
+  wearNotificationsStoreKt,
+  wearNotificationsStoreTestKt,
+} from './wearos-notifications'
 import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
 import {
   keepXml,
@@ -255,6 +263,12 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
         )
         .join('')
     : ''
+}${
+  caps.notifications
+    ? `  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+`
+    : ''
 }  <uses-feature android:name="android.hardware.type.watch" />
 
   <application
@@ -301,6 +315,25 @@ ${
         <data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs/queue/phone" />
       </intent-filter>
     </service>
+`
+    : ''
+}${
+  caps.notifications
+    ? `
+    <!-- Posts a scheduled notification when its alarm fires. -->
+    <receiver
+        android:name="${NOTIFICATION_RECEIVER}"
+        android:exported="false" />
+
+    <!-- Alarms are cleared by a restart: arms the stored notifications again.
+         The system sends BOOT_COMPLETED, so the receiver is not exported. -->
+    <receiver
+        android:name="${NOTIFICATION_BOOT_RECEIVER}"
+        android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+      </intent-filter>
+    </receiver>
 `
     : ''
 }  </application>
@@ -822,6 +855,22 @@ ${caps.phoneLink ? "include ':phone'\n" : ''}`,
             { path: `${sourceDir}/WearHealthModel.kt`, content: wearHealthModelKt() },
             { path: `${sourceDir}/WearHealth.kt`, content: wearHealthKt() },
             { path: `${testDir}/WearHealthModelTest.kt`, content: wearHealthModelTestKt() },
+          ]
+        : []),
+      // The Notifications sources exist only with the capability on; `wear sync`
+      // deletes them when it is turned off again.
+      ...(caps.notifications
+        ? [
+            { path: `${sourceDir}/WearNotificationsStore.kt`, content: wearNotificationsStoreKt() },
+            {
+              path: `${sourceDir}/WearNotifications.kt`,
+              content: wearNotificationsKt(applicationIdFor(ctx)),
+            },
+            {
+              path: `${testDir}/WearNotificationsStoreTest.kt`,
+              content: wearNotificationsStoreTestKt(),
+            },
+            { path: `${resDir}/drawable/wearjs_notification.xml`, content: notificationIconXml },
           ]
         : []),
       // The PhoneLink sources exist only with the capability on: the watch side

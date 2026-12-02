@@ -75,6 +75,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     storage: true,
     secureStorage: true,
     phoneLink: true,
+    notifications: true,
   },
   network: { allow: ['api.example.com'] },
 }

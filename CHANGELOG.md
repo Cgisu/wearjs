@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-notifications` behind `capabilities.notifications`: local
+  notifications with permission, immediate and scheduled delivery, up to three
+  actions, a priority, and data handed back with the chosen action
+  (UserNotifications on watchOS, `NotificationManager` with inexact alarms on
+  Wear OS, re-armed after a restart). A tap or an action opens the app and
+  reaches the script's `action` listeners, also when it launched the app.
+  Notifications are checked in JS, at most 64 can be pending, and the
+  development fallback records them and simulates the user's choice.
 - `PhoneLink.transfer({ message })`: queued messages between the watch and
   the phone app that arrive in order even while the other app is closed
   (`transferUserInfo` on watchOS, urgent data items on Wear OS). The system

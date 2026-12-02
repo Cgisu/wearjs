@@ -9,10 +9,14 @@ import { DEFAULT_CAPABILITIES, disabledPlugins, type ShellCapabilities } from '.
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { swiftSymbolCases } from './icon-table'
 
+/** The app delegate carries what the system hands the app outside the views. */
+const hasAppDelegate = (capabilities: ShellCapabilities): boolean =>
+  capabilities.health || capabilities.phoneLink || capabilities.notifications
+
 export const wearAppSwiftFor = (
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
 ): string => `import SwiftUI
-${capabilities.health || capabilities.phoneLink ? 'import WatchKit\n' : ''}${capabilities.phoneLink ? 'import WatchConnectivity\n' : ''}
+${capabilities.health || capabilities.phoneLink || capabilities.notifications ? 'import WatchKit\n' : ''}${capabilities.phoneLink ? 'import WatchConnectivity\n' : ''}${capabilities.notifications ? 'import UserNotifications\n' : ''}
 @main
 struct WearShellApp: App {
 ${
@@ -26,9 +30,16 @@ ${
 `
     : ''
 }${
-  capabilities.health || capabilities.phoneLink
+  hasAppDelegate(capabilities)
     ? `  /// The system calls this delegate for what it hands the app outside the
-  /// views: ${[capabilities.health ? 'the recovery of an interrupted workout' : '', capabilities.phoneLink ? 'the background task a queued phone message wakes the app with' : ''].filter(Boolean).join(' and ')}.
+  /// views: ${[
+    capabilities.health ? 'the recovery of an interrupted workout' : '',
+    capabilities.phoneLink ? 'the background task a queued phone message wakes the app with' : '',
+    capabilities.notifications ? 'the launch that gives the notification center its delegate' : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' and $1')}.
   @WKApplicationDelegateAdaptor(WearAppDelegate.self) private var appDelegate
 `
     : ''
@@ -56,9 +67,19 @@ ${
   }
 }
 ${
-  capabilities.health || capabilities.phoneLink
+  hasAppDelegate(capabilities)
     ? `
 final class WearAppDelegate: NSObject, WKApplicationDelegate {${
+        capabilities.notifications
+          ? `
+  /// The notification center's delegate is set before anything else runs, so a
+  /// tap on a notification that launched the app is received.
+  func applicationDidFinishLaunching() {
+    WearNotifications.shared.activate()
+  }
+`
+          : ''
+      }${
         capabilities.health
           ? `
   func handleActiveWorkoutRecovery() {
@@ -599,7 +620,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1187,6 +1208,25 @@ ${
       self?.emitPluginEvent("PhoneLink", event, dataJson: WearPhoneLinkCodec.json(data))
     }
     registerPlugin("PhoneLink") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.notifications
+    ? `
+  // MARK: - built-in Notifications plugin (@wearjs/plugin-notifications), opt-in
+
+  /// The calls go to WearNotifications (WearNotifications.swift), which the app
+  /// owns because it receives a tap before this runtime exists. Answers go
+  /// through \`complete\`; the event \`actions\` tells the script to take them.
+  private func registerNotificationsPlugin() {
+    let source = WearNotifications.shared
+    source.attach { [weak self] in
+      self?.emitPluginEvent("Notifications", "actions", dataJson: "{}")
+    }
+    registerPlugin("Notifications") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

@@ -90,22 +90,22 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `warning` | Something to decide before a release. | Unchanged.                  |
 | `note`    | Information, for example a default.   | Unchanged.                  |
 
-| Id                                            | Level   | Raised when                                                                                                                                       |
-| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `network-allow-missing`                       | warning | `network.allow` is absent or empty.                                                                                                               |
-| `network-allow-broad`                         | warning | An entry is a wildcard whose suffix has fewer than two labels (`*.com`).                                                                          |
-| `capability-without-plugin-<name>`            | warning | A capability is explicitly `true` and its plugin package is in neither `dependencies` nor `devDependencies`.                                      |
-| `plugin-without-capability-<name>`            | problem | The plugin package is a dependency and its capability is off (an explicit `false`, or the default for `health`, `secureStorage` and `phoneLink`). |
-| `health-store-declarations`                   | note    | `capabilities.health` is on.                                                                                                                      |
-| `health-needs-team`                           | warning | `capabilities.health` is on, `platforms/watchos` exists and `watchos.teamId` is not set.                                                          |
-| `phone-link-companion`                        | note    | `capabilities.phoneLink` is on and `platforms/watchos` exists.                                                                                    |
-| `storage-not-encrypted`                       | note    | `@wearjs/plugin-storage` is a dependency and `capabilities.secureStorage` is off.                                                                 |
-| `store-version-default`, `store-icon-default` | note    | `version` or `build`, or `icon`, is not set.                                                                                                      |
-| `signing-material-tracked`                    | problem | git tracks `platforms/wearos/keystore.properties`, a `.jks` file, or a `.keystore` file.                                                          |
-| `watchos-team-missing`                        | note    | `platforms/watchos` exists and `watchos.teamId` is not set.                                                                                       |
-| `watchos-encryption-declared`                 | note    | `watchos.usesNonExemptEncryption` is `true`.                                                                                                      |
-| `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                                         |
-| `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                              |
+| Id                                            | Level   | Raised when                                                                                                                                                        |
+| --------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `network-allow-missing`                       | warning | `network.allow` is absent or empty.                                                                                                                                |
+| `network-allow-broad`                         | warning | An entry is a wildcard whose suffix has fewer than two labels (`*.com`).                                                                                           |
+| `capability-without-plugin-<name>`            | warning | A capability is explicitly `true` and its plugin package is in neither `dependencies` nor `devDependencies`.                                                       |
+| `plugin-without-capability-<name>`            | problem | The plugin package is a dependency and its capability is off (an explicit `false`, or the default for `health`, `secureStorage`, `phoneLink` and `notifications`). |
+| `health-store-declarations`                   | note    | `capabilities.health` is on.                                                                                                                                       |
+| `health-needs-team`                           | warning | `capabilities.health` is on, `platforms/watchos` exists and `watchos.teamId` is not set.                                                                           |
+| `phone-link-companion`                        | note    | `capabilities.phoneLink` is on and `platforms/watchos` exists.                                                                                                     |
+| `storage-not-encrypted`                       | note    | `@wearjs/plugin-storage` is a dependency and `capabilities.secureStorage` is off.                                                                                  |
+| `store-version-default`, `store-icon-default` | note    | `version` or `build`, or `icon`, is not set.                                                                                                                       |
+| `signing-material-tracked`                    | problem | git tracks `platforms/wearos/keystore.properties`, a `.jks` file, or a `.keystore` file.                                                                           |
+| `watchos-team-missing`                        | note    | `platforms/watchos` exists and `watchos.teamId` is not set.                                                                                                        |
+| `watchos-encryption-declared`                 | note    | `watchos.usesNonExemptEncryption` is `true`.                                                                                                                       |
+| `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                                                          |
+| `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                                               |
 
 The review cannot find a secret that the app stores in plain storage or in its source. The signing rule is skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI.
 
