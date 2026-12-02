@@ -212,9 +212,11 @@ around it. In order:
      system wakes the app, the native side keeps the message in an inbox,
      and the script receives it on its next start. Remaining: a run on a
      Wear OS watch and an Android phone, an App Store export with the
-     companion, running the script's handler without the UI when a queued
-     message wakes the app, and a Capacitor plugin over the same native
-     modules (React Native and Flutter adapters after 1.0).
+     companion, and a Capacitor plugin over the same native modules (React
+     Native and Flutter adapters after 1.0). A handler that runs without the
+     UI when a queued message wakes the app waits for the background tasks
+     after 1.0: the system decides when it delivers and how long the app
+     runs, and an alert that must arrive at once goes through push.
 7. **create-wear → publish** — in place: a TypeScript app entry
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`
@@ -273,25 +275,38 @@ keeps alive. In this order:
    action when the app is running or opens for it, also when the action
    launched the app. Remaining: a run on a Wear OS watch, repeating
    schedules, and handling an action without opening the app.
-3. **health, beyond workouts** — a heart-rate reading with the app in front
+3. **push notifications** — token registration and delivery straight to the
+   watch app through APNs on watchOS and FCM on Wear OS, into the
+   notifications plugin: the system shows a pushed notification at once,
+   also while the app is closed, and a tap reaches the same `action`
+   listener. `wear push` sends one from the developer's machine, with the
+   signing key kept outside the project, so a script or a build can notify
+   the watch when it finishes.
+4. **health, beyond workouts** — a heart-rate reading with the app in front
    and daily totals such as steps, distance and energy. The CLI writes the
    Wear OS permissions that match the configured target API.
-4. **motion** — accelerometer and gyroscope readings, and step count and
+5. **motion** — accelerometer and gyroscope readings, and step count and
    altitude where the watch has the sensor, as events while the app is in
    front, at a capped sampling rate.
-5. **location** — one position, or a stream while the app is in front, with
+6. **location** — one position, or a stream while the app is in front, with
    when-in-use permission. Location in the background belongs to a workout
    session only.
-6. **gesture and button input** — a button marked as the screen's primary
+7. **gesture and button input** — a button marked as the screen's primary
    action answers the system's one-handed gesture (Double Tap from
    watchOS 11, the one-handed gesture of Wear OS 7), and presses of a
    watch's extra hardware buttons reach the script on Wear OS.
-7. **speech and cues** — spoken text and short cue sounds for timers and
+8. **speech and cues** — spoken text and short cue sounds for timers and
    workouts.
-8. **sign-in** — Sign in with Apple and saved passwords on watchOS,
+9. **sign-in** — Sign in with Apple and saved passwords on watchOS,
    Credential Manager on Wear OS, and OAuth that hands the browser step to
    the phone. Tokens go to secure storage; no password is typed on the
-   watch.
+   watch. The guide covers the server side: verifying an Apple sign-in and
+   revoking its tokens when the user deletes the account.
+10. **app attestation** — evidence for the app's own server that a request
+    comes from the genuine app on a genuine device: App Attest and
+    DeviceCheck on watchOS, the Play Integrity API on Wear OS. The script
+    receives the platform's token or assertion; checking it is the server's
+    job, and the guide shows how.
 
 A capability that only one platform offers, or that needs an entitlement
 granted on request (home automation, water depth, fall detection, nearby
@@ -307,8 +322,9 @@ of the following hold.
   documented surface: the planned schema nodes on both renderers, app
   lifecycle with state restoration, always-on display states, real health
   sensors, phone-link with a companion contract, and the capabilities
-  listed for 0.x (sessions, notifications, motion, location, gesture and
-  button input, speech and cues, sign-in).
+  listed for 0.x (sessions, notifications, push notifications, health
+  beyond workouts, motion, location, gesture and button input, speech and
+  cues, sign-in, app attestation).
 - **Platforms** — watchOS and Wear OS both pass on physical watches and meet
   the store requirements current at release time.
 - **Developer tools** — one inspector, built once and embedded in three
@@ -383,13 +399,25 @@ engine sandbox in release hardening.
   seconds: background refresh on watchOS, WorkManager on Wear OS. It
   arrives with the glanceable surfaces, which are its main use and, on
   watchOS, a condition for the system to grant the time.
-- **Push notifications** — token registration and delivery through APNs
-  and FCM into the notifications plugin.
 - **Bluetooth LE** — the central role: scan, connect, read, write and
   subscribe with the app in front, then reconnection and alerts in the
   background within each platform's limits.
 - **Audio** — long-form playback and recording with the background modes
   and foreground-service types they need, and media controls.
+- **Music and song recognition** — Apple Music access through MusicKit
+  and song recognition through ShazamKit on watchOS; on Wear OS the same
+  requests go through the app's server or the phone.
+- **Maps** — a map node in the render tree, built on the location plugin:
+  MapKit's `Map` on watchOS and the Maps SDK on Wear OS. The `wear dev`
+  preview draws it with MapKit JS.
+- **Weather** — current conditions and forecasts: WeatherKit on watchOS,
+  and the WeatherKit REST API through the app's server on Wear OS, so no
+  service key ships inside an app.
+- **Phone-side services** — guides for services that exist only on the
+  phone or the web, reached from the watch over phone-link: activities for
+  schoolwork through ClassKit, document export through the Creator Studio
+  document API, and organizational account data through Account &
+  Organizational Data Sharing.
 - **Passive health data** — background delivery of health samples and
   events to a native listener that hands them to the script when it next
   runs.
