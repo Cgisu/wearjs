@@ -273,7 +273,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -501,7 +501,30 @@ ${
   }
 `
       : ''
-  }  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
+  }${
+    capabilities.sessions
+      ? `
+  // ---- built-in Sessions plugin (@wearjs/plugin-sessions), opt-in ----
+
+  private lateinit var sessionsSource: WearSessionsSource
+
+  /**
+   * The calls go to WearSessionsSource (WearSessions.kt). The session lives in
+   * a process-wide host, outside this runtime; the runtime gives it the
+   * callback for \`ended\` and tells the source the activity's phase.
+   */
+  private fun registerSessionsPlugin() {
+    val source = WearSessionsSource(
+      appContext,
+      { event, dataJson -> emitPluginEvent("Sessions", event, dataJson) },
+    )
+    sessionsSource = source
+    registerPlugin("Sessions") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
+  }
+  /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
     try {
       val args = JSONObject(argsJson)
@@ -550,7 +573,7 @@ ${
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.onPhase(phase)\n' : ''}    jsHandler.post {
+${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.onPhase(phase)\n' : ''}${capabilities.sessions ? '    sessionsSource.onPhase(phase)\n' : ''}    jsHandler.post {
       evaluateOnJsThread(
         "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"$phase\\"}')",
         "<lifecycle>",

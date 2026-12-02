@@ -1,0 +1,178 @@
+import { getPlatformDefinition } from './platforms'
+import { ConfigError } from './config'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+const DESCRIPTION = 'A breathing timer that keeps counting with the wrist down'
+const withSessions = {
+  ...base,
+  capabilities: { sessions: true },
+  wearos: { sessionDescription: DESCRIPTION },
+}
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (config: object): Files =>
+  getPlatformDefinition('wearos').generate({
+    projectDir: '/p',
+    platformDir: '/p/platforms/wearos',
+    config: config as never,
+  })
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const SRC = 'app/src/main/java/wearjs/shell/'
+const MANIFEST = 'app/src/main/AndroidManifest.xml'
+const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1
+
+describe('sessions capability off, Wear OS', () => {
+  it.each([[undefined], [{ sessions: false }]])('generates nothing for it (%p)', caps => {
+    const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
+    expect(files.filter(f => /Session|wearjs_session/.test(f.path))).toEqual([])
+    const manifest = text(files, MANIFEST)
+    expect(manifest).not.toContain('SPECIAL_USE')
+    expect(manifest).not.toContain('WearSessionService')
+    expect(manifest).not.toContain('POST_NOTIFICATIONS')
+    expect(manifest).not.toContain('android.permission.FOREGROUND_SERVICE')
+    expect(text(files, 'app/build.gradle')).not.toContain('wear-ongoing')
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).not.toContain('registerSessionsPlugin')
+    expect(runtime).not.toContain('sessionsSource')
+    expect(runtime).toContain('"Sessions" to "sessions"')
+  })
+
+  it('does not need wearos.sessionDescription', () => {
+    expect(() => generate(base)).not.toThrow()
+  })
+})
+
+describe('sessions capability on, Wear OS', () => {
+  const files = generate(withSessions)
+
+  it('generates the sources, the JVM test and the icon as managed files', () => {
+    for (const name of ['WearSessionModel.kt', 'WearSessions.kt']) {
+      const file = find(files, `${SRC}${name}`)!
+      expect(file).toBeDefined()
+      expect(file.scaffold).toBeFalsy()
+    }
+    expect(find(files, 'app/src/test/java/wearjs/shell/WearSessionModelTest.kt')).toBeDefined()
+    expect(text(files, 'app/src/main/res/drawable/wearjs_session.xml')).toContain('<vector')
+  })
+
+  it('declares the permissions, the specialUse service and its subtype', () => {
+    const manifest = text(files, MANIFEST)
+    expect(count(manifest, 'android.permission.FOREGROUND_SERVICE"')).toBe(1)
+    expect(manifest).toContain('android.permission.FOREGROUND_SERVICE_SPECIAL_USE')
+    expect(manifest).toContain('android.permission.POST_NOTIFICATIONS')
+    expect(manifest).not.toContain('RECEIVE_BOOT_COMPLETED')
+    expect(manifest).toContain('android:name="wearjs.shell.WearSessionService"')
+    expect(manifest).toContain('android:foregroundServiceType="specialUse"')
+    expect(manifest).toContain('android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"')
+    expect(manifest).toContain(`android:value="${DESCRIPTION}"`)
+    const service = manifest.slice(manifest.indexOf('WearSessionService'))
+    expect(service.slice(0, service.indexOf('</service>'))).toContain('android:exported="false"')
+  })
+
+  it('escapes the subtype text in the manifest', () => {
+    const manifest = text(
+      generate({
+        ...withSessions,
+        wearos: { sessionDescription: 'Timer for "focus" & <rest> sessions' },
+      }),
+      MANIFEST,
+    )
+    expect(manifest).toContain(
+      'android:value="Timer for &quot;focus&quot; &amp; &lt;rest&gt; sessions"',
+    )
+  })
+
+  it('ends a countdown through an inexact alarm to a non-exported receiver', () => {
+    const manifest = text(files, MANIFEST)
+    const receiver = manifest.slice(manifest.indexOf('WearSessionAlarmReceiver'))
+    expect(receiver.slice(0, receiver.indexOf('/>'))).toContain('android:exported="false"')
+    const source = text(files, `${SRC}WearSessions.kt`)
+    expect(source).toContain('setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP')
+    expect(source).not.toContain('setExact')
+    expect(source).toContain('class WearSessionAlarmReceiver : BroadcastReceiver()')
+    expect(source).toContain('cancelAlarm(it)')
+    expect(source).toContain('fun cancelAlarm')
+    expect(manifest).not.toContain('SCHEDULE_EXACT_ALARM')
+  })
+
+  it('adds the ongoing activity library', () => {
+    expect(text(files, 'app/build.gradle')).toContain(
+      "implementation 'androidx.wear:wear-ongoing:1.1.0'",
+    )
+  })
+
+  it('registers the handler and passes the phase on', () => {
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).toContain('registerSessionsPlugin()')
+    expect(runtime).toContain('registerPlugin("Sessions")')
+    expect(runtime).toContain('sessionsSource.onPhase(phase)')
+    expect(runtime).toContain('emitPluginEvent("Sessions", event, dataJson)')
+  })
+
+  it('uses a low-importance channel, the stopwatch and alarm categories and the ongoing activity', () => {
+    const source = text(files, `${SRC}WearSessions.kt`)
+    expect(source).toContain('"wearjs_session"')
+    expect(source).toContain('IMPORTANCE_LOW')
+    expect(source).toContain('CATEGORY_STOPWATCH')
+    expect(source).toContain('CATEGORY_ALARM')
+    expect(source).toContain('.setOngoing(true)')
+    expect(source).toContain('FOREGROUND_SERVICE_TYPE_SPECIAL_USE')
+    expect(source).toContain('Status.StopwatchPart')
+    expect(source).toContain('Status.TimerPart')
+    expect(source).toContain('import com.example.a.R')
+  })
+
+  it('rejects with the messages of the contract', () => {
+    const source = text(files, `${SRC}WearSessions.kt`)
+    expect(source).toContain('Sessions.start failed: the app must be in front')
+    expect(source).toContain('Sessions.start failed: a session is already running')
+    expect(source).toContain('Sessions.update failed: no session is running')
+    expect(source).not.toContain('expired')
+  })
+
+  it('does not add the foreground service permission twice with health', () => {
+    const manifest = text(
+      generate({ ...withSessions, capabilities: { sessions: true, health: true } }),
+      MANIFEST,
+    )
+    expect(count(manifest, 'android.permission.FOREGROUND_SERVICE"')).toBe(1)
+    expect(count(manifest, 'FOREGROUND_SERVICE_SPECIAL_USE')).toBe(1)
+  })
+})
+
+describe('sessions with notifications', () => {
+  it('declares POST_NOTIFICATIONS once and keeps the notification sources', () => {
+    const files = generate({
+      ...withSessions,
+      capabilities: { sessions: true, notifications: true },
+    })
+    const manifest = text(files, MANIFEST)
+    expect(count(manifest, 'android.permission.POST_NOTIFICATIONS')).toBe(1)
+    expect(manifest).toContain('RECEIVE_BOOT_COMPLETED')
+    expect(find(files, 'app/src/main/res/drawable/wearjs_session.xml')).toBeDefined()
+    expect(find(files, 'app/src/main/res/drawable/wearjs_notification.xml')).toBeDefined()
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).toContain('registerNotificationsPlugin()')
+    expect(runtime).toContain('registerSessionsPlugin()')
+  })
+})
+
+describe('sessions without a description, Wear OS', () => {
+  it.each([[undefined], ['  ']])('is a ConfigError naming the key (%p)', description => {
+    const config = {
+      ...base,
+      capabilities: { sessions: true },
+      wearos: description === undefined ? {} : { sessionDescription: description },
+    }
+    expect(() => generate(config)).toThrow(ConfigError)
+    expect(() => generate(config)).toThrow(/wearos\.sessionDescription.*Google Play reviews/)
+  })
+})

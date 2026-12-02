@@ -52,6 +52,7 @@ const PLUGIN_PACKAGE: Record<Exclude<keyof ShellCapabilities, 'push'>, string> =
   secureStorage: '@wearjs/plugin-secure-storage',
   phoneLink: '@wearjs/plugin-phone-link',
   notifications: '@wearjs/plugin-notifications',
+  sessions: '@wearjs/plugin-sessions',
 }
 
 const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
@@ -61,6 +62,7 @@ const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
   secureStorage: 'secure-storage',
   phoneLink: 'phone-link',
   notifications: 'notifications',
+  sessions: 'sessions',
 }
 
 const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof typeof PLUGIN_PACKAGE)[]

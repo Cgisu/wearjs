@@ -36,6 +36,8 @@ export interface WearConfig {
     healthShareUsageDescription?: string
     /** NSHealthUpdateUsageDescription; required when `capabilities.health` is on. */
     healthUpdateUsageDescription?: string
+    /** Extended runtime session type; required for the watchOS shell when `capabilities.sessions` is on. */
+    sessionType?: 'self-care' | 'mindfulness' | 'physical-therapy'
   }
   wearos?: {
     applicationId?: string
@@ -43,12 +45,14 @@ export interface WearConfig {
     targetSdkVersion?: number
     /** Firebase google-services.json for push on Wear OS (relative to the project, or `~/…`). */
     googleServicesFile?: string
+    /** Special-use subtype text of the session service; required for the Wear OS shell when `capabilities.sessions` is on. */
+    sessionDescription?: string
   }
   /**
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink`, `notifications` and `push` are opt-in.
+   * `phoneLink`, `notifications`, `push` and `sessions` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -65,6 +69,8 @@ export interface WearConfig {
     notifications?: boolean
     /** Push notifications via @wearjs/plugin-notifications; turns on `notifications`. Default off. */
     push?: boolean
+    /** Long-running user sessions via @wearjs/plugin-sessions. Default off. */
+    sessions?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -283,6 +289,23 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       'push.fcmServiceAccountPath must be a path to the service account JSON file',
     )
+  }
+  const sessionType = config.watchos?.sessionType as unknown
+  const sessionTypes = CONFIG_SPEC.watchos.fields.sessionType.enum as readonly string[]
+  if (
+    sessionType !== undefined &&
+    (typeof sessionType !== 'string' || !sessionTypes.includes(sessionType))
+  ) {
+    throw new ConfigError(
+      `watchos.sessionType "${String(sessionType)}" must be one of ${sessionTypes.join(', ')}`,
+    )
+  }
+  const sessionDescription = config.wearos?.sessionDescription as unknown
+  if (
+    sessionDescription !== undefined &&
+    (typeof sessionDescription !== 'string' || sessionDescription.trim() === '')
+  ) {
+    throw new ConfigError('wearos.sessionDescription must be a sentence describing the session')
   }
   const googleServices = config.wearos?.googleServicesFile as unknown
   if (

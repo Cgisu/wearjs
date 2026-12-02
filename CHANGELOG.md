@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-sessions` behind `capabilities.sessions`: `start`,
+  `update`, `end`, `getState` and the `expiring` / `ended` events keep a
+  timer or an exercise running with the wrist down — a
+  `WKExtendedRuntimeSession` of `watchos.sessionType` on watchOS, a
+  special-use foreground service with an Ongoing Activity on Wear OS
+  (`wearos.sessionDescription`).
 - `Health.getDailyTotals({ metrics })` for today's steps, distance and total
   energy, `Health.readHeartRate({ maxAgeMs })` for the latest heart rate, the
   `dailyTotals` event, and `requestPermissions({ daily })`. watchOS sums the

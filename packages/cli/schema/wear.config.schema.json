@@ -86,6 +86,12 @@
           "description": "Text of `NSHealthUpdateUsageDescription`, which the permission prompt shows when the app saves a workout to Health. Required when `capabilities.health` is true; say what the app saves and why.",
           "pattern": "\\S",
           "examples": ["Workouts saves your finished workouts to Health."]
+        },
+        "sessionType": {
+          "type": "string",
+          "description": "The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.",
+          "enum": ["self-care", "mindfulness", "physical-therapy"],
+          "examples": ["mindfulness"]
         }
       },
       "additionalProperties": false
@@ -118,6 +124,14 @@
           "type": "string",
           "description": "The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.",
           "examples": ["firebase/google-services.json"]
+        },
+        "sessionDescription": {
+          "type": "string",
+          "description": "What the foreground service of `capabilities.sessions` does, in a sentence; written as the special-use subtype that Google Play reviews. Required to generate the Wear OS project with sessions on.",
+          "pattern": "\\S",
+          "examples": [
+            "Keeps a breathing exercise the user started running and visible with the wrist down."
+          ]
         }
       },
       "additionalProperties": false
@@ -165,6 +179,12 @@
         "push": {
           "type": "boolean",
           "description": "Push notifications through @wearjs/plugin-notifications: Notifications.registerForPush returns the device token, and a pushed notification reaches the same action listener as a local one. Turns on capabilities.notifications too. On watchOS it adds the aps-environment entitlement (APNs).",
+          "default": false,
+          "examples": [true]
+        },
+        "sessions": {
+          "type": "boolean",
+          "description": "A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS.",
           "default": false,
           "examples": [true]
         }

@@ -29,8 +29,9 @@ import {
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
+import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
-import { requireHealthUsageDescriptions } from '../config'
+import { ConfigError, requireHealthUsageDescriptions } from '../config'
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
@@ -193,13 +194,29 @@ const projectYml = (ctx: PlatformContext): string => {
   // Added only when the health capability is on.
   const health = resolveCapabilities(ctx.config).health
   if (health) requireHealthUsageDescriptions(ctx.config)
-  const healthInfo = health
+  const healthUsage = health
     ? `        NSHealthShareUsageDescription: ${yamlString(ctx.config.watchos?.healthShareUsageDescription ?? '')}
         NSHealthUpdateUsageDescription: ${yamlString(ctx.config.watchos?.healthUpdateUsageDescription ?? '')}
-        WKBackgroundModes:
-          - workout-processing
 `
     : ''
+  // Background modes: the extended runtime session type for sessions, and
+  // workout-processing for health, each once.
+  const backgroundModes: string[] = []
+  if (resolveCapabilities(ctx.config).sessions) {
+    const sessionType = ctx.config.watchos?.sessionType
+    if (!sessionType) {
+      throw new ConfigError(
+        'capabilities.sessions needs watchos.sessionType for watchOS: one of self-care, mindfulness, physical-therapy, chosen by what the app is for',
+      )
+    }
+    backgroundModes.push(sessionType)
+  }
+  if (health) backgroundModes.push('workout-processing')
+  const healthInfo = `${healthUsage}${
+    backgroundModes.length > 0
+      ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
+      : ''
+  }`
   // Phone link: the watch app declares the iPhone app that carries it and keeps
   // running without it, and the container becomes a real iPhone app (the
   // sample companion) instead of an empty wrapper.
@@ -408,6 +425,10 @@ export const watchosPlatform: PlatformDefinition = {
             { path: 'Sources/WearHealthModel.swift', content: wearHealthModelSwift },
             { path: 'Sources/WearHealth.swift', content: wearHealthSwift },
           ]
+        : []),
+      // The extended runtime session and the plugin calls; only with the capability.
+      ...(resolveCapabilities(ctx.config).sessions
+        ? [{ path: 'Sources/WearSessions.swift', content: wearSessionsSwift }]
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications

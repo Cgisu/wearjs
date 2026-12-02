@@ -637,7 +637,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1244,6 +1244,25 @@ ${
       self?.emitPluginEvent("Notifications", "actions", dataJson: "{}")
     }
     registerPlugin("Notifications") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.sessions
+    ? `
+  // MARK: - built-in Sessions plugin (@wearjs/plugin-sessions), opt-in
+
+  /// The calls go to WearSessions (WearSessions.swift), which the app owns
+  /// because the extended runtime session outlives a replaced script. Answers
+  /// go through \`complete\`; \`expiring\` and \`ended\` leave through emitPluginEvent.
+  private func registerSessionsPlugin() {
+    let source = WearSessions.shared
+    source.attach { [weak self] event, data in
+      self?.emitPluginEvent("Sessions", event, dataJson: WearSessions.json(data))
+    }
+    registerPlugin("Sessions") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

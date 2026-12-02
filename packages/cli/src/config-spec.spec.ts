@@ -218,6 +218,14 @@ describe('config spec defaults', () => {
         def('capabilities.notifications'),
       )
     },
+    'capabilities.sessions': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
+        def('capabilities.sessions'),
+      )
+      expect(() => validateConfig({ ...MINIMAL, watchos: { sessionType: 'alarm' } })).toThrow(
+        'watchos.sessionType "alarm" must be one of self-care, mindfulness, physical-therapy',
+      )
+    },
     'capabilities.push': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).push).toBe(def('capabilities.push'))
       // Push arrives through the notifications handler, which it turns on.

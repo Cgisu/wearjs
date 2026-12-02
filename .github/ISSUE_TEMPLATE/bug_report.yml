@@ -20,6 +20,7 @@ body:
         - '@wearjs/plugin-secure-storage'
         - '@wearjs/plugin-phone-link'
         - '@wearjs/plugin-notifications'
+        - '@wearjs/plugin-sessions'
         - '@wearjs/plugin-health'
         - other / unsure
     validations:

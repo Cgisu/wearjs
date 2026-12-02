@@ -1,7 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { ConfigError, isValidAndroidId, suggestAndroidId } from '../config'
+import { ConfigError, isValidAndroidId, suggestAndroidId, type WearConfig } from '../config'
 import { assetFiles } from '../assets'
 import { withGeneratedMarkers } from './marker'
 import type {
@@ -73,6 +73,14 @@ import {
   wearPhoneLinkCodecTestKt,
   wearPhoneLinkKt,
 } from './wearos-phonelink'
+import {
+  SESSION_ALARM_RECEIVER,
+  SESSION_SERVICE,
+  sessionIconXml,
+  wearSessionModelKt,
+  wearSessionModelTestKt,
+  wearSessionsKt,
+} from './wearos-sessions'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
 export const parseAdbDevices = (
@@ -228,6 +236,9 @@ const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
  */
 export const HEALTH_SERVICES_VERSION = '1.1.0'
 
+/** Ongoing activity library of the Sessions plugin. */
+export const WEAR_ONGOING_VERSION = '1.1.0'
+
 /** Fragment over the old release Google Play services libraries bring along. */
 const FRAGMENT_VERSION = '1.8.5'
 
@@ -266,10 +277,27 @@ export const healthManifestPermissions = (
     : [{ name: 'android.permission.BODY_SENSORS' }]),
 ]
 
+/**
+ * The special-use subtype text of the session service, which Google Play
+ * reviews. Required with `capabilities.sessions`.
+ */
+const sessionSubtype = (config: WearConfig): string => {
+  const description = config.wearos?.sessionDescription
+  if (description === undefined || description.trim() === '') {
+    throw new ConfigError(
+      'capabilities.sessions needs wearos.sessionDescription: a sentence that says what the session is for. ' +
+        'Google Play reviews this text (the special-use foreground service declaration), so set ' +
+        '"wearos": { "sessionDescription": "<text>" } in wear.config.json.',
+    )
+  }
+  return description
+}
+
 const androidManifest = (
   appName: string,
   caps: ShellCapabilities,
   targetSdk: number,
+  sessionDescription?: string,
 ): string => `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -284,10 +312,20 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
         .join('')
     : ''
 }${
+  caps.notifications || caps.sessions
+    ? '  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+    : ''
+}${
   caps.notifications
-    ? `  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-`
+    ? '  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+    : ''
+}${
+  caps.sessions
+    ? `  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n${
+        caps.health
+          ? ''
+          : '  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+      }`
     : ''
 }  <uses-feature android:name="android.hardware.type.watch" />
 
@@ -320,6 +358,26 @@ ${
         android:name="${WORKOUT_SERVICE}"
         android:exported="false"
         android:foregroundServiceType="health" />
+`
+    : ''
+}${
+  caps.sessions
+    ? `
+    <!-- Keeps a session running with the wrist down. Google Play reviews the
+         subtype text (the special-use foreground service declaration). -->
+    <service
+        android:name="${SESSION_SERVICE}"
+        android:exported="false"
+        android:foregroundServiceType="specialUse">
+      <property
+          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="${xmlAttr(sessionDescription ?? '')}" />
+    </service>
+
+    <!-- Ends a countdown at its time when the watch was asleep. -->
+    <receiver
+        android:name="${SESSION_ALARM_RECEIVER}"
+        android:exported="false" />
 `
     : ''
 }${
@@ -684,6 +742,13 @@ ${
 `
       : ''
   }${
+    caps.sessions
+      ? `  // Sessions plugin: the ongoing activity of the session on the watch face and in Recents.
+  implementation 'androidx.wear:wear-ongoing:${WEAR_ONGOING_VERSION}'
+
+`
+      : ''
+  }${
     caps.push
       ? `  // Push: Firebase Cloud Messaging. The BoM picks the version of firebase-messaging;
   // the google-services plugin reads app/google-services.json.
@@ -934,6 +999,7 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
           ctx.config.appName,
           caps,
           ctx.config.wearos?.targetSdkVersion ?? 35,
+          caps.sessions ? sessionSubtype(ctx.config) : undefined,
         ),
       },
       { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(SHELL_PACKAGE, caps) },
@@ -982,6 +1048,19 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
               content: wearNotificationsStoreTestKt(),
             },
             { path: `${resDir}/drawable/wearjs_notification.xml`, content: notificationIconXml },
+          ]
+        : []),
+      // The Sessions sources and icon exist only with the capability on; `wear sync`
+      // deletes them when it is turned off again.
+      ...(caps.sessions
+        ? [
+            { path: `${sourceDir}/WearSessionModel.kt`, content: wearSessionModelKt() },
+            {
+              path: `${sourceDir}/WearSessions.kt`,
+              content: wearSessionsKt(applicationIdFor(ctx), SHELL_PACKAGE),
+            },
+            { path: `${testDir}/WearSessionModelTest.kt`, content: wearSessionModelTestKt() },
+            { path: `${resDir}/drawable/wearjs_session.xml`, content: sessionIconXml },
           ]
         : []),
       // The push sources and the Firebase client configuration exist only with

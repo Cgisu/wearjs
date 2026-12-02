@@ -293,6 +293,30 @@ For Wear OS, `wear push --platform wearos` (the default when the project has onl
 
 The native contract is in the [package README](../../packages/plugins/notifications/README.md).
 
+## Sessions
+
+`@wearjs/plugin-sessions` keeps a long-running task of the user running with the wrist down — a timer, a breathing exercise: `start({ title, endsAt? })`, `update`, `end()`, `getState()`, and the events `expiring` and `ended` (`{ reason }`: `ended`, `expired`, `left`, `system` or `error`). Workouts stay in the health plugin.
+
+```ts
+import { Sessions } from '@wearjs/plugin-sessions'
+
+const current = await Sessions.getState() // a session can outlive the script
+if (!current.active) {
+  await Sessions.start({ title: 'Breathe', endsAt: Date.now() + 5 * 60 * 1000 })
+}
+```
+
+Status: with `capabilities.sessions` set to `true`, the watchOS shell runs an extended runtime session of the type `watchos.sessionType` names, and the Wear OS shell a foreground service with an ongoing activity.
+
+Things the app should know:
+
+- On watchOS the type must fit what the app is for, and App Review checks it: `self-care` (up to 10 minutes), `mindfulness` (up to 1 hour), both while the app stays in front, also with the wrist down, or `physical-therapy` (up to 1 hour, also in the background). A general-purpose timer has no matching type. `expiring` arrives about 15 seconds before the limit, and leaving the app ends an in-front session with reason `left`.
+- watchOS shows no elapsed time of its own; the app draws it. On Wear OS the system shows the stopwatch or the countdown on the watch face and in Recents, from the ongoing activity.
+- On Wear OS, `wearos.sessionDescription` is the text Google Play reviews for the foreground service, and from API 33 the ongoing notification shows only with the notification permission.
+- Start a session while the app is in front; call `getState()` at start-up.
+
+The native contract is in the [package README](../../packages/plugins/sessions/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -306,6 +330,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.               |
 | `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.            |
 | `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                    |
+| `capabilities.sessions`      | `false` | The sessions handler: on watchOS the `watchos.sessionType` background mode; on Wear OS a special-use foreground service with an ongoing activity, described by `wearos.sessionDescription`.   |
 
 ```json wear.config.json fragment
 {
@@ -323,7 +348,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the seven is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the eight is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -380,4 +405,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), and [notifications](../../packages/plugins/notifications/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), and [sessions](../../packages/plugins/sessions/README.md).

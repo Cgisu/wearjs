@@ -67,12 +67,14 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     usesNonExemptEncryption: true,
     healthShareUsageDescription: 'Reads your heart rate during a workout.',
     healthUpdateUsageDescription: 'Saves your workouts to Health.',
+    sessionType: 'mindfulness',
   },
   wearos: {
     applicationId: 'com.example.mywatchapp',
     minSdkVersion: 33,
     targetSdkVersion: 35,
     googleServicesFile: 'firebase/google-services.json',
+    sessionDescription: 'Keeps a breathing exercise running.',
   },
   capabilities: {
     health: true,
@@ -82,6 +84,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     phoneLink: true,
     notifications: true,
     push: true,
+    sessions: true,
   },
   network: { allow: ['api.example.com'] },
   push: {

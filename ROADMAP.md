@@ -262,11 +262,14 @@ app that asks for them. A script runs only while the app's process runs, so
 an entry says what works with the app in front and what a native session
 keeps alive. In this order:
 
-1. **sessions** — a long-running task of the user (a timer, a workout, a
-   breathing exercise) stays alive and visible with the wrist down: an
-   extended runtime or workout session on watchOS, a foreground service
-   with an Ongoing Activity on Wear OS (a Live Update on Wear OS 7). The
-   elapsed time the system shows advances without the script.
+1. **sessions** — in place behind `capabilities.sessions`: a long-running
+   task of the user (a timer, a breathing exercise) stays alive with the
+   wrist down: an extended runtime session on watchOS, whose type
+   (self care, mindfulness, physical therapy) must fit the app's purpose
+   and limits it to 10 minutes or an hour, and a foreground service with an
+   Ongoing Activity on Wear OS, where the system shows the elapsed time or
+   the countdown without the script. Workouts stay in the health plugin.
+   Remaining: a run on a Wear OS watch, and a Live Update on Wear OS 7.
 2. **notifications** — in place behind `capabilities.notifications`:
    permission, immediate and scheduled delivery, up to three actions, and
    priority (UserNotifications on watchOS; `NotificationManager` with

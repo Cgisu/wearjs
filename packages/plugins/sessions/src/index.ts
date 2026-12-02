@@ -1,0 +1,194 @@
+import {
+  EventEmitter,
+  getBridge,
+  getPlatform,
+  registerPlugin,
+  type PluginListenerHandle,
+} from '@wearjs/core'
+
+/** The running session, or `{ active: false }`. Times are epoch milliseconds. */
+export interface SessionState {
+  active: boolean
+  title?: string
+  startedAt?: number
+  /** The end of a countdown the app set with `endsAt`. */
+  endsAt?: number
+  /** When the platform ends the session at the latest (watchOS session types have a limit). */
+  expiresAt?: number
+}
+
+/**
+ * Why a session ended:
+ * - `ended` — the app called `end()`, or a countdown reached `endsAt` (Wear OS)
+ * - `expired` — the platform's time limit was reached
+ * - `left` — the user left the app (watchOS in-front session types)
+ * - `system` — the system ended it (another session, a resource limit)
+ * - `error` — the platform reported an error (`message` says which)
+ */
+export type SessionEndReason = 'ended' | 'expired' | 'left' | 'system' | 'error'
+
+export interface SessionEnded {
+  reason: SessionEndReason
+  message?: string
+}
+
+/**
+ * Events: `expiring` — the platform ends the session soon (watchOS, about 15
+ * seconds before `expiresAt`); `ended` — the session is over.
+ */
+export type SessionsEvent = 'expiring' | 'ended'
+
+export const MAX_TITLE_LENGTH = 64
+
+const fail = (method: string, detail: string): never => {
+  throw new Error(`Sessions.${method} failed: ${detail}`)
+}
+
+const checkTitle = (method: string, title: unknown): string => {
+  if (typeof title !== 'string' || title.trim() === '') {
+    return fail(method, 'it needs a title')
+  }
+  if (title.length > MAX_TITLE_LENGTH) {
+    return fail(method, `the title is ${title.length} characters; the limit is ${MAX_TITLE_LENGTH}`)
+  }
+  return title
+}
+
+const checkEndsAt = (method: string, endsAt: unknown, now: number): number | undefined => {
+  if (endsAt === undefined) return undefined
+  if (typeof endsAt !== 'number' || !isFinite(endsAt) || endsAt <= now) {
+    return fail(method, 'endsAt must be a time in the future, in epoch milliseconds')
+  }
+  return Math.floor(endsAt)
+}
+
+/**
+ * One API for a long-running task of the user — a timer, a breathing
+ * exercise — that keeps running with the wrist down: an extended runtime
+ * session on watchOS (`WKExtendedRuntimeSession`, of the type
+ * `watchos.sessionType` names) and a foreground service with an ongoing
+ * activity on Wear OS. Workouts belong to `@wearjs/plugin-health`.
+ */
+export interface SessionsPlugin {
+  /**
+   * Start the session; only while the app is in front. A countdown when
+   * `endsAt` is given, else elapsed time. Rejects while one runs.
+   */
+  start(options: { title: string; endsAt?: number }): Promise<SessionState>
+  /** Change the title or the countdown of the running session. */
+  update(options: { title?: string; endsAt?: number }): Promise<SessionState>
+  /** End the running session (`ended` follows with reason `ended`). Nothing happens without one. */
+  end(): Promise<void>
+  /**
+   * The session as the shell knows it. Call it when the app starts: a
+   * session can outlive the script (Wear OS) or end while it was not
+   * listening.
+   */
+  getState(): Promise<SessionState>
+  addListener(
+    event: SessionsEvent,
+    listener: (data: SessionEnded) => void,
+  ): Promise<PluginListenerHandle>
+}
+
+class BridgeSessions implements SessionsPlugin {
+  async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
+    const title = checkTitle('start', options?.title)
+    const endsAt = checkEndsAt('start', options?.endsAt, Date.now())
+    return getBridge(getPlatform()).call<SessionState>(
+      'Sessions',
+      'start',
+      endsAt === undefined ? { title } : { title, endsAt },
+    )
+  }
+
+  async update(options: { title?: string; endsAt?: number }): Promise<SessionState> {
+    const args: { title?: string; endsAt?: number } = {}
+    if (options?.title !== undefined) args.title = checkTitle('update', options.title)
+    const endsAt = checkEndsAt('update', options?.endsAt, Date.now())
+    if (endsAt !== undefined) args.endsAt = endsAt
+    return getBridge(getPlatform()).call<SessionState>('Sessions', 'update', args)
+  }
+
+  async end(): Promise<void> {
+    await getBridge(getPlatform()).call('Sessions', 'end')
+  }
+
+  getState(): Promise<SessionState> {
+    return getBridge(getPlatform()).call<SessionState>('Sessions', 'getState')
+  }
+
+  async addListener(
+    event: SessionsEvent,
+    listener: (data: SessionEnded) => void,
+  ): Promise<PluginListenerHandle> {
+    if (event !== 'expiring' && event !== 'ended') {
+      throw new Error(`Sessions has no event ${String(event)}`)
+    }
+    return getBridge(getPlatform()).addListener('Sessions', event, data =>
+      listener((data ?? {}) as SessionEnded),
+    )
+  }
+}
+
+/**
+ * Dev fallback: keeps the session in memory; {@link DevSessions.expire} and
+ * {@link DevSessions.finish} simulate the platform ending it.
+ */
+export class DevSessions implements SessionsPlugin {
+  state: SessionState = { active: false }
+  private events = new EventEmitter()
+
+  constructor(private now: () => number = () => Date.now()) {}
+
+  async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
+    const title = checkTitle('start', options?.title)
+    const endsAt = checkEndsAt('start', options?.endsAt, this.now())
+    if (this.state.active) fail('start', 'a session is already running')
+    this.state = { active: true, title, startedAt: this.now() }
+    if (endsAt !== undefined) this.state.endsAt = endsAt
+    return { ...this.state }
+  }
+
+  async update(options: { title?: string; endsAt?: number }): Promise<SessionState> {
+    if (!this.state.active) fail('update', 'no session is running')
+    if (options?.title !== undefined) this.state.title = checkTitle('update', options.title)
+    const endsAt = checkEndsAt('update', options?.endsAt, this.now())
+    if (endsAt !== undefined) this.state.endsAt = endsAt
+    return { ...this.state }
+  }
+
+  async end(): Promise<void> {
+    if (this.state.active) this.finish('ended')
+  }
+
+  async getState(): Promise<SessionState> {
+    return { ...this.state }
+  }
+
+  async addListener(
+    event: SessionsEvent,
+    listener: (data: SessionEnded) => void,
+  ): Promise<PluginListenerHandle> {
+    return this.events.addListener(event, listener as (data: unknown) => void)
+  }
+
+  /** Simulates the platform's warning before it ends the session. */
+  expire(): void {
+    this.events.emit('expiring', {})
+  }
+
+  /** Simulates the session ending for `reason`. */
+  finish(reason: SessionEndReason, message?: string): void {
+    this.state = { active: false }
+    this.events.emit('ended', message === undefined ? { reason } : { reason, message })
+  }
+}
+
+export { BridgeSessions }
+
+export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
+  watchos: () => new BridgeSessions(),
+  wearos: () => new BridgeSessions(),
+  dev: () => new DevSessions(),
+})

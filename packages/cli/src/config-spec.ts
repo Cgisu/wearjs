@@ -125,6 +125,13 @@ export const CONFIG_SPEC = {
         pattern: NON_BLANK,
         example: 'Workouts saves your finished workouts to Health.',
       },
+      sessionType: {
+        type: 'string',
+        enum: ['self-care', 'mindfulness', 'physical-therapy'],
+        description:
+          'The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.',
+        example: 'mindfulness',
+      },
     },
   },
   wearos: {
@@ -160,6 +167,14 @@ export const CONFIG_SPEC = {
         description:
           'The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.',
         example: 'firebase/google-services.json',
+      },
+      sessionDescription: {
+        type: 'string',
+        description:
+          'What the foreground service of `capabilities.sessions` does, in a sentence; written as the special-use subtype that Google Play reviews. Required to generate the Wear OS project with sessions on.',
+        pattern: NON_BLANK,
+        example:
+          'Keeps a breathing exercise the user started running and visible with the wrist down.',
       },
     },
   },
@@ -214,6 +229,13 @@ export const CONFIG_SPEC = {
         default: false,
         description:
           'Push notifications through @wearjs/plugin-notifications: Notifications.registerForPush returns the device token, and a pushed notification reaches the same action listener as a local one. Turns on capabilities.notifications too. On watchOS it adds the aps-environment entitlement (APNs).',
+        example: true,
+      },
+      sessions: {
+        type: 'boolean',
+        default: false,
+        description:
+          'A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS.',
         example: true,
       },
     },
