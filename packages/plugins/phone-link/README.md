@@ -24,18 +24,29 @@ const handle = await PhoneLink.addListener('message', msg => {
 // later: handle.remove()
 ```
 
-## `send` vs `updateContext`
+## `send`, `transfer` and `updateContext`
 
 - **`send`** is immediate: it needs a reachable phone and rejects with
   `PhoneLink.send failed: the phone is not reachable` otherwise. It resolves
   once the phone has the message. On watchOS a message from the watch starts
   the iPhone app in the background when it is not running, and on Wear OS
-  the phone app's listener service receives it while the app is closed. A
-  message from the phone reaches the watch only while the watch app is open,
-  on both platforms; state the watch needs later belongs in `updateContext`.
+  the phone app's listener service receives it while the app is closed. The
+  other way round, a message from the phone reaches the watch only while the
+  watch app is in front with the screen on: when the screen goes dark the
+  system moves the app to the background and the watch is not reachable.
+- **`transfer`** is queued: it resolves once the message is queued, works
+  while the other side is unreachable, and every message arrives, in order.
+  The system decides when: it may hold queued messages for minutes to save
+  power, and it may start a closed app in the background to take them. On
+  the watch they wait in the shell and reach the app's `message` listeners
+  when the app next runs.
 - **`updateContext`** is the latest state: each side keeps only the most
   recent context, never a queue of intermediate updates, and a context
   published while the other app was closed arrives when it opens.
+
+For something the person must see at once while the watch app is closed, a
+notification from the phone is the faster path: the phone's notifications
+appear on the watch through the platform's own forwarding.
 
 A message and a context are JSON objects of at most 65536 bytes as UTF-8
 JSON (`MAX_PAYLOAD_BYTES`). Anything else is rejected before it reaches the
@@ -62,23 +73,27 @@ as on a watch with no phone nearby.
 Both platforms carry a payload as the UTF-8 bytes of its JSON, so nulls and
 nesting survive unchanged.
 
-| Payload             | watchOS (`WCSession`)                                   | Wear OS (Data Layer)                                                            |
-| ------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| message, either way | `sendMessageData`; the receiver replies with empty data | `MessageClient.sendMessage` at `/wearjs/message`                                |
-| context from watch  | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/watch`, string `json`                                |
-| context from phone  | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/phone`, string `json`                                |
-| reachability        | `isReachable`, `sessionReachabilityDidChange`           | reachable nodes with capability `wearjs_phone` (watch) / `wearjs_watch` (phone) |
+| Payload                    | watchOS (`WCSession`)                                   | Wear OS (Data Layer)                                                                            |
+| -------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| queued message, either way | `transferUserInfo(["id": <id>, "json": <JSON string>])` | data item `/wearjs/queue/<phone or watch>/<id>`, string `json`, urgent; the receiver deletes it |
+| message, either way        | `sendMessageData`; the receiver replies with empty data | `MessageClient.sendMessage` at `/wearjs/message`                                                |
+| context from watch         | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/watch`, string `json`                                                |
+| context from phone         | `updateApplicationContext(["json": <JSON string>])`     | data item `/wearjs/context/phone`, string `json`                                                |
+| reachability               | `isReachable`, `sessionReachabilityDidChange`           | reachable nodes with capability `wearjs_phone` (watch) / `wearjs_watch` (phone)                 |
 
 ## Native handler contract
 
 With the capability on, both shells register a `PhoneLink` handler and send
 the events above with `emitPluginEvent("PhoneLink", <event>, <json>)`.
 
-| Method          | Args                   | Result                                     |
-| --------------- | ---------------------- | ------------------------------------------ |
-| `send`          | `{ "message": { … } }` | — once delivered; rejects when unreachable |
-| `updateContext` | `{ "context": { … } }` | —                                          |
-| `isReachable`   | —                      | `{ "reachable": bool }`                    |
+| Method          | Args                   | Result                                                   |
+| --------------- | ---------------------- | -------------------------------------------------------- |
+| `send`          | `{ "message": { … } }` | — once delivered; rejects when unreachable               |
+| `updateContext` | `{ "context": { … } }` | —                                                        |
+| `transfer`      | `{ "message": { … } }` | — once queued                                            |
+| `takeQueued`    | —                      | `{ "messages": [{ "id", "message" }, …] }`, oldest first |
+| `ackQueued`     | `{ "ids": [ … ] }`     | — (removes those messages)                               |
+| `isReachable`   | —                      | `{ "reachable": bool }`                                  |
 
 ## The phone app
 

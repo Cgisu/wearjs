@@ -48,6 +48,7 @@ import {
   phoneThemesXml,
   phoneWearPhoneLinkKt,
   phoneWearXml,
+  WATCH_SERVICE,
   watchWearXml,
   WEARABLE_VERSION,
   wearPhoneLinkCodecKt,
@@ -285,6 +286,21 @@ ${
         android:name="${WORKOUT_SERVICE}"
         android:exported="false"
         android:foregroundServiceType="health" />
+`
+    : ''
+}${
+  caps.phoneLink
+    ? `
+    <!-- Stores the phone's queued messages while the app is not running;
+         the Data Layer starts the service for them. -->
+    <service
+        android:name="${WATCH_SERVICE}"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs/queue/phone" />
+      </intent-filter>
+    </service>
 `
     : ''
 }  </application>

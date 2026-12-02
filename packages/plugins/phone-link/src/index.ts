@@ -3,6 +3,7 @@ import {
   getBridge,
   getPlatform,
   registerPlugin,
+  reportError,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -52,8 +53,11 @@ const utf8Length = (text: string): number => {
  * Rejects what the transports cannot carry: anything but a JSON object, and
  * an object whose JSON is larger than {@link MAX_PAYLOAD_BYTES}.
  */
-export const checkPayload = (method: 'send' | 'updateContext', value: unknown): void => {
-  const what = method === 'send' ? 'message' : 'context'
+export const checkPayload = (
+  method: 'send' | 'transfer' | 'updateContext',
+  value: unknown,
+): void => {
+  const what = method === 'updateContext' ? 'context' : 'message'
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error(`PhoneLink.${method} needs a ${what} that is a JSON object`)
   }
@@ -86,6 +90,16 @@ export interface PhoneLinkPlugin {
    * update. Delivered opportunistically even when the phone is asleep.
    */
   updateContext(options: { context: PhoneMessage }): Promise<void>
+  /**
+   * Queue a message for the companion phone app. Resolves once it is queued,
+   * not delivered: the system delivers queued messages in order whenever it
+   * can, also to a phone app that is not running, which the system may start
+   * in the background to take them. Use it for anything that must arrive
+   * even while the other side is away; use `send` for what only matters now.
+   * Queued messages from the phone arrive as `message` events, in order,
+   * when this app next runs. Same payload rules as `send`.
+   */
+  transfer(options: { message: PhoneMessage }): Promise<void>
   /** Whether the paired phone can receive an interactive `send` right now. */
   isReachable(): Promise<ReachabilityState>
   /** Subscribe to a phone event; await the handle and call `remove()` to stop. */
@@ -95,8 +109,28 @@ export interface PhoneLinkPlugin {
   ): Promise<PluginListenerHandle>
 }
 
-/** Watch implementation: bridge calls and events handled by the shell natively. */
+/** A queued message as the shell keeps it until the app acknowledges it. */
+interface QueuedMessage {
+  id: string
+  message: PhoneMessage
+}
+
+type MessageListener = (data: PhoneMessage & ReachabilityState) => void
+
+/**
+ * Watch implementation: bridge calls and events handled by the shell natively.
+ *
+ * Queued messages from the phone wait in the shell's inbox. They are pulled
+ * with `takeQueued` once a `message` listener exists and whenever the shell
+ * signals `queued`, handed to the listeners in order, and only then removed
+ * with `ackQueued`, so a crash in between delivers them again.
+ */
 class BridgePhoneLink implements PhoneLinkPlugin {
+  private messageListeners = new Set<MessageListener>()
+  private watchingQueue: PluginListenerHandle | undefined
+  private pulling = false
+  private pullAgain = false
+
   async send(options: { message: PhoneMessage }): Promise<void> {
     checkPayload('send', options?.message)
     await getBridge(getPlatform()).call('PhoneLink', 'send', options)
@@ -107,17 +141,69 @@ class BridgePhoneLink implements PhoneLinkPlugin {
     await getBridge(getPlatform()).call('PhoneLink', 'updateContext', options)
   }
 
+  async transfer(options: { message: PhoneMessage }): Promise<void> {
+    checkPayload('transfer', options?.message)
+    await getBridge(getPlatform()).call('PhoneLink', 'transfer', options)
+  }
+
   isReachable(): Promise<ReachabilityState> {
     return getBridge(getPlatform()).call<ReachabilityState>('PhoneLink', 'isReachable')
   }
 
   async addListener(
     event: PhoneLinkEvent,
-    listener: (data: PhoneMessage & ReachabilityState) => void,
+    listener: MessageListener,
   ): Promise<PluginListenerHandle> {
-    return getBridge(getPlatform()).addListener('PhoneLink', event, data =>
+    const handle = await getBridge(getPlatform()).addListener('PhoneLink', event, data =>
       listener((data ?? {}) as PhoneMessage & ReachabilityState),
     )
+    if (event !== 'message') return handle
+    this.messageListeners.add(listener)
+    if (!this.watchingQueue) {
+      this.watchingQueue = getBridge(getPlatform()).addListener('PhoneLink', 'queued', () =>
+        this.pullQueued(),
+      )
+    }
+    void this.pullQueued()
+    return {
+      remove: async () => {
+        this.messageListeners.delete(listener)
+        await handle.remove()
+      },
+    }
+  }
+
+  /** Hands the shell's queued messages to the listeners, then acknowledges them. */
+  private async pullQueued(): Promise<void> {
+    if (this.messageListeners.size === 0) return
+    if (this.pulling) {
+      this.pullAgain = true
+      return
+    }
+    this.pulling = true
+    try {
+      do {
+        this.pullAgain = false
+        const bridge = getBridge(getPlatform())
+        const { messages } = await bridge.call<{ messages: QueuedMessage[] }>(
+          'PhoneLink',
+          'takeQueued',
+        )
+        if (!messages || messages.length === 0) continue
+        for (const { message } of messages) {
+          for (const listener of [...this.messageListeners]) {
+            try {
+              listener(message as PhoneMessage & ReachabilityState)
+            } catch (error) {
+              reportError(error, 'PhoneLink message listener')
+            }
+          }
+        }
+        await bridge.call('PhoneLink', 'ackQueued', { ids: messages.map(entry => entry.id) })
+      } while (this.pullAgain)
+    } finally {
+      this.pulling = false
+    }
   }
 }
 
@@ -130,6 +216,8 @@ class BridgePhoneLink implements PhoneLinkPlugin {
  */
 export class DevPhoneLink implements PhoneLinkPlugin {
   sent: PhoneMessage[] = []
+  /** Messages queued with `transfer`; queuing needs no reachable phone. */
+  transferred: PhoneMessage[] = []
   context: PhoneMessage | undefined
   reachable = false
   private events = new EventEmitter()
@@ -146,13 +234,18 @@ export class DevPhoneLink implements PhoneLinkPlugin {
     this.context = options.context
   }
 
+  async transfer(options: { message: PhoneMessage }): Promise<void> {
+    checkPayload('transfer', options?.message)
+    this.transferred.push(options.message)
+  }
+
   async isReachable(): Promise<ReachabilityState> {
     return { reachable: this.reachable }
   }
 
   async addListener(
     event: PhoneLinkEvent,
-    listener: (data: PhoneMessage & ReachabilityState) => void,
+    listener: MessageListener,
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(event, listener as (data: unknown) => void)
   }

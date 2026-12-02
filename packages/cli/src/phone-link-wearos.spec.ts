@@ -44,6 +44,9 @@ describe('phoneLink capability off, Wear OS', () => {
     expect(runtime).not.toContain('WearPhoneLinkSource')
     expect(runtime).not.toContain('registerPhoneLinkPlugin')
     expect(runtime).toContain('"PhoneLink" to "phoneLink"')
+    expect(text(files, 'app/src/main/AndroidManifest.xml')).not.toContain(
+      'WearPhoneLinkWatchService',
+    )
     expect(getPlatformDefinition('wearos').releaseSummary!({ config: base } as never)).toEqual([
       'Signed app bundle: platforms/wearos/app/build/outputs/bundle/release/app-release.aab',
       expect.stringContaining('Upload it to a release'),
@@ -144,6 +147,112 @@ describe('phoneLink capability on, Wear OS watch module', () => {
     const test = text(files, 'WearPhoneLinkCodecTest.kt')
     expect(test).toContain('theLimitIsInBytesOfUtf8JsonAndAnObjectAtTheLimitPasses')
     expect(test).toContain('aNearbyNodeIsChosenBeforeOthersAndNoNodeGivesNull')
+  })
+
+  it('queues a transfer as an urgent data item and reports the payload and put failures', () => {
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('"transfer" -> transfer(args, complete)')
+    expect(source).toContain('WearPhoneLinkCodec.payloadError("transfer", message)')
+    expect(source).toContain(
+      'WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_WATCH_PATH, WearPhoneLinkCodec.newQueueId())',
+    )
+    expect(source).toContain('"PhoneLink.transfer failed: ')
+    // No reachability check: the Data Layer keeps the item until the phone connects.
+    const transfer = source.slice(source.indexOf('private fun transfer('))
+    expect(transfer.slice(0, transfer.indexOf('private fun idsOf'))).not.toContain('phoneNodes')
+    expect(transfer).toContain('.setUrgent()')
+  })
+
+  it('takes queued messages without removing them and removes them on ack', () => {
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('"takeQueued" -> complete(inbox.snapshot().messagesJson(), null)')
+    expect(source).toContain(
+      '"ackQueued" -> {\n          inbox.remove(idsOf(args))\n          complete(null, null)',
+    )
+    expect(source).toContain('File(context.filesDir, "wearjs/phone-link-inbox.json")')
+  })
+
+  it('signals queued with an empty payload and never emits a queued message as a message', () => {
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('emit("queued", "{}")')
+    expect(source).toContain('WearPhoneLinkQueue.onQueued = queuedHook')
+    expect(source).toContain(
+      'if (WearPhoneLinkQueue.onQueued === queuedHook) WearPhoneLinkQueue.onQueued = null',
+    )
+    // The one `message` event is the live message of the phone.
+    expect(source.split('emit("message"')).toHaveLength(2)
+    expect(source).toContain('emit("message", message.toString())')
+    // The only readers of queued items store them in the inbox.
+    const receive = source.slice(source.indexOf('object WearPhoneLinkQueue'))
+    expect(receive).not.toContain('emit(')
+  })
+
+  it('scans the queued items on start with a prefix filter and deletes what it stores', () => {
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('data.getDataItems(uri, DataClient.FILTER_PREFIX)')
+    expect(source).toContain('.path(WearPhoneLinkCodec.QUEUE_PHONE_PATH)')
+    expect(source).toContain('scanQueued()')
+    expect(source).toContain('data.deleteDataItems(uri)')
+    expect(source).toContain('if (result != InboxResult.FAILED) data.deleteDataItems(uri)')
+    // The phone does the same for the watch's queued items.
+    const phone = text(files, 'phone/src/main/java/wearjs/phone/WearPhoneLink.kt')
+    expect(phone).toContain('.path(WearPhoneLinkCodec.QUEUE_WATCH_PATH)')
+    expect(phone).toContain('getDataItems(uri, DataClient.FILTER_PREFIX)')
+    expect(phone).toMatch(/readWatchContext\(app\)\n\s+scanQueued\(app\)/)
+    expect(source).toContain('if (added) emit("queued", "{}")')
+  })
+
+  it('ignores deletions in the live listener and the service', () => {
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).not.toContain('TYPE_DELETED')
+    expect(source).toContain(
+      'event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == WearPhoneLinkCodec.PHONE_CONTEXT_PATH',
+    )
+    expect(source).toContain('if (event.type != DataEvent.TYPE_CHANGED) continue')
+  })
+
+  it('declares a background service for the queue path in the watch manifest', () => {
+    const manifest = text(files, 'app/src/main/AndroidManifest.xml')
+    expect(manifest).toMatch(
+      /<service\s+android:name="wearjs.shell.WearPhoneLinkWatchService"\s+android:exported="true">/,
+    )
+    expect(manifest).toContain(
+      '<action android:name="com.google.android.gms.wearable.DATA_CHANGED" />',
+    )
+    expect(manifest).toContain(
+      '<data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs/queue/phone" />',
+    )
+    expect(text(files, `${WATCH_SRC}WearPhoneLink.kt`)).toContain(
+      'class WearPhoneLinkWatchService : WearableListenerService()',
+    )
+    const withHealth = generate({ ...withPhone, capabilities: { phoneLink: true, health: true } })
+    expect(text(withHealth, 'app/src/main/AndroidManifest.xml')).toContain(
+      'WearPhoneLinkWatchService',
+    )
+    expect(text(withHealth, 'app/src/main/AndroidManifest.xml')).toContain('WearWorkoutService')
+  })
+
+  it('has the queue ids, paths, inbox and their JVM tests in the codec', () => {
+    const codec = text(files, `${WATCH_SRC}WearPhoneLinkCodec.kt`)
+    expect(codec).toContain('const val QUEUE_PHONE_PATH = "/wearjs/queue/phone"')
+    expect(codec).toContain('const val QUEUE_WATCH_PATH = "/wearjs/queue/watch"')
+    expect(codec).toContain('fun newQueueId(')
+    expect(codec).toContain('class WearPhoneLinkInbox(')
+    expect(codec).toContain('class WearPhoneLinkInboxFile(')
+    expect(codec).toContain('temp.renameTo(file)')
+    expect(codec).toContain('const val MAX_QUEUED = 100')
+    const test = text(files, 'app/src/test/java/wearjs/shell/WearPhoneLinkCodecTest.kt')
+    for (const name of [
+      'aDuplicateIdIsIgnored',
+      'entriesComeBackInIdOrderWhateverTheArrivalOrder',
+      'theLowestIdsAreDroppedBeyondTheCap',
+      'anAckRemovesTheIdsAndIgnoresUnknownOnes',
+      'theJsonFormRoundTrips',
+      'aCorruptFormIsTreatedAsEmpty',
+      'idsSortInSendOrder',
+    ]) {
+      expect(test).toContain(name)
+    }
   })
 })
 
@@ -261,6 +370,59 @@ describe('phoneLink capability on, Wear OS phone module', () => {
       expect(source).toContain(member)
     }
     expect(text(files, `${PHONE_SRC}WearPhoneLinkCodec.kt`)).toContain('package wearjs.phone')
+  })
+
+  it('queues a transfer to the watch at a unique urgent path', () => {
+    const source = text(files, `${PHONE_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('fun transfer(message: JSONObject, done: (String?) -> Unit)')
+    expect(source).toContain('WearPhoneLinkCodec.payloadError("transfer", message)')
+    expect(source).toContain(
+      'WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_PHONE_PATH, WearPhoneLinkCodec.newQueueId())',
+    )
+    expect(source).toContain('"PhoneLink.transfer failed: ')
+    expect(source.slice(source.indexOf('fun transfer('))).toContain('.setUrgent()')
+  })
+
+  it('handles the watch queue in the service and ignores deletions', () => {
+    const source = text(files, `${PHONE_SRC}WearPhoneLink.kt`)
+    expect(source).toContain(
+      'WearPhoneLinkCodec.isUnder(path, WearPhoneLinkCodec.QUEUE_WATCH_PATH)',
+    )
+    expect(source).toContain('WearPhoneLink.receiveQueued(this, event.dataItem)')
+    expect(source).toContain('if (event.type != DataEvent.TYPE_CHANGED) continue')
+    expect(source).not.toContain('TYPE_DELETED')
+    expect(source).toContain('Wearable.getDataClient(app).deleteDataItems(uri)')
+    // The existing filter on /wearjs covers the queue path.
+    expect(text(files, 'phone/src/main/AndroidManifest.xml')).toContain(
+      'android:pathPrefix="/wearjs"',
+    )
+  })
+
+  it('keeps messages in a persisted inbox until onMessage is set, then hands them over in order', () => {
+    const source = text(files, `${PHONE_SRC}WearPhoneLink.kt`)
+    expect(source).toContain('var onMessage: ((JSONObject) -> Unit)? = null\n    set(value) {')
+    expect(source).toContain(
+      'if (value != null) appContext?.let { app -> main.post { drain(app) } }',
+    )
+    expect(source).toContain('WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))')
+    expect(source).toContain('accept(app, WearPhoneLinkCodec.newQueueId(), message)')
+    expect(source).toContain('val handler = onMessage ?: return')
+    expect(source).toContain('inbox.remove(listOf(next.first))')
+    expect(source).toContain('main.post { drain(app) }')
+    // Live messages no longer reach onMessage directly.
+    expect(source).not.toContain('onMessage?.invoke')
+    // The last message and context stay persisted.
+    expect(source).toContain('putString(KEY_MESSAGE, message.toString())')
+    expect(source).toContain('putString(KEY_CONTEXT, context.toString())')
+  })
+
+  it('has a button in the sample that queues a message', () => {
+    const screen = text(files, `${PHONE_SRC}MainActivity.kt`)
+    expect(screen).toContain('"Queue to watch"')
+    expect(screen).toContain('put("kind", "queued").put("from", "phone").put("at", seconds())')
+    expect(screen).toContain(
+      'WearPhoneLink.transfer(message) { problem -> status = problem ?: "Queued" }',
+    )
   })
 
   it('names both bundles in the release summary', () => {

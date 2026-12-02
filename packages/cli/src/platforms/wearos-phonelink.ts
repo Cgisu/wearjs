@@ -20,6 +20,9 @@ export const PHONE_COMPOSE_BOM = '2024.10.01'
 /** The service the phone manifest declares, so a message reaches a phone app that is not running. */
 export const PHONE_SERVICE = `${PHONE_PACKAGE}.WearPhoneLinkService`
 
+/** The service the watch manifest declares, so a queued message reaches a watch app that is not running. */
+export const WATCH_SERVICE = `${SHELL_PACKAGE}.WearPhoneLinkWatchService`
+
 /** The phone module's launcher activity. */
 export const PHONE_ACTIVITY = `${PHONE_PACKAGE}.MainActivity`
 
@@ -35,6 +38,11 @@ export const wearPhoneLinkCodecKt = (
   packageName: string = SHELL_PACKAGE,
 ): string => `package ${packageName}
 
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import java.util.Random
+import java.util.TreeMap
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -48,11 +56,39 @@ object WearPhoneLinkCodec {
   const val PHONE_CONTEXT_PATH = "/wearjs/context/phone"
   const val WATCH_CAPABILITY = "wearjs_watch"
   const val PHONE_CAPABILITY = "wearjs_phone"
+  /** Queued messages are data items at <prefix>/<id>, one path per message. */
+  const val QUEUE_PHONE_PATH = "/wearjs/queue/phone"
+  const val QUEUE_WATCH_PATH = "/wearjs/queue/watch"
+  /** The most queued messages an inbox keeps. */
+  const val MAX_QUEUED = 100
   /** The DataMap key holding a context as JSON text. */
   const val CONTEXT_KEY = "json"
   /** The largest message or context, in bytes of its UTF-8 JSON. */
   const val MAX_PAYLOAD_BYTES = 65536
   const val UNREACHABLE = "PhoneLink.send failed: the phone is not reachable"
+
+  private val ID_FORMAT = Regex("[0-9]{13}-[0-9a-f]{8}")
+  private val secureRandom: Random by lazy { java.security.SecureRandom() }
+
+  /**
+   * A new id for a queued message: 13 digits of milliseconds since 1970, a
+   * dash and 8 lowercase hex digits, so ids sort in send order.
+   */
+  fun newQueueId(now: Long = System.currentTimeMillis(), random: Random = secureRandom): String {
+    val suffix = random.nextInt().toLong() and 0xFFFFFFFFL
+    return String.format(Locale.ROOT, "%013d-%08x", now, suffix)
+  }
+
+  fun isQueueId(id: String): Boolean = ID_FORMAT.matches(id)
+
+  fun queuePath(prefix: String, id: String): String = "$prefix/$id"
+
+  /** Whether the path is an item under the prefix (the prefix itself is not). */
+  fun isUnder(path: String?, prefix: String): Boolean = path != null && path.startsWith("$prefix/")
+
+  /** The id in the last segment of a queued item's path, or null when the path has none. */
+  fun queueIdOf(path: String?, prefix: String): String? =
+    if (isUnder(path, prefix)) path!!.substring(prefix.length + 1).takeIf { isQueueId(it) } else null
 
   fun encode(value: JSONObject): ByteArray = value.toString().toByteArray(Charsets.UTF_8)
 
@@ -71,10 +107,10 @@ object WearPhoneLinkCodec {
 
   /**
    * Why a call cannot carry \`value\`, or null when it can. \`method\` is
-   * "send" (a message) or "updateContext" (a context).
+   * "send" or "transfer" (a message) or "updateContext" (a context).
    */
   fun payloadError(method: String, value: Any?): String? {
-    val what = if (method == "send") "message" else "context"
+    val what = if (method == "updateContext") "context" else "message"
     if (value !is JSONObject) return "PhoneLink.$method needs a $what that is a JSON object"
     val size = encode(value).size
     if (size > MAX_PAYLOAD_BYTES) {
@@ -89,6 +125,118 @@ object WearPhoneLinkCodec {
   /** The data of a reachability answer or event. */
   fun reachabilityJson(reachable: Boolean): String = JSONObject().put("reachable", reachable).toString()
 }
+
+/** The result of storing a queued message. */
+enum class InboxResult { ADDED, DUPLICATE, FAILED }
+
+/**
+ * Queued messages by id: a duplicate id is ignored, order is by id, and at
+ * most max are kept (the lowest ids are dropped first). Its JSON form is
+ * one object, id to the message's JSON text. Not synchronized.
+ */
+class WearPhoneLinkInbox(private val max: Int = WearPhoneLinkCodec.MAX_QUEUED) {
+  private val items = TreeMap<String, String>()
+
+  val size: Int get() = items.size
+
+  fun contains(id: String): Boolean = items.containsKey(id)
+
+  /** Stores the message; false when the id is already there. */
+  fun add(id: String, messageJson: String): Boolean {
+    if (items.containsKey(id)) return false
+    items[id] = messageJson
+    while (items.size > max) items.pollFirstEntry()
+    return true
+  }
+
+  /** Removes the ids that are there and ignores the rest; true when any was removed. */
+  fun remove(ids: Collection<String>): Boolean {
+    var changed = false
+    for (id in ids) if (items.remove(id) != null) changed = true
+    return changed
+  }
+
+  /** The id and message text of every entry, in id order. */
+  fun entries(): List<Pair<String, String>> = items.map { it.key to it.value }
+
+  /** The answer of takeQueued: { "messages": [ { "id", "message" } ] } in id order. */
+  fun messagesJson(): String {
+    val list = org.json.JSONArray()
+    for ((id, text) in items) {
+      val message = WearPhoneLinkCodec.decodeText(text) ?: continue
+      list.put(JSONObject().put("id", id).put("message", message))
+    }
+    return JSONObject().put("messages", list).toString()
+  }
+
+  fun toJson(): String {
+    val json = JSONObject()
+    for ((id, text) in items) json.put(id, text)
+    return json.toString()
+  }
+
+  companion object {
+    /** The inbox in the text; text that is not a JSON object of strings gives an empty one. */
+    fun fromJson(text: String?, max: Int = WearPhoneLinkCodec.MAX_QUEUED): WearPhoneLinkInbox {
+      val inbox = WearPhoneLinkInbox(max)
+      val json = WearPhoneLinkCodec.decodeText(text) ?: return inbox
+      for (id in json.keys()) {
+        val value = json.opt(id)
+        if (value is String) inbox.add(id, value)
+      }
+      return inbox
+    }
+  }
+}
+
+/**
+ * An inbox in a file. Every change reads the file, applies it and writes a
+ * temporary file that replaces it, all under one lock shared by the whole
+ * process (a service and the app use separate instances).
+ */
+class WearPhoneLinkInboxFile(private val file: File, private val max: Int = WearPhoneLinkCodec.MAX_QUEUED) {
+
+  private fun load(): WearPhoneLinkInbox {
+    val text = try { if (file.exists()) file.readText(Charsets.UTF_8) else null } catch (e: IOException) { null }
+    return WearPhoneLinkInbox.fromJson(text, max)
+  }
+
+  private fun save(inbox: WearPhoneLinkInbox): Boolean = try {
+    val dir = file.absoluteFile.parentFile
+    dir?.mkdirs()
+    val temp = File(dir, file.name + ".tmp")
+    temp.writeText(inbox.toJson(), Charsets.UTF_8)
+    temp.renameTo(file)
+  } catch (e: IOException) {
+    false
+  }
+
+  /** Stores the message; a duplicate id changes nothing. */
+  fun add(id: String, messageJson: String): InboxResult = synchronized(LOCK) {
+    val inbox = load()
+    if (inbox.contains(id)) {
+      InboxResult.DUPLICATE
+    } else {
+      inbox.add(id, messageJson)
+      if (save(inbox)) InboxResult.ADDED else InboxResult.FAILED
+    }
+  }
+
+  /** The inbox as it is now. */
+  fun snapshot(): WearPhoneLinkInbox = synchronized(LOCK) { load() }
+
+  /** Removes the ids; unknown ids are ignored. */
+  fun remove(ids: Collection<String>) {
+    synchronized(LOCK) {
+      val inbox = load()
+      if (inbox.remove(ids)) save(inbox)
+    }
+  }
+
+  private companion object {
+    val LOCK = Any()
+  }
+}
 `
 
 /** JVM tests of the codec. */
@@ -96,9 +244,13 @@ export const wearPhoneLinkCodecTestKt = (
   packageName: string = SHELL_PACKAGE,
 ): string => `package ${packageName}
 
+import java.io.File
+import java.nio.file.Files
+import java.util.Random
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -200,6 +352,176 @@ class WearPhoneLinkCodecTest {
   fun theUnreachableAnswerIsTheSameTextAsOnWatchOs() {
     assertEquals("PhoneLink.send failed: the phone is not reachable", WearPhoneLinkCodec.UNREACHABLE)
   }
+
+  @Test
+  fun aTransferUsesTheMessageTextsOfTheJsPlugin() {
+    assertEquals(
+      "PhoneLink.transfer needs a message that is a JSON object",
+      WearPhoneLinkCodec.payloadError("transfer", null),
+    )
+    assertNull(WearPhoneLinkCodec.payloadError("transfer", messageOfSize(65536)))
+    assertEquals(
+      "PhoneLink.transfer failed: the message is 65537 bytes as JSON; the limit is 65536",
+      WearPhoneLinkCodec.payloadError("transfer", messageOfSize(65537)),
+    )
+  }
+
+  @Test
+  fun aQueueIdIsThirteenDigitsOfMillisecondsAndEightHexDigits() {
+    val id = WearPhoneLinkCodec.newQueueId(1_700_000_000_123L, Random(7))
+    assertTrue(id, Regex("[0-9]{13}-[0-9a-f]{8}").matches(id))
+    assertEquals("1700000000123", id.substring(0, 13))
+    assertTrue(WearPhoneLinkCodec.isQueueId(id))
+    val fixed = object : Random() {
+      override fun nextInt(): Int = 0xABCD
+    }
+    assertEquals("0000000000007-0000abcd", WearPhoneLinkCodec.newQueueId(7L, fixed))
+    // The top bit of the random number makes neither a sign nor a longer suffix.
+    val negative = object : Random() {
+      override fun nextInt(): Int = -1
+    }
+    assertEquals("0000000000007-ffffffff", WearPhoneLinkCodec.newQueueId(7L, negative))
+    assertTrue(WearPhoneLinkCodec.isQueueId(WearPhoneLinkCodec.newQueueId()))
+    assertFalse(WearPhoneLinkCodec.isQueueId("1700000000123-ABCDEF12"))
+    assertFalse(WearPhoneLinkCodec.isQueueId("170000000012-abcdef12"))
+    assertFalse(WearPhoneLinkCodec.isQueueId("1700000000123-abcdef1"))
+  }
+
+  @Test
+  fun idsSortInSendOrder() {
+    val ids = listOf(
+      WearPhoneLinkCodec.newQueueId(1_700_000_000_000L, Random(1)),
+      WearPhoneLinkCodec.newQueueId(1_700_000_000_001L, Random(2)),
+      WearPhoneLinkCodec.newQueueId(1_700_000_000_999L, Random(3)),
+      WearPhoneLinkCodec.newQueueId(1_700_000_001_000L, Random(4)),
+    )
+    assertEquals(ids, ids.shuffled(Random(9)).sorted())
+  }
+
+  @Test
+  fun aQueuedPathCarriesTheIdAsItsLastSegment() {
+    val id = "1700000000123-abcdef12"
+    val path = WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_PHONE_PATH, id)
+    assertEquals("/wearjs/queue/phone/1700000000123-abcdef12", path)
+    assertEquals(id, WearPhoneLinkCodec.queueIdOf(path, WearPhoneLinkCodec.QUEUE_PHONE_PATH))
+    assertNull(WearPhoneLinkCodec.queueIdOf(path, WearPhoneLinkCodec.QUEUE_WATCH_PATH))
+    assertNull(WearPhoneLinkCodec.queueIdOf("/wearjs/queue/phone", WearPhoneLinkCodec.QUEUE_PHONE_PATH))
+    assertNull(WearPhoneLinkCodec.queueIdOf("/wearjs/queue/phone/not-an-id", WearPhoneLinkCodec.QUEUE_PHONE_PATH))
+    assertNull(WearPhoneLinkCodec.queueIdOf(null, WearPhoneLinkCodec.QUEUE_PHONE_PATH))
+    assertTrue(WearPhoneLinkCodec.isUnder("/wearjs/queue/watch/x", WearPhoneLinkCodec.QUEUE_WATCH_PATH))
+    assertFalse(WearPhoneLinkCodec.isUnder("/wearjs/queue/watchful", WearPhoneLinkCodec.QUEUE_WATCH_PATH))
+    assertEquals("/wearjs/queue/phone", WearPhoneLinkCodec.QUEUE_PHONE_PATH)
+    assertEquals("/wearjs/queue/watch", WearPhoneLinkCodec.QUEUE_WATCH_PATH)
+  }
+}
+
+class WearPhoneLinkInboxTest {
+
+  private fun id(n: Int): String = String.format("%013d-%08x", 1_700_000_000_000L + n, n)
+
+  private fun message(n: Int): String = JSONObject().put("n", n).toString()
+
+  @Test
+  fun aDuplicateIdIsIgnored() {
+    val inbox = WearPhoneLinkInbox()
+    assertTrue(inbox.add(id(1), message(1)))
+    assertFalse(inbox.add(id(1), message(2)))
+    assertEquals(1, inbox.size)
+    assertEquals(message(1), inbox.entries()[0].second)
+  }
+
+  @Test
+  fun entriesComeBackInIdOrderWhateverTheArrivalOrder() {
+    val inbox = WearPhoneLinkInbox()
+    for (n in listOf(3, 1, 2)) inbox.add(id(n), message(n))
+    assertEquals(listOf(id(1), id(2), id(3)), inbox.entries().map { it.first })
+    val messages = JSONObject(inbox.messagesJson()).getJSONArray("messages")
+    assertEquals(3, messages.length())
+    assertEquals(id(1), messages.getJSONObject(0).getString("id"))
+    assertEquals(1, messages.getJSONObject(0).getJSONObject("message").getInt("n"))
+    assertEquals(3, messages.getJSONObject(2).getJSONObject("message").getInt("n"))
+  }
+
+  @Test
+  fun theLowestIdsAreDroppedBeyondTheCap() {
+    val inbox = WearPhoneLinkInbox()
+    for (n in 1..105) inbox.add(id(n), "{}")
+    assertEquals(100, inbox.size)
+    assertFalse(inbox.contains(id(5)))
+    assertTrue(inbox.contains(id(6)))
+    assertTrue(inbox.contains(id(105)))
+    val small = WearPhoneLinkInbox(2)
+    for (n in 1..3) small.add(id(n), "{}")
+    assertEquals(listOf(id(2), id(3)), small.entries().map { it.first })
+  }
+
+  @Test
+  fun anAckRemovesTheIdsAndIgnoresUnknownOnes() {
+    val inbox = WearPhoneLinkInbox()
+    for (n in 1..3) inbox.add(id(n), "{}")
+    assertTrue(inbox.remove(listOf(id(1), id(3), "unknown")))
+    assertEquals(listOf(id(2)), inbox.entries().map { it.first })
+    assertFalse(inbox.remove(listOf("unknown")))
+    assertEquals(1, inbox.size)
+  }
+
+  @Test
+  fun theJsonFormRoundTrips() {
+    val inbox = WearPhoneLinkInbox()
+    inbox.add(id(2), JSONObject().put("b", "é😀").toString())
+    inbox.add(id(1), JSONObject().put("a", JSONObject.NULL).toString())
+    val again = WearPhoneLinkInbox.fromJson(inbox.toJson())
+    assertEquals(inbox.entries(), again.entries())
+    assertEquals(listOf(id(1), id(2)), again.entries().map { it.first })
+  }
+
+  @Test
+  fun aCorruptFormIsTreatedAsEmpty() {
+    for (text in listOf(null, "", "not json", "[1,2]", "{\\"truncated\\":")) {
+      assertEquals(0, WearPhoneLinkInbox.fromJson(text).size)
+    }
+    // Entries that are not text are skipped; the rest is kept.
+    val partial = WearPhoneLinkInbox.fromJson(JSONObject().put(id(1), "{}").put(id(2), 5).toString())
+    assertEquals(listOf(id(1)), partial.entries().map { it.first })
+  }
+
+  @Test
+  fun theFileKeepsTheInboxAcrossInstancesAndReplacesItAtomically() {
+    val dir = Files.createTempDirectory("inbox").toFile()
+    try {
+      val file = File(dir, "wearjs/phone-link-inbox.json")
+      val first = WearPhoneLinkInboxFile(file)
+      assertEquals(InboxResult.ADDED, first.add(id(2), message(2)))
+      assertEquals(InboxResult.ADDED, first.add(id(1), message(1)))
+      assertEquals(InboxResult.DUPLICATE, WearPhoneLinkInboxFile(file).add(id(1), message(9)))
+      assertFalse(File(file.parentFile, "phone-link-inbox.json.tmp").exists())
+      val read = WearPhoneLinkInboxFile(file).snapshot()
+      assertEquals(listOf(id(1), id(2)), read.entries().map { it.first })
+      assertEquals(message(1), read.entries()[0].second)
+      first.remove(listOf(id(1), "unknown"))
+      assertEquals(listOf(id(2)), WearPhoneLinkInboxFile(file).snapshot().entries().map { it.first })
+      file.writeText("{corrupt")
+      assertEquals(0, first.snapshot().size)
+      assertEquals(InboxResult.ADDED, first.add(id(3), "{}"))
+      assertEquals(listOf(id(3)), first.snapshot().entries().map { it.first })
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun theFileKeepsAtMostOneHundred() {
+    val dir = Files.createTempDirectory("inbox").toFile()
+    try {
+      val inbox = WearPhoneLinkInboxFile(File(dir, "inbox.json"))
+      for (n in 1..101) inbox.add(id(n), "{}")
+      val ids = inbox.snapshot().entries().map { it.first }
+      assertEquals(100, ids.size)
+      assertEquals(id(2), ids.first())
+    } finally {
+      dir.deleteRecursively()
+    }
+  }
 }
 `
 
@@ -224,6 +546,9 @@ import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -243,6 +568,9 @@ class WearPhoneLinkSource(
   private val messages: MessageClient = Wearable.getMessageClient(context)
   private val data: DataClient = Wearable.getDataClient(context)
   private val capabilities: CapabilityClient = Wearable.getCapabilityClient(context)
+  private val inbox = WearPhoneLinkQueue.inbox(context)
+  /** Tells the runtime that the inbox has something new; the service calls it too. */
+  private val queuedHook: () -> Unit = { main.post { emit("queued", "{}") } }
   private var listening = false
   /** The last reachability seen; null until the first reading. */
   private var lastReachable: Boolean? = null
@@ -254,8 +582,13 @@ class WearPhoneLinkSource(
     }
   }
 
+  init {
+    WearPhoneLinkQueue.onQueued = queuedHook
+  }
+
   private val dataListener = DataClient.OnDataChangedListener { events: DataEventBuffer ->
     for (event in events) {
+      // Deletions (the receivers' clean-up of queued items) are ignored.
       if (event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == WearPhoneLinkCodec.PHONE_CONTEXT_PATH) {
         emitContext(event.dataItem)
       }
@@ -273,6 +606,12 @@ class WearPhoneLinkSource(
       when (method) {
         "send" -> send(args, complete)
         "updateContext" -> updateContext(args, complete)
+        "transfer" -> transfer(args, complete)
+        "takeQueued" -> complete(inbox.snapshot().messagesJson(), null)
+        "ackQueued" -> {
+          inbox.remove(idsOf(args))
+          complete(null, null)
+        }
         "isReachable" -> phoneNodes { nodes, _ ->
           complete(WearPhoneLinkCodec.reachabilityJson(nodes.isNotEmpty()), null)
         }
@@ -288,6 +627,7 @@ class WearPhoneLinkSource(
 
   /** Stops listening for an activity that is going away. */
   fun detach() {
+    if (WearPhoneLinkQueue.onQueued === queuedHook) WearPhoneLinkQueue.onQueued = null
     main.post { stopListening() }
   }
 
@@ -328,6 +668,27 @@ class WearPhoneLinkSource(
       .addOnFailureListener { complete(null, "PhoneLink.updateContext failed: \${it.message ?: "the context was not stored"}") }
   }
 
+  /** Queues a message for the phone: a data item the Data Layer keeps until the phone connects. */
+  private fun transfer(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val message = args.opt("message")
+    val problem = WearPhoneLinkCodec.payloadError("transfer", message)
+    if (problem != null || message !is JSONObject) {
+      complete(null, problem)
+      return
+    }
+    val path = WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_WATCH_PATH, WearPhoneLinkCodec.newQueueId())
+    val request = PutDataMapRequest.create(path)
+    request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, message.toString())
+    data.putDataItem(request.asPutDataRequest().setUrgent())
+      .addOnSuccessListener { complete(null, null) }
+      .addOnFailureListener { complete(null, "PhoneLink.transfer failed: \${it.message ?: "the message was not queued"}") }
+  }
+
+  private fun idsOf(args: JSONObject): List<String> {
+    val ids = args.optJSONArray("ids") ?: JSONArray()
+    return (0 until ids.length()).mapNotNull { ids.optString(it, "").takeIf { id -> id.isNotEmpty() } }
+  }
+
   // ---- reachability ----
 
   /** The reachable nodes that offer the phone capability, or an empty list and the reason it failed. */
@@ -354,6 +715,7 @@ class WearPhoneLinkSource(
     // A change made while the app was closed or paused raises no event now.
     phoneNodes { nodes, _ -> setReachable(nodes.isNotEmpty(), announce = lastReachable != null) }
     readPhoneContext()
+    scanQueued()
   }
 
   private fun stopListening() {
@@ -382,10 +744,88 @@ class WearPhoneLinkSource(
       .addOnFailureListener { log("the phone's context could not be read: \${it.message}") }
   }
 
+  /** Queued messages that arrived while no listener ran: into the inbox, then deleted. */
+  private fun scanQueued() {
+    val uri = Uri.Builder()
+      .scheme("wear")
+      .authority("*")
+      .path(WearPhoneLinkCodec.QUEUE_PHONE_PATH)
+      .build()
+    data.getDataItems(uri, DataClient.FILTER_PREFIX)
+      .addOnSuccessListener { buffer ->
+        var added = false
+        try {
+          for (item in buffer) {
+            if (WearPhoneLinkQueue.receive(data, inbox, item)) added = true
+          }
+        } finally {
+          buffer.release()
+        }
+        if (added) emit("queued", "{}")
+      }
+      .addOnFailureListener { log("the queued messages could not be read: \${it.message}") }
+  }
+
   private fun emitContext(item: DataItem) {
     val json = DataMapItem.fromDataItem(item).dataMap.getString(WearPhoneLinkCodec.CONTEXT_KEY)
     val context = WearPhoneLinkCodec.decodeText(json)
     if (context != null) emit("context", context.toString()) else log("the phone's context is not a JSON object")
+  }
+}
+
+/**
+ * Queued messages of the phone on the watch, shared by the app and the
+ * listener service: the durable inbox file and the hook through which the
+ * service tells a running app that something arrived.
+ */
+object WearPhoneLinkQueue {
+  /** Set by the running source; null when no runtime is alive in this process. */
+  @Volatile var onQueued: (() -> Unit)? = null
+
+  fun inbox(context: Context): WearPhoneLinkInboxFile =
+    WearPhoneLinkInboxFile(File(context.filesDir, "wearjs/phone-link-inbox.json"))
+
+  /**
+   * Moves one queued item of the phone into the inbox and deletes the item
+   * once it is stored. An item that is not a JSON object is deleted and
+   * ignored. True when the message is new in the inbox.
+   */
+  fun receive(data: DataClient, inbox: WearPhoneLinkInboxFile, item: DataItem): Boolean {
+    val uri = item.uri
+    val id = WearPhoneLinkCodec.queueIdOf(uri.path, WearPhoneLinkCodec.QUEUE_PHONE_PATH)
+    val message = try {
+      WearPhoneLinkCodec.decodeText(DataMapItem.fromDataItem(item).dataMap.getString(WearPhoneLinkCodec.CONTEXT_KEY))
+    } catch (e: Exception) {
+      null
+    }
+    if (id == null || message == null) {
+      data.deleteDataItems(uri)
+      return false
+    }
+    val result = inbox.add(id, message.toString())
+    if (result != InboxResult.FAILED) data.deleteDataItems(uri)
+    return result == InboxResult.ADDED
+  }
+}
+
+/**
+ * Receives the phone's queued messages while the app is not running: the
+ * Data Layer starts the service for a change under the queue path. It only
+ * fills the inbox; the JS runtime reads it when it next runs.
+ */
+class WearPhoneLinkWatchService : WearableListenerService() {
+
+  override fun onDataChanged(events: DataEventBuffer) {
+    val data = Wearable.getDataClient(this)
+    val inbox = WearPhoneLinkQueue.inbox(this)
+    var added = false
+    for (event in events) {
+      // A deletion is the receiver's own clean-up of an item it has stored.
+      if (event.type != DataEvent.TYPE_CHANGED) continue
+      if (!WearPhoneLinkCodec.isUnder(event.dataItem.uri.path, WearPhoneLinkCodec.QUEUE_PHONE_PATH)) continue
+      if (WearPhoneLinkQueue.receive(data, inbox, event.dataItem)) added = true
+    }
+    if (added) WearPhoneLinkQueue.onQueued?.invoke()
   }
 }
 `
@@ -468,11 +908,13 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONObject
@@ -484,18 +926,27 @@ import org.json.JSONObject
  * second time here. The live listener of start() follows the watch's
  * reachability. The callbacks run on the main thread; the latest message
  * and context are kept (in memory and in preferences) for a screen that
- * opens later.
+ * opens later. Every message from the watch, live or queued, goes to
+ * onMessage; while it is null the messages wait in a persisted inbox keyed
+ * by id (100 at most) and are handed over, in id order, when it is set.
  */
 object WearPhoneLink {
   private const val PREFS = "wear_phone_link"
   private const val KEY_MESSAGE = "message"
   private const val KEY_CONTEXT = "context"
+  private const val KEY_INBOX = "inbox"
 
   private val main = Handler(Looper.getMainLooper())
-  private var appContext: Context? = null
+  private val inboxLock = Any()
+  @Volatile private var appContext: Context? = null
   private var listening = false
 
+  /** Receives each message of the watch; setting it hands over what is waiting. */
   var onMessage: ((JSONObject) -> Unit)? = null
+    set(value) {
+      field = value
+      if (value != null) appContext?.let { app -> main.post { drain(app) } }
+    }
   var onContext: ((JSONObject) -> Unit)? = null
   var onReachabilityChange: ((Boolean) -> Unit)? = null
 
@@ -520,6 +971,25 @@ object WearPhoneLink {
       Wearable.getCapabilityClient(app).addListener(capabilityListener, WearPhoneLinkCodec.WATCH_CAPABILITY)
     }
     readWatchContext(app)
+    scanQueued(app)
+    main.post { drain(app) }
+  }
+
+  /** Queued messages of the watch whose event the service missed: into the inbox, then deleted. */
+  private fun scanQueued(app: Context) {
+    val uri = Uri.Builder()
+      .scheme("wear")
+      .authority("*")
+      .path(WearPhoneLinkCodec.QUEUE_WATCH_PATH)
+      .build()
+    Wearable.getDataClient(app).getDataItems(uri, DataClient.FILTER_PREFIX)
+      .addOnSuccessListener { buffer ->
+        try {
+          for (item in buffer) receiveQueued(app, item)
+        } finally {
+          buffer.release()
+        }
+      }
   }
 
   /** Stops the live listener; messages still arrive through the service. */
@@ -552,6 +1022,25 @@ object WearPhoneLink {
     }
   }
 
+  /**
+   * Queues a message for the watch: a data item the Data Layer keeps until
+   * the watch connects. \`done\` gets null once it is queued, or the reason it was not.
+   */
+  fun transfer(message: JSONObject, done: (String?) -> Unit) {
+    val app = appContext
+    val problem = WearPhoneLinkCodec.payloadError("transfer", message)
+    if (app == null || problem != null) {
+      done(problem ?: "PhoneLink.transfer failed: start() has not been called")
+      return
+    }
+    val path = WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_PHONE_PATH, WearPhoneLinkCodec.newQueueId())
+    val request = PutDataMapRequest.create(path)
+    request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, message.toString())
+    Wearable.getDataClient(app).putDataItem(request.asPutDataRequest().setUrgent())
+      .addOnSuccessListener { done(null) }
+      .addOnFailureListener { done("PhoneLink.transfer failed: \${it.message ?: "the message was not queued"}") }
+  }
+
   /** Publishes the phone's context for the watch; the watch sees the latest one. */
   fun updateContext(context: JSONObject, done: (String?) -> Unit = {}) {
     val app = appContext
@@ -560,7 +1049,7 @@ object WearPhoneLink {
       done(problem ?: "PhoneLink.updateContext failed: start() has not been called")
       return
     }
-    val request = com.google.android.gms.wearable.PutDataMapRequest.create(WearPhoneLinkCodec.PHONE_CONTEXT_PATH)
+    val request = PutDataMapRequest.create(WearPhoneLinkCodec.PHONE_CONTEXT_PATH)
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, context.toString())
     Wearable.getDataClient(app).putDataItem(request.asPutDataRequest().setUrgent())
       .addOnSuccessListener { done(null) }
@@ -605,12 +1094,53 @@ object WearPhoneLink {
     if (lastContext == null) lastContext = WearPhoneLinkCodec.decodeText(prefs.getString(KEY_CONTEXT, null))
   }
 
-  /** From the service: a message of the watch (any thread). */
+  /** From the service: a live message of the watch (any thread). */
   internal fun receiveMessage(app: Context, bytes: ByteArray?) {
     val message = WearPhoneLinkCodec.decode(bytes) ?: return
+    accept(app, WearPhoneLinkCodec.newQueueId(), message)
+  }
+
+  /** From the service: a queued message of the watch; the item is deleted once it is stored (any thread). */
+  internal fun receiveQueued(app: Context, item: DataItem) {
+    val uri = item.uri
+    val id = WearPhoneLinkCodec.queueIdOf(uri.path, WearPhoneLinkCodec.QUEUE_WATCH_PATH)
+    val message = try {
+      WearPhoneLinkCodec.decodeText(DataMapItem.fromDataItem(item).dataMap.getString(WearPhoneLinkCodec.CONTEXT_KEY))
+    } catch (e: Exception) {
+      null
+    }
+    if (id != null && message != null) accept(app, id, message)
+    Wearable.getDataClient(app).deleteDataItems(uri)
+  }
+
+  /** Keeps the message as the latest one and in the inbox, then hands the inbox over. */
+  private fun accept(app: Context, id: String, message: JSONObject) {
+    appContext = app.applicationContext
+    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     lastMessage = message
-    app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MESSAGE, message.toString()).apply()
-    main.post { onMessage?.invoke(message) }
+    synchronized(inboxLock) {
+      val inbox = WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))
+      inbox.add(id, message.toString())
+      prefs.edit().putString(KEY_MESSAGE, message.toString()).putString(KEY_INBOX, inbox.toJson()).apply()
+    }
+    main.post { drain(app) }
+  }
+
+  /** Hands the waiting messages to onMessage in id order, removing each after it was handed over (main thread). */
+  private fun drain(app: Context) {
+    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    while (true) {
+      val handler = onMessage ?: return
+      val next = synchronized(inboxLock) {
+        WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null)).entries().firstOrNull()
+      } ?: return
+      WearPhoneLinkCodec.decodeText(next.second)?.let { handler(it) }
+      synchronized(inboxLock) {
+        val inbox = WearPhoneLinkInbox.fromJson(prefs.getString(KEY_INBOX, null))
+        inbox.remove(listOf(next.first))
+        prefs.edit().putString(KEY_INBOX, inbox.toJson()).apply()
+      }
+    }
   }
 
   /** From the service or a read: the watch's context (any thread). */
@@ -631,9 +1161,14 @@ class WearPhoneLinkService : WearableListenerService() {
 
   override fun onDataChanged(events: DataEventBuffer) {
     for (event in events) {
-      if (event.type == DataEvent.TYPE_CHANGED && event.dataItem.uri.path == WearPhoneLinkCodec.WATCH_CONTEXT_PATH) {
+      // A deletion is the receiver's own clean-up of an item it has stored.
+      if (event.type != DataEvent.TYPE_CHANGED) continue
+      val path = event.dataItem.uri.path
+      if (path == WearPhoneLinkCodec.WATCH_CONTEXT_PATH) {
         val json = DataMapItem.fromDataItem(event.dataItem).dataMap.getString(WearPhoneLinkCodec.CONTEXT_KEY)
         WearPhoneLink.receiveContext(this, WearPhoneLinkCodec.decodeText(json))
+      } else if (WearPhoneLinkCodec.isUnder(path, WearPhoneLinkCodec.QUEUE_WATCH_PATH)) {
+        WearPhoneLink.receiveQueued(this, event.dataItem)
       }
     }
   }
@@ -667,7 +1202,7 @@ import org.json.JSONObject
 
 /**
  * The phone end of the PhoneLink sample: whether the watch is reachable, the
- * last message and context it sent, and two buttons that send to it. This
+ * last message and context it sent, and three buttons that send to it. This
  * file is yours: \`wear sync\` never overwrites it. WearPhoneLink (the managed
  * file next to it) is the API to build on.
  */
@@ -718,6 +1253,13 @@ class MainActivity : ComponentActivity() {
                 }
               },
             ) { Text("Update context") }
+            Spacer(Modifier.height(8.dp))
+            Button(
+              onClick = {
+                val message = JSONObject().put("kind", "queued").put("from", "phone").put("at", seconds())
+                WearPhoneLink.transfer(message) { problem -> status = problem ?: "Queued" }
+              },
+            ) { Text("Queue to watch") }
             Spacer(Modifier.height(16.dp))
             Text(status)
           }

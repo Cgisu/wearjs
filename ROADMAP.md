@@ -207,10 +207,14 @@ around it. In order:
      both sides, the watch app still runs without it); on Wear OS a `phone`
      module with the same application id and signing (Data Layer on both
      sides, a listener service on the phone). Both carry the same JSON
-     payloads, and `wear run` installs the phone app. Remaining: a run on a
+     payloads, and `wear run` installs the phone app. `transfer` queues a
+     message that reaches the other side when it is not running: the
+     system wakes the app, the native side keeps the message in an inbox,
+     and the script receives it on its next start. Remaining: a run on a
      Wear OS watch and an Android phone, an App Store export with the
-     companion, and a Capacitor plugin over the same native modules (React
-     Native and Flutter adapters after 1.0).
+     companion, running the script's handler without the UI when a queued
+     message wakes the app, and a Capacitor plugin over the same native
+     modules (React Native and Flutter adapters after 1.0).
 7. **create-wear → publish** — in place: a TypeScript app entry
    (`app/app.ts`, with typed routes), `wear init --typescript`, and the
    `create-wear` package, which makes a complete project (a `package.json`

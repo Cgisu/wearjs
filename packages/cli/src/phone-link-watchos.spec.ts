@@ -162,7 +162,9 @@ describe('phone link capability on, watchOS', () => {
     )
     // The system may end the app a message woke before anyone opens it.
     expect(phone).toContain('UserDefaults.standard.set(')
-    expect(phone).toMatch(/self\.latestMessage = object\n\s+self\.onMessage\?\(object\)/)
+    expect(phone).toMatch(
+      /self\.latestMessage = object\n\s+if let handler = self\.onMessage \{\n\s+handler\(object\)/,
+    )
     // The stored context exists only once the session is active, so it is
     // reported then, with the reachability.
     expect(phone).toMatch(
@@ -174,11 +176,54 @@ describe('phone link capability on, watchOS', () => {
 
   it('gives the sample app identifiers a UI test can read', () => {
     const app = text(files, 'Companion/CompanionApp.swift')
-    for (const id of ['reachable', 'lastMessage', 'lastContext', 'send', 'context']) {
+    for (const id of ['reachable', 'lastMessage', 'lastContext', 'send', 'transfer', 'context']) {
       expect(app).toContain(`.accessibilityIdentifier("phone.${id}")`)
     }
     expect(app).toContain('"kind": "ping"')
     expect(app).toContain('"phoneTime"')
+  })
+
+  it('queues messages on the watch into a durable id-keyed inbox', () => {
+    const source = text(files, 'Sources/WearPhoneLink.swift')
+    expect(source).toContain('case "transfer": self.transfer(args["message"], session, complete)')
+    expect(source).toContain('case "takeQueued"')
+    expect(source).toContain('case "ackQueued"')
+    expect(source).toContain('method: "transfer"')
+    expect(source).toContain('transferUserInfo(["id":')
+    expect(source).toContain('"json": text')
+    expect(source).toContain('didReceiveUserInfo')
+    expect(source).toContain('wearjs/phone-link-inbox.json')
+    expect(source).toContain('.applicationSupportDirectory')
+    expect(source).toContain('createDirectory(')
+    expect(source).toContain('options: .atomic')
+    expect(source).toContain('static let capacity = 100')
+    expect(source).toContain('guard entries[id] == nil else { return false }')
+    expect(source).toContain('entries.keys.sorted().prefix(excess)')
+    expect(source).toContain('self.emit("queued", [:])')
+    // A queued message is never emitted as a message event.
+    expect(source.match(/emit\("message"/g)).toHaveLength(1)
+    expect(source).toMatch(/private func receive\(_ data: Data\) \{[\s\S]*?emit\("message"/)
+    expect(source).toContain('PhoneLink.\\(method) failed: WatchConnectivity is not available')
+    // The ids are made by the sender, in both codec copies.
+    expect(source).toContain('static func newQueueId() -> String')
+    // The milliseconds are padded as text: a %d format would cut them to 32 bits.
+    expect(source).toContain('let millis = String(Int64(Date().timeIntervalSince1970 * 1000))')
+    expect(source).toContain('String(repeating: "0", count: max(0, 13 - millis.count)) + millis')
+    expect(source).not.toContain('%013d')
+  })
+
+  it('queues messages from the iPhone and keeps them until onMessage is set', () => {
+    const phone = text(files, 'Companion/WearPhoneLink.swift')
+    expect(phone).toContain('public func transfer(_ message: [String: Any]) throws')
+    expect(phone).toContain('transferUserInfo(["id":')
+    expect(phone).toContain('didReceiveUserInfo')
+    expect(phone).toContain('static func newQueueId() -> String')
+    expect(phone).toContain('"wearjs.phoneLink.inbox"')
+    expect(phone).toContain('inboxCapacity = 100')
+    expect(phone).toMatch(
+      /public var onMessage: .*\{\n\s+didSet \{\n\s+if onMessage != nil \{ drainInbox\(\) \}/,
+    )
+    expect(phone).toContain('self.inbox.keys.sorted()')
   })
 
   it('says in the release summary that the archive is the iPhone app', () => {
@@ -377,5 +422,60 @@ describe('phone link through add and sync, watchOS', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the watchOS app delegate by capability', () => {
+  const app = (capabilities: object) =>
+    text(
+      generate({
+        ...base,
+        capabilities,
+        watchos: {
+          healthShareUsageDescription: 'Reads data',
+          healthUpdateUsageDescription: 'Saves data',
+        },
+      }),
+      'WearApp.swift',
+    )
+  const combos: Array<[string, { health?: boolean; phoneLink?: boolean }]> = [
+    ['off', {}],
+    ['health only', { health: true }],
+    ['phone link only', { phoneLink: true }],
+    ['both', { health: true, phoneLink: true }],
+  ]
+
+  it('has no delegate code with both flags off', () => {
+    const swift = app({})
+    expect(swift).not.toContain('WearAppDelegate')
+    expect(swift).not.toContain('WKApplicationDelegateAdaptor')
+    expect(swift).not.toContain('WatchKit')
+    expect(swift).not.toContain('handle(_ backgroundTasks:')
+  })
+
+  it.each(combos.slice(1))('generates the delegate with %s', (_name, caps) => {
+    const swift = app(caps)
+    expect(swift).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
+    expect(swift).toContain('final class WearAppDelegate: NSObject, WKApplicationDelegate')
+    expect(swift).toContain('import WatchKit')
+    expect(swift.includes('handleActiveWorkoutRecovery')).toBe(!!caps.health)
+    expect(swift.includes('handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>)')).toBe(
+      !!caps.phoneLink,
+    )
+    expect(swift.includes('import WatchConnectivity')).toBe(!!caps.phoneLink)
+  })
+
+  it('completes every background task, keeping the connectivity task until delivered', () => {
+    const swift = app({ phoneLink: true })
+    expect(swift).toContain('task is WKWatchConnectivityRefreshBackgroundTask')
+    expect(swift).toContain('WearPhoneLinkSource.shared.activate()')
+    expect(swift).toContain('WCSession.default.hasContentPending')
+    expect(swift).toContain('addingTimeInterval(20)')
+    expect(swift).toContain('.now() + 0.25')
+    expect(swift).toContain('WearPhoneLinkSource.shared.afterWrites')
+    expect(
+      swift.match(/task\.setTaskCompletedWithSnapshot\(false\)/g)!.length,
+    ).toBeGreaterThanOrEqual(3)
+    expect(swift).toMatch(/\} else \{\n\s+task\.setTaskCompletedWithSnapshot\(false\)/)
   })
 })

@@ -108,6 +108,92 @@ describe('PhoneLink registry', () => {
   })
 })
 
+describe('queued messages', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+  /** A shell stand-in: answers takeQueued from an inbox and removes acknowledged ids. */
+  const fakeShell = (inbox: { id: string; message: PhoneMessage }[]) => {
+    const calls: { method: string; args: unknown }[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: raw => {
+        const request = JSON.parse(raw)
+        calls.push({ method: request.method, args: request.args })
+        let result: unknown
+        if (request.method === 'takeQueued') result = { messages: inbox.slice() }
+        if (request.method === 'ackQueued') {
+          for (const id of request.args.ids) {
+            const index = inbox.findIndex(entry => entry.id === id)
+            if (index >= 0) inbox.splice(index, 1)
+          }
+        }
+        setTimeout(() =>
+          (globalThis as BridgeGlobals).__wearNativeResponse?.(
+            request.callbackId,
+            result === undefined ? undefined : JSON.stringify(result),
+          ),
+        )
+      },
+    }
+    setPlatform('watchos')
+    return calls
+  }
+
+  it('hands queued messages to a new message listener in order, then acknowledges them', async () => {
+    const inbox = [
+      { id: '1796157000000-aaaaaaaa', message: { n: 1 } },
+      { id: '1796157000001-bbbbbbbb', message: { n: 2 } },
+    ]
+    const calls = fakeShell(inbox)
+    const received: PhoneMessage[] = []
+    await new BridgePhoneLink().addListener('message', data => received.push(data))
+    for (let i = 0; i < 5; i++) await flush()
+    expect(received).toEqual([{ n: 1 }, { n: 2 }])
+    expect(calls.map(call => call.method)).toEqual(['takeQueued', 'ackQueued'])
+    expect(calls[1].args).toEqual({
+      ids: ['1796157000000-aaaaaaaa', '1796157000001-bbbbbbbb'],
+    })
+    expect(inbox).toEqual([])
+  })
+
+  it('pulls again when the shell signals that a queued message arrived', async () => {
+    const inbox: { id: string; message: PhoneMessage }[] = []
+    const calls = fakeShell(inbox)
+    const received: PhoneMessage[] = []
+    await new BridgePhoneLink().addListener('message', data => received.push(data))
+    for (let i = 0; i < 5; i++) await flush()
+    expect(received).toEqual([])
+    inbox.push({ id: '1796157000002-cccccccc', message: { late: true } })
+    ;(globalThis as BridgeGlobals).__wearNativeEvent?.('PhoneLink', 'queued', '{}')
+    for (let i = 0; i < 5; i++) await flush()
+    expect(received).toEqual([{ late: true }])
+    expect(calls.filter(call => call.method === 'ackQueued')).toHaveLength(1)
+  })
+
+  it('leaves queued messages in the shell while nothing listens for messages', async () => {
+    const inbox = [{ id: '1796157000003-dddddddd', message: { n: 3 } }]
+    const calls = fakeShell(inbox)
+    await new BridgePhoneLink().addListener('context', () => undefined)
+    ;(globalThis as BridgeGlobals).__wearNativeEvent?.('PhoneLink', 'queued', '{}')
+    for (let i = 0; i < 5; i++) await flush()
+    expect(calls.map(call => call.method)).toEqual([])
+    expect(inbox).toHaveLength(1)
+  })
+
+  it('queues a transfer after checking the payload, and records it in development', async () => {
+    const calls = fakeShell([])
+    await expect(new BridgePhoneLink().transfer({ message: [] as never })).rejects.toThrow(
+      'PhoneLink.transfer needs a message that is a JSON object',
+    )
+    const pending = new BridgePhoneLink().transfer({ message: { kind: 'lap', n: 4 } })
+    await flush()
+    expect(calls[0]).toEqual({ method: 'transfer', args: { message: { kind: 'lap', n: 4 } } })
+    await pending
+    const dev = new DevPhoneLink()
+    await dev.transfer({ message: { offline: true } })
+    expect(dev.transferred).toEqual([{ offline: true }])
+  })
+})
+
 describe('BridgePhoneLink', () => {
   it('resolves isReachable from the native response', async () => {
     const messages: string[] = []

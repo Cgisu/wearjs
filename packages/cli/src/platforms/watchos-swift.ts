@@ -12,7 +12,7 @@ import { swiftSymbolCases } from './icon-table'
 export const wearAppSwiftFor = (
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
 ): string => `import SwiftUI
-${capabilities.health ? 'import WatchKit\n' : ''}
+${capabilities.health || capabilities.phoneLink ? 'import WatchKit\n' : ''}${capabilities.phoneLink ? 'import WatchConnectivity\n' : ''}
 @main
 struct WearShellApp: App {
 ${
@@ -26,9 +26,9 @@ ${
 `
     : ''
 }${
-  capabilities.health
-    ? `  /// The system relaunches the app after a crash during a workout and calls
-  /// handleActiveWorkoutRecovery on this delegate.
+  capabilities.health || capabilities.phoneLink
+    ? `  /// The system calls this delegate for what it hands the app outside the
+  /// views: ${[capabilities.health ? 'the recovery of an interrupted workout' : '', capabilities.phoneLink ? 'the background task a queued phone message wakes the app with' : ''].filter(Boolean).join(' and ')}.
   @WKApplicationDelegateAdaptor(WearAppDelegate.self) private var appDelegate
 `
     : ''
@@ -56,13 +56,52 @@ ${
   }
 }
 ${
-  capabilities.health
+  capabilities.health || capabilities.phoneLink
     ? `
-final class WearAppDelegate: NSObject, WKApplicationDelegate {
+final class WearAppDelegate: NSObject, WKApplicationDelegate {${
+        capabilities.health
+          ? `
   func handleActiveWorkoutRecovery() {
     WearHealthSource.shared.recoverActiveWorkout()
   }
-}
+`
+          : ''
+      }${
+        capabilities.phoneLink
+          ? `
+  /// Every task the system hands over is completed. A WatchConnectivity task
+  /// is kept until the system has no more content pending for the app and the
+  /// phone link has written what it received (at most 20 seconds), so queued
+  /// messages are in the inbox before the app is suspended again.
+  func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
+    for task in backgroundTasks {
+      if task is WKWatchConnectivityRefreshBackgroundTask {
+        WearPhoneLinkSource.shared.activate()
+        finish(task, deadline: Date().addingTimeInterval(20))
+      } else {
+        task.setTaskCompletedWithSnapshot(false)
+      }
+    }
+  }
+
+  private func finish(_ task: WKRefreshBackgroundTask, deadline: Date) {
+    let pending = WCSession.isSupported() && WCSession.default.hasContentPending
+    if !pending {
+      // Queued behind every write the delegate calls started.
+      WearPhoneLinkSource.shared.afterWrites {
+        DispatchQueue.main.async { task.setTaskCompletedWithSnapshot(false) }
+      }
+    } else if Date() >= deadline {
+      task.setTaskCompletedWithSnapshot(false)
+    } else {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        self.finish(task, deadline: deadline)
+      }
+    }
+  }
+`
+          : ''
+      }}
 `
     : ''
 }`

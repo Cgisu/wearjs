@@ -17,10 +17,10 @@ enum WearPhoneLinkCodec {
   /// The largest message or context, in bytes of its UTF-8 JSON.
   static let maxPayloadBytes = 65536
 
-  /// The UTF-8 JSON of a message (\`method\` "send") or a context
+  /// The UTF-8 JSON of a message (\`method\` "send" or "transfer") or a context
   /// (\`method\` "updateContext"), or the reason it cannot be carried.
   static func encode(_ value: Any?, method: String) -> (data: Data?, error: String?) {
-    let noun = method == "send" ? "message" : "context"
+    let noun = method == "send" || method == "transfer" ? "message" : "context"
     guard let object = value as? [String: Any], JSONSerialization.isValidJSONObject(object),
       let data = try? JSONSerialization.data(
         withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -41,6 +41,15 @@ enum WearPhoneLinkCodec {
     (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
   }
 
+  /// The id of a queued message: 13 digits of milliseconds since 1970, a dash
+  /// and 8 lowercase hex digits. Ids sort as text in the order they were made.
+  static func newQueueId() -> String {
+    let millis = String(Int64(Date().timeIntervalSince1970 * 1000))
+    let suffix = String(UInt32.random(in: 0...UInt32.max), radix: 16)
+    return String(repeating: "0", count: max(0, 13 - millis.count)) + millis + "-"
+      + String(repeating: "0", count: 8 - suffix.count) + suffix
+  }
+
   /// A JSON object as text, for an event payload or a display.
   static func json(_ object: [String: Any]) -> String {
     (try? JSONSerialization.data(
@@ -55,7 +64,43 @@ export const wearPhoneLinkSwift = `import Foundation
 import WatchConnectivity
 
 ${codecSwift}
+/// The queued messages the watch has received and the app has not
+/// acknowledged: id to the JSON text of the message. Pure value logic, so the
+/// rules are in one place; the source stores it in a file.
+struct WearPhoneLinkInbox {
+  /// The most messages kept; the lowest ids are dropped beyond it.
+  static let capacity = 100
+
+  private(set) var entries: [String: String]
+
+  init(entries: [String: String] = [:]) {
+    self.entries = entries
+  }
+
+  /// Adds a message unless its id is known. True when the inbox changed.
+  mutating func add(id: String, json: String) -> Bool {
+    guard entries[id] == nil else { return false }
+    entries[id] = json
+    let excess = entries.count - WearPhoneLinkInbox.capacity
+    if excess > 0 {
+      for key in entries.keys.sorted().prefix(excess) { entries[key] = nil }
+    }
+    return true
+  }
+
+  /// Removes the ids that are present; unknown ids are ignored.
+  mutating func remove(_ ids: [String]) {
+    for id in ids { entries[id] = nil }
+  }
+
+  /// The messages in id order, which is the order they were sent in.
+  var ordered: [(id: String, json: String)] {
+    entries.keys.sorted().map { (id: $0, json: entries[$0] ?? "{}") }
+  }
+}
+
 /// Owns the watch's WCSession and answers the PhoneLink plugin: \`send\`,
+/// \`transfer\`, \`takeQueued\`, \`ackQueued\`,
 /// \`updateContext\` and \`isReachable\`. One instance serves the whole process.
 /// The app activates the session at launch, before the runtime exists, so a
 /// message that wakes the app is not lost; the runtime attaches its event
@@ -78,6 +123,12 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
   /// call of a new script, which was not listening yet.
   private var contextPending = true
   private var announceOnCall = false
+  private var inbox: WearPhoneLinkInbox?
+
+  /// The queued messages survive the process in this file.
+  private static let inboxURL: URL? = FileManager.default
+    .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+    .appendingPathComponent("wearjs/phone-link-inbox.json")
 
   // MARK: - plugin wiring
 
@@ -99,6 +150,12 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
     }
   }
 
+  /// Runs \`done\` on the main queue after the work queued so far, such as the
+  /// writes of the inbox, has finished.
+  func afterWrites(_ done: @escaping () -> Void) {
+    queue.async { done() }
+  }
+
   func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
@@ -114,6 +171,9 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
       let session = WCSession.default
       switch method {
       case "send": self.send(args["message"], session, complete)
+      case "transfer": self.transfer(args["message"], session, complete)
+      case "takeQueued": self.takeQueued(complete)
+      case "ackQueued": self.ackQueued(args["ids"], complete)
       case "updateContext": self.updateContext(args["context"], session, complete)
       case "isReachable":
         complete(WearPhoneLinkCodec.json(["reachable": session.isReachable]), nil)
@@ -147,6 +207,68 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
       errorHandler: { error in
         complete(nil, "PhoneLink.send failed: \\(error.localizedDescription)")
       })
+  }
+
+  /// Queues the message with the system, which delivers it whenever the phone
+  /// app runs. Needs no reachable phone.
+  private func transfer(
+    _ message: Any?, _ session: WCSession, _ complete: @escaping (String?, String?) -> Void
+  ) {
+    let encoded = WearPhoneLinkCodec.encode(message, method: "transfer")
+    guard let data = encoded.data, let text = String(data: data, encoding: .utf8) else {
+      complete(nil, encoded.error)
+      return
+    }
+    _ = session.transferUserInfo(["id": WearPhoneLinkCodec.newQueueId(), "json": text])
+    complete(nil, nil)
+  }
+
+  /// The queued messages in id order. Nothing is removed until \`ackQueued\`.
+  private func takeQueued(_ complete: @escaping (String?, String?) -> Void) {
+    let messages: [[String: Any]] = loadInbox().ordered.compactMap { entry in
+      guard let object = WearPhoneLinkCodec.decode(Data(entry.json.utf8)) else { return nil }
+      return ["id": entry.id, "message": object]
+    }
+    complete(WearPhoneLinkCodec.json(["messages": messages]), nil)
+  }
+
+  private func ackQueued(_ ids: Any?, _ complete: @escaping (String?, String?) -> Void) {
+    if let ids = ids as? [String], !ids.isEmpty {
+      var current = loadInbox()
+      current.remove(ids)
+      store(current)
+    }
+    complete(nil, nil)
+  }
+
+  // MARK: - inbox file
+
+  private func loadInbox() -> WearPhoneLinkInbox {
+    if let inbox = inbox { return inbox }
+    var entries: [String: String] = [:]
+    if let url = WearPhoneLinkSource.inboxURL, let data = try? Data(contentsOf: url),
+      let stored = (try? JSONSerialization.jsonObject(with: data)) as? [String: String]
+    {
+      entries = stored
+    }
+    let loaded = WearPhoneLinkInbox(entries: entries)
+    inbox = loaded
+    return loaded
+  }
+
+  /// Keeps the inbox in memory and writes it to its file, atomically. Call on
+  /// \`queue\`.
+  private func store(_ value: WearPhoneLinkInbox) {
+    inbox = value
+    guard let url = WearPhoneLinkSource.inboxURL else { return }
+    do {
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      let data = try JSONSerialization.data(withJSONObject: value.entries, options: [.sortedKeys])
+      try data.write(to: url, options: .atomic)
+    } catch {
+      // The copy in memory still serves this run.
+    }
   }
 
   private func updateContext(
@@ -212,6 +334,20 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
     }
   }
 
+  /// A queued message from the phone. The system may call this on a background
+  /// launch, before any runtime exists; the message waits in the inbox.
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    guard let id = userInfo["id"] as? String, let json = userInfo["json"] as? String,
+      WearPhoneLinkCodec.decode(Data(json.utf8)) != nil
+    else { return }
+    queue.async {
+      var current = self.loadInbox()
+      guard current.add(id: id, json: json) else { return }
+      self.store(current)
+      self.emit("queued", [:])
+    }
+  }
+
   func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
     queue.async {
       if let text = applicationContext["json"] as? String,
@@ -243,16 +379,22 @@ import WatchConnectivity
 /// is available to any Swift file in it.
 ///
 /// A message and a context are JSON objects, carried as UTF-8 JSON of at most
-/// 65536 bytes. Every message from the watch is answered with an empty reply,
-/// which is what lets the watch's \`send\` resolve. The callbacks run on the
-/// main queue.
+/// 65536 bytes. Every live message from the watch is answered with an empty
+/// reply, which is what lets the watch's \`send\` resolve. \`transfer\` queues a
+/// message the system delivers whenever the watch app runs. The callbacks run
+/// on the main queue.
 public final class WearPhoneLink: NSObject, WCSessionDelegate {
   public static let shared = WearPhoneLink()
 
-  /// A message the watch sent, on the main queue. A message can arrive while
-  /// the app runs in the background, before any screen has set this; read
-  /// \`latestMessage\` when the screen appears.
-  public var onMessage: (([String: Any]) -> Void)?
+  /// Called for every message the watch sent, live or queued, on the main
+  /// queue. A message can arrive while the app runs in the background, before
+  /// any screen has set this: until it is set, messages wait in a stored inbox
+  /// and are handed over in the order they were sent as soon as it is.
+  public var onMessage: (([String: Any]) -> Void)? {
+    didSet {
+      if onMessage != nil { drainInbox() }
+    }
+  }
   /// A context the watch published, on the main queue. Also called once the
   /// session is active with the context the watch left while the app was
   /// closed.
@@ -267,6 +409,25 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
   public private(set) var latestMessage: [String: Any]? = WearPhoneLink.storedMessage()
 
   private static let messageKey = "wearjs.phoneLink.latestMessage"
+  private static let inboxKey = "wearjs.phoneLink.inbox"
+  /// The most messages kept while no one listens; the lowest ids are dropped.
+  private static let inboxCapacity = 100
+  /// The messages not handed to \`onMessage\` yet (id to JSON text). Only
+  /// touched on the main queue.
+  private var inbox: [String: String] = WearPhoneLink.storedInbox()
+
+  private static func storedInbox() -> [String: String] {
+    guard let text = UserDefaults.standard.string(forKey: inboxKey),
+      let stored = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: String]
+    else { return [:] }
+    return stored
+  }
+
+  private func saveInbox() {
+    let data = try? JSONSerialization.data(withJSONObject: inbox, options: [.sortedKeys])
+    UserDefaults.standard.set(
+      data.flatMap { String(data: $0, encoding: .utf8) }, forKey: WearPhoneLink.inboxKey)
+  }
 
   private static func storedMessage() -> [String: Any]? {
     guard let text = UserDefaults.standard.string(forKey: messageKey) else { return nil }
@@ -327,6 +488,20 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
     try WCSession.default.updateApplicationContext(["json": text])
   }
 
+  /// Queues a message the watch app receives whenever it next runs, even when
+  /// it is not reachable now. Throws when the message cannot be carried; it
+  /// does not wait for delivery.
+  public func transfer(_ message: [String: Any]) throws {
+    let encoded = WearPhoneLinkCodec.encode(message, method: "transfer")
+    guard let data = encoded.data, let text = String(data: data, encoding: .utf8) else {
+      throw WearPhoneLink.failure(encoded.error ?? "the message cannot be sent")
+    }
+    guard WCSession.isSupported() else {
+      throw WearPhoneLink.failure("WatchConnectivity is not available on this device")
+    }
+    _ = WCSession.default.transferUserInfo(["id": WearPhoneLinkCodec.newQueueId(), "json": text])
+  }
+
   private static func failure(_ reason: String) -> NSError {
     NSError(domain: "WearPhoneLink", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
   }
@@ -366,13 +541,42 @@ public final class WearPhoneLink: NSObject, WCSessionDelegate {
     deliverMessage(messageData)
   }
 
-  private func deliverMessage(_ data: Data) {
-    guard let object = WearPhoneLinkCodec.decode(data) else { return }
-    UserDefaults.standard.set(
-      String(data: data, encoding: .utf8), forKey: WearPhoneLink.messageKey)
+  /// A queued message from the watch, possibly delivered while the app runs in
+  /// the background.
+  public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    guard let id = userInfo["id"] as? String, let json = userInfo["json"] as? String else { return }
+    deliverMessage(Data(json.utf8), id: id)
+  }
+
+  private func deliverMessage(_ data: Data, id: String = WearPhoneLinkCodec.newQueueId()) {
+    guard let object = WearPhoneLinkCodec.decode(data), let text = String(data: data, encoding: .utf8)
+    else { return }
+    UserDefaults.standard.set(text, forKey: WearPhoneLink.messageKey)
     DispatchQueue.main.async {
       self.latestMessage = object
-      self.onMessage?(object)
+      if let handler = self.onMessage {
+        handler(object)
+      } else if self.inbox[id] == nil {
+        self.inbox[id] = text
+        let excess = self.inbox.count - WearPhoneLink.inboxCapacity
+        if excess > 0 {
+          for key in self.inbox.keys.sorted().prefix(excess) { self.inbox[key] = nil }
+        }
+        self.saveInbox()
+      }
+    }
+  }
+
+  /// Hands the waiting messages to \`onMessage\` in id order, then forgets them.
+  private func drainInbox() {
+    DispatchQueue.main.async {
+      guard !self.inbox.isEmpty else { return }
+      let waiting = self.inbox.keys.sorted().compactMap { id in
+        self.inbox[id].flatMap { WearPhoneLinkCodec.decode(Data($0.utf8)) }
+      }
+      self.inbox = [:]
+      self.saveInbox()
+      for message in waiting { self.onMessage?(message) }
     }
   }
 
@@ -436,6 +640,15 @@ struct CompanionView: View {
         }
       }
       .accessibilityIdentifier("phone.send")
+      Button("Queue to watch") {
+        do {
+          try link.transfer(["kind": "queued", "from": "phone", "at": Date().timeIntervalSince1970])
+          status = "Queued"
+        } catch {
+          status = "Queue failed: \\(error.localizedDescription)"
+        }
+      }
+      .accessibilityIdentifier("phone.transfer")
       Button("Update context") {
         do {
           try link.updateContext(["phoneTime": Date().timeIntervalSince1970])

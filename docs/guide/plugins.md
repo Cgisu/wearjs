@@ -217,7 +217,7 @@ In development this program grants the permission and starts a stream that emits
 
 ## Phone link
 
-`@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app: `send({ message })` (delivered now, rejects when no phone is reachable), `updateContext({ context })` (the latest state, delivered when the phone can take it), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
+`@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app: `send({ message })` (delivered now, rejects when no phone is reachable), `transfer({ message })` (queued, every message arrives in order when the system can deliver it), `updateContext({ context })` (the latest state, delivered when the phone can take it), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
 
 Status: with `capabilities.phoneLink` set to `true`, both shells carry the link and the project gains a phone app:
 
@@ -229,9 +229,11 @@ Status: with `capabilities.phoneLink` set to `true`, both shells carry the link 
 Things the app should know:
 
 - `send` resolves once the phone has the message. On watchOS a message from the watch starts the iPhone app in the background when it is not running, and on Wear OS the phone app's listener service receives it while the app is closed.
-- A message from the phone reaches the watch only while the watch app is open, on both platforms. State the watch needs later belongs in `updateContext`.
+- A `send` from the phone reaches the watch only while the watch app is in front with the screen on, on both platforms; when the screen goes dark the watch is not reachable. What must arrive anyway goes through `transfer` or `updateContext`.
+- `transfer` messages may be held for minutes to save power, and the system may start a closed app in the background to take them. On the watch they wait in the shell and reach the app's `message` listeners, in order, when the app next runs.
+- For something the person must see at once while the watch app is closed, send a notification from the phone; the platform shows the phone's notifications on the watch.
 - `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
-- The development fallback records calls, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
+- The development fallback records `send`, `transfer` and `updateContext`, reports the phone as unreachable, and rejects `send` until a test sets it reachable, as a watch does with no phone nearby.
 
 The wire format and the native contract are in the [package README](../../packages/plugins/phone-link/README.md).
 

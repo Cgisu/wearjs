@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `PhoneLink.transfer({ message })`: queued messages between the watch and
+  the phone app that arrive in order even while the other app is closed
+  (`transferUserInfo` on watchOS, urgent data items on Wear OS). The system
+  may start a closed app in the background to take them; on the watch they
+  wait in a durable inbox in the shell, keyed by a sortable id, and reach the
+  app's `message` listeners when it next runs (taken and acknowledged, so a
+  crash in between delivers them again). The phone modules gain `transfer`
+  and keep every message that arrives while no `onMessage` is set.
 - `capabilities.phoneLink`: `@wearjs/plugin-phone-link` gets native handlers
   and a companion phone app. On watchOS the iOS container becomes an iPhone
   app that embeds the watch app (`WKCompanionAppBundleIdentifier`,
