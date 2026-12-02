@@ -34,11 +34,63 @@ export interface WorkoutState {
 }
 
 /**
+ * Totals for the current day (from local midnight):
+ * - `steps` — step count
+ * - `distance` — meters walked or run
+ * - `energy` — kilocalories burned in all, resting energy included (active
+ *   plus basal on watchOS; the platform's daily calories on Wear OS)
+ */
+export type DailyMetric = 'steps' | 'distance' | 'energy'
+
+export const DAILY_METRICS: readonly DailyMetric[] = ['steps', 'distance', 'energy']
+
+/** Today's totals. A metric without a value yet is absent. */
+export interface DailyTotals {
+  steps?: number
+  distance?: number
+  energy?: number
+  /** Epoch milliseconds of the local midnight the totals count from. */
+  from: number
+  /** Epoch milliseconds when the values were last brought up to date. */
+  updatedAt: number
+}
+
+/** A heart rate the platform has measured. */
+export interface HeartRateReading {
+  /** Beats per minute, rounded. */
+  bpm: number
+  /** Epoch milliseconds when it was measured. */
+  timestamp: number
+  /**
+   * `stored`: the newest sample the watch recorded on its own schedule
+   * (watchOS); `measured`: read from the sensor for this call (Wear OS), or
+   * the live value of a running stream or workout.
+   */
+  source: 'stored' | 'measured'
+}
+
+/**
  * Events pushed from native:
  * - `sample`: a new {@link HealthSample} for a metric with live updates
  * - `workout`: the workout session changed state ({@link WorkoutState})
+ * - `dailyTotals`: new {@link DailyTotals} while the app is in front (Wear OS
+ *   delivers them in batches; watchOS when the store changes)
  */
-export type HealthEvent = 'sample' | 'workout'
+export type HealthEvent = 'sample' | 'workout' | 'dailyTotals'
+
+/** Checks the `metrics` of `getDailyTotals`: a non-empty list of known names. */
+export const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
+  if (
+    !Array.isArray(metrics) ||
+    metrics.length === 0 ||
+    metrics.some(metric => DAILY_METRICS.indexOf(metric as DailyMetric) < 0)
+  ) {
+    throw new Error(
+      `Health.getDailyTotals needs metrics from ${DAILY_METRICS.join(', ')}, e.g. { metrics: ['steps'] }`,
+    )
+  }
+  return metrics as DailyMetric[]
+}
 
 /**
  * One heart-rate and workout API for every watch. Two native sources sit
@@ -48,10 +100,31 @@ export type HealthEvent = 'sample' | 'workout'
  */
 export interface HealthPlugin {
   /**
-   * Request read access to the given metrics. Resolves with the subset the
-   * user actually granted (never rejects on denial — check `granted`).
+   * Request read access to the given metrics (`read`) and daily totals
+   * (`daily`). Resolves with what the user granted (never rejects on denial
+   * — check `granted` and `daily`). On watchOS HealthKit does not reveal a
+   * refused read, so the requested metrics come back once the prompt is
+   * answered, and a refused one later reads as no data.
    */
-  requestPermissions(options: { read: HealthMetric[] }): Promise<{ granted: HealthMetric[] }>
+  requestPermissions(options: {
+    read?: HealthMetric[]
+    daily?: DailyMetric[]
+  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }>
+  /**
+   * The latest heart rate. watchOS returns the newest sample the watch stored
+   * (it measures on its own schedule; there is no on-demand reading outside a
+   * workout); Wear OS reads the sensor with the app in front, which can take
+   * a few seconds. With a stream or a workout running, the live value.
+   * Resolves `null` when there is none, or none newer than `maxAgeMs`.
+   */
+  readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null>
+  /**
+   * Today's totals for the given metrics. watchOS sums the Health store;
+   * Wear OS returns the latest values the platform delivered, which arrive
+   * in batches once the app has asked (a first call may come back without
+   * values). Needs `daily` permission for each metric.
+   */
+  getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals>
   /** Begin streaming `sample` events for a metric. Requires prior permission. */
   startUpdates(options: { metric: HealthMetric }): Promise<void>
   /** Stop streaming a metric started with {@link startUpdates}. */
@@ -72,14 +145,41 @@ export interface HealthPlugin {
   /** Subscribe to a health event; await the handle and call `remove()` to stop. */
   addListener(
     event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState) => void,
+    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
   ): Promise<PluginListenerHandle>
 }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeHealth implements HealthPlugin {
-  requestPermissions(options: { read: HealthMetric[] }): Promise<{ granted: HealthMetric[] }> {
-    return getBridge(getPlatform()).call('Health', 'requestPermissions', options)
+  async requestPermissions(options: {
+    read?: HealthMetric[]
+    daily?: DailyMetric[]
+  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }> {
+    const daily = options?.daily ?? []
+    if (daily.length > 0) checkDailyMetrics(daily)
+    const result = await getBridge(getPlatform()).call<{
+      granted?: HealthMetric[]
+      daily?: DailyMetric[]
+    }>('Health', 'requestPermissions', { read: options?.read ?? [], daily })
+    return { granted: result?.granted ?? [], daily: result?.daily ?? [] }
+  }
+
+  async readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null> {
+    const maxAgeMs = options?.maxAgeMs
+    if (maxAgeMs !== undefined && (typeof maxAgeMs !== 'number' || !(maxAgeMs > 0))) {
+      throw new Error('Health.readHeartRate maxAgeMs must be a positive number of milliseconds')
+    }
+    const { reading } = await getBridge(getPlatform()).call<{ reading: HeartRateReading | null }>(
+      'Health',
+      'readHeartRate',
+      maxAgeMs === undefined ? {} : { maxAgeMs },
+    )
+    return reading ?? null
+  }
+
+  async getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals> {
+    const metrics = checkDailyMetrics(options?.metrics)
+    return getBridge(getPlatform()).call<DailyTotals>('Health', 'getDailyTotals', { metrics })
   }
 
   async startUpdates(options: { metric: HealthMetric }): Promise<void> {
@@ -100,10 +200,10 @@ class BridgeHealth implements HealthPlugin {
 
   async addListener(
     event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState) => void,
+    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
   ): Promise<PluginListenerHandle> {
     return getBridge(getPlatform()).addListener('Health', event, data =>
-      listener((data ?? {}) as HealthSample & WorkoutState),
+      listener((data ?? {}) as HealthSample & WorkoutState & DailyTotals),
     )
   }
 }
@@ -122,13 +222,43 @@ export class DevHealth implements HealthPlugin {
   lastWorkoutSaved: boolean | undefined
   private events = new EventEmitter()
 
+  /** Daily metrics granted; `requestPermissions` grants what it is asked. */
+  grantedDaily = new Set<DailyMetric>()
+  /** What `getDailyTotals` reports; set it in tests. */
+  dailyTotals: Omit<DailyTotals, 'from' | 'updatedAt'> = {}
+  /** What `readHeartRate` reports; set it in tests. */
+  heartRate: HeartRateReading | null = null
+
   async requestPermissions(options: {
-    read: HealthMetric[]
-  }): Promise<{ granted: HealthMetric[] }> {
-    for (const metric of options.read) {
-      this.granted.add(metric)
+    read?: HealthMetric[]
+    daily?: DailyMetric[]
+  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }> {
+    const daily = options?.daily ?? []
+    if (daily.length > 0) checkDailyMetrics(daily)
+    for (const metric of options?.read ?? []) this.granted.add(metric)
+    for (const metric of daily) this.grantedDaily.add(metric)
+    return { granted: [...this.granted], daily: [...this.grantedDaily] }
+  }
+
+  async readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null> {
+    const reading = this.heartRate
+    if (!reading) return null
+    if (options?.maxAgeMs !== undefined && Date.now() - reading.timestamp > options.maxAgeMs) {
+      return null
     }
-    return { granted: [...this.granted] }
+    return reading
+  }
+
+  async getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals> {
+    const metrics = checkDailyMetrics(options?.metrics)
+    const midnight = new Date()
+    midnight.setHours(0, 0, 0, 0)
+    const totals: DailyTotals = { from: midnight.getTime(), updatedAt: Date.now() }
+    for (const metric of metrics) {
+      const value = this.dailyTotals[metric]
+      if (value !== undefined) totals[metric] = value
+    }
+    return totals
   }
 
   async startUpdates(options: { metric: HealthMetric }): Promise<void> {
@@ -152,13 +282,13 @@ export class DevHealth implements HealthPlugin {
 
   async addListener(
     event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState) => void,
+    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(event, listener as (data: unknown) => void)
   }
 
   /** Simulate a health event in dev/tests. */
-  emit(event: HealthEvent, data: HealthSample | WorkoutState): void {
+  emit(event: HealthEvent, data: HealthSample | WorkoutState | DailyTotals): void {
     this.events.emit(event, data)
   }
 }

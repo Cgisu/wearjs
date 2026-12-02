@@ -194,6 +194,44 @@ describe('health capability on, watchOS', () => {
     expect(source).toContain('.kilocalorie()')
   })
 
+  it('reads daily totals with one statistics query per type and rejects as documented', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    const model = text(files, 'Sources/WearHealthModel.swift')
+    expect(source).toContain('HKQuantityType(.distanceWalkingRunning)')
+    expect(source).toContain('HKQuantityType(.basalEnergyBurned)')
+    expect(source).toContain('HKStatisticsQuery(')
+    expect(source).toContain('.cumulativeSum')
+    expect(source).toContain('Calendar.current.startOfDay(for: now)')
+    expect(source).toContain('group.notify(queue: queue)')
+    expect(source).toContain('.errorNoData')
+    expect(source).toContain('.errorAuthorizationNotDetermined')
+    expect(source).toContain(
+      'Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first',
+    )
+    expect(source).toContain('args["daily"]')
+    expect(model).toContain('"daily": daily.map { $0.rawValue }')
+    expect(model).toContain('(value * 10).rounded() / 10')
+  })
+
+  it('reads the heart rate live or from the newest stored sample', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    expect(source).toContain('case "readHeartRate"')
+    expect(source).toContain('HKSampleQuery(sampleType: type, predicate: nil, limit: 1')
+    expect(source).toContain('HKSampleSortIdentifierEndDate')
+    expect(source).toContain('"measured"')
+    expect(source).toContain('"stored"')
+    expect(text(files, 'Sources/WearHealthModel.swift')).toContain('maxAgeMs')
+  })
+
+  it('updates the daily totals only while the app is in front', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    expect(source).toContain('HKObserverQuery(sampleType: type')
+    expect(source).toContain('emit("dailyTotals", totals)')
+    expect(source).toContain('WKApplication.didBecomeActiveNotification')
+    expect(source).toContain('WKApplication.willResignActiveNotification')
+    expect(source).toContain('if value { startObservers() } else { stopObservers() }')
+  })
+
   it('hooks the app delegate that recovers a workout', () => {
     const app = text(files, 'WearApp.swift')
     expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
@@ -283,6 +321,43 @@ describe('health capability on, Wear OS', () => {
     expect(text(files, 'WearHealthModel.kt')).toContain(
       '"android.permission.health.READ_HEART_RATE"',
     )
+  })
+
+  it('reads daily totals through a passive listener that only lives while the app is in front', () => {
+    const source = text(files, 'WearHealth.kt')
+    expect(source).toContain('passiveMonitoringClient')
+    expect(source).toContain('PassiveListenerConfig.builder().setDataTypes(types).build()')
+    expect(source).toContain('supportedDataTypesPassiveMonitoring')
+    expect(source).toContain('clearPassiveListenerCallbackAsync()')
+    expect(source).toContain('DataType.STEPS_DAILY')
+    expect(source).toContain('DataType.DISTANCE_DAILY')
+    expect(source).toContain('DataType.CALORIES_DAILY')
+    expect(source).toContain('wearjs/daily-totals.json')
+    expect(source).toContain('StandardCopyOption.ATOMIC_MOVE')
+    expect(source).toContain('emit("dailyTotals"')
+    expect(source).toContain(
+      'Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first',
+    )
+    expect(source).not.toContain('setPassiveListenerServiceAsync')
+  })
+
+  it('reads one heart-rate value with the app in front and unregisters on every path', () => {
+    const source = text(files, 'WearHealth.kt')
+    expect(source).toContain('supportedDataTypesMeasure')
+    expect(source).toContain('DataTypeAvailability.AVAILABLE')
+    expect(source).toContain('READ_TIMEOUT_MS')
+    expect(source).toContain('unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, callback)')
+    expect(source).toContain(
+      'Health.readHeartRate failed: the app must be in front to read the sensor',
+    )
+    expect(text(files, 'WearHealthModel.kt')).toContain('class DailyTotalsCache')
+  })
+
+  it('tests the daily cache on the JVM: day rollover, yesterday, rounding, absent metrics', () => {
+    const test = text(files, 'WearHealthModelTest.kt')
+    expect(test).toContain('aValueForYesterdayIsNeverReportedAsTodays')
+    expect(test).toContain('whenTheDayRollsOverTheOldValuesDrop')
+    expect(test).toContain('todaysTotalsHaveRoundedValuesAndLeaveOutMetricsWithoutOne')
   })
 
   it('takes a log sink in the source and keeps android.util.Log out of the model', () => {

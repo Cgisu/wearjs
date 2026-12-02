@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Health.getDailyTotals({ metrics })` for today's steps, distance and total
+  energy, `Health.readHeartRate({ maxAgeMs })` for the latest heart rate, the
+  `dailyTotals` event, and `requestPermissions({ daily })`. watchOS sums the
+  Health store and returns the newest stored heart-rate sample; Wear OS keeps
+  the daily totals Health Services delivers while the app is in front (per
+  local day) and reads the heart-rate sensor with the app in front.
 - Push notifications on Wear OS through Firebase Cloud Messaging behind
   `capabilities.push`: `wearos.googleServicesFile` names the
   `google-services.json` that `wear sync` checks against the application id

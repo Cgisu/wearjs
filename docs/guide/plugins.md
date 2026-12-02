@@ -181,6 +181,8 @@ Things the app should know:
 - `endWorkout()` saves the finished workout to Apple Health unless `save` is `false`. On Wear OS the option has no effect.
 - On Wear OS, steps and energy are available during a workout only, and energy is the platform's total calories, which include the basal rate.
 - On a physical watch, heart rate needs the watch to be worn.
+- `getDailyTotals({ metrics })` returns today's `steps`, `distance` (meters) and `energy` (kilocalories in all, resting energy included) after `requestPermissions({ daily: [...] })`. On watchOS a refused metric reads as absent, like a day without data. On Wear OS the platform delivers daily totals in batches once the app has asked, so a first call may come back without values and `dailyTotals` events follow.
+- `readHeartRate()` returns the newest stored sample on watchOS (the watch measures on its own schedule) and reads the sensor on Wear OS with the app in front; with a stream or workout running, its live value.
 
 ```js
 // run

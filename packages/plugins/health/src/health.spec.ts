@@ -15,6 +15,7 @@ describe('DevHealth', () => {
     const dev = new DevHealth()
     await expect(dev.requestPermissions({ read: ['heartRate', 'steps'] })).resolves.toEqual({
       granted: ['heartRate', 'steps'],
+      daily: [],
     })
 
     await dev.startUpdates({ metric: 'heartRate' })
@@ -101,13 +102,73 @@ describe('BridgeHealth', () => {
     expect(request).toMatchObject({
       plugin: 'Health',
       method: 'requestPermissions',
-      args: { read: ['heartRate', 'activeEnergy'] },
+      args: { read: ['heartRate', 'activeEnergy'], daily: [] },
     })
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       request.callbackId,
       JSON.stringify({ granted: ['heartRate'] }),
     )
-    await expect(call).resolves.toEqual({ granted: ['heartRate'] })
+    // A shell that predates daily totals answers without `daily`.
+    await expect(call).resolves.toEqual({ granted: ['heartRate'], daily: [] })
+  })
+
+  it('reads a heart rate, null when there is none, and checks maxAgeMs', async () => {
+    const messages: string[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: message => messages.push(message),
+    }
+    setPlatform('watchos')
+    const plugin = new BridgeHealth()
+    await expect(plugin.readHeartRate({ maxAgeMs: 0 })).rejects.toThrow(
+      'Health.readHeartRate maxAgeMs must be a positive number of milliseconds',
+    )
+    const first = plugin.readHeartRate({ maxAgeMs: 600000 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const request = JSON.parse(messages[0])
+    expect(request).toMatchObject({ method: 'readHeartRate', args: { maxAgeMs: 600000 } })
+    const reading = { bpm: 64, timestamp: 1796200000000, source: 'stored' }
+    ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
+      request.callbackId,
+      JSON.stringify({ reading }),
+    )
+    await expect(first).resolves.toEqual(reading)
+    const second = plugin.readHeartRate()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const next = JSON.parse(messages[1])
+    expect(next.args).toEqual({})
+    ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
+      next.callbackId,
+      JSON.stringify({ reading: null }),
+    )
+    await expect(second).resolves.toBeNull()
+  })
+
+  it('asks for daily totals of known metrics only', async () => {
+    const messages: string[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: message => messages.push(message),
+    }
+    setPlatform('watchos')
+    const plugin = new BridgeHealth()
+    await expect(plugin.getDailyTotals({ metrics: [] })).rejects.toThrow(
+      'Health.getDailyTotals needs metrics from steps, distance, energy',
+    )
+    await expect(plugin.getDailyTotals({ metrics: ['heartRate' as never] })).rejects.toThrow(
+      'Health.getDailyTotals needs metrics',
+    )
+    const call = plugin.getDailyTotals({ metrics: ['steps', 'energy'] })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const request = JSON.parse(messages[0])
+    expect(request).toMatchObject({
+      method: 'getDailyTotals',
+      args: { metrics: ['steps', 'energy'] },
+    })
+    const totals = { steps: 4200, from: 1796158800000, updatedAt: 1796200000000 }
+    ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
+      request.callbackId,
+      JSON.stringify(totals),
+    )
+    await expect(call).resolves.toEqual(totals)
   })
 
   it('routes native sample events to addListener subscribers', async () => {
@@ -153,6 +214,24 @@ describe('README', () => {
     for (const name of used) expect(methods.has(name)).toBe(true)
     for (const event of ['sample', 'workout']) expect(readme).toContain(`\`${event}\``)
     for (const metric of ['heartRate', 'steps', 'activeEnergy']) expect(readme).toContain(metric)
+  })
+
+  it('reports daily totals and a heart rate in development', async () => {
+    const dev = new DevHealth()
+    await expect(dev.requestPermissions({ daily: ['steps', 'energy'] })).resolves.toEqual({
+      granted: [],
+      daily: ['steps', 'energy'],
+    })
+    dev.dailyTotals = { steps: 1234, distance: 900 }
+    const totals = await dev.getDailyTotals({ metrics: ['steps', 'energy'] })
+    expect(totals.steps).toBe(1234)
+    expect(totals).not.toHaveProperty('energy')
+    expect(totals).not.toHaveProperty('distance')
+    expect(new Date(totals.from).getHours()).toBe(0)
+    await expect(dev.readHeartRate()).resolves.toBeNull()
+    dev.heartRate = { bpm: 70, timestamp: Date.now() - 120000, source: 'stored' }
+    await expect(dev.readHeartRate()).resolves.toMatchObject({ bpm: 70 })
+    await expect(dev.readHeartRate({ maxAgeMs: 60000 })).resolves.toBeNull()
   })
 
   it('runs its quick start against the development fallback', async () => {

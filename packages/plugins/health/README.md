@@ -84,15 +84,43 @@ Recovery: if the app is relaunched while its workout session still exists
 first call. The new script has no streams running; it calls `startUpdates`
 for its metrics again.
 
+## Daily totals and a heart-rate reading
+
+`getDailyTotals({ metrics })` returns today's totals from local midnight for
+`steps` (count), `distance` (meters) and `energy` (kilocalories burned in all,
+resting energy included), with `from` (the midnight, epoch ms) and
+`updatedAt`. Ask for them with `requestPermissions({ daily: [...] })`, which
+resolves `{ granted, daily }`. A metric without a value yet is absent.
+
+- watchOS sums the Health store (`HKStatisticsQuery`, `.cumulativeSum`;
+  energy is active plus basal energy). HealthKit does not reveal a refused
+  read: a refused metric reads as absent, like a day without data. A metric
+  the app never asked for rejects and names `requestPermissions`.
+- Wear OS has no "read now" for daily totals: the platform delivers them in
+  batches to a passive listener the shell registers while the app is in
+  front, once the app has asked. The shell keeps the last values of the day
+  they belong to, so a first call may come back without values, and
+  `dailyTotals` events follow as batches arrive. Energy is the platform's
+  daily calories, which include the resting rate.
+
+`readHeartRate({ maxAgeMs? })` resolves `{ bpm, timestamp, source }` or
+`null`. watchOS returns the newest sample the watch stored on its own
+schedule (`source: 'stored'`); there is no on-demand reading outside a
+workout. Wear OS reads the sensor with the app in front (`MeasureClient`,
+up to 30 seconds, `source: 'measured'`). With a heart-rate stream or a
+workout running, both return its live value. `maxAgeMs` turns an older
+reading into `null`.
+
 ## Events
 
 Subscribe with `addListener(event, cb)`; `await` the handle and call
 `handle.remove()` to stop.
 
-| Event     | Fires when                      | Data                           |
-| --------- | ------------------------------- | ------------------------------ |
-| `sample`  | a new reading for a live metric | `{ metric, value, timestamp }` |
-| `workout` | the workout session changes     | `{ active, activity? }`        |
+| Event         | Fires when                                 | Data                                              |
+| ------------- | ------------------------------------------ | ------------------------------------------------- |
+| `sample`      | a new reading for a live metric            | `{ metric, value, timestamp }`                    |
+| `workout`     | the workout session changes                | `{ active, activity? }`                           |
+| `dailyTotals` | new daily totals while the app is in front | `{ steps?, distance?, energy?, from, updatedAt }` |
 
 The dev fallback grants requested permissions (so app flow proceeds
 off-device), records streaming/workout state, emits `workout` on
@@ -106,13 +134,15 @@ events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
 calls the script's `__wearNativeEvent`. A call made while the capability is
 off fails with the "disabled" message that names `capabilities.health`.
 
-| Method               | Args                               | Result                       |
-| -------------------- | ---------------------------------- | ---------------------------- |
-| `requestPermissions` | `{ "read": [<metric>…] }`          | `{ "granted": [<metric>…] }` |
-| `startUpdates`       | `{ "metric": "<metric>" }`         | —                            |
-| `stopUpdates`        | `{ "metric": "<metric>" }`         | —                            |
-| `startWorkout`       | `{ "activity": "<activity>" }`     | —                            |
-| `endWorkout`         | `{ "save": <boolean> }` (optional) | —                            |
+| Method               | Args                                                  | Result                                                      |
+| -------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| `requestPermissions` | `{ "read": [<metric>…], "daily": [<daily metric>…] }` | `{ "granted": [<metric>…], "daily": [<daily metric>…] }`    |
+| `readHeartRate`      | `{ "maxAgeMs": <number> }` (optional)                 | `{ "reading": { "bpm", "timestamp", "source" } \| null }`   |
+| `getDailyTotals`     | `{ "metrics": [<daily metric>…] }`                    | `{ "steps"?, "distance"?, "energy"?, "from", "updatedAt" }` |
+| `startUpdates`       | `{ "metric": "<metric>" }`                            | —                                                           |
+| `stopUpdates`        | `{ "metric": "<metric>" }`                            | —                                                           |
+| `startWorkout`       | `{ "activity": "<activity>" }`                        | —                                                           |
+| `endWorkout`         | `{ "save": <boolean> }` (optional)                    | —                                                           |
 
 ### watchOS (HealthKit)
 

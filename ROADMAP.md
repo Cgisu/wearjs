@@ -284,9 +284,13 @@ keeps alive. In this order:
    signing key kept outside the project, so a script or a build can notify
    the watch when it finishes. Remaining: a run on a Wear OS watch, actions
    on pushed notifications, and a production send from a TestFlight build.
-4. **health, beyond workouts** — a heart-rate reading with the app in front
-   and daily totals such as steps, distance and energy. The CLI writes the
-   Wear OS permissions that match the configured target API.
+4. **health, beyond workouts** — in place behind `capabilities.health`: a
+   heart-rate reading (the newest stored sample on watchOS, where the watch
+   measures on its own schedule; a sensor reading with the app in front on
+   Wear OS) and today's steps, distance and energy (HealthKit statistics on
+   watchOS; daily totals the platform delivers in batches on Wear OS).
+   Remaining: a run on a Wear OS watch, and daily totals delivered while
+   the app is closed.
 5. **motion** — accelerometer and gyroscope readings, and step count and
    altitude where the watch has the sensor, as events while the app is in
    front, at a capped sampling rate.

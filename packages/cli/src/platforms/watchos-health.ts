@@ -17,6 +17,13 @@ enum WearHealthMetric: String, CaseIterable {
   case activeEnergy
 }
 
+/// The metrics of \`getDailyTotals\`: sums of the current day.
+enum WearHealthDaily: String, CaseIterable {
+  case steps
+  case distance
+  case energy
+}
+
 enum WearHealthActivity: String {
   case running
   case walking
@@ -105,6 +112,54 @@ enum WearHealthModel {
     return result
   }
 
+  /// The daily metric names of a request, in order, without repeats; names the
+  /// API does not know are skipped.
+  static func dailyMetrics(_ raw: Any?) -> [WearHealthDaily] {
+    var seen = Set<WearHealthDaily>()
+    var result: [WearHealthDaily] = []
+    for case let name as String in (raw as? [Any]) ?? [] {
+      if let metric = WearHealthDaily(rawValue: name), seen.insert(metric).inserted {
+        result.append(metric)
+      }
+    }
+    return result
+  }
+
+  /// Steps are whole counts, meters and kilocalories have one decimal.
+  static func normalized(_ metric: WearHealthDaily, _ value: Double) -> Double {
+    switch metric {
+    case .steps: return value.rounded()
+    case .distance, .energy: return (value * 10).rounded() / 10
+    }
+  }
+
+  /// The answer of \`getDailyTotals\` and the data of \`dailyTotals\`: a metric
+  /// without a value is absent. \`from\` is the start of the day.
+  static func dailyTotals(
+    _ values: [WearHealthDaily: Double], from: Date, updatedAt: Date
+  ) -> [String: Any] {
+    var result: [String: Any] = [
+      "from": milliseconds(from), "updatedAt": milliseconds(updatedAt),
+    ]
+    for (metric, value) in values { result[metric.rawValue] = normalized(metric, value) }
+    return result
+  }
+
+  /// The answer of \`readHeartRate\`: a reading, or nil for none.
+  static func heartRate(bpm: Double?, at date: Date, source: String, maxAgeMs: Double?, now: Date)
+    -> [String: Any]
+  {
+    guard let bpm = bpm else { return ["reading": NSNull()] }
+    if let maxAgeMs = maxAgeMs, now.timeIntervalSince(date) * 1000 > maxAgeMs {
+      return ["reading": NSNull()]
+    }
+    return [
+      "reading": [
+        "bpm": bpm.rounded(), "timestamp": milliseconds(date), "source": source,
+      ] as [String: Any]
+    ]
+  }
+
   /// A missing activity is \`other\`; a name the API does not know is nil.
   static func activity(_ raw: Any?) -> WearHealthActivity? {
     guard let raw = raw else { return .other }
@@ -139,8 +194,8 @@ enum WearHealthModel {
     return ["active": true, "activity": (activity ?? .other).rawValue]
   }
 
-  static func granted(_ metrics: [WearHealthMetric]) -> [String: Any] {
-    ["granted": metrics.map { $0.rawValue }]
+  static func granted(_ metrics: [WearHealthMetric], daily: [WearHealthDaily] = []) -> [String: Any] {
+    ["granted": metrics.map { $0.rawValue }, "daily": daily.map { $0.rawValue }]
   }
 
   static func json(_ object: [String: Any]) -> String {
@@ -178,6 +233,13 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
   private var queries: [WearHealthMetric: HKAnchoredObjectQuery] = [:]
   /// Running sums for the metrics that are cumulative outside a workout.
   private var totals: [WearHealthMetric: Double] = [:]
+  /// The latest live heart rate of a stream or a workout.
+  private var liveHeartRate: (bpm: Double, date: Date)?
+  /// The daily metrics asked for by getDailyTotals, and their observers, which
+  /// run only while the app is in front.
+  private var dailyRequested: [WearHealthDaily] = []
+  private var observers: [HKObserverQuery] = []
+  private var inFront = true
   private var endAnswer: ((String?, String?) -> Void)?
   private var saveOnEnd = true
   /// A workout recovered after a relaunch is announced when it is found and
@@ -189,6 +251,17 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
   /// Called by the runtime when it registers the plugin. A workout recovered
   /// before this point is announced now.
   func attach(_ emit: @escaping (String, [String: Any]) -> Void) {
+    let center = NotificationCenter.default
+    center.addObserver(
+      forName: WKApplication.didBecomeActiveNotification, object: nil, queue: nil
+    ) { [weak self] _ in self?.queue.async { self?.setInFront(true) } }
+    center.addObserver(
+      forName: WKApplication.willResignActiveNotification, object: nil, queue: nil
+    ) { [weak self] _ in self?.queue.async { self?.setInFront(false) } }
+    DispatchQueue.main.async {
+      let active = WKApplication.shared().applicationState == .active
+      self.queue.async { self.setInFront(active) }
+    }
     queue.async {
       self.emitter = emit
       if self.state.phase == .active {
@@ -212,6 +285,8 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       }
       switch method {
       case "requestPermissions": self.requestPermissions(args, complete)
+      case "readHeartRate": self.readHeartRate(args, complete)
+      case "getDailyTotals": self.getDailyTotals(args, complete)
       case "startUpdates": self.startUpdates(args, complete)
       case "stopUpdates": self.stopUpdates(args, complete)
       case "startWorkout": self.startWorkout(args, complete)
@@ -232,6 +307,23 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     case .heartRate: return HKQuantityType(.heartRate)
     case .steps: return HKQuantityType(.stepCount)
     case .activeEnergy: return HKQuantityType(.activeEnergyBurned)
+    }
+  }
+
+  /// The types read for a daily metric; energy is active plus basal.
+  private static func dailyTypes(_ metric: WearHealthDaily) -> [HKQuantityType] {
+    switch metric {
+    case .steps: return [HKQuantityType(.stepCount)]
+    case .distance: return [HKQuantityType(.distanceWalkingRunning)]
+    case .energy: return [HKQuantityType(.activeEnergyBurned), HKQuantityType(.basalEnergyBurned)]
+    }
+  }
+
+  private static func dailyUnit(_ metric: WearHealthDaily) -> HKUnit {
+    switch metric {
+    case .steps: return .count()
+    case .distance: return .meter()
+    case .energy: return .kilocalorie()
     }
   }
 
@@ -273,20 +365,24 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
   /// the metrics are asked for reading. HealthKit does not tell an app whether
   /// read access was refused (only that the request completed), so \`granted\`
   /// is the list of requested metrics once the request finished without an
-  /// error; a metric the user refused delivers no samples.
+  /// error; a metric the user refused delivers no samples. \`daily\` answers the
+  /// same way for the daily totals.
   private func requestPermissions(
     _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
   ) {
     let metrics = WearHealthModel.metrics(args["read"])
     var read: Set<HKObjectType> = [HKObjectType.workoutType()]
     for metric in metrics { read.insert(Self.quantityType(metric)) }
+    let daily = WearHealthModel.dailyMetrics(args["daily"])
+    for metric in daily { for type in Self.dailyTypes(metric) { read.insert(type) } }
     store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: read) {
       success, error in
       self.queue.async {
         if let error = error {
           complete(nil, "Health.requestPermissions failed: \\(error.localizedDescription)")
         } else {
-          complete(WearHealthModel.json(WearHealthModel.granted(success ? metrics : [])), nil)
+          let answer = WearHealthModel.granted(success ? metrics : [], daily: success ? daily : [])
+          complete(WearHealthModel.json(answer), nil)
         }
       }
     }
@@ -311,6 +407,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       return
     }
     streaming.remove(metric)
+    if metric == .heartRate { liveHeartRate = nil }
     stopQuery(metric)
     complete(nil, nil)
   }
@@ -344,6 +441,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       let unit = Self.unit(metric)
       for case let sample as HKQuantitySample in samples ?? [] {
         let reading = sample.quantity.doubleValue(for: unit)
+        if metric == .heartRate { self.liveHeartRate = (reading, sample.endDate) }
         var value = reading
         if metric != .heartRate {
           // Steps and energy are cumulative since the updates started.
@@ -353,6 +451,173 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
         self.emit("sample", WearHealthModel.sample(metric, value: value, at: sample.endDate))
       }
     }
+  }
+
+  // MARK: - heart-rate reading
+
+  /// The live value of a stream or a workout when there is one, otherwise the
+  /// newest stored sample. Outside a workout HealthKit has no on-demand reading.
+  private func readHeartRate(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+    let maxAge = args["maxAgeMs"] as? Double
+    let answer: (Double?, Date, String) -> Void = { bpm, date, source in
+      let reply = WearHealthModel.heartRate(
+        bpm: bpm, at: date, source: source, maxAgeMs: maxAge, now: Date())
+      complete(WearHealthModel.json(reply), nil)
+    }
+    let type = Self.quantityType(.heartRate)
+    let unit = Self.unit(.heartRate)
+    if state.phase == .active, let builder = builder,
+      let statistics = builder.statistics(for: type),
+      let quantity = statistics.mostRecentQuantity()
+    {
+      answer(quantity.doubleValue(for: unit), statistics.endDate, "measured")
+      return
+    }
+    if streaming.contains(.heartRate), let live = liveHeartRate {
+      answer(live.bpm, live.date, "measured")
+      return
+    }
+    let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+    let query = HKSampleQuery(sampleType: type, predicate: nil, limit: 1, sortDescriptors: [sort]) {
+      _, samples, error in
+      self.queue.async {
+        if let error = error {
+          if (error as? HKError)?.code == .errorNoData {
+            answer(nil, Date(), "stored")
+          } else {
+            complete(nil, "Health.readHeartRate failed: \\(error.localizedDescription)")
+          }
+          return
+        }
+        guard let sample = (samples as? [HKQuantitySample])?.first else {
+          answer(nil, Date(), "stored")
+          return
+        }
+        answer(sample.quantity.doubleValue(for: unit), sample.endDate, "stored")
+      }
+    }
+    store.execute(query)
+  }
+
+  // MARK: - daily totals
+
+  /// The sum of one type from \`start\` to \`end\`; nil when it has no data.
+  private func sum(
+    _ type: HKQuantityType, unit: HKUnit, from start: Date, to end: Date,
+    _ done: @escaping (Double?, Error?) -> Void
+  ) {
+    let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
+    let query = HKStatisticsQuery(
+      quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum
+    ) { _, statistics, error in
+      if let error = error, (error as? HKError)?.code != .errorNoData {
+        done(nil, error)
+      } else {
+        done(statistics?.sumQuantity()?.doubleValue(for: unit), nil)
+      }
+    }
+    store.execute(query)
+  }
+
+  /// One statistics query per type of each metric. The queries answer on
+  /// background queues; the result is handed back on \`queue\` once, after all
+  /// of them finished, with the first error if there was one.
+  private func readDailyTotals(
+    _ metrics: [WearHealthDaily], _ done: @escaping ([String: Any]?, Error?) -> Void
+  ) {
+    let now = Date()
+    let start = Calendar.current.startOfDay(for: now)
+    let group = DispatchGroup()
+    let lock = NSLock()
+    var sums: [WearHealthDaily: Double] = [:]
+    var failure: Error?
+    for metric in metrics {
+      for type in Self.dailyTypes(metric) {
+        group.enter()
+        sum(type, unit: Self.dailyUnit(metric), from: start, to: now) { value, error in
+          lock.lock()
+          if let error = error {
+            if failure == nil { failure = error }
+          } else if let value = value {
+            sums[metric] = (sums[metric] ?? 0) + value
+          }
+          lock.unlock()
+          group.leave()
+        }
+      }
+    }
+    group.notify(queue: queue) {
+      if let failure = failure {
+        done(nil, failure)
+      } else {
+        done(WearHealthModel.dailyTotals(sums, from: start, updatedAt: now), nil)
+      }
+    }
+  }
+
+  private func getDailyTotals(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+    let metrics = WearHealthModel.dailyMetrics(args["metrics"])
+    readDailyTotals(metrics) { totals, error in
+      if let error = error {
+        if (error as? HKError)?.code == .errorAuthorizationNotDetermined {
+          complete(
+            nil,
+            "Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first")
+        } else {
+          complete(nil, "Health.getDailyTotals failed: \\(error.localizedDescription)")
+        }
+        return
+      }
+      complete(WearHealthModel.json(totals ?? [:]), nil)
+      self.observeDaily(metrics)
+    }
+  }
+
+  // MARK: - daily totals while in front
+
+  /// After a call, the totals are read again when the store changes, while the
+  /// app is in front. An observer query reports a change of a type; the
+  /// update is the same shape as the answer.
+  private func observeDaily(_ metrics: [WearHealthDaily]) {
+    dailyRequested = metrics
+    startObservers()
+  }
+
+  private func startObservers() {
+    stopObservers()
+    guard inFront, !dailyRequested.isEmpty else { return }
+    var seen = Set<HKQuantityType>()
+    for metric in dailyRequested {
+      for type in Self.dailyTypes(metric) where seen.insert(type).inserted {
+        let query = HKObserverQuery(sampleType: type, predicate: nil) {
+          [weak self] _, completion, error in
+          completion()
+          guard error == nil else { return }
+          self?.queue.async { self?.refreshDaily() }
+        }
+        observers.append(query)
+        store.execute(query)
+      }
+    }
+  }
+
+  private func stopObservers() {
+    for query in observers { store.stop(query) }
+    observers = []
+  }
+
+  private func refreshDaily() {
+    guard inFront, !observers.isEmpty else { return }
+    readDailyTotals(dailyRequested) { totals, _ in
+      guard self.inFront, !self.observers.isEmpty, let totals = totals else { return }
+      self.emit("dailyTotals", totals)
+    }
+  }
+
+  private func setInFront(_ value: Bool) {
+    guard inFront != value else { return }
+    inFront = value
+    if value { startObservers() } else { stopObservers() }
   }
 
   // MARK: - workout
@@ -452,6 +717,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     session = nil
     builder = nil
     let wasRunning = state.ended()
+    if !streaming.contains(.heartRate) { liveHeartRate = nil }
     if wasRunning { emit("workout", WearHealthModel.workout(active: false, activity: nil)) }
     for metric in streaming {
       totals[metric] = 0
@@ -524,6 +790,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
         let quantity: HKQuantity? =
           metric == .heartRate ? statistics.mostRecentQuantity() : statistics.sumQuantity()
         guard let reading = quantity?.doubleValue(for: Self.unit(metric)) else { continue }
+        if metric == .heartRate { self.liveHeartRate = (reading, statistics.endDate) }
         self.emit(
           "sample",
           WearHealthModel.sample(metric, value: reading, at: statistics.endDate))
