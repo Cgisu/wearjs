@@ -299,9 +299,12 @@ keeps alive. In this order:
    the updates, and relative altitude with air pressure, while the app is in
    front, at up to 50 Hz (Core Motion on watchOS, SensorManager on Wear OS).
    Remaining: a run on a Wear OS watch.
-6. **location** — one position, or a stream while the app is in front, with
-   when-in-use permission. Location in the background belongs to a workout
-   session only.
+6. **location** — in place behind `capabilities.location`: one position, or
+   a stream while the app is in front, with when-in-use permission
+   (approximate or precise) and events when the fix is lost or regained
+   (Core Location on watchOS, the fused location provider on Wear OS).
+   Location in the background belongs to a workout session only.
+   Remaining: a run on a Wear OS watch.
 7. **gesture and button input** — a button marked as the screen's primary
    action answers the system's one-handed gesture (Double Tap from
    watchOS 11, the one-handed gesture of Wear OS 7), and presses of a

@@ -338,21 +338,46 @@ Things the app should know:
 
 The native contract is in the [package README](../../packages/plugins/motion/README.md).
 
+## Location
+
+`@wearjs/plugin-location` gives the watch's position while the app is in front: `checkPermissions()`, `requestPermissions()`, `getCurrentPosition({ accuracy?, timeoutMs?, maxAgeMs? })`, `startUpdates({ accuracy?, distanceFilter? })`, `stopUpdates()`, and the `position` and `availability` events. A position has `latitude`, `longitude`, `accuracy` in meters and `timestamp`, plus `altitude`, `speed` and `heading` when the fix has them.
+
+```ts
+import { Location } from '@wearjs/plugin-location'
+
+const { location, precise } = await Location.requestPermissions()
+if (location === 'granted') {
+  const here = await Location.getCurrentPosition({ accuracy: precise ? 'high' : 'balanced' })
+  console.log('within', here.accuracy, 'm')
+}
+```
+
+Things the app should know:
+
+- `accuracy: 'balanced'` (the default) asks for about 100 m and saves battery; `'high'` asks for the best fix the watch can give.
+- The user may allow only an approximate location; `precise` is then false and positions are accurate to a few kilometers.
+- Updates run only while the app is in front; the shell pauses them when it leaves and resumes them when it returns, and a `getCurrentPosition` still waiting rejects.
+- A watch without GPS on Wear OS takes its position from the phone; with neither, `availability` reports `{ available: false }`.
+- On watchOS, `watchos.locationUsageDescription` is required with the capability: the location permission prompt shows it.
+
+The native contract is in the [package README](../../packages/plugins/location/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
 
-| Key                          | Default | Effect when on                                                                                                                                                                                |
-| ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                                                                                                                |
-| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                               |
-| `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS. |
-| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
-| `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.               |
-| `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.            |
-| `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                    |
-| `capabilities.sessions`      | `false` | The sessions handler: on watchOS the `watchos.sessionType` background mode; on Wear OS a special-use foreground service with an ongoing activity, described by `wearos.sessionDescription`.   |
-| `capabilities.motion`        | `false` | The motion handler; on watchOS `NSMotionUsageDescription` from `watchos.motionUsageDescription`, on Wear OS the activity-recognition permission for steps.                                    |
+| Key                          | Default | Effect when on                                                                                                                                                                                       |
+| ---------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                                                                                                                       |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                                      |
+| `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS.        |
+| `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                           |
+| `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.                      |
+| `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.                   |
+| `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                           |
+| `capabilities.sessions`      | `false` | The sessions handler: on watchOS the `watchos.sessionType` background mode; on Wear OS a special-use foreground service with an ongoing activity, described by `wearos.sessionDescription`.          |
+| `capabilities.motion`        | `false` | The motion handler; on watchOS `NSMotionUsageDescription` from `watchos.motionUsageDescription`, on Wear OS the activity-recognition permission for steps.                                           |
+| `capabilities.location`      | `false` | The location handler; on watchOS `NSLocationWhenInUseUsageDescription` from `watchos.locationUsageDescription`, on Wear OS the fine and coarse location permissions and the fused location provider. |
 
 ```json wear.config.json fragment
 {
@@ -370,7 +395,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the nine is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the ten is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -427,4 +452,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), and [motion](../../packages/plugins/motion/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), and [location](../../packages/plugins/location/README.md).

@@ -93,6 +93,12 @@
           "pattern": "\\S",
           "examples": ["Counts your steps and tracks climbs during a session."]
         },
+        "locationUsageDescription": {
+          "type": "string",
+          "description": "Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on.",
+          "pattern": "\\S",
+          "examples": ["Shows how far you have walked."]
+        },
         "sessionType": {
           "type": "string",
           "description": "The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.",
@@ -197,6 +203,12 @@
         "motion": {
           "type": "boolean",
           "description": "Accelerometer, gyroscope, step and altitude readings through @wearjs/plugin-motion, while the app is in front. On watchOS it adds NSMotionUsageDescription from `watchos.motionUsageDescription`; on Wear OS the activity-recognition permission for steps.",
+          "default": false,
+          "examples": [true]
+        },
+        "location": {
+          "type": "boolean",
+          "description": "The watch's position through @wearjs/plugin-location, while the app is in front. On watchOS it adds NSLocationWhenInUseUsageDescription from `watchos.locationUsageDescription`; on Wear OS the fine and coarse location permissions and the fused location provider.",
           "default": false,
           "examples": [true]
         }

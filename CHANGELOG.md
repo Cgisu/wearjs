@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-location` behind `capabilities.location`: one position
+  or a stream of positions while the app is in front, with when-in-use
+  permission, approximate or precise, and `availability` events (Core
+  Location on watchOS with `watchos.locationUsageDescription`, the fused
+  location provider on Wear OS).
 - `@wearjs/plugin-motion` behind `capabilities.motion`: accelerometer (m/s²)
   and gyroscope (rad/s) readings in batches, steps and relative altitude,
   while the app is in front, with availability and permission calls (Core

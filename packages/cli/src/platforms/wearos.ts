@@ -37,6 +37,7 @@ import {
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
+import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './wearos-location'
 import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
@@ -237,6 +238,13 @@ const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
  */
 export const HEALTH_SERVICES_VERSION = '1.1.0'
 
+/**
+ * Fused location provider of the Location plugin (play-services-location).
+ * 21.4.0 carries Kotlin 2.3 metadata, which the shell's Kotlin 2.1 compiler
+ * rejects; 21.3.0 compiles.
+ */
+export const PLAY_SERVICES_LOCATION_VERSION = '21.3.0'
+
 /** Ongoing activity library of the Sessions plugin. */
 export const WEAR_ONGOING_VERSION = '1.1.0'
 
@@ -317,6 +325,10 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
     ? '  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n'
     : ''
 }${
+  caps.location
+    ? '  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
+    : ''
+}${
   caps.notifications || caps.sessions
     ? '  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
     : ''
@@ -333,6 +345,11 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
       }`
     : ''
 }  <uses-feature android:name="android.hardware.type.watch" />
+${
+  caps.location
+    ? '  <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n  <uses-feature android:name="android.hardware.location.network" android:required="false" />\n'
+    : ''
+}
 
   <application
       android:label="${xmlAttr(appName)}"
@@ -736,6 +753,16 @@ ${
 `
     : ''
 }${
+    caps.location
+      ? `  // Location plugin: the fused location provider, which may take the position from the phone.
+  implementation 'com.google.android.gms:play-services-location:${PLAY_SERVICES_LOCATION_VERSION}'
+  // play-services-base brings Fragment 1.1.0, which release lint rejects next
+  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
+  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
+
+`
+      : ''
+  }${
     caps.phoneLink
       ? `  // PhoneLink plugin: the Wearable Data Layer client (messages, context items,
   // capabilities) shared with the phone module.
@@ -1046,6 +1073,15 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearMotionModel.kt`, content: wearMotionModelKt() },
             { path: `${sourceDir}/WearMotion.kt`, content: wearMotionKt() },
             { path: `${testDir}/WearMotionModelTest.kt`, content: wearMotionModelTestKt() },
+          ]
+        : []),
+      // The Location sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.location
+        ? [
+            { path: `${sourceDir}/WearLocationModel.kt`, content: wearLocationModelKt() },
+            { path: `${sourceDir}/WearLocationSource.kt`, content: wearLocationKt() },
+            { path: `${testDir}/WearLocationModelTest.kt`, content: wearLocationModelTestKt() },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

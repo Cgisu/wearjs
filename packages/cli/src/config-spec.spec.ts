@@ -221,6 +221,11 @@ describe('config spec defaults', () => {
     'capabilities.motion': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).motion).toBe(def('capabilities.motion'))
     },
+    'capabilities.location': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).location).toBe(
+        def('capabilities.location'),
+      )
+    },
     'capabilities.sessions': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
         def('capabilities.sessions'),

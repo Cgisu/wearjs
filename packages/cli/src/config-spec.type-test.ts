@@ -68,6 +68,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     healthShareUsageDescription: 'Reads your heart rate during a workout.',
     healthUpdateUsageDescription: 'Saves your workouts to Health.',
     motionUsageDescription: 'Counts your steps.',
+    locationUsageDescription: 'Shows how far you walked.',
     sessionType: 'mindfulness',
   },
   wearos: {
@@ -87,6 +88,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     push: true,
     sessions: true,
     motion: true,
+    location: true,
   },
   network: { allow: ['api.example.com'] },
   push: {

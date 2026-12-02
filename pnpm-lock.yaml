@@ -129,6 +129,12 @@ importers:
         specifier: workspace:^
         version: link:../../core
 
+  packages/plugins/location:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/plugins/motion:
     devDependencies:
       '@wearjs/core':

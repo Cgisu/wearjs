@@ -22,6 +22,7 @@ body:
         - '@wearjs/plugin-notifications'
         - '@wearjs/plugin-sessions'
         - '@wearjs/plugin-motion'
+        - '@wearjs/plugin-location'
         - '@wearjs/plugin-health'
         - other / unsure
     validations:

@@ -38,6 +38,8 @@ export interface WearConfig {
     healthUpdateUsageDescription?: string
     /** NSMotionUsageDescription; required for the watchOS shell when `capabilities.motion` is on. */
     motionUsageDescription?: string
+    /** NSLocationWhenInUseUsageDescription; required for the watchOS shell when `capabilities.location` is on. */
+    locationUsageDescription?: string
     /** Extended runtime session type; required for the watchOS shell when `capabilities.sessions` is on. */
     sessionType?: 'self-care' | 'mindfulness' | 'physical-therapy'
   }
@@ -54,7 +56,8 @@ export interface WearConfig {
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink`, `notifications`, `push`, `sessions` and `motion` are opt-in.
+   * `phoneLink`, `notifications`, `push`, `sessions`, `motion` and `location`
+   * are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -75,6 +78,8 @@ export interface WearConfig {
     sessions?: boolean
     /** Motion sensor readings via @wearjs/plugin-motion. Default off. */
     motion?: boolean
+    /** The watch's position via @wearjs/plugin-location. Default off. */
+    location?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -307,6 +312,13 @@ export function validateConfig(raw: unknown): WearConfig {
   const motionText = config.watchos?.motionUsageDescription as unknown
   if (motionText !== undefined && (typeof motionText !== 'string' || motionText.trim() === '')) {
     throw new ConfigError('watchos.motionUsageDescription must be a non-empty string')
+  }
+  const locationText = config.watchos?.locationUsageDescription as unknown
+  if (
+    locationText !== undefined &&
+    (typeof locationText !== 'string' || locationText.trim() === '')
+  ) {
+    throw new ConfigError('watchos.locationUsageDescription must be a non-empty string')
   }
   const sessionDescription = config.wearos?.sessionDescription as unknown
   if (

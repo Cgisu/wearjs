@@ -637,7 +637,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1281,6 +1281,25 @@ ${
       self?.emitPluginEvent("Motion", event, dataJson: WearMotion.json(data))
     }
     registerPlugin("Motion") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.location
+    ? `
+  // MARK: - built-in Location plugin (@wearjs/plugin-location), opt-in
+
+  /// The calls go to WearLocation (WearLocation.swift), which owns Core
+  /// Location. Answers go through \`complete\`; positions and availability
+  /// leave through emitPluginEvent.
+  private func registerLocationPlugin() {
+    let source = WearLocation.shared
+    source.attach { [weak self] event, data in
+      self?.emitPluginEvent("Location", event, dataJson: WearLocation.json(data))
+    }
+    registerPlugin("Location") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

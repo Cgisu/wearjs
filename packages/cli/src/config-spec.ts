@@ -132,6 +132,13 @@ export const CONFIG_SPEC = {
         pattern: NON_BLANK,
         example: 'Counts your steps and tracks climbs during a session.',
       },
+      locationUsageDescription: {
+        type: 'string',
+        description:
+          'Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on.',
+        pattern: NON_BLANK,
+        example: 'Shows how far you have walked.',
+      },
       sessionType: {
         type: 'string',
         enum: ['self-care', 'mindfulness', 'physical-therapy'],
@@ -250,6 +257,13 @@ export const CONFIG_SPEC = {
         default: false,
         description:
           'Accelerometer, gyroscope, step and altitude readings through @wearjs/plugin-motion, while the app is in front. On watchOS it adds NSMotionUsageDescription from `watchos.motionUsageDescription`; on Wear OS the activity-recognition permission for steps.',
+        example: true,
+      },
+      location: {
+        type: 'boolean',
+        default: false,
+        description:
+          "The watch's position through @wearjs/plugin-location, while the app is in front. On watchOS it adds NSLocationWhenInUseUsageDescription from `watchos.locationUsageDescription`; on Wear OS the fine and coarse location permissions and the fused location provider.",
         example: true,
       },
     },

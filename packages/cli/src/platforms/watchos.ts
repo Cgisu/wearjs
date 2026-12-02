@@ -30,6 +30,7 @@ import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
 import { wearMotionSwift } from './watchos-motion'
+import { wearLocationSwift } from './watchos-location'
 import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { ConfigError, requireHealthUsageDescriptions } from '../config'
@@ -227,7 +228,20 @@ const projectYml = (ctx: PlatformContext): string => {
   const motionUsage = resolveCapabilities(ctx.config).motion
     ? `        NSMotionUsageDescription: ${yamlString(motionText ?? '')}\n`
     : ''
-  const healthInfo = `${motionUsage}${healthUsage}${
+  // Core Location: the location permission prompt shows this text.
+  const locationText = ctx.config.watchos?.locationUsageDescription
+  if (
+    resolveCapabilities(ctx.config).location &&
+    (typeof locationText !== 'string' || locationText.trim() === '')
+  ) {
+    throw new ConfigError(
+      'capabilities.location needs watchos.locationUsageDescription: the text the location permission prompt shows',
+    )
+  }
+  const locationUsage = resolveCapabilities(ctx.config).location
+    ? `        NSLocationWhenInUseUsageDescription: ${yamlString(locationText ?? '')}\n`
+    : ''
+  const healthInfo = `${locationUsage}${motionUsage}${healthUsage}${
     backgroundModes.length > 0
       ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
       : ''
@@ -448,6 +462,10 @@ export const watchosPlatform: PlatformDefinition = {
       // Core Motion and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).motion
         ? [{ path: 'Sources/WearMotion.swift', content: wearMotionSwift }]
+        : []),
+      // Core Location and the plugin calls; only with the capability.
+      ...(resolveCapabilities(ctx.config).location
+        ? [{ path: 'Sources/WearLocation.swift', content: wearLocationSwift }]
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications
