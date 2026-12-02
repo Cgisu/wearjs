@@ -142,7 +142,7 @@ ${
   // (developer.android.com/training/wearables/user-input/physical-buttons);
   // without one the press goes to the system as before.
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-    if (keyCode == KeyEvent.KEYCODE_STEM_1 && event.repeatCount == 0 && model.runPrimaryAction()) {
+${capabilities.buttons ? '    // While the script listens, the multifunction buttons are its own.\n    if (runtime.buttonKey(keyCode, event)) return true\n' : ''}    if (keyCode == KeyEvent.KEYCODE_STEM_1 && event.repeatCount == 0 && model.runPrimaryAction()) {
       return true
     }
     return super.onKeyDown(keyCode, event)
@@ -254,6 +254,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * or callback 1 are reused by a replacement script.
    */
   @Volatile internal var generation = 0
+  /**
+   * Plugin state that belongs to one script, reset when a development reload
+   * replaces it. Most native state stays across that;
+   * these hooks clear what would otherwise act for a script that is gone.
+   */
+  internal val scriptResetHooks = mutableListOf<() -> Unit>()
   /** The snapshot a JS app saved for a relaunch; in the directory that is not backed up. */
   internal val snapshots = WearSnapshotFile(
     java.io.File(appContext.noBackupFilesDir, "wear/snapshot.json"),
@@ -288,7 +294,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -539,6 +545,31 @@ ${
 `
       : ''
   }${
+    capabilities.buttons
+      ? `
+  // ---- built-in Buttons plugin (@wearjs/plugin-buttons), opt-in ----
+
+  private lateinit var buttonsSource: WearButtonsSource
+
+  /**
+   * The calls go to WearButtonsSource (WearButtonsSource.kt). Presses come from
+   * the activity's onKeyDown through buttonKey and leave through emitPluginEvent.
+   */
+  private fun registerButtonsPlugin() {
+    val source = WearButtonsSource(appContext) { event, dataJson ->
+      emitPluginEvent("Buttons", event, dataJson)
+    }
+    buttonsSource = source
+    // A reloaded script captures the buttons only once it listens again.
+    scriptResetHooks.add { source.detach() }
+    registerPlugin("Buttons") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+
+  /** A key press from the activity; true when the script captures that button. */
+  fun buttonKey(keyCode: Int, event: android.view.KeyEvent): Boolean = buttonsSource.onKey(keyCode, event)
+`
+      : ''
+  }${
     capabilities.motion
       ? `
   // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
@@ -701,7 +732,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

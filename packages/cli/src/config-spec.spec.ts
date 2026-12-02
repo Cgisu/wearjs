@@ -226,6 +226,9 @@ describe('config spec defaults', () => {
         def('capabilities.location'),
       )
     },
+    'capabilities.buttons': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).buttons).toBe(def('capabilities.buttons'))
+    },
     'capabilities.sessions': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
         def('capabilities.sessions'),

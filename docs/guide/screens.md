@@ -151,7 +151,8 @@ defineApp({
 `primaryAction: true` makes a button the screen's primary action: Double Tap
 runs it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later),
 and the first multifunction button (`KEYCODE_STEM_1`) runs it on Wear OS
-watches that have one. A screen has at most one; a second one fails the
+watches that have one, unless a `press` listener of `@wearjs/plugin-buttons` is
+active. A screen has at most one; a second one fails the
 render. Choose the action people use most on that screen. Without a
 primary action, Double Tap scrolls the screen, so leave it off screens
 whose content people scroll through.

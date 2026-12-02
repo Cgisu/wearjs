@@ -638,7 +638,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1302,6 +1302,25 @@ ${
     }
     registerPlugin("Location") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.buttons
+    ? `
+  // MARK: - built-in Buttons plugin (@wearjs/plugin-buttons), opt-in
+
+  /// watchOS gives apps no hardware buttons: the list is empty and capture
+  /// has nothing to capture. Double Tap reaches a button through its
+  /// primaryAction prop instead.
+  private func registerButtonsPlugin() {
+    registerPlugin("Buttons") { method, _, complete in
+      switch method {
+      case "getButtons": complete("{\\"buttons\\":[]}", nil)
+      case "setCapture": complete(nil, nil)
+      default: complete(nil, "Buttons.\\(method) is not supported")
+      }
     }
   }
 `

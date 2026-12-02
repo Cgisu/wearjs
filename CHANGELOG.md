@@ -36,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-buttons` behind `capabilities.buttons`: the watch's
+  multifunction buttons and their presses while the script listens
+  (`WearableButtons` and the stem keys on Wear OS; watchOS gives apps no
+  hardware buttons).
 - `primaryAction` on the button node: the screen's primary action, at most
   one per screen, run by Double Tap on watchOS 11 and later and by the
   first multifunction button on Wear OS.

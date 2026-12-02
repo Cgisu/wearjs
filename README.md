@@ -138,6 +138,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | [`@wearjs/plugin-sessions`](packages/plugins/sessions)             | Long-running user sessions (extended runtime session / foreground service + Ongoing Activity) |
 | [`@wearjs/plugin-motion`](packages/plugins/motion)                 | Motion sensors: accelerometer, gyroscope, steps, altitude (Core Motion / SensorManager)       |
 | [`@wearjs/plugin-location`](packages/plugins/location)             | The watch's position while the app is in front (Core Location / fused location provider)      |
+| [`@wearjs/plugin-buttons`](packages/plugins/buttons)               | Presses of the multifunction buttons (Wear OS stem keys)                                      |
 | [`@wearjs/plugin-health`](packages/plugins/health)                 | Heart rate & workouts (HealthKit / Health Services)                                           |
 
 ## Platform support

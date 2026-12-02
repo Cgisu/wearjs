@@ -266,6 +266,13 @@ export const CONFIG_SPEC = {
           "The watch's position through @wearjs/plugin-location, while the app is in front. On watchOS it adds NSLocationWhenInUseUsageDescription from `watchos.locationUsageDescription`; on Wear OS the fine and coarse location permissions and the fused location provider.",
         example: true,
       },
+      buttons: {
+        type: 'boolean',
+        default: false,
+        description:
+          "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it adds androidx.wear:wear-input; watchOS gives apps no hardware buttons.",
+        example: true,
+      },
     },
   },
   network: {

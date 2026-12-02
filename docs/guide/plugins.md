@@ -362,6 +362,26 @@ Things the app should know:
 
 The native contract is in the [package README](../../packages/plugins/location/README.md).
 
+## Buttons
+
+`@wearjs/plugin-buttons` hands a watch's multifunction buttons to the script: `getButtons()` lists them (`stem1` to `stem3`, with where each sits when the system says), and `press` events arrive while the script has a listener. Wear OS lets apps use the buttons besides power and launcher; watchOS gives apps no hardware buttons, so the list is empty there and Double Tap reaches a button through `primaryAction` instead.
+
+```ts
+import { Buttons } from '@wearjs/plugin-buttons'
+
+const { buttons } = await Buttons.getButtons()
+if (buttons.length > 0) {
+  await Buttons.addListener('press', ({ button }) => console.log('pressed', button))
+}
+```
+
+Things the app should know:
+
+- Without a listener, `stem1` runs the screen's primary action (a button with `primaryAction: true`) and the other buttons do what the system does with them.
+- Only single presses reach the script; use the buttons for simple, reversible actions that the screen also offers, since many watches have no extra buttons.
+
+The native contract is in the [package README](../../packages/plugins/buttons/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -377,6 +397,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                           |
 | `capabilities.sessions`      | `false` | The sessions handler: on watchOS the `watchos.sessionType` background mode; on Wear OS a special-use foreground service with an ongoing activity, described by `wearos.sessionDescription`.          |
 | `capabilities.motion`        | `false` | The motion handler; on watchOS `NSMotionUsageDescription` from `watchos.motionUsageDescription`, on Wear OS the activity-recognition permission for steps.                                           |
+| `capabilities.buttons`       | `false` | The buttons handler; on Wear OS `androidx.wear:wear-input` for the button list.                                                                                                                      |
 | `capabilities.location`      | `false` | The location handler; on watchOS `NSLocationWhenInUseUsageDescription` from `watchos.locationUsageDescription`, on Wear OS the fine and coarse location permissions and the fused location provider. |
 
 ```json wear.config.json fragment
@@ -395,7 +416,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the ten is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the eleven is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -452,4 +473,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), and [location](../../packages/plugins/location/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), and [buttons](../../packages/plugins/buttons/README.md).

@@ -1,0 +1,107 @@
+import {
+  EventEmitter,
+  getBridge,
+  getPlatform,
+  registerPlugin,
+  type PluginListenerHandle,
+} from '@wearjs/core'
+
+/** The multifunction buttons a watch may have, besides the system's own. */
+export type HardwareButtonId = 'stem1' | 'stem2' | 'stem3'
+
+export const HARDWARE_BUTTONS: readonly HardwareButtonId[] = ['stem1', 'stem2', 'stem3']
+
+export interface HardwareButton {
+  id: HardwareButtonId
+  /** Where the button sits, as the system describes it (for example "Top right"), when known. */
+  label?: string
+}
+
+export interface ButtonPress {
+  button: HardwareButtonId
+}
+
+/**
+ * Presses of a watch's multifunction buttons. Wear OS lets apps use the
+ * buttons besides power and launcher; watchOS gives apps no hardware
+ * buttons, so `getButtons()` resolves an empty list there.
+ *
+ * Presses reach the script while it has at least one `press` listener and
+ * the app is in front. Without a listener, the first button runs the
+ * screen's primary action (a button with `primaryAction: true`) and the
+ * others go to the system.
+ */
+export interface ButtonsPlugin {
+  getButtons(): Promise<{ buttons: HardwareButton[] }>
+  addListener(event: 'press', listener: (press: ButtonPress) => void): Promise<PluginListenerHandle>
+}
+
+const checkEvent = (event: unknown): 'press' => {
+  if (event !== 'press') throw new Error('Buttons.addListener needs press')
+  return event
+}
+
+class BridgeButtons implements ButtonsPlugin {
+  private listeners = 0
+
+  getButtons(): Promise<{ buttons: HardwareButton[] }> {
+    return getBridge(getPlatform()).call('Buttons', 'getButtons')
+  }
+
+  async addListener(
+    event: 'press',
+    listener: (press: ButtonPress) => void,
+  ): Promise<PluginListenerHandle> {
+    checkEvent(event)
+    const bridge = getBridge(getPlatform())
+    const handle = bridge.addListener('Buttons', 'press', listener as (data: unknown) => void)
+    this.listeners += 1
+    if (this.listeners === 1) await bridge.call('Buttons', 'setCapture', { capture: true })
+    let removed = false
+    return {
+      remove: () => {
+        if (removed) return
+        removed = true
+        handle.remove()
+        this.listeners -= 1
+        // The shell gives the buttons back to the primary action and the system.
+        if (this.listeners === 0) {
+          bridge.call('Buttons', 'setCapture', { capture: false }).catch(() => undefined)
+        }
+      },
+    }
+  }
+}
+
+/**
+ * Dev fallback: no buttons unless set in {@link DevButtons.buttons};
+ * {@link DevButtons.press} delivers a press to the listeners.
+ */
+export class DevButtons implements ButtonsPlugin {
+  buttons: HardwareButton[] = []
+  private events = new EventEmitter()
+
+  async getButtons(): Promise<{ buttons: HardwareButton[] }> {
+    return { buttons: this.buttons.map(button => ({ ...button })) }
+  }
+
+  async addListener(
+    event: 'press',
+    listener: (press: ButtonPress) => void,
+  ): Promise<PluginListenerHandle> {
+    return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
+  }
+
+  /** Simulate a press in dev/tests. */
+  press(button: HardwareButtonId): void {
+    this.events.emit('press', { button })
+  }
+}
+
+export { BridgeButtons }
+
+export const Buttons = registerPlugin<ButtonsPlugin>('Buttons', {
+  watchos: () => new BridgeButtons(),
+  wearos: () => new BridgeButtons(),
+  dev: () => new DevButtons(),
+})

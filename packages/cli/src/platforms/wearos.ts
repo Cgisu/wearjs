@@ -38,6 +38,7 @@ import {
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
 import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './wearos-location'
+import { wearButtonsKt, wearButtonsModelKt, wearButtonsModelTestKt } from './wearos-buttons'
 import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
@@ -244,6 +245,9 @@ export const HEALTH_SERVICES_VERSION = '1.1.0'
  * rejects; 21.3.0 compiles.
  */
 export const PLAY_SERVICES_LOCATION_VERSION = '21.3.0'
+
+/** Button information of the Buttons plugin (WearableButtons). */
+export const WEAR_INPUT_VERSION = '1.2.0'
 
 /** Ongoing activity library of the Sessions plugin. */
 export const WEAR_ONGOING_VERSION = '1.1.0'
@@ -774,6 +778,13 @@ ${
 `
       : ''
   }${
+    caps.buttons
+      ? `  // Buttons plugin: which multifunction buttons the watch has, and where.
+  implementation 'androidx.wear:wear-input:${WEAR_INPUT_VERSION}'
+
+`
+      : ''
+  }${
     caps.sessions
       ? `  // Sessions plugin: the ongoing activity of the session on the watch face and in Recents.
   implementation 'androidx.wear:wear-ongoing:${WEAR_ONGOING_VERSION}'
@@ -1082,6 +1093,15 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearLocationModel.kt`, content: wearLocationModelKt() },
             { path: `${sourceDir}/WearLocationSource.kt`, content: wearLocationKt() },
             { path: `${testDir}/WearLocationModelTest.kt`, content: wearLocationModelTestKt() },
+          ]
+        : []),
+      // The Buttons sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.buttons
+        ? [
+            { path: `${sourceDir}/WearButtonsModel.kt`, content: wearButtonsModelKt() },
+            { path: `${sourceDir}/WearButtonsSource.kt`, content: wearButtonsKt() },
+            { path: `${testDir}/WearButtonsModelTest.kt`, content: wearButtonsModelTestKt() },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

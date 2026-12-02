@@ -12,9 +12,10 @@ export interface ShellCapabilities {
   sessions: boolean
   motion: boolean
   location: boolean
+  buttons: boolean
 }
 
-/** haptics and storage are on unless disabled; health, secureStorage, phoneLink, notifications, push, sessions, motion and location are opt-in. */
+/** haptics and storage are on unless disabled; health, secureStorage, phoneLink, notifications, push, sessions, motion, location and buttons are opt-in. */
 export const DEFAULT_CAPABILITIES: ShellCapabilities = {
   haptics: true,
   storage: true,
@@ -26,6 +27,7 @@ export const DEFAULT_CAPABILITIES: ShellCapabilities = {
   sessions: false,
   motion: false,
   location: false,
+  buttons: false,
 }
 
 export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
@@ -42,6 +44,7 @@ export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
   sessions: config.capabilities?.sessions ?? DEFAULT_CAPABILITIES.sessions,
   motion: config.capabilities?.motion ?? DEFAULT_CAPABILITIES.motion,
   location: config.capabilities?.location ?? DEFAULT_CAPABILITIES.location,
+  buttons: config.capabilities?.buttons ?? DEFAULT_CAPABILITIES.buttons,
 })
 
 const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][] = [
@@ -54,6 +57,7 @@ const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][]
   ['Sessions', 'sessions'],
   ['Motion', 'motion'],
   ['Location', 'location'],
+  ['Buttons', 'buttons'],
 ]
 
 /**

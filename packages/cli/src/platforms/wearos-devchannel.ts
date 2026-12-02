@@ -617,7 +617,9 @@ class WearDevChannel internal constructor(
  * - a snapshot saved for a relaunch is discarded, and none is offered: the
  *   new script starts fresh.
  *
- * What stays: registered plugins and their native state, and the channel.
+ * What stays: registered plugins and their native state, and the channel,
+ * except the per-script state each plugin resets through scriptResetHooks
+ * (the Buttons capture).
  * When [source] throws while loading, the error goes through the channel and
  * the screen says that the reload failed; the next successful reload recovers.
  */
@@ -626,6 +628,7 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
     generation += 1
     for (task in timers.values) jsHandler.removeCallbacks(task)
     timers.clear()
+    scriptResetHooks.forEach { it() }
     snapshots.remove()
     RhinoContext.exit()
     channel?.restarting()
