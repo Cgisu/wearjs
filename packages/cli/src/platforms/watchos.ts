@@ -168,6 +168,8 @@ const entitlementProperties = (capabilities: ShellCapabilities): string[] => [
   ...(capabilities.notifications
     ? ['com.apple.developer.usernotifications.time-sensitive: true']
     : []),
+  // Rewritten to production by the export for distribution.
+  ...(capabilities.push ? ['aps-environment: development'] : []),
 ]
 
 const projectYml = (ctx: PlatformContext): string => {
@@ -409,7 +411,12 @@ export const watchosPlatform: PlatformDefinition = {
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications
-        ? [{ path: 'Sources/WearNotifications.swift', content: wearNotificationsSwift }]
+        ? [
+            {
+              path: 'Sources/WearNotifications.swift',
+              content: wearNotificationsSwift(resolveCapabilities(ctx.config).push),
+            },
+          ]
         : []),
       // The watch side of the phone link, the iPhone app that carries the watch app,
       // and its icon; only with the capability, and `wear sync` deletes the managed

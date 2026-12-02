@@ -11,6 +11,9 @@ const health = {
 
 type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
+const DISABLED =
+  'Notifications.registerForPush is disabled: set "capabilities": { "push": true } in wear.config.json and run wear sync'
+
 const generate = (config: object): Files =>
   getPlatformDefinition('watchos').generate({
     projectDir: '/p',
@@ -207,5 +210,82 @@ describe('app delegate and entitlements by capability', () => {
     const container = yml.slice(yml.indexOf('AContainer:\n'))
     expect(container).not.toContain('usernotifications')
     expect(container).not.toContain('healthkit')
+  })
+})
+
+describe('push capability, watchOS', () => {
+  const pushed = generate({ ...base, capabilities: { push: true } })
+  const source = text(pushed, 'Sources/WearNotifications.swift')
+  const app = text(pushed, 'WearApp.swift')
+  const plain = text(
+    generate({ ...base, capabilities: { notifications: true } }),
+    'Sources/WearNotifications.swift',
+  )
+
+  it('turns notifications on and registers at every launch after the delegate is set', () => {
+    expect(text(pushed, 'WearRuntime.swift')).toContain('registerNotificationsPlugin()')
+    expect(app.indexOf('WearNotifications.shared.activate()')).toBeGreaterThan(0)
+    expect(app.indexOf('WKApplication.shared().registerForRemoteNotifications()')).toBeGreaterThan(
+      app.indexOf('WearNotifications.shared.activate()'),
+    )
+    expect(app).toContain(
+      'func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data)',
+    )
+    expect(app).toContain('WearNotifications.shared.pushRegistered(token: deviceToken)')
+    expect(app).toContain('func didFailToRegisterForRemoteNotificationsWithError(_ error: Error)')
+    expect(app).toContain('WearNotifications.shared.pushFailed(error)')
+  })
+
+  it('hex encodes the token, keeps it and writes the token file', () => {
+    expect(source).toContain('import WatchKit')
+    expect(source).toContain('String(format: "%02x", $0)')
+    expect(source).toContain('private var pushToken: String?')
+    expect(source).toContain('"push-token.json"')
+    expect(source).toContain('.applicationSupportDirectory')
+    expect(source).toContain('options: .atomic')
+    expect(source).toContain('"topic": Bundle.main.bundleIdentifier')
+    expect(source).toContain('"updated": Int64(Date().timeIntervalSince1970 * 1000)')
+    expect(source).toContain('#if DEBUG')
+  })
+
+  it('answers registerForPush at once, or waits up to 300 seconds, completing each call once', () => {
+    expect(source).toContain('case "registerForPush": registerForPush(complete)')
+    expect(source).toContain('static let pushTimeoutSeconds = 300')
+    expect(source).toContain(
+      'Notifications.registerForPush failed: no answer from the push service within',
+    )
+    expect(source).toContain('Notifications.registerForPush failed: \\(error.localizedDescription)')
+    expect(source).toContain('pushWaiters = []')
+    expect(source).toContain(
+      'DispatchQueue.main.async { WKApplication.shared().registerForRemoteNotifications() }',
+    )
+    expect(source).not.toContain(DISABLED)
+  })
+
+  it('reports the id of the payload, else the request identifier', () => {
+    expect(source).toContain('payload?["id"] as? String ?? request.identifier')
+    expect(plain).toContain('payload?["id"] as? String ?? request.identifier')
+  })
+
+  it('generates no push code and rejects with the exact message when push is off', () => {
+    expect(plain).toContain(DISABLED.replace(/"/g, '\\"'))
+    for (const word of ['pushToken', 'WKApplication', 'import WatchKit', 'push-token.json']) {
+      expect(plain).not.toContain(word)
+    }
+    const app = text(generate({ ...base, capabilities: { notifications: true } }), 'WearApp.swift')
+    expect(app).not.toContain('registerForRemoteNotifications')
+    expect(app).not.toContain('pushRegistered')
+  })
+
+  it.each([
+    ['notifications only', { notifications: true }, false],
+    ['push', { push: true }, true],
+    ['push and notifications', { push: true, notifications: true }, true],
+  ])('writes aps-environment only with push: %s', (_name, caps, aps) => {
+    const yml = text(generate({ ...base, capabilities: caps }), 'project.yml')
+    expect(yml.includes('aps-environment: development')).toBe(aps)
+    expect(yml).toContain(TIME_SENSITIVE)
+    const container = yml.slice(yml.indexOf('AContainer:\n'))
+    expect(container).not.toContain('aps-environment')
   })
 })

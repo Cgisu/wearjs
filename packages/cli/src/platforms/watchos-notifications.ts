@@ -6,9 +6,9 @@
  * launches the app arrives before the view starts the runtime.
  */
 
-export const wearNotificationsSwift = `import Foundation
+export const wearNotificationsSwift = (push: boolean): string => `import Foundation
 import UserNotifications
-
+${push ? 'import WatchKit\n' : ''}
 /// The notification center's delegate and the calls of the Notifications
 /// plugin (@wearjs/plugin-notifications). The app delegate sets it as the
 /// center's delegate when the app finishes launching; the center keeps its
@@ -27,7 +27,19 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   private let queue = DispatchQueue(label: "wear-notifications")
   private var held: [[String: Any]] = []
-  private var emitter: (() -> Void)?
+  private var emitter: (() -> Void)?${
+    push
+      ? `
+  /// The latest device token of this process, hex encoded. On \`queue\`.
+  private var pushToken: String?
+  /// Calls of registerForPush waiting for the push service. On \`queue\`.
+  private var pushWaiters: [(String?, String?) -> Void] = []
+  private var pushTimeout: DispatchWorkItem?
+  /// Seconds a call waits for the push service; the first registration after an install can take minutes.
+  static let pushTimeoutSeconds = 300
+`
+      : ''
+  }
 
   private var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
 
@@ -88,9 +100,11 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       }
     }
     let request = response.notification.request
-    let data = Self.payload(of: request.content.userInfo)?["data"] as? [String: Any] ?? [:]
+    let payload = Self.payload(of: request.content.userInfo)
+    let data = payload?["data"] as? [String: Any] ?? [:]
+    let id = payload?["id"] as? String ?? request.identifier
     queue.async {
-      self.held.append(["id": request.identifier, "actionId": actionId, "data": data])
+      self.held.append(["id": id, "actionId": actionId, "data": data])
       if self.held.count > Self.heldLimit { self.held.removeFirst(self.held.count - Self.heldLimit) }
       self.emitter?()
     }
@@ -111,6 +125,12 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       center.removeDeliveredNotifications(withIdentifiers: ids)
       complete(nil, nil)
     case "getPending": getPending(complete)
+${
+  push
+    ? '    case "registerForPush": registerForPush(complete)'
+    : `    case "registerForPush":
+      complete(nil, "Notifications.registerForPush is disabled: set \\"capabilities\\": { \\"push\\": true } in wear.config.json and run wear sync")`
+}
     case "takeActions":
       queue.async {
         let actions = self.held
@@ -196,6 +216,88 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+${
+  push
+    ? `
+  // MARK: - push
+
+  /// Called by the app delegate with the token the push service issued. The
+  /// token is hex encoded, kept for this process, and written for tools.
+  func pushRegistered(token: Data) {
+    let hex = token.map { String(format: "%02x", $0) }.joined()
+    queue.async {
+      self.pushToken = hex
+      self.writePushToken(hex)
+      self.finishPush(Self.json(["token": hex, "platform": "apns", "environment": Self.pushEnvironment]), nil)
+    }
+  }
+
+  /// Called by the app delegate when registration failed.
+  func pushFailed(_ error: Error) {
+    queue.async {
+      self.finishPush(nil, "Notifications.registerForPush failed: \\(error.localizedDescription)")
+    }
+  }
+
+  private static var pushEnvironment: String {
+    #if DEBUG
+    return "development"
+    #else
+    return "production"
+    #endif
+  }
+
+  /// Answers at once when a token arrived in this process; otherwise asks the
+  /// system to register and answers when a callback arrives.
+  private func registerForPush(_ complete: @escaping (String?, String?) -> Void) {
+    queue.async {
+      if let token = self.pushToken {
+        complete(Self.json(["token": token, "platform": "apns", "environment": Self.pushEnvironment]), nil)
+        return
+      }
+      self.pushWaiters.append(complete)
+      guard self.pushWaiters.count == 1 else { return }
+      let timeout = DispatchWorkItem {
+        self.finishPush(
+          nil,
+          "Notifications.registerForPush failed: no answer from the push service within \\(Self.pushTimeoutSeconds) seconds")
+      }
+      self.pushTimeout = timeout
+      self.queue.asyncAfter(deadline: .now() + .seconds(Self.pushTimeoutSeconds), execute: timeout)
+      DispatchQueue.main.async { WKApplication.shared().registerForRemoteNotifications() }
+    }
+  }
+
+  /// Completes every waiting call once. On \`queue\`.
+  private func finishPush(_ data: String?, _ error: String?) {
+    pushTimeout?.cancel()
+    pushTimeout = nil
+    let waiters = pushWaiters
+    pushWaiters = []
+    for waiter in waiters { waiter(data, error) }
+  }
+
+  /// Library/Application Support/wearjs/push-token.json, rewritten at every registration. On \`queue\`.
+  private func writePushToken(_ hex: String) {
+    guard
+      let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    else { return }
+    let folder = base.appendingPathComponent("wearjs", isDirectory: true)
+    let record: [String: Any] = [
+      "token": hex,
+      "environment": Self.pushEnvironment,
+      "topic": Bundle.main.bundleIdentifier ?? "",
+      "updated": Int64(Date().timeIntervalSince1970 * 1000),
+    ]
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try Data(Self.json(record).utf8).write(
+        to: folder.appendingPathComponent("push-token.json"), options: .atomic)
+    } catch {}
+  }
+`
+    : ''
+}
   // MARK: - notifications
 
   private static func request(for notification: [String: Any], id: String, nowMs: Double) -> UNNotificationRequest {

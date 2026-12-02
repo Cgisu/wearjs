@@ -138,6 +138,22 @@ Open the platform project in the vendor IDE.
 | ------------ | ----------------- |
 | `<platform>` | watchos \| wearos |
 
+### `wear push`
+
+Send a push notification to the app on a watch through APNs.
+
+| Option               | Default   | Description                                                           |
+| -------------------- | --------- | --------------------------------------------------------------------- |
+| `--title <text>`     |           | notification title                                                    |
+| `--body <text>`      |           | notification text                                                     |
+| `--data <json>`      |           | a JSON object delivered to the app with the notification              |
+| `--priority <level>` | `default` | low \| default \| high                                                |
+| `--id <id>`          |           | notification id (default: push- and the time in milliseconds)         |
+| `--token <hex>`      |           | device token (default: the cached one, else read from the watch)      |
+| `--production`       |           | send through api.push.apple.com instead of the sandbox                |
+| `--project <dir>`    |           | project directory (default: WEAR_PROJECT, else the nearest one above) |
+| `--dry-run`          |           | print the request without sending it or reading the key               |
+
 ### `wear doctor`
 
 Check platform toolchains and review the project configuration.
@@ -173,6 +189,7 @@ Check platform toolchains and review the project configuration.
 | `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                    |
 | `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                              |
 | `network`      | object, see `network` below      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                |
+| `push`         | object, see `push` below         |           | The APNs signing key that `wear push` uses to send a notification to the watch. The key file stays outside the project.                                     |
 
 ### `watchos`
 
@@ -203,12 +220,20 @@ Check platform toolchains and review the project configuration.
 | `capabilities.secureStorage` | boolean | `false` | String values kept by the platform keystore through @wearjs/plugin-secure-storage: Keychain Services on watchOS and an Android Keystore key on Wear OS. On Wear OS it also excludes the encrypted values from cloud backup and device transfer.                                                                                                                                                                 |
 | `capabilities.phoneLink`     | boolean | `false` | Messages and shared state with a companion phone app through @wearjs/plugin-phone-link. On watchOS the iOS container becomes a companion iPhone app (WatchConnectivity) and the watch app keeps running without it. On Wear OS it adds a `phone` module with the same application id and signing (Data Layer).                                                                                                  |
 | `capabilities.notifications` | boolean | `false` | Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.                                                                                      |
+| `capabilities.push`          | boolean | `false` | Push notifications through @wearjs/plugin-notifications: Notifications.registerForPush returns the device token, and a pushed notification reaches the same action listener as a local one. Turns on capabilities.notifications too. On watchOS it adds the aps-environment entitlement (APNs).                                                                                                                 |
 
 ### `network`
 
 | Key             | Type     | Default | Description                                                                                                                                                             |
 | --------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `network.allow` | string[] | `[]`    | Host names (`api.example.com`) or subdomain wildcards (`*.example.com`) the app may reach, written without scheme, port or path. When empty, any HTTPS host is allowed. |
+
+### `push`
+
+| Key                | Type   | Default                            | Description                                                                                                                  |
+| ------------------ | ------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `push.apnsKeyId`   | string |                                    | The 10-character Key ID of an APNs authentication key.                                                                       |
+| `push.apnsKeyPath` | string | `~/.wearjs/AuthKey_<apnsKeyId>.p8` | The .p8 key file, outside the project; `~` is the home folder. The WEAR_APNS_KEY_PATH environment variable takes precedence. |
 
 <!-- config:end -->
 

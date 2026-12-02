@@ -8,9 +8,10 @@ export interface ShellCapabilities {
   secureStorage: boolean
   phoneLink: boolean
   notifications: boolean
+  push: boolean
 }
 
-/** haptics and storage are on unless disabled; health, secureStorage, phoneLink and notifications are opt-in. */
+/** haptics and storage are on unless disabled; health, secureStorage, phoneLink, notifications and push are opt-in. */
 export const DEFAULT_CAPABILITIES: ShellCapabilities = {
   haptics: true,
   storage: true,
@@ -18,6 +19,7 @@ export const DEFAULT_CAPABILITIES: ShellCapabilities = {
   secureStorage: false,
   phoneLink: false,
   notifications: false,
+  push: false,
 }
 
 export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
@@ -26,7 +28,11 @@ export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
   health: config.capabilities?.health ?? DEFAULT_CAPABILITIES.health,
   secureStorage: config.capabilities?.secureStorage ?? DEFAULT_CAPABILITIES.secureStorage,
   phoneLink: config.capabilities?.phoneLink ?? DEFAULT_CAPABILITIES.phoneLink,
-  notifications: config.capabilities?.notifications ?? DEFAULT_CAPABILITIES.notifications,
+  // Push arrives through the notifications handler, so it turns that on too.
+  notifications:
+    (config.capabilities?.notifications ?? DEFAULT_CAPABILITIES.notifications) ||
+    (config.capabilities?.push ?? DEFAULT_CAPABILITIES.push),
+  push: config.capabilities?.push ?? DEFAULT_CAPABILITIES.push,
 })
 
 const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][] = [

@@ -79,6 +79,36 @@ launched the app is held until the first `action` listener is added. On
 watchOS, a notification shown while the app is in front is not reported when
 its banner is tapped: the app is already open.
 
+## Push
+
+`registerForPush()` resolves with `{ token, platform: 'apns' | 'fcm',
+environment: 'development' | 'production' }`. It needs
+`"capabilities": { "push": true }` in `wear.config.json` and works on
+watchOS; on Wear OS it rejects with `Notifications.registerForPush is not
+available on Wear OS yet`. The first registration after an install can take
+minutes, so register at each start and send the token to whoever sends
+pushes. Without notification permission, alert pushes arrive silently: call
+`requestPermissions()` first.
+
+The shell reads this payload:
+
+```json
+{
+  "aps": {
+    "alert": { "title": "Run done", "body": "5.2 km" },
+    "sound": "default",
+    "interruption-level": "time-sensitive"
+  },
+  "wearjs": "{\"id\":\"run-42\",\"priority\":\"high\",\"data\":{\"run\":42}}"
+}
+```
+
+`wearjs` is a JSON string `{ id, priority, data }`. A tap reaches the
+`action` listener with that `id` and `data`. `wear push` sends one from the
+developer's machine. On watchOS the shell also writes the token to
+`Library/Application Support/wearjs/push-token.json` in the app container
+(`token`, `environment`, `topic`, `updated`) for tools.
+
 ## Native handler contract
 
 Both shells register a `Notifications` handler for these methods. The
@@ -94,6 +124,7 @@ produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
 | `schedule`           | `{ "notifications": [<notification>…] }` | `{ "ids": [<id>…] }`                                                         |
 | `cancel`             | `{ "ids": [<id>…] }`                     | —                                                                            |
 | `getPending`         | —                                        | `{ "notifications": [<notification>…] }`, earliest first                     |
+| `registerForPush`    | —                                        | `{ "token", "platform", "environment" }`; rejects when push is off           |
 | `takeActions`        | —                                        | `{ "actions": [{ "id", "actionId", "data" }…] }`, oldest first; removes them |
 
 `schedule` replaces pending and shown notifications with the same id, and

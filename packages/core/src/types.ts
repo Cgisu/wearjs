@@ -66,7 +66,7 @@ export interface WearNetworkConfig {
   allow?: string[]
 }
 
-/** Native capabilities: `health`, `secureStorage`, `phoneLink` and `notifications` are opt-in; `haptics` and `storage` default to on. */
+/** Native capabilities: `health`, `secureStorage`, `phoneLink`, `notifications` and `push` are opt-in; `haptics` and `storage` default to on. */
 export interface WearCapabilities {
   /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
   health?: boolean
@@ -80,6 +80,8 @@ export interface WearCapabilities {
   phoneLink?: boolean
   /** Local notifications via @wearjs/plugin-notifications. Default off. */
   notifications?: boolean
+  /** Push notifications via @wearjs/plugin-notifications; turns on `notifications`. Default off. */
+  push?: boolean
 }
 
 /** Apple watchOS settings (developer.apple.com/watchos). */

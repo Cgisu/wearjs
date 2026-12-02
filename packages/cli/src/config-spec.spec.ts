@@ -218,6 +218,15 @@ describe('config spec defaults', () => {
         def('capabilities.notifications'),
       )
     },
+    'capabilities.push': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).push).toBe(def('capabilities.push'))
+      // Push arrives through the notifications handler, which it turns on.
+      const on = resolveCapabilities(validateConfig({ ...MINIMAL, capabilities: { push: true } }))
+      expect(on.notifications).toBe(true)
+      expect(() =>
+        validateConfig({ ...MINIMAL, capabilities: { push: true, notifications: false } }),
+      ).toThrow('capabilities.push needs capabilities.notifications')
+    },
     'network.allow': () => {
       expect(normalizeAllowList(undefined)).toEqual(def('network.allow'))
     },

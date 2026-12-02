@@ -46,7 +46,7 @@ export interface WearConfig {
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink` and `notifications` are opt-in.
+   * `phoneLink`, `notifications` and `push` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -61,6 +61,8 @@ export interface WearConfig {
     phoneLink?: boolean
     /** Local notifications via @wearjs/plugin-notifications. Default off. */
     notifications?: boolean
+    /** Push notifications via @wearjs/plugin-notifications; turns on `notifications`. Default off. */
+    push?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -69,6 +71,14 @@ export interface WearConfig {
    */
   network?: {
     allow?: string[]
+  }
+  /**
+   * The APNs signing key `wear push` uses. Only its id and where the file is:
+   * the key itself never belongs in the project.
+   */
+  push?: {
+    apnsKeyId?: string
+    apnsKeyPath?: string
   }
 }
 
@@ -90,6 +100,7 @@ const ANDROID_ID_PATTERN = new RegExp(CONFIG_SPEC.wearos.fields.applicationId.pa
 /** CFBundleShortVersionString allows up to three dot-separated integers. */
 const VERSION_PATTERN = new RegExp(CONFIG_SPEC.version.pattern)
 const DEPLOYMENT_TARGET_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.deploymentTarget.pattern)
+const APNS_KEY_ID_PATTERN = new RegExp(CONFIG_SPEC.push.fields.apnsKeyId.pattern)
 const MIN_API_LEVEL = CONFIG_SPEC.wearos.fields.minSdkVersion.minimum
 
 const CAPABILITY_KEYS = Object.keys(CONFIG_SPEC.capabilities.fields)
@@ -152,7 +163,7 @@ export function validateConfig(raw: unknown): WearConfig {
   if (icon !== undefined && (typeof icon !== 'string' || icon.trim() === '')) {
     throw new ConfigError('icon must be a path to a 1024x1024 PNG, relative to the project')
   }
-  for (const section of ['watchos', 'wearos', 'network'] as const) {
+  for (const section of ['watchos', 'wearos', 'network', 'push'] as const) {
     const value = config[section] as unknown
     if (
       value !== undefined &&
@@ -242,6 +253,24 @@ export function validateConfig(raw: unknown): WearConfig {
     }
   }
   if (config.capabilities?.health === true) requireHealthUsageDescriptions(config)
+  if (config.capabilities?.push === true && config.capabilities?.notifications === false) {
+    throw new ConfigError(
+      'capabilities.push needs capabilities.notifications: remove "notifications": false from wear.config.json',
+    )
+  }
+  const apnsKeyId = config.push?.apnsKeyId as unknown
+  if (
+    apnsKeyId !== undefined &&
+    (typeof apnsKeyId !== 'string' || !APNS_KEY_ID_PATTERN.test(apnsKeyId))
+  ) {
+    throw new ConfigError(
+      `push.apnsKeyId "${String(apnsKeyId)}" must be the 10-character Key ID of an APNs key, e.g. "ABC123DEFG"`,
+    )
+  }
+  const apnsKeyPath = config.push?.apnsKeyPath as unknown
+  if (apnsKeyPath !== undefined && (typeof apnsKeyPath !== 'string' || apnsKeyPath.trim() === '')) {
+    throw new ConfigError('push.apnsKeyPath must be a path to the .p8 key file')
+  }
   const allow = config.network?.allow
   if (allow !== undefined) {
     if (!Array.isArray(allow)) {

@@ -186,6 +186,15 @@ describe('notifications capability on, Wear OS', () => {
     )
   })
 
+  it('rejects registerForPush until FCM support exists', () => {
+    const source = text(files, `${SRC}WearNotifications.kt`)
+    expect(source).toContain(
+      '"registerForPush" -> once(null, "Notifications.registerForPush is not available on Wear OS yet")',
+    )
+    const pushed = generate({ ...base, capabilities: { notifications: true, push: true } })
+    expect(text(pushed, `${SRC}WearNotifications.kt`)).toBe(source)
+  })
+
   it('completes each call once', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     expect(source).toContain('if (!answered) {')

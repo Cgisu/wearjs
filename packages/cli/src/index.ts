@@ -10,6 +10,8 @@ import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
 import { runDoctor } from './commands/doctor-config'
+import type { PushOptions } from './commands/push'
+import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand, spawnStream } from './exec'
 import { log } from './log'
@@ -325,6 +327,27 @@ export function buildProgram(cwd = process.cwd()): Command {
     .argument('<platform>', platformList)
     .action(async (platform: string) => {
       await openPlatform(cwd, platform, deps)
+    })
+
+  program
+    .command('push')
+    .description('Send a push notification to the app on a watch through APNs')
+    .requiredOption('--title <text>', 'notification title')
+    .option('--body <text>', 'notification text')
+    .option('--data <json>', 'a JSON object delivered to the app with the notification')
+    .option('--priority <level>', 'low | default | high', 'default')
+    .option('--id <id>', 'notification id (default: push- and the time in milliseconds)')
+    .option('--token <hex>', 'device token (default: the cached one, else read from the watch)')
+    .option('--production', 'send through api.push.apple.com instead of the sandbox')
+    .option(
+      '--project <dir>',
+      'project directory (default: WEAR_PROJECT, else the nearest one above)',
+    )
+    .option('--dry-run', 'print the request without sending it or reading the key')
+    .action(async (options: PushOptions) => {
+      const lines = await runPush(options, defaultPushDeps(deps.capture, cwd))
+      if (options.dryRun) lines.forEach(line => log.info(line))
+      else lines.forEach(line => log.success(line))
     })
 
   program

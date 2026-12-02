@@ -203,6 +203,13 @@ export const CONFIG_SPEC = {
           'Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.',
         example: true,
       },
+      push: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Push notifications through @wearjs/plugin-notifications: Notifications.registerForPush returns the device token, and a pushed notification reaches the same action listener as a local one. Turns on capabilities.notifications too. On watchOS it adds the aps-environment entitlement (APNs).',
+        example: true,
+      },
     },
   },
   network: {
@@ -215,6 +222,26 @@ export const CONFIG_SPEC = {
         description:
           'Host names (`api.example.com`) or subdomain wildcards (`*.example.com`) the app may reach, written without scheme, port or path. When empty, any HTTPS host is allowed.',
         example: ['api.example.com', '*.example.org'],
+      },
+    },
+  },
+  push: {
+    type: 'object',
+    description:
+      'The APNs signing key that `wear push` uses to send a notification to the watch. The key file stays outside the project.',
+    fields: {
+      apnsKeyId: {
+        type: 'string',
+        description: 'The 10-character Key ID of an APNs authentication key.',
+        pattern: '^[A-Z0-9]{10}$',
+        example: 'ABC123DEFG',
+      },
+      apnsKeyPath: {
+        type: 'string',
+        derivedDefault: '`~/.wearjs/AuthKey_<apnsKeyId>.p8`',
+        description:
+          'The .p8 key file, outside the project; `~` is the home folder. The WEAR_APNS_KEY_PATH environment variable takes precedence.',
+        example: '~/.wearjs/AuthKey_ABC123DEFG.p8',
       },
     },
   },

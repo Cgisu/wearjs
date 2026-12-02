@@ -44,7 +44,8 @@ export interface ReviewInput {
 export const ENCRYPTION_DOCS_URL =
   'https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations'
 
-const PLUGIN_PACKAGE: Record<keyof ShellCapabilities, string> = {
+// push rides on the notifications package; its checks are the notifications ones.
+const PLUGIN_PACKAGE: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
   haptics: '@wearjs/plugin-haptics',
   storage: '@wearjs/plugin-storage',
   health: '@wearjs/plugin-health',
@@ -53,7 +54,7 @@ const PLUGIN_PACKAGE: Record<keyof ShellCapabilities, string> = {
   notifications: '@wearjs/plugin-notifications',
 }
 
-const KEBAB: Record<keyof ShellCapabilities, string> = {
+const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
   haptics: 'haptics',
   storage: 'storage',
   health: 'health',
@@ -62,7 +63,7 @@ const KEBAB: Record<keyof ShellCapabilities, string> = {
   notifications: 'notifications',
 }
 
-const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof ShellCapabilities)[]
+const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof typeof PLUGIN_PACKAGE)[]
 
 /**
  * Entries that can reach more than one registrable name. Without a

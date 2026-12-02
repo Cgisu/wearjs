@@ -173,6 +173,54 @@ describe('DevNotifications', () => {
   })
 })
 
+describe('registerForPush', () => {
+  it('resolves the dev registration, and a settable one', async () => {
+    const dev = new DevNotifications()
+    await expect(dev.registerForPush()).resolves.toEqual({
+      token: 'dev-push-token',
+      platform: 'apns',
+      environment: 'development',
+    })
+    dev.pushRegistration = { token: 'abc', platform: 'fcm', environment: 'production' }
+    await expect(dev.registerForPush()).resolves.toEqual({
+      token: 'abc',
+      platform: 'fcm',
+      environment: 'production',
+    })
+  })
+
+  it('calls the shell and passes its answer and its rejection through', async () => {
+    const answers: { result?: unknown; error?: string }[] = [
+      { result: { token: 'ab12', platform: 'apns', environment: 'development' } },
+      { error: 'Notifications.registerForPush is not available on Wear OS yet' },
+    ]
+    const methods: string[] = []
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
+      postMessage: raw => {
+        const request = JSON.parse(raw)
+        methods.push(request.method)
+        const answer = answers.shift()!
+        setTimeout(() => {
+          const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+          if (answer.error) respond?.(request.callbackId, undefined, answer.error)
+          else respond?.(request.callbackId, JSON.stringify(answer.result))
+        })
+      },
+    }
+    setPlatform('wearos')
+    const bridge = new BridgeNotifications()
+    await expect(bridge.registerForPush()).resolves.toEqual({
+      token: 'ab12',
+      platform: 'apns',
+      environment: 'development',
+    })
+    await expect(bridge.registerForPush()).rejects.toThrow(
+      'Notifications.registerForPush is not available on Wear OS yet',
+    )
+    expect(methods).toEqual(['registerForPush', 'registerForPush'])
+  })
+})
+
 describe('BridgeNotifications', () => {
   const fakeShell = (held: NotificationActionEvent[], results: Record<string, unknown> = {}) => {
     const calls: { plugin: string; method: string; args: unknown }[] = []

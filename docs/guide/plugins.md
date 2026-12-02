@@ -275,6 +275,18 @@ Things the app should know:
 - A notification posted on the watch shows on that watch only.
 - The development fallback records what was shown, keeps scheduled notifications pending until a test calls `deliver()`, and `choose(id, actionId)` stands in for the user.
 
+### Push
+
+With `capabilities.push` set to `true` (it turns notifications on too), the watchOS app can receive push notifications straight from Apple's push service, which shows them at once, also while the app is closed. `Notifications.registerForPush()` resolves with `{ token, platform, environment }`: the device token to send to, `apns` on watchOS, and `development` or `production` after the signing. Register at each start and hand the token to whatever sends the pushes; the first registration after an install can take a few minutes. Ask for permission first: without it, pushes arrive silently. A tap on a pushed notification reaches the same `action` listener as a local one. Wear OS (Firebase Cloud Messaging) is not supported yet; `registerForPush` rejects there.
+
+`wear push` sends one from the development machine, for example when a long command finishes:
+
+```sh
+npm run build && npx wear push --title "Build finished" --body "All tests passed"
+```
+
+It signs with an APNs authentication key (a `.p8` file from the Apple Developer account, under Keys) that stays outside the project: set `push.apnsKeyId` in `wear.config.json`, and keep the file at `~/.wearjs/AuthKey_<Key ID>.p8` or name it with `push.apnsKeyPath` or `WEAR_APNS_KEY_PATH`. The topic is the watch app's bundle id and the team is `watchos.teamId`. The first send reads the device token from the connected watch (open the app once with push on, and keep the watch awake) and keeps it in `~/.wearjs/push-tokens.json`; `--token` passes one directly. From another folder, `--project <dir>` or `WEAR_PROJECT` names the project. Builds from `wear run` use the sandbox; `--production` sends to TestFlight and App Store builds.
+
 The native contract is in the [package README](../../packages/plugins/notifications/README.md).
 
 ## Capabilities
@@ -289,6 +301,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                    |
 | `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.               |
 | `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.            |
+| `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                    |
 
 ```json wear.config.json fragment
 {
@@ -306,7 +319,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the six is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the seven is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 

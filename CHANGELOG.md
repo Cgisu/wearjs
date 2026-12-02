@@ -30,6 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Push notifications on watchOS behind `capabilities.push`:
+  `Notifications.registerForPush()` returns the APNs device token, a pushed
+  notification shows at once also while the app is closed, and a tap reaches
+  the `action` listener with the push's id and data. `wear push` sends one
+  from the development machine with an APNs key kept outside the project
+  (`push.apnsKeyId`, `push.apnsKeyPath`), reading the device token from the
+  connected watch once and caching it. Wear OS rejects `registerForPush`
+  until Firebase Cloud Messaging lands.
 - `@wearjs/plugin-notifications` behind `capabilities.notifications`: local
   notifications with permission, immediate and scheduled delivery, up to three
   actions, a priority, and data handed back with the chosen action

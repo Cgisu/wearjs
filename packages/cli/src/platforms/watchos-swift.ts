@@ -75,7 +75,24 @@ final class WearAppDelegate: NSObject, WKApplicationDelegate {${
   /// The notification center's delegate is set before anything else runs, so a
   /// tap on a notification that launched the app is received.
   func applicationDidFinishLaunching() {
-    WearNotifications.shared.activate()
+    WearNotifications.shared.activate()${
+      capabilities.push
+        ? `
+    WKApplication.shared().registerForRemoteNotifications()`
+        : ''
+    }
+  }${
+    capabilities.push
+      ? `
+
+  func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data) {
+    WearNotifications.shared.pushRegistered(token: deviceToken)
+  }
+
+  func didFailToRegisterForRemoteNotificationsWithError(_ error: Error) {
+    WearNotifications.shared.pushFailed(error)
+  }`
+      : ''
   }
 `
           : ''

@@ -604,6 +604,7 @@ class WearNotificationsSource(
           "cancel" -> cancel(args, once)
           "getPending" -> getPending(once)
           "takeActions" -> takeActions(once)
+          "registerForPush" -> once(null, "Notifications.registerForPush is not available on Wear OS yet")
           else -> once(null, "Notifications.$method is not supported")
         }
       } catch (error: Exception) {

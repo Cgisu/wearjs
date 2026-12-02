@@ -76,6 +76,8 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     secureStorage: true,
     phoneLink: true,
     notifications: true,
+    push: true,
   },
   network: { allow: ['api.example.com'] },
+  push: { apnsKeyId: 'ABC123DEFG', apnsKeyPath: '~/.wearjs/AuthKey_ABC123DEFG.p8' },
 }

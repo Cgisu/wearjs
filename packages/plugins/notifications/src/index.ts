@@ -64,6 +64,15 @@ export interface NotificationActionEvent {
   data: Record<string, unknown>
 }
 
+/** What `registerForPush` resolves with: the device token and where it is valid. */
+export interface PushRegistration {
+  /** The device token as lowercase hex (APNs) or the registration token (FCM). */
+  token: string
+  platform: 'apns' | 'fcm'
+  /** Which push service environment the token belongs to. */
+  environment: 'development' | 'production'
+}
+
 export type PermissionState = 'granted' | 'denied' | 'prompt'
 
 export interface NotificationPermission {
@@ -222,6 +231,14 @@ export interface NotificationsPlugin {
   /** The notifications scheduled for later that have not been shown yet, earliest first. */
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
   /**
+   * Register for remote push and resolve with the device token. The first
+   * registration after an install can take minutes, so register at each
+   * start and send the token to whoever sends pushes. Without notification
+   * permission, alert pushes arrive silently: ask with `requestPermissions`
+   * first. Needs `capabilities.push`; rejects when it is off and on Wear OS.
+   */
+  registerForPush(): Promise<PushRegistration>
+  /**
    * Subscribe to `action`. A tap or action that opened the app is delivered
    * once the first listener is added.
    */
@@ -275,6 +292,10 @@ class BridgeNotifications implements NotificationsPlugin {
       'Notifications',
       'getPending',
     )
+  }
+
+  registerForPush(): Promise<PushRegistration> {
+    return getBridge(getPlatform()).call<PushRegistration>('Notifications', 'registerForPush')
   }
 
   async addListener(
@@ -336,6 +357,12 @@ export class DevNotifications implements NotificationsPlugin {
   /** Everything shown, in order. */
   shown: ScheduledNotification[] = []
   permission: PermissionState = 'prompt'
+  /** What `registerForPush` resolves with; set it to simulate another token. */
+  pushRegistration: PushRegistration = {
+    token: 'dev-push-token',
+    platform: 'apns',
+    environment: 'development',
+  }
   private pending: ScheduledNotification[] = []
   private events = new EventEmitter()
 
@@ -370,6 +397,10 @@ export class DevNotifications implements NotificationsPlugin {
 
   async getPending(): Promise<{ notifications: ScheduledNotification[] }> {
     return { notifications: this.pending.slice() }
+  }
+
+  async registerForPush(): Promise<PushRegistration> {
+    return { ...this.pushRegistration }
   }
 
   async addListener(

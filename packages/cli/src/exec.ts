@@ -39,12 +39,16 @@ export interface CaptureResult {
 export type CommandCapturer = (
   command: string,
   args: string[],
-  options?: { cwd?: string },
+  /** `quiet` drops stderr, for a probe whose failure the caller explains itself. */
+  options?: { cwd?: string; quiet?: boolean },
 ) => Promise<CaptureResult>
 
 export const captureCommand: CommandCapturer = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'inherit'], cwd: options.cwd })
+    const child = spawn(command, args, {
+      stdio: ['ignore', 'pipe', options.quiet ? 'ignore' : 'inherit'],
+      cwd: options.cwd,
+    })
     let stdout = ''
     child.stdout.on('data', chunk => {
       stdout += String(chunk)
