@@ -76,6 +76,12 @@ describe('watchOS controls', () => {
     expect(swiftView).toContain('model.send(handlerId: onTap, renderId: renderId)')
   })
 
+  it('fills the selected chip with the theme accent when the app sets one', () => {
+    expect(swiftView).toContain('model.payload?.theme?["accent"]')
+    expect(swiftView).toContain('selected == true ? accent : Color.white.opacity(0.12)')
+    expect(swiftView).not.toContain('selected == true ? brandGreen')
+  })
+
   it('names the controls for UI tests', () => {
     expect(swiftView).toContain('.accessibilityIdentifier("wear-slider:" + name)')
     expect(swiftView).toContain('.accessibilityIdentifier("wear-stepper:" + name)')

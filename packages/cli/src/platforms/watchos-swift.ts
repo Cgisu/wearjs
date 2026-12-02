@@ -2424,6 +2424,12 @@ private struct ChipRow: View {
   let model: RenderModel
   let renderId: Int?
 
+  /// The app theme's accent when it sets one, else the brand default.
+  private var accent: Color {
+    if let hex = model.payload?.theme?["accent"], let themed = Color(wearHex: hex) { return themed }
+    return brandGreen
+  }
+
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 6) {
@@ -2442,7 +2448,7 @@ private struct ChipRow: View {
               .padding(.horizontal, 12)
               .foregroundStyle(selected == true ? Color.black : Color.primary)
               .background(
-                selected == true ? brandGreen : Color.white.opacity(0.12), in: Capsule())
+                selected == true ? accent : Color.white.opacity(0.12), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected == true ? .isSelected : [])

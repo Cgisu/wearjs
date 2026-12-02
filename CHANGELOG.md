@@ -681,6 +681,8 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS: a selected chip is filled with the app theme's accent, as on
+  Wear OS, instead of always the brand green.
 - `wear dev --target watchos --device`: a command sent to the watch could be
   reported as not sent although the app had received it. The app deleted a
   command file as soon as it had read it, and `devicectl` looks a file up
