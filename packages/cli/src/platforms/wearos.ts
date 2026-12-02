@@ -37,6 +37,7 @@ import {
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
+import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
   NOTIFICATION_BOOT_RECEIVER,
@@ -310,6 +311,10 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
             `  <uses-permission android:name="${name}"${maxSdkVersion === undefined ? '' : ` android:maxSdkVersion="${maxSdkVersion}"`} />\n`,
         )
         .join('')
+    : ''
+}${
+  caps.motion && !caps.health
+    ? '  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n'
     : ''
 }${
   caps.notifications || caps.sessions
@@ -1032,6 +1037,15 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearHealthModel.kt`, content: wearHealthModelKt() },
             { path: `${sourceDir}/WearHealth.kt`, content: wearHealthKt() },
             { path: `${testDir}/WearHealthModelTest.kt`, content: wearHealthModelTestKt() },
+          ]
+        : []),
+      // The Motion sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.motion
+        ? [
+            { path: `${sourceDir}/WearMotionModel.kt`, content: wearMotionModelKt() },
+            { path: `${sourceDir}/WearMotion.kt`, content: wearMotionKt() },
+            { path: `${testDir}/WearMotionModelTest.kt`, content: wearMotionModelTestKt() },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

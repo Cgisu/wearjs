@@ -29,6 +29,7 @@ import {
 import { renderInteractionUITestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
+import { wearMotionSwift } from './watchos-motion'
 import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { ConfigError, requireHealthUsageDescriptions } from '../config'
@@ -212,7 +213,21 @@ const projectYml = (ctx: PlatformContext): string => {
     backgroundModes.push(sessionType)
   }
   if (health) backgroundModes.push('workout-processing')
-  const healthInfo = `${healthUsage}${
+  // Core Motion: the motion permission prompt shows this text, and the app
+  // crashes on the first pedometer or altimeter call without it.
+  const motionText = ctx.config.watchos?.motionUsageDescription
+  if (
+    resolveCapabilities(ctx.config).motion &&
+    (typeof motionText !== 'string' || motionText.trim() === '')
+  ) {
+    throw new ConfigError(
+      'capabilities.motion needs watchos.motionUsageDescription: the text the motion permission prompt shows',
+    )
+  }
+  const motionUsage = resolveCapabilities(ctx.config).motion
+    ? `        NSMotionUsageDescription: ${yamlString(motionText ?? '')}\n`
+    : ''
+  const healthInfo = `${motionUsage}${healthUsage}${
     backgroundModes.length > 0
       ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
       : ''
@@ -429,6 +444,10 @@ export const watchosPlatform: PlatformDefinition = {
       // The extended runtime session and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).sessions
         ? [{ path: 'Sources/WearSessions.swift', content: wearSessionsSwift }]
+        : []),
+      // Core Motion and the plugin calls; only with the capability.
+      ...(resolveCapabilities(ctx.config).motion
+        ? [{ path: 'Sources/WearMotion.swift', content: wearMotionSwift }]
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications

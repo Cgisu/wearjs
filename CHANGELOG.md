@@ -36,6 +36,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-motion` behind `capabilities.motion`: accelerometer (m/s²)
+  and gyroscope (rad/s) readings in batches, steps and relative altitude,
+  while the app is in front, with availability and permission calls (Core
+  Motion on watchOS with `watchos.motionUsageDescription`, SensorManager on
+  Wear OS).
 - `@wearjs/plugin-sessions` behind `capabilities.sessions`: `start`,
   `update`, `end`, `getState` and the `expiring` / `ended` events keep a
   timer or an exercise running with the wrist down — a

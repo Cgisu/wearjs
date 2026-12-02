@@ -294,9 +294,11 @@ keeps alive. In this order:
    watchOS; daily totals the platform delivers in batches on Wear OS).
    Remaining: a run on a Wear OS watch, and daily totals delivered while
    the app is closed.
-5. **motion** — accelerometer and gyroscope readings, and step count and
-   altitude where the watch has the sensor, as events while the app is in
-   front, at a capped sampling rate.
+5. **motion** — in place behind `capabilities.motion`: accelerometer and
+   gyroscope readings in batches (m/s², rad/s), steps since the start of
+   the updates, and relative altitude with air pressure, while the app is in
+   front, at up to 50 Hz (Core Motion on watchOS, SensorManager on Wear OS).
+   Remaining: a run on a Wear OS watch.
 6. **location** — one position, or a stream while the app is in front, with
    when-in-use permission. Location in the background belongs to a workout
    session only.

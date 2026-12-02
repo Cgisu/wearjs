@@ -44,7 +44,8 @@ export const mainActivityKt = (
   packageName: string = SHELL_PACKAGE,
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
 ): string => {
-  const needsPermissionLauncher = capabilities.health || capabilities.notifications
+  const needsPermissionLauncher =
+    capabilities.health || capabilities.notifications || capabilities.motion
   return `package ${packageName}
 
 ${capabilities.notifications ? 'import android.content.Intent\n' : ''}import android.os.Bundle
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
   private val model = RenderModel()
 ${
   needsPermissionLauncher
-    ? `  // Runtime permissions for the Health and Notifications plugins: one launcher, registered before
+    ? `  // Runtime permissions for the Health, Motion and Notifications plugins: one launcher, registered before
   // the activity starts, answering every request that waits for its result.
   private val permissionWaiting = mutableListOf<() -> Unit>()
   private val permissionLauncher =
@@ -273,7 +274,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -452,7 +453,7 @@ ${
       : ''
   }
 ${
-  capabilities.health || capabilities.notifications
+  capabilities.health || capabilities.notifications || capabilities.motion
     ? `
   /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
   @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
@@ -523,6 +524,30 @@ ${
   }
 `
       : ''
+  }${
+    capabilities.motion
+      ? `
+  // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
+
+  private lateinit var motionSource: WearMotionSource
+
+  /**
+   * The calls go to WearMotionSource (WearMotion.kt), which owns the sensor
+   * listeners. They run while the activity is in front, which reportPhase
+   * tells it; readings leave through emitPluginEvent.
+   */
+  private fun registerMotionPlugin() {
+    val source = WearMotionSource(
+      appContext,
+      { event, dataJson -> emitPluginEvent("Motion", event, dataJson) },
+      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
+      { message -> android.util.Log.w("wear", message) },
+    )
+    motionSource = source
+    registerPlugin("Motion") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
   }
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
@@ -573,7 +598,7 @@ ${
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.onPhase(phase)\n' : ''}${capabilities.sessions ? '    sessionsSource.onPhase(phase)\n' : ''}    jsHandler.post {
+${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.onPhase(phase)\n' : ''}${capabilities.sessions ? '    sessionsSource.onPhase(phase)\n' : ''}${capabilities.motion ? '    motionSource.onPhase(phase)\n' : ''}    jsHandler.post {
       evaluateOnJsThread(
         "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\\"phase\\":\\"$phase\\"}')",
         "<lifecycle>",
@@ -638,7 +663,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

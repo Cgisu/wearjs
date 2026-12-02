@@ -637,7 +637,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -1263,6 +1263,24 @@ ${
       self?.emitPluginEvent("Sessions", event, dataJson: WearSessions.json(data))
     }
     registerPlugin("Sessions") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.motion
+    ? `
+  // MARK: - built-in Motion plugin (@wearjs/plugin-motion), opt-in
+
+  /// The calls go to WearMotion (WearMotion.swift), which owns Core Motion.
+  /// Answers go through \`complete\`; the readings leave through emitPluginEvent.
+  private func registerMotionPlugin() {
+    let source = WearMotion.shared
+    source.attach { [weak self] event, data in
+      self?.emitPluginEvent("Motion", event, dataJson: WearMotion.json(data))
+    }
+    registerPlugin("Motion") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

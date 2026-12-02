@@ -218,6 +218,9 @@ describe('config spec defaults', () => {
         def('capabilities.notifications'),
       )
     },
+    'capabilities.motion': () => {
+      expect(resolveCapabilities(validateConfig(MINIMAL)).motion).toBe(def('capabilities.motion'))
+    },
     'capabilities.sessions': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
         def('capabilities.sessions'),

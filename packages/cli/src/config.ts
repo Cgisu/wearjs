@@ -36,6 +36,8 @@ export interface WearConfig {
     healthShareUsageDescription?: string
     /** NSHealthUpdateUsageDescription; required when `capabilities.health` is on. */
     healthUpdateUsageDescription?: string
+    /** NSMotionUsageDescription; required for the watchOS shell when `capabilities.motion` is on. */
+    motionUsageDescription?: string
     /** Extended runtime session type; required for the watchOS shell when `capabilities.sessions` is on. */
     sessionType?: 'self-care' | 'mindfulness' | 'physical-therapy'
   }
@@ -52,7 +54,7 @@ export interface WearConfig {
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink`, `notifications`, `push` and `sessions` are opt-in.
+   * `phoneLink`, `notifications`, `push`, `sessions` and `motion` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -71,6 +73,8 @@ export interface WearConfig {
     push?: boolean
     /** Long-running user sessions via @wearjs/plugin-sessions. Default off. */
     sessions?: boolean
+    /** Motion sensor readings via @wearjs/plugin-motion. Default off. */
+    motion?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
@@ -299,6 +303,10 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       `watchos.sessionType "${String(sessionType)}" must be one of ${sessionTypes.join(', ')}`,
     )
+  }
+  const motionText = config.watchos?.motionUsageDescription as unknown
+  if (motionText !== undefined && (typeof motionText !== 'string' || motionText.trim() === '')) {
+    throw new ConfigError('watchos.motionUsageDescription must be a non-empty string')
   }
   const sessionDescription = config.wearos?.sessionDescription as unknown
   if (

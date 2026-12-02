@@ -1,0 +1,121 @@
+import { getPlatformDefinition } from './platforms'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (config: object): Files =>
+  getPlatformDefinition('watchos').generate({
+    projectDir: '/p',
+    platformDir: '/p/platforms/watchos',
+    config: config as never,
+  })
+
+const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
+const text = (files: Files, suffix: string): string => {
+  const file = find(files, suffix)
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const motionOn = {
+  ...base,
+  capabilities: { motion: true },
+  watchos: { motionUsageDescription: 'A counts your steps.' },
+}
+
+describe('motion capability off, watchOS', () => {
+  it.each([[undefined], [{ motion: false }]])('generates nothing (%p)', caps => {
+    const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
+    expect(find(files, 'WearMotion.swift')).toBeUndefined()
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).not.toContain('registerMotionPlugin')
+    expect(runtime).not.toContain('WearMotion')
+    expect(runtime).toContain('"Motion": "motion"')
+    expect(text(files, 'project.yml')).not.toContain('NSMotionUsageDescription')
+    for (const file of files.filter(f => f.path.endsWith('.swift'))) {
+      expect(file.content.toString()).not.toContain('CMMotionManager')
+    }
+  })
+
+  it('does not require the usage description', () => {
+    expect(() => generate(base)).not.toThrow()
+  })
+})
+
+describe('motion capability on, watchOS', () => {
+  const files = generate(motionOn)
+  const source = text(files, 'Sources/WearMotion.swift')
+
+  it('registers the handler in the runtime, which does not disable it', () => {
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).toContain('registerMotionPlugin()')
+    expect(runtime).toContain('registerPlugin("Motion")')
+    expect(runtime).toContain('emitPluginEvent("Motion", event')
+    expect(runtime).not.toContain('"Motion": "motion"')
+  })
+
+  it('puts the usage description in the Info.plist', () => {
+    expect(text(files, 'project.yml')).toContain('NSMotionUsageDescription: "A counts your steps."')
+  })
+
+  it('requires the usage description', () => {
+    expect(() => generate({ ...base, capabilities: { motion: true } })).toThrow(
+      'capabilities.motion needs watchos.motionUsageDescription: the text the motion permission prompt shows',
+    )
+  })
+
+  it('uses one motion manager, the pedometer and the altimeter', () => {
+    expect(source.match(/CMMotionManager\(\)/g)).toHaveLength(2) // the shared one and the availability probe
+    expect(source).toContain('private let manager = CMMotionManager()')
+    expect(source).toContain('startAccelerometerUpdates(to: queue)')
+    expect(source).toContain('startGyroUpdates(to: queue)')
+    expect(source).toContain('startDeviceMotionUpdates(to: queue)')
+    expect(source).toContain('pedometer.startUpdates(from: stepsFrom)')
+    expect(source).toContain('startRelativeAltitudeUpdates(to: queue)')
+  })
+
+  it('sends the events of the contract', () => {
+    expect(source).toContain('static let flushInterval: TimeInterval = 0.1')
+    expect(source).toContain('emitter?(sensor, ["samples": samples])')
+    expect(source).toContain('["x": x, "y": y, "z": z, "t": Self.epochMillis(timestamp)]')
+    expect(source).toContain('emitter?("steps", ["steps": steps, "t": t])')
+    expect(source).toContain(
+      '["relativeAltitude": self.altitudeLast, "pressure": pressure, "t": t]',
+    )
+    expect(source).toContain('for sensor in ["accelerometer", "gyroscope"]')
+  })
+
+  it('converts sample times from seconds since boot to epoch milliseconds', () => {
+    expect(source).toContain('ProcessInfo.processInfo.systemUptime')
+    expect(source).toContain('Date().timeIntervalSince1970 - ProcessInfo.processInfo.systemUptime')
+  })
+
+  it('passes acceleration through in g', () => {
+    expect(source).toContain('let a = data.acceleration')
+    expect(source).toContain('self?.record("accelerometer", a.x, a.y, a.z, data.timestamp)')
+    expect(source).not.toContain('9.8')
+    expect(source).not.toContain('gravity')
+  })
+
+  it('rejects with the messages of the contract', () => {
+    expect(source).toContain('Motion.startUpdates failed: this watch has no \\(sensor) sensor')
+    expect(source).toContain('Motion.startUpdates failed: call requestPermissions first')
+  })
+
+  it('answers the permission call from the pedometer authorization', () => {
+    expect(source).toContain('CMPedometer.authorizationStatus() == .notDetermined')
+    expect(source).toContain(
+      'pedometer.queryPedometerData(from: now.addingTimeInterval(-60), to: now)',
+    )
+    expect(source).toContain('case .authorized: return "granted"')
+    expect(source).toContain('case .denied, .restricted: return "denied"')
+    expect(source).toContain('default: return "prompt"')
+  })
+
+  it('pauses with the app and resumes on return', () => {
+    expect(source).toContain('WKApplication.willResignActiveNotification')
+    expect(source).toContain('WKApplication.didBecomeActiveNotification')
+    expect(source).toContain('if inFront { startSensor(sensor) }')
+  })
+})

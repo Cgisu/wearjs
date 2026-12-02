@@ -317,6 +317,27 @@ Things the app should know:
 
 The native contract is in the [package README](../../packages/plugins/sessions/README.md).
 
+## Motion
+
+`@wearjs/plugin-motion` reads the motion sensors while the app is in front: `getAvailability()`, `requestPermissions()` (for steps and altitude), `startUpdates({ sensor, hz? })`, `stopUpdates({ sensor })`, and one event per sensor. The accelerometer reads m/s² with gravity included and the gyroscope rad/s, both in batches of `{ x, y, z, t }` samples; `steps` counts from the start of the updates, and `altitude` gives meters relative to the first reading with the air pressure in kPa.
+
+```ts
+import { Motion } from '@wearjs/plugin-motion'
+
+await Motion.addListener('steps', ({ steps }) => console.log('steps so far', steps))
+if ((await Motion.requestPermissions()).display === 'granted') {
+  await Motion.startUpdates({ sensor: 'steps' })
+}
+```
+
+Things the app should know:
+
+- Updates run only while the app is in front; the shell pauses them when it leaves and resumes them when it returns. A session from `@wearjs/plugin-sessions` keeps a watchOS app in front with the wrist down.
+- `hz` (default 10, at most 50) is a request; each sample carries its own time.
+- On watchOS, `watchos.motionUsageDescription` is required with the capability: the motion permission prompt shows it.
+
+The native contract is in the [package README](../../packages/plugins/motion/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -331,6 +352,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.notifications` | `false` | The notifications handler; on watchOS the time-sensitive notifications entitlement, on Wear OS the notification permission, the alarm and boot receivers, and a notification icon.            |
 | `capabilities.push`          | `false` | Push notifications in the notifications handler; turns `capabilities.notifications` on. On watchOS the `aps-environment` entitlement and the token registration at launch.                    |
 | `capabilities.sessions`      | `false` | The sessions handler: on watchOS the `watchos.sessionType` background mode; on Wear OS a special-use foreground service with an ongoing activity, described by `wearos.sessionDescription`.   |
+| `capabilities.motion`        | `false` | The motion handler; on watchOS `NSMotionUsageDescription` from `watchos.motionUsageDescription`, on Wear OS the activity-recognition permission for steps.                                    |
 
 ```json wear.config.json fragment
 {
@@ -348,7 +370,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the eight is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the nine is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -405,4 +427,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), and [sessions](../../packages/plugins/sessions/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), and [motion](../../packages/plugins/motion/README.md).

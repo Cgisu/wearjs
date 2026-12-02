@@ -125,6 +125,13 @@ export const CONFIG_SPEC = {
         pattern: NON_BLANK,
         example: 'Workouts saves your finished workouts to Health.',
       },
+      motionUsageDescription: {
+        type: 'string',
+        description:
+          'Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on.',
+        pattern: NON_BLANK,
+        example: 'Counts your steps and tracks climbs during a session.',
+      },
       sessionType: {
         type: 'string',
         enum: ['self-care', 'mindfulness', 'physical-therapy'],
@@ -236,6 +243,13 @@ export const CONFIG_SPEC = {
         default: false,
         description:
           'A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS.',
+        example: true,
+      },
+      motion: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Accelerometer, gyroscope, step and altitude readings through @wearjs/plugin-motion, while the app is in front. On watchOS it adds NSMotionUsageDescription from `watchos.motionUsageDescription`; on Wear OS the activity-recognition permission for steps.',
         example: true,
       },
     },
