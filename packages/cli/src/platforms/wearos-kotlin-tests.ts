@@ -75,7 +75,7 @@ class RenderTreeParseTest {
           {"type": "text", "value": "hi", "color": "muted"},
           {"type": "metric", "label": "HR", "value": "72", "unit": "bpm", "color": "accent"},
           {"type": "list", "items": [{"id": "a", "label": "A", "icon": "home"}], "onSelect": "h1"},
-          {"type": "button", "label": "Go", "onTap": "h2", "role": "primary", "icon": "play"},
+          {"type": "button", "label": "Go", "onTap": "h2", "role": "primary", "icon": "play", "primaryAction": true},
           {"type": "progressRing", "value": 0.5, "label": "g", "color": "positive"},
           {"type": "toggle", "label": "Alerts", "value": true, "onChange": "h3"},
           {"type": "sectionHeader", "label": "Section"},
@@ -146,6 +146,7 @@ class RenderTreeParseTest {
     assertEquals("home", rows.items[0].icon)
     val button = payload.body[3] as BodyNode.Button
     assertEquals("play", button.icon)
+    assertTrue(button.primaryAction)
 
     val metric = payload.body[1] as BodyNode.Metric
     assertEquals("HR", metric.label)
@@ -265,6 +266,23 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun thePrimaryActionIsFoundAlsoInsideACard() {
+    val json = """{
+      "version": 1,
+      "canGoBack": false,
+      "screen": {"body": [
+        {"type": "button", "label": "Plain", "onTap": "h1"},
+        {"type": "card", "body": [{"type": "button", "label": "Go", "onTap": "h2", "primaryAction": true}]}
+      ]}
+    }"""
+    val payload = RenderPayload.parse(json)!!
+    assertEquals("h2", RenderModel.primaryActionOf(payload.body)?.onTap)
+    val none = RenderPayload.parse("""{"version": 1, "canGoBack": false, "screen": {"body": [
+      {"type": "button", "label": "Plain", "onTap": "h1"}]}}""")!!
+    assertNull(RenderModel.primaryActionOf(none.body))
+  }
+
+  @Test
   fun iconPropsAreOptionalAndAnUnknownNameStillParses() {
     val json = """{
       "version": 1,
@@ -285,6 +303,7 @@ class RenderTreeParseTest {
     // The name is not validated by the parser; the renderer shows it as unsupported.
     assertEquals("somethingNew", (payload.body[1] as BodyNode.Icon).name)
     assertNull((payload.body[2] as BodyNode.Button).icon)
+    assertEquals(false, (payload.body[2] as BodyNode.Button).primaryAction)
     val entry = (payload.body[3] as BodyNode.ListView).items[0]
     assertNull(entry.icon)
     assertEquals("d", entry.detail)

@@ -30,7 +30,13 @@
         "type": "card",
         "body": [
           { "type": "text", "value": "Nested", "role": "caption", "color": "muted" },
-          { "type": "button", "label": "Inner", "role": "primary", "onTap": "h4" },
+          {
+            "type": "button",
+            "label": "Inner",
+            "role": "primary",
+            "onTap": "h4",
+            "primaryAction": true
+          },
           {
             "type": "card",
             "body": [

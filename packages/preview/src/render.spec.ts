@@ -141,6 +141,8 @@ describe('node coverage', () => {
     expect(at('body.9').classes).toContain('wear-card')
     expect(at('body.9.body.0').classes).toContain('wear-role-caption')
     expect(at('body.9.body.1').classes).toContain('wear-button-primary')
+    expect(at('body.9.body.1').classes).toContain('wear-primary-action')
+    expect(at('body.6').classes).not.toContain('wear-primary-action')
     expect(at('body.9.body.2.body.1').classes).toContain('wear-color-critical')
     expect(at('body.10').classes).toEqual(
       expect.arrayContaining(['wear-icon', 'wear-icon-large', 'wear-color-critical']),

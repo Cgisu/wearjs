@@ -184,7 +184,7 @@ enum BodyNode: Codable {
   case text(value: String, role: String?, color: String?)
   case metric(label: String, value: String, unit: String?, color: String?)
   case list(items: [ListItem], onSelect: String?)
-  case button(label: String, onTap: String, role: String?, icon: String?)
+  case button(label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool)
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
@@ -205,7 +205,7 @@ enum BodyNode: Codable {
   private enum CodingKeys: String, CodingKey {
     case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body, name, size, icon
     case src, alt, height, fit, radius
-    case min, max, step, selected
+    case min, max, step, selected, primaryAction
   }
 
   init(from decoder: Decoder) throws {
@@ -235,7 +235,8 @@ enum BodyNode: Codable {
         label: try container.decode(String.self, forKey: .label),
         onTap: try container.decode(String.self, forKey: .onTap),
         role: try container.decodeIfPresent(String.self, forKey: .role),
-        icon: try container.decodeIfPresent(String.self, forKey: .icon)
+        icon: try container.decodeIfPresent(String.self, forKey: .icon),
+        primaryAction: try container.decodeIfPresent(Bool.self, forKey: .primaryAction) ?? false
       )
     case "progressRing":
       self = .progressRing(
@@ -2356,6 +2357,21 @@ private struct StepperRow: View {
   }
 }
 
+/// The screen's primary action answers Double Tap: handGestureShortcut is
+/// watchOS 11 and later (developer.apple.com/documentation/watchOS-Apps/enabling-double-tap),
+/// so older watches keep the plain button.
+private struct PrimaryActionShortcut: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if #available(watchOS 11.0, *) {
+      content.handGestureShortcut(.primaryAction, isEnabled: enabled)
+    } else {
+      content
+    }
+  }
+}
+
 /// A run of chips: a horizontal ScrollView of capsule buttons, because SwiftUI at
 /// watchOS 9 has no wrapping layout without custom layout code. Each chip has an
 /// explicit plain button style so one tap in a list row fires one chip, and the
@@ -2433,7 +2449,7 @@ private struct NodeView: View {
           ListItemButton(item: item, onSelect: onSelect, model: model, renderId: renderId)
         }
       }
-    case let .button(label, onTap, role, icon):
+    case let .button(label, onTap, role, icon, primaryAction):
       Button(role: role == "destructive" ? .destructive : nil) {
         model.send(handlerId: onTap, renderId: renderId)
       } label: {
@@ -2449,6 +2465,7 @@ private struct NodeView: View {
       // row's style and lose its own background.
       .buttonStyle(.bordered)
       .tint(role == "primary" ? style(for: "accent") : nil)
+      .modifier(PrimaryActionShortcut(enabled: primaryAction))
     case let .progressRing(value, label, color):
       Gauge(value: value) {
         if let label = label {

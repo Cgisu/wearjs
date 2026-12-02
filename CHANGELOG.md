@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `primaryAction` on the button node: the screen's primary action, at most
+  one per screen, run by Double Tap on watchOS 11 and later and by the
+  first multifunction button on Wear OS.
 - `@wearjs/plugin-location` behind `capabilities.location`: one position
   or a stream of positions while the app is in front, with when-in-use
   permission, approximate or precise, and `availability` events (Core

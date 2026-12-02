@@ -65,7 +65,7 @@ describe('golden fixtures', () => {
           card({
             body: [
               text('Nested', { role: 'caption', color: 'muted' }),
-              button({ label: 'Inner', role: 'primary', onTap: noop }),
+              button({ label: 'Inner', role: 'primary', onTap: noop, primaryAction: true }),
               card({
                 body: [
                   text('Deep', { role: 'body', color: 'default' }),

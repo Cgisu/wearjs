@@ -121,6 +121,7 @@ export const button = (props: {
   onTap: TapHandler
   role?: 'primary' | 'destructive'
   icon?: IconName
+  primaryAction?: boolean
 }): AuthoredButton => ({
   type: 'button',
   ...props,

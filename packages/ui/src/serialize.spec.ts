@@ -155,6 +155,21 @@ describe('serializeScreen', () => {
     expect(onChange).toHaveBeenLastCalledWith(false)
   })
 
+  it('allows one primary action per screen, also inside a card', () => {
+    const registry = new HandlerRegistry()
+    const go = button({ label: 'Go', onTap: () => undefined, primaryAction: true })
+    const tree = serializeScreen(screen({ body: [card({ body: [go] })] }), registry)
+    expect((tree.body[0] as { body: { primaryAction?: boolean }[] }).body[0].primaryAction).toBe(
+      true,
+    )
+    expect(() =>
+      serializeScreen(screen({ title: 'Run', body: [go, card({ body: [go] })] }), registry),
+    ).toThrow('screen "Run" has 2 buttons with primaryAction; a screen has at most one')
+    expect(() => serializeScreen(screen({ body: [go, go] }), registry)).toThrow(
+      'a screen has 2 buttons with primaryAction; a screen has at most one',
+    )
+  })
+
   it('leaves lists without onSelect handler-free', () => {
     const registry = new HandlerRegistry()
     const tree = serializeScreen(

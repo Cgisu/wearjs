@@ -90,11 +90,28 @@ const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry): BodyN
   }
 }
 
+const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
+  nodes.reduce(
+    (count, node) =>
+      count +
+      (node.type === 'button' && node.primaryAction === true ? 1 : 0) +
+      (node.type === 'card' ? countPrimaryActions(node.body) : 0),
+    0,
+  )
+
 /**
  * Turn an authored screen into a JSON-safe schema screen, registering its
- * interaction handlers into `registry`.
+ * interaction handlers into `registry`. A screen has at most one primary
+ * action: the platforms give the gesture or button to a single control.
  */
 export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode {
+  const primaryActions = countPrimaryActions(authored.body)
+  if (primaryActions > 1) {
+    const which = authored.title === undefined ? 'a screen' : `screen "${authored.title}"`
+    throw new Error(
+      `${which} has ${primaryActions} buttons with primaryAction; a screen has at most one`,
+    )
+  }
   return {
     type: 'screen',
     title: authored.title,

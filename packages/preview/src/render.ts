@@ -410,9 +410,18 @@ const RENDERERS: Renderers = {
   list: renderList,
   button: (n, path) => {
     const leading = inlineGlyph(n.icon)
-    const classes = ['wear-button', `wear-button-${pick(n.role, BUTTON_ROLES, 'default')}`]
+    const classes = [
+      'wear-button',
+      `wear-button-${pick(n.role, BUTTON_ROLES, 'default')}`,
+      ...(n.primaryAction === true ? ['wear-primary-action'] : []),
+    ]
     return node('button', leading.length > 0 ? [...classes, 'wear-button-icon'] : classes, path, {
-      attrs: { type: 'button' },
+      attrs: {
+        type: 'button',
+        ...(n.primaryAction === true
+          ? { title: 'Primary action: Double Tap on watchOS, the multifunction button on Wear OS' }
+          : {}),
+      },
       ...(leading.length > 0
         ? { children: [...leading, node('span', [], '', { text: str(n.label) })] }
         : { text: str(n.label) }),

@@ -83,6 +83,12 @@ export interface ButtonNode {
   role?: ButtonRole
   /** Glyph drawn before the label, by semantic name. */
   icon?: IconName
+  /**
+   * The screen's primary action, at most one per screen: Double Tap triggers
+   * it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later), and
+   * the first multifunction button (`KEYCODE_STEM_1`) on Wear OS.
+   */
+  primaryAction?: boolean
 }
 
 export interface ProgressRingNode {

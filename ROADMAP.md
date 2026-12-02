@@ -308,7 +308,11 @@ keeps alive. In this order:
 7. **gesture and button input** — a button marked as the screen's primary
    action answers the system's one-handed gesture (Double Tap from
    watchOS 11, the one-handed gesture of Wear OS 7), and presses of a
-   watch's extra hardware buttons reach the script on Wear OS.
+   watch's extra hardware buttons reach the script on Wear OS. In place:
+   `primaryAction` on the button node, run by Double Tap on watchOS and by
+   the first multifunction button on Wear OS. Remaining: the Wear OS
+   one-handed gesture (its library needs compileSdk 37 and Android Gradle
+   plugin 9.1), and button presses reaching the script.
 8. **speech and cues** — spoken text and short cue sounds for timers and
    workouts.
 9. **sign-in** — Sign in with Apple and saved passwords on watchOS,

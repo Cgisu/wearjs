@@ -52,6 +52,7 @@ export const mainActivityKt = (
   return `package ${packageName}
 
 ${capabilities.notifications ? 'import android.content.Intent\n' : ''}import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 ${needsPermissionLauncher ? 'import androidx.activity.result.contract.ActivityResultContracts\n' : ''}import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -135,6 +136,16 @@ ${
   override fun onStop() {
     runtime.reportPhase("background")
     super.onStop()
+  }
+
+  // The first multifunction button runs the screen's primary action
+  // (developer.android.com/training/wearables/user-input/physical-buttons);
+  // without one the press goes to the system as before.
+  override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    if (keyCode == KeyEvent.KEYCODE_STEM_1 && event.repeatCount == 0 && model.runPrimaryAction()) {
+      return true
+    }
+    return super.onKeyDown(keyCode, event)
   }
 
   override fun onDestroy() {
@@ -956,7 +967,14 @@ sealed class BodyNode {
   data class Metric(val label: String, val value: String, val unit: String?, val color: String?) :
     BodyNode()
   data class ListView(val items: List<ListEntry>, val onSelect: String?) : BodyNode()
-  data class Button(val label: String, val onTap: String, val role: String?, val icon: String? = null) :
+  data class Button(
+    val label: String,
+    val onTap: String,
+    val role: String?,
+    val icon: String? = null,
+    /** The screen's primary action: the first multifunction button runs it. */
+    val primaryAction: Boolean = false,
+  ) :
     BodyNode()
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
   object Spacer : BodyNode()
@@ -1163,6 +1181,7 @@ data class RenderPayload(
         node.getString("onTap"),
         node.optString("role", null),
         node.optString("icon", null),
+        node.optBoolean("primaryAction", false),
       )
       "progressRing" -> BodyNode.ProgressRing(
         node.getDouble("value"),
@@ -1256,6 +1275,28 @@ class RenderModel {
 
   fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
     runtime?.sendAction(handlerId, value, renderId)
+  }
+
+  /** Runs the shown screen's primary action; false when the screen has none. */
+  fun runPrimaryAction(): Boolean {
+    val shown = payload.value ?: return false
+    val button = primaryActionOf(shown.body) ?: return false
+    send(button.onTap, null, shown.renderId)
+    return true
+  }
+
+  companion object {
+    /** The button marked as the primary action, also inside a card. */
+    fun primaryActionOf(body: List<BodyNode>): BodyNode.Button? {
+      for (node in body) {
+        when (node) {
+          is BodyNode.Button -> if (node.primaryAction) return node
+          is BodyNode.Card -> primaryActionOf(node.body)?.let { return it }
+          else -> {}
+        }
+      }
+      return null
+    }
   }
 }
 `

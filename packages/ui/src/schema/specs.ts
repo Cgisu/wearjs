@@ -168,6 +168,11 @@ export const NODE_SPECS = {
         values: ICON_NAMES,
         doc: 'Glyph drawn before the label, by semantic icon name.',
       },
+      primaryAction: {
+        kind: 'boolean',
+        required: false,
+        doc: "The screen's primary action, at most one per screen: Double Tap on watchOS 11 and later, the first multifunction button on Wear OS.",
+      },
     },
   },
   progressRing: {
