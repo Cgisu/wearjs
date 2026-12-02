@@ -294,7 +294,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -570,6 +570,26 @@ ${
 `
       : ''
   }${
+    capabilities.speech
+      ? `
+  // ---- built-in Speech plugin (@wearjs/plugin-speech), opt-in ----
+
+  private lateinit var speechSource: WearSpeechSource
+
+  /**
+   * The calls go to WearSpeechSource (WearSpeechSource.kt), which owns the
+   * text-to-speech engine, the tone tracks and audio focus.
+   */
+  private fun registerSpeechPlugin() {
+    val source = WearSpeechSource(appContext) { message -> android.util.Log.w("wear", message) }
+    speechSource = source
+    // A reloaded script starts in silence: what the old one was saying stops.
+    scriptResetHooks.add { source.reset() }
+    registerPlugin("Speech") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
+  }${
     capabilities.motion
       ? `
   // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
@@ -732,7 +752,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

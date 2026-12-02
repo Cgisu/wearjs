@@ -263,14 +263,14 @@ describe('capability-gated bridge', () => {
   it('names the fix when a known plugin is disabled', () => {
     const swift = runtime('watchos', { storage: false, health: true })
     expect(swift).toContain(
-      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons"]',
+      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech"]',
     )
     expect(swift).toContain(
       '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
     )
     const kotlin = runtime('wearos', { storage: false, health: true })
     expect(kotlin).toContain(
-      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink", "Notifications" to "notifications", "Sessions" to "sessions", "Motion" to "motion", "Location" to "location", "Buttons" to "buttons")',
+      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink", "Notifications" to "notifications", "Sessions" to "sessions", "Motion" to "motion", "Location" to "location", "Buttons" to "buttons", "Speech" to "speech")',
     )
     expect(kotlin).toContain(
       '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
@@ -279,7 +279,7 @@ describe('capability-gated bridge', () => {
 
   it('lists the opt-in plugins as disabled by default and nothing disabled when all are on', () => {
     expect(runtime('watchos')).toContain(
-      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons"]',
+      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech"]',
     )
     const allOn = {
       health: true,
@@ -290,6 +290,7 @@ describe('capability-gated bridge', () => {
       motion: true,
       location: true,
       buttons: true,
+      speech: true,
     }
     expect(runtime('wearos', allOn)).toContain('mapOf()')
     expect(runtime('watchos', allOn)).toContain('wearDisabledPlugins: [String: String] = [:]')
@@ -332,6 +333,7 @@ describe('capabilities validation', () => {
         motion: true,
         location: true,
         buttons: true,
+        speech: true,
       }),
     ).not.toThrow()
     expect(check({})).not.toThrow()

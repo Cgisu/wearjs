@@ -619,6 +619,11 @@ final class WearRuntime {
   /// has moved on: ids such as timer 1 or callback 1 are reused by a new script.
   private let generationLock = NSLock()
   private var scriptGeneration = 0
+  /// Plugin state that belongs to one script, reset when a development reload
+  /// replaces it. Most native state stays across that; these hooks stop what
+  /// would otherwise go on for a script that is gone. Appended to while the
+  /// plugins register, run on the JS queue.
+  private var scriptResetHooks: [() -> Void] = []
   private var generation: Int {
     generationLock.lock()
     defer { generationLock.unlock() }
@@ -638,7 +643,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}${capabilities.speech ? '\n    registerSpeechPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -714,9 +719,10 @@ final class WearRuntime {
   ///
   /// What stays: registered plugins and their native state (storage values,
   /// a running health stream, which the new script subscribes to again) and
-  /// the dev channel. When \`source\` throws while loading, the error goes
-  /// through the channel and the screen says that the reload failed; the next
-  /// successful reload recovers.
+  /// the dev channel, except the per-script state each plugin resets through
+  /// scriptResetHooks (the speech and cue that are playing). When \`source\`
+  /// throws while loading, the error goes through the channel and the screen
+  /// says that the reload failed; the next successful reload recovers.
   func restartScript(_ source: String, build: String) {
     jsQueue.async { [self] in
       generationLock.lock()
@@ -724,6 +730,7 @@ final class WearRuntime {
       generationLock.unlock()
       for work in timers.values { work.cancel() }
       timers.removeAll()
+      for hook in scriptResetHooks { hook() }
       snapshots.remove()
       if let old = engine {
         engine = nil
@@ -1321,6 +1328,23 @@ ${
       case "setCapture": complete(nil, nil)
       default: complete(nil, "Buttons.\\(method) is not supported")
       }
+    }
+  }
+`
+    : ''
+}${
+  capabilities.speech
+    ? `
+  // MARK: - built-in Speech plugin (@wearjs/plugin-speech), opt-in
+
+  /// The calls go to WearSpeech (WearSpeech.swift), which owns the speech
+  /// synthesizer, the tone player and the audio session.
+  private func registerSpeechPlugin() {
+    let source = WearSpeech.shared
+    // A reloaded script starts in silence: what the old one was saying stops.
+    scriptResetHooks.append { source.reset() }
+    registerPlugin("Speech") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }
 `

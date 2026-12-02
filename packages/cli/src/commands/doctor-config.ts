@@ -56,6 +56,7 @@ const PLUGIN_PACKAGE: Record<Exclude<keyof ShellCapabilities, 'push'>, string> =
   motion: '@wearjs/plugin-motion',
   location: '@wearjs/plugin-location',
   buttons: '@wearjs/plugin-buttons',
+  speech: '@wearjs/plugin-speech',
 }
 
 const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
@@ -69,6 +70,7 @@ const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
   motion: 'motion',
   location: 'location',
   buttons: 'buttons',
+  speech: 'speech',
 }
 
 const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof typeof PLUGIN_PACKAGE)[]

@@ -171,6 +171,12 @@ importers:
         specifier: workspace:^
         version: link:../../core
 
+  packages/plugins/speech:
+    devDependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../../core
+
   packages/plugins/storage:
     devDependencies:
       '@wearjs/core':

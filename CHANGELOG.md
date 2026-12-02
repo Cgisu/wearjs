@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-speech` behind `capabilities.speech`: spoken text with a
+  rate and a language, interrupted by the next `speak` or by `stop`, and
+  five short cue sounds synthesized as tones (AVSpeechSynthesizer and
+  AVAudioEngine on watchOS, TextToSpeech and AudioTrack on Wear OS). While
+  they play, the shell asks the system to lower other audio. A development
+  reload stops what the old script was playing; the watchOS shell now
+  resets per-script plugin state on reload, as the Wear OS shell does.
 - `@wearjs/plugin-buttons` behind `capabilities.buttons`: the watch's
   multifunction buttons and their presses while the script listens
   (`WearableButtons` and the stem keys on Wear OS; watchOS gives apps no

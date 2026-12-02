@@ -382,6 +382,27 @@ Things the app should know:
 
 The native contract is in the [package README](../../packages/plugins/buttons/README.md).
 
+## Speech
+
+`@wearjs/plugin-speech` speaks text and plays short cue sounds: `getAvailability()`, `speak({ text, rate?, language? })`, `stop()`, and `playCue({ cue })` with `start`, `stop`, `countdown`, `done` or `alert`. Speech uses the watch's text-to-speech engine; cues are tones the shell synthesizes, separate from the vibrations of `@wearjs/plugin-haptics`.
+
+```ts
+import { Speech } from '@wearjs/plugin-speech'
+
+await Speech.playCue({ cue: 'countdown' })
+const { completed } = await Speech.speak({ text: 'Interval two. Run.', rate: 1.2 })
+```
+
+Things the app should know:
+
+- `speak` resolves `{ completed }` when the speech ends. A new `speak` interrupts the current one, whose promise resolves `{ completed: false }`; `stop()` does the same and also stops a cue.
+- `text` has 1 to 500 characters, `rate` goes from 0.5 to 2 (1 is normal), and `language` is a BCP 47 tag; without one the watch's language is used. A language the watch has no voice for rejects with `Speech.speak failed: no voice for <language>`.
+- While speech or a cue plays, the shell asks the system to lower other audio. On watchOS they play at the media volume and Silent mode does not silence them, so an app that should stay quiet decides that itself, for example with a setting of its own.
+- On watchOS, lowering the wrist suspends an app that runs no session, and its speech pauses until the app is back in front. Start a session from `@wearjs/plugin-sessions` (or a workout) to keep speaking with the wrist down.
+- On Wear OS the text-to-speech engine starts at the first call, and a call waits up to 15 seconds for it; `getAvailability()` waits as well and answers `speech: false` when the engine has not started by then.
+
+The native contract is in the [package README](../../packages/plugins/speech/README.md).
+
 ## Capabilities
 
 Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
@@ -399,6 +420,7 @@ Each built-in plugin that needs a native handler is gated by a flag in `wear.con
 | `capabilities.motion`        | `false` | The motion handler; on watchOS `NSMotionUsageDescription` from `watchos.motionUsageDescription`, on Wear OS the activity-recognition permission for steps.                                           |
 | `capabilities.buttons`       | `false` | The buttons handler; on Wear OS `androidx.wear:wear-input` for the button list.                                                                                                                      |
 | `capabilities.location`      | `false` | The location handler; on watchOS `NSLocationWhenInUseUsageDescription` from `watchos.locationUsageDescription`, on Wear OS the fine and coarse location permissions and the fused location provider. |
+| `capabilities.speech`        | `false` | The speech handler; on Wear OS a `<queries>` entry for the text-to-speech service in the manifest.                                                                                                   |
 
 ```json wear.config.json fragment
 {
@@ -416,7 +438,7 @@ A call to a built-in plugin whose capability is off fails with the setting to ch
 Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync
 ```
 
-A key that is not one of the eleven is rejected by the configuration check (`capabilities.<key> is not a known capability`).
+A key that is not one of the twelve is rejected by the configuration check (`capabilities.<key> is not a known capability`).
 
 ## Writing a native plugin
 
@@ -473,4 +495,4 @@ A call to a plugin name that has no handler fails with `<plugin>.<method> is not
 
 ## Native contracts of the built-in plugins
 
-Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), and [buttons](../../packages/plugins/buttons/README.md).
+Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), [buttons](../../packages/plugins/buttons/README.md), and [speech](../../packages/plugins/speech/README.md).

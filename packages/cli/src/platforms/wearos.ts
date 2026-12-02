@@ -39,6 +39,7 @@ import {
 } from './wearos-kotlin-tests'
 import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './wearos-location'
 import { wearButtonsKt, wearButtonsModelKt, wearButtonsModelTestKt } from './wearos-buttons'
+import { wearSpeechKt, wearSpeechModelKt, wearSpeechModelTestKt } from './wearos-speech'
 import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
@@ -352,6 +353,10 @@ ${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" /
 ${
   caps.location
     ? '  <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n  <uses-feature android:name="android.hardware.location.network" android:required="false" />\n'
+    : ''
+}${
+  caps.speech
+    ? '\n  <!-- Speech plugin: lets the app find the text-to-speech engine (package visibility). -->\n  <queries>\n    <intent>\n      <action android:name="android.intent.action.TTS_SERVICE" />\n    </intent>\n  </queries>\n'
     : ''
 }
 
@@ -1102,6 +1107,15 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearButtonsModel.kt`, content: wearButtonsModelKt() },
             { path: `${sourceDir}/WearButtonsSource.kt`, content: wearButtonsKt() },
             { path: `${testDir}/WearButtonsModelTest.kt`, content: wearButtonsModelTestKt() },
+          ]
+        : []),
+      // The Speech sources exist only with the capability on; `wear sync` deletes
+      // them when it is turned off again.
+      ...(caps.speech
+        ? [
+            { path: `${sourceDir}/WearSpeechModel.kt`, content: wearSpeechModelKt() },
+            { path: `${sourceDir}/WearSpeechSource.kt`, content: wearSpeechKt() },
+            { path: `${testDir}/WearSpeechModelTest.kt`, content: wearSpeechModelTestKt() },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

@@ -31,6 +31,7 @@ import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
 import { wearMotionSwift } from './watchos-motion'
 import { wearLocationSwift } from './watchos-location'
+import { wearSpeechSwift } from './watchos-speech'
 import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { ConfigError, requireHealthUsageDescriptions } from '../config'
@@ -466,6 +467,10 @@ export const watchosPlatform: PlatformDefinition = {
       // Core Location and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).location
         ? [{ path: 'Sources/WearLocation.swift', content: wearLocationSwift }]
+        : []),
+      // The speech synthesizer, the tone player and the plugin calls; only with the capability.
+      ...(resolveCapabilities(ctx.config).speech
+        ? [{ path: 'Sources/WearSpeech.swift', content: wearSpeechSwift }]
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications

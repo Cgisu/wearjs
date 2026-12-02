@@ -56,8 +56,8 @@ export interface WearConfig {
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location` and
-   * `buttons` are opt-in.
+   * `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`,
+   * `buttons` and `speech` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -82,6 +82,8 @@ export interface WearConfig {
     location?: boolean
     /** Multifunction button presses via @wearjs/plugin-buttons. Default off. */
     buttons?: boolean
+    /** Spoken text and cue sounds via @wearjs/plugin-speech. Default off. */
+    speech?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS

@@ -90,6 +90,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     motion: true,
     location: true,
     buttons: true,
+    speech: true,
   },
   network: { allow: ['api.example.com'] },
   push: {

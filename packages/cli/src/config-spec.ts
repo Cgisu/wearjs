@@ -273,6 +273,13 @@ export const CONFIG_SPEC = {
           "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it adds androidx.wear:wear-input; watchOS gives apps no hardware buttons.",
         example: true,
       },
+      speech: {
+        type: 'boolean',
+        default: false,
+        description:
+          'Spoken text and short cue sounds through @wearjs/plugin-speech. On watchOS AVSpeechSynthesizer and synthesized tones; on Wear OS TextToSpeech, with the text-to-speech service query in the manifest, and synthesized tones.',
+        example: true,
+      },
     },
   },
   network: {

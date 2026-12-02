@@ -315,8 +315,12 @@ keeps alive. In this order:
    the script while it listens. Remaining: the Wear OS one-handed gesture
    (its library needs compileSdk 37 and Android Gradle plugin 9.1), and a
    run on a Wear OS watch.
-8. **speech and cues** — spoken text and short cue sounds for timers and
-   workouts.
+8. **speech and cues** — in place behind `capabilities.speech`: spoken
+   text with a rate and a language, interrupted by the next speech or by
+   `stop`, and five short cue sounds synthesized as tones; while they
+   play, the shell asks the system to lower other audio
+   (AVSpeechSynthesizer and AVAudioEngine on watchOS, TextToSpeech and
+   AudioTrack on Wear OS). Remaining: a run on a Wear OS watch.
 9. **sign-in** — Sign in with Apple and saved passwords on watchOS,
    Credential Manager on Wear OS, and OAuth that hands the browser step to
    the phone. Tokens go to secure storage; no password is typed on the
