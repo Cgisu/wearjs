@@ -487,10 +487,11 @@ engine sandbox in release hardening.
   treatments as the schema grows (v2 forms/images), and closer-to-mockup
   polish without flattening each platform's native feel (Wear chips, watchOS
   crown scrolling).
-- **Development code in release bundles**: the developer-tools hook is
-  inert in release builds but still part of the bundle, because the packages
-  build as CommonJS and the bundler cannot remove calls across modules.
-  Minification keeps the cost small; ESM builds would remove it.
+- **Development fallbacks in release bundles**: a plugin picks its
+  development fallback (`DevHealth`, `DevStorage`, …) by platform at run
+  time, so a release bundle still carries the fallbacks of the plugins it
+  uses. The developer-tools hook, the protocol and the development event
+  routes are no longer part of release bundles.
 - **Wear OS target API**: the shell targets API 35, the current floor for
   Wear OS apps on Google Play. Target 36 replaces the heart-rate permission
   and keeps an app resumed in ambient mode; target 37 adds a local-network

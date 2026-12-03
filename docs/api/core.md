@@ -41,7 +41,13 @@ function devtoolsEnabled(): boolean
 ```
 
 True only in builds that define `__WEAR_DEV__` as `true` (`wear sync --dev`).
-Read on every call so the bundler can fold it away when it is `false`.
+
+The runtime guards its development code with this expression written out
+in place, `if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true)`,
+not with a call to this function: the bundler folds the expression to
+`false` in a release bundle and leaves out what the branch references, but
+it does not inline a function from another module, so a guarding call
+would keep the branch and this module.
 
 ### `emitDevtools`
 

@@ -22,21 +22,30 @@
   ],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "module": "dist/esm/index.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "module": "./dist/esm/index.js",
       "default": "./dist/index.js"
     },
     "./devtools": {
       "types": "./dist/devtools/index.d.ts",
+      "module": "./dist/esm/devtools/index.js",
       "default": "./dist/devtools/index.js"
     }
   },
   "files": [
     "dist"
   ],
+  "sideEffects": [
+    "./dist/dev-events.js",
+    "./dist/devtools/hook.js",
+    "./dist/esm/dev-events.js",
+    "./dist/esm/devtools/hook.js"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json",
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run build"
   },

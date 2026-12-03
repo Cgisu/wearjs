@@ -1,5 +1,4 @@
 import {
-  devtoolsEnabled,
   emitDevtools,
   getBridge,
   getPlatform,
@@ -20,6 +19,14 @@ import {
 } from './schema/nodes'
 import { Store } from './store'
 import { defineTheme, onThemeChange } from './theme'
+
+/**
+ * Defined by the CLI: `true` in development bundles, `false` in release
+ * bundles. Development-only code sits inside a check of it written out in
+ * place (not a function call), which the bundler folds, so a release bundle
+ * contains none of that code.
+ */
+declare const __WEAR_DEV__: unknown
 
 // How many past renders keep their handler tables, so a tap on a tree that is
 // one or two renders behind still reaches the handler it was drawn from.
@@ -327,14 +334,14 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     // Read before anything renders, so the first render is the restored screen.
     const restored = this.takeRestored()
     this.unsubscribeStore = this.store.subscribe(() => {
-      if (devtoolsEnabled()) {
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
         this.emitState()
       }
       this.render()
     })
     this.unsubscribeTheme = onThemeChange(() => this.render())
     this.unsubscribeActions = this.host.onAction(action => this.dispatch(action))
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.startDevtools()
     }
     this.unsubscribeLifecycle = this.host.onLifecycle?.(phase => this.handlePhase(phase))
@@ -527,7 +534,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (def.canEnter) {
       const verdict = def.canEnter(this.contextFor(params))
       if (verdict === false) {
-        if (devtoolsEnabled()) {
+        if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
           this.emitNavigation('blocked')
         }
         return
@@ -539,7 +546,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
             `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
           )
         }
-        if (devtoolsEnabled()) {
+        if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
           this.emitNavigation('redirect')
         }
         this.enter(verdict.redirect, verdict.params ?? {}, next)
@@ -547,7 +554,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
     }
     this.stack.push({ screenId, params })
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.emitNavigation('push')
     }
     this.render()
@@ -562,7 +569,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       const leaving = this.currentFrame()
       this.screenDef(leaving.screenId).onLeave?.(this.context())
       this.stack.pop()
-      if (devtoolsEnabled()) {
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
         this.emitNavigation('back')
       }
       this.render()
@@ -622,7 +629,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.renderPending = true
       return
     }
-    const started = devtoolsEnabled() ? Date.now() : 0
+    const started = typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true ? Date.now() : 0
     const screenId = this.currentFrame().screenId
     const screenFn = this.screenDef(screenId).render
     const registry = new HandlerRegistry()
@@ -648,7 +655,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.registries.set(renderId, { registry, frame: this.currentFrame() })
     this.registries.delete(renderId - RENDER_HISTORY)
     const payload = renderPayload(screen, this.stack.length > 1, renderId, this.stack.length - 1)
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.lastRender = {
         type: 'render',
         screenId,
@@ -660,94 +667,107 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
     }
     this.host.render(payload)
-    if (this.lastRender) {
-      emitDevtools(this.lastRender)
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      if (this.lastRender) {
+        emitDevtools(this.lastRender)
+      }
     }
   }
 
   private emitNavigation(reason: 'push' | 'back' | 'redirect' | 'blocked' | 'snapshot'): void {
-    emitDevtools({
-      type: 'navigation',
-      stack: this.stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
-      reason,
-    })
+    // Development builds only; a release bundle keeps an empty method.
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      emitDevtools({
+        type: 'navigation',
+        stack: this.stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
+        reason,
+      })
+    }
   }
 
   private emitState(): void {
-    const next = this.store.get()
-    const previous = this.lastState as Record<string, unknown> | undefined
-    const current = next as Record<string, unknown>
-    const changedKeys = Object.keys(current).filter(
-      key => previous === undefined || !Object.is(previous[key], current[key]),
-    )
-    this.lastState = next
-    emitDevtools({ type: 'state', scope: 'app', state: next, changedKeys })
+    // Development builds only; a release bundle keeps an empty method.
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      const next = this.store.get()
+      const previous = this.lastState as Record<string, unknown> | undefined
+      const current = next as Record<string, unknown>
+      const changedKeys = Object.keys(current).filter(
+        key => previous === undefined || !Object.is(previous[key], current[key]),
+      )
+      this.lastState = next
+      emitDevtools({ type: 'state', scope: 'app', state: next, changedKeys })
+    }
   }
 
   private emitSnapshot(): void {
-    emitDevtools({
-      type: 'hello',
-      platform: getPlatform(),
-      protocolVersion: DEVTOOLS_PROTOCOL_VERSION,
-      schemaVersion: SCHEMA_VERSION,
-    })
-    this.emitNavigation('snapshot')
-    const state = this.store.get()
-    emitDevtools({ type: 'state', scope: 'app', state, changedKeys: Object.keys(state) })
-    for (const { name, store } of getNamedStores()) {
-      const current = store.getState()
+    // Development builds only; a release bundle keeps an empty method.
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({
-        type: 'state',
-        scope: 'store',
-        store: name,
-        state: current,
-        changedKeys: Object.keys(current),
+        type: 'hello',
+        platform: getPlatform(),
+        protocolVersion: DEVTOOLS_PROTOCOL_VERSION,
+        schemaVersion: SCHEMA_VERSION,
       })
-    }
-    if (this.lastRender) {
-      emitDevtools(this.lastRender)
-    }
-  }
-
-  // Dev builds only: announce the app, forward store changes, and accept
-  // commands from tools until stop().
-  private startDevtools(): void {
-    this.lastState = this.store.get()
-    // The whole starting picture, not only the greeting: a tool that reads
-    // the event buffer later sees the stack and the state without asking.
-    this.emitSnapshot()
-    this.devtoolsUnsubs = [
-      observeStores(change =>
+      this.emitNavigation('snapshot')
+      const state = this.store.get()
+      emitDevtools({ type: 'state', scope: 'app', state, changedKeys: Object.keys(state) })
+      for (const { name, store } of getNamedStores()) {
+        const current = store.getState()
         emitDevtools({
           type: 'state',
           scope: 'store',
-          store: change.name,
-          state: change.state,
-          changedKeys: change.changedKeys,
+          store: name,
+          state: current,
+          changedKeys: Object.keys(current),
+        })
+      }
+      if (this.lastRender) {
+        emitDevtools(this.lastRender)
+      }
+    }
+  }
+
+  // Dev builds only (a release bundle keeps an empty method): announce the
+  // app, forward store changes, and accept commands from tools until stop().
+  private startDevtools(): void {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      this.lastState = this.store.get()
+      // The whole starting picture, not only the greeting: a tool that reads
+      // the event buffer later sees the stack and the state without asking.
+      this.emitSnapshot()
+      this.devtoolsUnsubs = [
+        observeStores(change =>
+          emitDevtools({
+            type: 'state',
+            scope: 'store',
+            store: change.name,
+            state: change.state,
+            changedKeys: change.changedKeys,
+          }),
+        ),
+        onDevtoolsCommand('dispatchAction', command =>
+          this.dispatch({
+            handlerId: command.handlerId,
+            value: command.value as string | undefined,
+            renderId: command.renderId,
+          }),
+        ),
+        onDevtoolsCommand('setState', command => this.setState(command.partial as Partial<S>)),
+        onDevtoolsCommand('patchStore', command => {
+          const target = getNamedStores().find(entry => entry.name === command.store)
+          if (!target) {
+            throw new Error(`Unknown store "${command.store}"`)
+          }
+          target.store.setState(command.partial)
         }),
-      ),
-      onDevtoolsCommand('dispatchAction', command =>
-        this.dispatch({
-          handlerId: command.handlerId,
-          value: command.value as string | undefined,
-          renderId: command.renderId,
-        }),
-      ),
-      onDevtoolsCommand('setState', command => this.setState(command.partial as Partial<S>)),
-      onDevtoolsCommand('patchStore', command => {
-        const target = getNamedStores().find(entry => entry.name === command.store)
-        if (!target) {
-          throw new Error(`Unknown store "${command.store}"`)
-        }
-        target.store.setState(command.partial)
-      }),
-      onDevtoolsCommand('navigate', command =>
-        this.navigate(command.screenId, (command.params ?? {}) as RouteParams),
-      ),
-      onDevtoolsCommand('back', () => this.back()),
-      onDevtoolsCommand('setTheme', command => defineTheme(command.theme as GlanceTheme)),
-      onDevtoolsCommand('requestSnapshot', () => this.emitSnapshot()),
-    ]
+        onDevtoolsCommand('navigate', command =>
+          this.navigate(command.screenId, (command.params ?? {}) as RouteParams),
+        ),
+        onDevtoolsCommand('back', () => this.back()),
+        onDevtoolsCommand('setTheme', command => defineTheme(command.theme as GlanceTheme)),
+        onDevtoolsCommand('requestSnapshot', () => this.emitSnapshot()),
+      ]
+    }
   }
 
   private resubscribeWearx(stores: { subscribe(listener: () => void): () => void }[]): void {
@@ -808,7 +828,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private traceAction(action: ActionPayload, outcome: ActionOutcome): void {
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({
         type: 'action',
         handlerId: action.handlerId,

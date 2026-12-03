@@ -25,7 +25,13 @@ type CommandOf<T extends DevtoolsCommandType> = Extract<DevtoolsCommand, { type:
 
 /**
  * True only in builds that define `__WEAR_DEV__` as `true` (`wear sync --dev`).
- * Read on every call so the bundler can fold it away when it is `false`.
+ *
+ * The runtime guards its development code with this expression written out
+ * in place, `if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true)`,
+ * not with a call to this function: the bundler folds the expression to
+ * `false` in a release bundle and leaves out what the branch references, but
+ * it does not inline a function from another module, so a guarding call
+ * would keep the branch and this module.
  */
 export function devtoolsEnabled(): boolean {
   return typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true
@@ -272,10 +278,13 @@ function restoreConsole(): void {
  * `log` event.
  */
 export function printUncaptured(method: ConsoleMethod, text: string): void {
-  const entry = captured.get(method)
-  if (entry) {
-    entry.original.call(console, text)
-    return
+  // Only a development build captures the console.
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+    const entry = captured.get(method)
+    if (entry) {
+      entry.original.call(console, text)
+      return
+    }
   }
   const fn = (console as unknown as Record<string, unknown>)[method]
   if (typeof fn === 'function') {
@@ -469,7 +478,7 @@ function attach(): void {
 
 // A dev build exposes the hook from load, so a transport can subscribe before
 // the app starts.
-if (devtoolsEnabled()) {
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
   attach()
 }
 
@@ -509,9 +518,13 @@ function buildCapabilities(): Record<string, boolean> | undefined {
 
 /** Publish an event to tools. A no-op unless dev tools are enabled; never throws. */
 export function emitDevtools(event: DevtoolsEventInput): void {
-  if (!devtoolsEnabled()) {
-    return
+  // The call stays inside the check, so a release bundle keeps an empty function.
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+    publish(event)
   }
+}
+
+function publish(event: DevtoolsEventInput): void {
   let safe: DevtoolsEvent
   try {
     attach()
@@ -556,9 +569,16 @@ export function onDevtoolsCommand<T extends DevtoolsCommandType>(
   type: T,
   handler: (command: CommandOf<T>) => void,
 ): () => void {
-  if (!devtoolsEnabled()) {
-    return () => undefined
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+    return addCommandHandler(type, handler)
   }
+  return () => undefined
+}
+
+function addCommandHandler<T extends DevtoolsCommandType>(
+  type: T,
+  handler: (command: CommandOf<T>) => void,
+): () => void {
   attach()
   const list = handlers.get(type) ?? []
   list.push(handler as (command: never) => void)

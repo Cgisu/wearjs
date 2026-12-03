@@ -1,4 +1,7 @@
-import { devtoolsEnabled, emitDevtools, printUncaptured } from './devtools/hook'
+import { emitDevtools, printUncaptured } from './devtools/hook'
+
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
 
 export type ErrorReporter = (error: unknown, context: string) => void
 
@@ -33,7 +36,7 @@ export function setErrorReporter(fn?: ErrorReporter): void {
  * handler that threw). Never throws itself.
  */
 export function reportError(error: unknown, context: string): void {
-  if (devtoolsEnabled()) {
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
     const { line, stack } = describe(error)
     emitDevtools({
       type: 'error',

@@ -159,6 +159,12 @@ export function buildDeviceBundleDetailed(
     // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
+    // A package's ES module build (the `module` export condition of the
+    // wear.js packages), so the bundler drops what the app does not use and
+    // the code that only a `__WEAR_DEV__` build reaches. A CommonJS module is
+    // bundled whole. `module` also applies to `require`, so a package that is
+    // both imported and required is bundled once.
+    conditions: ['module'],
     define: bundleDefine(dev, dev ? devCapabilities(projectDir) : undefined),
     absWorkingDir: projectDir,
     logLevel: 'silent',
@@ -199,9 +205,9 @@ export function buildDeviceBundleDetailed(
     ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
     : transpiled.outputText
   // Stage 3, release bundles only: minify. The engines parse the script on
-  // every launch, and with `__WEAR_DEV__` false this also removes the
-  // branches that only development builds take. Development bundles stay
-  // readable so error positions are useful.
+  // every launch. Stage 1 already left out the modules that only development
+  // builds reach; minifying removes the empty `if (false)` branches that
+  // remain. Development bundles stay readable so error positions are useful.
   if (!dev) {
     return {
       code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,

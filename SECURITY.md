@@ -46,7 +46,7 @@ Notes for researchers:
   sessions use a separate per-start token that is never part of the page,
   and `--embed` a third one that only allows the page to be framed. The
   developer-tools hook exists only in development bundles
-  (`__WEAR_DEV__`); release bundles never attach it.
+  (`__WEAR_DEV__`); release bundles do not contain it.
 - The shells' side of the development channel is compiled into debug
   builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS.
   It is configured at launch (environment variables, intent extras) and

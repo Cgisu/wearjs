@@ -1,6 +1,9 @@
 import { devtoolsEnabled, emitDevtools, onDevtoolsCommand } from './devtools/hook'
 import { getPlatform } from './platform'
 
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
 /** Delivers one simulated event to a development fallback. */
 export type DevPluginEventReceiver = (event: string, data: unknown) => void
 
@@ -42,9 +45,15 @@ function installRoute(): void {
  * Returns an unsubscribe; a no-op unless developer tools are enabled.
  */
 export function onDevPluginEvent(plugin: string, receive: DevPluginEventReceiver): () => void {
-  if (!devtoolsEnabled()) {
-    return () => undefined
+  // The development path stays inside the check, so a release bundle keeps an
+  // empty function and none of the route.
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+    return addReceiver(plugin, receive)
   }
+  return () => undefined
+}
+
+function addReceiver(plugin: string, receive: DevPluginEventReceiver): () => void {
   installRoute()
   const list = receivers.get(plugin) ?? []
   list.push(receive)
@@ -68,4 +77,6 @@ export function resetDevPluginEvents(): void {
 
 // A development build routes the command from load, so an event for a plugin
 // the app has not created yet still reaches the tools' event list.
-installRoute()
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  installRoute()
+}

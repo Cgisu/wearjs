@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `@wearjs/core`, `@wearjs/wearx`, `@wearjs/ui` and the plugins also ship
+  an ES module build, offered under the `module` export condition beside
+  the CommonJS build, and declare `sideEffects`. `wear sync` bundles that
+  build, so a release bundle no longer contains the developer-tools hook,
+  the protocol or the routes of development events, and leaves out the code
+  an app does not use. The release bundle of `examples/workouts` goes from
+  60,833 to 29,727 bytes, that of `examples/run-coach` from 107,133 to
+  71,883 bytes. Imports do not change; Node.js and `require` keep loading
+  the CommonJS build.
+- `wear sync` resolves the `module` export condition of every package the
+  app imports, as webpack, Rollup and esbuild's browser builds do.
+
 - The Chrome and Visual Studio Code extensions draw a new icon: a "w." in the
   wear.js green on a dark rounded tile, the same mark in both. The Chrome
   store icon (128 px) has 96 px of artwork inside 16 px of transparent

@@ -1,8 +1,11 @@
-import { devtoolsEnabled, emitDevtools, onDevtoolsCommand } from './devtools/hook'
+import { emitDevtools, onDevtoolsCommand } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
 import { EventEmitter } from './events'
 import type { PlatformGlobals } from './platform'
 import type { PluginListenerHandle, WearPlatform } from './types'
+
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
 
 /** Message posted to the host shell for every native call. */
 export interface BridgeRequest {
@@ -84,7 +87,8 @@ export class NativeBridge {
         this.pending.delete(callbackId)
         fn(value)
       }
-      const startedAt = devtoolsEnabled() ? Date.now() : 0
+      const startedAt =
+        typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true ? Date.now() : 0
       const redact = options.redact === true
       this.pending.set(callbackId, {
         resolve: settle(resolve as (value: never) => void) as (value: unknown) => void,
@@ -116,7 +120,7 @@ export class NativeBridge {
         }, options.timeoutMs)
       }
       try {
-        if (devtoolsEnabled()) {
+        if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
           emitDevtools({
             type: 'bridge',
             phase: 'request',
@@ -200,7 +204,7 @@ export class NativeBridge {
 
   /** Deliver an already-parsed event to listeners; the path every native event takes. */
   deliverEvent(plugin: string, event: string, data?: unknown): void {
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({ type: 'bridge', phase: 'event', plugin, event, data })
     }
     this.events.emit(`${plugin}:${event}`, data)
@@ -215,7 +219,7 @@ export class NativeBridge {
     data?: unknown,
     error?: string,
   ): void {
-    if (devtoolsEnabled()) {
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({
         type: 'bridge',
         phase: 'response',
@@ -265,9 +269,11 @@ export function getBridge(platform: WearPlatform): NativeBridge {
   if (!sharedBridge) {
     const created = createNativeBridge(globalThis as BridgeGlobals, platform)
     sharedBridge = created
-    stopDevtoolsCommands = onDevtoolsCommand('emitPluginEvent', command =>
-      created.deliverEvent(command.plugin, command.event, command.data),
-    )
+    if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+      stopDevtoolsCommands = onDevtoolsCommand('emitPluginEvent', command =>
+        created.deliverEvent(command.plugin, command.event, command.data),
+      )
+    }
   }
   return sharedBridge
 }
