@@ -273,6 +273,7 @@ const checkEvent = (event: unknown): 'revoked' => {
 /** Calls that carry credentials stay out of developer-tools events. */
 const SECRET = { redact: true }
 
+/** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeSignIn implements SignInPlugin {
   getAvailability(): Promise<SignInAvailability> {
     return getBridge(getPlatform()).call<SignInAvailability>('SignIn', 'getAvailability')
@@ -410,6 +411,7 @@ export class DevSignIn implements SignInPlugin {
 
 export { BridgeSignIn }
 
+/** The `SignIn` plugin: {@link BridgeSignIn} on watchOS and Wear OS, {@link DevSignIn} in development. */
 export const SignIn = registerPlugin<SignInPlugin>('SignIn', {
   watchos: () => new BridgeSignIn(),
   wearos: () => new BridgeSignIn(),

@@ -258,6 +258,7 @@ export class DevPhoneLink implements PhoneLinkPlugin {
 
 export { BridgePhoneLink }
 
+/** The `PhoneLink` plugin: {@link BridgePhoneLink} on watchOS and Wear OS, {@link DevPhoneLink} in development. */
 export const PhoneLink = registerPlugin<PhoneLinkPlugin>('PhoneLink', {
   watchos: () => new BridgePhoneLink(),
   wearos: () => new BridgePhoneLink(),

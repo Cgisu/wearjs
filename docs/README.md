@@ -23,16 +23,19 @@ The finished tutorial app is [`examples/workouts`](../examples/workouts/README.m
 
 ## References
 
-Two references are generated from the code and live in the package READMEs, so the guide links to them instead of repeating them.
+The references are generated from the code, so the guide links to them instead of repeating them.
 
 - [Render-tree reference](../packages/ui/README.md#render-tree-reference): every node, prop, color, and role, generated from the schema both native renderers implement.
 - [CLI reference](../packages/cli/README.md#commands): every command and option, and [every `wear.config.json` key](../packages/cli/README.md#wearconfigjson).
+- JavaScript API reference: what the entry point of each package exports, with its signature and its comment, generated from the TypeScript sources: [`@wearjs/core`](api/core.md), [`@wearjs/ui`](api/ui.md), [`@wearjs/wearx`](api/wearx.md), [`@wearjs/plugin-attestation`](api/plugin-attestation.md), [`@wearjs/plugin-buttons`](api/plugin-buttons.md), [`@wearjs/plugin-haptics`](api/plugin-haptics.md), [`@wearjs/plugin-health`](api/plugin-health.md), [`@wearjs/plugin-location`](api/plugin-location.md), [`@wearjs/plugin-motion`](api/plugin-motion.md), [`@wearjs/plugin-notifications`](api/plugin-notifications.md), [`@wearjs/plugin-phone-link`](api/plugin-phone-link.md), [`@wearjs/plugin-secure-storage`](api/plugin-secure-storage.md), [`@wearjs/plugin-sessions`](api/plugin-sessions.md), [`@wearjs/plugin-sign-in`](api/plugin-sign-in.md), [`@wearjs/plugin-speech`](api/plugin-speech.md), and [`@wearjs/plugin-storage`](api/plugin-storage.md).
+
+`pnpm reference` regenerates all of them, and a test fails when one is out of date.
 
 The README of each package, [`@wearjs/core`](../packages/core/README.md), [`@wearjs/wearx`](../packages/wearx/README.md), [`@wearjs/preview`](../packages/preview/README.md), and [`@wearjs/devtools`](../packages/devtools/README.md), covers that package's API in more detail. [SECURITY.md](../SECURITY.md) describes the security model.
 
 ## How the examples are kept true
 
-The guide is plain Markdown, and a test reads it. `npx jest --selectProjects docs` runs `docs/guide.spec.ts`, which
+The guide is plain Markdown, and a test reads it. `npx jest --selectProjects docs` runs `docs/api-reference.spec.ts`, which compares the pages under `docs/api/` with what `docs/api-reference.ts` generates, and `docs/guide.spec.ts`, which
 
 - runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
 - runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;

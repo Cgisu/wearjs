@@ -295,6 +295,7 @@ export class DevHealth implements HealthPlugin {
 
 export { BridgeHealth }
 
+/** The `Health` plugin: {@link BridgeHealth} on watchOS and Wear OS, {@link DevHealth} in development. */
 export const Health = registerPlugin<HealthPlugin>('Health', {
   watchos: () => new BridgeHealth(),
   wearos: () => new BridgeHealth(),

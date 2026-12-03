@@ -159,11 +159,11 @@ around it. In order:
    bundle from the development machine is a debug-build-only path —
    release builds keep running the bundled script only (see Non-goals).
 2. **Docs generated from source** — the node reference is generated from
-   the schema descriptors, and the CLI's command and `wear.config.json`
-   references from the registered commands and the configuration spec.
-   Remaining: the same for the JS API (from the
-   TypeScript types), guide prose in the docs site, and wiring the generated
-   pages into it.
+   the schema descriptors, the CLI's command and `wear.config.json`
+   references from the registered commands and the configuration spec, and
+   the JavaScript API reference (one page per public package) from the
+   TypeScript sources. Remaining: guide prose in the docs site, and wiring
+   the generated pages into it.
 3. **Schema v2, second wave** — `icon` is in place: 51 glyphs drawn with
    SF Symbols on watchOS and, on Wear OS, the Material icons that ship with
    Compose or vectors drawn for wear.js, as a node and as an optional leading

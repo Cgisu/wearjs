@@ -70,6 +70,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `examples` runs its unit tests, `pnpm typecheck` checks its types, and the
   `docs` project bundles it for both shells and drives a run with every
   plugin answering and with every plugin turned off.
+- A JavaScript API reference generated from the TypeScript sources: one page
+  under `docs/api/` for `@wearjs/core`, `@wearjs/ui`, `@wearjs/wearx`, and
+  each plugin, with every export of the package's entry point, its signature
+  and its comment. The guide index links the pages; `pnpm reference`
+  regenerates them, and a test fails when one is out of date. The plugin
+  objects, the watch implementations of the plugins, and the `W*`
+  components have comments now.
 - `@wearjs/plugin-attestation` behind `capabilities.attestation`: evidence
   for the app's own server that a request comes from the genuine app on a
   genuine device. On watchOS App Attest keys, attestations and assertions

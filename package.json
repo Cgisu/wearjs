@@ -34,7 +34,7 @@
     "lint": "eslint packages docs examples e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "reference": "UPDATE_REFERENCE=1 jest --selectProjects ui cli -t reference && UPDATE_REFERENCE=1 jest --selectProjects devtools -t 'recorded session'",
+    "reference": "UPDATE_REFERENCE=1 jest --selectProjects ui cli -t reference && UPDATE_REFERENCE=1 jest --selectProjects devtools -t 'recorded session' && UPDATE_REFERENCE=1 jest --selectProjects docs -- docs/api-reference.spec.ts",
     "typecheck": "pnpm -r run typecheck && tsc -p examples/run-coach/tsconfig.workspace.json"
   },
   "devDependencies": {

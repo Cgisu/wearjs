@@ -41,6 +41,7 @@ const checkEvent = (event: unknown): 'press' => {
   return event
 }
 
+/** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeButtons implements ButtonsPlugin {
   private listeners = 0
 
@@ -100,6 +101,7 @@ export class DevButtons implements ButtonsPlugin {
 
 export { BridgeButtons }
 
+/** The `Buttons` plugin: {@link BridgeButtons} on watchOS and Wear OS, {@link DevButtons} in development. */
 export const Buttons = registerPlugin<ButtonsPlugin>('Buttons', {
   watchos: () => new BridgeButtons(),
   wearos: () => new BridgeButtons(),

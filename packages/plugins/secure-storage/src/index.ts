@@ -145,6 +145,7 @@ export class DevSecureStorage implements SecureStoragePlugin {
 
 export { BridgeSecureStorage }
 
+/** The `SecureStorage` plugin: {@link BridgeSecureStorage} on watchOS and Wear OS, {@link DevSecureStorage} in development. */
 export const SecureStorage = registerPlugin<SecureStoragePlugin>('SecureStorage', {
   watchos: () => new BridgeSecureStorage(),
   wearos: () => new BridgeSecureStorage(),

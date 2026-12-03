@@ -148,6 +148,7 @@ export interface LocationPlugin {
   ): Promise<PluginListenerHandle>
 }
 
+/** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeLocation implements LocationPlugin {
   checkPermissions(): Promise<LocationPermissionStatus> {
     return getBridge(getPlatform()).call('Location', 'checkPermissions')
@@ -249,6 +250,7 @@ export class DevLocation implements LocationPlugin {
 
 export { BridgeLocation }
 
+/** The `Location` plugin: {@link BridgeLocation} on watchOS and Wear OS, {@link DevLocation} in development. */
 export const Location = registerPlugin<LocationPlugin>('Location', {
   watchos: () => new BridgeLocation(),
   wearos: () => new BridgeLocation(),

@@ -91,6 +91,7 @@ export interface SessionsPlugin {
   ): Promise<PluginListenerHandle>
 }
 
+/** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeSessions implements SessionsPlugin {
   async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
     const title = checkTitle('start', options?.title)
@@ -187,6 +188,7 @@ export class DevSessions implements SessionsPlugin {
 
 export { BridgeSessions }
 
+/** The `Sessions` plugin: {@link BridgeSessions} on watchOS and Wear OS, {@link DevSessions} in development. */
 export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
   watchos: () => new BridgeSessions(),
   wearos: () => new BridgeSessions(),

@@ -103,6 +103,7 @@ export interface MotionPlugin {
 
 type MotionData = AxisBatch & StepsReading & AltitudeReading
 
+/** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeMotion implements MotionPlugin {
   getAvailability(): Promise<MotionAvailability> {
     return getBridge(getPlatform()).call<MotionAvailability>('Motion', 'getAvailability')
@@ -201,6 +202,7 @@ export class DevMotion implements MotionPlugin {
 
 export { BridgeMotion }
 
+/** The `Motion` plugin: {@link BridgeMotion} on watchOS and Wear OS, {@link DevMotion} in development. */
 export const Motion = registerPlugin<MotionPlugin>('Motion', {
   watchos: () => new BridgeMotion(),
   wearos: () => new BridgeMotion(),

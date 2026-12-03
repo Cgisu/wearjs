@@ -142,6 +142,7 @@ export interface SpeechPlugin {
   playCue(options: { cue: SpeechCue }): Promise<void>
 }
 
+/** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeSpeech implements SpeechPlugin {
   getAvailability(): Promise<SpeechAvailability> {
     return getBridge(getPlatform()).call<SpeechAvailability>('Speech', 'getAvailability')
@@ -225,6 +226,7 @@ export class DevSpeech implements SpeechPlugin {
 
 export { BridgeSpeech }
 
+/** The `Speech` plugin: {@link BridgeSpeech} on watchOS and Wear OS, {@link DevSpeech} in development. */
 export const Speech = registerPlugin<SpeechPlugin>('Speech', {
   watchos: () => new BridgeSpeech(),
   wearos: () => new BridgeSpeech(),

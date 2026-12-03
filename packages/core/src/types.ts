@@ -9,8 +9,10 @@
  */
 export type WearPlatform = 'watchos' | 'wearos' | 'dev'
 
+/** Every {@link WearPlatform}. */
 export const WEAR_PLATFORMS: readonly WearPlatform[] = ['watchos', 'wearos', 'dev']
 
+/** Whether `value` is one of {@link WEAR_PLATFORMS}. */
 export const isWearPlatform = (value: unknown): value is WearPlatform =>
   typeof value === 'string' && (WEAR_PLATFORMS as string[]).includes(value)
 

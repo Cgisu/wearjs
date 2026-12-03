@@ -15,8 +15,17 @@ export default [
   {
     ignores: ['**/dist/', '**/node_modules/', 'coverage/', 'docs/', '**/*.d.ts'],
   },
-  // The guide's test file lives in docs/; everything else there is Markdown.
-  { ignores: ['!docs/', 'docs/*', '!docs/guide.spec.ts'] },
+  // The guide's test file and the API reference generator with its test live
+  // in docs/; everything else there is Markdown.
+  {
+    ignores: [
+      '!docs/',
+      'docs/*',
+      '!docs/guide.spec.ts',
+      '!docs/api-reference.ts',
+      '!docs/api-reference.spec.ts',
+    ],
+  },
   js.configs.recommended,
   {
     files: ['packages/cli/bin/**/*.js', 'packages/create-wear/bin/**/*.js'],

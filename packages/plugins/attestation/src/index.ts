@@ -159,6 +159,7 @@ export interface AttestationPlugin {
 /** Calls that carry key ids, attestations, assertions or tokens stay out of developer-tools events. */
 const SECRET = { redact: true }
 
+/** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeAttestation implements AttestationPlugin {
   getAvailability(): Promise<AttestationAvailability> {
     return getBridge(getPlatform()).call<AttestationAvailability>('Attestation', 'getAvailability')
@@ -289,6 +290,7 @@ export class DevAttestation implements AttestationPlugin {
 
 export { BridgeAttestation }
 
+/** The `Attestation` plugin: {@link BridgeAttestation} on watchOS and Wear OS, {@link DevAttestation} in development. */
 export const Attestation = registerPlugin<AttestationPlugin>('Attestation', {
   watchos: () => new BridgeAttestation(),
   wearos: () => new BridgeAttestation(),

@@ -24,20 +24,35 @@ import {
  * The lowercase builders remain the internal node primitives.
  */
 export const WScreen = screen
+/** {@link text} under its component name. */
 export const WText = text
+/** {@link metric} under its component name. */
 export const WMetric = metric
+/** {@link list} under its component name. */
 export const WList = list
+/** {@link button} under its component name. */
 export const WButton = button
+/** {@link progressRing} under its component name. */
 export const WProgressRing = progressRing
+/** {@link spacer} under its component name. */
 export const WSpacer = spacer
+/** {@link toggle} under its component name. */
 export const WToggle = toggle
+/** {@link card} under its component name. */
 export const WCard = card
+/** {@link sectionHeader} under its component name. */
 export const WSectionHeader = sectionHeader
+/** {@link divider} under its component name. */
 export const WDivider = divider
+/** {@link icon} under its component name. */
 export const WIcon = icon
+/** {@link image} under its component name. */
 export const WImage = image
+/** {@link slider} under its component name. */
 export const WSlider = slider
+/** {@link stepper} under its component name. */
 export const WStepper = stepper
+/** {@link chip} under its component name. */
 export const WChip = chip
 
 /** Options for {@link defineGlance}. */

@@ -427,6 +427,7 @@ export class DevNotifications implements NotificationsPlugin {
 
 export { BridgeNotifications }
 
+/** The `Notifications` plugin: {@link BridgeNotifications} on watchOS and Wear OS, {@link DevNotifications} in development. */
 export const Notifications = registerPlugin<NotificationsPlugin>('Notifications', {
   watchos: () => new BridgeNotifications(),
   wearos: () => new BridgeNotifications(),
