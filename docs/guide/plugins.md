@@ -462,12 +462,12 @@ The server checks every credential before it creates the app's session, and it k
 
 - Fetch Apple's public keys from `https://appleid.apple.com/auth/keys` and verify the signature with the key whose `kid` the token's header names.
 - `iss` must be `https://appleid.apple.com`, `exp` in the future, and `nonce` the value the app passed, when it passed one.
-- `aud` must be the client id that asked for the token, the bundle id of the app. Decode a token from the watch app once to see which bundle id it carries, and accept only the ids the server expects.
+- `aud` must be the bundle id of the app that asked: for a watch app, its own bundle id, `watchos.bundleId` followed by `.watchkitapp`, not the id of the iPhone container. Accept only the ids the server expects.
 - `sub` is the user identifier, the same as `userId`; key the account on it, not on the email.
 
 **The Apple authorization code** (`authorizationCode`). Exchange it right away; it gives the server a refresh token, which it needs to revoke access later.
 
-- `POST https://appleid.apple.com/auth/token`, form-encoded, with `client_id` (the bundle id), `client_secret`, `code` and `grant_type=authorization_code`. A native app sends no `redirect_uri`.
+- `POST https://appleid.apple.com/auth/token`, form-encoded, with `client_id` (the same bundle id as `aud`, the watch app's for a watch app), `client_secret`, `code` and `grant_type=authorization_code`. A native app sends no `redirect_uri`.
 - The answer holds `access_token`, `refresh_token` and `id_token`. Validating the refresh token about once a day is allowed; more often can be throttled.
 - `client_secret` is a JSON Web Token the server signs with ES256 and the private key from the Apple Developer account, with `kid` (the key id) in the header and the claims `iss` (the team id), `iat`, `exp` (at most six months later), `aud` (`https://appleid.apple.com`) and `sub` (the client id).
 
