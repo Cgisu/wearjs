@@ -111,12 +111,16 @@ function badgeOf(panel: PanelDefinition): string | undefined {
       </span>
       <span class="wd-spacer"></span>
       <span class="wd-counts" aria-label="Session counts">
-        <span title="Renders">{{ snapshot.performance.renderCount }} renders</span>
+        <span title="Renders"
+          >{{ snapshot.performance.renderCount }}
+          {{ snapshot.performance.renderCount === 1 ? 'render' : 'renders' }}</span
+        >
         <span v-if="snapshot.console.errors > 0" class="wd-count-error">
-          {{ snapshot.console.errors }} errors
+          {{ snapshot.console.errors }} {{ snapshot.console.errors === 1 ? 'error' : 'errors' }}
         </span>
         <span v-if="snapshot.console.warnings > 0" class="wd-count-warn">
-          {{ snapshot.console.warnings }} warnings
+          {{ snapshot.console.warnings }}
+          {{ snapshot.console.warnings === 1 ? 'warning' : 'warnings' }}
         </span>
       </span>
       <button

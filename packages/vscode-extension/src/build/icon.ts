@@ -8,8 +8,6 @@ import { crc32 } from './crc32'
 export const ICON_SIZE = 128
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-const BACKGROUND = [0x0d, 0x11, 0x17]
-const RING = [0x4d, 0xf0, 0x8c]
 
 const chunk = (type: string, data: Buffer): Buffer => {
   const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
@@ -46,32 +44,89 @@ export const encodePngRgba = (width: number, height: number, rgba: Buffer): Buff
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
 
-/** A dark rounded square with a ring in the brand green, anti-aliased. */
-export const renderIcon = (size: number): Buffer => {
+// The wear.js mark, in units of the artwork box (0..1): a dark rounded tile
+// with a thin lighter edge, so it stays visible on dark backgrounds, and a
+// "w." in the brand green. The same drawing is in the other extension package;
+// a spec compares the two.
+const TILE = [0x10, 0x18, 0x14]
+const EDGE = [0x2c, 0x3d, 0x33]
+const GREEN = [0x4d, 0xdc, 0x8c]
+const CORNER = 0.22
+const EDGE_WIDTH = 0.035
+const STROKE = 0.1
+const W_POINTS: readonly (readonly [number, number])[] = [
+  [0.16, 0.34],
+  [0.28, 0.66],
+  [0.42, 0.4],
+  [0.56, 0.66],
+  [0.68, 0.34],
+]
+const DOT = { x: 0.8, y: 0.61, r: 0.07 }
+
+/** Distance from (px, py) to the segment a-b. */
+const segmentDistance = (
+  px: number,
+  py: number,
+  [ax, ay]: readonly [number, number],
+  [bx, by]: readonly [number, number],
+): number => {
+  const dx = bx - ax
+  const dy = by - ay
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy)
+}
+
+/**
+ * The mark as 8-bit RGBA pixels on a `size` square canvas, the artwork
+ * inset by `padding` pixels of full transparency on every side. Edges are
+ * anti-aliased from signed distances measured in pixels.
+ */
+export const drawMark = (size: number, padding = 0): Buffer => {
+  const art = size - 2 * padding
+  if (art <= 0) {
+    throw new Error(`drawMark: padding ${padding} leaves no room in ${size} px`)
+  }
   const rgba = Buffer.alloc(size * size * 4)
-  const center = size / 2
-  const radius = size * 0.22
-  const inner = size * 0.24
-  const outer = size * 0.36
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      const px = x + 0.5 - center
-      const py = y + 0.5 - center
-      // Signed distance to a rounded square that fills the canvas.
-      const qx = Math.abs(px) - (center - radius)
-      const qy = Math.abs(py) - (center - radius)
-      const square = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0)
-      const alpha = clamp01(0.5 - (square - radius))
-      const d = Math.hypot(px, py)
-      const ring = clamp01(Math.min(d - inner, outer - d) + 0.5)
+      // Pixel center in artwork units.
+      const u = (x + 0.5 - padding) / art
+      const v = (y + 0.5 - padding) / art
+      // Signed distance to the rounded tile, in pixels (negative inside).
+      const qx = Math.abs(u - 0.5) - (0.5 - CORNER)
+      const qy = Math.abs(v - 0.5) - (0.5 - CORNER)
+      const tile =
+        (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - CORNER) *
+        art
+      const coverage = clamp01(0.5 - tile)
+      if (coverage === 0) {
+        continue
+      }
+      const edge = clamp01(0.5 - (-tile - EDGE_WIDTH * art))
+      let stroke = Infinity
+      for (let i = 1; i < W_POINTS.length; i += 1) {
+        stroke = Math.min(
+          stroke,
+          segmentDistance(
+            u,
+            v,
+            W_POINTS[i - 1] as [number, number],
+            W_POINTS[i] as [number, number],
+          ),
+        )
+      }
+      const glyphDistance = Math.min(stroke - STROKE / 2, Math.hypot(u - DOT.x, v - DOT.y) - DOT.r)
+      const glyph = clamp01(0.5 - glyphDistance * art)
       const at = (y * size + x) * 4
       for (let channel = 0; channel < 3; channel += 1) {
-        const mixed =
-          (BACKGROUND[channel] as number) * (1 - ring) + (RING[channel] as number) * ring
-        rgba[at + channel] = Math.round(mixed)
+        const base = (TILE[channel] as number) * (1 - edge) + (EDGE[channel] as number) * edge
+        rgba[at + channel] = Math.round(base * (1 - glyph) + (GREEN[channel] as number) * glyph)
       }
-      rgba[at + 3] = Math.round(alpha * 255)
+      rgba[at + 3] = Math.round(coverage * 255)
     }
   }
-  return encodePngRgba(size, size, rgba)
+  return rgba
 }
+
+/** The extension icon, the whole canvas filled by the mark, as a PNG. */
+export const renderIcon = (size: number): Buffer => encodePngRgba(size, size, drawMark(size))

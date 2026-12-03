@@ -63,8 +63,22 @@ failure). Shared queries for the dev page and the inspector are in
 Library in `lib/`: `env.mjs` (paths, build check, `freePort`, `waitFor`),
 `browser.mjs` (`findBrowser`, `launchBrowser`, `Browser`, `Page`: `evaluate`,
 `waitFor`, `screenshot`, `takeErrors`, frame attach), `project.mjs`
-(`createProject`, `startDev`), `static-server.mjs`, `device-client.mjs`,
-`suite.mjs` (`runSuite`).
+(`createProject`, which copies `examples/workouts` or, with
+`{ example: 'run-coach' }`, `examples/run-coach`; `startDev`),
+`extension-panel.mjs` (the extension's panel page with a simulated
+`chrome.devtools`), `static-server.mjs`, `device-client.mjs`, `suite.mjs`
+(`runSuite`).
+
+## Store images
+
+`pnpm store:screenshots` (`store-screenshots.mjs`, not one of the checks) uses
+the same library to make the images of the Chrome Web Store and Marketplace
+listings: it runs `wear dev` on a copy of `examples/run-coach` with a planted
+error for the Console view, and captures at 1280 x 800, light and dark, the
+extension's panel page (`chrome/`) and the `wear dev` page (`dev-page/`) on the
+Tree, State, Bridge, Console and Performance views, then the 440 x 280 promo
+tile and the built icons. Every image is checked for its size. The output goes
+to `e2e/.store/`, which git ignores and `pnpm test:e2e` leaves alone.
 
 The files are not collected by jest: its `testMatch` lists only
 `packages/**/*.spec.ts` and `docs/**/*.spec.ts`, and these files end in

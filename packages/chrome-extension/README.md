@@ -22,10 +22,29 @@ root `pnpm build`) and fails with a message when it is missing. It writes:
 - `dist/`: the unpacked extension (`manifest.json`, pages, scripts, stylesheets, icons).
 - `dist/wearjs-devtools-extension.zip`: the same files as a zip, the store upload format.
 
-The icons are generated during the build, so no binary file is tracked. The
+The icons are generated during the build, so no binary file is tracked: the
+wear.js mark, a "w." in the brand green on a dark rounded tile. The 128 px icon
+is the store icon, 96 px of artwork inside 16 px of transparent padding; the
+16, 32 and 48 px icons fill their canvas. The
 manifest `version` is derived from `package.json`: a version needs one to four
 integers, so `0.1.0-alpha.1` becomes `0.1.0.1001` (alpha 1000+n, beta 2000+n,
 rc 3000+n, release 4000) and the original string is kept as `version_name`.
+
+## Store listing
+
+`store/listing.md` is the Chrome Web Store kit: the name, the summary (the
+manifest `description`, checked by `store/listing.spec.ts`), the detailed
+description, the privacy practices answers, the privacy policy text to host
+later, and the open decisions. The images come from the browser-check harness:
+
+```sh
+pnpm build
+pnpm store:screenshots
+```
+
+It writes the 1280 x 800 screenshots of the panel (light and dark), the
+440 x 280 promo tile drawn from `store/promo-tile.html`, and copies of the
+built icons into `e2e/.store/`, which git ignores.
 
 ## Load it in Chrome
 
@@ -78,4 +97,5 @@ open at once: each reads the hook independently.
 | `src/panel.ts`         | Panel entry: waits for events, then mounts the inspector     |
 | `src/devtools-page.ts` | DevTools page entry: creates the panel                       |
 | `src/build/`           | Manifest, icons, zip writer and the build function           |
+| `store/`               | Store listing kit and the promo tile template                |
 | `scripts/build.mjs`    | Command-line entry for the build                             |

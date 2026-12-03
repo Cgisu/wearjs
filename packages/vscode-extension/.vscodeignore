@@ -3,6 +3,7 @@
 node_modules/**
 scripts/**
 src/**
+store/**
 test/**
 tsconfig.json
 **/*.spec.ts

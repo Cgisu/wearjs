@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  The Chrome Web Store small promo tile, 440 x 280. `pnpm store:screenshots`
+  serves this page next to the built icons and captures it at that size.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>wear.js promo tile</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 440px;
+        height: 280px;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 18px;
+        box-sizing: border-box;
+        padding: 0 32px;
+        background: #111613;
+        color: #e5ebe7;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+      }
+      .title {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .title img {
+        width: 72px;
+        height: 72px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 34px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      h1 span {
+        color: #4ddc8c;
+      }
+      p {
+        margin: 0;
+        font-size: 17px;
+        line-height: 1.35;
+        color: #c3cec7;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .tabs span {
+        padding: 2px 5px;
+        border: 1px solid #2c3d33;
+        border-radius: 999px;
+        font-size: 11px;
+        color: #9aa8a0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="title">
+      <!-- The 128 px icon has 16 px of transparent padding; the artwork fills 75 % of it. -->
+      <img src="icon-128.png" alt="" />
+      <h1>wear.js <span>Inspector</span></h1>
+    </div>
+    <p>Inspect wear.js apps for Apple Watch and Wear OS in Chrome DevTools.</p>
+    <div class="tabs" aria-label="Panels">
+      <span>Tree</span><span>State</span><span>Navigation</span><span>Bridge</span
+      ><span>Console</span><span>Performance</span>
+    </div>
+  </body>
+</html>

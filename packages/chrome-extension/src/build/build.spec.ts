@@ -2,8 +2,8 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { buildExtension, ZIP_NAME } from './build'
-import { ICON_SIZES, renderIcon } from './icons'
-import { createManifest, mapVersion } from './manifest'
+import { ICON_SIZES, STORE_ICON_PADDING, drawMark, iconPadding, renderIcon } from './icons'
+import { MANIFEST_DESCRIPTION, createManifest, mapVersion } from './manifest'
 import { createZip } from './zip'
 import { crc32 } from '../crc32'
 import * as zlib from 'zlib'
@@ -30,6 +30,7 @@ describe('manifest', () => {
       expect(manifest).not.toHaveProperty(key)
     }
     expect(manifest.description.length).toBeLessThanOrEqual(132)
+    expect(manifest.description).toBe(MANIFEST_DESCRIPTION)
   })
 
   it.each([
@@ -118,6 +119,67 @@ describe('icons', () => {
     // Rounded corner is transparent, the center is the dark fill.
     expect(raw[1 + 3]).toBe(0)
     expect(png.subarray(png.length - 12).toString('latin1', 4, 8)).toBe('IEND')
+  })
+
+  /** Alpha of each pixel, row by row. */
+  const alphas = (size: number): number[][] => {
+    const rgba = drawMark(size, iconPadding(size))
+    return Array.from({ length: size }, (_, y) =>
+      Array.from({ length: size }, (_, x) => rgba[(y * size + x) * 4 + 3] as number),
+    )
+  }
+
+  it('gives the 128 px store icon 96 px of artwork inside 16 px of transparent padding', () => {
+    expect(iconPadding(128)).toBe(STORE_ICON_PADDING)
+    expect(STORE_ICON_PADDING).toBe(16)
+    const alpha = alphas(128)
+    const inBorder = (x: number, y: number) => x < 16 || y < 16 || x >= 112 || y >= 112
+    for (let y = 0; y < 128; y += 1) {
+      for (let x = 0; x < 128; x += 1) {
+        if (inBorder(x, y)) {
+          expect(alpha[y]?.[x]).toBe(0)
+        }
+      }
+    }
+    // The artwork reaches the edges of its 96 px box: the tile's straight
+    // sides are opaque on the box's first and last rows and columns.
+    for (const [x, y] of [
+      [64, 16],
+      [64, 111],
+      [16, 64],
+      [111, 64],
+    ] as const) {
+      expect(alpha[y]?.[x]).toBe(255)
+    }
+  })
+
+  it.each([16, 32, 48])('fills the whole %i px canvas, with transparent rounded corners', size => {
+    expect(iconPadding(size)).toBe(0)
+    const alpha = alphas(size)
+    const mid = Math.floor(size / 2)
+    expect([
+      alpha[0]?.[mid],
+      alpha[size - 1]?.[mid],
+      alpha[mid]?.[0],
+      alpha[mid]?.[size - 1],
+    ]).toEqual([255, 255, 255, 255])
+    expect([alpha[0]?.[0], alpha[0]?.[size - 1], alpha[size - 1]?.[0]]).toEqual([0, 0, 0])
+  })
+
+  it('draws the green glyph on the dark tile', () => {
+    const size = 128
+    const rgba = drawMark(size)
+    const pixel = (u: number, v: number) => {
+      const at = (Math.floor(v * size) * size + Math.floor(u * size)) * 4
+      return [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]]
+    }
+    // The dot of "w." and a bare part of the tile.
+    expect(pixel(0.8, 0.61)).toEqual([0x4d, 0xdc, 0x8c, 255])
+    expect(pixel(0.5, 0.2)).toEqual([0x10, 0x18, 0x14, 255])
+  })
+
+  it('rejects padding that leaves no artwork', () => {
+    expect(() => drawMark(16, 8)).toThrow(/no room/)
   })
 })
 

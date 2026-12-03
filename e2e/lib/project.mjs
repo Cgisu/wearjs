@@ -5,33 +5,49 @@ import os from 'node:os'
 import path from 'node:path'
 import { cliBin, repoRoot, requireBuilt, sleep, waitFor } from './env.mjs'
 
-/** Workspace packages the example imports, by the name the project resolves. */
-const LINKS = {
+/** Workspace packages each example imports, by the name the project resolves. */
+const BASE_LINKS = {
   core: 'packages/core',
   wearx: 'packages/wearx',
   ui: 'packages/ui',
   'plugin-haptics': 'packages/plugins/haptics',
   'plugin-storage': 'packages/plugins/storage',
 }
+const EXAMPLES = {
+  workouts: { entry: 'app/app.js', links: BASE_LINKS },
+  'run-coach': {
+    entry: 'app/app.ts',
+    links: {
+      ...BASE_LINKS,
+      'plugin-health': 'packages/plugins/health',
+      'plugin-speech': 'packages/plugins/speech',
+      'plugin-sign-in': 'packages/plugins/sign-in',
+      'plugin-secure-storage': 'packages/plugins/secure-storage',
+    },
+  },
+}
 
 /**
- * Copy `examples/workouts` into the OS temp directory and make the workspace
- * packages resolvable from it with symlinks (their built `dist` is what the
- * bundler reads). Edits made by a check stay in the copy.
+ * Copy an example (`examples/workouts` unless `example` names another) into
+ * the OS temp directory and make the workspace packages resolvable from it
+ * with symlinks (their built `dist` is what the bundler reads). Edits made by
+ * a check stay in the copy.
  */
-export function createProject() {
+export function createProject({ example = 'workouts' } = {}) {
+  const spec = EXAMPLES[example]
+  if (!spec) throw new Error(`No example named "${example}" (${Object.keys(EXAMPLES).join(', ')})`)
   requireBuilt()
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-project-'))
-  fs.cpSync(path.join(repoRoot, 'examples/workouts'), dir, {
+  fs.cpSync(path.join(repoRoot, 'examples', example), dir, {
     recursive: true,
-    filter: source => !/(README\.md|node_modules)$/.test(source),
+    filter: source => !/(README\.md|node_modules|\.spec\.ts)$/.test(source),
   })
   const scope = path.join(dir, 'node_modules', '@wearjs')
   fs.mkdirSync(scope, { recursive: true })
-  for (const [name, from] of Object.entries(LINKS)) {
+  for (const [name, from] of Object.entries(spec.links)) {
     fs.symlinkSync(path.join(repoRoot, from), path.join(scope, name), 'dir')
   }
-  const appFile = path.join(dir, 'app/app.js')
+  const appFile = path.join(dir, spec.entry)
   return {
     dir,
     appFile,
@@ -40,7 +56,7 @@ export function createProject() {
       const original = fs.readFileSync(appFile, 'utf8')
       const next = transform(original)
       if (next === original)
-        throw new Error('the edit did not change app/app.js (the example may have changed)')
+        throw new Error(`the edit did not change ${spec.entry} (the example may have changed)`)
       fs.writeFileSync(appFile, next)
     },
     original: fs.readFileSync(appFile, 'utf8'),

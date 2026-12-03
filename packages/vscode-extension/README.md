@@ -5,8 +5,8 @@ and inspector of `wear dev` beside the code. It adds a schema for
 `wear.config.json` and snippets for the Glance components.
 
 This package is private: it is built and run from the repository, and not published.
-The `publisher` field in `package.json` is a placeholder until the publisher id is
-confirmed.
+The `publisher` field in `package.json` (`publisher-id-not-chosen`) is a placeholder
+until the publisher id is chosen.
 
 ## Features
 
@@ -262,6 +262,23 @@ extension started. A request without it is refused as before.
 | `media/walkthrough/`   | The walkthrough images                                            |
 | `src/build/`           | Build: bundle, schema copy, snippets, icon                        |
 | `test/vscode.ts`       | Stand-in for the `vscode` module in tests                         |
+
+## Store listing
+
+`store/listing.md` is the Marketplace and Open VSX kit: display name, description,
+categories, keywords, gallery banner, the pre-release plan, the Open VSX steps, the
+publishing steps for GitHub Actions, and the open decisions.
+`store/listing.spec.ts` checks it against `package.json` and the Marketplace limits.
+The icon (`dist/icon.png`, 128 x 128) is drawn by the build. Candidate screenshots for
+the README come from the browser-check harness:
+
+```sh
+pnpm build
+pnpm store:screenshots
+```
+
+They are written to `e2e/.store/dev-page/`, which git ignores; the README can show
+them once they have an HTTPS address.
 
 ## License
 

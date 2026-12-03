@@ -221,7 +221,7 @@ describe('manifest', () => {
   it('declares the identity the packaging tool needs', () => {
     expect(manifest.name).toBe('wearjs-vscode')
     expect(manifest.displayName).toBe('wear.js')
-    expect(manifest.publisher).toBe('wearjs')
+    expect(manifest.publisher).toMatch(/^[a-z0-9][a-z0-9-]*$/)
     expect(manifest.private).toBe(true)
     expect(manifest.license).toBe('MIT')
     expect(manifest.version).toBe(

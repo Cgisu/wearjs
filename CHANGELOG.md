@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Chrome and Visual Studio Code extensions draw a new icon: a "w." in the
+  wear.js green on a dark rounded tile, the same mark in both. The Chrome
+  store icon (128 px) has 96 px of artwork inside 16 px of transparent
+  padding, as the Chrome Web Store asks.
+- The Chrome extension's manifest `description` is the store summary:
+  "Inspect wear.js smartwatch apps in DevTools: screen tree, state,
+  navigation, plugin calls, logs and performance."
+- The VS Code extension's manifest has the Marketplace fields: a description,
+  18 keywords, the categories and a gallery banner. Its `publisher` is
+  `publisher-id-not-chosen`, an obvious placeholder until the id is chosen.
 - The inspector marks the connected state, the selected node and primary
   actions with the wear.js green; tree rows are 22 px high.
 - The Visual Studio Code preview panel runs one script, allowed by a nonce
@@ -44,6 +54,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Store listing kits for both extensions: `packages/chrome-extension/store/`
+  (name, summary, description, privacy practices answers, privacy policy
+  text, promo tile template) and `packages/vscode-extension/store/`
+  (Marketplace fields, pre-release plan, Open VSX steps, the publishing steps
+  for GitHub Actions). Specs check them against the manifests and the store
+  limits.
+- `pnpm store:screenshots` makes the listing images with the browser-check
+  harness: 1280 x 800 screenshots of the extension panel and the `wear dev`
+  page on `examples/run-coach`, light and dark, the 440 x 280 promo tile and
+  the icons, in `e2e/.store/`.
 - The VS Code extension has a `Wear Project` view under `Wear Devices`: the
   platforms with what the files tell about their sync state (`not added`,
   `not synced`, `needs sync`, `synced`, `added`), with Sync and Add Platform,
@@ -803,6 +823,8 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- The inspector's header counts read "1 render", "1 error" and "1 warning"
+  in the singular.
 - Wear OS: each entry of a list at the top of a screen is its own item of
   the scrolling list, as each is its own row on watchOS, so the list scales
   and scrolls entries one by one and the saved scroll position counts them.

@@ -11,6 +11,10 @@ export interface Manifest {
   icons: Record<string, string>
 }
 
+/** At most 132 characters: the Chrome Web Store shows it as the item's summary. */
+export const MANIFEST_DESCRIPTION =
+  'Inspect wear.js smartwatch apps in DevTools: screen tree, state, navigation, plugin calls, logs and performance.'
+
 const STAGE_BASE: Record<string, number> = { alpha: 1000, beta: 2000, rc: 3000 }
 const RELEASE_BASE = 4000
 const MAX_PART = 65535
@@ -58,8 +62,8 @@ export const createManifest = (packageVersion: string): Manifest => {
     name: 'wear.js Inspector',
     version,
     version_name: versionName,
-    description:
-      'Inspector for wear.js apps: render tree, state, navigation, bridge calls and logs of the inspected tab.',
+    // The store summary; store/listing.md holds the same sentence.
+    description: MANIFEST_DESCRIPTION,
     // Manifest V3 needs Chrome 88; the DevTools APIs used here predate it.
     minimum_chrome_version: '110',
     devtools_page: 'devtools.html',

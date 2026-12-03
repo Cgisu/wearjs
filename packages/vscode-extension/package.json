@@ -1,10 +1,10 @@
 {
   "name": "wearjs-vscode",
   "displayName": "wear.js",
-  "description": "Run, build and preview wear.js smartwatch apps from Visual Studio Code",
+  "description": "Build, preview, inspect and run wear.js smartwatch apps for Apple Watch and Wear OS from VS Code.",
   "version": "0.1.0-alpha.1",
   "private": true,
-  "publisher": "wearjs",
+  "publisher": "publisher-id-not-chosen",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
   "homepage": "https://github.com/cgisu/wearjs#readme",
@@ -19,14 +19,31 @@
   "keywords": [
     "smartwatch",
     "wearable",
+    "watch",
     "watchos",
+    "apple-watch",
     "wear-os",
-    "wear.js"
+    "galaxy-watch",
+    "wear.js",
+    "swiftui",
+    "jetpack-compose",
+    "cross-platform",
+    "preview",
+    "inspector",
+    "devtools",
+    "snippets",
+    "json-schema",
+    "javascript",
+    "typescript"
   ],
   "categories": [
     "Other",
     "Snippets"
   ],
+  "galleryBanner": {
+    "color": "#173226",
+    "theme": "dark"
+  },
   "icon": "dist/icon.png",
   "engines": {
     "vscode": "^1.93.0",

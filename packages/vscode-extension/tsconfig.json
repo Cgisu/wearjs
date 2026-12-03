@@ -10,6 +10,6 @@
     "sourceMap": false,
     "paths": {}
   },
-  "include": ["src", "test"],
+  "include": ["src", "test", "store"],
   "exclude": ["dist", "node_modules"]
 }
