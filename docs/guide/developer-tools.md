@@ -240,6 +240,8 @@ The extension runs two CLI commands in the background, one at a time, 400 ms aft
 
 `wear sync --check` builds the bundle that `wear sync` would write, through the same stages, and writes nothing, so it needs no platform project. Its JSON is `{ "errors": [...], "warnings": [...] }`; each entry has a `message` and, when the bundler names a place, a `file` relative to the project, a 1-based `line` and `column` (the column counted in UTF-16 code units, as editors count), and a `length`. An error stops `wear sync` and makes the check exit with 1; a warning, for example a BigInt literal that the ES2017 stage cannot express, does not. The entries include what the engines of the added platforms lack ([Checked at build time](engines.md#checked-at-build-time)); with `--dev` they carry the place in the developer's file, and without it the place is named in the message. `--json` without `--check` is refused, and so is a platform with `--check`.
 
+The extension runs the check without `--dev`, so the engine findings come without a `file`. An entry without a `file` is not shown as a diagnostic: the extension writes it to its `wear.js` output channel as one line with the severity and the message, which names the place.
+
 Two findings of `wear doctor` are not shown: `unknown-config-key`, because the bundled schema marks a key it does not describe, and `config-invalid` when the file is not JSON, because the editor marks the syntax error. When the CLI is missing or prints something else, the extension writes one line to its `wear.js` output channel and shows nothing else.
 
 ### Quick fixes

@@ -1,6 +1,7 @@
 import {
   EventEmitter,
   createBridgePlugin,
+  getPlatform,
   invalidArgument,
   onDevPluginEvent,
   registerPlugin,
@@ -146,8 +147,9 @@ const permissionRequest = (options: HealthPermissionRequest | undefined): Checke
 }
 
 /**
- * The permissions the app has asked about in this run. Without a check call
- * in the shells, one never asked about is `prompt`.
+ * The permissions the app has asked about in this run; one never asked about
+ * is `prompt`. `checkPermissions` reports it where the shell has no check
+ * call: on watchOS, and in an app-owned Wear OS shell without the method.
  */
 class PermissionMemo {
   private known: Partial<HealthPermissionStatus> = {}
@@ -179,10 +181,11 @@ class PermissionMemo {
  */
 export interface HealthPlugin {
   /**
-   * The state of every {@link HealthPermission}, without asking. HealthKit
-   * does not reveal read access on watchOS, and the Wear OS shell has no
-   * check call yet, so this reports what `requestPermissions` resolved in
-   * this run, and `prompt` for the rest.
+   * The state of every {@link HealthPermission}, without asking. Wear OS
+   * checks each permission: `granted` when held, `denied` when asked for
+   * before and not held, `prompt` otherwise. HealthKit does not tell an app
+   * whether read access was granted, so on watchOS this reports what
+   * `requestPermissions` resolved in this run, and `prompt` for the rest.
    */
   checkPermissions(): Promise<HealthPermissionStatus>
   /**
@@ -239,7 +242,24 @@ class BridgeHealth implements HealthPlugin {
   private permissions = new PermissionMemo()
 
   async checkPermissions(): Promise<HealthPermissionStatus> {
-    return this.permissions.status()
+    // HealthKit does not tell an app whether read access was granted, so the
+    // watchOS shell has no check call.
+    if (getPlatform() !== 'wearos') return this.permissions.status()
+    let result: Partial<HealthPermissionStatus> | undefined
+    try {
+      // The Wear OS shell answers one state per permission.
+      result = await this.native.call<Partial<HealthPermissionStatus>>('checkPermissions')
+    } catch (error) {
+      // An app-owned shell without the method: report what requestPermissions
+      // resolved in this run, else `prompt`.
+      if ((error as { code?: unknown } | null)?.code !== 'NOT_IMPLEMENTED') throw error
+      return this.permissions.status()
+    }
+    const status = {} as HealthPermissionStatus
+    for (const permission of HEALTH_PERMISSIONS) {
+      status[permission] = result?.[permission] ?? 'prompt'
+    }
+    return status
   }
 
   async requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus> {
@@ -294,47 +314,50 @@ class BridgeHealth implements HealthPlugin {
 }
 
 /**
- * Dev fallback so app code and tests run without a sensor. Permissions are
- * granted as requested (so app flow proceeds off-device), calls are
- * recorded, and {@link DevHealth.emit} lets tests and desktop dev simulate
- * samples and workout state.
+ * Dev fallback so app code and tests run without a sensor. Permissions
+ * behave as on a watch: `requestPermissions` answers each requested `prompt`
+ * with {@link DevHealth.answer} and leaves a decided one as it is, and
+ * `checkPermissions` reports {@link DevHealth.permissions}, which tests can
+ * set. Calls are recorded, and {@link DevHealth.emit} lets tests and desktop
+ * dev simulate samples and workout state.
  */
 export class DevHealth implements HealthPlugin {
-  granted = new Set<HealthMetric>()
+  /** The state of every permission; set it to start from any state. */
+  permissions: HealthPermissionStatus = {
+    heartRate: 'prompt',
+    steps: 'prompt',
+    activeEnergy: 'prompt',
+    dailySteps: 'prompt',
+    dailyDistance: 'prompt',
+    dailyEnergy: 'prompt',
+  }
+  /** What the user picks when asked; set `'denied'` to simulate a refusal. */
+  answer: 'granted' | 'denied' = 'granted'
   streaming = new Set<HealthMetric>()
   workout: WorkoutState = { active: false }
   /** Whether the last `endWorkout` asked to keep the workout (default true). */
   lastWorkoutSaved: boolean | undefined
   private events = new EventEmitter()
 
-  /** Daily metrics granted; `requestPermissions` grants what it is asked. */
-  grantedDaily = new Set<DailyMetric>()
   /** What `getDailyTotals` reports; set it in tests. */
   dailyTotals: Omit<DailyTotals, 'from' | 'updatedAt'> = {}
   /** What `readHeartRate` reports; set it in tests. */
   heartRate: HeartRateReading | null = null
 
   async checkPermissions(): Promise<HealthPermissionStatus> {
-    return this.status()
+    return { ...this.permissions }
   }
 
   async requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus> {
     const request = permissionRequest(options)
-    for (const metric of request.read) this.granted.add(metric)
-    for (const metric of request.daily) this.grantedDaily.add(metric)
-    return this.status()
-  }
-
-  private status(): HealthPermissionStatus {
-    const status = {} as HealthPermissionStatus
-    for (const permission of HEALTH_PERMISSIONS) status[permission] = 'prompt'
-    this.granted.forEach(metric => {
-      status[metric] = 'granted'
-    })
-    this.grantedDaily.forEach(metric => {
-      status[DAILY_PERMISSIONS[metric]] = 'granted'
-    })
-    return status
+    const asked: HealthPermission[] = [
+      ...request.read,
+      ...request.daily.map(metric => DAILY_PERMISSIONS[metric]),
+    ]
+    for (const permission of asked) {
+      if (this.permissions[permission] === 'prompt') this.permissions[permission] = this.answer
+    }
+    return { ...this.permissions }
   }
 
   async readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null> {

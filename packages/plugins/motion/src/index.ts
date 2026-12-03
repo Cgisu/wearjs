@@ -105,9 +105,9 @@ export interface MotionPlugin {
   /** Which sensors this watch has. */
   getAvailability(): Promise<MotionAvailability>
   /**
-   * Whether steps and altitude may be read, without asking. The shells have
-   * no check call yet, so this is what `requestPermissions` resolved in this
-   * run, else `prompt`.
+   * Whether steps and altitude may be read, without asking: the motion
+   * authorization on watchOS, the activity-recognition permission on Wear OS
+   * (`denied` once the app has asked and it is not held).
    */
   checkPermissions(): Promise<MotionPermissionStatus>
   /**
@@ -141,6 +141,15 @@ class BridgeMotion implements MotionPlugin {
   }
 
   async checkPermissions(): Promise<MotionPermissionStatus> {
+    try {
+      // The shells answer `{ display }`.
+      const result = await this.native.call<{ display?: PermissionState }>('checkPermissions')
+      if (result?.display) this.permission = result.display
+    } catch (error) {
+      // An app-owned shell without the method: report what requestPermissions
+      // resolved in this run, else `prompt`.
+      if ((error as { code?: unknown } | null)?.code !== 'NOT_IMPLEMENTED') throw error
+    }
     return { motion: this.permission }
   }
 
@@ -195,8 +204,10 @@ class BridgeMotion implements MotionPlugin {
 }
 
 /**
- * Dev fallback: every sensor available, permission granted on request,
- * started sensors recorded; {@link DevMotion.emit} delivers readings.
+ * Dev fallback: every sensor available, started sensors recorded;
+ * {@link DevMotion.emit} delivers readings. The permission behaves as on a
+ * watch: `requestPermissions` answers a `prompt` with {@link DevMotion.answer}
+ * and leaves a decided one as it is; set `permission` to start from any state.
  */
 export class DevMotion implements MotionPlugin {
   available: MotionAvailability = {
@@ -206,6 +217,8 @@ export class DevMotion implements MotionPlugin {
     altitude: true,
   }
   permission: PermissionState = 'prompt'
+  /** What the user picks when asked; set `'denied'` to simulate a refusal. */
+  answer: 'granted' | 'denied' = 'granted'
   running = new Map<MotionSensor, number | undefined>()
   private events = new EventEmitter()
 
@@ -218,7 +231,7 @@ export class DevMotion implements MotionPlugin {
   }
 
   async requestPermissions(): Promise<MotionPermissionStatus> {
-    if (this.permission === 'prompt') this.permission = 'granted'
+    if (this.permission === 'prompt') this.permission = this.answer
     return { motion: this.permission }
   }
 

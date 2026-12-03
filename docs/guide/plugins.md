@@ -100,7 +100,7 @@ The development fallbacks reject with the same codes as a watch. A shell answers
 
 Plugins with events have one `addListener(event, listener)`: the event names and what each delivers are an exported map per plugin (`HealthEvents`, `MotionEvents`, `LocationEvents`, `PhoneLinkEvents`, `SessionsEvents`, `NotificationsEvents`, `ButtonsEvents`, `SignInEvents`), so the listener's argument is typed by the event name. `addListener` resolves a handle; its `remove()` is synchronous on every plugin, and the listener receives nothing after it returns.
 
-Plugins with permissions (Health, Motion, Location, Notifications) have `checkPermissions()` and `requestPermissions()`. Both resolve an object with one entry per permission, each `granted`, `denied`, or `prompt` while the user has not been asked; `requestPermissions` never rejects on denial. Where the shell has no check call (Health and Motion for now), `checkPermissions` reports what `requestPermissions` resolved since the app started, and `prompt` until the app has asked. A plugin adds a boolean only where it carries information of its own, such as `precise` of Location.
+Plugins with permissions (Health, Motion, Location, Notifications) have `checkPermissions()` and `requestPermissions()`. Both resolve an object with one entry per permission, each `granted`, `denied`, or `prompt` while the user has not been asked; `requestPermissions` never rejects on denial. `checkPermissions` asks the shell without prompting the user. The one exception is Health on watchOS, where HealthKit does not tell an app whether read access was granted: there `checkPermissions` reports what `requestPermissions` resolved since the app started, and `prompt` until the app has asked. A plugin adds a boolean only where it carries information of its own, such as `precise` of Location.
 
 ## Haptics
 
@@ -237,7 +237,7 @@ With the capability on, `wear.config.json` has to hold the two texts the watchOS
 Things the app should know:
 
 - On watchOS, heart rate is sampled at workout frequency only during a workout. Outside one, the system's own rate applies.
-- On watchOS, the requested metrics come back `granted` once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples. `checkPermissions()` reports what `requestPermissions` resolved since the app started, and `prompt` for the rest: HealthKit does not reveal read access, and the Wear OS shell has no check call yet.
+- On watchOS, the requested metrics come back `granted` once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples. `checkPermissions()` reports what `requestPermissions` resolved since the app started, and `prompt` for the rest, because HealthKit does not reveal read access. On Wear OS it checks each permission: `granted` when held, `denied` when asked for before and not held, `prompt` otherwise.
 - `endWorkout()` saves the finished workout to Apple Health unless `save` is `false`. On Wear OS the option has no effect.
 - On Wear OS, steps and energy are available during a workout only, and energy is the platform's total calories, which include the basal rate.
 - On a physical watch, heart rate needs the watch to be worn.
@@ -379,7 +379,7 @@ The native contract is in the [package README](../../packages/plugins/sessions/R
 
 ## Motion
 
-`@wearjs/plugin-motion` reads the motion sensors while the app is in front: `getAvailability()`, `checkPermissions()` and `requestPermissions()` (`{ motion }`, for steps and altitude; `checkPermissions` reports `prompt` until the app has asked), `startUpdates({ sensor, hz? })`, `stopUpdates({ sensor })`, and one event per sensor. The accelerometer reads m/s² with gravity included and the gyroscope rad/s, both in batches of `{ x, y, z, t }` samples; `steps` counts from the start of the updates, and `altitude` gives meters relative to the first reading with the air pressure in kPa.
+`@wearjs/plugin-motion` reads the motion sensors while the app is in front: `getAvailability()`, `checkPermissions()` and `requestPermissions()` (`{ motion }`, for steps and altitude; `checkPermissions` reads the state without asking), `startUpdates({ sensor, hz? })`, `stopUpdates({ sensor })`, and one event per sensor. The accelerometer reads m/s² with gravity included and the gyroscope rad/s, both in batches of `{ x, y, z, t }` samples; `steps` counts from the start of the updates, and `altitude` gives meters relative to the first reading with the air pressure in kPa.
 
 ```ts
 import { Motion } from '@wearjs/plugin-motion'

@@ -493,11 +493,11 @@ engine sandbox in release hardening.
 
 ## Known architectural debts (tracked, not hidden)
 
-- **Render diffing**: writes are drawn by one render per action or per turn,
-  and a render whose payload is already on screen sends nothing, but a
-  render still re-serializes the full tree and a changed tree crosses the
-  bridge and repaints in full. Fine at glance scale; large lists need keyed
-  diffing before the DSL grows list-heavy nodes.
+- **Render diffing**: writes in one turn are drawn by one render, and a
+  payload identical to the one on screen is not sent again. A changed screen
+  still crosses the bridge as a whole tree. What remains is keyed diffing on
+  the native side, so that a renderer updates only the nodes that changed;
+  fine at glance scale, needed before the DSL grows list-heavy nodes.
 - **Store-level subscriptions**: a screen that reads one slice of a wearx
   store re-renders on any change to that store; nothing is sent when the
   screen did not change, but its function still runs. Compare the selected

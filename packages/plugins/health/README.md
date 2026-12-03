@@ -64,10 +64,11 @@ gracefully:
   request always includes permission to save workouts, which `startWorkout`
   needs.
 
-`checkPermissions()` resolves the same shape without asking. HealthKit does
-not reveal read access on watchOS, and the Wear OS shell has no check call
-yet, so it reports what `requestPermissions` resolved since the app started,
-and `prompt` for the rest.
+`checkPermissions()` resolves the same shape without asking. Wear OS checks
+each permission: `granted` when held, `denied` when asked for before and not
+held, `prompt` otherwise. HealthKit does not tell an app whether read access
+was granted, so on watchOS it reports what `requestPermissions` resolved
+since the app started, and `prompt` for the rest.
 
 ## Workouts and readings
 
@@ -132,8 +133,9 @@ Subscribe with `addListener(event, cb)`; `await` the handle and call
 | `workout`     | the workout session changes                | `{ active, activity? }`                           |
 | `dailyTotals` | new daily totals while the app is in front | `{ steps?, distance?, energy?, from, updatedAt }` |
 
-The dev fallback grants requested permissions (so app flow proceeds
-off-device), records streaming/workout state, emits `workout` on
+The dev fallback answers each requested permission still at `prompt` with
+`answer` (default `granted`, so app flow proceeds off-device), leaves a
+decided one, and reports `permissions`, which tests can set. It records streaming/workout state, emits `workout` on
 start/end, and lets tests simulate readings via `DevHealth.emit('sample', …)`.
 It records the `save` option of `endWorkout` in `lastWorkoutSaved`.
 
@@ -146,6 +148,7 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
 
 | Method               | Args                                                  | Result                                                      |
 | -------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| `checkPermissions`   | — (Wear OS only)                                      | `{ "<permission>": "granted" \| "denied" \| "prompt" }`     |
 | `requestPermissions` | `{ "read": [<metric>…], "daily": [<daily metric>…] }` | `{ "granted": [<metric>…], "daily": [<daily metric>…] }`    |
 | `readHeartRate`      | `{ "maxAgeMs": <number> }` (optional)                 | `{ "reading": { "bpm", "timestamp", "source" } \| null }`   |
 | `getDailyTotals`     | `{ "metrics": [<daily metric>…] }`                    | `{ "steps"?, "distance"?, "energy"?, "from", "updatedAt" }` |
@@ -185,6 +188,9 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   `BODY_SENSORS` (up to API 35) or `READ_HEART_RATE` (from API 36, for an app
   that targets 36 or higher); steps and energy need `ACTIVITY_RECOGNITION`.
   The manifest carries the set that fits `wearos.targetSdkVersion`.
+- `checkPermissions` → `checkSelfPermission` for each permission, without
+  asking; `granted` when held, `denied` when asked for before and not held,
+  `prompt` otherwise.
 - `startWorkout` → the capabilities of the activity are checked, then a
   foreground service of the `health` type starts and calls
   `ExerciseClient.startExerciseAsync` with the data types the device supports

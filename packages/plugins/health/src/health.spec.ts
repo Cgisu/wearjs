@@ -11,6 +11,22 @@ afterEach(() => {
 })
 
 describe('DevHealth', () => {
+  it('keeps a decided permission and answers a new request with the set answer', async () => {
+    const dev = new DevHealth()
+    dev.permissions.steps = 'denied'
+    dev.answer = 'denied'
+    await expect(dev.requestPermissions({ read: ['heartRate', 'steps'] })).resolves.toMatchObject({
+      heartRate: 'denied',
+      steps: 'denied',
+    })
+    dev.answer = 'granted'
+    await expect(
+      dev.requestPermissions({ read: ['steps', 'activeEnergy'] }),
+    ).resolves.toMatchObject({ steps: 'denied', activeEnergy: 'granted' })
+    dev.permissions.heartRate = 'granted'
+    await expect(dev.checkPermissions()).resolves.toMatchObject({ heartRate: 'granted' })
+  })
+
   it('grants requested permissions and tracks streaming state', async () => {
     const dev = new DevHealth()
     await expect(dev.checkPermissions()).resolves.toMatchObject({ heartRate: 'prompt' })
@@ -198,6 +214,102 @@ describe('BridgeHealth', () => {
       JSON.stringify({ metric: 'heartRate', value: 68, timestamp: 4200 }),
     )
     expect(samples).toEqual([{ metric: 'heartRate', value: 68, timestamp: 4200 }])
+  })
+})
+
+// A shell that answers each method from `answers`: a result, or a failure
+// as `{ error, code }`.
+const answeringShell = (
+  platform: 'watchos' | 'wearos',
+  answers: Record<string, unknown> = {},
+): string[] => {
+  const methods: string[] = []
+  const bridge = {
+    postMessage: (raw: string) => {
+      const request = JSON.parse(raw)
+      methods.push(request.method)
+      const answer = answers[request.method] as { error?: string; code?: string } | undefined
+      const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+      setTimeout(() => {
+        if (answer?.error) respond?.(request.callbackId, undefined, answer.error, answer.code)
+        else
+          respond?.(request.callbackId, answer === undefined ? undefined : JSON.stringify(answer))
+      })
+    },
+  }
+  if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
+  else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
+  setPlatform(platform)
+  return methods
+}
+
+describe('BridgeHealth checkPermissions', () => {
+  it('asks the Wear OS shell, which checks every permission without asking', async () => {
+    const methods = answeringShell('wearos', {
+      checkPermissions: {
+        heartRate: 'granted',
+        steps: 'denied',
+        activeEnergy: 'denied',
+        dailySteps: 'prompt',
+        dailyDistance: 'prompt',
+        dailyEnergy: 'prompt',
+      },
+    })
+    await expect(new BridgeHealth().checkPermissions()).resolves.toEqual({
+      heartRate: 'granted',
+      steps: 'denied',
+      activeEnergy: 'denied',
+      dailySteps: 'prompt',
+      dailyDistance: 'prompt',
+      dailyEnergy: 'prompt',
+    })
+    expect(methods).toEqual(['checkPermissions'])
+  })
+
+  it('reads a permission the Wear OS shell leaves out as prompt', async () => {
+    answeringShell('wearos', { checkPermissions: { heartRate: 'granted' } })
+    await expect(new BridgeHealth().checkPermissions()).resolves.toMatchObject({
+      heartRate: 'granted',
+      dailyEnergy: 'prompt',
+    })
+  })
+
+  it('reports what requestPermissions resolved on watchOS, without a native call', async () => {
+    const methods = answeringShell('watchos', { requestPermissions: { granted: ['heartRate'] } })
+    const plugin = new BridgeHealth()
+    await expect(plugin.checkPermissions()).resolves.toMatchObject({ heartRate: 'prompt' })
+    await plugin.requestPermissions({ read: ['heartRate'] })
+    await expect(plugin.checkPermissions()).resolves.toMatchObject({
+      heartRate: 'granted',
+      steps: 'prompt',
+    })
+    expect(methods).toEqual(['requestPermissions'])
+  })
+
+  it('falls back to the remembered states when a Wear OS shell has no check call', async () => {
+    answeringShell('wearos', {
+      checkPermissions: {
+        error: 'Health.checkPermissions is not supported',
+        code: 'NOT_IMPLEMENTED',
+      },
+      requestPermissions: { granted: ['steps'] },
+    })
+    const plugin = new BridgeHealth()
+    await plugin.requestPermissions({ read: ['steps', 'heartRate'] })
+    await expect(plugin.checkPermissions()).resolves.toMatchObject({
+      steps: 'granted',
+      heartRate: 'denied',
+      activeEnergy: 'prompt',
+    })
+  })
+
+  it('passes any other failure of the check on', async () => {
+    answeringShell('wearos', {
+      checkPermissions: { error: 'Health.checkPermissions failed: boom', code: 'NATIVE_ERROR' },
+    })
+    await expect(new BridgeHealth().checkPermissions()).rejects.toMatchObject({
+      code: 'NATIVE_ERROR',
+    })
   })
 })
 

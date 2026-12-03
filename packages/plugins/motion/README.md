@@ -42,8 +42,7 @@ real rate, and each sample carries its own time.
   Motion's motion permission on watchOS; `ACTIVITY_RECOGNITION` on Wear OS)
   and resolves `{ motion }`, `granted`, `denied` or `prompt`. The axis
   sensors need no permission. `checkPermissions()` resolves the same shape
-  without asking. The shells have no check call yet, so it is what
-  `requestPermissions` resolved since the app started, else `prompt`.
+  without asking.
 
 ## Native handler contract
 
@@ -54,13 +53,14 @@ with the "disabled" message (`code` `DISABLED`) that names `capabilities.motion`
 | Method               | Args                                              | Result                                                             |
 | -------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
 | `getAvailability`    | —                                                 | `{ "accelerometer", "gyroscope", "steps", "altitude" }` (booleans) |
+| `checkPermissions`   | —                                                 | `{ "display": "granted" \| "denied" \| "prompt" }`, without asking |
 | `requestPermissions` | —                                                 | `{ "display": "granted" \| "denied" \| "prompt" }`                 |
 | `startUpdates`       | `{ "sensor", "hz"? }` (`hz` for the axis sensors) | —                                                                  |
 | `stopUpdates`        | `{ "sensor" }`                                    | —                                                                  |
 
-The shells have no `checkPermissions` method yet: the plugin answers it
-itself, and maps the `display` of the `requestPermissions` result to
-`motion`.
+The plugin maps `display` to `motion`. In an app-owned shell without
+`checkPermissions` (`code` `NOT_IMPLEMENTED`), `checkPermissions()` reports
+what `requestPermissions` resolved since the app started, else `prompt`.
 
 Rejection when a sensor is missing (`code` `UNAVAILABLE`): `Motion.startUpdates
 failed: this watch has no <sensor> sensor`. Steps or altitude without
@@ -77,6 +77,7 @@ requestPermissions first`.
 - `altitude` → `CMAltimeter.startRelativeAltitudeUpdates` (meters, kPa).
 - `requestPermissions` → the pedometer's authorization (a short query
   triggers the prompt); status from `CMPedometer.authorizationStatus()`.
+  `checkPermissions` reads the same status without asking.
 - Project settings (generated with the capability): `NSMotionUsageDescription`
   from `watchos.motionUsageDescription`, required while the capability is on.
 
@@ -91,13 +92,20 @@ requestPermissions first`.
   `SensorManager.getAltitude` against the first reading.
 - Listeners unregister when the app leaves the front (the system does not
   disable sensors when the screen turns off).
+- `checkPermissions` → `checkSelfPermission(ACTIVITY_RECOGNITION)` (always
+  `granted` below API 29, which has no such permission), without asking:
+  `granted` when held, `denied` when asked for before and not held, `prompt`
+  otherwise.
 - Manifest (generated with the capability): `ACTIVITY_RECOGNITION`.
 
 ## Opt-in
 
 `"capabilities": { "motion": true }` with `watchos.motionUsageDescription`
 in `wear.config.json`, then `wear sync`. Off a watch, `DevMotion` reports
-every sensor available, records what runs, and `emit` delivers readings.
+every sensor available, records what runs, and `emit` delivers readings. Its
+permission behaves as on a watch: `requestPermissions` answers a `prompt`
+with `answer` (default `granted`) and leaves a decided one; set `permission`
+to start from any state.
 
 ## License
 

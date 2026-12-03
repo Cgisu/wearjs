@@ -50,6 +50,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `(await Health.requestPermissions({ read: ['heartRate'] })).granted.includes('heartRate')`
   → `(await Health.requestPermissions({ read: ['heartRate'] })).heartRate === 'granted'`;
   `.display` of Motion → `.motion`.
+- `DevHealth` keeps one state per permission in `permissions` instead of
+  the `granted` and `grantedDaily` sets. Migration:
+  `dev.granted.add('heartRate')` → `dev.permissions.heartRate = 'granted'`;
+  `dev.grantedDaily.add('steps')` → `dev.permissions.dailySteps = 'granted'`.
 - `@wearjs/ui` exports the `W*` components as its builders; the lowercase
   builders (`screen`, `text`, `metric`, …), `HandlerRegistry`,
   `serializeScreen`, `renderPayload` and the `Store` class are no longer
@@ -130,8 +134,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   build, so a release bundle no longer contains the developer-tools hook,
   the protocol or the routes of development events, and leaves out the code
   an app does not use. The release bundle of `examples/workouts` goes from
-  60,833 to 29,727 bytes, that of `examples/run-coach` from 107,133 to
-  71,883 bytes. Imports do not change; Node.js and `require` keep loading
+  60,863 to 39,041 bytes, that of `examples/run-coach` from 108,347 to
+  83,282 bytes. Imports do not change; Node.js and `require` keep loading
   the CommonJS build.
 - `wear sync` resolves the `module` export condition of every package the
   app imports, as webpack, Rollup and esbuild's browser builds do.
@@ -249,7 +253,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   and an app plugin marks its message with `WearError.message(code, text)`.
   Both shells set `globalThis.__wearBridgeVersion` to `1`.
 - Native `checkPermissions` for Motion on both shells and for Health on Wear OS,
-  answering without asking.
+  answering without asking. `checkPermissions()` of both plugins uses it;
+  Health on watchOS keeps reporting what `requestPermissions` resolved in
+  this run, because HealthKit does not tell an app whether read access was
+  granted. `DevMotion` and `DevHealth` take a settable `answer` for the
+  prompt and keep a decided permission as a watch does.
 - App-owned files for native settings, which `wear sync` never writes:
   `platforms/wearos/app/app.gradle` (applied by the app's `build.gradle`),
   `platforms/wearos/app/app-manifest.xml` (merged into every variant) and

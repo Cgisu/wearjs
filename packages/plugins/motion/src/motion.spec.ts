@@ -23,13 +23,14 @@ const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unkno
     postMessage: (raw: string) => {
       const request = JSON.parse(raw)
       calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        (globalThis as BridgeGlobals).__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-        ),
-      )
+      const result = results[request.method] as { error?: string; code?: string } | undefined
+      const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+      setTimeout(() => {
+        // `{ error, code }` answers with a failure.
+        if (result?.error) respond?.(request.callbackId, undefined, result.error, result.code)
+        else
+          respond?.(request.callbackId, result === undefined ? undefined : JSON.stringify(result))
+      })
     },
   }
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
@@ -45,6 +46,43 @@ describe('BridgeMotion', () => {
     const calls = fakeShell('wearos', { getAvailability: availability })
     await expect(Motion.getAvailability()).resolves.toEqual(availability)
     expect(calls).toEqual([{ method: 'getAvailability', args: {} }])
+  })
+
+  it('checks the permission natively on both watches, without asking', async () => {
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const calls = fakeShell(platform, { checkPermissions: { display: 'denied' } })
+      await expect(new BridgeMotion().checkPermissions()).resolves.toEqual({ motion: 'denied' })
+      expect(calls).toEqual([{ method: 'checkPermissions', args: {} }])
+      resetBridge()
+    }
+  })
+
+  it('falls back to what requestPermissions resolved when the shell has no check call', async () => {
+    const calls = fakeShell('watchos', {
+      checkPermissions: {
+        error: 'Motion.checkPermissions is not supported',
+        code: 'NOT_IMPLEMENTED',
+      },
+      requestPermissions: { display: 'granted' },
+    })
+    const plugin = new BridgeMotion()
+    await expect(plugin.checkPermissions()).resolves.toEqual({ motion: 'prompt' })
+    await plugin.requestPermissions()
+    await expect(plugin.checkPermissions()).resolves.toEqual({ motion: 'granted' })
+    expect(calls.map(call => call.method)).toEqual([
+      'checkPermissions',
+      'requestPermissions',
+      'checkPermissions',
+    ])
+  })
+
+  it('passes any other failure of the check on', async () => {
+    fakeShell('wearos', {
+      checkPermissions: { error: 'Motion.checkPermissions failed: boom', code: 'NATIVE_ERROR' },
+    })
+    await expect(new BridgeMotion().checkPermissions()).rejects.toMatchObject({
+      code: 'NATIVE_ERROR',
+    })
   })
 
   it('sends a rate only for the axis sensors and checks it first', async () => {
@@ -123,6 +161,16 @@ describe('BridgeMotion', () => {
 })
 
 describe('DevMotion', () => {
+  it('answers a prompt with the set answer and keeps a decided permission', async () => {
+    const dev = new DevMotion()
+    dev.answer = 'denied'
+    await expect(dev.requestPermissions()).resolves.toEqual({ motion: 'denied' })
+    dev.answer = 'granted'
+    await expect(dev.requestPermissions()).resolves.toEqual({ motion: 'denied' })
+    dev.permission = 'granted'
+    await expect(dev.checkPermissions()).resolves.toEqual({ motion: 'granted' })
+  })
+
   it('records started sensors, rejects a missing one, and emits readings', async () => {
     const dev = new DevMotion()
     await expect(dev.checkPermissions()).resolves.toEqual({ motion: 'prompt' })

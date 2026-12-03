@@ -49,11 +49,11 @@ Watch implementation: bridge calls and events handled by the shell natively.
 
 ```ts
 class DevHealth implements HealthPlugin {
-  granted: Set<HealthMetric>
+  permissions: HealthPermissionStatus
+  answer: 'granted' | 'denied'
   streaming: Set<HealthMetric>
   workout: WorkoutState
   lastWorkoutSaved: boolean | undefined
-  grantedDaily: Set<DailyMetric>
   dailyTotals: Omit<DailyTotals, 'from' | 'updatedAt'>
   heartRate: HeartRateReading | null
   checkPermissions(): Promise<HealthPermissionStatus>
@@ -72,13 +72,16 @@ class DevHealth implements HealthPlugin {
 }
 ```
 
-Dev fallback so app code and tests run without a sensor. Permissions are
-granted as requested (so app flow proceeds off-device), calls are
-recorded, and `DevHealth.emit` lets tests and desktop dev simulate
-samples and workout state.
+Dev fallback so app code and tests run without a sensor. Permissions
+behave as on a watch: `requestPermissions` answers each requested `prompt`
+with `DevHealth.answer` and leaves a decided one as it is, and
+`checkPermissions` reports `DevHealth.permissions`, which tests can
+set. Calls are recorded, and `DevHealth.emit` lets tests and desktop
+dev simulate samples and workout state.
 
+- `permissions`: The state of every permission; set it to start from any state.
+- `answer`: What the user picks when asked; set `'denied'` to simulate a refusal.
 - `lastWorkoutSaved`: Whether the last `endWorkout` asked to keep the workout (default true).
-- `grantedDaily`: Daily metrics granted; `requestPermissions` grants what it is asked.
 - `dailyTotals`: What `getDailyTotals` reports; set it in tests.
 - `heartRate`: What `readHeartRate` reports; set it in tests.
 - `emit`: Simulate a health event in dev/tests.
@@ -186,10 +189,11 @@ behind it — HealthKit (`HKAnchoredObjectQuery` / `HKWorkoutSession`) on
 watchOS and Health Services (`MeasureClient` / `ExerciseClient`) on
 Wear OS — normalized to the same sample shape and units here.
 
-- `checkPermissions`: The state of every [`HealthPermission`](#healthpermission), without asking. HealthKit
-  does not reveal read access on watchOS, and the Wear OS shell has no
-  check call yet, so this reports what `requestPermissions` resolved in
-  this run, and `prompt` for the rest.
+- `checkPermissions`: The state of every [`HealthPermission`](#healthpermission), without asking. Wear OS
+  checks each permission: `granted` when held, `denied` when asked for
+  before and not held, `prompt` otherwise. HealthKit does not tell an app
+  whether read access was granted, so on watchOS this reports what
+  `requestPermissions` resolved in this run, and `prompt` for the rest.
 - `requestPermissions`: Request read access to the given metrics (`read`) and daily totals
   (`daily`). Resolves with the state of every permission and never rejects
   on denial: a requested one is `granted` or `denied`, one not asked about

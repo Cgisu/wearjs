@@ -37,6 +37,7 @@ Watch implementation: bridge calls and events handled by the shell natively.
 class DevMotion implements MotionPlugin {
   available: MotionAvailability
   permission: PermissionState
+  answer: 'granted' | 'denied'
   running: Map<MotionSensor, number | undefined>
   getAvailability(): Promise<MotionAvailability>
   checkPermissions(): Promise<MotionPermissionStatus>
@@ -51,9 +52,12 @@ class DevMotion implements MotionPlugin {
 }
 ```
 
-Dev fallback: every sensor available, permission granted on request,
-started sensors recorded; `DevMotion.emit` delivers readings.
+Dev fallback: every sensor available, started sensors recorded;
+`DevMotion.emit` delivers readings. The permission behaves as on a
+watch: `requestPermissions` answers a `prompt` with `DevMotion.answer`
+and leaves a decided one as it is; set `permission` to start from any state.
 
+- `answer`: What the user picks when asked; set `'denied'` to simulate a refusal.
 - `emit`: Simulate readings in dev/tests (already in the plugin's units).
 
 ## Constants
@@ -178,9 +182,9 @@ Updates run while the app is in front; the shell pauses them when the app
 leaves the front and resumes them when it returns.
 
 - `getAvailability`: Which sensors this watch has.
-- `checkPermissions`: Whether steps and altitude may be read, without asking. The shells have
-  no check call yet, so this is what `requestPermissions` resolved in this
-  run, else `prompt`.
+- `checkPermissions`: Whether steps and altitude may be read, without asking: the motion
+  authorization on watchOS, the activity-recognition permission on Wear OS
+  (`denied` once the app has asked and it is not held).
 - `requestPermissions`: Ask for what steps and altitude need (Core Motion's motion permission on
   watchOS; activity recognition on Wear OS). The axis sensors need none.
   Resolves `{ motion: 'granted' | 'denied' | 'prompt' }` and never rejects

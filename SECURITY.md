@@ -37,8 +37,10 @@ Notes for researchers:
 - Scripts have no access to host-language APIs: the Wear OS engine runs in
   a safe scope with a class shutter that hides every Java class, including
   the Java exception Rhino otherwise attaches to a caught error.
-  Evaluations are time-limited on both platforms, deep recursion fails as a
-  script error on both, and the watchOS engine heap is capped.
+  Evaluations are time-limited on both platforms, deep recursion of script
+  functions fails as an error the script can catch on both, `JSON.parse` of
+  deeply nested data does not end the process (on Wear OS the shell ends
+  that call instead), and the watchOS engine heap is capped.
 - `fetch` is subject to a network policy enforced natively: HTTPS only in
   release builds, with an optional host allow list (`network.allow` in
   `wear.config.json`), applied to every redirect hop and to the
