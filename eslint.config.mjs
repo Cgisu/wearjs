@@ -82,6 +82,11 @@ export default [
   {
     ignores: ['**/dist/', '**/node_modules/', 'coverage/', 'docs/', '**/*.d.ts'],
   },
+  // The shells' sources, read as text by the CLI and hashed by its golden
+  // spec: their JavaScript runs in the watch engines, not in Node.
+  {
+    ignores: ['packages/cli/native/'],
+  },
   // The guide's test file and the API reference generator with its test live
   // in docs/; everything else there is Markdown.
   {

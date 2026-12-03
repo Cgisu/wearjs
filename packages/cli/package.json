@@ -29,6 +29,7 @@
     "bin",
     "dist",
     "assets",
+    "native",
     "schema",
     "README.md",
     "LICENSE"

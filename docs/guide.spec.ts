@@ -1289,14 +1289,21 @@ function messageCorpus(): string {
       .readdirSync(path.join(ROOT, 'packages', 'plugins'))
       .map(name => path.join(ROOT, 'packages', 'plugins', name, 'src')),
   ]
-  const files = roots.flatMap(root =>
-    fs.existsSync(root)
-      ? listFiles(root, file => /\.(ts|vue)$/.test(file) && !/\.(spec|type-test)\.ts$/.test(file))
-      : [],
-  )
+  const files = [
+    ...roots.flatMap(root =>
+      fs.existsSync(root)
+        ? listFiles(root, file => /\.(ts|vue)$/.test(file) && !/\.(spec|type-test)\.ts$/.test(file))
+        : [],
+    ),
+    // The shells' sources, as real files.
+    ...listFiles(path.join(ROOT, 'packages', 'cli', 'native'), file =>
+      /\.(swift|kt|c|h|js|xml)$/.test(file),
+    ),
+  ]
   return files
     .map(file => fs.readFileSync(file, 'utf8'))
     .join('\n')
+    .replace(/__WEAR_TOKEN_[A-Z0-9_]+__/g, '<>')
     .replace(/\\\\"/g, '"')
     .replace(/\\"/g, '"')
     .replace(/\$\{CONFIG_FILE\}/g, 'wear.config.json')

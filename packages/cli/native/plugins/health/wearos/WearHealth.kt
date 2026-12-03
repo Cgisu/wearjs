@@ -1,0 +1,820 @@
+package wearjs.shell
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.health.services.client.ExerciseUpdateCallback
+import androidx.health.services.client.HealthServices
+import androidx.health.services.client.MeasureCallback
+import androidx.health.services.client.PassiveListenerCallback
+import androidx.health.services.client.data.Availability
+import androidx.health.services.client.data.DataTypeAvailability
+import androidx.health.services.client.data.DataPointContainer
+import androidx.health.services.client.data.DataType
+import androidx.health.services.client.data.DeltaDataType
+import androidx.health.services.client.data.ExerciseConfig
+import androidx.health.services.client.data.ExerciseLapSummary
+import androidx.health.services.client.data.ExerciseTrackedStatus
+import androidx.health.services.client.data.ExerciseType
+import androidx.health.services.client.data.ExerciseUpdate
+import androidx.health.services.client.data.PassiveListenerConfig
+import com.google.common.util.concurrent.ListenableFuture
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.time.ZoneId
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
+import org.json.JSONObject
+
+/**
+ * The native source of the Health plugin, on Health Services:
+ * ExerciseClient for a workout, owned by a foreground service of the health
+ * type, and MeasureClient for heart rate while the app is in front and no
+ * workout runs. Everything here runs on the main thread; answers go through
+ * the `complete` closure of the call (dropped by the runtime when the script
+ * that asked has been replaced) and events through `emit`.
+ */
+class WearHealthSource(
+  private val context: Context,
+  private val emit: (event: String, dataJson: String) -> Unit,
+  /** Asks the user for runtime permissions; the callback gets the outcome per permission. */
+  private val askPermissions: (Array<String>, () -> Unit) -> Boolean,
+  private val log: (String) -> Unit,
+) {
+  private val main = Handler(Looper.getMainLooper())
+  private val executor: Executor = ContextCompat.getMainExecutor(context)
+  private val client = HealthServices.getClient(context)
+  private val deviceSdk = Build.VERSION.SDK_INT
+  private val targetSdk = context.applicationInfo.targetSdkVersion
+  private val state = WorkoutState(log)
+  private val streaming = linkedSetOf<HealthMetric>()
+  /** The metrics the running workout asks Health Services for. */
+  private var workoutMetrics: List<HealthMetric> = emptyList()
+  private var startAnswer: ((String?, String?) -> Unit)? = null
+  private var startActivity: HealthActivity? = null
+  private var endAnswer: ((String?, String?) -> Unit)? = null
+  private var measuring = false
+  private var inFront = true
+  private var announcePending = false
+
+  // Daily totals: Health Services delivers them to a passive listener, which is
+  // registered only while the app is in front. The values are kept per local day.
+  private val dailyFile = File(context.filesDir, "wearjs/daily-totals.json")
+  private val dailyCache = loadDailyCache()
+  /** Every daily metric the app has asked for; the listener covers all of them. */
+  private val dailyWanted = linkedSetOf<DailyMetric>()
+  /** The metrics of the latest `getDailyTotals` call: what a `dailyTotals` event carries. */
+  private var dailyRequested: List<DailyMetric> = emptyList()
+  /** What the registered listener covers; empty while none is registered. */
+  private var dailyCovered: Set<DailyMetric> = emptySet()
+  private var dailyListenerSet = false
+  private var dailyPending = false
+
+  // The latest heart rate of a running stream or workout, and the one-shot read.
+  private var liveBpm = 0.0
+  private var liveAt = 0L
+  private var hasLive = false
+  private var read: HeartRateRead? = null
+
+  init {
+    current = this
+    main.post { recoverOwnedExercise() }
+  }
+
+  /** Stops listening for an activity that is going away; a running workout stays with its service. */
+  fun detach() {
+    if (current === this) current = null
+    stopMeasuring()
+    read?.finish(HealthJson.noReading(), null)
+    clearDaily()
+  }
+
+  /** The app's phase from the activity: MeasureClient only reads while the app is in front. */
+  fun onPhase(phase: String) {
+    main.post {
+      inFront = phase == "active"
+      if (!inFront) {
+        stopMeasuring()
+        read?.finish(HealthJson.noReading(), null)
+        clearDaily()
+      } else {
+        syncDaily()
+        if (HealthMetric.HEART_RATE in streaming && state.phase == WorkoutState.Phase.IDLE) {
+          startMeasuring { problem -> if (problem != null) log("heart rate cannot be measured: $problem") }
+        }
+      }
+    }
+  }
+
+  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+    val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+    main.post {
+      if (announcePending) {
+        announcePending = false
+        emit("workout", HealthJson.workout(true, state.activity))
+      }
+      when (method) {
+        "requestPermissions" -> requestPermissions(args, complete)
+        "checkPermissions" -> complete(checkPermissions(), null)
+        "readHeartRate" -> readHeartRate(args, complete)
+        "getDailyTotals" -> getDailyTotals(args, complete)
+        "startUpdates" -> startUpdates(args, complete)
+        "stopUpdates" -> stopUpdates(args, complete)
+        "startWorkout" -> startWorkout(args, complete)
+        "endWorkout" -> endWorkout(complete)
+        else -> complete(null, "Health.$method is not supported")
+      }
+    }
+  }
+
+  // ---- permissions ----
+
+  private fun held(): Set<String> =
+    listOf(
+      HealthPermissionSet.BODY_SENSORS,
+      HealthPermissionSet.READ_HEART_RATE,
+      HealthPermissionSet.ACTIVITY_RECOGNITION,
+    ).filter { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }.toSet()
+
+  private fun granted(metrics: List<HealthMetric>): List<HealthMetric> =
+    HealthPermissionSet.granted(metrics, held(), deviceSdk, targetSdk)
+
+  private fun answerGranted(metrics: List<HealthMetric>, daily: List<DailyMetric>): String =
+    HealthJson.granted(granted(metrics), HealthPermissionSet.grantedDaily(daily, held()))
+
+  /** The permissions asked for at least once, kept so a refused one reads as denied rather than prompt. */
+  private val askedPrefs = context.getSharedPreferences("wearjs_health", Context.MODE_PRIVATE)
+
+  private fun asked(): Set<String> = askedPrefs.getStringSet("asked", emptySet()) ?: emptySet()
+
+  /** checkPermissions: `{ "<permission>": "granted" | "denied" | "prompt" }`, without asking. */
+  private fun checkPermissions(): String =
+    JSONObject(HealthPermissionSet.states(held(), asked(), deviceSdk, targetSdk)).toString()
+
+  private fun requestPermissions(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val metrics = HealthMetric.parseAll(args.optJSONArray("read"))
+    val daily = DailyMetric.parseAll(args.optJSONArray("daily"))
+    val missing = HealthPermissionSet.forRequest(metrics, daily, deviceSdk, targetSdk).filter { it !in held() }
+    if (missing.isEmpty()) {
+      complete(answerGranted(metrics, daily), null)
+      return
+    }
+    askedPrefs.edit().putStringSet("asked", asked() + missing).apply()
+    val asked = askPermissions(missing.toTypedArray()) {
+      main.post { complete(answerGranted(metrics, daily), null) }
+    }
+    if (!asked) complete(null, "Health.requestPermissions failed: the app has no screen to ask on")
+  }
+
+  // ---- updates ----
+
+  private fun startUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val metric = HealthMetric.parse(args.optString("metric"))
+    if (metric == null) {
+      complete(null, "Health.startUpdates needs a metric: heartRate, steps or activeEnergy")
+      return
+    }
+    if (granted(listOf(metric)).isEmpty()) {
+      complete(null, "Health.startUpdates failed: the permission for ${metric.wire} is not granted; call requestPermissions first")
+      return
+    }
+    if (state.phase != WorkoutState.Phase.IDLE) {
+      if (metric !in workoutMetrics) {
+        complete(null, "Health.startUpdates failed: ${metric.wire} is not available in this workout on this watch")
+        return
+      }
+      streaming.add(metric)
+      complete(null, null)
+      return
+    }
+    if (metric != HealthMetric.HEART_RATE) {
+      complete(null, "Health.startUpdates failed: ${metric.wire} is only available during a workout on Wear OS; call startWorkout first")
+      return
+    }
+    streaming.add(metric)
+    if (!inFront || measuring) {
+      complete(null, null)
+      return
+    }
+    startMeasuring { problem ->
+      if (problem == null) {
+        complete(null, null)
+      } else {
+        streaming.remove(metric)
+        complete(null, "Health.startUpdates failed: $problem")
+      }
+    }
+  }
+
+  private fun stopUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val metric = HealthMetric.parse(args.optString("metric"))
+    if (metric == null) {
+      complete(null, "Health.stopUpdates needs a metric: heartRate, steps or activeEnergy")
+      return
+    }
+    streaming.remove(metric)
+    if (metric == HealthMetric.HEART_RATE) {
+      stopMeasuring()
+      if (state.phase == WorkoutState.Phase.IDLE) hasLive = false
+    }
+    complete(null, null)
+  }
+
+  private val measureCallback = object : MeasureCallback {
+    override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) {}
+
+    override fun onDataReceived(data: DataPointContainer) {
+      if (HealthMetric.HEART_RATE !in streaming) return
+      val boot = bootInstant()
+      for (point in data.getData(DataType.HEART_RATE_BPM)) {
+        val at = point.getTimeInstant(boot).toEpochMilli()
+        noteLive(point.value, at)
+        emit("sample", HealthJson.sample(HealthMetric.HEART_RATE, point.value, at))
+      }
+    }
+  }
+
+  private fun noteLive(bpm: Double, at: Long) {
+    liveBpm = bpm
+    liveAt = at
+    hasLive = true
+  }
+
+  /**
+   * Registers the heart-rate callback after the capability check. `done` gets
+   * null once the callback is registered, or the reason it could not be.
+   */
+  private fun startMeasuring(done: (String?) -> Unit) {
+    if (measuring) {
+      done(null)
+      return
+    }
+    measuring = true
+    val measure = client.measureClient
+    measure.getCapabilitiesAsync().whenDone(executor, { capabilities ->
+      if (!measuring) {
+        done(null)
+      } else if (DataType.HEART_RATE_BPM !in capabilities.supportedDataTypesMeasure) {
+        measuring = false
+        done("this watch cannot measure heart rate")
+      } else {
+        measure.registerMeasureCallback(DataType.HEART_RATE_BPM, measureCallback)
+        done(null)
+      }
+    }, { error ->
+      measuring = false
+      done(error.message ?: error.javaClass.simpleName)
+    })
+  }
+
+  private fun stopMeasuring() {
+    if (!measuring) return
+    measuring = false
+    try {
+      client.measureClient.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, measureCallback)
+    } catch (e: Exception) {
+      log("unregistering the heart-rate callback failed: ${e.message}")
+    }
+  }
+
+  // ---- heart-rate reading ----
+
+  /**
+   * One sensor reading for `readHeartRate`: registers a MeasureCallback, takes the
+   * first heart-rate point delivered while the sensor reports AVAILABLE, and
+   * unregisters on every way out (a point, the 30 s timeout, an error, the app
+   * leaving the front, a workout starting). Calls made meanwhile share it.
+   */
+  private inner class HeartRateRead {
+    val waiters = mutableListOf<(String?, String?) -> Unit>()
+    var done = false
+    var registered = false
+    private var available = false
+    private val timeout = Runnable { finish(HealthJson.noReading(), null) }
+
+    fun begin() {
+      main.postDelayed(timeout, READ_TIMEOUT_MS)
+    }
+
+    fun finish(json: String?, error: String?) {
+      if (done) return
+      done = true
+      main.removeCallbacks(timeout)
+      if (read === this) read = null
+      if (registered) {
+        registered = false
+        try {
+          client.measureClient.unregisterMeasureCallbackAsync(DataType.HEART_RATE_BPM, callback)
+        } catch (e: Exception) {
+          log("unregistering the heart-rate read failed: ${e.message}")
+        }
+      }
+      waiters.forEach { it(json, error) }
+      waiters.clear()
+    }
+
+    val callback = object : MeasureCallback {
+      override fun onAvailabilityChanged(dataType: DeltaDataType<*, *>, availability: Availability) {
+        main.post { available = availability == DataTypeAvailability.AVAILABLE }
+      }
+
+      override fun onDataReceived(data: DataPointContainer) {
+        val boot = bootInstant()
+        main.post {
+          if (done || !available) return@post
+          val point = data.getData(DataType.HEART_RATE_BPM).firstOrNull() ?: return@post
+          finish(HealthJson.reading(point.value, point.getTimeInstant(boot).toEpochMilli(), "measured"), null)
+        }
+      }
+
+      override fun onRegistrationFailed(throwable: Throwable) {
+        main.post { finish(null, failure("Health.readHeartRate failed", throwable)) }
+      }
+    }
+  }
+
+  private fun readHeartRate(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val maxAge = HealthJson.maxAge(args)
+    val now = System.currentTimeMillis()
+    val running = HealthMetric.HEART_RATE in streaming || state.phase != WorkoutState.Phase.IDLE
+    if (running && hasLive && HealthJson.fresh(liveAt, now, maxAge)) {
+      complete(HealthJson.reading(liveBpm, liveAt, "measured"), null)
+      return
+    }
+    if (!inFront) {
+      complete(null, "Health.readHeartRate failed: the app must be in front to read the sensor")
+      return
+    }
+    if (HealthPermissionSet.heartRate(deviceSdk, targetSdk) !in held()) {
+      complete(null, "Health.readHeartRate failed: the heart-rate permission is not granted; call requestPermissions first")
+      return
+    }
+    if (state.phase != WorkoutState.Phase.IDLE) {
+      // The workout owns the sensor and has not delivered a value (recent enough) yet.
+      complete(HealthJson.noReading(), null)
+      return
+    }
+    val pending = read
+    if (pending != null) {
+      pending.waiters.add(complete)
+      return
+    }
+    val session = HeartRateRead()
+    session.waiters.add(complete)
+    read = session
+    session.begin()
+    val measure = client.measureClient
+    measure.getCapabilitiesAsync().whenDone(executor, { capabilities ->
+      if (session.done) return@whenDone
+      if (DataType.HEART_RATE_BPM !in capabilities.supportedDataTypesMeasure) {
+        session.finish(null, "Health.readHeartRate failed: this watch cannot measure heart rate")
+        return@whenDone
+      }
+      try {
+        measure.registerMeasureCallback(DataType.HEART_RATE_BPM, session.callback)
+        session.registered = true
+      } catch (e: Exception) {
+        session.finish(null, failure("Health.readHeartRate failed", e))
+      }
+    }, { error ->
+      session.finish(null, failure("Health.readHeartRate failed", error))
+    })
+  }
+
+  // ---- daily totals ----
+
+  private fun loadDailyCache(): DailyTotalsCache {
+    val text = try { if (dailyFile.exists()) dailyFile.readText() else null } catch (e: Exception) { null }
+    return DailyTotalsCache.fromJson(text, System.currentTimeMillis(), ZoneId.systemDefault())
+  }
+
+  /** Writes the cache to a temporary file and moves it over the old one, so a crash leaves one whole file. */
+  private fun saveDailyCache() {
+    try {
+      val parent = dailyFile.parentFile ?: return
+      parent.mkdirs()
+      val temp = File(parent, dailyFile.name + ".tmp")
+      temp.writeText(dailyCache.toJson())
+      Files.move(temp.toPath(), dailyFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } catch (e: Exception) {
+      log("saving the daily totals failed: ${e.message}")
+    }
+  }
+
+  private fun dailyDataTypeOf(metric: DailyMetric): DataType<*, *> = when (metric) {
+    DailyMetric.STEPS -> DataType.STEPS_DAILY
+    DailyMetric.DISTANCE -> DataType.DISTANCE_DAILY
+    DailyMetric.ENERGY -> DataType.CALORIES_DAILY
+  }
+
+  private fun getDailyTotals(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val metrics = DailyMetric.parseAll(args.optJSONArray("metrics"))
+    if (metrics.isEmpty()) {
+      complete(null, "Health.getDailyTotals needs metrics from steps, distance, energy, e.g. { metrics: ['steps'] }")
+      return
+    }
+    if (HealthPermissionSet.grantedDaily(metrics, held()).isEmpty()) {
+      complete(null, "Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first")
+      return
+    }
+    dailyRequested = metrics
+    dailyWanted.addAll(metrics)
+    syncDaily()
+    complete(dailyCache.totals(metrics, System.currentTimeMillis(), ZoneId.systemDefault()), null)
+  }
+
+  /** Registers the passive listener for every metric asked for, when the app is in front and it is not yet covering them. */
+  private fun syncDaily() {
+    if (!inFront || dailyWanted.isEmpty() || dailyPending) return
+    if (dailyCovered.containsAll(dailyWanted)) return
+    if (HealthPermissionSet.ACTIVITY_RECOGNITION !in held()) return
+    dailyPending = true
+    val wanted = dailyWanted.toSet()
+    val passive = client.passiveMonitoringClient
+    passive.getCapabilitiesAsync().whenDone(executor, { capabilities ->
+      dailyPending = false
+      if (!inFront) return@whenDone
+      val types = wanted.map { dailyDataTypeOf(it) }
+        .filter { it in capabilities.supportedDataTypesPassiveMonitoring }
+        .toSet()
+      if (types.isNotEmpty()) {
+        try {
+          passive.setPassiveListenerCallback(
+            PassiveListenerConfig.builder().setDataTypes(types).build(),
+            dailyCallback,
+          )
+          dailyListenerSet = true
+        } catch (e: Exception) {
+          log("the daily totals listener was not registered: ${e.message}")
+        }
+      }
+      dailyCovered = wanted
+      syncDaily()
+    }, { error ->
+      dailyPending = false
+      log("the passive capabilities could not be read: ${error.message}")
+    })
+  }
+
+  /** Removes the passive listener when the app leaves the front; it is registered again on return. */
+  private fun clearDaily() {
+    dailyCovered = emptySet()
+    if (!dailyListenerSet) return
+    dailyListenerSet = false
+    try {
+      client.passiveMonitoringClient.clearPassiveListenerCallbackAsync()
+    } catch (e: Exception) {
+      log("clearing the daily totals listener failed: ${e.message}")
+    }
+  }
+
+  private val dailyCallback = object : PassiveListenerCallback {
+    override fun onNewDataPointsReceived(dataPoints: DataPointContainer) {
+      val arrivedAt = System.currentTimeMillis()
+      main.post { takeDailyPoints(dataPoints, arrivedAt) }
+    }
+
+    override fun onRegistrationFailed(throwable: Throwable) {
+      log("the daily totals listener was refused: ${throwable.message}")
+    }
+  }
+
+  private fun takeDailyPoints(dataPoints: DataPointContainer, arrivedAt: Long) {
+    val zone = ZoneId.systemDefault()
+    val boot = bootInstant()
+    var changed = false
+    // Each daily point spans from the local midnight to the time it was taken.
+    for (point in dataPoints.getData(DataType.STEPS_DAILY)) {
+      changed = dailyCache.record(
+        DailyMetric.STEPS, point.value.toDouble(),
+        point.getStartInstant(boot).toEpochMilli(), point.getEndInstant(boot).toEpochMilli(), arrivedAt, arrivedAt, zone,
+      ) || changed
+    }
+    for (point in dataPoints.getData(DataType.DISTANCE_DAILY)) {
+      changed = dailyCache.record(
+        DailyMetric.DISTANCE, point.value,
+        point.getStartInstant(boot).toEpochMilli(), point.getEndInstant(boot).toEpochMilli(), arrivedAt, arrivedAt, zone,
+      ) || changed
+    }
+    for (point in dataPoints.getData(DataType.CALORIES_DAILY)) {
+      changed = dailyCache.record(
+        DailyMetric.ENERGY, point.value,
+        point.getStartInstant(boot).toEpochMilli(), point.getEndInstant(boot).toEpochMilli(), arrivedAt, arrivedAt, zone,
+      ) || changed
+    }
+    if (!changed) return
+    saveDailyCache()
+    if (inFront && dailyRequested.isNotEmpty()) {
+      emit("dailyTotals", dailyCache.totals(dailyRequested, arrivedAt, zone))
+    }
+  }
+
+  // ---- workout ----
+
+  private fun exerciseTypeOf(activity: HealthActivity): ExerciseType = when (activity) {
+    HealthActivity.RUNNING -> ExerciseType.RUNNING
+    HealthActivity.WALKING -> ExerciseType.WALKING
+    HealthActivity.CYCLING -> ExerciseType.BIKING
+    HealthActivity.SWIMMING -> ExerciseType.SWIMMING_POOL
+    HealthActivity.OTHER -> ExerciseType.WORKOUT
+  }
+
+  private fun activityOf(type: ExerciseType): HealthActivity = when (type) {
+    ExerciseType.RUNNING -> HealthActivity.RUNNING
+    ExerciseType.WALKING -> HealthActivity.WALKING
+    ExerciseType.BIKING -> HealthActivity.CYCLING
+    ExerciseType.SWIMMING_POOL -> HealthActivity.SWIMMING
+    else -> HealthActivity.OTHER
+  }
+
+  private fun dataTypeOf(metric: HealthMetric): DataType<*, *> = when (metric) {
+    HealthMetric.HEART_RATE -> DataType.HEART_RATE_BPM
+    HealthMetric.STEPS -> DataType.STEPS_TOTAL
+    HealthMetric.ACTIVE_ENERGY -> DataType.CALORIES_TOTAL
+  }
+
+  private fun startWorkout(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val activity = HealthActivity.parse(args.optString("activity"), args.has("activity"))
+    if (activity == null) {
+      complete(null, "Health.startWorkout needs an activity: running, walking, cycling, swimming or other")
+      return
+    }
+    val refusal = state.requestStart(activity)
+    if (refusal != null) {
+      complete(null, "Health.startWorkout failed: $refusal")
+      return
+    }
+    val permissions = held()
+    if (!HealthPermissionSet.mayRunHealthService(permissions, deviceSdk, targetSdk)) {
+      state.startFailed()
+      complete(null, "Health.startWorkout failed: no sensor permission is granted; call requestPermissions first")
+      return
+    }
+    val type = exerciseTypeOf(activity)
+    client.exerciseClient.getCapabilitiesAsync().whenDone(executor, { capabilities ->
+      if (type !in capabilities.supportedExerciseTypes) {
+        state.startFailed()
+        complete(null, "Health.startWorkout failed: this watch does not support the ${activity.wire} activity")
+        return@whenDone
+      }
+      val offered = capabilities.getExerciseTypeCapabilities(type).supportedDataTypes
+      val supported = HealthMetric.values().filter { dataTypeOf(it) in offered }.toSet()
+      workoutMetrics = HealthWorkoutPlan.metrics(supported, permissions, deviceSdk, targetSdk)
+      startAnswer = complete
+      startActivity = activity
+      stopMeasuring()
+      read?.finish(HealthJson.noReading(), null)
+      try {
+        ContextCompat.startForegroundService(context, Intent(context, WearWorkoutService::class.java))
+      } catch (e: Exception) {
+        failStart("the workout service could not start: ${e.message}")
+      }
+    }, { error ->
+      state.startFailed()
+      complete(null, failure("Health.startWorkout failed", error))
+    })
+  }
+
+  private fun failStart(problem: String) {
+    val answer = startAnswer
+    startAnswer = null
+    state.startFailed()
+    workoutMetrics = emptyList()
+    WearWorkoutService.stop(context)
+    // The system's text is not matched against the wording rules.
+    answer?.invoke(null, WearError.message(WearErrorCode.NATIVE_ERROR, "Health.startWorkout failed: $problem"))
+    resumeMeasuring()
+  }
+
+  /** Called by the service once it runs in the foreground: the exercise starts under it. */
+  internal fun serviceStarted() {
+    main.post {
+      val activity = startActivity
+      if (startAnswer == null || activity == null) {
+        // No workout is waiting for the service (a restart of the process): nothing to own.
+        if (state.phase == WorkoutState.Phase.IDLE) WearWorkoutService.stop(context)
+        return@post
+      }
+      val config = ExerciseConfig(
+        exerciseType = exerciseTypeOf(activity),
+        dataTypes = workoutMetrics.map { dataTypeOf(it) }.toSet(),
+        isAutoPauseAndResumeEnabled = false,
+        isGpsEnabled = false,
+      )
+      val exercise = client.exerciseClient
+      exercise.setUpdateCallback(updateCallback)
+      // The future's result is Void, always null: the parameter is typed so,
+      // or Kotlin's null check on it ends the process.
+      exercise.startExerciseAsync(config).whenDone(executor, { _: Void? ->
+        val answer = startAnswer
+        startAnswer = null
+        if (state.started()) emit("workout", HealthJson.workout(true, activity))
+        answer?.invoke(null, null)
+      }, { error ->
+        exercise.clearUpdateCallbackAsync(updateCallback)
+        failStart(error.message ?: error.javaClass.simpleName)
+      })
+    }
+  }
+
+  /** `save` is accepted and has no effect: Health Services keeps no workout of its own. */
+  private fun endWorkout(complete: (String?, String?) -> Unit) {
+    val refusal = state.requestEnd()
+    if (refusal != null) {
+      complete(null, "Health.endWorkout failed: $refusal")
+      return
+    }
+    endAnswer = complete
+    client.exerciseClient.endExerciseAsync().whenDone(executor, { _: Void? ->
+      // The ended state arrives as an update; if it does not, end here.
+      main.postDelayed({ if (state.phase == WorkoutState.Phase.ENDING) workoutEnded() }, 3000)
+    }, { error ->
+      val answer = endAnswer
+      endAnswer = null
+      answer?.invoke(null, failure("Health.endWorkout failed", error))
+      workoutEnded()
+    })
+  }
+
+  private fun workoutEnded() {
+    if (state.phase == WorkoutState.Phase.ACTIVE) state.requestEnd()
+    val wasRunning = state.ended()
+    workoutMetrics = emptyList()
+    if (HealthMetric.HEART_RATE !in streaming) hasLive = false
+    try {
+      client.exerciseClient.clearUpdateCallbackAsync(updateCallback)
+    } catch (e: Exception) {
+      log("clearing the exercise callback failed: ${e.message}")
+    }
+    WearWorkoutService.stop(context)
+    if (wasRunning) emit("workout", HealthJson.workout(false, null))
+    val answer = endAnswer
+    endAnswer = null
+    answer?.invoke(null, null)
+    resumeMeasuring()
+  }
+
+  private fun resumeMeasuring() {
+    if (inFront && HealthMetric.HEART_RATE in streaming && state.phase == WorkoutState.Phase.IDLE) {
+      startMeasuring { problem -> if (problem != null) log("heart rate cannot be measured: $problem") }
+    }
+  }
+
+  private val updateCallback = object : ExerciseUpdateCallback {
+    override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
+      if (update.exerciseStateInfo.state.isEnded) {
+        // Ended by endWorkout, by another app, or because a permission was revoked.
+        workoutEnded()
+        return
+      }
+      val metrics = update.latestMetrics
+      val boot = bootInstant()
+      for (point in metrics.getData(DataType.HEART_RATE_BPM)) {
+        val at = point.getTimeInstant(boot).toEpochMilli()
+        noteLive(point.value, at)
+        if (HealthMetric.HEART_RATE in streaming) {
+          emit("sample", HealthJson.sample(HealthMetric.HEART_RATE, point.value, at))
+        }
+      }
+      if (HealthMetric.STEPS in streaming) {
+        metrics.getData(DataType.STEPS_TOTAL)?.let {
+          emit("sample", HealthJson.sample(HealthMetric.STEPS, it.total.toDouble(), it.end.toEpochMilli()))
+        }
+      }
+      if (HealthMetric.ACTIVE_ENERGY in streaming) {
+        metrics.getData(DataType.CALORIES_TOTAL)?.let {
+          emit("sample", HealthJson.sample(HealthMetric.ACTIVE_ENERGY, it.total, it.end.toEpochMilli()))
+        }
+      }
+    }
+
+    override fun onLapSummaryReceived(lapSummary: ExerciseLapSummary) {}
+
+    override fun onRegistered() {}
+
+    override fun onRegistrationFailed(throwable: Throwable) {
+      log("the exercise callback was not registered: ${throwable.message}")
+    }
+
+    override fun onAvailabilityChanged(dataType: DataType<*, *>, availability: Availability) {}
+  }
+
+  /**
+   * An exercise this app started before its process or activity was recreated
+   * is still running under its service: pick it up again. The script of the
+   * new process asks for its metrics again.
+   */
+  private fun recoverOwnedExercise() {
+    val exercise = client.exerciseClient
+    exercise.getCurrentExerciseInfoAsync().whenDone(executor, { info ->
+      if (info.exerciseTrackedStatus == ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) {
+        if (state.recovered(activityOf(info.exerciseType))) {
+          exercise.setUpdateCallback(updateCallback)
+          workoutMetrics = HealthMetric.values().toList()
+          announcePending = true
+          emit("workout", HealthJson.workout(true, state.activity))
+        }
+      }
+    }, { log("the current exercise could not be read: ${it.message}") })
+  }
+
+  private fun bootInstant(): Instant = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())
+
+  companion object {
+    private const val READ_TIMEOUT_MS = 30_000L
+
+    /** [prefix], then the error's text, marked with the code it stands for (WearError in WearPolicy.kt). */
+    fun failure(prefix: String, error: Throwable): String =
+      WearError.message(WearError.code(error), "$prefix: ${error.message ?: error.javaClass.simpleName}")
+
+    /** The source of the running activity; the service reaches it from here. */
+    @Volatile var current: WearHealthSource? = null
+      private set
+  }
+}
+
+/** Completes a Health Services future on `executor` without a Guava or coroutines dependency. */
+private fun <T> ListenableFuture<T>.whenDone(
+  executor: Executor,
+  onResult: (T) -> Unit,
+  onFailure: (Throwable) -> Unit,
+) {
+  addListener({
+    val outcome = try {
+      Result.success(get())
+    } catch (e: ExecutionException) {
+      Result.failure(e.cause ?: e)
+    } catch (e: Exception) {
+      Result.failure(e)
+    }
+    outcome.fold(onResult, onFailure)
+  }, executor)
+}
+
+/**
+ * The foreground service that owns a workout. Health Services needs a service
+ * of the health type for an exercise to keep running with the screen off, and
+ * a foreground service needs a notification. There is no ongoing-activity
+ * entry on the watch face; that belongs to the sessions plugin.
+ */
+class WearWorkoutService : Service() {
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val manager = getSystemService(NotificationManager::class.java)
+    manager.createNotificationChannel(
+      NotificationChannel(CHANNEL, "Workout", NotificationManager.IMPORTANCE_LOW),
+    )
+    val label = applicationInfo.loadLabel(packageManager).toString()
+    val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+      PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+    }
+    val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
+      .setSmallIcon(android.R.drawable.ic_menu_info_details)
+      .setContentTitle(label)
+      .setContentText("Workout in progress")
+      .setOngoing(true)
+      .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+      .setContentIntent(open)
+      .build()
+    val type = if (Build.VERSION.SDK_INT >= 34) {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+    } else {
+      ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
+    }
+    try {
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    } catch (e: Exception) {
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    WearHealthSource.current?.serviceStarted() ?: stopSelf()
+    return START_NOT_STICKY
+  }
+
+  companion object {
+    private const val CHANNEL = "wear_workout"
+    private const val NOTIFICATION_ID = 7101
+
+    fun stop(context: Context) {
+      context.stopService(Intent(context, WearWorkoutService::class.java))
+    }
+  }
+}

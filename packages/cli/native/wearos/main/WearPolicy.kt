@@ -1,0 +1,110 @@
+package wearjs.shell
+
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+
+/** The largest response body fetch reads (8 MB); a larger body rejects the fetch. */
+const val WEAR_MAX_FETCH_BODY_BYTES = __WEAR_TOKEN_MAX_FETCH_BODY_BYTES__
+
+/** The message a fetch rejects with when the body is larger than [limit]. */
+fun wearFetchLimitMessage(limit: Int): String {
+  val size = if (limit % (1024 * 1024) == 0) "${limit / (1024 * 1024)} MB" else "$limit bytes"
+  return "response body exceeds the $size fetch limit"
+}
+
+/** A response body over the limit. */
+class WearFetchTooLarge(limit: Int) : IOException(wearFetchLimitMessage(limit))
+
+/**
+ * Reads [stream] as UTF-8 text of at most [limit] bytes and closes it. [announced]
+ * is the Content-Length, or -1; a larger announced length fails before anything
+ * is read. Throws WearFetchTooLarge as soon as the body exceeds the limit.
+ */
+fun wearReadBody(stream: InputStream?, announced: Long, limit: Int = WEAR_MAX_FETCH_BODY_BYTES): String {
+  if (announced > limit) {
+    stream?.close()
+    throw WearFetchTooLarge(limit)
+  }
+  if (stream == null) return ""
+  stream.use { input ->
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+      val count = input.read(buffer)
+      if (count < 0) break
+      if (out.size() + count > limit) throw WearFetchTooLarge(limit)
+      out.write(buffer, 0, count)
+    }
+    return out.toString("UTF-8")
+  }
+}
+
+/**
+ * The matching rule of wear.config.json network.allow: an empty list allows
+ * every host; otherwise a host equals an entry, or ends with ".<suffix>" for a
+ * "*.<suffix>" entry (the bare suffix does not match). Case, IPv6 brackets and
+ * a trailing dot are ignored.
+ */
+fun wearHostAllowed(host: String, allow: List<String>): Boolean {
+  if (allow.isEmpty()) return true
+  val name = host.lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
+  return allow.any { entry ->
+    if (entry.startsWith("*.")) {
+      name.endsWith(entry.substring(1)) && name.length > entry.length - 1
+    } else {
+      name == entry
+    }
+  }
+}
+
+/**
+ * What reaches logcat. Text a script provides (console output, the messages of
+ * its errors) is logged by a debuggable build only; a release build logs that
+ * an evaluation failed and where, and no console output.
+ */
+object WearLogPolicy {
+  /** The console line to log, or null. */
+  fun console(debuggable: Boolean, payload: String): String? = if (debuggable) payload else null
+
+  /** The line for an evaluation of [filename] that failed with [message]. */
+  fun error(debuggable: Boolean, filename: String, message: String): String =
+    if (debuggable) "js error in $filename: $message" else "js error in $filename"
+
+  /** The line for a bundled image that failed to load, or null: a release build logs none. */
+  fun image(debuggable: Boolean, src: String, problem: String): String? =
+    if (debuggable) "image $src: $problem" else null
+
+  /**
+   * The line for the first render of a process, [elapsedMs] after the process
+   * started, or null: a release build logs none. Startup measurements read it.
+   */
+  fun firstRender(debuggable: Boolean, elapsedMs: Long): String? =
+    if (debuggable) "first render after $elapsedMs ms" else null
+}
+
+/**
+ * Keeps the [capacity] most recently used values and drops the least recently
+ * used one beyond that. The renderer keeps its decoded images in one, so a
+ * screen of many pictures does not hold every one of them in memory. Safe to
+ * use from any thread.
+ */
+class WearLruCache<K, V>(val capacity: Int = __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__) {
+  private val values = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+      size > capacity.coerceAtLeast(1)
+  }
+
+  val size: Int
+    @Synchronized get() = values.size
+
+  @Synchronized
+  operator fun get(key: K): V? = values[key]
+
+  @Synchronized
+  operator fun set(key: K, value: V) {
+    values[key] = value
+  }
+}
+
+__WEAR_TOKEN_WEAR_ERRORS__

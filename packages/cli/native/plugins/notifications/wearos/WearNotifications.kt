@@ -1,0 +1,356 @@
+package wearjs.shell
+
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import __WEAR_TOKEN_APPLICATION_ID__.R
+
+/** Posting, arming and cancelling; shared by the handler and the receivers. */
+internal object WearNotificationSystem {
+  const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+
+  fun storeFile(context: Context): File = File(context.filesDir, "wearjs/notifications.json")
+
+  fun load(context: Context): WearNotificationsStore = WearNotificationsStore.load(storeFile(context))
+
+  private fun idUri(id: String): Uri =
+    Uri.Builder().scheme(WearNotificationKeys.SCHEME).authority(id).build()
+
+  private fun alarmIntent(context: Context, id: String): Intent =
+    Intent(context, WearNotificationReceiver::class.java).setData(idUri(id))
+
+  private fun alarmPending(context: Context, id: String, create: Boolean): PendingIntent? =
+    PendingIntent.getBroadcast(
+      context,
+      0,
+      alarmIntent(context, id),
+      PendingIntent.FLAG_IMMUTABLE or
+        (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE),
+    )
+
+  /** An inexact alarm that may fire in Doze: the kind that needs no special permission. */
+  fun arm(context: Context, notification: WearNotification) {
+    val alarms = context.getSystemService(AlarmManager::class.java)
+    alarms.setAndAllowWhileIdle(
+      AlarmManager.RTC_WAKEUP,
+      notification.at,
+      alarmPending(context, notification.id, true)!!,
+    )
+  }
+
+  fun disarm(context: Context, id: String) {
+    val pending = alarmPending(context, id, false) ?: return
+    context.getSystemService(AlarmManager::class.java).cancel(pending)
+    pending.cancel()
+  }
+
+  fun cancelShown(context: Context, id: String) {
+    NotificationManagerCompat.from(context).cancel(id, 0)
+  }
+
+  /** Creates the three channels; creating one that exists changes nothing. */
+  fun ensureChannels(context: Context) {
+    val manager = NotificationManagerCompat.from(context)
+    manager.createNotificationChannel(
+      NotificationChannelCompat.Builder(WearNotificationKeys.CHANNEL_LOW, NotificationManagerCompat.IMPORTANCE_LOW)
+        .setName("Quiet notifications").build(),
+    )
+    manager.createNotificationChannel(
+      NotificationChannelCompat.Builder(WearNotificationKeys.CHANNEL_DEFAULT, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+        .setName("Notifications").build(),
+    )
+    manager.createNotificationChannel(
+      NotificationChannelCompat.Builder(WearNotificationKeys.CHANNEL_HIGH, NotificationManagerCompat.IMPORTANCE_HIGH)
+        .setName("Important notifications").build(),
+    )
+  }
+
+  /** Whether the app may show notifications now. */
+  fun allowed(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+      context.checkSelfPermission(POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      return false
+    }
+    return NotificationManagerCompat.from(context).areNotificationsEnabled()
+  }
+
+  /**
+   * This install's secret (WearNotificationSecret), created on first use and
+   * kept in app-private preferences. Written with commit(), so a notification
+   * is never posted with a secret that a restart could lose.
+   */
+  @Synchronized
+  fun secret(context: Context): String {
+    val preferences = context.getSharedPreferences(WearNotificationKeys.PREFERENCES, Context.MODE_PRIVATE)
+    val kept = preferences.getString(WearNotificationKeys.SECRET, null)
+    if (!kept.isNullOrEmpty()) return kept
+    val created = WearNotificationSecret.create()
+    preferences.edit().putString(WearNotificationKeys.SECRET, created).commit()
+    return created
+  }
+
+  /**
+   * The tap and each button open the activity (a notification action cannot
+   * target a broadcast receiver). The data URI makes every PendingIntent its
+   * own; the extras say what was chosen, and the secret that the shell made it.
+   */
+  private fun choice(context: Context, notification: WearNotification, actionId: String): PendingIntent {
+    val intent = Intent(context, MainActivity::class.java)
+      .setData(idUri(notification.id).buildUpon().appendPath(actionId).build())
+      .putExtra(WearNotificationKeys.EXTRA_ID, notification.id)
+      .putExtra(WearNotificationKeys.EXTRA_ACTION, actionId)
+      .putExtra(WearNotificationKeys.EXTRA_DATA, notification.data.toString())
+      .putExtra(WearNotificationKeys.EXTRA_SECRET, secret(context))
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    return PendingIntent.getActivity(
+      context,
+      0,
+      intent,
+      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+  }
+
+  /** Shows the notification, replacing one with the same id. Silent when notifications are off. */
+  @SuppressLint("MissingPermission")
+  fun post(context: Context, notification: WearNotification) {
+    if (!allowed(context)) return
+    ensureChannels(context)
+    val builder = NotificationCompat.Builder(context, WearNotificationKeys.channelFor(notification.priority))
+      .setSmallIcon(R.drawable.wearjs_notification)
+      .setContentTitle(notification.title)
+      .setAutoCancel(true)
+      .setContentIntent(choice(context, notification, WearNotificationKeys.TAP))
+    if (notification.body.isNotEmpty()) builder.setContentText(notification.body)
+    for (action in notification.actions) {
+      builder.addAction(0, action.title, choice(context, notification, action.id))
+    }
+    NotificationManagerCompat.from(context).notify(notification.id, 0, builder.build())
+  }
+}
+
+/**
+ * The bridge between a tapped notification and the script. The buffer is
+ * process-wide, so a choice made while the script is not running waits for
+ * the handler; `onArrive` is set by the runtime that registered it.
+ */
+object WearNotificationActions {
+  internal val buffer = NotificationChoiceBuffer()
+  @Volatile internal var onArrive: (() -> Unit)? = null
+
+  /**
+   * Reads the notification an intent carries, if any. A button that was
+   * chosen (not a tap) also removes its notification, which stays on screen
+   * otherwise. Tells the handler a choice is waiting. An intent without this
+   * install's secret did not come from one of the shell's notifications (the
+   * activity is exported, so another app can start it) and is ignored.
+   */
+  fun record(context: Context, intent: Intent?) {
+    val id = intent?.getStringExtra(WearNotificationKeys.EXTRA_ID) ?: return
+    val actionId = intent.getStringExtra(WearNotificationKeys.EXTRA_ACTION)
+    val presented = intent.getStringExtra(WearNotificationKeys.EXTRA_SECRET)
+    val rawData = intent.getStringExtra(WearNotificationKeys.EXTRA_DATA)
+    // Read once: the same intent is never recorded twice.
+    intent.removeExtra(WearNotificationKeys.EXTRA_ID)
+    intent.removeExtra(WearNotificationKeys.EXTRA_ACTION)
+    intent.removeExtra(WearNotificationKeys.EXTRA_DATA)
+    intent.removeExtra(WearNotificationKeys.EXTRA_SECRET)
+    if (actionId == null) return
+    if (!WearNotificationSecret.matches(WearNotificationSystem.secret(context), presented)) {
+      android.util.Log.w("wear", "ignored a notification choice that no notification of this app made")
+      return
+    }
+    val data = try {
+      JSONObject(rawData ?: "{}")
+    } catch (error: Exception) {
+      JSONObject()
+    }
+    buffer.add(NotificationChoice(id, actionId, data))
+    if (actionId != WearNotificationKeys.TAP) WearNotificationSystem.cancelShown(context, id)
+    onArrive?.invoke()
+  }
+}
+
+/**
+ * The calls of the Notifications plugin. Everything runs on the main thread;
+ * each call completes exactly once.
+ */
+class WearNotificationsSource(
+  private val context: Context,
+  /** Asks the user for runtime permissions; the callback runs when the user has answered. */
+  private val askPermissions: (Array<String>, () -> Unit) -> Boolean,
+) {
+  private val main = Handler(Looper.getMainLooper())
+  private val prefs: SharedPreferences = context.getSharedPreferences("wearjs_notifications", Context.MODE_PRIVATE)
+
+  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+    val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+    main.post {
+      var answered = false
+      val once: (String?, String?) -> Unit = { data, error ->
+        if (!answered) {
+          answered = true
+          complete(data, error)
+        }
+      }
+      try {
+        when (method) {
+          "checkPermissions" -> once(display(), null)
+          "requestPermissions" -> requestPermissions(once)
+          "schedule" -> schedule(args, once)
+          "cancel" -> cancel(args, once)
+          "getPending" -> getPending(once)
+          "takeActions" -> takeActions(once)
+//#wear if push
+          "registerForPush" -> WearPush.request(once)
+//#wear else
+          "registerForPush" -> once(null, "__WEAR_TOKEN_PUSH_DISABLED_MESSAGE__")
+//#wear end
+          else -> once(null, "Notifications.$method is not supported")
+        }
+      } catch (error: Exception) {
+        once(
+          null,
+          WearError.message(
+            WearError.code(error),
+            "Notifications.$method failed: " + (error.message ?: error.javaClass.simpleName),
+          ),
+        )
+      }
+    }
+  }
+
+  // ---- permission ----
+
+  /** `{"display": …}`: granted, denied, or prompt when the user was never asked. */
+  private fun display(): String {
+    val state = if (Build.VERSION.SDK_INT < 33) {
+      if (WearNotificationSystem.allowed(context)) "granted" else "denied"
+    } else if (context.checkSelfPermission(WearNotificationSystem.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+      if (WearNotificationSystem.allowed(context)) "granted" else "denied"
+    } else if (prefs.getBoolean(ASKED, false)) {
+      "denied"
+    } else {
+      "prompt"
+    }
+    return JSONObject().put("display", state).toString()
+  }
+
+  private fun requestPermissions(complete: (String?, String?) -> Unit) {
+    if (Build.VERSION.SDK_INT < 33 ||
+      context.checkSelfPermission(WearNotificationSystem.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    ) {
+      complete(display(), null)
+      return
+    }
+    prefs.edit().putBoolean(ASKED, true).apply()
+    val asked = askPermissions(arrayOf(WearNotificationSystem.POST_NOTIFICATIONS)) {
+      main.post { complete(display(), null) }
+    }
+    if (!asked) complete(null, "Notifications.requestPermissions failed: the app has no screen to ask on")
+  }
+
+  // ---- scheduling ----
+
+  private fun schedule(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val listed = args.optJSONArray("notifications") ?: JSONArray()
+    val incoming = ArrayList<WearNotification>()
+    for (i in 0 until listed.length()) {
+      val parsed = WearNotification.fromJson(listed.optJSONObject(i))
+      if (parsed == null) {
+        complete(null, "Notifications.schedule failed: each notification needs an id and a title")
+        return
+      }
+      incoming.add(parsed)
+    }
+    val now = System.currentTimeMillis()
+    val store = WearNotificationSystem.load(context)
+    if (store.exceedsLimit(incoming, now)) {
+      complete(null, WearNotificationsStore.PENDING_LIMIT_MESSAGE)
+      return
+    }
+    for (notification in incoming) {
+      WearNotificationSystem.cancelShown(context, notification.id)
+      WearNotificationSystem.disarm(context, notification.id)
+    }
+    store.replace(incoming, now)
+    store.save()
+    for (notification in incoming) {
+      if (notification.at <= now) WearNotificationSystem.post(context, notification)
+      else WearNotificationSystem.arm(context, notification)
+    }
+    val ids = JSONArray()
+    for (notification in incoming) ids.put(notification.id)
+    complete(JSONObject().put("ids", ids).toString(), null)
+  }
+
+  private fun cancel(args: JSONObject, complete: (String?, String?) -> Unit) {
+    val listed = args.optJSONArray("ids") ?: JSONArray()
+    val ids = (0 until listed.length()).map { listed.optString(it) }
+    val store = WearNotificationSystem.load(context)
+    store.remove(ids)
+    store.save()
+    for (id in ids) {
+      WearNotificationSystem.disarm(context, id)
+      WearNotificationSystem.cancelShown(context, id)
+    }
+    complete(null, null)
+  }
+
+  private fun getPending(complete: (String?, String?) -> Unit) {
+    val list = JSONArray()
+    for (notification in WearNotificationSystem.load(context).pending) list.put(notification.toJson())
+    complete(JSONObject().put("notifications", list).toString(), null)
+  }
+
+  private fun takeActions(complete: (String?, String?) -> Unit) {
+    val list = JSONArray()
+    for (choice in WearNotificationActions.buffer.take()) list.put(choice.toJson())
+    complete(JSONObject().put("actions", list).toString(), null)
+  }
+
+  private companion object {
+    const val ASKED = "asked"
+  }
+}
+
+/** Posts a notification when its alarm fires, if it is still pending. */
+class WearNotificationReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val id = intent.data?.authority ?: return
+    val store = WearNotificationSystem.load(context)
+    val notification = store.take(id) ?: return
+    WearNotificationSystem.post(context, notification)
+    store.save()
+  }
+}
+
+/** Alarms do not survive a restart: arm the stored notifications again and show the ones that are due. */
+class WearNotificationBootReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+    val store = WearNotificationSystem.load(context)
+    val now = System.currentTimeMillis()
+    val due = store.due(now)
+    store.remove(due.map { it.id })
+    for (notification in due) WearNotificationSystem.post(context, notification)
+    store.save()
+    for (notification in store.pending) WearNotificationSystem.arm(context, notification)
+  }
+}

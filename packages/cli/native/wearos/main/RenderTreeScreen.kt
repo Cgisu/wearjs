@@ -1,0 +1,717 @@
+package wearjs.shell
+
+import android.content.res.AssetManager
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
+__WEAR_TOKEN_ICON_IMPORTS__
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.wear.compose.material.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material.Button
+import androidx.wear.compose.material.ButtonDefaults
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.CompactChip
+import androidx.wear.compose.material.InlineSlider
+import androidx.wear.compose.material.InlineSliderDefaults
+import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.CircularProgressIndicator
+import androidx.wear.compose.material.Colors
+import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.SwipeToDismissBox
+import androidx.wear.compose.material.Text
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+
+// Brand palette — the single green accent shared with the wear.js site.
+private val BrandGreen = Color(0xFF4DF08C)
+private val BrandGreenOn = Color(0xFF04120A)
+private val BrandSurface = Color(0xFF16181C)
+private val BrandMuted = Color(0xFF9A9AA2)
+
+private val wearColors = Colors(
+  primary = BrandGreen,
+  onPrimary = BrandGreenOn,
+  surface = BrandSurface,
+  onSurface = Color(0xFFEDEDF0),
+  onSurfaceVariant = BrandMuted,
+  background = Color.Black,
+  onBackground = Color(0xFFEDEDF0),
+)
+
+/** Parse a "#RRGGBB" theme override, or null when absent/invalid. */
+private fun themeColor(theme: Map<String, String>, name: String): Color? =
+  theme[name]?.let { hex ->
+    try { Color(android.graphics.Color.parseColor(hex)) } catch (e: Exception) { null }
+  }
+
+/**
+ * Vector for a semantic icon name (a Material icon, or a path drawn for this project in WearIcons); null for a name this shell does not
+ * know (a newer app on an older shell), which the caller shows as unsupported.
+ * Every icon comes from androidx.compose.material:material-icons-core, which the
+ * project declares itself: compose-material publishes it as a runtime-only
+ * dependency (developer.android.com/jetpack/androidx/releases/compose-material).
+ */
+private fun iconVector(name: String?): ImageVector? = when (name) {
+__WEAR_TOKEN_ICON_CASES__
+  else -> null
+}
+
+/** Size of the three icon steps, matching the point sizes of the watchOS shell. */
+private fun iconSize(size: String?): Dp = when (size) {
+  "small" -> 16.dp
+  "large" -> 36.dp
+  else -> 24.dp
+}
+
+/** Size of the glyph before the label of a button or a list row. */
+private val InlineIconSize = 18.dp
+
+/**
+ * A glyph at a fixed size. A null tint keeps the content color of the parent
+ * (a chip or button); decorative glyphs sit before a label that already names
+ * the action, so they carry no description.
+ */
+@Composable
+private fun GlyphIcon(
+  vector: ImageVector,
+  name: String,
+  tint: Color?,
+  size: Dp,
+  decorative: Boolean = false,
+) {
+  val description = if (decorative) null else name.replace('-', ' ')
+  if (tint == null) {
+    Icon(imageVector = vector, contentDescription = description, modifier = Modifier.size(size))
+  } else {
+    Icon(
+      imageVector = vector,
+      contentDescription = description,
+      tint = tint,
+      modifier = Modifier.size(size),
+    )
+  }
+}
+
+/**
+ * Decodes the images bundled in the app's assets (`app/assets/...`, copied
+ * there by `wear sync`), each downsampled to the screen width, and keeps the
+ * most recently drawn ones (WearLruCache); the files total at most 8 MB at
+ * sync. A source that is rejected, missing or undecodable is remembered as a
+ * failure, logged once in debuggable builds, and drawn as a placeholder without
+ * being read again.
+ */
+private object BundledImages {
+  private const val FAILURE_LIMIT = 64
+  private val decoded = WearLruCache<String, ImageBitmap>()
+  private val failed = HashSet<String>()
+
+  @Synchronized
+  fun load(assets: AssetManager, src: String, screenWidthPx: Int, debuggable: Boolean): ImageBitmap? {
+    decoded[src]?.let { return it }
+    if (src in failed) return null
+    // The rule runs before any asset path is built from the source.
+    val problem = if (!ImageSource.isValid(src)) {
+      "the source is not a path under assets/"
+    } else {
+      try {
+        val path = "app/" + src
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+        // Halve while the decoded width stays at least the screen width: the
+        // bitmap is never larger than needed (BitmapFactory.Options.inSampleSize).
+        var sample = 1
+        while (screenWidthPx > 0 && bounds.outWidth / (sample * 2) >= screenWidthPx) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = assets.open(path).use { BitmapFactory.decodeStream(it, null, options) }
+        if (bitmap == null) {
+          "the file cannot be decoded"
+        } else {
+          decoded[src] = bitmap.asImageBitmap()
+          return decoded[src]
+        }
+      } catch (e: Exception) {
+        "the file is missing or cannot be read: " + e.message
+      }
+    }
+    // A release build logs nothing about the app's files.
+    WearLogPolicy.image(debuggable, src, problem)?.let { android.util.Log.e("wear", it) }
+    if (failed.size < FAILURE_LIMIT) failed.add(src)
+    return null
+  }
+}
+
+/**
+ * A picture of the app's assets. The box is the row's width and either the
+ * image's own aspect ratio or, with a height, that height (`contain` shows the
+ * whole picture, `cover` fills the box and crops). Without `alt` the image is
+ * decorative and has no content description. Values outside the schema's ranges
+ * are clamped so a malformed payload cannot size a view beyond them.
+ */
+@Composable
+private fun BundledImage(node: BodyNode.Image) {
+  val context = LocalContext.current
+  val widthPx = context.resources.displayMetrics.widthPixels
+  val debuggable =
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  val bitmap = remember(node.src, widthPx) {
+    BundledImages.load(context.assets, node.src, widthPx, debuggable)
+  }
+  if (bitmap == null) {
+    // Same treatment as a node this shell cannot draw, with the file name.
+    Text(
+      text = "unsupported: image " + node.src.substringAfterLast('/'),
+      style = MaterialTheme.typography.caption3,
+    )
+    return
+  }
+  val height = node.height
+  val sized = if (height == null) {
+    Modifier.fillMaxWidth()
+  } else {
+    Modifier.fillMaxWidth().height(height.coerceIn(16, 200).dp)
+  }
+  Image(
+    bitmap = bitmap,
+    contentDescription = node.alt,
+    modifier = sized.clip(RoundedCornerShape((node.radius ?: 0).coerceIn(0, 32).dp)),
+    contentScale = when {
+      height == null -> ContentScale.FillWidth
+      node.fit == "cover" -> ContentScale.Crop
+      else -> ContentScale.Fit
+    },
+  )
+}
+
+/** Renders the @wearjs/ui render tree with Wear OS idioms. */
+@Composable
+fun RenderTreeScreen(model: RenderModel) {
+  val payload = model.payload.value
+  if (payload == null) {
+    // Until the script's first render, as the watchOS shell does.
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+      CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)
+    }
+    return
+  }
+  if (payload.version > RenderPayload.SUPPORTED_VERSION) {
+    Text(
+      text = "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.",
+      textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+    )
+    return
+  }
+  val depth = payload.depth
+  if (depth == null) {
+    // No stack depth: one screen with an in-list Back button.
+    RenderScreenList(payload, model, rememberScalingLazyListState(), showBackButton = true, tagged = true)
+    return
+  }
+
+  // The JS stack owns navigation; the platform back gestures pop it.
+  BackHandler(enabled = depth > 0) { model.send("__back") }
+  // One list state per depth: a covered screen keeps its scroll position and a
+  // newly pushed one starts at the top. A level of a restored launch starts at
+  // its saved position: the state is created with it, so the first frame
+  // already shows it (ScalingLazyListState takes the initial centre item and
+  // its offset).
+  val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
+  listStates.keys.removeAll { it > depth }
+  val background = model.levels.value.getOrNull(depth - 1) ?: payload
+  SwipeToDismissBox(
+    onDismissed = { model.send("__back") },
+    backgroundKey = depth - 1,
+    contentKey = depth,
+    hasBackground = depth > 0,
+  ) { isBackground ->
+    val level = if (isBackground) depth - 1 else depth
+    val screen = if (isBackground) background else payload
+    val listState = listStates.getOrPut(level) {
+      val saved = model.scroll.take(level, listItemCount(screen))
+      if (saved == null) ScalingLazyListState() else ScalingLazyListState(saved.index, saved.offset)
+    }
+    // Recorded outside composition: reading the state in a flow does not
+    // recompose the screen as the list scrolls.
+    LaunchedEffect(listState, level) {
+      snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
+        .collect { model.scroll.record(level, it) }
+    }
+    RenderScreenList(
+      screen,
+      model,
+      listState,
+      showBackButton = false,
+      tagged = !isBackground,
+    )
+  }
+}
+
+/**
+ * The items a screen's list has: its title, one per entry of a list node at
+ * the top of the body, and one per other run.
+ */
+private fun listItemCount(payload: RenderPayload): Int =
+  (if (payload.title != null) 1 else 0) +
+    chipRuns(payload.body).sumOf { run -> (run.first() as? BodyNode.ListView)?.items?.size ?: 1 }
+
+/** One screen's scrollable list; the Back button is only for the no-depth fallback. */
+@Composable
+private fun RenderScreenList(
+  payload: RenderPayload,
+  model: RenderModel,
+  listState: ScalingLazyListState,
+  showBackButton: Boolean,
+  tagged: Boolean,
+) {
+  val theme = payload.theme
+  val renderId = payload.renderId
+  // The app's accent overrides the brand primary when set.
+  val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
+
+  MaterialTheme(colors = colors) {
+    ScalingLazyColumn(
+      state = listState,
+      modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
+      horizontalAlignment = Alignment.CenterHorizontally,
+      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
+    ) {
+      payload.title?.let { title ->
+        item {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.title2,
+            color = MaterialTheme.colors.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
+          )
+        }
+      }
+      chipRuns(payload.body).forEach { run ->
+        val node = run.first()
+        if (node is BodyNode.ListView) {
+          // One lazy item per entry, as watchOS has one row per entry: the
+          // list scales and scrolls each entry on its own, and rotary input
+          // and the saved scroll position count entries.
+          node.items.forEach { entry -> item { ListEntryChip(node, entry, model, renderId) } }
+        } else {
+          item { RenderRun(run, model, theme, renderId) }
+        }
+      }
+      if (showBackButton && payload.canGoBack) {
+        item {
+          Button(
+            onClick = { model.send("__back", null, renderId) },
+            colors = androidx.wear.compose.material.ButtonDefaults.secondaryButtonColors(),
+            modifier = Modifier.padding(top = 4.dp),
+          ) { Text("Back") }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Consecutive chips form one run, drawn as one wrapping row; every other node is a
+ * run of its own.
+ */
+private fun chipRuns(body: List<BodyNode>): List<List<BodyNode>> {
+  val runs = mutableListOf<MutableList<BodyNode>>()
+  for (node in body) {
+    val last = runs.lastOrNull()
+    if (node is BodyNode.Chip && last != null && last.first() is BodyNode.Chip) {
+      last.add(node)
+    } else {
+      runs.add(mutableListOf(node))
+    }
+  }
+  return runs
+}
+
+/** One entry of a list node: a full-width chip with an optional detail line. */
+@Composable
+private fun ListEntryChip(
+  node: BodyNode.ListView,
+  entry: ListEntry,
+  model: RenderModel,
+  renderId: Int?,
+) {
+  Chip(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    colors = ChipDefaults.secondaryChipColors(),
+    // A name this shell does not know leaves the row without a glyph.
+    icon = iconVector(entry.icon)?.let { vector ->
+      { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
+    },
+    label = { Text(entry.label) },
+    secondaryLabel = entry.detail?.let { { Text(it) } },
+    onClick = { node.onSelect?.let { model.send(it, entry.id, renderId) } },
+  )
+}
+
+@Composable
+private fun RenderRun(
+  run: List<BodyNode>,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  if (run.first() is BodyNode.Chip) {
+    ChipFlow(run.filterIsInstance<BodyNode.Chip>(), model, renderId)
+  } else {
+    RenderNodeContent(run.first(), model, theme, renderId)
+  }
+}
+
+/**
+ * Chips of one run, wrapped onto as many lines as the width needs. A chip is
+ * Wear Material CompactChip (developer.android.com/reference/kotlin/androidx/wear/compose/material/CompactChip.composable):
+ * primary colors for the selected chip, secondary colors for the others, and the
+ * semantic selected state for assistive technology. FlowRow is
+ * androidx.compose.foundation.layout.FlowRow, opted into as experimental.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipFlow(chips: List<BodyNode.Chip>, model: RenderModel, renderId: Int?) {
+  FlowRow(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+  ) {
+    chips.forEach { chip ->
+      CompactChip(
+        onClick = { model.send(chip.onTap, null, renderId) },
+        modifier = Modifier
+          .testTag("wear-chip:" + chip.label)
+          .semantics { selected = chip.selected },
+        colors = if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+        // A name this shell does not know leaves the chip without a glyph.
+        icon = iconVector(chip.icon)?.let { vector ->
+          { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
+        },
+        label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      )
+    }
+  }
+}
+
+/**
+ * The slider row: the Wear Material InlineSlider, a bar with a decrease and an
+ * increase button (developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable).
+ * The Int overload runs over the step index 0..highest, and the value sent is
+ * the exact decimal text of the grid value at that index, never a float.
+ * Rotary input: not described on the InlineSlider page, so none is added here.
+ */
+@Composable
+private fun SliderRow(
+  node: BodyNode.Slider,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  val grid = StepGrid.forSlider(node.min, node.max, node.step)
+  val highest = grid.highest ?: 0
+  val name = node.label ?: "Slider"
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+  ) {
+    node.label?.let {
+      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+    }
+    if (highest < 1) {
+      // A range without a second value cannot be moved.
+      Text(StepGrid.display(node.value), style = MaterialTheme.typography.body1)
+    } else {
+      InlineSlider(
+        value = grid.indexOf(node.value),
+        onValueChange = { k -> model.send(node.onChange, grid.text(k), renderId) },
+        valueProgression = 0..highest,
+        decreaseIcon = { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) },
+        increaseIcon = { Icon(InlineSliderDefaults.Increase, "Increase " + name) },
+        colors = InlineSliderDefaults.colors(
+          selectedBarColor = if (node.color == null) MaterialTheme.colors.primary else glanceColor(node.color, theme),
+        ),
+        modifier = Modifier
+          .testTag("wear-slider:" + name)
+          .semantics { contentDescription = name + " " + StepGrid.display(node.value) },
+      )
+    }
+  }
+}
+
+/**
+ * The stepper row, built from inline parts: a decrease Button, the value and an
+ * increase Button (Wear Material Button, developer.android.com/reference/kotlin/androidx/wear/compose/material/Button.composable).
+ * The full-screen Stepper composable of Wear Compose is a whole-screen control
+ * and is not used. A button is disabled at its bound; rotary input is not added.
+ */
+@Composable
+private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int?) {
+  val grid = StepGrid.forStepper(node.value, node.min, node.max, node.step)
+  val k = grid.indexOf(node.value)
+  val name = node.label ?: "Stepper"
+  val canDecrease = grid.lowest == null || k > grid.lowest
+  val canIncrease = grid.highest == null || k < grid.highest
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+  ) {
+    node.label?.let {
+      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+    }
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Button(
+        onClick = { model.send(node.onChange, grid.text(k - 1), renderId) },
+        enabled = canDecrease,
+        colors = ButtonDefaults.secondaryButtonColors(),
+        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-decrease:" + name),
+      ) { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) }
+      Text(
+        text = StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: ""),
+        style = MaterialTheme.typography.title3,
+        modifier = Modifier.semantics { contentDescription = name + " " + StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: "") },
+      )
+      Button(
+        onClick = { model.send(node.onChange, grid.text(k + 1), renderId) },
+        enabled = canIncrease,
+        colors = ButtonDefaults.secondaryButtonColors(),
+        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-increase:" + name),
+      ) { Icon(InlineSliderDefaults.Increase, "Increase " + name) }
+    }
+  }
+}
+
+/** Renders one node's content (no lazy-list item wrapper), so cards can nest. */
+@Composable
+private fun RenderNodeContent(
+  node: BodyNode,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  when (node) {
+    is BodyNode.Text -> Text(
+      text = node.value,
+      style = when (node.role) {
+        "title" -> MaterialTheme.typography.title3
+        "caption" -> MaterialTheme.typography.caption1
+        else -> MaterialTheme.typography.body1
+      },
+      color = glanceColor(node.color, theme),
+      textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
+    is BodyNode.Metric -> MetricTile(node, theme)
+    is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
+      node.items.forEach { entry -> ListEntryChip(node, entry, model, renderId) }
+    }
+    // A full-width chip, Wear's control for an action with a text label, and
+    // the counterpart of the full-width watchOS button; Button is the round
+    // control for a single icon.
+    is BodyNode.Button -> Chip(
+      onClick = { model.send(node.onTap, null, renderId) },
+      colors = when (node.role) {
+        "primary" -> ChipDefaults.primaryChipColors()
+        "destructive" -> ChipDefaults.primaryChipColors(
+          backgroundColor = glanceColor("critical", theme),
+          contentColor = Color.Black,
+          iconColor = Color.Black,
+        )
+        else -> ChipDefaults.secondaryChipColors()
+      },
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+      // A name this shell does not know leaves the button without a glyph.
+      icon = iconVector(node.icon)?.let { vector ->
+        { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
+      },
+      label = {
+        Text(
+          node.label,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    )
+    is BodyNode.ProgressRing -> ProgressRing(node, theme)
+    BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
+    is BodyNode.Toggle -> ToggleChip(
+      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+      checked = node.value,
+      onCheckedChange = { model.send(node.onChange, it.toString(), renderId) },
+      label = { Text(node.label) },
+      // A real switch (track + thumb) so it reads as a toggle, not a button.
+      toggleControl = {
+        Box(
+          Modifier.width(34.dp).height(20.dp).background(
+            if (node.value) MaterialTheme.colors.primary else Color(0x40FFFFFF),
+            RoundedCornerShape(10.dp),
+          ),
+          contentAlignment = if (node.value) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+          Box(Modifier.padding(2.dp).size(16.dp).background(Color.White, CircleShape))
+        }
+      },
+    )
+    is BodyNode.Card -> Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+        .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+        .padding(12.dp),
+    ) {
+      chipRuns(node.body).forEach { run -> RenderRun(run, model, theme, renderId) }
+    }
+    is BodyNode.SectionHeader -> Text(
+      text = node.label.uppercase(),
+      style = MaterialTheme.typography.caption2,
+      color = MaterialTheme.colors.onSurfaceVariant,
+      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
+    )
+    BodyNode.Divider -> Box(
+      Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
+    )
+    is BodyNode.Icon -> {
+      val vector = iconVector(node.name)
+      if (vector == null) {
+        Text(
+          text = "unsupported: icon " + node.name,
+          style = MaterialTheme.typography.caption3,
+        )
+      } else {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        ) {
+          GlyphIcon(vector, node.name, glanceColor(node.color, theme), iconSize(node.size))
+        }
+      }
+    }
+    is BodyNode.Image -> BundledImage(node)
+    is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
+    is BodyNode.Stepper -> StepperRow(node, model, renderId)
+    is BodyNode.Chip -> ChipFlow(listOf(node), model, renderId)
+    is BodyNode.Unknown -> Text(
+      text = "unsupported: " + node.type,
+      style = MaterialTheme.typography.caption3,
+    )
+  }
+}
+
+/** A labelled value: caption label, large value, small unit — the watch stat tile. */
+@Composable
+private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    // Label, value and unit are read as one item.
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+  ) {
+    Text(
+      text = node.label.uppercase(),
+      style = MaterialTheme.typography.caption2,
+      color = MaterialTheme.colors.onSurfaceVariant,
+    )
+    Row(verticalAlignment = Alignment.Bottom) {
+      Text(
+        text = node.value,
+        style = MaterialTheme.typography.display2,
+        color = glanceColor(node.color, theme),
+      )
+      node.unit?.let {
+        Text(
+          text = " " + it,
+          style = MaterialTheme.typography.caption1,
+          color = MaterialTheme.colors.onSurfaceVariant,
+          modifier = Modifier.padding(bottom = 4.dp),
+        )
+      }
+    }
+  }
+}
+
+/** A progress ring with its label centered inside, matching the watchOS Gauge. */
+@Composable
+private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>) {
+  Box(
+    contentAlignment = Alignment.Center,
+    // Read as one progress item: the value, and the label when there is one.
+    modifier = Modifier.size(74.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {
+      progressBarRangeInfo = ProgressBarRangeInfo(node.value.toFloat().coerceIn(0f, 1f), 0f..1f)
+    },
+  ) {
+    CircularProgressIndicator(
+      progress = node.value.toFloat(),
+      modifier = Modifier.fillMaxSize(),
+      indicatorColor = glanceColor(node.color, theme),
+      trackColor = Color(0x22FFFFFF),
+      strokeWidth = 6.dp,
+    )
+    node.label?.let {
+      Text(
+        text = it,
+        style = MaterialTheme.typography.caption3,
+        color = MaterialTheme.colors.onBackground,
+        textAlign = TextAlign.Center,
+      )
+    }
+  }
+}
+
+@Composable
+private fun glanceColor(name: String?, theme: Map<String, String>): Color {
+  // An app theme override wins for any semantic name; else the brand default.
+  if (name != null) themeColor(theme, name)?.let { return it }
+  return when (name) {
+    "accent" -> MaterialTheme.colors.primary
+    "positive" -> BrandGreen
+    "warning" -> Color(0xFFF0BE3C)
+    "critical" -> Color(0xFFF0645A)
+    "muted" -> MaterialTheme.colors.onSurfaceVariant
+    else -> MaterialTheme.colors.onBackground
+  }
+}

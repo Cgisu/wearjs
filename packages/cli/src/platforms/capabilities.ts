@@ -56,6 +56,18 @@ export const resolveCapabilities = (config: WearConfig): ShellCapabilities => ({
   attestation: config.capabilities?.attestation ?? DEFAULT_CAPABILITIES.attestation,
 })
 
+/**
+ * The capabilities as the line directives of the shell sources read them
+ * (native-files.ts): every key, a missing one as off.
+ */
+export const capabilityFlags = (caps: Partial<ShellCapabilities>): Record<string, boolean> =>
+  Object.fromEntries(
+    (Object.keys(DEFAULT_CAPABILITIES) as (keyof ShellCapabilities)[]).map(key => [
+      key,
+      Boolean(caps[key]),
+    ]),
+  )
+
 const PLUGIN_CAPABILITY: [plugin: string, capability: keyof ShellCapabilities][] = [
   ['Haptics', 'haptics'],
   ['Storage', 'storage'],

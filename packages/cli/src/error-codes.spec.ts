@@ -16,8 +16,27 @@ import { wearPolicyKt, wearPolicyTestKt } from './platforms/wearos-policy'
 import { wearRuntimeKt } from './platforms/wearos-kotlin'
 
 const PLATFORMS_DIR = path.join(__dirname, 'platforms')
+const NATIVE_DIR = path.join(__dirname, '..', 'native')
 const PLUGINS =
   'Ui|Haptics|Storage|SecureStorage|Health|PhoneLink|Notifications|Sessions|Motion|Location|Buttons|Speech|SignIn|Attestation'
+
+/** The Swift and Kotlin sources of the shells under native/, relative to it. */
+const nativeSources = (dir = ''): string[] =>
+  fs
+    .readdirSync(path.join(NATIVE_DIR, dir), { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .flatMap(entry => {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name
+      if (entry.isDirectory()) return nativeSources(rel)
+      return /\.(swift|kt)$/.test(entry.name) ? [rel] : []
+    })
+
+/**
+ * A real file written as the template literal that held it before the
+ * sources moved to native/, so the messages read as they were reviewed.
+ */
+const asTemplate = (text: string): string =>
+  text.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${')
 
 /**
  * Every literal in the shell templates that starts like a plugin's error
@@ -27,9 +46,17 @@ const PLUGINS =
 const templateMessages = (): Map<string, string> => {
   const literal = new RegExp(`"((?:${PLUGINS})\\.(?:[^"\\\\\\n]|\\\\.)*)"`, 'g')
   const found = new Map<string, string>()
-  for (const file of fs.readdirSync(PLATFORMS_DIR).sort()) {
-    if (!/^(watchos|wearos)-.*\.ts$/.test(file)) continue
-    const text = fs.readFileSync(path.join(PLATFORMS_DIR, file), 'utf8')
+  const texts = [
+    ...fs
+      .readdirSync(PLATFORMS_DIR)
+      .sort()
+      .filter(file => /^(watchos|wearos)-.*\.ts$/.test(file))
+      .map(file => fs.readFileSync(path.join(PLATFORMS_DIR, file), 'utf8')),
+    ...nativeSources().map(file =>
+      asTemplate(fs.readFileSync(path.join(NATIVE_DIR, file), 'utf8')),
+    ),
+  ]
+  for (const text of texts) {
     for (const match of text.matchAll(literal)) {
       if (!/ |:/.test(match[1])) continue
       const shown = match[1]

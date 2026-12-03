@@ -3,6 +3,7 @@ import * as path from 'path'
 import * as zlib from 'zlib'
 import { ConfigError } from '../config'
 import type { PlatformContext } from './types'
+import { readNativeFile } from './native-files'
 
 /**
  * App icon source shared by both shells. watchOS takes a single 1024x1024
@@ -165,23 +166,11 @@ export const resolveIcon = (ctx: PlatformContext): { png: Buffer; configured: bo
 }
 
 /** Vector version of the default ring for the Wear OS adaptive foreground (108dp canvas). */
-export const defaultForegroundVector = `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-  <!-- Ring inside the 66dp adaptive-icon safe zone. -->
-  <path
-      android:strokeColor="#4DF08C"
-      android:strokeWidth="6"
-      android:pathData="M54,54m-24,0a24,24 0 1,1 48,0a24,24 0 1,1 -48,0" />
-</vector>
-`
+export const defaultForegroundVector = readNativeFile(
+  'wearos/res/drawable/ic_launcher_foreground_vector.xml',
+)
 
 /** Foreground wrapping a configured bitmap so its content sits inside the visible area. */
-export const bitmapForegroundInset = `<?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/ic_launcher_art"
-    android:inset="16.67%" />
-`
+export const bitmapForegroundInset = readNativeFile(
+  'wearos/res/drawable/ic_launcher_foreground_bitmap.xml',
+)

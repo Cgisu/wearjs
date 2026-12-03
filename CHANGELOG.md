@@ -90,6 +90,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `@wearjs/cli` (internal): the Swift, Kotlin, C, JavaScript and resource
+  sources of the generated shells are real files under
+  `packages/cli/native/`, read when a project is generated, instead of
+  strings in the CLI's TypeScript. Capability-dependent lines are marked with
+  line directives and computed values with named tokens
+  (`packages/cli/native/README.md`). The generated projects are unchanged:
+  a spec compares the SHA-256 of every generated file, for a matrix of
+  configurations, with stored maps.
 - `@wearjs/ui`: changes made outside a native action are drawn by one render
   in a promise job, after the code that made them returns, instead of one
   render each: the writes, store writes, theme changes and the app's own

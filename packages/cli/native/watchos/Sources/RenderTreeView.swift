@@ -1,0 +1,822 @@
+import ImageIO
+import SwiftUI
+import UIKit
+import WatchKit
+
+// The single green accent shared with the wear.js site and the Wear OS shell.
+private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
+
+/// SF Symbol for a semantic icon name; nil for a name this shell does not know
+/// (a newer app on an older shell), which the caller shows as unsupported.
+/// Every symbol dates from SF Symbols 1 or 2, so it exists on watchOS 9
+/// (developer.apple.com/design/human-interface-guidelines/sf-symbols).
+private func symbolName(for icon: String) -> String? {
+  switch icon {
+__WEAR_TOKEN_ICON_CASES__
+  default: return nil
+  }
+}
+
+/// Point size of the three icon steps, matching the dp sizes of the Wear OS shell.
+private func iconPointSize(_ size: String?) -> CGFloat {
+  switch size {
+  case "small": return 16
+  case "large": return 36
+  default: return 24
+  }
+}
+
+/// A glyph drawn at a fixed point size. Decorative glyphs (before a label that
+/// already names the action) are hidden from VoiceOver; a standalone icon is
+/// labelled with its semantic name.
+private struct IconGlyph: View {
+  let symbol: String
+  let name: String
+  let pointSize: CGFloat
+  var decorative = false
+
+  var body: some View {
+    if decorative {
+      Image(systemName: symbol)
+        .font(.system(size: pointSize))
+        .accessibilityHidden(true)
+    } else {
+      Image(systemName: symbol)
+        .font(.system(size: pointSize))
+        .accessibilityLabel(name.replacingOccurrences(of: "-", with: " "))
+    }
+  }
+}
+
+/// Size of the glyph before the label of a button or a list row.
+private let inlineIconSize: CGFloat = 18
+
+/// Decodes the images bundled in the app's `app/` folder (copied there by
+/// `wear sync`), downsampled with ImageIO so that the decoded picture is no
+/// wider than the screen, and keeps the most recently drawn ones
+/// (WearLruCache). The files are limited to 1 MB and 1024 pixels on the longer
+/// side at sync. A source that is rejected, missing or undecodable is
+/// remembered as a failure, reported once in debug builds, and drawn as a
+/// placeholder without being read again. Decoding happens on the first draw,
+/// on the main thread.
+final class BundledImages {
+  static let shared = BundledImages()
+
+  /// Failures kept so they are not retried; beyond this, a new failure is
+  /// still reported but not remembered.
+  private static let failureLimit = 64
+
+  private let lock = NSLock()
+  private let images = WearLruCache<String, UIImage>()
+  private var failures = Set<String>()
+
+  func image(for src: String) -> UIImage? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let cached = images.value(for: src) { return cached }
+    if failures.contains(src) { return nil }
+
+    var reason: String?
+    // The rule runs before any path is built from the source.
+    if !isBundledImageSource(src) {
+      reason = "the source is not a path under assets/"
+    } else if let root = Bundle.main.resourcePath {
+      let file = (root as NSString).appendingPathComponent("app/" + src)
+      if let decoded = Self.decode(file) {
+        images.insert(decoded, for: src)
+        return decoded
+      }
+      reason = "the file is missing or cannot be decoded"
+    } else {
+      reason = "the app bundle has no resource folder"
+    }
+#if DEBUG
+    // Release builds print nothing about the app's files.
+    print("[wear] image \(src): \(reason ?? "failed")")
+#endif
+    if failures.count < BundledImages.failureLimit { failures.insert(src) }
+    return nil
+  }
+
+  /// The picture of `file` with its orientation applied, decoded at most as many
+  /// pixels wide as the screen (CGImageSourceCreateThumbnailAtIndex bounds the
+  /// longer side, so the bound is scaled for a portrait picture).
+  private static func decode(_ file: String) -> UIImage? {
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, options),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int,
+      let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int
+    else {
+      return nil
+    }
+    // EXIF orientations 5 to 8 turn the picture a quarter: its width is the stored height.
+    let turned = ((properties[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5
+    let screen = WKInterfaceDevice.current().screenBounds.width * WKInterfaceDevice.current().screenScale
+    let longer = wearThumbnailMaxPixels(
+      width: turned ? pixelHeight : pixelWidth, height: turned ? pixelWidth : pixelHeight,
+      screenWidth: Int(screen.rounded(.up)))
+    let thumbnail = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: longer,
+    ] as [CFString: Any] as CFDictionary
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail) else { return nil }
+    return UIImage(cgImage: image)
+  }
+}
+
+/// A picture of the app bundle. The box is the row's width and either the
+/// image's own aspect ratio or, with a height, that height (`contain` shows the
+/// whole picture, `cover` fills the box and crops). Without `alt` the image is
+/// decorative and hidden from VoiceOver. Values outside the schema's ranges are
+/// clamped so a malformed payload cannot size a view beyond them.
+private struct BundledImageView: View {
+  let src: String
+  let alt: String?
+  let height: Double?
+  let fit: String?
+  let radius: Double?
+
+  var body: some View {
+    if let image = BundledImages.shared.image(for: src) {
+      framed(image)
+        .clipShape(RoundedRectangle(cornerRadius: min(max(radius ?? 0, 0), 32), style: .continuous))
+        .modifier(ImageAccessibility(alt: alt))
+    } else {
+      // Same treatment as a node this shell cannot draw, with the file name.
+      Text("unsupported: image \((src as NSString).lastPathComponent)")
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder
+  private func framed(_ image: UIImage) -> some View {
+    if let height = height {
+      Color.clear
+        .frame(maxWidth: .infinity)
+        .frame(height: min(max(height, 16), 200))
+        .overlay(
+          Image(uiImage: image)
+            .resizable()
+            .aspectRatio(contentMode: fit == "cover" ? .fill : .fit)
+        )
+        .clipped()
+    } else {
+      Image(uiImage: image)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+private struct ImageAccessibility: ViewModifier {
+  let alt: String?
+
+  func body(content: Content) -> some View {
+    if let alt = alt {
+      content.accessibilityLabel(alt).accessibilityAddTraits(.isImage)
+    } else {
+      content.accessibilityHidden(true)
+    }
+  }
+}
+
+/// Renders the @wearjs/ui render tree with native watch idioms.
+struct RenderTreeView: View {
+  @ObservedObject var model: RenderModel
+
+  var body: some View {
+    if let payload = model.payload, payload.version > supportedSchemaVersion {
+      Text(
+        "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell."
+      )
+      .font(.caption2)
+      .multilineTextAlignment(.center)
+      .padding()
+    } else if let payload = model.payload {
+      if payload.depth != nil {
+        // Mirrors the JS stack so the system back button and edge swipe pop it.
+        NavigationStack(
+          path: Binding(get: { model.path }, set: { model.userSetPath($0) })
+        ) {
+          LevelView(model: model, level: 0)
+            .navigationDestination(for: Int.self) { level in
+              LevelView(model: model, level: level)
+            }
+        }
+      } else {
+        singleScreen(payload)
+      }
+    } else {
+      ProgressView()
+    }
+  }
+
+  /// Fallback for apps that send no stack depth: one screen with a custom
+  /// back chevron.
+  private func singleScreen(_ payload: RenderPayload) -> some View {
+      NavigationStack {
+        ScreenScroll(payload: payload, model: model, level: 0)
+          .toolbar {
+            if payload.canGoBack {
+              // A native chevron in the leading nav slot — reliable and it
+              // reads as back, unlike a text pill. (True edge-swipe-back
+              // needs real push navigation, which the JS-owned stack drives
+              // from one payload at a time.)
+              ToolbarItem(placement: .cancellationAction) {
+                Button {
+                  model.send(handlerId: "__back")
+                } label: {
+                  Image(systemName: "chevron.backward")
+                }
+              }
+            }
+          }
+      }
+  }
+}
+
+/// One stack level. It keeps the latest payload cached for its level and
+/// updates in place when that level re-renders, so a covered screen keeps its
+/// scroll position and a popping one does not blank during its transition.
+private struct LevelView: View {
+  @ObservedObject var model: RenderModel
+  let level: Int
+  @State private var shown: RenderPayload?
+
+  var body: some View {
+    Group {
+      if let payload = shown ?? (level < model.levels.count ? model.levels[level] : nil) {
+        ScreenScroll(payload: payload, model: model, level: level)
+      } else {
+        ProgressView()
+      }
+    }
+    .onReceive(model.$levels) { levels in
+      if level < levels.count { shown = levels[level] }
+    }
+  }
+}
+
+/// One row of a screen. The items of a top-level list are rows of their own,
+/// so the Digital Crown ticks once per item, as it does in a system list.
+private enum ScreenRow {
+  case node(BodyNode)
+  case item(ListItem, onSelect: String?)
+  /// Consecutive chips: one row that scrolls sideways.
+  case chips([BodyNode])
+}
+
+private func isChip(_ node: BodyNode) -> Bool {
+  if case .chip = node { return true }
+  return false
+}
+
+/// Groups consecutive chip nodes into runs; every other node is a run of its own.
+private func nodeRuns(_ body: [BodyNode]) -> [[BodyNode]] {
+  var runs: [[BodyNode]] = []
+  for node in body {
+    if isChip(node), let last = runs.last, let first = last.first, isChip(first) {
+      runs[runs.count - 1].append(node)
+    } else {
+      runs.append([node])
+    }
+  }
+  return runs
+}
+
+private func screenRows(_ body: [BodyNode]) -> [ScreenRow] {
+  var rows: [ScreenRow] = []
+  for run in nodeRuns(body) {
+    if let first = run.first, isChip(first) {
+      rows.append(.chips(run))
+    } else if let node = run.first, case let .list(items, onSelect) = node {
+      rows.append(contentsOf: items.map { ScreenRow.item($0, onSelect: onSelect) })
+    } else if let node = run.first {
+      rows.append(.node(node))
+    }
+  }
+  return rows
+}
+
+/// The top edge of a row's cell, in screen coordinates.
+private struct WearRowTopKey: PreferenceKey {
+  static var defaultValue: Double? { nil }
+  static func reduce(value: inout Double?, nextValue: () -> Double?) {
+    value = nextValue() ?? value
+  }
+}
+
+/// Where the list's visible area starts under the navigation bar, in screen
+/// coordinates.
+private struct WearAreaTopKey: PreferenceKey {
+  static var defaultValue: Double { 0 }
+  static func reduce(value: inout Double, nextValue: () -> Double) {
+    value = nextValue()
+  }
+}
+
+/// One screen's scrollable content plus its title. Rendered at both the
+/// navigation root and the pushed destination so the current screen shows
+/// with a working native back affordance.
+private struct ScreenScroll: View {
+  let payload: RenderPayload
+  let model: RenderModel
+  /// The stack level this screen is drawn at (0 for the root).
+  let level: Int
+  /// A restored launch draws the top screen hidden until it has been scrolled to
+  /// its saved row, so the list does not show its first rows for a frame.
+  @State private var held: Bool
+  /// A scroll to the saved row has been scheduled.
+  @State private var scrolling = false
+
+  init(payload: RenderPayload, model: RenderModel, level: Int) {
+    self.payload = payload
+    self.model = model
+    self.level = level
+    _held = State(initialValue: model.isTopLevel(level) && model.scroll.hasRestored(level: level))
+  }
+
+  var body: some View {
+    let rows = screenRows(payload.screen.body)
+    // ScrollViewReader and scrollTo(_:anchor:) are available from watchOS 7;
+    // the modifiers that read or set a scroll position by id need watchOS 10 or later, and the deployment target is 9.
+    ScrollViewReader { proxy in
+      // A List rather than a ScrollView: the system plays Digital Crown detents
+      // as list rows scroll by, and plays none for a plain scroll view
+      // (developer.apple.com/design/human-interface-guidelines/digital-crown).
+      List {
+        // Stable positional identity keeps SwiftUI diffing effective across
+        // re-renders of the (small) glance tree; the index is also the id
+        // that scrollTo addresses.
+        ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+          rowContent(row)
+            .frame(maxWidth: .infinity)
+            // Rows draw their own backgrounds, the same as inside a card.
+            .listRowBackground(Color.clear)
+            .listRowInsets(insets(for: row))
+            // Which rows are on screen is recorded in a plain object, so
+            // scrolling does not change any state the view reads.
+            .onAppear { track(index, visible: true) }
+            .onDisappear { track(index, visible: false) }
+            // Where the row's cell starts, in screen coordinates, the same
+            // space the line under the navigation bar is measured in, so the
+            // two compare however the system lays the list out. The
+            // background does not take part in layout, and the value goes
+            // to a plain object, so scrolling changes no state of the view.
+            .background(
+              GeometryReader { geometry in
+                Color.clear.preference(
+                  key: WearRowTopKey.self,
+                  value: Double(geometry.frame(in: .global).minY)
+                    - Double(insets(for: row).top))
+              }
+            )
+            .onPreferenceChange(WearRowTopKey.self) { edge in
+              guard model.isTopLevel(level) else { return }
+              model.scroll.reportTop(level: level, row: index, edge: edge)
+            }
+        }
+      }
+      // The same frame as the list. Its top edge plus its top safe-area inset
+      // is where the navigation bar ends, whether the system lays the list out
+      // below the bar (no inset) or under it (an inset as high as the bar);
+      // that is where scrollTo(_:anchor: .top) puts a row.
+      .background(
+        GeometryReader { geometry in
+          Color.clear.preference(
+            key: WearAreaTopKey.self,
+            value: Double(geometry.frame(in: .global).minY) + Double(geometry.safeAreaInsets.top))
+        }
+      )
+      .onPreferenceChange(WearAreaTopKey.self) { edge in
+        model.scroll.reportAreaTop(level: level, edge: edge)
+      }
+      // Short rows (a divider, a caption) keep their own height.
+      .environment(\.defaultMinListRowHeight, 1)
+      .opacity(held ? 0 : 1)
+      .onAppear { restoreScroll(proxy, rowCount: rows.count) }
+      // Safety net: the list is never left hidden if the scroll does not run.
+      .task(id: held) {
+        guard held else { return }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        held = false
+      }
+    }
+    .navigationTitle(payload.screen.title ?? "")
+  }
+
+  /// A covered screen keeps what it recorded: its rows leave the screen when
+  /// another is pushed, which says nothing about where it was scrolled to.
+  private func track(_ row: Int, visible: Bool) {
+    guard model.isTopLevel(level) else { return }
+    if visible {
+      model.scroll.appeared(level: level, row: row)
+    } else {
+      model.scroll.disappeared(level: level, row: row)
+    }
+  }
+
+  /// Scrolls to the row saved for this level, once, when the level is on
+  /// screen. A saved row the screen no longer has leaves the list at the top.
+  private func restoreScroll(_ proxy: ScrollViewProxy, rowCount: Int) {
+    guard model.isTopLevel(level), let saved = model.scroll.takeRestored(level: level) else {
+      if !scrolling { held = false }
+      return
+    }
+    guard let row = WearScrollTracker.target(row: saved, rowCount: rowCount) else {
+      held = false
+      return
+    }
+    // The list has its rows after this turn of the run loop.
+    scrolling = true
+    // The row the list puts at its resting place is now the probe for the line.
+    model.scroll.scrollIssued(level: level, row: row)
+    DispatchQueue.main.async {
+      var transaction = Transaction(animation: nil)
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { proxy.scrollTo(row, anchor: .top) }
+      held = false
+    }
+  }
+
+  @ViewBuilder
+  private func rowContent(_ row: ScreenRow) -> some View {
+    switch row {
+    case let .node(node):
+      NodeView(node: node, model: model, renderId: payload.renderId)
+    case let .item(item, onSelect):
+      ListItemButton(item: item, onSelect: onSelect, model: model, renderId: payload.renderId)
+    case let .chips(chips):
+      ChipRow(chips: chips, model: model, renderId: payload.renderId)
+    }
+  }
+
+  private func insets(for row: ScreenRow) -> EdgeInsets {
+    switch row {
+    case .item: return EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6)
+    case .node, .chips: return EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+    }
+  }
+}
+
+/// One list item: a full-width capsule that sends its id when tapped.
+private struct ListItemButton: View {
+  let item: ListItem
+  let onSelect: String?
+  let model: RenderModel
+  let renderId: Int?
+
+  var body: some View {
+    Button {
+      if let onSelect = onSelect {
+        model.send(handlerId: onSelect, value: item.id, renderId: renderId)
+      }
+    } label: {
+      HStack(spacing: 8) {
+        // A name this shell does not know leaves the row without a glyph.
+        if let name = item.icon, let symbol = symbolName(for: name) {
+          IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+        }
+        VStack(alignment: .leading, spacing: 1) {
+          Text(item.label).fontWeight(.medium)
+          if let detail = item.detail {
+            Text(detail).font(.caption2).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.vertical, 10)
+      .padding(.horizontal, 14)
+      .background(Color.white.opacity(0.12), in: Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// The slider row: SwiftUI's Slider (watchOS 6.0+,
+/// developer.apple.com/documentation/swiftui/slider) over the step index, so the
+/// value sent is the exact decimal text of a grid value (see StepGrid). On watchOS
+/// the system draws a bar with decrease and increase buttons
+/// (developer.apple.com/design/human-interface-guidelines/sliders).
+/// Digital Crown: no crown handler is attached here and the List keeps the crown
+/// for scrolling. Whether a Slider takes the crown while it is focused, and the
+/// haptics it plays, are decided by the system and are not described on the
+/// Slider page or in the crown guidelines
+/// (developer.apple.com/design/human-interface-guidelines/digital-crown); not confirmed.
+private struct SliderRow: View {
+  let grid: StepGrid
+  let value: Double
+  let label: String?
+  let tint: Color
+  let send: (String) -> Void
+  /// The index the control shows; follows the payload when a render changes it.
+  @State private var index = 0
+
+  var body: some View {
+    let current = grid.index(of: value)
+    let highest = grid.highest ?? 0
+    let name = label ?? "Slider"
+    VStack(alignment: .leading, spacing: 2) {
+      if let label = label {
+        Text(label).font(.caption2).foregroundStyle(.secondary)
+      }
+      if highest < 1 {
+        // A range without a second value cannot be moved.
+        Text(StepGrid.display(value))
+      } else {
+        Slider(
+          value: Binding(
+            get: { Double(index) },
+            set: { newValue in
+              let next = Int(newValue.rounded())
+              guard next != index else { return }
+              index = next
+              send(grid.text(at: next))
+            }),
+          in: 0...Double(highest),
+          step: 1
+        )
+        .tint(tint)
+        .accessibilityLabel(name)
+        .accessibilityValue(StepGrid.display(value))
+        .accessibilityIdentifier("wear-slider:" + name)
+      }
+    }
+    .onAppear { index = current }
+    .onChange(of: current) { index = $0 }
+  }
+}
+
+/// The stepper row: SwiftUI's Stepper with increment and decrement closures
+/// (watchOS 9.0+, developer.apple.com/documentation/swiftui/stepper), so the value
+/// sent is computed here from the step index and never by the control. A closure
+/// that is nil at a bound disables that button. The Human Interface Guidelines page
+/// for steppers says the control is not supported in watchOS
+/// (developer.apple.com/design/human-interface-guidelines/steppers) while the
+/// SwiftUI type is available from watchOS 9; the shell uses the type.
+/// Digital Crown: no crown handler is attached here and the List keeps the crown
+/// for scrolling; what a focused Stepper does with the crown is not documented on
+/// the pages above and is not confirmed.
+private struct StepperRow: View {
+  let grid: StepGrid
+  let value: Double
+  let label: String?
+  let unit: String?
+  let send: (String) -> Void
+
+  var body: some View {
+    let k = grid.index(of: value)
+    let name = label ?? "Stepper"
+    let shown = StepGrid.display(value) + (unit.map { " " + $0 } ?? "")
+    Stepper(
+      label: {
+        VStack(alignment: .leading, spacing: 1) {
+          if let label = label {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+          }
+          Text(shown).fontWeight(.semibold)
+        }
+      },
+      onIncrement: grid.highest.map { k >= $0 } == true ? nil : { send(grid.text(at: k + 1)) },
+      onDecrement: grid.lowest.map { k <= $0 } == true ? nil : { send(grid.text(at: k - 1)) }
+    )
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(name)
+    .accessibilityValue(shown)
+    .accessibilityIdentifier("wear-stepper:" + name)
+  }
+}
+
+/// The screen's primary action answers Double Tap: handGestureShortcut is
+/// watchOS 11 and later (developer.apple.com/documentation/watchOS-Apps/enabling-double-tap),
+/// so older watches keep the plain button.
+private struct PrimaryActionShortcut: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if #available(watchOS 11.0, *) {
+      content.handGestureShortcut(.primaryAction, isEnabled: enabled)
+    } else {
+      content
+    }
+  }
+}
+
+/// A run of chips: a horizontal ScrollView of capsule buttons, because SwiftUI at
+/// watchOS 9 has no wrapping layout without custom layout code. Each chip has an
+/// explicit plain button style so one tap in a list row fires one chip, and the
+/// selected chip is filled with the accent and carries the selected trait.
+private struct ChipRow: View {
+  let chips: [BodyNode]
+  let model: RenderModel
+  let renderId: Int?
+
+  /// The app theme's accent when it sets one, else the brand default.
+  private var accent: Color {
+    if let hex = model.payload?.theme?["accent"], let themed = Color(wearHex: hex) { return themed }
+    return brandGreen
+  }
+
+  var body: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: 6) {
+        ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
+          if case let .chip(label, selected, icon, onTap) = chip {
+            Button {
+              model.send(handlerId: onTap, renderId: renderId)
+            } label: {
+              HStack(spacing: 4) {
+                if let name = icon, let symbol = symbolName(for: name) {
+                  IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+                }
+                Text(label).font(.footnote).fontWeight(.medium).lineLimit(1)
+              }
+              .padding(.vertical, 6)
+              .padding(.horizontal, 12)
+              .foregroundStyle(selected == true ? Color.black : Color.primary)
+              .background(
+                selected == true ? accent : Color.white.opacity(0.12), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected == true ? .isSelected : [])
+            .accessibilityIdentifier("wear-chip:" + label)
+          }
+        }
+      }
+    }
+  }
+}
+
+/// Renders one node. A struct (not a some-View function) so it can recurse
+/// into itself for container nodes like a card.
+private struct NodeView: View {
+  let node: BodyNode
+  let model: RenderModel
+  /// The render this node was drawn from; sent back with every action.
+  let renderId: Int?
+
+  @ViewBuilder
+  var body: some View {
+    switch node {
+    case let .text(value, role, color):
+      Text(value)
+        .font(font(for: role))
+        .foregroundStyle(style(for: color))
+    case let .metric(label, value, unit, color):
+      VStack(alignment: .center, spacing: 2) {
+        Text(label.uppercased())
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+        HStack(alignment: .lastTextBaseline, spacing: 2) {
+          Text(value)
+            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+            .foregroundStyle(style(for: color))
+          if let unit = unit {
+            Text(unit).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 2)
+      // Label, value and unit are read as one item.
+      .accessibilityElement(children: .combine)
+    case let .list(items, onSelect):
+      // A list inside a container (a card) stays one block of rows.
+      VStack(spacing: 6) {
+        ForEach(items) { item in
+          ListItemButton(item: item, onSelect: onSelect, model: model, renderId: renderId)
+        }
+      }
+    case let .button(label, onTap, role, icon, primaryAction):
+      Button(role: role == "destructive" ? .destructive : nil) {
+        model.send(handlerId: onTap, renderId: renderId)
+      } label: {
+        HStack(spacing: 6) {
+          if let name = icon, let symbol = symbolName(for: name) {
+            IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+          }
+          Text(label).fontWeight(.medium)
+        }
+        .frame(maxWidth: .infinity)
+      }
+      // Explicit, because a button in a list row would otherwise take the
+      // row's style and lose its own background.
+      .buttonStyle(.bordered)
+      // The roles take the theme's accent and critical colours, as on Wear OS.
+      .tint(
+        role == "primary"
+          ? style(for: "accent") : role == "destructive" ? style(for: "critical") : nil)
+      .modifier(PrimaryActionShortcut(enabled: primaryAction))
+    case let .progressRing(value, label, color):
+      Gauge(value: value) {
+        if let label = label {
+          Text(label)
+        }
+      }
+      .gaugeStyle(.accessoryCircularCapacity)
+      .tint(style(for: color))
+      .scaleEffect(1.15)
+      .padding(.vertical, 6)
+    case .spacer:
+      Spacer(minLength: 12)
+    case let .card(children):
+      VStack(alignment: .center, spacing: 8) {
+        ForEach(Array(nodeRuns(children).enumerated()), id: \.offset) { _, run in
+          if let first = run.first, isChip(first) {
+            ChipRow(chips: run, model: model, renderId: renderId)
+          } else if let child = run.first {
+            NodeView(node: child, model: model, renderId: renderId)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(12)
+      .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+    case let .toggle(label, value, onChange):
+      Toggle(
+        label,
+        isOn: Binding(
+          get: { value },
+          set: { model.send(handlerId: onChange, value: String($0), renderId: renderId) }
+        )
+      )
+      .tint(style(for: "accent"))
+    case let .sectionHeader(label):
+      Text(label.uppercased())
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 6)
+        .accessibilityAddTraits(.isHeader)
+    case .divider:
+      Divider().padding(.vertical, 4)
+    case let .icon(name, color, size):
+      if let symbol = symbolName(for: name) {
+        IconGlyph(symbol: symbol, name: name, pointSize: iconPointSize(size))
+          .foregroundStyle(style(for: color))
+          .frame(maxWidth: .infinity)
+      } else {
+        Text("unsupported: icon \(name)").font(.caption2).foregroundStyle(.secondary)
+      }
+    case let .image(src, alt, height, fit, radius):
+      BundledImageView(src: src, alt: alt, height: height, fit: fit, radius: radius)
+    case let .slider(value, lower, upper, step, label, color, onChange):
+      SliderRow(
+        grid: StepGrid.slider(min: lower, max: upper, step: step), value: value, label: label,
+        tint: style(for: color == nil ? "accent" : color),
+        send: { model.send(handlerId: onChange, value: $0, renderId: renderId) })
+    case let .stepper(value, lower, upper, step, label, unit, onChange):
+      StepperRow(
+        grid: StepGrid.stepper(value: value, min: lower, max: upper, step: step), value: value,
+        label: label, unit: unit,
+        send: { model.send(handlerId: onChange, value: $0, renderId: renderId) })
+    case let .chip(label, selected, icon, onTap):
+      // A chip outside a run (nested in a container that does not group) is a run of one.
+      ChipRow(chips: [.chip(label: label, selected: selected, icon: icon, onTap: onTap)], model: model, renderId: renderId)
+    case let .unknown(type):
+      Text("unsupported: \(type)").font(.caption2).foregroundStyle(.secondary)
+    }
+  }
+
+  private func font(for role: String?) -> Font {
+    switch role {
+    case "title": return .headline
+    case "caption": return .caption2
+    default: return .body
+    }
+  }
+
+  private func style(for color: String?) -> Color {
+    // An app theme override wins for any semantic name; else the brand default.
+    if let color = color, let hex = model.payload?.theme?[color], let themed = Color(wearHex: hex) {
+      return themed
+    }
+    switch color {
+    case "accent": return brandGreen
+    case "positive": return brandGreen
+    case "warning": return Color(red: 240 / 255, green: 190 / 255, blue: 60 / 255)
+    case "critical": return Color(red: 240 / 255, green: 100 / 255, blue: 90 / 255)
+    case "muted": return .secondary
+    default: return .primary
+    }
+  }
+}
+
+private extension Color {
+  /// Parse a "#RRGGBB" (or "RRGGBB") hex string; nil when malformed.
+  init?(wearHex: String) {
+    var s = wearHex.trimmingCharacters(in: .whitespaces)
+    if s.hasPrefix("#") { s.removeFirst() }
+    guard s.count == 6, let value = UInt32(s, radix: 16) else { return nil }
+    self.init(
+      red: Double((value >> 16) & 0xff) / 255,
+      green: Double((value >> 8) & 0xff) / 255,
+      blue: Double(value & 0xff) / 255
+    )
+  }
+}

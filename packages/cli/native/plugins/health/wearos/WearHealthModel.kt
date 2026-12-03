@@ -1,0 +1,376 @@
+package wearjs.shell
+
+import java.time.Instant
+import java.time.ZoneId
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The decisions of the Health plugin that need no Health Services: names,
+ * permissions, value shapes and the workout state machine. WearHealth.kt
+ * calls them; WearHealthModelTest checks them on the JVM.
+ */
+
+enum class HealthMetric(val wire: String) {
+  HEART_RATE("heartRate"),
+  STEPS("steps"),
+  ACTIVE_ENERGY("activeEnergy");
+
+  companion object {
+    fun parse(name: String?): HealthMetric? = values().firstOrNull { it.wire == name }
+
+    /** The metric names of a request, in order, without repeats; unknown names are skipped. */
+    fun parseAll(array: JSONArray?): List<HealthMetric> {
+      val result = mutableListOf<HealthMetric>()
+      if (array == null) return result
+      for (index in 0 until array.length()) {
+        val metric = parse(array.optString(index, ""))
+        if (metric != null && metric !in result) result.add(metric)
+      }
+      return result
+    }
+  }
+}
+
+enum class HealthActivity(val wire: String) {
+  RUNNING("running"),
+  WALKING("walking"),
+  CYCLING("cycling"),
+  SWIMMING("swimming"),
+  OTHER("other");
+
+  companion object {
+    /** A missing activity is `other`; a name the API does not know is null. */
+    fun parse(name: String?, present: Boolean): HealthActivity? {
+      if (!present) return OTHER
+      return values().firstOrNull { it.wire == name }
+    }
+  }
+}
+
+/** The totals of the current day that `getDailyTotals` reports. */
+enum class DailyMetric(val wire: String) {
+  STEPS("steps"),
+  DISTANCE("distance"),
+  ENERGY("energy");
+
+  companion object {
+    fun parse(name: String?): DailyMetric? = values().firstOrNull { it.wire == name }
+
+    /** The metric names of a request, in order, without repeats; unknown names are skipped. */
+    fun parseAll(array: JSONArray?): List<DailyMetric> {
+      val result = mutableListOf<DailyMetric>()
+      if (array == null) return result
+      for (index in 0 until array.length()) {
+        val metric = parse(array.optString(index, ""))
+        if (metric != null && metric !in result) result.add(metric)
+      }
+      return result
+    }
+  }
+}
+
+/** Runtime permissions of the metrics, by device and target API level. */
+object HealthPermissionSet {
+  const val BODY_SENSORS = "android.permission.BODY_SENSORS"
+  const val READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
+  const val ACTIVITY_RECOGNITION = "android.permission.ACTIVITY_RECOGNITION"
+
+  /** READ_HEART_RATE exists from API 36, and an app targeting a lower level keeps BODY_SENSORS. */
+  fun heartRate(deviceSdk: Int, targetSdk: Int): String =
+    if (deviceSdk >= 36 && targetSdk >= 36) READ_HEART_RATE else BODY_SENSORS
+
+  fun forMetric(metric: HealthMetric, deviceSdk: Int, targetSdk: Int): String = when (metric) {
+    HealthMetric.HEART_RATE -> heartRate(deviceSdk, targetSdk)
+    HealthMetric.STEPS, HealthMetric.ACTIVE_ENERGY -> ACTIVITY_RECOGNITION
+  }
+
+  /** The permissions to ask for a request, each once. */
+  fun forRequest(metrics: List<HealthMetric>, deviceSdk: Int, targetSdk: Int): List<String> =
+    metrics.map { forMetric(it, deviceSdk, targetSdk) }.distinct()
+
+  /** The requested metrics whose permission was granted. */
+  fun granted(
+    metrics: List<HealthMetric>, held: Set<String>, deviceSdk: Int, targetSdk: Int,
+  ): List<HealthMetric> = metrics.filter { forMetric(it, deviceSdk, targetSdk) in held }
+
+  /** Every daily total needs the activity-recognition permission. */
+  fun forDaily(metrics: List<DailyMetric>): List<String> =
+    if (metrics.isEmpty()) emptyList() else listOf(ACTIVITY_RECOGNITION)
+
+  /** The requested daily metrics whose permission is held. */
+  fun grantedDaily(metrics: List<DailyMetric>, held: Set<String>): List<DailyMetric> =
+    if (ACTIVITY_RECOGNITION in held) metrics else emptyList()
+
+  /** The permissions to ask for a request of metrics and daily totals, each once. */
+  fun forRequest(
+    metrics: List<HealthMetric>, daily: List<DailyMetric>, deviceSdk: Int, targetSdk: Int,
+  ): List<String> = (forRequest(metrics, deviceSdk, targetSdk) + forDaily(daily)).distinct()
+
+  /**
+   * checkPermissions: the state of every permission the plugin can ask for, by
+   * the name the script uses (`heartRate`, `dailySteps`, …): granted when
+   * held, denied when it was asked for and is not held, prompt otherwise.
+   */
+  fun states(held: Set<String>, asked: Set<String>, deviceSdk: Int, targetSdk: Int): Map<String, String> {
+    fun state(permission: String): String = when (permission) {
+      in held -> "granted"
+      in asked -> "denied"
+      else -> "prompt"
+    }
+    val out = linkedMapOf<String, String>()
+    for (metric in HealthMetric.values()) out[metric.wire] = state(forMetric(metric, deviceSdk, targetSdk))
+    for (daily in DailyMetric.values()) {
+      out["daily" + daily.wire.replaceFirstChar { it.uppercase() }] = state(ACTIVITY_RECOGNITION)
+    }
+    return out
+  }
+
+  /** A foreground service of the health type may only start when one of its sensor permissions is held. */
+  fun mayRunHealthService(held: Set<String>, deviceSdk: Int, targetSdk: Int): Boolean =
+    heartRate(deviceSdk, targetSdk) in held || ACTIVITY_RECOGNITION in held
+}
+
+/**
+ * The metrics a workout asks Health Services for: those the device supports
+ * for the activity and whose permission is held, because Health Services
+ * rejects a request for a data type without its permission.
+ */
+object HealthWorkoutPlan {
+  fun metrics(
+    supported: Set<HealthMetric>, held: Set<String>, deviceSdk: Int, targetSdk: Int,
+  ): List<HealthMetric> = HealthMetric.values().filter {
+    it in supported && HealthPermissionSet.forMetric(it, deviceSdk, targetSdk) in held
+  }
+}
+
+/**
+ * The phases of one workout. A call that does not fit the phase is refused
+ * with a message, so a double start or an end without a workout is an error
+ * to the app instead of a second session. `log` takes the notes about a
+ * transition that did not apply (the shell passes its logger).
+ */
+class WorkoutState(private val log: (String) -> Unit = {}) {
+  enum class Phase { IDLE, STARTING, ACTIVE, ENDING }
+
+  var phase = Phase.IDLE
+    private set
+  var activity: HealthActivity? = null
+    private set
+
+  /** idle -> starting. Returns the refusal, or null when the start may go on. */
+  fun requestStart(next: HealthActivity): String? {
+    if (phase != Phase.IDLE) {
+      return "a workout is already ${if (phase == Phase.ENDING) "ending" else "running"}"
+    }
+    phase = Phase.STARTING
+    activity = next
+    return null
+  }
+
+  /** starting -> active. */
+  fun started(): Boolean {
+    if (phase != Phase.STARTING) {
+      log("started() in phase $phase ignored")
+      return false
+    }
+    phase = Phase.ACTIVE
+    return true
+  }
+
+  /** starting -> idle, after the exercise could not begin. */
+  fun startFailed() {
+    if (phase != Phase.STARTING) return
+    phase = Phase.IDLE
+    activity = null
+  }
+
+  /** active -> ending. Returns the refusal, or null when the end may go on. */
+  fun requestEnd(): String? = when (phase) {
+    Phase.ACTIVE -> { phase = Phase.ENDING; null }
+    Phase.IDLE -> "no workout is running"
+    Phase.STARTING -> "the workout is still starting"
+    Phase.ENDING -> "the workout is already ending"
+  }
+
+  /**
+   * Any phase -> idle. True when a workout was running or ending, which is
+   * when the app must be told that it is over (once).
+   */
+  fun ended(): Boolean {
+    val was = phase
+    phase = Phase.IDLE
+    activity = null
+    return was == Phase.ACTIVE || was == Phase.ENDING
+  }
+
+  /** idle -> active, for an exercise this app still owns after its process restarted. */
+  fun recovered(owned: HealthActivity): Boolean {
+    if (phase != Phase.IDLE) return false
+    phase = Phase.ACTIVE
+    activity = owned
+    return true
+  }
+}
+
+/**
+ * The last value the platform delivered for each daily metric, with the day
+ * it belongs to. A data point is placed by the local day of its own end time,
+ * so a value for an earlier day is never reported for today, and when the day
+ * rolls over the older values drop. The zone is a parameter so tests can fix
+ * it; the shell passes the device's.
+ */
+class DailyTotalsCache {
+  private class Entry(val day: Long, val value: Double, val endMs: Long, val arrivedAt: Long)
+
+  private val entries = mutableMapOf<DailyMetric, Entry>()
+
+  companion object {
+    /** Epoch ms of the local midnight that starts the day of `epochMs`. */
+    fun dayStart(epochMs: Long, zone: ZoneId): Long =
+      Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /**
+     * The instant that decides the day of a data point. Its end time, except that
+     * an end exactly at midnight closes the day before.
+     */
+    fun placedAt(startMs: Long, endMs: Long): Long = if (endMs > startMs) endMs - 1 else endMs
+
+    fun round(metric: DailyMetric, value: Double): Double = when (metric) {
+      DailyMetric.STEPS -> Math.round(value).toDouble()
+      DailyMetric.DISTANCE, DailyMetric.ENERGY -> Math.round(value * 10.0) / 10.0
+    }
+
+    /** Restores what `toJson` wrote, keeping only today's values; anything unreadable gives an empty cache. */
+    fun fromJson(text: String?, nowMs: Long, zone: ZoneId): DailyTotalsCache {
+      val cache = DailyTotalsCache()
+      try {
+        val json = JSONObject(text ?: return cache)
+        for (metric in DailyMetric.values()) {
+          val item = json.optJSONObject(metric.wire) ?: continue
+          cache.entries[metric] = Entry(
+            item.getLong("day"), item.getDouble("value"), item.getLong("end"), item.getLong("at"),
+          )
+        }
+      } catch (e: Exception) {
+        cache.entries.clear()
+      }
+      cache.prune(nowMs, zone)
+      return cache
+    }
+  }
+
+  /** Drops the values of earlier days. True when something was dropped. */
+  fun prune(nowMs: Long, zone: ZoneId): Boolean {
+    val today = dayStart(nowMs, zone)
+    return entries.entries.removeAll { it.value.day != today }
+  }
+
+  /**
+   * Takes a delivered data point. True when the cache changed: a point of an
+   * earlier day, or older than the one held for the same day, changes nothing.
+   */
+  fun record(
+    metric: DailyMetric, value: Double, startMs: Long, endMs: Long, arrivedAt: Long, nowMs: Long, zone: ZoneId,
+  ): Boolean {
+    var changed = prune(nowMs, zone)
+    val day = dayStart(placedAt(startMs, endMs), zone)
+    if (day != dayStart(nowMs, zone)) return changed
+    val rounded = round(metric, value)
+    val held = entries[metric]
+    if (held != null && (endMs < held.endMs || (held.value == rounded && held.day == day))) return changed
+    entries[metric] = Entry(day, rounded, endMs, arrivedAt)
+    changed = true
+    return changed
+  }
+
+  /** The answer for `getDailyTotals` and the `dailyTotals` event: today's values of the metrics that have one. */
+  fun totals(metrics: List<DailyMetric>, nowMs: Long, zone: ZoneId): String {
+    val today = dayStart(nowMs, zone)
+    val json = JSONObject()
+    var updatedAt = 0L
+    for (metric in metrics) {
+      val entry = entries[metric]?.takeIf { it.day == today } ?: continue
+      json.put(metric.wire, HealthJson.number(entry.value))
+      updatedAt = Math.max(updatedAt, entry.arrivedAt)
+    }
+    json.put("from", today)
+    json.put("updatedAt", if (updatedAt > 0L) updatedAt else nowMs)
+    return json.toString()
+  }
+
+  fun toJson(): String {
+    val json = JSONObject()
+    for ((metric, entry) in entries) {
+      json.put(
+        metric.wire,
+        JSONObject().put("day", entry.day).put("value", entry.value).put("end", entry.endMs).put("at", entry.arrivedAt),
+      )
+    }
+    return json.toString()
+  }
+}
+
+/** The JSON of answers and events, in the shapes and units of the README. */
+object HealthJson {
+  fun normalized(metric: HealthMetric, value: Double): Double = when (metric) {
+    HealthMetric.HEART_RATE, HealthMetric.STEPS -> Math.round(value).toDouble()
+    HealthMetric.ACTIVE_ENERGY -> Math.round(value * 10.0) / 10.0
+  }
+
+  fun sample(metric: HealthMetric, value: Double, timestampMs: Long): String {
+    val shown = normalized(metric, value)
+    return JSONObject()
+      .put("metric", metric.wire)
+      // A whole number is written without a fraction.
+      .put("value", if (shown == Math.floor(shown) && !shown.isInfinite()) shown.toLong() else shown)
+      .put("timestamp", timestampMs)
+      .toString()
+  }
+
+  fun workout(active: Boolean, activity: HealthActivity?): String {
+    val json = JSONObject().put("active", active)
+    if (active) json.put("activity", (activity ?: HealthActivity.OTHER).wire)
+    return json.toString()
+  }
+
+  fun granted(metrics: List<HealthMetric>, daily: List<DailyMetric> = emptyList()): String {
+    val array = JSONArray()
+    metrics.forEach { array.put(it.wire) }
+    val dailyArray = JSONArray()
+    daily.forEach { dailyArray.put(it.wire) }
+    return JSONObject().put("granted", array).put("daily", dailyArray).toString()
+  }
+
+  /** A heart-rate reading answer: bpm rounded, the time the sensor gave it. */
+  fun reading(bpm: Double, timestampMs: Long, source: String): String =
+    JSONObject()
+      .put(
+        "reading",
+        JSONObject()
+          .put("bpm", Math.round(bpm))
+          .put("timestamp", timestampMs)
+          .put("source", source),
+      )
+      .toString()
+
+  /** The answer when there is no reading. */
+  fun noReading(): String = JSONObject().put("reading", JSONObject.NULL).toString()
+
+  /** The `maxAgeMs` of a `readHeartRate` call, or null when absent or not positive. */
+  fun maxAge(args: JSONObject): Long? {
+    val value = args.optLong("maxAgeMs", 0L)
+    return if (args.has("maxAgeMs") && value > 0L) value else null
+  }
+
+  /** Whether a reading taken at `timestampMs` is recent enough for `maxAgeMs` (null: any age). */
+  fun fresh(timestampMs: Long, nowMs: Long, maxAgeMs: Long?): Boolean =
+    maxAgeMs == null || nowMs - timestampMs <= maxAgeMs
+
+  /** A whole number is written without a fraction. */
+  fun number(value: Double): Any =
+    if (value == Math.floor(value) && !value.isInfinite()) value.toLong() else value
+
+  /** Whether `endWorkout` saves the workout: true unless `save` is false. Health Services keeps no workout, so Wear OS ignores it. */
+  fun save(args: JSONObject): Boolean = args.optBoolean("save", true)
+}

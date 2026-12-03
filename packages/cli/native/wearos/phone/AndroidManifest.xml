@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <application
+      android:label="__WEAR_TOKEN_LABEL__"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:theme="@style/Theme.Phone">
+
+    <activity
+        android:name="__WEAR_TOKEN_PHONE_ACTIVITY__"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+
+    <!-- Delivers a message or a context of the watch while the app is not
+         running; the Data Layer starts the service for it. -->
+    <service
+        android:name="__WEAR_TOKEN_PHONE_SERVICE__"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+        <data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

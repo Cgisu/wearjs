@@ -19,8 +19,9 @@ Node 20+ and pnpm 10+ required. `wear doctor` (from
   native renderers implement. Schema changes require: schema + DSL builder +
   golden fixture + BOTH shell renderers + docs, in one commit.
 - `packages/cli` — the `wear` command and shell generators
-  (`src/platforms/`); QuickJS is vendored under `assets/quickjs` (see
-  PROVENANCE.md)
+  (`src/platforms/`); the shells' Swift, Kotlin, C and JavaScript sources are
+  real files under `native/` (see its README); QuickJS is vendored under
+  `assets/quickjs` (see PROVENANCE.md)
 - `packages/plugins/*` — cross-platform plugin packages (bridge-first; the
   README method table is the native handler spec)
 

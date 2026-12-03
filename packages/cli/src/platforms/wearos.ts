@@ -97,6 +97,7 @@ import {
   wearSessionModelTestKt,
   wearSessionsKt,
 } from './wearos-sessions'
+import { readNativeFile } from './native-files'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
 export const parseAdbDevices = (
@@ -237,8 +238,10 @@ export const ACTIVITY_CONFIG_CHANGES = [
   'navigation',
 ].join('|')
 
-/** Backup rules of the SecureStorage values file, set by the manifest when the capability is on. */
-const SECURE_STORAGE_PREFS_FILE = 'wear_secure_storage.xml'
+/**
+ * Backup rules of the SecureStorage values file (wear_secure_storage.xml), set
+ * by the manifest when the capability is on.
+ */
 const BACKUP_RULES = 'wear_backup_rules'
 const EXTRACTION_RULES = 'wear_data_extraction_rules'
 
@@ -248,24 +251,12 @@ const EXTRACTION_RULES = 'wear_data_extraction_rules'
  * The values are sealed with a keystore key that is not backed up, so a
  * restored copy could never be read: developer.android.com/identity/data/autobackup
  */
-const backupRulesXml = `<?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and lower (android:fullBackupContent). -->
-<full-backup-content>
-  <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
-</full-backup-content>
-`
+const backupRulesXml = readNativeFile('plugins/secure-storage/wearos/res/xml/wear_backup_rules.xml')
 
 /** Android 12 and higher (android:dataExtractionRules), for cloud backup and device transfer alike. */
-const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
-<data-extraction-rules>
-  <cloud-backup>
-    <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
-  </cloud-backup>
-  <device-transfer>
-    <exclude domain="sharedpref" path="${SECURE_STORAGE_PREFS_FILE}" />
-  </device-transfer>
-</data-extraction-rules>
-`
+const dataExtractionRulesXml = readNativeFile(
+  'plugins/secure-storage/wearos/res/xml/wear_data_extraction_rules.xml',
+)
 
 /**
  * Health Services client library. The 1.1 line is built with Kotlin 2.1, the
@@ -535,48 +526,21 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `
 
-const iconBackgroundXml = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <color name="ic_launcher_background">#000000</color>
-</resources>
-`
+const iconBackgroundXml = readNativeFile('wearos/res/values/ic_launcher_background.xml')
 
-const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@color/ic_launcher_background" />
-  <foreground android:drawable="@drawable/ic_launcher_foreground" />
-</adaptive-icon>
-`
+const adaptiveIconXml = readNativeFile('wearos/res/mipmap-anydpi-v26/ic_launcher.xml')
 
 /**
  * Splash image: the launcher icon at 48dp, centered
  * (developer.android.com/training/wearables/apps/splash-screen).
  */
-const splashScreenXml = `<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-  <item
-    android:width="48dp"
-    android:height="48dp"
-    android:drawable="@mipmap/ic_launcher"
-    android:gravity="center" />
-</layer-list>
-`
+const splashScreenXml = readNativeFile('wearos/res/drawable/splash_screen.xml')
 
 /**
  * Splash theme: the app icon on black, then the regular app theme
  * (developer.android.com/training/wearables/apps/splash-screen).
  */
-const themesXml = `<?xml version="1.0" encoding="utf-8"?>
-<resources>
-  <style name="Theme.App" parent="@android:style/Theme.DeviceDefault" />
-
-  <style name="Theme.App.Starting" parent="Theme.SplashScreen">
-    <item name="windowSplashScreenBackground">@android:color/black</item>
-    <item name="windowSplashScreenAnimatedIcon">@drawable/splash_screen</item>
-    <item name="postSplashScreenTheme">@style/Theme.App</item>
-  </style>
-</resources>
-`
+const themesXml = readNativeFile('wearos/res/values/themes.xml')
 
 /**
  * The wrapper script "gradle wrapper" created in the project, or the system
