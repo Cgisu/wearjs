@@ -604,16 +604,7 @@ private func wearNetworkViolation(_ url: URL) -> String? {
     #endif
     return "only https URLs are allowed"
   }
-  if wearNetworkAllow.isEmpty { return nil }
-  for entry in wearNetworkAllow {
-    if entry.hasPrefix("*.") {
-      let suffix = String(entry.dropFirst(1))
-      if host.hasSuffix(suffix) && host.count > suffix.count { return nil }
-    } else if host == entry {
-      return nil
-    }
-  }
-  return "host \\(host) is not in network.allow"
+  return wearHostAllowed(host, wearNetworkAllow) ? nil : "host \\(host) is not in network.allow"
 }
 
 /// Known plugins whose handler is not generated, with the capability that enables each.
@@ -625,10 +616,48 @@ private let wearDisabledPlugins: [String: String] = ${
         .join(', ')}]`
 }
 
-/// Applies the network policy to every redirect target. A rejected redirect is
-/// not followed: the reason is kept so the fetch reports it as a policy error.
-private final class WearRedirectGuard: NSObject, URLSessionTaskDelegate {
-  private(set) var violation: String?
+/// The host part of the network policy alone: why \`url\`'s host is outside a
+/// non-empty network.allow, or nil. Sign-in checks its authorization URL with it.
+func wearAllowListViolation(_ url: URL) -> String? {
+  let host = (url.host ?? "").lowercased()
+  if host.isEmpty { return wearNetworkAllow.isEmpty ? nil : "URL has no host" }
+  return wearHostAllowed(host, wearNetworkAllow) ? nil : "host \\(host) is not in network.allow"
+}
+
+/// One fetch. Applies the network policy to every redirect target: a rejected
+/// redirect is not followed, and the reason is kept so the fetch reports it as
+/// a policy error. Collects the body up to wearMaxFetchBodyBytes and cancels
+/// the request beyond it. Its callbacks run on the session's serial delegate queue.
+private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
+  private var violation: String?
+  private var body = WearBoundedBody()
+  private let done: (_ status: Int, _ body: String, _ error: String) -> Void
+
+  init(done: @escaping (_ status: Int, _ body: String, _ error: String) -> Void) {
+    self.done = done
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+  ) {
+    completionHandler(body.accept(expectedLength: response.expectedContentLength) ? .allow : .cancel)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    if !body.append(data) { dataTask.cancel() }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+    if let reason = violation {
+      done(0, "", "blocked by network policy: \\(reason)")
+    } else if body.exceeded {
+      done(0, "", wearFetchLimitMessage(body.limit))
+    } else {
+      let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+      done(status, String(data: body.data, encoding: .utf8) ?? "", error?.localizedDescription ?? "")
+    }
+  }
 
   func urlSession(
     _ session: URLSession, task: URLSessionTask,
@@ -659,9 +688,11 @@ final class WearRuntime {
   static var shared: WearRuntime?
 
   private let model: RenderModel
-  /// All engine access happens on this serial queue — QuickJS is not
-  /// thread-safe, and long-running app JS must never block the UI thread.
-  private let jsQueue = DispatchQueue(label: "wear-js")
+  /// All engine access happens on this serial executor — QuickJS is not
+  /// thread-safe, and long-running app JS must never block the UI thread. It is
+  /// one thread with a 4 MiB stack (WearPolicy.swift), not a dispatch queue,
+  /// whose worker threads have too little stack for deep app code.
+  private let jsQueue = WearJsThread(name: "wear-js")
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
@@ -881,7 +912,12 @@ final class WearRuntime {
     guard let engine = engine else { return nil }
     guard let error = wear_engine_eval(engine, code, filename) else { return nil }
     let message = String(cString: error)
+#if DEBUG
     print("[wear js error] \\(message)")
+#else
+    // Release builds print no script-provided text.
+    print("[wear js error] in \\(filename)")
+#endif
     free(error)
     return message
   }
@@ -916,7 +952,10 @@ final class WearRuntime {
   func handleHost(op: String, payload: String) -> String? {
     switch op {
     case "console":
+      // Script console output reaches standard output in debug builds only.
+#if DEBUG
       print("[wear js] \\(payload)")
+#endif
       return nil
     case "bridge":
       handleBridgeMessage(payload)
@@ -996,22 +1035,13 @@ final class WearRuntime {
     if let body = spec["body"] as? String {
       request.httpBody = body.data(using: .utf8)
     }
-    // One session per request so its delegate can vet each redirect target.
-    let redirectGuard = WearRedirectGuard()
-    let session = URLSession(configuration: .default, delegate: redirectGuard, delegateQueue: nil)
-    session.dataTask(with: request) { [weak self] data, response, error in
-      // callGlobal hops to the JS queue itself; no main-thread detour.
-      if let reason = redirectGuard.violation {
-        self?.callGlobal(
-          "__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"], generation: generation)
-        return
-      }
-      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-      let body = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-      self?.callGlobal(
-        "__wearFetchDone", [id, status, body, error?.localizedDescription ?? ""],
-        generation: generation)
-    }.resume()
+    // One session per request so its delegate can vet each redirect target and
+    // bound the body. callGlobal hops to the JS queue itself; no main-thread detour.
+    let delegate = WearFetchDelegate { [weak self] status, body, error in
+      self?.callGlobal("__wearFetchDone", [id, status, body, error], generation: generation)
+    }
+    let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+    session.dataTask(with: request).resume()
     session.finishTasksAndInvalidate()
   }
 

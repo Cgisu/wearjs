@@ -192,6 +192,58 @@ describe('watchOS store readiness', () => {
     expect(yml).toContain('CURRENT_PROJECT_VERSION: "12"')
   })
 
+  it('declares the required-reason APIs of each capability the shell code uses', () => {
+    const manifest = (capabilities: Record<string, boolean>): string =>
+      text(
+        makeProject(c => {
+          c.capabilities = capabilities
+          c.watchos = { ...c.watchos, motionUsageDescription: 'Counts your steps.' }
+        }),
+        'watchos',
+        'Resources/PrivacyInfo.xcprivacy',
+      )
+    const entries = (xml: string): Record<string, string[]> =>
+      Object.fromEntries(
+        [
+          ...xml.matchAll(
+            /<string>(NSPrivacyAccessedAPICategory\w+)<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>([\s\S]*?)<\/array>/g,
+          ),
+        ].map(match => [
+          match[1],
+          [...match[2].matchAll(/<string>([^<]+)<\/string>/g)].map(m => m[1]),
+        ]),
+      )
+    // The render view times a held scroll position with the system uptime.
+    expect(entries(manifest({ storage: false }))).toEqual({
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+    })
+    expect(entries(manifest({ storage: true }))).toEqual({
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+      NSPrivacyAccessedAPICategoryUserDefaults: ['CA92.1'],
+    })
+    // Notification categories are kept in user defaults.
+    expect(entries(manifest({ storage: false, notifications: true }))).toEqual({
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1'],
+      NSPrivacyAccessedAPICategoryUserDefaults: ['CA92.1'],
+    })
+    // Motion turns time-since-boot stamps into dates.
+    expect(entries(manifest({ storage: false, motion: true }))).toEqual({
+      NSPrivacyAccessedAPICategorySystemBootTime: ['35F9.1', '8FFB.1'],
+    })
+  })
+
+  it('gives the companion iPhone app its own manifest', () => {
+    const dir = makeProject(c => {
+      c.capabilities = { phoneLink: true, storage: false }
+    })
+    const companion = text(dir, 'watchos', 'Companion/PrivacyInfo.xcprivacy')
+    expect(companion).toContain('<string>NSPrivacyAccessedAPICategoryUserDefaults</string>')
+    expect(companion).toContain('<string>CA92.1</string>')
+    expect(companion).not.toContain('SystemBootTime')
+    const without = generate(makeProject(), 'watchos').map(file => file.path)
+    expect(without).not.toContain('Companion/PrivacyInfo.xcprivacy')
+  })
+
   it('declares UserDefaults use only when storage is on', () => {
     const on = text(makeProject(), 'watchos', 'Resources/PrivacyInfo.xcprivacy')
     for (const key of [
@@ -213,7 +265,6 @@ describe('watchOS store readiness', () => {
       'Resources/PrivacyInfo.xcprivacy',
     )
     expect(off).not.toContain('UserDefaults')
-    expect(off).toMatch(/<key>NSPrivacyAccessedAPITypes<\/key>\s*<array\/>/)
   })
 })
 

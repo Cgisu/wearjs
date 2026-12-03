@@ -347,6 +347,11 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
       complete(nil, Self.invalid("signInWithWeb"))
       return
     }
+    // The provider's host is held to network.allow like a fetch (WearRuntime.swift).
+    if let reason = wearAllowListViolation(url) {
+      complete(nil, "SignIn.signInWithWeb: \\(reason)")
+      return
+    }
     let token = nextToken
     nextToken += 1
     let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) {

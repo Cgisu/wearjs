@@ -1001,9 +1001,7 @@ describe('the generated shells: reload exists in debug code only', () => {
     const runtime =
       files('watchos').find(item => item.path === 'Sources/WearRuntime.swift')?.content ?? ''
     expect(runtime).toContain('self.generation == generation')
-    expect(runtime).toMatch(
-      /__wearFetchDone", \[id, status, body, error\?\.localizedDescription \?\? ""\],\s+generation: generation/,
-    )
+    expect(runtime).toMatch(/__wearFetchDone", \[id, status, body, error\], generation: generation/)
     expect(runtime).toContain('generation != self.generation')
     expect(runtime).toContain('for work in timers.values { work.cancel() }')
     expect(runtime).toContain('wear_engine_free(old)')

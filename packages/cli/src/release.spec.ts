@@ -368,6 +368,7 @@ describe('Wear OS release signing', () => {
       'keystore.properties',
       '*.jks',
       '*.keystore',
+      'app/google-services.json',
       'build/',
       '.gradle/',
       'local.properties',

@@ -13,6 +13,16 @@ import { kotlinIconCases, kotlinIconImports, pathIconProperty, pathIcons } from 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
 
+/**
+ * Interpreted call frames a script may nest before the engine fails it. Rhino's
+ * interpreter keeps script-to-script calls on the heap, so without a bound
+ * runaway recursion fills the heap instead of failing.
+ */
+export const MAX_INTERPRETER_DEPTH = 10_000
+
+/** The error of an evaluation that ran out of Java stack (native recursion such as JSON.parse). */
+export const STACK_OVERFLOW_MESSAGE = 'script exceeded the stack: recursion or nesting is too deep'
+
 /** \`IMAGE_SRC_PATTERN\` as a Kotlin string literal (\`$\` would start a template). */
 const kotlinImageRule = JSON.stringify(IMAGE_SRC_PATTERN).replace(/\$/g, '\\$')
 
@@ -107,8 +117,8 @@ ${
 `
       : ''
   }    setContent { RenderTreeScreen(model) }
-    // The launching intent may carry a development channel (debug builds only).
-    runtime.start(intent)
+    // A debug build may find a development channel file the CLI wrote (WearDevChannel).
+    runtime.start()
   }
 ${
   capabilities.notifications
@@ -179,7 +189,9 @@ import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import org.mozilla.javascript.BaseFunction
+import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.ContextFactory
+import org.mozilla.javascript.RhinoException
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import java.net.HttpURLConnection
@@ -191,7 +203,7 @@ typealias WearPluginHandler =
   (method: String, argsJson: String, complete: (String?, String?) -> Unit) -> Unit
 
 /** Hosts the app may reach (wear.config.json network.allow); empty allows any HTTPS host. */
-private val NETWORK_ALLOW: List<String> = listOf(${normalizeAllowList(allowedHosts)
+internal val WEAR_NETWORK_ALLOW: List<String> = listOf(${normalizeAllowList(allowedHosts)
     .map(h => JSON.stringify(h))
     .join(', ')})
 
@@ -208,7 +220,8 @@ private const val MAX_REDIRECTS = 5
 class WearScriptTimeout(message: String) : Error(message)
 
 /**
- * Creates every Rhino context for the JS thread: interpreted mode, ES6, and an
+ * Creates every Rhino context for the JS thread: interpreted mode, ES6, a
+ * bound on nested calls, a class shutter that denies every Java class, and an
  * instruction observer that aborts an evaluation running past its deadline.
  */
 class WearContextFactory : ContextFactory() {
@@ -223,6 +236,16 @@ class WearContextFactory : ContextFactory() {
     cx.optimizationLevel = -1
     cx.languageVersion = RhinoContext.VERSION_ES6
     cx.instructionObserverThreshold = 10000
+    // Interpreted frames live on the heap: deeper recursion fails as a script
+    // error ("Exceeded maximum stack depth") instead of filling the heap.
+    cx.maximumInterpreterStackDepth = MAX_INTERPRETER_DEPTH
+    // The safe standard objects leave out java, Packages and getClass, but
+    // without a class shutter Rhino still gives a caught error the Java
+    // exception behind it (e.javaException, e.rhinoException), a wrapped Java
+    // object. Every class is hidden from scripts; the host function is a
+    // BaseFunction, which the shutter does not concern. A context takes one
+    // shutter, once, and every context of the shell is made here.
+    cx.setClassShutter(ClassShutter { false })
     return cx
   }
 
@@ -234,8 +257,59 @@ class WearContextFactory : ContextFactory() {
 
   companion object {
     const val EVAL_LIMIT_NANOS = 10_000_000_000L
+    const val MAX_INTERPRETER_DEPTH = ${MAX_INTERPRETER_DEPTH}
   }
 }
+
+/**
+ * Evaluates [code] in [scope] in the calling thread's current context, which
+ * it entered through [factory]. Returns the error message when the script
+ * failed, otherwise null; no failure of the script escapes as an exception.
+ *
+ * Running out of Java stack (JSON.parse or JSON.stringify of deeply nested
+ * values, recursion through a built-in such as Array.prototype.map) is such a
+ * failure. It can strike while Rhino unwinds its own bookkeeping, which leaves
+ * the context refusing every later evaluation, so after any failure that is
+ * not one of the script's own errors (a RhinoException) the context is
+ * replaced by a new one from [factory]. Scopes do not belong to a context:
+ * the script's globals stay as they were.
+ */
+internal fun wearEvaluate(
+  factory: WearContextFactory,
+  scope: Scriptable,
+  code: String,
+  filename: String,
+): String? {
+  factory.beginEvaluation()
+  return try {
+    RhinoContext.getCurrentContext().evaluateString(scope, code, filename, 1, null)
+    null
+  } catch (error: WearScriptTimeout) {
+    renewContext(factory)
+    error.message ?: "aborted"
+  } catch (error: StackOverflowError) {
+    renewContext(factory)
+    STACK_OVERFLOW_MESSAGE
+  } catch (error: RhinoException) {
+    error.message ?: error.javaClass.simpleName
+  } catch (error: Exception) {
+    renewContext(factory)
+    error.message ?: error.javaClass.simpleName
+  }
+}
+
+/** Leaves the thread's context and enters a new one from [factory]. */
+private fun renewContext(factory: WearContextFactory) {
+  RhinoContext.exit()
+  factory.enterContext()
+}
+
+/** The error of an evaluation that ran out of Java stack. */
+const val STACK_OVERFLOW_MESSAGE = "${STACK_OVERFLOW_MESSAGE}"
+
+/** Why [host] must not be reached under network.allow, or null. Sign-in checks its provider with it. */
+internal fun wearAllowListViolation(host: String): String? =
+  if (wearHostAllowed(host, WEAR_NETWORK_ALLOW)) null else "host \${host.lowercase()} is not in network.allow"
 
 /**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
@@ -250,6 +324,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   internal val jsHandler = Handler(jsThread.looper)
   internal val mainHandler = Handler(Looper.getMainLooper())
   private val contextFactory = WearContextFactory()
+  /** A debuggable (debug) build: script console output and error text reach logcat only then. */
+  private val debuggable =
+    (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
   private lateinit var rhino: RhinoContext
   private lateinit var scope: ScriptableObject
   internal val timers = mutableMapOf<Int, Runnable>()
@@ -761,8 +838,9 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   /**
    * Enter an engine context on the engine thread and build its global scope
-   * with the host funnel. Safe objects omit Packages, java and getClass, so
-   * scripts cannot reach host-language APIs.
+   * with the host funnel. Safe objects omit Packages, java and getClass, and
+   * the factory's class shutter hides every Java class, so scripts cannot
+   * reach host-language APIs.
    */
   internal fun newScope() {
     rhino = contextFactory.enterContext()
@@ -779,14 +857,15 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
     ScriptableObject.putProperty(scope, "__wearHost", host)
   }
 
-  fun start(launchIntent: Intent? = null) {
+  fun start() {
     jsHandler.post {
       newScope()
       evaluateAsset("bootstrap.js")
       // Created on the engine thread, before the app runs, so every command
       // queued afterwards runs after this block. The channel is null in release
-      // builds and in debug builds launched without one.
-      val channel = WearDevChannel.start(launchIntent, this@WearRuntime)
+      // builds and in debug builds started without a channel file, which only
+      // the development machine writes (adb run-as) into the app's private storage.
+      val channel = WearDevChannel.start(this@WearRuntime, appContext.noBackupFilesDir)
       devChannel = channel
       if (channel != null) {
         evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
@@ -838,19 +917,14 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
     }
   }
 
-  /** Engine thread only. Returns the error message when the code threw, otherwise null. */
+  /**
+   * Engine thread only. Returns the error message when the code threw, otherwise
+   * null. The message reaches logcat in a debuggable build only (WearLogPolicy).
+   */
   internal fun evaluateOnJsThread(code: String, filename: String): String? {
-    contextFactory.beginEvaluation()
-    try {
-      rhino.evaluateString(scope, code, filename, 1, null)
-      return null
-    } catch (error: WearScriptTimeout) {
-      android.util.Log.e("wear", "js evaluation aborted in $filename: \${error.message}")
-      return error.message ?: "aborted"
-    } catch (error: Exception) {
-      android.util.Log.e("wear", "js error in $filename: \${error.message}")
-      return error.message ?: error.javaClass.simpleName
-    }
+    val error = wearEvaluate(contextFactory, scope, code, filename) ?: return null
+    android.util.Log.e("wear", WearLogPolicy.error(debuggable, filename, error))
+    return error
   }
 
   /** With \`forGeneration\`, the code is dropped when the script it was meant for has been replaced. */
@@ -889,7 +963,8 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
 
   private fun handleHost(op: String, payload: String): String? {
     when (op) {
-      "console" -> android.util.Log.i("wear js", payload)
+      // Script console output reaches logcat in a debuggable build only.
+      "console" -> WearLogPolicy.console(debuggable, payload)?.let { android.util.Log.i("wear js", it) }
       "bridge" -> handleBridgeMessage(payload)
       "timer.set" -> scheduleTimer(payload)
       "timer.clear" -> payload.toIntOrNull()?.let { id ->
@@ -929,8 +1004,6 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
     val host = url.host.lowercase().removePrefix("[").removeSuffix("]").removeSuffix(".")
     if (host.isEmpty()) return "URL has no host"
     if (scheme != "https") {
-      val debuggable =
-        (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
       if (debuggable && scheme == "http" &&
         host in listOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
       ) {
@@ -938,15 +1011,7 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
       }
       return "only https URLs are allowed"
     }
-    if (NETWORK_ALLOW.isEmpty()) return null
-    val allowed = NETWORK_ALLOW.any { entry ->
-      if (entry.startsWith("*.")) {
-        host.endsWith(entry.substring(1)) && host.length > entry.length - 1
-      } else {
-        host == entry
-      }
-    }
-    return if (allowed) null else "host $host is not in network.allow"
+    return wearAllowListViolation(host)
   }
 
   private fun startFetch(payload: String) {
@@ -1008,7 +1073,14 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
             continue
           }
           val stream = if (status >= 400) connection.errorStream else connection.inputStream
-          body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+          // At most WEAR_MAX_FETCH_BODY_BYTES; a larger body rejects the fetch.
+          try {
+            body = wearReadBody(stream, connection.contentLengthLong)
+          } catch (error: WearFetchTooLarge) {
+            connection.disconnect()
+            status = 0
+            throw error
+          }
           break
         }
       } catch (error: Exception) {

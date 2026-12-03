@@ -65,7 +65,13 @@ import {
   wearPushModelKt,
   wearPushModelTestKt,
 } from './wearos-push'
-import { devChannelPath, wearDevChannelDebugKt, wearDevChannelReleaseKt } from './wearos-devchannel'
+import {
+  devChannelPath,
+  devConfigShellCommand,
+  wearDevChannelDebugKt,
+  wearDevChannelReleaseKt,
+} from './wearos-devchannel'
+import { wearEngineTestKt, wearPolicyKt, wearPolicyTestKt } from './wearos-policy'
 import {
   keepXml,
   PHONE_COMPOSE_BOM,
@@ -487,9 +493,19 @@ ${
 
 const GRADLE_VERSION = '8.7'
 
+/**
+ * SHA-256 of gradle-8.7-bin.zip as gradle.org publishes it
+ * (services.gradle.org/distributions/gradle-8.7-bin.zip.sha256). The wrapper
+ * refuses a downloaded distribution with another checksum
+ * (docs.gradle.org/current/userguide/gradle_wrapper.html). Changes with GRADLE_VERSION.
+ */
+const GRADLE_DISTRIBUTION_SHA256 =
+  '544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d'
+
 const GRADLE_WRAPPER_PROPERTIES = `distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
 distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip
+distributionSha256Sum=${GRADLE_DISTRIBUTION_SHA256}
 zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `
@@ -1102,11 +1118,14 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
       },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
       { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
+      { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
       { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
       { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
       { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
       { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
       { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
+      { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
+      { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
       // The SecureStorage sources exist only with the capability on; `wear sync`
       // deletes them when it is turned off again.
       ...(caps.secureStorage
@@ -1260,8 +1279,9 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
       ...assetFiles(ctx, 'app/src/main/assets/app'),
       {
         path: '.gitignore',
-        // The signing settings and keys must never be committed.
-        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n`,
+        // The signing settings and keys must never be committed. "wear sync"
+        // copies google-services.json in from wearos.googleServicesFile.
+        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n${GOOGLE_SERVICES_TARGET}\n`,
       },
     ])
   },
@@ -1302,11 +1322,13 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
     }
     const attached = watches
     if (options.launch) {
-      // A development launch: a debug build on exactly one device, started
-      // with the channel settings as intent extras. `-S` stops a running copy
-      // first; the extras reach the activity as strings (`--es`).
+      // A development launch: a debug build on exactly one device. The channel
+      // settings go into a file in the app's private storage, written as the app
+      // with `run-as` (debuggable builds only), which the app reads once and
+      // deletes when it starts; `-S` stops a running copy first. Intent extras
+      // would come from any app that can start the exported activity.
       const target = pickWearTarget(attached, options.device, options.deviceId)
-      const { extras = {}, reversePort } = options.launch
+      const { devChannel, reversePort } = options.launch
       const adb = ['-s', target.serial]
       return [
         { command: gradleCommand(ctx), args: ['assembleDebug'] },
@@ -1325,18 +1347,18 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
               },
             ]
           : []),
+        ...(devChannel !== undefined
+          ? [
+              {
+                command: 'adb',
+                args: [...adb, 'shell', devConfigShellCommand(applicationId, devChannel)],
+                launch: true,
+              },
+            ]
+          : []),
         {
           command: 'adb',
-          args: [
-            ...adb,
-            'shell',
-            'am',
-            'start',
-            '-S',
-            '-n',
-            `${applicationId}/${ACTIVITY_CLASS}`,
-            ...Object.entries(extras).flatMap(([key, value]) => ['--es', key, value]),
-          ],
+          args: [...adb, 'shell', 'am', 'start', '-S', '-n', `${applicationId}/${ACTIVITY_CLASS}`],
           launch: true,
         },
       ]
@@ -1431,7 +1453,7 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
   ],
   notes: [
     'Wear OS has no WebView, so the shell runs your bundled app in Rhino and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
-    `The project pins Gradle ${GRADLE_VERSION} in gradle/wrapper/gradle-wrapper.properties and "wear sync" keeps that pin. The wrapper scripts and JAR are not generated: run "gradle wrapper" in platforms/wearos once and commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. "wear build" and "wear run" use ./gradlew when it exists.`,
+    `The project pins Gradle ${GRADLE_VERSION} in gradle/wrapper/gradle-wrapper.properties and "wear sync" keeps that pin. The wrapper scripts and JAR are not generated: run "gradle wrapper --gradle-version ${GRADLE_VERSION}" in platforms/wearos once (without the version, the wrapper task writes the system Gradle with the pinned checksum, which the download then fails) and commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. "wear build" and "wear run" use ./gradlew when it exists.`,
     'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. "wear build wearos --release" produces a signed app bundle for Google Play once platforms/wearos/keystore.properties describes your upload key; the command prints how when it is missing.',
   ],
 }

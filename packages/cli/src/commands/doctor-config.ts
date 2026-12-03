@@ -7,6 +7,7 @@ import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
+import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { doctor, DoctorReport } from './vendor'
 
 /**
@@ -116,6 +117,9 @@ export const isBroadAllowEntry = (entry: string): boolean => {
   const suffix = value.replace(/^\*\.?/, '')
   return suffix.split('.').filter(label => label !== '').length < 2
 }
+
+/** The Wear OS project's copy of wearos.googleServicesFile, relative to the project. */
+const GOOGLE_SERVICES_COPY = `platforms/wearos/${GOOGLE_SERVICES_TARGET}`
 
 const isSigningFile = (file: string): boolean => {
   const normalized = file.replace(/\\/g, '/')
@@ -316,6 +320,17 @@ export function reviewConfig(input: ReviewInput): Finding[] {
         'problem',
         `git tracks signing material: ${signing.join(', ')}.`,
         `Run "git rm --cached" on ${signing.length === 1 ? 'it' : 'each file'}, keep the file in .gitignore, and replace the key if it was ever pushed.`,
+      )
+    }
+    // The copy "wear sync" makes of wearos.googleServicesFile: it names the
+    // Firebase project and carries its API key, and the generated .gitignore excludes it.
+    if (trackedFiles.some(file => file.replace(/\\/g, '/') === GOOGLE_SERVICES_COPY)) {
+      add(
+        'google-services-tracked',
+        'warning',
+        `git tracks ${GOOGLE_SERVICES_COPY}, the copy "wear sync" makes of wearos.googleServicesFile.`,
+        `Run "git rm --cached ${GOOGLE_SERVICES_COPY}" and keep it in platforms/wearos/.gitignore; the file wearos.googleServicesFile names is the one to keep.`,
+        ['wearos', 'googleServicesFile'],
       )
     }
   }

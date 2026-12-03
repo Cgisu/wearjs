@@ -6,16 +6,37 @@ import type { RunResult } from './devices'
 const isWindows = (): boolean => process.platform === 'win32'
 
 /**
- * On Windows, `npx` and `pnpm` are `.cmd` files that only a shell can start,
- * and Node joins the arguments of a shell child without quoting them.
+ * What an argument may hold when it goes through `cmd.exe`: letters, digits
+ * and punctuation that the shell leaves alone inside double quotes. It
+ * excludes `"`, `%`, `!`, `^`, `&`, `|`, `<`, `>` and control characters,
+ * which `cmd.exe` interprets even there or which end the quoting, so a
+ * device name or a setting cannot add a command.
  */
-const argText = (arg: Arg): string =>
-  isWindows() && /[\s"]/.test(arg.value) ? `"${arg.value.replace(/"/g, '\\"')}"` : arg.value
+const WINDOWS_SAFE_ARG = /^[\p{L}\p{N}\p{M} _.,:;=+@#'’()[\]{}~$\\/-]*$/u
 
-export const processArgs = (invocation: Invocation): { command: string; args: string[] } => ({
-  command: argText(invocation.command),
-  args: invocation.args.map(argText),
-})
+/**
+ * On Windows, `npx` and `pnpm` are `.cmd` files that only a shell can start,
+ * and Node joins the arguments of a shell child without quoting them. Every
+ * argument is checked against WINDOWS_SAFE_ARG and put in double quotes; one
+ * that does not pass is refused rather than escaped. A trailing backslash is
+ * refused too: it would escape the closing quote.
+ */
+export const windowsArg = (value: string): string => {
+  if (!WINDOWS_SAFE_ARG.test(value) || value.endsWith('\\')) {
+    throw new Error(
+      `"${value}" has characters that the Windows command shell would interpret; rename the device or change the wearjs.cliCommand setting.`,
+    )
+  }
+  return `"${value}"`
+}
+
+export const processArgs = (
+  invocation: Invocation,
+  windows: boolean = isWindows(),
+): { command: string; args: string[] } => {
+  const text = (arg: Arg): string => (windows ? windowsArg(arg.value) : arg.value)
+  return { command: text(invocation.command), args: invocation.args.map(text) }
+}
 
 /**
  * Run a command and collect its output. Stdin is closed so a prompt (npx
@@ -25,7 +46,14 @@ export const runCapture =
   (timeoutMs = 60_000) =>
   (invocation: Invocation, cwd: string): Promise<RunResult> =>
     new Promise(resolve => {
-      const { command, args } = processArgs(invocation)
+      let planned: { command: string; args: string[] }
+      try {
+        planned = processArgs(invocation)
+      } catch (error) {
+        resolve({ code: null, stdout: '', stderr: '', error: (error as Error).message })
+        return
+      }
+      const { command, args } = planned
       let stdout = ''
       let stderr = ''
       let settled = false

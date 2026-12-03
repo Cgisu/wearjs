@@ -148,7 +148,7 @@ platforms/<name> already exists. Remove it first to regenerate.
 "<command> <arguments>" failed with exit code <code>
 ```
 
-The vendor tool printed the reason above this line; read its output. For a Wear OS project that has no wrapper, run `gradle wrapper` once in `platforms/wearos`.
+The vendor tool printed the reason above this line; read its output. For a Wear OS project that has no wrapper, run `gradle wrapper --gradle-version 8.7` once in `platforms/wearos`.
 
 ### Not enough disk
 

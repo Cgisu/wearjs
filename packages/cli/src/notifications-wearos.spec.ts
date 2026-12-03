@@ -219,7 +219,7 @@ describe('notifications capability on, Wear OS', () => {
     expect(create.indexOf('runtime = WearRuntime(this, model)')).toBeLessThan(
       create.indexOf('WearNotificationActions.record'),
     )
-    expect(create).toContain('runtime.start(intent)')
+    expect(create).toContain('runtime.start()')
     expect(activity).toContain('override fun onNewIntent(intent: Intent) {')
     expect(activity).toMatch(
       /super\.onNewIntent\(intent\)\s+setIntent\(intent\)\s+WearNotificationActions\.record\(this, intent\)/,

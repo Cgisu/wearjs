@@ -130,7 +130,7 @@ describe('Wear OS lifecycle', () => {
   })
 
   it('defines __WEAR_RESTORE__ after bootstrap.js and before the app bundle', () => {
-    const start = between(runtime, 'fun start(launchIntent', 'fun shutdown(')
+    const start = between(runtime, 'fun start()', 'fun shutdown(')
     const bootstrap = start.indexOf('evaluateAsset("bootstrap.js")')
     const restore = start.indexOf('WearSnapshot.restoreScript(it.snapshot)')
     const app = start.indexOf('evaluateAsset("app/app.js")')
@@ -400,7 +400,7 @@ describe('scroll position across a relaunch', () => {
     })
 
     it('hands the positions to the store before the app runs', () => {
-      const start = between(runtime, 'fun start(launchIntent', 'fun shutdown(')
+      const start = between(runtime, 'fun start()', 'fun shutdown(')
       const restore = start.indexOf('model.scroll.restore(it.scroll)')
       expect(restore).toBeGreaterThan(start.indexOf('snapshots.takeRestored'))
       expect(restore).toBeLessThan(start.indexOf('evaluateAsset("app/app.js")'))

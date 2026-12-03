@@ -438,6 +438,7 @@ Things the app should know:
 
 - The id token of `signInWithPlatform` proves nothing until the app's server verifies its signature, issuer, audience, expiry and nonce. `userId` is Apple's user identifier, or the `sub` claim of the Google token read without checking it.
 - Apple shares `email` and `name` on the first authorization only, when the scopes ask for them; the server keeps them then. On Wear OS they come with every Google sign-in that has them. A user who stops using Sign in with Apple with the app fires `revoked`, and `getCredentialState` answers `revoked` from then on.
+- With `network.allow` set, `signInWithWeb` refuses an `authorizationUrl` whose host the list does not allow, matched as `fetch` matches it ([Network policy](configuration.md#network-policy)); list the provider's sign-in host.
 - `signInWithWeb` returns the authorization code, not tokens. The shell creates the PKCE verifier and the `state` with the platform's secure random source and checks the `state` on return; the app's server exchanges the code at the provider's token endpoint. On watchOS the redirect is `<callbackScheme>:/oauth`; on Wear OS the platform fixes it to `https://wear.googleapis.com/3p_auth/<application id>`, and the result's `redirectUri` is the one used.
 - Sign in with Apple needs `watchos.signInWithApple`, which adds its entitlement, and the Sign in with Apple capability on the App ID of the watch app in the Apple Developer account. Without them `signInWithPlatform` and `getCredentialState` reject:
 

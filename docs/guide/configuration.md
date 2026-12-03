@@ -80,6 +80,8 @@ The [VS Code extension](developer-tools.md#visual-studio-code-extension) ships a
 - **`network.allow` narrows the hosts.** When the list is empty, every HTTPS host is allowed. Otherwise a host has to equal an entry, or, for a `*.example.com` entry, end with `.example.com`; the bare `example.com` does not match the wildcard. Entries are host names without scheme, port, path, query, or credentials. They are lower-cased and de-duplicated.
 - **Redirects are checked per hop.** The watchOS session checks every redirect target. The Wear OS shell follows at most five redirects itself and checks each one.
 - **Timeouts.** Wear OS requests have 30 second connect and read timeouts.
+- **Response size.** A response body over 8 MB rejects the promise with `response body exceeds the 8 MB fetch limit`.
+- **Sign-in providers.** With `network.allow` set, `SignIn.signInWithWeb` opens only an authorization URL whose host the list allows, and fails with `SignIn.signInWithWeb: host <host> is not in network.allow` otherwise. List the provider's sign-in host next to the API hosts.
 
 A blocked request rejects the `fetch` promise with `blocked by network policy: <reason>`, where the reason is `only https URLs are allowed`, `host <host> is not in network.allow`, `URL has no host`, or `redirect has no URL`.
 

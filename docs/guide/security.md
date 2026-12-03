@@ -10,9 +10,10 @@ This page is for the author of a watch app. It lists what the runtime enforces, 
 
 ## What the engines prevent
 
-- **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), so scripts cannot reach Java classes. The watchOS engine is QuickJS with the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
+- **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), which leaves out `java`, `Packages` and `getClass`, and every engine context has a class shutter that hides all Java classes from scripts. Without the shutter, Rhino hands a caught error the Java exception behind it (`e.javaException`, `e.rhinoException`), a Java object a script could call methods on. The watchOS engine is QuickJS with the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
 - **Execution time.** An evaluation that runs longer than 10 seconds is aborted on both platforms and the runtime stays usable.
 - **Memory.** The watchOS engine heap is capped at 64 MB.
+- **Recursion.** Deep recursion, in the script or in `JSON.parse` of deeply nested data from the network, fails as a script error on both platforms instead of ending the process. The watchOS engine runs on its own thread with a 4 MiB stack and stops at 3 MiB; the Wear OS engine allows 10,000 nested calls and reports running out of the thread's stack as a script error.
 
 The limits are listed with their messages in [Engines](engines.md#execution-limits).
 
@@ -24,7 +25,7 @@ The limits are listed with their messages in [Engines](engines.md#execution-limi
 { "network": { "allow": ["api.example.com", "*.example.org"] } }
 ```
 
-A wildcard `*.example.org` matches subdomains and not `example.org` itself. List the hosts the app uses and no more. `wear doctor` warns when the list is missing, and when a wildcard covers a whole top-level domain such as `*.com`. It cannot tell that `*.co.uk` is broad, because that needs a public-suffix list. A blocked request rejects the `fetch` promise ([Configuration](configuration.md#network-policy)).
+A wildcard `*.example.org` matches subdomains and not `example.org` itself. List the hosts the app uses and no more, including the sign-in page of an OAuth provider: with the list set, `SignIn.signInWithWeb` refuses an authorization URL whose host it does not allow. A response body over 8 MB rejects the `fetch`, so a large or endless answer cannot exhaust the watch's memory. `wear doctor` warns when the list is missing, and when a wildcard covers a whole top-level domain such as `*.com`. It cannot tell that `*.co.uk` is broad, because that needs a public-suffix list. A blocked request rejects the `fetch` promise ([Configuration](configuration.md#network-policy)).
 
 ## Capabilities
 
@@ -62,18 +63,32 @@ Reading heart rate, steps, or energy makes the app a health and fitness app in b
 `wear dev` and device sessions exist for development builds.
 
 - The dev server listens on `127.0.0.1` only, accepts loopback `Host` headers, and refuses requests a browser marks as cross-site.
-- The event and log routes need a per-start token. Device sessions use a separate per-start token that is not part of the page, and `--embed` prints a third token that only lets an editor frame the page ([Developer tools](developer-tools.md)). With `--embed` the server also prints the page's own token on a `tools:` line to the process that started it, for an editor's Preview lens and watch logs; the page that the embed URL serves holds that token already. The command route it opens takes only `navigate` and `back`.
-- The shells' side of the channel is compiled into debug builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS. It does nothing in an app launched without its configuration.
+- The event and log routes need a per-start token. That token is part of the page, so it keeps out other web pages, which a browser stops from reading the page, and not other programs of the same user on the development machine, which can request the page and read it. Those programs can read the project and its bundles anyway. Device sessions use a separate per-start token that is not part of the page, and `--embed` prints a third token that only lets an editor frame the page ([Developer tools](developer-tools.md)). With `--embed` the server also prints the page's own token on a `tools:` line to the process that started it, for an editor's Preview lens and watch logs; the page that the embed URL serves holds that token already. The command route it opens takes only `navigate` and `back`.
+- The shells' side of the channel is compiled into debug builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS. It does nothing in an app launched without its configuration. On watchOS that configuration is the launch environment, which only the development tools set. On Wear OS it is a file in the app's private storage, which the CLI writes with `adb shell run-as` (debuggable builds only) and the app deletes when it reads it; another app on the watch can start the app but cannot give it a channel.
+- The watchOS Debug configuration's `Info.plist` allows local networking (App Transport Security), which the channel's HTTP to the Mac needs; the Release `Info.plist` has no exception.
 - A debug build launched with that configuration can replace its script with a newer one from the development machine ([Reload without a rebuild](developer-tools.md#reload-without-a-rebuild)): from the dev server's bundle route, which needs the device token, or, on a physical Apple Watch, from a file `devicectl` copies into the app's data container. It loads at most 8 MB, and a tool connected to the dev server cannot send the instruction. Release builds contain no code that loads a script from outside the app bundle.
 - Cleartext HTTP is allowed in Wear OS debug builds only.
+- Script `console` output and the text of script errors reach the system log (logcat on Wear OS, standard output on watchOS) in debug builds only. A release build logs that an evaluation failed and in which file, without the message.
 
 Do not hand a `wear dev --devices` line or a development bundle to anyone outside the project; the token in it is valid until the server stops.
+
+## Notifications on Wear OS
+
+A tap or a button on a notification opens the app's launcher activity, which other apps on the watch can also start, with extras of their choosing. The shell puts a random secret, created once per install and kept in the app's private preferences, into the intents of its own notifications, and passes a choice to the script only when the secret matches (compared in constant time). Notifications posted by a build without the secret, before an update, open the app without reporting a choice.
+
+## What is not covered
+
+- A compromised device, a debugger attached to the app, or a rooted watch.
+- The dev server's page token against programs of the same user on the development machine (see above).
+- The renderers log the path of a bundled image that fails to load, in every build.
+- Gradle dependency verification metadata: the generated project pins versions and the Gradle distribution's checksum, but does not verify the checksums of the libraries it downloads.
+- On Windows, the VS Code extension starts the CLI through `cmd.exe` and refuses device names and settings with characters that shell interprets; tasks run through the shell VS Code chooses, with VS Code's own quoting.
 
 ## What stays with the author
 
 - **Validate input.** Treat every network response and phone message as untrusted: check its shape before it reaches state or the screen.
 - **Keep secrets out of the bundle.** The bundle is a file in the app package. It is minified, not encrypted, so a key or token written in the source can be read by anyone who has the app. Fetch a user's credential at sign-in and keep it in secure storage.
-- **Keep signing material out of source control.** The Wear OS upload key (`*.jks`, `*.keystore`) and `platforms/wearos/keystore.properties` are excluded by the generated `.gitignore`. A file that was added to git before, or by force, stays tracked, and `wear doctor` reports it. See [Shipping](shipping.md#wear-os).
+- **Keep signing material out of source control.** The Wear OS upload key (`*.jks`, `*.keystore`) and `platforms/wearos/keystore.properties` are excluded by the generated `.gitignore`, and so is `platforms/wearos/app/google-services.json`, the copy `wear sync` makes of `wearos.googleServicesFile`. A file that was added to git before, or by force, stays tracked, and `wear doctor` reports it. See [Shipping](shipping.md#wear-os).
 - **Review `wear doctor` before a release.** It prints the review below.
 
 ## The configuration review in wear doctor
@@ -102,13 +117,14 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `storage-not-encrypted`                       | note    | `@wearjs/plugin-storage` is a dependency and `capabilities.secureStorage` is off.                                                                                          |
 | `store-version-default`, `store-icon-default` | note    | `version` or `build`, or `icon`, is not set.                                                                                                                               |
 | `signing-material-tracked`                    | problem | git tracks `platforms/wearos/keystore.properties`, a `.jks` file, or a `.keystore` file.                                                                                   |
+| `google-services-tracked`                     | warning | git tracks `platforms/wearos/app/google-services.json`.                                                                                                                    |
 | `watchos-team-missing`                        | note    | `platforms/watchos` exists and `watchos.teamId` is not set.                                                                                                                |
 | `watchos-encryption-declared`                 | note    | `watchos.usesNonExemptEncryption` is `true`.                                                                                                                               |
 | `watchos-usage-description-missing`           | problem | `platforms/watchos` exists, `capabilities.motion` or `capabilities.location` is on, and `watchos.motionUsageDescription` or `watchos.locationUsageDescription` is not set. |
 | `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                                                                  |
 | `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                                                       |
 
-The review cannot find a secret that the app stores in plain storage or in its source. The signing rule is skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI. Each configuration finding is `{ "id", "level", "message", "fix" }`, plus `"path"` when the finding is about a key: the keys from the top of `wear.config.json`, and an index for an array element, for example `["capabilities", "sessions"]` or `["network", "allow", 1]`. The key may be absent from the file (`network-allow-missing`). `config-invalid` has a path when the rule that failed is about one key. The VS Code extension uses the path to place the finding ([Diagnostics in the editor](developer-tools.md#diagnostics-in-the-editor)).
+The review cannot find a secret that the app stores in plain storage or in its source. The signing and `google-services.json` rules are skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI. Each configuration finding is `{ "id", "level", "message", "fix" }`, plus `"path"` when the finding is about a key: the keys from the top of `wear.config.json`, and an index for an array element, for example `["capabilities", "sessions"]` or `["network", "allow", 1]`. The key may be absent from the file (`network-allow-missing`). `config-invalid` has a path when the rule that failed is about one key. The VS Code extension uses the path to place the finding ([Diagnostics in the editor](developer-tools.md#diagnostics-in-the-editor)).
 
 A finding whose fix is mechanical and has one outcome also has `"edits"`: the changes to `wear.config.json` that carry out the fix, in order. Each is `{ "path", "value" }`, which sets the key at `path` to the JSON `value` (adding it, and the objects on the way, when it is missing), or `{ "path", "remove": true }`, which deletes the key. A path in an edit holds keys only.
 

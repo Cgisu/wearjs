@@ -146,7 +146,8 @@ When a session exists, the page shows a target selector. With a device selected,
 - `--device` needs `--target`, and fails with `--device needs --target <platform>, for example --target watchos.` otherwise. On watchOS it also needs `watchos.teamId`.
 - The CLI streams the app's log into the terminal as `[app] ...`. Type `r` and Enter to start the app again without rebuilding; Ctrl+C stops it.
 - On a physical Apple Watch the app is suspended while the display is off, and commands wait until it is active again.
-- The channel exists in debug builds only. On watchOS it adds no entitlements or Info.plist keys; on Wear OS the release source set holds a stand-in with no network code, and cleartext HTTP is allowed in debug builds only.
+- On Wear OS the CLI hands the app its server address, token and client id as a file in the app's private storage, written with `adb shell run-as` before each launch. `run-as` works for debuggable builds only, and no other app can write there. The app reads the file once when it starts and deletes it, so an app started any other way, by the launcher or by another app, has no channel.
+- The channel exists in debug builds only. On watchOS it adds no entitlements; its HTTP to the dev server needs the local-networking exception of App Transport Security, which only the Debug configuration's Info.plist carries. On Wear OS the release source set holds a stand-in with no network code, and cleartext HTTP is allowed in debug builds only.
 
 ### Reload without a rebuild
 

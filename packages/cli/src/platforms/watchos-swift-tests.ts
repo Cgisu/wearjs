@@ -63,7 +63,7 @@ final class RenderInteractionUITests: XCTestCase {
     let app = XCUIApplication()
     app.launch()
 
-    // The JS app renders asynchronously (QuickJS on a serial queue). The list
+    // The JS app renders asynchronously (QuickJS on its own thread). The list
     // sits below the metric and ring, so scroll until the row is on screen.
     let outdoorRun = app.buttons["Outdoor Run"]
     var swipes = 0

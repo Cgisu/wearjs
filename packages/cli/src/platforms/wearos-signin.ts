@@ -101,6 +101,18 @@ object WearSignInModel {
     return PlatformSignInArgs(scopes, text(args, "nonce"), text(args, "googleServerClientId"))
   }
 
+  /**
+   * The error when the authorization URL's host is outside [allow]
+   * (wear.config.json network.allow, matched as fetch matches it), otherwise
+   * null. An empty list allows every host.
+   */
+  fun hostNotAllowed(authorizationUrl: String, allow: List<String>): String? {
+    if (allow.isEmpty()) return null
+    val host = try { URI(authorizationUrl).host } catch (e: Exception) { null }
+    if (host.isNullOrEmpty()) return invalid("signInWithWeb")
+    return if (wearHostAllowed(host, allow)) null else "SignIn.signInWithWeb: host \${host.lowercase()} is not in network.allow"
+  }
+
   /** null when the URL is not https or the client id is missing. */
   fun parseWeb(args: JSONObject): WebSignInArgs? {
     val url = args.opt("authorizationUrl") as? String ?: return null
@@ -247,6 +259,24 @@ class WearSignInModelTest {
     assertNull(WearSignInModel.parseWeb(JSONObject(args.toString()).put("authorizationUrl", "https://a.example.com/#x")))
     assertNull(WearSignInModel.parseWeb(JSONObject(args.toString()).put("clientId", "")))
     assertNull(WearSignInModel.parseWeb(JSONObject()))
+  }
+
+  @Test
+  fun theProviderHostIsHeldToTheNetworkAllowList() {
+    val url = "https://login.example.com/authorize?x=1"
+    assertNull(WearSignInModel.hostNotAllowed(url, emptyList()))
+    assertNull(WearSignInModel.hostNotAllowed(url, listOf("login.example.com")))
+    assertNull(WearSignInModel.hostNotAllowed(url, listOf("*.example.com")))
+    assertNull(WearSignInModel.hostNotAllowed("https://LOGIN.example.com./a", listOf("login.example.com")))
+    assertEquals(
+      "SignIn.signInWithWeb: host login.example.com is not in network.allow",
+      WearSignInModel.hostNotAllowed(url, listOf("api.example.com")),
+    )
+    assertEquals(
+      "SignIn.signInWithWeb: host login.example.com.evil.test is not in network.allow",
+      WearSignInModel.hostNotAllowed("https://login.example.com.evil.test/", listOf("*.example.com")),
+    )
+    assertEquals(WearSignInModel.invalid("signInWithWeb"), WearSignInModel.hostNotAllowed("https:///x", listOf("a.example.com")))
   }
 
   @Test
@@ -608,6 +638,12 @@ class WearSignInSource(
     val parsed = WearSignInModel.parseWeb(args)
     if (parsed == null) {
       complete(null, WearSignInModel.invalid("signInWithWeb"))
+      return
+    }
+    // The provider's host is held to network.allow like a fetch (WearRuntime.kt).
+    val blocked = WearSignInModel.hostNotAllowed(parsed.authorizationUrl, WEAR_NETWORK_ALLOW)
+    if (blocked != null) {
+      complete(null, blocked)
       return
     }
     val verifier = WearSignInModel.verifier(bytes(WearSignInModel.VERIFIER_BYTES))

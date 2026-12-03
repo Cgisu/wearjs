@@ -27,6 +27,7 @@ export const wearShimC = `#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
 #include "quickjs.h"
 #include "WearShim.h"
 
@@ -39,8 +40,36 @@ typedef struct {
 /* Limits for app code: heap size and wall-clock time per top-level eval. */
 #define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)
 #define WEAR_EVAL_LIMIT_NS ((uint64_t)10 * 1000000000ULL)
+/* Stack QuickJS may use below the point where an evaluation starts. Deeper
+ * recursion, in a script or in JSON.parse of deeply nested text, fails with a
+ * catchable "stack overflow" error instead of ending the process. The shell
+ * evaluates on a thread with a 4 MiB stack (WearJsThread); on a thread with
+ * less left, the limit shrinks to what that thread has (wear_stack_limit). */
+#define WEAR_STACK_LIMIT_BYTES ((size_t)3 * 1024 * 1024)
+/* Stack kept free below the limit: host functions run Swift code on top of the
+ * deepest JavaScript frame, and some engine frames are not checked. */
+#define WEAR_STACK_RESERVE_BYTES ((size_t)128 * 1024)
 
 static wear_host_fn host_fn = NULL;
+
+/* The stack limit for an evaluation that starts here: WEAR_STACK_LIMIT_BYTES,
+ * or less when the current thread has less stack left than that plus the
+ * reserve. Never 0, which QuickJS reads as "no limit". */
+static size_t wear_stack_limit(void) {
+  size_t limit = WEAR_STACK_LIMIT_BYTES;
+#if defined(__APPLE__)
+  pthread_t self = pthread_self();
+  uintptr_t top = (uintptr_t)pthread_get_stackaddr_np(self);
+  size_t size = pthread_get_stacksize_np(self);
+  uintptr_t here = (uintptr_t)__builtin_frame_address(0);
+  if (size > 0 && top > size && here <= top && here > top - size) {
+    size_t left = (size_t)(here - (top - size));
+    size_t usable = left > WEAR_STACK_RESERVE_BYTES ? left - WEAR_STACK_RESERVE_BYTES : 1;
+    if (usable < limit) limit = usable;
+  }
+#endif
+  return limit;
+}
 
 static uint64_t monotonic_ns(void) {
   struct timespec ts;
@@ -110,11 +139,13 @@ static void run_pending_jobs(WearEngine *engine) {
 
 char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
   WearEngine *engine = (WearEngine *)ptr;
-  /* The shell evaluates on a serial dispatch queue, which serialises work
-   * but does not pin it to one thread. QuickJS measures its stack-overflow
-   * limit from the thread that last anchored the stack top, so re-anchor on
-   * every entry; otherwise an eval that lands on another thread fails as a
-   * stack overflow (see JS_UpdateStackTop in quickjs.h). */
+  /* QuickJS measures its stack-overflow limit from the thread that last
+   * anchored the stack top. The shell evaluates on one thread of its own
+   * (WearJsThread), but the engine is created and could be called elsewhere,
+   * so re-anchor on every entry; otherwise an eval on another thread fails as
+   * a stack overflow (see JS_UpdateStackTop in quickjs.h). The limit is set
+   * from the same point, for the thread that runs this call. */
+  JS_SetMaxStackSize(engine->rt, wear_stack_limit());
   JS_UpdateStackTop(engine->rt);
   engine->deadline = monotonic_ns() + WEAR_EVAL_LIMIT_NS;
   JSValue result = JS_Eval(engine->ctx, code, strlen(code), filename, JS_EVAL_TYPE_GLOBAL);

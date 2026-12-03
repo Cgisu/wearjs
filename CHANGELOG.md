@@ -987,6 +987,50 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   so Compose taps reach the JS handlers. Previously rendering worked
   one-way and every tap silently no-oped through the null reference.
 
+### Security
+
+- Wear OS: every engine context has a class shutter that hides all Java
+  classes from scripts. Before, Rhino gave a caught error the Java exception
+  behind it (`e.javaException`, `e.rhinoException`), a Java object that
+  reached host APIs despite the safe standard scope.
+- Deep recursion and deeply nested JSON no longer end the process. watchOS
+  runs the engine on its own thread with a 4 MiB stack and sets QuickJS's
+  stack limit to 3 MiB (never more than the thread has left), so a script
+  gets a catchable `InternalError: stack overflow`. Wear OS bounds nested
+  calls at 10,000 (Rhino's interpreter kept them on the heap) and reports
+  running out of the thread's stack as a script error, with a new engine
+  context, since Rhino can leave the old one refusing every evaluation.
+- Wear OS: a notification choice reaches the script only from an intent that
+  carries a per-install random secret, kept in the app's private
+  preferences and compared in constant time. Another app could start the
+  exported activity with forged choice extras.
+- Wear OS: the development channel reads its server, token and client id
+  from a file in the app's private storage, which `wear dev --target wearos`
+  writes with `adb shell run-as` (debuggable builds only) before each launch
+  and the app deletes once read, instead of from launch intent extras that
+  any app could send.
+- `fetch` reads at most 8 MB of a response body on both platforms; a larger
+  body rejects with `response body exceeds the 8 MB fetch limit`.
+- Script console output and the text of script errors reach logcat (Wear OS)
+  and standard output (watchOS) in debug builds only.
+- With `network.allow` set, `SignIn.signInWithWeb` refuses an authorization
+  URL whose host the list does not allow.
+- The watchOS privacy manifest declares system boot time (`35F9.1`, and
+  `8FFB.1` with motion) and declares user defaults for notifications as well
+  as storage; the companion iPhone app of `capabilities.phoneLink` gets its
+  own manifest.
+- The watchOS `Info.plist` has no App Transport Security exception; Debug
+  builds use `Info-Debug.plist`, which XcodeGen derives from it with
+  `NSAllowsLocalNetworking`.
+- The Wear OS Gradle wrapper pins the SHA-256 checksum gradle.org publishes
+  for the Gradle 8.7 distribution.
+- The generated Wear OS `.gitignore` excludes `app/google-services.json`, and
+  `wear doctor` warns (`google-services-tracked`) when git tracks it.
+- The VS Code extension quotes every argument it passes through `cmd.exe` on
+  Windows and refuses a device name or setting with characters that shell
+  interprets.
+- The CI and release workflows pin their actions to commit SHAs.
+
 ## [0.1.0-alpha.1] - 2026-07-05
 
 First alpha tag; the npm publish did not complete, so this version is not on

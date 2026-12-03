@@ -35,22 +35,36 @@ Notes for researchers:
 - The watchOS shell executes only JavaScript bundled with the app; there is
   no downloaded-code path in v0.1 by design.
 - Scripts have no access to host-language APIs: the Wear OS engine runs in
-  a safe scope, evaluations are time-limited on both platforms, and the
-  watchOS engine heap is capped.
+  a safe scope with a class shutter that hides every Java class, including
+  the Java exception Rhino otherwise attaches to a caught error.
+  Evaluations are time-limited on both platforms, deep recursion fails as a
+  script error on both, and the watchOS engine heap is capped.
 - `fetch` is subject to a network policy enforced natively: HTTPS only in
   release builds, with an optional host allow list (`network.allow` in
-  `wear.config.json`), applied to every redirect hop.
+  `wear.config.json`), applied to every redirect hop and to the
+  authorization URL of a web sign-in. A response body is read up to 8 MB.
 - `wear dev` listens on `127.0.0.1` only. It accepts loopback `Host`
   headers, rejects requests a browser marks as cross-site, and requires a
-  per-start token on the routes that carry events and logs. Device
-  sessions use a separate per-start token that is never part of the page,
-  and `--embed` a third one that only allows the page to be framed. The
+  per-start token on the routes that carry events and logs. That token is
+  part of the page: it keeps out other web pages, not other programs of the
+  same user on the development machine. Device sessions use a separate
+  per-start token that is never part of the page, and `--embed` a third
+  one that only allows the page to be framed. The
   developer-tools hook exists only in development bundles
   (`__WEAR_DEV__`); release bundles do not contain it.
 - The shells' side of the development channel is compiled into debug
   builds only: `#if DEBUG` on watchOS and the debug source set on Wear OS.
-  It is configured at launch (environment variables, intent extras) and
-  does nothing in an app launched without that configuration.
+  It is configured at launch, by environment variables on watchOS and on
+  Wear OS by a file in the app's private storage that the CLI writes with
+  `adb shell run-as` and the app deletes once read, and does nothing in an
+  app launched without that configuration. Launch intents carry no channel
+  settings. The watchOS local-networking exception of App Transport
+  Security is in the Debug configuration's Info.plist only.
+- Script console output and the text of script errors reach the system log
+  in debug builds only.
+- On Wear OS a notification choice reaches the script only from an intent
+  that carries the per-install secret the shell put into its own
+  notifications.
 - A debug build launched with that configuration can replace its script
   with one from the development machine: from the dev server's bundle
   route, which requires the device token, or, on a physical Apple Watch,
@@ -66,4 +80,10 @@ Notes for researchers:
   shows bridge arguments, including stored values, in the inspector.
 - The vendored QuickJS version and checksum are recorded in
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
-  vendoring a patched release.
+  vendoring a patched release. The generated Wear OS project pins the Gradle
+  distribution's SHA-256 checksum, and the repository's workflows pin their
+  actions to commit SHAs.
+- Known gaps: Gradle dependency verification metadata is not generated, and
+  the renderers log the path of a bundled image that fails to load in every
+  build. [docs/guide/security.md](docs/guide/security.md#what-is-not-covered)
+  lists what the runtime does not cover.

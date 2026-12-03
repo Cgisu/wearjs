@@ -64,10 +64,12 @@ export interface LaunchOptions {
   /** Stream the app's standard output to the CLI; the launch step becomes a `stream` command. */
   console?: boolean
   /**
-   * Wear OS: string extras of the launching intent (`am start --es <key> <value>`) that
-   * carry the development channel's settings. The activity is force-stopped first.
+   * Wear OS: the development channel's settings, written as a file into the
+   * app's private storage with `adb shell run-as` (a debuggable build only)
+   * before the app starts; the app reads the file once and deletes it. The
+   * activity is force-stopped first.
    */
-  extras?: Record<string, string>
+  devChannel?: { server: string; token: string; client: string }
   /**
    * Wear OS, physical watch: a host port reached from the watch through
    * `adb reverse tcp:<port> tcp:<port>` (developer.android.com/tools/adb).

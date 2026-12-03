@@ -280,6 +280,21 @@ describe('reviewConfig', () => {
       expect(review({ trackedFiles: undefined })).toEqual([])
     })
 
+    it('warns when the Wear OS copy of google-services.json is tracked', () => {
+      const findings = review({
+        trackedFiles: ['config/google-services.json', 'platforms/wearos/app/google-services.json'],
+      })
+      expect(ids(findings)).toEqual(['google-services-tracked'])
+      expect(findings[0]).toMatchObject({
+        level: 'warning',
+        path: ['wearos', 'googleServicesFile'],
+      })
+      expect(findings[0].message).toContain('platforms/wearos/app/google-services.json')
+      expect(findings[0].fix).toContain('git rm --cached platforms/wearos/app/google-services.json')
+      // The file wearos.googleServicesFile names is the developer's to place.
+      expect(review({ trackedFiles: ['config/google-services.json'] })).toEqual([])
+    })
+
     it('notes a missing team id only when the watchOS project exists', () => {
       const withProject = review({ platforms: { watchos: true, wearos: false } })
       expect(find(withProject, 'watchos-team-missing')).toMatchObject({ level: 'note' })

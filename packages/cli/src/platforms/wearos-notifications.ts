@@ -41,6 +41,8 @@ import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.security.SecureRandom
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -50,6 +52,10 @@ object WearNotificationKeys {
   const val EXTRA_ID = "wearjs.notification.id"
   const val EXTRA_ACTION = "wearjs.notification.action"
   const val EXTRA_DATA = "wearjs.notification.data"
+  const val EXTRA_SECRET = "wearjs.notification.secret"
+  /** App-private preferences that hold the per-install secret. */
+  const val PREFERENCES = "wearjs.notifications"
+  const val SECRET = "choiceSecret"
   const val TAP = "tap"
   const val CHANNEL_LOW = "wearjs_low"
   const val CHANNEL_DEFAULT = "wearjs_default"
@@ -209,6 +215,27 @@ class WearNotificationsStore(private val file: File?, initial: List<WearNotifica
       }
       return WearNotificationsStore(file, list)
     }
+  }
+}
+
+/**
+ * Tells the intents of the shell's own notifications from others. The launcher
+ * activity is exported, so any app on the watch can start it with extras that
+ * look like a notification choice; only the PendingIntents the shell creates
+ * carry this install's random secret, and a choice without it is ignored.
+ */
+object WearNotificationSecret {
+  /** A new secret: 32 random bytes as hex. */
+  fun create(random: SecureRandom = SecureRandom()): String {
+    val bytes = ByteArray(32)
+    random.nextBytes(bytes)
+    return bytes.joinToString("") { String.format("%02x", it.toInt() and 0xff) }
+  }
+
+  /** Whether [presented] is [expected], compared in constant time. Never true for a missing value. */
+  fun matches(expected: String?, presented: String?): Boolean {
+    if (expected.isNullOrEmpty() || presented.isNullOrEmpty()) return false
+    return MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented.toByteArray(Charsets.UTF_8))
   }
 }
 
@@ -402,6 +429,23 @@ class WearNotificationsStoreTest {
     assertEquals(10, json.getJSONObject("data").getInt("minutes"))
     assertNotNull(json.optJSONObject("data"))
   }
+
+  @Test
+  fun aChoiceIsTakenOnlyWithThisInstallsSecret() {
+    val secret = WearNotificationSecret.create()
+    assertEquals(64, secret.length)
+    assertTrue(secret.all { it in '0'..'9' || it in 'a'..'f' })
+    assertTrue(WearNotificationSecret.matches(secret, secret))
+    assertTrue(WearNotificationSecret.matches(secret, String(secret.toCharArray())))
+    assertFalse(WearNotificationSecret.matches(secret, null))
+    assertFalse(WearNotificationSecret.matches(secret, ""))
+    assertFalse(WearNotificationSecret.matches(secret, secret.dropLast(1)))
+    assertFalse(WearNotificationSecret.matches(secret, secret.dropLast(1) + (if (secret.last() == 'a') "b" else "a")))
+    assertFalse(WearNotificationSecret.matches(null, secret))
+    assertFalse(WearNotificationSecret.matches("", ""))
+    // Every install has its own.
+    assertFalse(WearNotificationSecret.matches(secret, WearNotificationSecret.create()))
+  }
 }
 `
 
@@ -507,9 +551,24 @@ internal object WearNotificationSystem {
   }
 
   /**
+   * This install's secret (WearNotificationSecret), created on first use and
+   * kept in app-private preferences. Written with commit(), so a notification
+   * is never posted with a secret that a restart could lose.
+   */
+  @Synchronized
+  fun secret(context: Context): String {
+    val preferences = context.getSharedPreferences(WearNotificationKeys.PREFERENCES, Context.MODE_PRIVATE)
+    val kept = preferences.getString(WearNotificationKeys.SECRET, null)
+    if (!kept.isNullOrEmpty()) return kept
+    val created = WearNotificationSecret.create()
+    preferences.edit().putString(WearNotificationKeys.SECRET, created).commit()
+    return created
+  }
+
+  /**
    * The tap and each button open the activity (a notification action cannot
    * target a broadcast receiver). The data URI makes every PendingIntent its
-   * own; the extras say what was chosen.
+   * own; the extras say what was chosen, and the secret that the shell made it.
    */
   private fun choice(context: Context, notification: WearNotification, actionId: String): PendingIntent {
     val intent = Intent(context, MainActivity::class.java)
@@ -517,6 +576,7 @@ internal object WearNotificationSystem {
       .putExtra(WearNotificationKeys.EXTRA_ID, notification.id)
       .putExtra(WearNotificationKeys.EXTRA_ACTION, actionId)
       .putExtra(WearNotificationKeys.EXTRA_DATA, notification.data.toString())
+      .putExtra(WearNotificationKeys.EXTRA_SECRET, secret(context))
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     return PendingIntent.getActivity(
       context,
@@ -556,20 +616,30 @@ object WearNotificationActions {
   /**
    * Reads the notification an intent carries, if any. A button that was
    * chosen (not a tap) also removes its notification, which stays on screen
-   * otherwise. Tells the handler a choice is waiting.
+   * otherwise. Tells the handler a choice is waiting. An intent without this
+   * install's secret did not come from one of the shell's notifications (the
+   * activity is exported, so another app can start it) and is ignored.
    */
   fun record(context: Context, intent: Intent?) {
     val id = intent?.getStringExtra(WearNotificationKeys.EXTRA_ID) ?: return
-    val actionId = intent.getStringExtra(WearNotificationKeys.EXTRA_ACTION) ?: return
-    val data = try {
-      JSONObject(intent.getStringExtra(WearNotificationKeys.EXTRA_DATA) ?: "{}")
-    } catch (error: Exception) {
-      JSONObject()
-    }
+    val actionId = intent.getStringExtra(WearNotificationKeys.EXTRA_ACTION)
+    val presented = intent.getStringExtra(WearNotificationKeys.EXTRA_SECRET)
+    val rawData = intent.getStringExtra(WearNotificationKeys.EXTRA_DATA)
     // Read once: the same intent is never recorded twice.
     intent.removeExtra(WearNotificationKeys.EXTRA_ID)
     intent.removeExtra(WearNotificationKeys.EXTRA_ACTION)
     intent.removeExtra(WearNotificationKeys.EXTRA_DATA)
+    intent.removeExtra(WearNotificationKeys.EXTRA_SECRET)
+    if (actionId == null) return
+    if (!WearNotificationSecret.matches(WearNotificationSystem.secret(context), presented)) {
+      android.util.Log.w("wear", "ignored a notification choice that no notification of this app made")
+      return
+    }
+    val data = try {
+      JSONObject(rawData ?: "{}")
+    } catch (error: Exception) {
+      JSONObject()
+    }
     buffer.add(NotificationChoice(id, actionId, data))
     if (actionId != WearNotificationKeys.TAP) WearNotificationSystem.cancelShown(context, id)
     onArrive?.invoke()

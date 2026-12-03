@@ -114,7 +114,7 @@ npx wear add wearos
 
 `wear add <platform>` writes `platforms/watchos` or `platforms/wearos`. It stops when the folder exists. The projects are managed by the CLI: `wear sync` regenerates them when the CLI or `wear.config.json` changes what they contain, lists the files it manages in `platforms/<name>/.wear/generated.json`, and never overwrites the two files meant for your own native code (see [Plugins](plugins.md#writing-a-native-plugin)). Change the configuration and run `wear sync`; do not edit generated files.
 
-On Wear OS the project pins a Gradle version in `gradle/wrapper/gradle-wrapper.properties`, but the wrapper scripts are not generated. Run `gradle wrapper` once in `platforms/wearos` and commit the result; `wear build` and `wear run` use `./gradlew` when it exists.
+On Wear OS the project pins a Gradle version in `gradle/wrapper/gradle-wrapper.properties`, but the wrapper scripts are not generated. Run `gradle wrapper --gradle-version 8.7` once in `platforms/wearos` and commit the result; `wear build` and `wear run` use `./gradlew` when it exists.
 
 ## Sync, build, run
 

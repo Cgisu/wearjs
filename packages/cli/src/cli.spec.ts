@@ -236,7 +236,7 @@ describe('wearos template', () => {
     expect(runtime).toContain('package wearjs.shell')
     expect(runtime).toContain('__wearNativeResponse')
     // Kotlin string interpolation must survive template escaping.
-    expect(runtime).toContain('"js error in $filename: ${error.message}"')
+    expect(runtime).toContain('"host ${host.lowercase()} is not in network.allow"')
     // Without this wiring, Compose taps silently never reach JS.
     expect(runtime).toContain('model.runtime = this')
 

@@ -241,7 +241,16 @@ describe('the generated watchOS shell', () => {
     const definition = getPlatformDefinition('watchos')
     const files = definition.generate(platformContext(dir, definition))
     const yml = files.find(file => file.path === 'project.yml')!.content.toString()
-    expect(yml).toContain('NSAppTransportSecurity:\n          NSAllowsLocalNetworking: true\n')
+    // Release builds carry no exception: only the Debug plist, derived from
+    // Info.plist when the project is generated, allows local networking.
+    expect(yml).not.toContain('NSAppTransportSecurity:')
+    expect(yml).toContain(
+      `  postGenCommand: "cp Info.plist Info-Debug.plist && plutil -insert NSAppTransportSecurity -json '{\\"NSAllowsLocalNetworking\\":true}' Info-Debug.plist"\n`,
+    )
+    expect(yml).toContain('      "INFOPLIST_FILE[config=Debug]": Info-Debug.plist\n')
+    expect(files.find(file => file.path === '.gitignore')!.content.toString()).toContain(
+      'Info-Debug.plist\n',
+    )
     expect(yml).not.toMatch(/entitlements|NSLocalNetworkUsageDescription|NSBonjourServices/i)
     expect(files.map(file => file.path).filter(name => /entitlements/i.test(name))).toEqual([])
   })

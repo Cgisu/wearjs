@@ -636,18 +636,48 @@ class WearDevChannelTest {
 
   @Test
   fun configNeedsAServerAndATokenAndKeepsTheClientId() {
-    assertNull(DevChannelConfig.fromExtras(null, null, null))
-    assertNull(DevChannelConfig.fromExtras("http://10.0.2.2:5173", null, "c"))
-    assertNull(DevChannelConfig.fromExtras("", "t", "c"))
-    assertNull(DevChannelConfig.fromExtras("ftp://10.0.2.2", "t", "c"))
-    val config = DevChannelConfig.fromExtras("http://10.0.2.2:5173/", "t", "c", { "generated" })!!
+    assertNull(DevChannelConfig.from(null, null, null))
+    assertNull(DevChannelConfig.from("http://10.0.2.2:5173", null, "c"))
+    assertNull(DevChannelConfig.from("", "t", "c"))
+    assertNull(DevChannelConfig.from("ftp://10.0.2.2", "t", "c"))
+    val config = DevChannelConfig.from("http://10.0.2.2:5173/", "t", "c", { "generated" })!!
     assertEquals("http://10.0.2.2:5173", config.server)
     assertEquals("t", config.token)
     assertEquals("c", config.clientId)
     assertEquals(
       "generated",
-      DevChannelConfig.fromExtras("https://host", "t", null, { "generated" })!!.clientId,
+      DevChannelConfig.from("https://host", "t", null, { "generated" })!!.clientId,
     )
+  }
+
+  @Test
+  fun theChannelFileHoldsKeyValueLines() {
+    val config = DevChannelConfig.parse("server=http://127.0.0.1:5173\\ntoken=abc\\nclient=dev-1\\n")!!
+    assertEquals(DevChannelConfig("http://127.0.0.1:5173", "abc", "dev-1"), config)
+    assertNull(DevChannelConfig.parse("server=http://127.0.0.1:5173\\n"))
+    assertNull(DevChannelConfig.parse("not a channel"))
+  }
+
+  @Test
+  fun theChannelFileIsReadOnceAndDeleted() {
+    val directory = java.nio.file.Files.createTempDirectory("wear-dev").toFile()
+    try {
+      val file = java.io.File(directory, DevChannelConfig.FILE_NAME)
+      assertNull(DevChannelConfig.take(directory))
+      file.writeText("server=http://10.0.2.2:5173\\ntoken=t\\nclient=c\\n")
+      assertEquals(DevChannelConfig("http://10.0.2.2:5173", "t", "c"), DevChannelConfig.take(directory))
+      assertFalse(file.exists())
+      assertNull(DevChannelConfig.take(directory))
+      // A malformed or oversized file is deleted too, and starts no channel.
+      file.writeText("token=t\\n")
+      assertNull(DevChannelConfig.take(directory))
+      assertFalse(file.exists())
+      file.writeText("server=http://10.0.2.2:5173\\ntoken=" + "t".repeat(DevChannelConfig.MAX_FILE_BYTES) + "\\n")
+      assertNull(DevChannelConfig.take(directory))
+      assertFalse(file.exists())
+    } finally {
+      directory.deleteRecursively()
+    }
   }
 
   /** Answers like the dev server: one session, events accepted, one command, then a poll that waits. */

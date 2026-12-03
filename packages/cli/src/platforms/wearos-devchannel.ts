@@ -12,7 +12,13 @@
  *   (developer.android.com/studio/run/emulator-networking). A physical watch
  *   reaches a host port after `adb reverse tcp:<port> tcp:<port>`, as
  *   127.0.0.1:<port> (developer.android.com/tools/adb, port forwarding). The
- *   CLI chooses the base URL; the app only reads it from the launch intent.
+ *   CLI chooses the base URL.
+ * - The settings (server, token, client id) are a file in the app's private
+ *   storage, not extras of the launching intent: the exported launcher
+ *   activity takes intents from any app on the watch, while only the app
+ *   itself, and `adb shell run-as` for a debuggable build, can write that
+ *   file. The app reads it and deletes it when it starts, and keeps the
+ *   settings for the rest of the process.
  * - Cleartext HTTP is allowed in debug builds only, by the manifest
  *   placeholder in app/build.gradle (usesCleartextTraffic).
  * - Rhino contexts are bound to one thread, so network work runs on its own
@@ -28,12 +34,47 @@
  */
 import { devTransportScript } from './dev-transport-script'
 
-/** String extras of the launching intent (`adb shell am start --es <key> <value>`). */
-export const DEV_EXTRAS = {
-  server: 'wearDevServer',
-  token: 'wearDevToken',
-  client: 'wearDevClient',
+/**
+ * The channel file: `key=value` lines in the app's no-backup directory
+ * (Context.noBackupFilesDir, `no_backup/` under the app's data directory,
+ * where `run-as` starts).
+ */
+export const DEV_CONFIG = {
+  directory: 'no_backup',
+  file: 'wear-dev-channel.properties',
+  keys: { server: 'server', token: 'token', client: 'client' },
 } as const
+
+/** The largest channel file the app reads. */
+export const MAX_DEV_CONFIG_BYTES = 4096
+
+/** Characters a value may have: it passes through `adb shell` and `sh -c` unquoted. */
+const SAFE_DEV_VALUE = /^[A-Za-z0-9:/._-]+$/
+const APPLICATION_ID = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/
+
+/**
+ * The `adb shell` command that writes the channel file as the app. `run-as`
+ * works for a debuggable build only (developer.android.com/tools/adb), and
+ * runs in the app's data directory. Every value is checked first, so nothing
+ * in the line is interpreted by a shell.
+ */
+export const devConfigShellCommand = (
+  applicationId: string,
+  values: { server: string; token: string; client: string },
+): string => {
+  if (!APPLICATION_ID.test(applicationId)) {
+    throw new Error(`"${applicationId}" is not an Android application id`)
+  }
+  const lines = (Object.keys(DEV_CONFIG.keys) as (keyof typeof DEV_CONFIG.keys)[]).map(key => {
+    const value = values[key]
+    if (!SAFE_DEV_VALUE.test(value)) {
+      throw new Error(`the development channel ${key} "${value}" has characters adb cannot pass on`)
+    }
+    return `echo ${DEV_CONFIG.keys[key]}=${value}`
+  })
+  const target = `${DEV_CONFIG.directory}/${DEV_CONFIG.file}`
+  return `run-as ${applicationId} sh -c 'umask 077; mkdir -p ${DEV_CONFIG.directory} && { ${lines.join('; ')}; } > ${target}'`
+}
 
 /** Route of the dev server that serves the current device bundle. */
 export const BUNDLE_ROUTE = '/__wear/device/bundle'
@@ -49,13 +90,13 @@ export const devChannelPath = (variant: 'debug' | 'release', packagePath: string
 /** The debug variant: configuration, protocol helpers, HTTP seam and the channel. */
 export const wearDevChannelDebugKt = (packageName: string): string => `package ${packageName}
 
-import android.content.Intent
 import android.os.Build
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.javascript.Context as RhinoContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -75,15 +116,49 @@ import kotlin.concurrent.withLock
  * release source set holds a stand-in with the same entry points.
  */
 
-/** Where the dev server is and who this app is; read from the launching intent. */
+/**
+ * Where the dev server is and who this app is; read from the channel file the
+ * development machine writes into the app's no-backup directory with
+ * \`adb shell run-as\`, which only works for a debuggable build. Launch intents
+ * carry no channel settings: any app on the watch can start the launcher activity.
+ */
 data class DevChannelConfig(val server: String, val token: String, val clientId: String) {
   companion object {
-    const val EXTRA_SERVER = "${DEV_EXTRAS.server}"
-    const val EXTRA_TOKEN = "${DEV_EXTRAS.token}"
-    const val EXTRA_CLIENT = "${DEV_EXTRAS.client}"
+    const val FILE_NAME = "${DEV_CONFIG.file}"
+    const val MAX_FILE_BYTES = ${MAX_DEV_CONFIG_BYTES}
+
+    /**
+     * Reads the channel file in [directory] and deletes it, so the settings
+     * serve this start only. Null when there is no file, or it is too large or
+     * not a channel.
+     */
+    fun take(
+      directory: File,
+      newId: () -> String = { UUID.randomUUID().toString() },
+    ): DevChannelConfig? {
+      val file = File(directory, FILE_NAME)
+      if (!file.isFile) return null
+      val text = try {
+        if (file.length() > MAX_FILE_BYTES) null else file.readText()
+      } catch (error: IOException) {
+        null
+      }
+      file.delete()
+      return text?.let { parse(it, newId) }
+    }
+
+    /** The settings of a channel file: \`key=value\` lines (server, token, client). */
+    fun parse(text: String, newId: () -> String = { UUID.randomUUID().toString() }): DevChannelConfig? {
+      val values = HashMap<String, String>()
+      for (line in text.lineSequence()) {
+        val at = line.indexOf('=')
+        if (at > 0) values[line.substring(0, at).trim()] = line.substring(at + 1).trim()
+      }
+      return from(values["${DEV_CONFIG.keys.server}"], values["${DEV_CONFIG.keys.token}"], values["${DEV_CONFIG.keys.client}"], newId)
+    }
 
     /** Null unless the server (an http or https URL) and the token are present. */
-    fun fromExtras(
+    fun from(
       server: String?,
       token: String?,
       client: String?,
@@ -572,21 +647,25 @@ class WearDevChannel internal constructor(
      */
     const val TRANSPORT_SCRIPT = """${devTransportScript}"""
 
-    /** Null when the launch carried no channel extras: an ordinary debug build. */
-    fun start(intent: Intent?, runtime: WearRuntime): WearDevChannel? {
-      val server = intent?.getStringExtra(DevChannelConfig.EXTRA_SERVER)
-      val token = intent?.getStringExtra(DevChannelConfig.EXTRA_TOKEN)
-      val config = DevChannelConfig.fromExtras(
-        server,
-        token,
-        intent?.getStringExtra(DevChannelConfig.EXTRA_CLIENT),
-      )
-      if (config == null) {
-        if (server != null || token != null) {
-          Log.w("wear", "dev channel not started: the launch needs a server URL (http or https) and a token")
-        }
-        return null
+    /**
+     * The settings this process was started with: the channel file is deleted
+     * once read, and an activity the system creates again in the same process
+     * keeps its channel.
+     */
+    @Volatile private var processConfig: DevChannelConfig? = null
+
+    /**
+     * Null when [directory] holds no channel file and this process has not read
+     * one: an ordinary debug build.
+     */
+    fun start(runtime: WearRuntime, directory: File): WearDevChannel? {
+      val present = File(directory, DevChannelConfig.FILE_NAME).isFile
+      val taken = DevChannelConfig.take(directory)
+      if (present && taken == null) {
+        Log.w("wear", "dev channel not started: the channel file needs a server URL (http or https) and a token")
       }
+      val config = taken ?: processConfig ?: return null
+      processConfig = config
       var created: WearDevChannel? = null
       val channel = WearDevChannel(
         config,
@@ -656,7 +735,7 @@ private const val RELOAD_FAILED =
 /** The release variant: the same entry points, no behaviour and no network code. */
 export const wearDevChannelReleaseKt = (packageName: string): string => `package ${packageName}
 
-import android.content.Intent
+import java.io.File
 
 /**
  * Release builds have no development channel. This stand-in keeps the shared
@@ -676,7 +755,7 @@ class WearDevChannel private constructor() {
 
     /** Always null: a release build never starts a channel. */
     @Suppress("UNUSED_PARAMETER")
-    fun start(intent: Intent?, runtime: WearRuntime): WearDevChannel? = null
+    fun start(runtime: WearRuntime, directory: File): WearDevChannel? = null
   }
 }
 `

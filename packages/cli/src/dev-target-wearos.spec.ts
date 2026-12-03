@@ -14,7 +14,7 @@ import type { StreamExit, StreamHandle } from './exec'
 import { getPlatformDefinition } from './platforms'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
-import { DEV_EXTRAS } from './platforms/wearos-devchannel'
+import { DEV_CONFIG, devConfigShellCommand } from './platforms/wearos-devchannel'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 20000
@@ -86,7 +86,7 @@ describe('the generated Wear OS shell', () => {
       expect(release).not.toMatch(forbidden)
     }
     expect(release).toContain(
-      'fun start(intent: Intent?, runtime: WearRuntime): WearDevChannel? = null',
+      'fun start(runtime: WearRuntime, directory: File): WearDevChannel? = null',
     )
     expect(release).toContain('const val TRANSPORT_SCRIPT = ""')
   })
@@ -94,7 +94,7 @@ describe('the generated Wear OS shell', () => {
   it('has the same entry points in both variants', () => {
     for (const name of [DEBUG_CHANNEL, RELEASE_CHANNEL]) {
       const source = file(name)
-      expect(source).toContain('fun start(intent: Intent?, runtime: WearRuntime): WearDevChannel?')
+      expect(source).toContain('fun start(runtime: WearRuntime, directory: File): WearDevChannel?')
       expect(source).toContain('fun post(json: String)')
       expect(source).toContain('fun stop()')
       expect(source).toContain('const val TRANSPORT_SCRIPT')
@@ -128,9 +128,7 @@ describe('the generated Wear OS shell', () => {
     )
     expect(runtime).toContain('"devchannel.post" -> devChannel?.post(payload)')
     expect(runtime).toContain('devChannel?.stop()')
-    expect(file('app/src/main/java/wearjs/shell/MainActivity.kt')).toContain(
-      'runtime.start(intent)',
-    )
+    expect(file('app/src/main/java/wearjs/shell/MainActivity.kt')).toContain('runtime.start()')
     expect(makeBootstrapJs('wearos')).not.toContain('devchannel')
   })
 
@@ -308,16 +306,11 @@ const until = async (condition: () => boolean, what: string): Promise<void> => {
   throw new Error(`timed out waiting for ${what}`)
 }
 
-/** The values after `--es <key>` in an `am start` command. */
-const extrasOf = (args: string[]): Record<string, string> => {
-  const extras: Record<string, string> = {}
-  args.forEach((arg, index) => {
-    if (arg === '--es') {
-      extras[args[index + 1]] = args[index + 2]
-    }
-  })
-  return extras
-}
+/** The settings a `run-as` step writes into the channel file, as the app reads them. */
+const configOf = (shellLine: string): Record<string, string> =>
+  Object.fromEntries(
+    [...shellLine.matchAll(/echo (\w+)=([^;\s]+)/g)].map(match => [match[1], match[2]]),
+  )
 
 describe('wear dev --target wearos', () => {
   let dir: string
@@ -332,14 +325,20 @@ describe('wear dev --target wearos', () => {
   let failStep: string | undefined
   let pidAnswer: { code: number; stdout: string }
   let sleeps: number[]
-  let onLaunch: ((args: string[]) => void) | undefined
+  let onLaunch: ((config: Record<string, string>) => void) | undefined
+  /** What the last `run-as` step wrote: the channel file on the fake device. */
+  let written: Record<string, string>
   let adbAvailable: boolean
 
   const makeDeps = (): DevTargetDeps => ({
     runner: async (command, args, options) => {
       runs.push({ command, args, cwd: options?.cwd })
+      const write = args.find(arg => arg.startsWith('run-as '))
+      if (write !== undefined) {
+        written = configOf(write)
+      }
       if (args.includes('start')) {
-        onLaunch?.(args)
+        onLaunch?.(written)
       }
       return { code: failStep !== undefined && args.includes(failStep) ? 1 : 0 }
     },
@@ -401,6 +400,7 @@ describe('wear dev --target wearos', () => {
     pidAnswer = { code: 0, stdout: '4321\n' }
     sleeps = []
     onLaunch = undefined
+    written = {}
     adbAvailable = true
   })
 
@@ -419,7 +419,7 @@ describe('wear dev --target wearos', () => {
 
   describe('on an emulator', () => {
     it(
-      'builds a debug app, installs it on the emulator and launches it with the extras',
+      'builds a debug app, installs it on the emulator, writes the channel file and launches it',
       async () => {
         const started = await start()
         const port = started.server.port
@@ -438,20 +438,18 @@ describe('wear dev --target wearos', () => {
             '-s',
             'emulator-5554',
             'shell',
+            `run-as ${APP_ID} sh -c 'umask 077; mkdir -p no_backup && { echo server=http://10.0.2.2:${port}; echo token=${started.server.deviceToken}; echo client=client-1; } > no_backup/${DEV_CONFIG.file}'`,
+          ],
+          [
+            'adb',
+            '-s',
+            'emulator-5554',
+            'shell',
             'am',
             'start',
             '-S',
             '-n',
             `${APP_ID}/wearjs.shell.MainActivity`,
-            '--es',
-            'wearDevServer',
-            `http://10.0.2.2:${port}`,
-            '--es',
-            'wearDevToken',
-            started.server.deviceToken,
-            '--es',
-            'wearDevClient',
-            'client-1',
           ],
         ])
         expect(runs.every(call => call.cwd?.endsWith(path.join('platforms', 'wearos')))).toBe(true)
@@ -520,11 +518,12 @@ describe('wear dev --target wearos', () => {
       'relaunches with the same client id, without building, and restarts the log',
       async () => {
         const started = await start()
-        const launch = commands()[2]
+        // The channel file (the app deleted it when it read it), then the launch.
+        const launch = commands().slice(2, 4)
         const before = runs.length
         await started.relaunch()
-        expect(runs).toHaveLength(before + 1)
-        expect(commands()[before]).toEqual(launch)
+        expect(runs).toHaveLength(before + 2)
+        expect(commands().slice(before)).toEqual(launch)
         expect(started.clientId).toBe('client-1')
         expect(logs).toHaveLength(2)
         expect(logs[0].killed).toBe(true)
@@ -590,20 +589,22 @@ describe('wear dev --target wearos', () => {
             '-s',
             'R5CT1234ABC',
             'shell',
+            devConfigShellCommand(APP_ID, {
+              server: `http://127.0.0.1:${port}`,
+              token: started.server.deviceToken,
+              client: 'client-1',
+            }),
+          ],
+          [
+            'adb',
+            '-s',
+            'R5CT1234ABC',
+            'shell',
             'am',
             'start',
             '-S',
             '-n',
             `${APP_ID}/wearjs.shell.MainActivity`,
-            '--es',
-            'wearDevServer',
-            `http://127.0.0.1:${port}`,
-            '--es',
-            'wearDevToken',
-            started.server.deviceToken,
-            '--es',
-            'wearDevClient',
-            'client-1',
           ],
         ])
         expect(logs[0].args).toEqual(['-s', 'R5CT1234ABC', 'logcat', '--pid=4321'])
@@ -638,8 +639,11 @@ describe('wear dev --target wearos', () => {
             .map(command => command.slice(3, 7)),
         ).toEqual([
           ['reverse', `tcp:${port}`, `tcp:${port}`],
+          ['shell', commands()[runs.length - 2][4]],
           ['shell', 'am', 'start', '-S'],
         ])
+        // A relaunch writes the channel file again: the app deleted it when it read it.
+        expect(commands()[runs.length - 2][4]).toMatch(/^run-as com\.example\.devapp sh -c /)
         await started.close()
         await started.close().catch(() => undefined)
         expect(reverseRemovals()).toEqual([
@@ -727,19 +731,19 @@ describe('wear dev --target wearos', () => {
 
     /** Talks to the relay the way the Kotlin channel does, with the Host header the device would send. */
     const connect = async (
-      extras: Record<string, string>,
+      config: Record<string, string>,
       appId: string,
       name: string,
     ): Promise<ChannelClient> => {
-      const base = new URL(extras[DEV_EXTRAS.server])
-      const token = encodeURIComponent(extras[DEV_EXTRAS.token])
+      const base = new URL(config[DEV_CONFIG.keys.server])
+      const token = encodeURIComponent(config[DEV_CONFIG.keys.token])
       const headers = { Host: base.host, 'Content-Type': 'application/json' }
       const port = Number(server!.port)
       const hello = await request(port, `/__wear/device/hello?token=${token}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          clientId: extras[DEV_EXTRAS.client],
+          clientId: config[DEV_CONFIG.keys.client],
           platform: 'wearos',
           appId,
           name,
@@ -776,10 +780,9 @@ describe('wear dev --target wearos', () => {
       'is accepted by the relay with the emulator address, and carries events and commands',
       async () => {
         let client: Promise<ChannelClient> | undefined
-        onLaunch = args => {
-          const extras = extrasOf(args)
-          expect(extras[DEV_EXTRAS.server]).toMatch(/^http:\/\/10\.0\.2\.2:\d+$/)
-          client = connect(extras, APP_ID, 'Wear_OS_Emulator')
+        onLaunch = config => {
+          expect(config[DEV_CONFIG.keys.server]).toMatch(/^http:\/\/10\.0\.2\.2:\d+$/)
+          client = connect(config, APP_ID, 'Wear_OS_Emulator')
         }
         const started = await start()
         const channel = await client!
@@ -816,10 +819,9 @@ describe('wear dev --target wearos', () => {
       'is accepted by the relay with the address a reversed port gives',
       async () => {
         let client: Promise<ChannelClient> | undefined
-        onLaunch = args => {
-          const extras = extrasOf(args)
-          expect(extras[DEV_EXTRAS.server]).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-          client = connect(extras, APP_ID, 'Galaxy_Watch')
+        onLaunch = config => {
+          expect(config[DEV_CONFIG.keys.server]).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+          client = connect(config, APP_ID, 'Galaxy_Watch')
         }
         const started = await start(true)
         const channel = await client!
@@ -839,8 +841,8 @@ describe('wear dev --target wearos', () => {
       'keeps one session when the app is launched again with the same client id',
       async () => {
         const seen: Promise<ChannelClient>[] = []
-        onLaunch = args => {
-          seen.push(connect(extrasOf(args), APP_ID, 'Wear_OS_Emulator'))
+        onLaunch = config => {
+          seen.push(connect(config, APP_ID, 'Wear_OS_Emulator'))
         }
         const started = await start()
         const first = await seen[0]
@@ -856,8 +858,8 @@ describe('wear dev --target wearos', () => {
       'is refused with a wrong token',
       async () => {
         let client: Promise<ChannelClient> | undefined
-        onLaunch = args => {
-          client = connect({ ...extrasOf(args), [DEV_EXTRAS.token]: 'wrong' }, APP_ID, 'x')
+        onLaunch = config => {
+          client = connect({ ...config, [DEV_CONFIG.keys.token]: 'wrong' }, APP_ID, 'x')
         }
         await start()
         const channel = await client!

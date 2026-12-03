@@ -28,6 +28,7 @@ import {
   wearSnapshotSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift, renderTreeDecodeTestsSwift } from './watchos-swift-tests'
+import { wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
 import { wearMotionSwift } from './watchos-motion'
@@ -125,13 +126,60 @@ const deviceXcodebuild = (
   }
 }
 
+/** The watch app's Info.plist in Debug builds: Info.plist plus the local-networking exception. */
+export const DEBUG_INFO_PLIST = 'Info-Debug.plist'
+
+/** Run by XcodeGen after it writes Info.plist (options.postGenCommand), in the project directory. */
+export const DEBUG_INFO_PLIST_COMMAND =
+  `cp Info.plist ${DEBUG_INFO_PLIST} && ` +
+  `plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ${DEBUG_INFO_PLIST}`
+
+/** One entry of NSPrivacyAccessedAPITypes: a required-reason API category and the reasons for it. */
+export interface AccessedApiType {
+  category: string
+  reasons: string[]
+}
+
+/**
+ * The required-reason APIs the watch app's generated code uses, with Apple's
+ * reason codes
+ * (developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons):
+ * - system boot time, 35F9.1 (elapsed time between events in the app): the
+ *   render view times how long a scroll position holds with
+ *   ProcessInfo.systemUptime;
+ * - system boot time, 8FFB.1 (absolute timestamps of events in the app): the
+ *   motion handler turns Core Motion's time-since-boot stamps into dates;
+ * - user defaults, CA92.1 (data only the app itself reads): the storage
+ *   handler's values, and the notification categories the notifications
+ *   handler registers.
+ * Code that only debug builds compile (the development channel) is not listed.
+ */
+export const watchAccessedApiTypes = (capabilities: ShellCapabilities): AccessedApiType[] => [
+  {
+    category: 'NSPrivacyAccessedAPICategorySystemBootTime',
+    reasons: ['35F9.1', ...(capabilities.motion ? ['8FFB.1'] : [])],
+  },
+  ...(capabilities.storage || capabilities.notifications
+    ? [{ category: 'NSPrivacyAccessedAPICategoryUserDefaults', reasons: ['CA92.1'] }]
+    : []),
+]
+
+/**
+ * The companion iPhone app (capabilities.phoneLink) is its own bundle and
+ * needs its own manifest: its phone-link module keeps the last message and
+ * the inbox in user defaults (CA92.1).
+ */
+export const companionAccessedApiTypes = (): AccessedApiType[] => [
+  { category: 'NSPrivacyAccessedAPICategoryUserDefaults', reasons: ['CA92.1'] },
+]
+
 /**
  * App Store Connect requires a privacy manifest declaring required-reason
- * API use; UserDefaults (the storage plugin) needs reason CA92.1 -
- * developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+ * API use (developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+ * No tracking and no collected data types are declared.
  */
 export const privacyManifest = (
-  usesUserDefaults: boolean,
+  types: AccessedApiType[],
 ): string => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -144,17 +192,20 @@ export const privacyManifest = (
   <array/>
   <key>NSPrivacyAccessedAPITypes</key>
 ${
-  usesUserDefaults
+  types.length > 0
     ? `  <array>
-    <dict>
+${types
+  .map(
+    type => `    <dict>
       <key>NSPrivacyAccessedAPIType</key>
-      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <string>${type.category}</string>
       <key>NSPrivacyAccessedAPITypeReasons</key>
       <array>
-        <string>CA92.1</string>
-      </array>
+${type.reasons.map(reason => `        <string>${reason}</string>\n`).join('')}      </array>
     </dict>
-  </array>`
+`,
+  )
+  .join('')}  </array>`
     : '  <array/>'
 }
 </dict>
@@ -325,6 +376,11 @@ ${entitlements.map(line => `        ${line}\n`).join('')}`
   return `name: ${name}
 options:
   bundleIdPrefix: ${bundleId.split('.').slice(0, -1).join('.') || bundleId}
+  # The watch app's Info.plist has no App Transport Security exception, so a
+  # Release build carries none. Debug builds talk plain HTTP to the dev server
+  # on the Mac's loopback (a simulator shares it): their plist is this copy with
+  # NSAllowsLocalNetworking, written each time the project is generated.
+  postGenCommand: ${yamlString(DEBUG_INFO_PLIST_COMMAND)}
 targets:
   ${name}:
     type: application
@@ -355,6 +411,9 @@ targets:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
       CURRENT_PROJECT_VERSION: ${yamlString(String(ctx.config.build ?? 1))}
+      # Debug builds read ${DEBUG_INFO_PLIST}, which the postGenCommand above
+      # derives from Info.plist with the local-networking exception added.
+      ${yamlString(`INFOPLIST_FILE[config=Debug]`)}: ${DEBUG_INFO_PLIST}
 ${team}${watchEntitlements}    info:
       path: Info.plist
       properties:
@@ -364,8 +423,6 @@ ${team}${watchEntitlements}    info:
         WKApplication: true
 ${watchKind}        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
 ${healthInfo}  ${name}UITests:
     type: bundle.ui-testing
     platform: watchOS
@@ -387,6 +444,7 @@ ${team}  # The render-tree decoder tests. They compile the decoder in rather tha
     sources:
       - UnitTests
       - Sources/RenderTree.swift
+      - Sources/WearPolicy.swift
     dependencies:
       - target: ${name}
     settings:
@@ -467,6 +525,7 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'project.yml', content: projectYml(ctx) },
       { path: 'Sources/WearApp.swift', content: wearAppSwiftFor(resolveCapabilities(ctx.config)) },
       { path: 'Sources/RenderTree.swift', content: renderTreeSwift },
+      { path: 'Sources/WearPolicy.swift', content: wearPolicySwift },
       { path: 'Sources/RenderModel.swift', content: renderModelSwift },
       {
         path: 'Sources/WearRuntime.swift',
@@ -531,6 +590,10 @@ export const watchosPlatform: PlatformDefinition = {
             { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift },
             { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
             {
+              path: 'Companion/PrivacyInfo.xcprivacy',
+              content: privacyManifest(companionAccessedApiTypes()),
+            },
+            {
               path: 'Companion/Assets.xcassets/Contents.json',
               content: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`,
             },
@@ -567,7 +630,7 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },
       {
         path: 'Resources/PrivacyInfo.xcprivacy',
-        content: privacyManifest(resolveCapabilities(ctx.config).storage),
+        content: privacyManifest(watchAccessedApiTypes(resolveCapabilities(ctx.config))),
       },
       {
         path: 'Assets.xcassets/Contents.json',
@@ -592,11 +655,12 @@ export const watchosPlatform: PlatformDefinition = {
         content: renderInteractionUITestsSwift,
       },
       { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
+      { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
       ...quickjsFiles(),
       ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\n${entitlementProperties(resolveCapabilities(ctx.config), ctx.config).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
+        content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${entitlementProperties(resolveCapabilities(ctx.config), ctx.config).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {

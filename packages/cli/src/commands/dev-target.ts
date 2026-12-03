@@ -14,7 +14,6 @@ import {
   CONSOLE_READY_PREFIX,
   DEV_ENV,
 } from '../platforms/watchos-devchannel'
-import { DEV_EXTRAS } from '../platforms/wearos-devchannel'
 import { parseAdbDevices, pickWearTarget, wearosApplicationId } from '../platforms/wearos'
 import {
   DEVICECTL_LIST_ARGS,
@@ -49,8 +48,9 @@ import type { VendorCommandDeps } from './vendor'
  * (developer.android.com/studio/run/emulator-networking); a physical watch
  * reaches a host port after `adb reverse tcp:<port> tcp:<port>`, as
  * 127.0.0.1:<port> (developer.android.com/tools/adb, port forwarding). The CLI
- * only launches the app with the address, token and client id as intent
- * extras and streams its log.
+ * writes the address, token and client id into a file in the app's private
+ * storage (`adb shell run-as`, debuggable builds only), launches the app, which
+ * reads the file once, and streams its log.
  *
  * Saving a source file reloads the running app without a rebuild: the dev
  * server rebuilds the device bundle and tells the app's channel to load it.
@@ -622,8 +622,8 @@ const PID_ATTEMPTS = 6
 const PID_WAIT_MS = 300
 
 /**
- * Wear OS: the dev server, then a debug build launched on one adb device with
- * the channel settings as intent extras. The app registers itself with the
+ * Wear OS: the dev server, then a debug build launched on one adb device after
+ * the channel settings were written into its private storage. The app registers itself with the
  * relay, so the CLI keeps no proxy: it streams the app's log, keeps the
  * `adb reverse` rule a physical watch needs, and removes that rule on close.
  */
@@ -680,10 +680,10 @@ async function startWearosTarget(
       deviceId: serial,
       launch: {
         env: {},
-        extras: {
-          [DEV_EXTRAS.server]: `http://${host}:${server.port}`,
-          [DEV_EXTRAS.token]: server.deviceToken,
-          [DEV_EXTRAS.client]: clientId,
+        devChannel: {
+          server: `http://${host}:${server.port}`,
+          token: server.deviceToken,
+          client: clientId,
         },
         ...(device.physical ? { reversePort: server.port } : {}),
       },
