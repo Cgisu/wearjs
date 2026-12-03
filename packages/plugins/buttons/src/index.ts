@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -105,5 +106,13 @@ export { BridgeButtons }
 export const Buttons = registerPlugin<ButtonsPlugin>('Buttons', {
   watchos: () => new BridgeButtons(),
   wearos: () => new BridgeButtons(),
-  dev: () => new DevButtons(),
+  dev: () => {
+    const buttons = new DevButtons()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Buttons', (event, data) => {
+      if (event === 'press')
+        buttons.press((data as Partial<ButtonPress> | undefined)?.button as HardwareButtonId)
+    })
+    return buttons
+  },
 })

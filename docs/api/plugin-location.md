@@ -8,7 +8,7 @@ This page lists what `packages/plugins/location/src/index.ts` exports, with the 
 
 - Classes: [`BridgeLocation`](#bridgelocation), [`DevLocation`](#devlocation)
 - Constants: [`DEFAULT_TIMEOUT_MS`](#default_timeout_ms), [`Location`](#location), [`LOCATION_ACCURACIES`](#location_accuracies), [`MAX_AGE_MS`](#max_age_ms), [`MAX_DISTANCE_FILTER`](#max_distance_filter), [`MAX_TIMEOUT_MS`](#max_timeout_ms)
-- Interfaces: [`CurrentPositionOptions`](#currentpositionoptions), [`LocationPermissionStatus`](#locationpermissionstatus), [`LocationPlugin`](#locationplugin), [`Position`](#position), [`UpdatesOptions`](#updatesoptions)
+- Interfaces: [`CurrentPositionOptions`](#currentpositionoptions), [`LocationAvailability`](#locationavailability), [`LocationPermissionStatus`](#locationpermissionstatus), [`LocationPlugin`](#locationplugin), [`Position`](#position), [`UpdatesOptions`](#updatesoptions)
 - Types: [`LocationAccuracy`](#locationaccuracy), [`LocationEvent`](#locationevent), [`LocationPermissionState`](#locationpermissionstate)
 
 ## Classes
@@ -24,7 +24,7 @@ class BridgeLocation implements LocationPlugin {
   stopUpdates(): Promise<void>
   addListener(
     event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: { available: boolean }) => void),
+    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -45,10 +45,10 @@ class DevLocation implements LocationPlugin {
   stopUpdates(): Promise<void>
   addListener(
     event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: { available: boolean }) => void),
+    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
   ): Promise<PluginListenerHandle>
   emit(event: 'position', position: Position): void
-  emit(event: 'availability', data: { available: boolean }): void
+  emit(event: 'availability', data: LocationAvailability): void
 }
 ```
 
@@ -113,6 +113,16 @@ interface CurrentPositionOptions {
 - `timeoutMs`: Give up after this long. Default [`DEFAULT_TIMEOUT_MS`](#default_timeout_ms), at most [`MAX_TIMEOUT_MS`](#max_timeout_ms).
 - `maxAgeMs`: Accept a position the watch already has when it is at most this old. Default 0.
 
+### `LocationAvailability`
+
+```ts
+interface LocationAvailability {
+  available: boolean
+}
+```
+
+What the `availability` event carries: whether positions can be had right now.
+
 ### `LocationPermissionStatus`
 
 ```ts
@@ -140,7 +150,7 @@ interface LocationPlugin {
   ): Promise<PluginListenerHandle>
   addListener(
     event: 'availability',
-    listener: (data: { available: boolean }) => void,
+    listener: (data: LocationAvailability) => void,
   ): Promise<PluginListenerHandle>
 }
 ```

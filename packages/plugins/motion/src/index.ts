@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -206,5 +207,12 @@ export { BridgeMotion }
 export const Motion = registerPlugin<MotionPlugin>('Motion', {
   watchos: () => new BridgeMotion(),
   wearos: () => new BridgeMotion(),
-  dev: () => new DevMotion(),
+  dev: () => {
+    const motion = new DevMotion()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Motion', (event, data) =>
+      motion.emit(event as MotionSensor, data as StepsReading),
+    )
+    return motion
+  },
 })

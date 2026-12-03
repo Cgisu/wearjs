@@ -132,6 +132,19 @@ export function createSession(options: SessionOptions = {}): Session {
       : fresh
   }
 
+  const capabilitiesOf = (value: unknown): { capabilities?: Record<string, boolean> } => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return {}
+    }
+    const capabilities: Record<string, boolean> = {}
+    for (const [key, flag] of Object.entries(value)) {
+      if (typeof flag === 'boolean') {
+        capabilities[key] = flag
+      }
+    }
+    return { capabilities }
+  }
+
   const onHello = (event: HelloEvent): Partial<SessionSnapshot> => ({
     connection: {
       status: 'connected',
@@ -140,6 +153,7 @@ export function createSession(options: SessionOptions = {}): Session {
         platform: str(event.platform, 'unknown'),
         protocolVersion: num(event.protocolVersion),
         schemaVersion: num(event.schemaVersion),
+        ...capabilitiesOf(event.capabilities),
         at: event.at,
       },
     },

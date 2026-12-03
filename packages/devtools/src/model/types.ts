@@ -117,6 +117,8 @@ export interface HelloInfo {
   readonly platform: string
   readonly protocolVersion: number
   readonly schemaVersion: number
+  /** The capabilities the build declares (`wear dev`, `wear sync --dev`); absent when unknown. */
+  readonly capabilities?: Readonly<Record<string, boolean>>
   readonly at: number
 }
 

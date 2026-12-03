@@ -28,7 +28,7 @@ import {
 import type { DeviceFrameResolver, FramePosition, FrameResolver } from './dev-frames'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
-import { buildDeviceBundleDetailed, bundleDefine, resolveAppEntry } from './sync'
+import { buildDeviceBundleDetailed, bundleDefine, devCapabilities, resolveAppEntry } from './sync'
 
 export interface DevServerOptions {
   /** Port to listen on (default 5180); 0 picks a free one. */
@@ -622,7 +622,7 @@ export async function startDevServer(
       platform: 'browser',
       sourcemap: 'inline',
       write: false,
-      define: bundleDefine(true),
+      define: bundleDefine(true, devCapabilities(projectDir)),
       absWorkingDir: projectDir,
       logLevel: 'silent',
       plugins: [

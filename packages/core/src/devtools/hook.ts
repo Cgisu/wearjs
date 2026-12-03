@@ -11,6 +11,8 @@ import {
 declare const __WEAR_DEV__: unknown
 /** Declared by the first line of a development bundle built for a device. */
 declare const __WEAR_BUNDLE_ID__: unknown
+/** Defined by the CLI in development builds: the capabilities of wear.config.json, defaults applied, as JSON text. */
+declare const __WEAR_CAPABILITIES__: unknown
 
 const BUFFER_LIMIT = 200
 const MAX_DEPTH = 8
@@ -482,6 +484,29 @@ function bundleId(): string | undefined {
     : undefined
 }
 
+/** The capabilities the CLI defined for a development build (JSON text), if it did; only boolean entries. */
+function buildCapabilities(): Record<string, boolean> | undefined {
+  if (typeof __WEAR_CAPABILITIES__ !== 'string') {
+    return undefined
+  }
+  let declared: Record<string, unknown>
+  try {
+    declared = JSON.parse(__WEAR_CAPABILITIES__) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+  if (typeof declared !== 'object' || declared === null || Array.isArray(declared)) {
+    return undefined
+  }
+  const capabilities: Record<string, boolean> = {}
+  for (const key of Object.keys(declared)) {
+    if (typeof declared[key] === 'boolean') {
+      capabilities[key] = declared[key] as boolean
+    }
+  }
+  return capabilities
+}
+
 /** Publish an event to tools. A no-op unless dev tools are enabled; never throws. */
 export function emitDevtools(event: DevtoolsEventInput): void {
   if (!devtoolsEnabled()) {
@@ -499,6 +524,12 @@ export function emitDevtools(event: DevtoolsEventInput): void {
       const id = bundleId()
       if (id !== undefined) {
         safe.bundleId = id
+      }
+    }
+    if (safe.type === 'hello' && safe.capabilities === undefined) {
+      const capabilities = buildCapabilities()
+      if (capabilities !== undefined) {
+        safe.capabilities = capabilities
       }
     }
   } catch {

@@ -52,6 +52,17 @@ describe('connection and unknown events', () => {
     })
   })
 
+  it('keeps the boolean capabilities a hello declares', () => {
+    const session = createSession()
+    session.push({
+      ...hello(5),
+      capabilities: { health: true, motion: false, push: 'yes' },
+    } as unknown as DevtoolsEvent)
+    expect(session.snapshot.connection.hello?.capabilities).toEqual({ health: true, motion: false })
+    session.push({ ...hello(6), capabilities: ['health'] } as unknown as DevtoolsEvent)
+    expect(session.snapshot.connection.hello).not.toHaveProperty('capabilities')
+  })
+
   it('counts and ignores events it does not know', () => {
     const session = createSession()
     session.push({ type: 'telemetry', at: 1 })

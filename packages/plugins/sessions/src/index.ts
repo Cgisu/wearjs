@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -192,5 +193,16 @@ export { BridgeSessions }
 export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
   watchos: () => new BridgeSessions(),
   wearos: () => new BridgeSessions(),
-  dev: () => new DevSessions(),
+  dev: () => {
+    const sessions = new DevSessions()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Sessions', (event, data) => {
+      if (event === 'expiring') sessions.expire()
+      if (event === 'ended') {
+        const ended = (data ?? {}) as Partial<SessionEnded>
+        sessions.finish(ended.reason ?? 'ended', ended.message)
+      }
+    })
+    return sessions
+  },
 })

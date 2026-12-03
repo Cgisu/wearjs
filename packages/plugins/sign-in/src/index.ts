@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -415,5 +416,12 @@ export { BridgeSignIn }
 export const SignIn = registerPlugin<SignInPlugin>('SignIn', {
   watchos: () => new BridgeSignIn(),
   wearos: () => new BridgeSignIn(),
-  dev: () => new DevSignIn(),
+  dev: () => {
+    const signIn = new DevSignIn()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('SignIn', event => {
+      if (event === 'revoked') signIn.emit('revoked')
+    })
+    return signIn
+  },
 })

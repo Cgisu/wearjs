@@ -21,6 +21,7 @@ import {
   buildDeviceBundle,
   buildDeviceBundleDetailed,
   bundleDefine,
+  devCapabilities,
   readBundleId,
   syncProject,
 } from './commands/sync'
@@ -154,6 +155,15 @@ describe('the device bundle with its maps', () => {
     }).outputText
     return dev ? lowered : transformSync(lowered, { minify: true, target: 'es5' }).code
   }
+
+  it('declares the project capabilities to a development bundle only', () => {
+    const capabilities = devCapabilities(dir)
+    expect(capabilities).toMatchObject({ haptics: true, storage: true, health: false })
+    expect(bundleDefine(false, capabilities)).toEqual({ __WEAR_DEV__: 'false' })
+    const define = bundleDefine(true, capabilities)
+    expect(JSON.parse(JSON.parse(define.__WEAR_CAPABILITIES__))).toEqual(capabilities)
+    expect(devCapabilities(path.join(dir, 'no-project-here'))).toBeUndefined()
+  })
 
   it('keeps the text of a release bundle exactly as before and gives it no id and no maps', () => {
     const release = buildDeviceBundleDetailed(dir)

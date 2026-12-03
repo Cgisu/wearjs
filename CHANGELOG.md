@@ -79,6 +79,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare on the `wear dev` toolbar draws the screen with the watchOS and
   Wear OS skins side by side; a size choice applies to the frame of its own
   skin, and highlight and Inspect work in both frames.
+- Sensor presets in the Bridge panel of the inspector, under "Simulate
+  sensors": ready-made events and timed sequences for Health (a heart rate
+  ramp from 70 to 150 bpm over 30 s, a single sample, steps), Location (a
+  short walk from the Royal Observatory, Greenwich, location lost and back),
+  Motion (steps, a 10 m climb), Buttons (stem1), Sessions (expiring, ended),
+  PhoneLink (a message), Notifications (a tap) and SignIn (revoked). A
+  sequence shows "Sample n of m" and stops with Stop; one runs per plugin
+  at a time. Plugins whose capability is off, which the app has not called,
+  or which the platform lacks are listed last and marked. The payloads are
+  typed against the plugins' event types. The free-form form moves under
+  "Custom event", and Edit fills it from a preset.
+- In the browser preview, `emitPluginEvent` from the inspector reaches the
+  plugins' development fallbacks (`onDevPluginEvent` in `@wearjs/core`) and
+  shows under Native events; before, it reached only an app on a watch.
+- The `hello` event of a development build carries the project's
+  capabilities (`wear dev`, `wear sync --dev`).
+- `DevNotifications.emit` delivers an `action` event with the given data, and
+  `@wearjs/plugin-location` exports `LocationAvailability`, the data of its
+  `availability` event.
 - Diagnostics in the VS Code extension, in a collection named `wear`: the
   configuration findings of `wear doctor --json` on `wear.config.json` when
   it is opened or saved, placed at the key they are about, and the errors and

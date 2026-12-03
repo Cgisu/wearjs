@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   reportError,
   type PluginListenerHandle,
@@ -418,6 +419,11 @@ export class DevNotifications implements NotificationsPlugin {
     this.shown.push(...due)
   }
 
+  /** Simulates an `action` event with the data the platform would deliver. */
+  emit(event: NotificationsEvent, data: NotificationActionEvent): void {
+    this.events.emit(event, data)
+  }
+
   /** Simulates the user tapping notification `id` (`actionId` `tap`) or choosing an action. */
   choose(id: string, actionId = 'tap'): void {
     const notification = this.shown.filter(entry => entry.id === id).pop()
@@ -431,5 +437,12 @@ export { BridgeNotifications }
 export const Notifications = registerPlugin<NotificationsPlugin>('Notifications', {
   watchos: () => new BridgeNotifications(),
   wearos: () => new BridgeNotifications(),
-  dev: () => new DevNotifications(),
+  dev: () => {
+    const notifications = new DevNotifications()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Notifications', (event, data) => {
+      if (event === 'action') notifications.emit('action', data as NotificationActionEvent)
+    })
+    return notifications
+  },
 })

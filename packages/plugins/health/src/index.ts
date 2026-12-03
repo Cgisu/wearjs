@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -299,5 +300,12 @@ export { BridgeHealth }
 export const Health = registerPlugin<HealthPlugin>('Health', {
   watchos: () => new BridgeHealth(),
   wearos: () => new BridgeHealth(),
-  dev: () => new DevHealth(),
+  dev: () => {
+    const health = new DevHealth()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Health', (event, data) =>
+      health.emit(event as HealthEvent, data as HealthSample),
+    )
+    return health
+  },
 })

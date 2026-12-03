@@ -82,6 +82,33 @@ describe('devtools hook (enabled)', () => {
     })
   })
 
+  describe('build capabilities', () => {
+    const declared = globalThis as { __WEAR_CAPABILITIES__?: unknown }
+    afterEach(() => {
+      delete declared.__WEAR_CAPABILITIES__
+    })
+    const hello = (): { capabilities?: unknown } => {
+      emitDevtools({ type: 'hello', platform: 'x', protocolVersion: 1, schemaVersion: 1 })
+      emitDevtools({ type: 'log', level: 'info', message: 'l' })
+      const events = hookOf().buffered() as unknown as { capabilities?: unknown }[]
+      expect('capabilities' in events[events.length - 1]).toBe(false)
+      return events[events.length - 2]
+    }
+
+    it('adds the declared capabilities to hello, boolean entries only', () => {
+      declared.__WEAR_CAPABILITIES__ = '{"health":true,"motion":false,"push":"yes"}'
+      expect(hello().capabilities).toEqual({ health: true, motion: false })
+    })
+
+    it('adds nothing when the build declares none', () => {
+      expect('capabilities' in hello()).toBe(false)
+      declared.__WEAR_CAPABILITIES__ = 'health'
+      expect('capabilities' in hello()).toBe(false)
+      declared.__WEAR_CAPABILITIES__ = { health: true }
+      expect('capabilities' in hello()).toBe(false)
+    })
+  })
+
   it('publishes the global, stamps events, and delivers to subscribers', () => {
     emitDevtools({ type: 'log', level: 'info', message: 'first' })
     const seen: DevtoolsEvent[] = []

@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   reportError,
   type PluginListenerHandle,
@@ -262,5 +263,12 @@ export { BridgePhoneLink }
 export const PhoneLink = registerPlugin<PhoneLinkPlugin>('PhoneLink', {
   watchos: () => new BridgePhoneLink(),
   wearos: () => new BridgePhoneLink(),
-  dev: () => new DevPhoneLink(),
+  dev: () => {
+    const phoneLink = new DevPhoneLink()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('PhoneLink', (event, data) =>
+      phoneLink.emit(event as PhoneLinkEvent, data as PhoneMessage | undefined),
+    )
+    return phoneLink
+  },
 })

@@ -123,7 +123,7 @@ The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
 | Tree        | The outline of the latest render with a filter and warning marks, schema details for a node       | `dispatchAction` for a node's handler                       |
 | State       | App state and each named store as a value tree, changed keys, a timeline with diffs               | `setState` / `patchStore` (edit a leaf, restore a snapshot) |
 | Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)       | `back`, `navigate` (screen id and JSON params)              |
-| Bridge      | Plugin calls (filter by plugin and text, arguments and result), native events, slow pending calls | `emitPluginEvent` (plugin, event, JSON data)                |
+| Bridge      | Plugin calls (filtered by plugin and text, arguments, result), native events, slow calls, presets | `emitPluginEvent` (presets, sequences, custom events)       |
 | Console     | Log and error entries, with stacks                                                                | none                                                        |
 | Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                | none                                                        |
 
@@ -174,7 +174,15 @@ The model also holds every computation the panels use, so it is tested in Node:
 `flattenValue` (rows of a value tree, with caps on children and depth),
 `diffState`, `smallestPartial`, `parseLeafInput`, `navigateCommand`,
 `emitEventCommand`, `filterCalls`, `isSlowPending`, `slowestCalls`,
-`performanceWarnings` and `renderChart`.
+`performanceWarnings`, `renderChart`, and for the sensor presets
+`SENSOR_PRESETS`, `presetGroups` (order and marks from the capabilities and
+platform of the app's `hello`) and `createPresetRunner` (one timed sequence
+per plugin, with an injectable timer and clock).
+
+The presets are typed against the event types of the plugins with native
+events (`@wearjs/plugin-health` and the others, development dependencies used
+for types only), so a change to an event name or payload fails the type check
+here.
 
 ## Demo
 

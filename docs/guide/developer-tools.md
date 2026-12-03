@@ -73,7 +73,7 @@ The tabs, in order:
 | Tree        | The outline of the latest render, with each node's props and the schema entry they come from. A control sends a node's action to the app.                                                                                              |
 | State       | The app state and each named store as a value tree, with the changed keys and a timeline of changes with diffs. Editing a value or restoring a snapshot sends the change to the app.                                                   |
 | Navigation  | The stack from the root to the current screen with its parameters, and the history with the reason for each change; a blocked navigation stands out. It can go back or navigate to a screen with JSON parameters.                      |
-| Bridge      | Plugin calls with arguments, results, and durations, plugin events, and calls that have been pending for a long time. It can emit a plugin event, which is how a handler for a native event is tried without a watch.                  |
+| Bridge      | Plugin calls with arguments, results, and durations, plugin events, and long-pending calls. It sends sensor presets and custom plugin events, which try a handler for a native event without a watch.                                  |
 | Console     | `console` output and reported errors, with level and text filters, repeated entries collapsed, and stacks.                                                                                                                             |
 | Performance | Render counts, payload size and render time as charts, and warnings against thresholds: a payload over 8192 bytes, a render over 16 ms, more than 10 renders in a second, a bridge call over 1000 ms, and a call pending over 5000 ms. |
 
@@ -91,6 +91,36 @@ A node gets a warning mark when the renderers will not draw it as written, or wh
 | Accessibility | An interactive node whose type has a `label` (button, chip, toggle, slider, stepper, and list rows) has no label or a blank one, so VoiceOver and TalkBack have no name to read.                                      |
 
 The checks come from the schema only. An image without `alt` is not marked, because the schema defines it as decorative, and an icon has no label prop to check.
+
+### Simulating sensors
+
+The Bridge panel lists ready-made plugin events under "Simulate sensors", grouped by plugin. Send delivers a single event. Run starts a sequence: the first event goes out at once and the rest follow one interval apart, the row shows "Sample n of m", and Stop ends it. One sequence runs per plugin: starting another preset of the same plugin stops the running one. Sequences also stop when the inspector closes or switches to another target. Edit copies the first event of a preset into the form under "Custom event", which sends any plugin, event, and JSON data.
+
+| Plugin          | Preset                 | What it sends                                                                                                                   |
+| --------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `Health`        | Heart rate ramp        | 31 `sample` events with `metric: 'heartRate'`, from 70 to 150 bpm over 30 s, one a second                                       |
+| `Health`        | Heart rate sample      | One `sample` at 72 bpm                                                                                                          |
+| `Health`        | Steps                  | 10 `sample` events with `metric: 'steps'`, from 2 to 20, one a second                                                           |
+| `Location`      | Short walk             | 10 `position` events 3 m apart, heading north from the Royal Observatory, Greenwich (51.4779, -0.0015), accuracy 5 m, every 2 s |
+| `Location`      | Location lost and back | `availability` with `available: false`, then `true` 5 s later                                                                   |
+| `Motion`        | Step count rises       | 10 `steps` readings, from 2 to 20, one a second                                                                                 |
+| `Motion`        | Climb 10 m             | 11 `altitude` readings, relative altitude from 0 to 10 m and the air pressure falling with it, one a second                     |
+| `Buttons`       | Press stem1            | `press` with `button: 'stem1'`                                                                                                  |
+| `Sessions`      | Session expiring       | `expiring`                                                                                                                      |
+| `Sessions`      | Session ended          | `ended` with `reason: 'expired'`                                                                                                |
+| `PhoneLink`     | Message from the phone | `message` with a `text` field                                                                                                   |
+| `Notifications` | Notification tapped    | `action` with `id: 'dev-1'` and `actionId: 'tap'`                                                                               |
+| `SignIn`        | Credential revoked     | `revoked`                                                                                                                       |
+
+The walk starts at a public landmark, so a recorded session never holds a private place. The payloads follow the TypeScript types of the plugins: when a plugin changes an event name or a payload field, the type check of `@wearjs/devtools` fails until its presets follow. Timestamps are the time each event is sent. Speech and attestation have no events, so they have no presets.
+
+Every preset event, like a custom one, is the `emitPluginEvent` command. On a watch the native bridge hands it to the plugin's listeners as if the platform had sent it. In the browser preview there is no bridge: the runtime lists the event under Native events and hands it to the plugin's development fallback (`DevHealth` and the others), which the app creates on its first call to the plugin.
+
+Presets of some plugins are listed last and marked:
+
+- "Capability off": the capability is off in `wear.config.json`. A development build declares its capabilities to the tools (`wear dev` and `wear sync --dev` do), and a watch build without the capability has no native handler for these events. The browser preview still delivers them to the development fallback.
+- "Not used yet": the app reports plugin calls and none of them went to this plugin. Apps on a watch report their calls; the development fallbacks in the browser preview do not, so this mark appears only in a device session.
+- "Not on watchOS": watchOS gives apps no hardware buttons, so the Buttons presets carry this mark when the app runs on watchOS.
 
 ### Picking a node
 

@@ -490,6 +490,63 @@ await runSuite('dev page and inspector', async suite => {
     },
   )
 
+  await suite.step('a sensor preset runs from the Bridge panel and its events arrive', async () => {
+    // The workouts example does not use Health, so nothing in the preview
+    // reacts; the events still reach the native events list.
+    const button = label => `document.querySelector('.wd-panel button[aria-label="${label}"]')`
+    const healthSamples = () =>
+      page.evaluate(
+        // Each row: time, plugin, event, data.
+        `[...document.querySelectorAll('.wd-panel .events summary')].map(s => [...s.querySelectorAll('span')].map(x => x.textContent.trim())).filter(([, plugin, event]) => plugin === 'Health' && event === 'sample').map(row => row[3])`,
+      )
+    await clickTab(page, 'Bridge')
+    await page.waitForExpression(
+      `!!${button('Run Heart rate ramp')}`,
+      'the Bridge panel to offer the heart rate ramp',
+    )
+    // The example leaves capabilities.health off; the dev build declares it in its hello.
+    await page.waitForExpression(
+      `[...document.querySelectorAll('.wd-panel .preset-plugin')].some(h => /Health\\s*Capability off/.test(h.textContent))`,
+      'the Health presets to be marked "Capability off"',
+    )
+    const before = (await healthSamples()).length
+    await page.evaluate(`${button('Run Heart rate ramp')}.click()`)
+    await page.waitFor(
+      async () => (await healthSamples()).length >= before + 3,
+      'three Health sample events in the native events list',
+    )
+    const progress = await page.waitFor(
+      () =>
+        page.evaluate(
+          `(() => { const t = document.querySelector('.wd-panel .preset-count')?.textContent.trim() ?? ''; return /^Sample ([3-9]|[12]\\d|3[01]) of 31$/.test(t) ? t : '' })()`,
+        ),
+      'the progress to read "Sample 3 of 31" or later',
+    )
+    const samples = await healthSamples()
+    if (!/"value":70[,}]/.test(samples[samples.length - 1]))
+      throw new Error(`the first sample is not 70 bpm: ${samples[samples.length - 1]}`)
+    await page.evaluate(`${button('Stop Heart rate ramp')}.click()`)
+    const status = await page.waitFor(
+      () =>
+        page.evaluate(
+          `(() => { const t = document.querySelector('.wd-panel .presets [role=status]')?.textContent ?? ''; return /stopped after \\d+ of 31/.test(t) ? t : '' })()`,
+        ),
+      'the panel to announce that the ramp stopped',
+    )
+    if (!(await page.evaluate(`!!${button('Run Heart rate ramp')}`)))
+      throw new Error('the Run button did not come back after Stop')
+    const stoppedAt = Number(/stopped after (\d+)/.exec(status)[1])
+    const count = (await healthSamples()).length - before
+    if (count !== stoppedAt)
+      throw new Error(`${count} events arrived for ${stoppedAt} sent (progress was "${progress}")`)
+    // Edit opens "Custom event" with the preset's first event and moves focus to its data.
+    await page.evaluate(`${button('Edit Heart rate sample as a custom event')}.click()`)
+    await page.waitForExpression(
+      `document.querySelector('.wd-panel details.custom')?.open && document.activeElement?.tagName === 'TEXTAREA' && document.activeElement.value.includes('"value":72')`,
+      'the custom event form to open with the focus on the data of the heart rate sample',
+    )
+  })
+
   await suite.step('the page reported no uncaught errors', async () => {
     page.expectNoErrors('the dev page')
   })

@@ -87,6 +87,27 @@ export {
   slowestCalls,
 } from './bridge'
 export type { CallFilter, CallStatus } from './bridge'
+export {
+  createPresetRunner,
+  createPresetUsage,
+  presetCommand,
+  presetGroups,
+  SENSOR_PRESETS,
+  WALK_ORIGIN,
+} from './presets'
+export type {
+  PresetChange,
+  PresetChangeKind,
+  PresetContext,
+  PresetEvent,
+  PresetGroup,
+  PresetRun,
+  PresetRunner,
+  PresetRunnerOptions,
+  PresetStatus,
+  PresetUsage,
+  SensorPreset,
+} from './presets'
 export { DEFAULT_THRESHOLDS, resolveThresholds } from './thresholds'
 export type { Thresholds } from './thresholds'
 export { barChart, peakRenderRate, performanceWarnings, renderChart } from './performance'

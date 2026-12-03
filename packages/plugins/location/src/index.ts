@@ -2,6 +2,7 @@ import {
   EventEmitter,
   getBridge,
   getPlatform,
+  onDevPluginEvent,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -108,6 +109,11 @@ const updatesArgs = (options?: UpdatesOptions) => ({
 
 export type LocationEvent = 'position' | 'availability'
 
+/** What the `availability` event carries: whether positions can be had right now. */
+export interface LocationAvailability {
+  available: boolean
+}
+
 const checkEvent = (event: unknown): LocationEvent => {
   if (event !== 'position' && event !== 'availability') {
     throw new Error('Location.addListener needs position or availability')
@@ -144,7 +150,7 @@ export interface LocationPlugin {
   ): Promise<PluginListenerHandle>
   addListener(
     event: 'availability',
-    listener: (data: { available: boolean }) => void,
+    listener: (data: LocationAvailability) => void,
   ): Promise<PluginListenerHandle>
 }
 
@@ -174,7 +180,7 @@ class BridgeLocation implements LocationPlugin {
 
   async addListener(
     event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: { available: boolean }) => void),
+    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
   ): Promise<PluginListenerHandle> {
     return getBridge(getPlatform()).addListener(
       'Location',
@@ -234,14 +240,14 @@ export class DevLocation implements LocationPlugin {
 
   async addListener(
     event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: { available: boolean }) => void),
+    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }
 
   /** Simulate an event in dev/tests. */
   emit(event: 'position', position: Position): void
-  emit(event: 'availability', data: { available: boolean }): void
+  emit(event: 'availability', data: LocationAvailability): void
   emit(event: LocationEvent, data: unknown): void {
     if (event === 'position') this.position = data as Position
     this.events.emit(event, data)
@@ -254,5 +260,12 @@ export { BridgeLocation }
 export const Location = registerPlugin<LocationPlugin>('Location', {
   watchos: () => new BridgeLocation(),
   wearos: () => new BridgeLocation(),
-  dev: () => new DevLocation(),
+  dev: () => {
+    const location = new DevLocation()
+    // Events the developer tools send reach the fallback as native events reach a watch.
+    onDevPluginEvent('Location', (event, data) =>
+      location.emit(event as 'position', data as Position),
+    )
+    return location
+  },
 })

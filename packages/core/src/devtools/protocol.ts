@@ -24,6 +24,13 @@ export interface HelloEvent extends EventBase {
    * the source map that belongs to exactly that script.
    */
   bundleId?: string
+  /**
+   * The capabilities of `wear.config.json` the build was made with, defaults
+   * applied (`{ "health": false, ... }`), when the CLI declares them (`wear
+   * dev` and `wear sync --dev` do). Tools mark the plugins a watch build has
+   * no native handler for.
+   */
+  capabilities?: Record<string, boolean>
 }
 
 export interface RenderEvent extends EventBase {

@@ -95,6 +95,30 @@ importers:
       '@wearjs/core':
         specifier: workspace:^
         version: link:../core
+      '@wearjs/plugin-buttons':
+        specifier: workspace:^
+        version: link:../plugins/buttons
+      '@wearjs/plugin-health':
+        specifier: workspace:^
+        version: link:../plugins/health
+      '@wearjs/plugin-location':
+        specifier: workspace:^
+        version: link:../plugins/location
+      '@wearjs/plugin-motion':
+        specifier: workspace:^
+        version: link:../plugins/motion
+      '@wearjs/plugin-notifications':
+        specifier: workspace:^
+        version: link:../plugins/notifications
+      '@wearjs/plugin-phone-link':
+        specifier: workspace:^
+        version: link:../plugins/phone-link
+      '@wearjs/plugin-sessions':
+        specifier: workspace:^
+        version: link:../plugins/sessions
+      '@wearjs/plugin-sign-in':
+        specifier: workspace:^
+        version: link:../plugins/sign-in
       '@wearjs/preview':
         specifier: workspace:^
         version: link:../preview

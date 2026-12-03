@@ -68,7 +68,14 @@ module.exports = {
     project('wearx', ['wearx']),
     project('ui', ['ui']),
     project('preview', ['preview']),
-    project('devtools', ['devtools']),
+    {
+      ...project('devtools', ['devtools']),
+      // The sensor presets are checked against the plugins' development fallbacks.
+      moduleNameMapper: {
+        ...moduleNameMapper,
+        '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
+      },
+    },
     project('chrome-extension', ['chrome-extension']),
     project('vscode-extension', ['vscode-extension']),
     project('cli', ['cli']),

@@ -7,6 +7,8 @@ import * as ts from 'typescript'
 import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
 import { getPlatformDefinition } from '../platforms'
+import { resolveCapabilities } from '../platforms/capabilities'
+import type { ShellCapabilities } from '../platforms/capabilities'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
 import { applyShell, writeIfChanged } from './shell'
 
@@ -47,10 +49,30 @@ export function resolveAppEntry(projectDir: string): string {
   return found[0]
 }
 
-/** The compile-time constants every bundle defines; release bundles fold the dev hooks away. */
-export const bundleDefine = (dev: boolean): Record<string, string> => ({
+/**
+ * The compile-time constants every bundle defines; release bundles fold the
+ * dev hooks away. A development bundle also declares the project's
+ * capabilities, which the runtime reports to the developer tools.
+ */
+export const bundleDefine = (
+  dev: boolean,
+  capabilities?: ShellCapabilities,
+): Record<string, string> => ({
   __WEAR_DEV__: dev ? 'true' : 'false',
+  // A string literal: an object define would be copied into every module.
+  ...(dev && capabilities
+    ? { __WEAR_CAPABILITIES__: JSON.stringify(JSON.stringify(capabilities)) }
+    : {}),
 })
+
+/** The capabilities a development bundle declares, or none when the project has no valid config. */
+export function devCapabilities(projectDir: string): ShellCapabilities | undefined {
+  try {
+    return resolveCapabilities(loadConfig(projectDir))
+  } catch {
+    return undefined
+  }
+}
 
 /** The source maps of the two stages that make a development device bundle. */
 export interface DeviceBundleMaps {
@@ -137,7 +159,7 @@ export function buildDeviceBundleDetailed(
     // parameters to ES5, so stage 2 below finishes the job.
     target: 'es2017',
     mainFields: ['module', 'main'],
-    define: bundleDefine(dev),
+    define: bundleDefine(dev, dev ? devCapabilities(projectDir) : undefined),
     absWorkingDir: projectDir,
     logLevel: 'silent',
     // The map is returned beside the text and the text carries no comment

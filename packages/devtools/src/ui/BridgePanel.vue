@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId } from 'vue'
 import {
   bridgeEventNames,
   bridgePlugins,
   callStatus,
+  createPresetRunner,
+  createPresetUsage,
   emitEventCommand,
   emptyState,
   filterCalls,
@@ -11,8 +13,10 @@ import {
   formatValue,
   isSlowPending,
   pendingAge,
+  presetGroups,
+  SENSOR_PRESETS,
 } from '../model'
-import type { BridgeCall, BridgeNativeEvent } from '../model'
+import type { BridgeCall, BridgeNativeEvent, PresetChange, PresetRun, SensorPreset } from '../model'
 import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
@@ -63,6 +67,11 @@ const eventName = ref('')
 const dataText = ref('')
 const problem = ref('')
 const sent = ref('')
+// The form sits under "Custom event", collapsed until it is wanted.
+const customOpen = ref(false)
+const onCustomToggle = (event: Event): void => {
+  customOpen.value = (event.target as HTMLDetailsElement).open
+}
 const eventNames = computed(() => bridgeEventNames(bridge.value.events, plugin.value.trim()))
 
 function emitEvent(): void {
@@ -76,11 +85,71 @@ function emitEvent(): void {
   sent.value = `Sent ${result.value.plugin}.${result.value.event}. It appears in the native events when the app reports it.`
 }
 
-function reuse(event: BridgeNativeEvent): void {
-  plugin.value = event.plugin
-  eventName.value = event.event
-  dataText.value = event.data === undefined ? '' : JSON.stringify(event.data)
+// Fill the form, open it and move focus to its data, so a keyboard user lands there.
+const dataField = ref<HTMLTextAreaElement | null>(null)
+function fillForm(pluginName: string, name: string, data: unknown): void {
+  plugin.value = pluginName
+  eventName.value = name
+  dataText.value = data === undefined ? '' : JSON.stringify(data)
   problem.value = ''
+  sent.value = ''
+  customOpen.value = true
+  void nextTick(() => {
+    dataField.value?.focus()
+    dataField.value?.scrollIntoView?.({ block: 'nearest' })
+  })
+}
+
+function reuse(event: BridgeNativeEvent): void {
+  fillForm(event.plugin, event.event, event.data)
+}
+
+// Sensor presets: ready-made events and timed sequences, one sequence per plugin.
+const runs = shallowRef<ReadonlyMap<string, PresetRun>>(new Map())
+const announcement = ref('')
+const describeChange = (change: PresetChange): string => {
+  const name = change.preset.name
+  switch (change.kind) {
+    case 'sent':
+      return `Sent ${name}.`
+    case 'started':
+      return `${name} started: ${change.preset.count} events.`
+    case 'finished':
+      return `${name} finished.`
+    case 'stopped':
+      return `${name} stopped after ${change.sent} of ${change.preset.count}.`
+    default:
+      // Progress is shown, not announced every second.
+      return announcement.value
+  }
+}
+const runner = createPresetRunner({
+  send: command => send(command),
+  onChange: (next, change) => {
+    runs.value = next
+    announcement.value = describeChange(change)
+  },
+})
+onBeforeUnmount(() => runner.stopAll())
+
+const usage = createPresetUsage()
+const presetGroupsShown = computed(() => {
+  const hello = snapshot.value.connection.hello
+  return presetGroups(SENSOR_PRESETS, {
+    ...usage.observe(bridge.value.calls),
+    capabilities: hello?.capabilities,
+    platform: hello?.platform,
+  })
+})
+const runOf = (preset: SensorPreset): PresetRun | undefined => {
+  const run = runs.value.get(preset.plugin)
+  return run?.presetId === preset.id ? run : undefined
+}
+const isSequence = (preset: SensorPreset): boolean => preset.count > 1
+
+function editPreset(preset: SensorPreset): void {
+  const first = preset.eventAt(0, Date.now())
+  fillForm(preset.plugin, first.event, first.data)
 }
 </script>
 
@@ -197,6 +266,78 @@ function reuse(event: BridgeNativeEvent): void {
     </section>
 
     <section class="col events-col" aria-label="Native events">
+      <section class="presets" :aria-labelledby="`${ids}-presets`">
+        <h3 :id="`${ids}-presets`" class="wd-heading">Simulate sensors</h3>
+        <p class="wd-note">Send ready-made plugin events. Each one shows under Native events.</p>
+        <p class="wd-note preset-status" role="status">{{ announcement }}</p>
+        <div class="preset-groups" tabindex="0" :aria-labelledby="`${ids}-presets`">
+          <section
+            v-for="group in presetGroupsShown"
+            :key="group.plugin"
+            class="preset-group"
+            :class="`is-${group.status}`"
+            :aria-labelledby="`${ids}-preset-${group.plugin}`"
+          >
+            <h4 :id="`${ids}-preset-${group.plugin}`" class="preset-plugin">
+              <span class="wd-mono">{{ group.plugin }}</span>
+              <span
+                v-if="group.mark"
+                class="wd-pill"
+                :class="{ 'wd-pill-warn': group.status === 'off' }"
+                >{{ group.mark }}</span
+              >
+            </h4>
+            <p v-if="group.note" class="wd-note preset-note">{{ group.note }}</p>
+            <ul class="preset-list">
+              <li v-for="preset in group.presets" :key="preset.id" class="preset">
+                <div class="preset-text">
+                  <span class="preset-name">{{ preset.name }}</span>
+                  <span class="wd-muted preset-summary">{{ preset.summary }}</span>
+                </div>
+                <div class="preset-actions">
+                  <template v-if="runOf(preset)">
+                    <progress
+                      class="preset-progress"
+                      :max="runOf(preset)?.total"
+                      :value="runOf(preset)?.sent"
+                      :aria-label="`${preset.name} progress`"
+                    ></progress>
+                    <span class="wd-mono preset-count"
+                      >Sample {{ runOf(preset)?.sent }} of {{ runOf(preset)?.total }}</span
+                    >
+                    <button
+                      type="button"
+                      class="wd-btn"
+                      :aria-label="`Stop ${preset.name}`"
+                      @click="runner.stop(preset.plugin)"
+                    >
+                      Stop
+                    </button>
+                  </template>
+                  <button
+                    v-else
+                    type="button"
+                    class="wd-btn"
+                    :aria-label="`${isSequence(preset) ? 'Run' : 'Send'} ${preset.name}`"
+                    @click="runner.start(preset)"
+                  >
+                    {{ isSequence(preset) ? 'Run' : 'Send' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="wd-btn"
+                    :aria-label="`Edit ${preset.name} as a custom event`"
+                    @click="editPreset(preset)"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
       <h3 class="wd-heading">Native events</h3>
       <p v-if="events.length === 0" class="wd-empty">
         Native events appear here: sensor samples and phone messages that plugins report.
@@ -224,55 +365,58 @@ function reuse(event: BridgeNativeEvent): void {
         </li>
       </ul>
 
-      <h3 class="wd-heading">Emit a plugin event</h3>
-      <form class="form" novalidate @submit.prevent="emitEvent">
-        <label class="field">
-          <span>Plugin</span>
-          <input
-            v-model="plugin"
-            class="wd-input wd-mono"
-            type="text"
-            :list="`${ids}-plugins`"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="Health"
-          />
-        </label>
-        <label class="field">
-          <span>Event</span>
-          <input
-            v-model="eventName"
-            class="wd-input wd-mono"
-            type="text"
-            :list="`${ids}-events`"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="heartRate"
-          />
-        </label>
-        <datalist :id="`${ids}-plugins`">
-          <option v-for="name in plugins" :key="name" :value="name"></option>
-        </datalist>
-        <datalist :id="`${ids}-events`">
-          <option v-for="name in eventNames" :key="name" :value="name"></option>
-        </datalist>
-        <label class="field data-field">
-          <span>Data (JSON, optional)</span>
-          <textarea
-            v-model="dataText"
-            class="wd-input wd-mono"
-            rows="2"
-            spellcheck="false"
-            placeholder='{"bpm": 71}'
-            :aria-invalid="problem !== ''"
-          ></textarea>
-        </label>
-        <p v-if="problem" class="wd-form-problem data-field" role="alert">{{ problem }}</p>
-        <div class="actions data-field">
-          <button type="submit" class="wd-btn wd-btn-primary">Emit event</button>
-          <span v-if="sent" class="wd-muted" role="status">{{ sent }}</span>
-        </div>
-      </form>
+      <details class="custom" :open="customOpen" @toggle="onCustomToggle">
+        <summary class="wd-heading">Custom event</summary>
+        <form class="form" novalidate @submit.prevent="emitEvent">
+          <label class="field">
+            <span>Plugin</span>
+            <input
+              v-model="plugin"
+              class="wd-input wd-mono"
+              type="text"
+              :list="`${ids}-plugins`"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Health"
+            />
+          </label>
+          <label class="field">
+            <span>Event</span>
+            <input
+              v-model="eventName"
+              class="wd-input wd-mono"
+              type="text"
+              :list="`${ids}-events`"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="sample"
+            />
+          </label>
+          <datalist :id="`${ids}-plugins`">
+            <option v-for="name in plugins" :key="name" :value="name"></option>
+          </datalist>
+          <datalist :id="`${ids}-events`">
+            <option v-for="name in eventNames" :key="name" :value="name"></option>
+          </datalist>
+          <label class="field data-field">
+            <span>Data (JSON, optional)</span>
+            <textarea
+              ref="dataField"
+              v-model="dataText"
+              class="wd-input wd-mono"
+              rows="2"
+              spellcheck="false"
+              placeholder='{"metric": "heartRate", "value": 71, "timestamp": 0}'
+              :aria-invalid="problem !== ''"
+            ></textarea>
+          </label>
+          <p v-if="problem" class="wd-form-problem data-field" role="alert">{{ problem }}</p>
+          <div class="actions data-field">
+            <button type="submit" class="wd-btn wd-btn-primary">Emit event</button>
+            <span v-if="sent" class="wd-muted" role="status">{{ sent }}</span>
+          </div>
+        </form>
+      </details>
     </section>
   </div>
 </template>
@@ -482,5 +626,84 @@ function reuse(event: BridgeNativeEvent): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
+}
+.presets {
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.preset-status:empty {
+  display: none;
+}
+
+.preset-status {
+  color: var(--wd-fg);
+}
+
+/* The list scrolls on its own, so a running preset and its events show together. */
+.preset-groups {
+  max-height: 232px;
+  overflow: auto;
+  border-top: 1px solid var(--wd-border);
+}
+
+.preset-plugin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.preset-note {
+  padding-top: 0;
+}
+
+.preset-list {
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+
+.preset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 3px 10px;
+}
+
+.preset-text {
+  display: grid;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.preset-summary {
+  font-size: 11px;
+}
+
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.preset-progress {
+  width: 72px;
+  accent-color: var(--wd-accent);
+}
+
+.preset-count {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.custom > summary {
+  cursor: pointer;
 }
 </style>

@@ -68,6 +68,7 @@ class DevNotifications implements NotificationsPlugin {
   registerForPush(): Promise<PushRegistration>
   addListener(event: NotificationsEvent, listener: ActionListener): Promise<PluginListenerHandle>
   deliver(): void
+  emit(event: NotificationsEvent, data: NotificationActionEvent): void
   choose(id: string, actionId?: string): void
 }
 ```
@@ -80,6 +81,7 @@ becomes `granted` on request.
 - `shown`: Everything shown, in order.
 - `pushRegistration`: What `registerForPush` resolves with; set it to simulate another token.
 - `deliver`: Shows the pending notifications that are due.
+- `emit`: Simulates an `action` event with the data the platform would deliver.
 - `choose`: Simulates the user tapping notification `id` (`actionId` `tap`) or choosing an action.
 
 ## Constants

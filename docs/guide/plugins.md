@@ -170,7 +170,7 @@ defineApp({
 
 `@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `requestPermissions({ read })` (resolves with the subset that was `granted`, and does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
 
-Status: with `capabilities.health` set to `true`, both shells read the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the two platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples in tests.
+Status: with `capabilities.health` set to `true`, both shells read the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the two platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
 
 With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected.
 
@@ -215,7 +215,7 @@ defineApp({
 // expect: Heart rate
 ```
 
-In development this program grants the permission and starts a stream that emits nothing, because the fallback produces samples only when a test calls its `emit`. On a watch with `capabilities.health` on, the platform's sensor source emits the samples.
+In development this program grants the permission and starts a stream that emits nothing until a test calls the fallback's `emit` or the inspector sends a preset such as the heart rate ramp ([Simulating sensors](developer-tools.md#simulating-sensors)). On a watch with `capabilities.health` on, the platform's sensor source emits the samples.
 
 ## Phone link
 

@@ -6,11 +6,11 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createNativeBridge`](#createnativebridge), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`getBridge`](#getbridge), [`getPlatform`](#getplatform), [`isWatch`](#iswatch), [`isWearPlatform`](#iswearplatform), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform)
+- Functions: [`createNativeBridge`](#createnativebridge), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`getBridge`](#getbridge), [`getPlatform`](#getplatform), [`isWatch`](#iswatch), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`REDACTED`](#redacted), [`WEAR_PLATFORMS`](#wear_platforms)
 - Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeRequest`](#bridgerequest), [`BridgeTransport`](#bridgetransport), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`RegisterPluginOptions`](#registerpluginoptions), [`WatchosConfig`](#watchosconfig), [`WearCapabilities`](#wearcapabilities), [`WearConfig`](#wearconfig), [`WearNetworkConfig`](#wearnetworkconfig), [`WearosConfig`](#wearosconfig)
-- Types: [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
+- Types: [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
 
@@ -84,6 +84,17 @@ function isWearPlatform(value: unknown): value is WearPlatform
 
 Whether `value` is one of [`WEAR_PLATFORMS`](#wear_platforms).
 
+### `onDevPluginEvent`
+
+```ts
+function onDevPluginEvent(plugin: string, receive: DevPluginEventReceiver): () => void
+```
+
+Let a plugin's development fallback receive the events the developer tools
+send (`emitPluginEvent`), the way native events reach a plugin on a watch.
+A plugin calls this from its `dev` factory with the instance it returns.
+Returns an unsubscribe; a no-op unless developer tools are enabled.
+
 ### `onDevtoolsCommand`
 
 ```ts
@@ -142,6 +153,14 @@ function resetBridge(): void
 ```
 
 Reset the shared bridge (tests and shell restarts).
+
+### `resetDevPluginEvents`
+
+```ts
+function resetDevPluginEvents(): void
+```
+
+Forget the route and every receiver (tests, after `resetDevtools`).
 
 ### `resetPlatform`
 
@@ -477,6 +496,14 @@ Wear OS settings (developer.android.com/training/wearables).
 - `applicationId`: Gradle applicationId; defaults to appId.
 
 ## Types
+
+### `DevPluginEventReceiver`
+
+```ts
+type DevPluginEventReceiver = (event: string, data: unknown) => void
+```
+
+Delivers one simulated event to a development fallback.
 
 ### `ErrorReporter`
 
