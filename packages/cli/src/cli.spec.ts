@@ -12,10 +12,17 @@ import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from '.
 import { getPlatformDefinition } from './platforms'
 import { parallelJobsArgs } from './platforms/watchos'
 import { describeWatch, parseDevicectlDevices, pickPhysicalWatch } from './platforms/watchos-device'
-import { parseAdbDevices } from './platforms/wearos'
+import { GRADLE_WRAPPER_ARGS, parseAdbDevices } from './platforms/wearos'
 import { buildProgram } from './index'
 import { log } from './log'
 import { cliVersion } from './version'
+
+/** What "gradle wrapper" leaves behind for a fake runner: the script the next step runs. */
+const createsWrapper = (command: string, args: string[], options?: { cwd?: string }): void => {
+  if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
+    fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
+  }
+}
 
 const makeProject = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-proj-'))
@@ -528,6 +535,7 @@ describe('vendor commands', () => {
       deps: {
         runner: async (command: string, args: string[], options?: { cwd?: string }) => {
           calls.push({ command, args, cwd: options?.cwd })
+          createsWrapper(command, args, options)
           return { code: 0 }
         },
         checker: () => true,
@@ -601,9 +609,10 @@ describe('vendor commands', () => {
 
     const connected = okDeps({ adb: 'List of devices attached\nemulator-5554\tdevice\n' })
     const { executed } = await runPlatform(dir, 'wearos', connected.deps)
-    expect(executed.map(c => c.command)).toEqual(['gradle', 'adb', 'adb'])
-    expect(executed[0].args).toEqual(['assembleDebug'])
-    expect(executed[1].args.slice(0, 3)).toEqual(['-s', 'emulator-5554', 'install'])
+    expect(executed.map(c => c.command)).toEqual(['gradle', './gradlew', 'adb', 'adb'])
+    expect(executed[0].args).toEqual(GRADLE_WRAPPER_ARGS)
+    expect(executed[1].args).toEqual(['assembleDebug'])
+    expect(executed[2].args.slice(0, 3)).toEqual(['-s', 'emulator-5554', 'install'])
     const start = connected.calls.filter(c => c.command === 'adb')[1]
     expect(start.args.join(' ')).toContain('com.example.mywatch/wearjs.shell.MainActivity')
 
@@ -674,7 +683,10 @@ describe('vendor commands', () => {
     expect(calls).toEqual([])
     // Wear OS builds anywhere.
     addPlatform(dir, 'wearos')
-    await expect(buildPlatform(dir, 'wearos', linux)).resolves.toHaveLength(1)
+    await expect(buildPlatform(dir, 'wearos', linux)).resolves.toEqual([
+      { command: 'gradle', args: GRADLE_WRAPPER_ARGS },
+      { command: './gradlew', args: ['assembleDebug'] },
+    ])
   })
 
   it('starts a .bat file through cmd.exe on Windows with checked, quoted arguments', () => {
@@ -804,8 +816,9 @@ describe('deploying to a real watch', () => {
     return {
       calls,
       deps: {
-        runner: async (command: string, args: string[]) => {
+        runner: async (command: string, args: string[], options?: { cwd?: string }) => {
           calls.push({ command, args })
+          createsWrapper(command, args, options)
           return { code: 0 }
         },
         checker: () => true,

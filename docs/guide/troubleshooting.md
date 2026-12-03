@@ -198,7 +198,7 @@ The file is `platforms/<name>/<path>`, and the copy `platforms/<name>/.wear/orig
 "<command> <arguments>" failed with exit code <code>
 ```
 
-The vendor tool printed the reason above this line; read its output. For a Wear OS project that has no wrapper, run `gradle wrapper --gradle-version 8.7` once in `platforms/wearos`.
+The vendor tool printed the reason above this line; read its output. On Wear OS, a failed `gradle wrapper` command is the step that creates the wrapper scripts in a project that has none: it runs the system Gradle, which `wear doctor` checks, in `platforms/wearos`, and its output names the reason.
 
 ### Not enough disk
 

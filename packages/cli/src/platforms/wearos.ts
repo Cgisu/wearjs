@@ -463,16 +463,36 @@ const splashScreenXml = readNativeFile('wearos/res/drawable/splash_screen.xml')
 const themesXml = readNativeFile('wearos/res/values/themes.xml')
 
 /**
- * The wrapper script "gradle wrapper" created in the project, or the system
- * Gradle. On Windows the wrapper is gradlew.bat, which the CLI starts through
- * cmd.exe with checked arguments (exec.ts).
+ * The arguments that make the system Gradle create the wrapper scripts and
+ * JAR at the pinned version. The checksum comes from the constant, never from
+ * the properties file on disk; the wrapper task refuses to run without it
+ * while the properties file carries one.
  */
-export const gradleCommand = (
+export const GRADLE_WRAPPER_ARGS = [
+  'wrapper',
+  '--gradle-version',
+  GRADLE_VERSION,
+  '--gradle-distribution-sha256-sum',
+  GRADLE_DISTRIBUTION_SHA256,
+]
+
+/**
+ * The steps that run `args` with the project's Gradle wrapper. A project
+ * without the wrapper script first gets it from the system Gradle
+ * (docs.gradle.org/current/userguide/gradle_wrapper.html), so every build runs
+ * the pinned Gradle. On Windows the wrapper is gradlew.bat, which the CLI
+ * starts through cmd.exe with checked arguments (exec.ts).
+ */
+export const gradleSteps = (
   ctx: PlatformContext,
+  args: string[],
   host: NodeJS.Platform = process.platform,
-): string => {
+): CommandSpec[] => {
   const wrapper = host === 'win32' ? 'gradlew.bat' : 'gradlew'
-  return fs.existsSync(path.join(ctx.platformDir, wrapper)) ? `./${wrapper}` : 'gradle'
+  const build: CommandSpec = { command: `./${wrapper}`, args }
+  return fs.existsSync(path.join(ctx.platformDir, wrapper))
+    ? [build]
+    : [{ command: 'gradle', args: GRADLE_WRAPPER_ARGS }, build]
 }
 
 /** Keys of `keystore.properties`, as in the signing setup at developer.android.com/studio/publish/app-signing. */
@@ -1056,9 +1076,10 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
       },
       // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
       // developer.android.com/build/releases/about-agp. The wrapper JAR and
-      // scripts come from "gradle wrapper" (docs.gradle.org/current/userguide/gradle_wrapper.html).
+      // scripts come from "gradle wrapper", which the first build runs
+      // (gradleSteps; docs.gradle.org/current/userguide/gradle_wrapper.html).
       {
-        // "gradle wrapper" rewrites it when the wrapper scripts are created.
+        // "gradle wrapper" rewrites it when it creates the wrapper scripts.
         path: 'gradle/wrapper/gradle-wrapper.properties',
         content: GRADLE_WRAPPER_PROPERTIES,
         toolRewrites: true,
@@ -1146,9 +1167,9 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         )
       }
       requireKeystoreProperties(ctx)
-      return [{ command: gradleCommand(ctx), args: ['bundleRelease'] }]
+      return gradleSteps(ctx, ['bundleRelease'])
     }
-    return [{ command: gradleCommand(ctx), args: ['assembleDebug'] }]
+    return gradleSteps(ctx, ['assembleDebug'])
   },
   releaseSummary: ctx =>
     hasWearosFeature(whenContext(ctx), 'phoneModule')
@@ -1184,7 +1205,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
       const { devChannel, reversePort } = options.launch
       const adb = ['-s', target.serial]
       return [
-        { command: gradleCommand(ctx), args: ['assembleDebug'] },
+        ...gradleSteps(ctx, ['assembleDebug']),
         {
           command: 'adb',
           args: [...adb, 'install', '-r', 'app/build/outputs/apk/debug/app-debug.apk'],
@@ -1228,10 +1249,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         const watch = attached[0]
         return withPhoneSteps(
           [
-            {
-              command: gradleCommand(ctx),
-              args: phones.length > 0 ? ['assembleDebug'] : [':app:assembleDebug'],
-            },
+            ...gradleSteps(ctx, phones.length > 0 ? ['assembleDebug'] : [':app:assembleDebug']),
             { command: 'adb', args: ['-s', watch.serial, 'install', '-r', APP_DEBUG_APK] },
             {
               command: 'adb',
@@ -1254,7 +1272,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
       // attached. An emulator comes first, as for "wear dev --target wearos".
       const target = attached.find(d => isEmulator(d.serial)) ?? attached[0]
       return [
-        { command: gradleCommand(ctx), args: ['assembleDebug'] },
+        ...gradleSteps(ctx, ['assembleDebug']),
         { command: 'adb', args: ['-s', target.serial, 'install', '-r', APP_DEBUG_APK] },
         {
           command: 'adb',
@@ -1277,10 +1295,10 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
     // ANDROID_SERIAL is not available here, so install with adb directly to
     // reach exactly this watch rather than every connected device.
     const plan: CommandSpec[] = [
-      {
-        command: gradleCommand(ctx),
-        args: phoneLink && phones.length === 0 ? [':app:assembleDebug'] : ['assembleDebug'],
-      },
+      ...gradleSteps(
+        ctx,
+        phoneLink && phones.length === 0 ? [':app:assembleDebug'] : ['assembleDebug'],
+      ),
       {
         command: 'adb',
         args: ['-s', watch.serial, 'install', '-r', APP_DEBUG_APK],
@@ -1319,7 +1337,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
   ],
   notes: [
     'Wear OS has no WebView, so the shell runs your bundled app in Rhino and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
-    `The project pins Gradle ${GRADLE_VERSION} in gradle/wrapper/gradle-wrapper.properties and "wear sync" keeps that pin. The wrapper scripts and JAR are not generated: run "gradle wrapper --gradle-version ${GRADLE_VERSION}" in platforms/wearos once (without the version, the wrapper task writes the system Gradle with the pinned checksum, which the download then fails) and commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. "wear build" and "wear run" use ./gradlew when it exists.`,
+    `The project pins Gradle ${GRADLE_VERSION} and its checksum in gradle/wrapper/gradle-wrapper.properties, and "wear sync" keeps that pin. The first "wear build wearos" or "wear run wearos" creates the wrapper scripts with the system Gradle, at the pinned version and checksum; commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. Builds run the wrapper: ./gradlew, and gradlew.bat on Windows.`,
     'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. "wear build wearos --release" produces a signed app bundle for Google Play once platforms/wearos/keystore.properties describes your upload key; the command prints how when it is missing.',
   ],
 }

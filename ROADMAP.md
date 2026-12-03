@@ -99,13 +99,13 @@ around it. In order:
      [target API requirements](https://developer.android.com/google/play/requirements/target-sdk)),
      with an adaptive launcher icon, a
      [splash screen](https://developer.android.com/training/wearables/apps/splash-screen),
-     and a pinned Gradle version; watchOS projects carry an
+     and a pinned Gradle version, whose wrapper scripts the first build
+     creates at that version and checksum; watchOS projects carry an
      [app icon](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
      and a
      [privacy manifest](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api);
      both take `version`, `build`, and `icon` from `wear.config.json`.
-     Remaining: the Gradle wrapper scripts are created by running
-     `gradle wrapper` once rather than generated; and a build with the
+     Remaining: a build with the
      Xcode 26 / watchOS 26 SDK that App Store uploads have required since
      2026-04-28
      ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))

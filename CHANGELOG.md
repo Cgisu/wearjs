@@ -1089,6 +1089,17 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: the documented `gradle wrapper --gradle-version 8.7` failed
+  on a generated Wear OS project, because the wrapper task refuses a
+  properties file that carries `distributionSha256Sum` when the command
+  gives none; a project without the wrapper then built with whatever system
+  Gradle was installed. `wear build wearos`, `wear run wearos` and
+  `wear dev --target wearos` now create the wrapper first when the project
+  has none (`gradle wrapper` with the pinned version and the checksum from
+  the CLI) and build with `./gradlew` (`gradlew.bat` on Windows), so every
+  build runs the pinned Gradle. Commit `gradlew`, `gradlew.bat` and
+  `gradle/wrapper/gradle-wrapper.jar`. The CI workflow passes the checksum
+  to `gradle wrapper`.
 - Wear OS: `Health.startWorkout` ended the app's process once Health
   Services had started the exercise, and `Health.endWorkout` would have done
   the same: the result of those calls is `Void`, always null, and the

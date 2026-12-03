@@ -8,6 +8,8 @@ import { syncProject } from './commands/sync'
 import { loadConfig, validateConfig, writeConfig, ConfigError } from './config'
 import { getPlatformDefinition } from './platforms'
 import { crc32, defaultIconPng, encodePng, inspectPng } from './platforms/icon'
+import { GRADLE_WRAPPER_ARGS, gradleSteps } from './platforms/wearos'
+import { spawnPlan } from './exec'
 
 const makeProject = (change?: (c: ReturnType<typeof loadConfig>) => void): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-store-'))
@@ -337,21 +339,81 @@ describe('Wear OS store readiness', () => {
     }
   })
 
-  it('prefers ./gradlew when the wrapper exists', async () => {
+  it('creates the Gradle wrapper at the pinned version and checksum before the first build', async () => {
     const dir = makeProject()
     const definition = getPlatformDefinition('wearos')
     const ctx = platformContext(dir, definition)
-    expect(definition.buildCommands(ctx)[0]?.command).toBe('gradle')
-    fs.mkdirSync(ctx.platformDir, { recursive: true })
-    fs.writeFileSync(path.join(ctx.platformDir, 'gradlew'), '#!/bin/sh\n')
-    expect(definition.buildCommands(ctx)[0]?.command).toBe('./gradlew')
+    const wrapperStep = {
+      command: 'gradle',
+      args: [
+        'wrapper',
+        '--gradle-version',
+        '8.7',
+        '--gradle-distribution-sha256-sum',
+        '544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d',
+      ],
+    }
+    expect(GRADLE_WRAPPER_ARGS).toEqual(wrapperStep.args)
+    expect(definition.buildCommands(ctx)).toEqual([
+      wrapperStep,
+      { command: './gradlew', args: ['assembleDebug'] },
+    ])
     const capture = async () => ({
       code: 0,
       stdout: 'List of devices attached\nemulator-5554\tdevice\n',
     })
     const plan = await definition.runCommands(ctx, { capture })
-    expect(plan[0]?.command).toBe('./gradlew')
+    expect(plan.slice(0, 2)).toEqual([
+      wrapperStep,
+      { command: './gradlew', args: ['assembleDebug'] },
+    ])
+    // The system Gradle stays a tool "wear doctor" checks: it creates the wrapper.
     expect(definition.tools.map(t => t.command)).toContain('gradle')
+  })
+
+  it('takes the checksum from the CLI, not from the properties file on disk', () => {
+    const dir = makeProject()
+    const definition = getPlatformDefinition('wearos')
+    const ctx = platformContext(dir, definition)
+    fs.mkdirSync(path.join(ctx.platformDir, 'gradle/wrapper'), { recursive: true })
+    fs.writeFileSync(
+      path.join(ctx.platformDir, 'gradle/wrapper/gradle-wrapper.properties'),
+      `distributionSha256Sum=${'0'.repeat(64)}\n`,
+    )
+    expect(definition.buildCommands(ctx)[0]?.args).toEqual(GRADLE_WRAPPER_ARGS)
+    expect(GRADLE_WRAPPER_ARGS.join(' ')).not.toContain('0'.repeat(64))
+  })
+
+  it('runs an existing wrapper with no wrapper step', async () => {
+    const dir = makeProject()
+    const definition = getPlatformDefinition('wearos')
+    const ctx = platformContext(dir, definition)
+    fs.mkdirSync(ctx.platformDir, { recursive: true })
+    fs.writeFileSync(path.join(ctx.platformDir, 'gradlew'), '#!/bin/sh\n')
+    expect(definition.buildCommands(ctx)).toEqual([
+      { command: './gradlew', args: ['assembleDebug'] },
+    ])
+    const capture = async () => ({
+      code: 0,
+      stdout: 'List of devices attached\nemulator-5554\tdevice\n',
+    })
+    const plan = await definition.runCommands(ctx, { capture })
+    expect(plan.map(step => step.command)).toEqual(['./gradlew', 'adb', 'adb'])
+  })
+
+  it('runs gradlew.bat on Windows, with arguments the command shell check accepts', () => {
+    const dir = makeProject()
+    const ctx = platformContext(dir, getPlatformDefinition('wearos'))
+    expect(gradleSteps(ctx, ['assembleDebug'], 'win32')).toEqual([
+      { command: 'gradle', args: GRADLE_WRAPPER_ARGS },
+      { command: './gradlew.bat', args: ['assembleDebug'] },
+    ])
+    expect(() => spawnPlan('gradle.bat', GRADLE_WRAPPER_ARGS, 'win32')).not.toThrow()
+    fs.mkdirSync(ctx.platformDir, { recursive: true })
+    fs.writeFileSync(path.join(ctx.platformDir, 'gradlew.bat'), '@echo off\r\n')
+    expect(gradleSteps(ctx, ['assembleDebug'], 'win32')).toEqual([
+      { command: './gradlew.bat', args: ['assembleDebug'] },
+    ])
   })
 })
 

@@ -15,6 +15,7 @@ import { getPlatformDefinition } from './platforms'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { DEV_CONFIG, devConfigShellCommand } from './platforms/wearos-devchannel'
+import { GRADLE_WRAPPER_ARGS } from './platforms/wearos'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 20000
@@ -333,6 +334,10 @@ describe('wear dev --target wearos', () => {
   const makeDeps = (): DevTargetDeps => ({
     runner: async (command, args, options) => {
       runs.push({ command, args, cwd: options?.cwd })
+      // "gradle wrapper" creates the wrapper script that the next step runs.
+      if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
+        fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
+      }
       const write = args.find(arg => arg.startsWith('run-as '))
       if (write !== undefined) {
         written = configOf(write)
@@ -424,7 +429,8 @@ describe('wear dev --target wearos', () => {
         const started = await start()
         const port = started.server.port
         expect(commands()).toEqual([
-          ['gradle', 'assembleDebug'],
+          ['gradle', ...GRADLE_WRAPPER_ARGS],
+          ['./gradlew', 'assembleDebug'],
           [
             'adb',
             '-s',
@@ -518,8 +524,10 @@ describe('wear dev --target wearos', () => {
       'relaunches with the same client id, without building, and restarts the log',
       async () => {
         const started = await start()
-        // The channel file (the app deleted it when it read it), then the launch.
-        const launch = commands().slice(2, 4)
+        // The channel file (the app deleted it when it read it), then the launch:
+        // after the wrapper step, the build and the install.
+        const launch = commands().slice(3, 5)
+        expect(launch.map(command => command[3])).toEqual(['shell', 'shell'])
         const before = runs.length
         await started.relaunch()
         expect(runs).toHaveLength(before + 2)
@@ -574,7 +582,8 @@ describe('wear dev --target wearos', () => {
         const started = await start(true)
         const port = started.server.port
         expect(commands()).toEqual([
-          ['gradle', 'assembleDebug'],
+          ['gradle', ...GRADLE_WRAPPER_ARGS],
+          ['./gradlew', 'assembleDebug'],
           [
             'adb',
             '-s',
@@ -616,11 +625,13 @@ describe('wear dev --target wearos', () => {
       'matches a watch by model or serial',
       async () => {
         await start('galaxy')
-        expect(commands()[1].slice(0, 3)).toEqual(['adb', '-s', 'R5CT1234ABC'])
+        expect(commands()[2].slice(0, 3)).toEqual(['adb', '-s', 'R5CT1234ABC'])
         await session!.close()
         session = undefined
         runs = []
         await start('r5ct')
+        // The first start created the wrapper, so the build is the first step now.
+        expect(commands()[0]).toEqual(['./gradlew', 'assembleDebug'])
         expect(commands()[1].slice(0, 3)).toEqual(['adb', '-s', 'R5CT1234ABC'])
       },
       WAIT,
@@ -668,7 +679,9 @@ describe('wear dev --target wearos', () => {
       'removes nothing when the build fails before the rule exists',
       async () => {
         failStep = 'assembleDebug'
-        await expect(start(true)).rejects.toThrow(/"gradle assembleDebug" failed with exit code 1/)
+        await expect(start(true)).rejects.toThrow(
+          /"\.\/gradlew assembleDebug" failed with exit code 1/,
+        )
         expect(reverseRemovals()).toEqual([])
         await expect(request(server!.port, '/')).rejects.toMatchObject({ code: 'ECONNREFUSED' })
       },

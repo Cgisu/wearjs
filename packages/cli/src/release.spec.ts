@@ -9,6 +9,7 @@ import { runPlatform } from './commands/vendor'
 import { loadConfig, validateConfig, writeConfig, ConfigError } from './config'
 import { getPlatformDefinition } from './platforms'
 import { parallelJobsArgs, watchAppBundleId } from './platforms/watchos'
+import { GRADLE_WRAPPER_ARGS } from './platforms/wearos'
 
 type WatchosConfig = NonNullable<ReturnType<typeof loadConfig>['watchos']>
 
@@ -51,6 +52,10 @@ const recorder = (env: Record<string, string | undefined> = {}) => {
     deps: {
       runner: async (command: string, args: string[], options?: { cwd?: string }) => {
         calls.push({ command, args, cwd: options?.cwd })
+        // "gradle wrapper" creates the wrapper script that the next step runs.
+        if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
+          fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
+        }
         return { code: 0 }
       },
       checker: () => true,
@@ -413,20 +418,21 @@ describe('Wear OS release signing', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('runs bundleRelease through gradle and reports the bundle', async () => {
+  it('creates the Gradle wrapper, runs bundleRelease through it and reports the bundle', async () => {
     const dir = projectWithWearos()
     fs.writeFileSync(path.join(dir, 'platforms/wearos/keystore.properties'), complete)
     const { calls, deps } = recorder()
     const result = await runBuild(dir, 'wearos', { release: true }, deps)
     expect(calls).toEqual([
-      { command: 'gradle', args: ['bundleRelease'], cwd: path.join(dir, 'platforms/wearos') },
+      { command: 'gradle', args: GRADLE_WRAPPER_ARGS, cwd: path.join(dir, 'platforms/wearos') },
+      { command: './gradlew', args: ['bundleRelease'], cwd: path.join(dir, 'platforms/wearos') },
     ])
     expect(result.summary.join('\n')).toContain(
       'platforms/wearos/app/build/outputs/bundle/release/app-release.aab',
     )
   })
 
-  it('prefers the Gradle wrapper when it exists', async () => {
+  it('runs an existing Gradle wrapper without creating it again', async () => {
     const dir = projectWithWearos()
     fs.writeFileSync(path.join(dir, 'platforms/wearos/keystore.properties'), complete)
     fs.writeFileSync(path.join(dir, 'platforms/wearos/gradlew'), '#!/bin/sh\n')

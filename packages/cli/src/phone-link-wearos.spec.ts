@@ -7,7 +7,12 @@ import { syncProject } from './commands/sync'
 import { runPlatform } from './commands/vendor'
 import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
-import { APP_DEBUG_APK, NO_PHONE_NOTE, phoneVersionCode } from './platforms/wearos'
+import {
+  APP_DEBUG_APK,
+  GRADLE_WRAPPER_ARGS,
+  NO_PHONE_NOTE,
+  phoneVersionCode,
+} from './platforms/wearos'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withPhone = { ...base, capabilities: { phoneLink: true } }
@@ -448,8 +453,12 @@ describe('phoneLink run plan on Wear OS', () => {
     return {
       calls,
       deps: {
-        runner: async (command: string, args: string[]) => {
+        runner: async (command: string, args: string[], options?: { cwd?: string }) => {
           calls.push({ command, args })
+          // "gradle wrapper" creates the wrapper script that the next step runs.
+          if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
+            fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
+          }
           return { code: 0 }
         },
         checker: () => true,
@@ -485,20 +494,21 @@ describe('phoneLink run plan on Wear OS', () => {
       const { calls, deps } = makeDeps(adb(PHONE, WATCH), characteristics)
       const { executed } = await runPlatform(dir, 'wearos', deps, { device: true })
       expect(executed).toEqual(calls)
-      expect(calls[0]).toEqual({ command: 'gradle', args: ['assembleDebug'] })
-      expect(calls[1].args).toEqual([
+      expect(calls[0]).toEqual({ command: 'gradle', args: GRADLE_WRAPPER_ARGS })
+      expect(calls[1]).toEqual({ command: './gradlew', args: ['assembleDebug'] })
+      expect(calls[2].args).toEqual([
         '-s',
         'adb-WATCH._adb-tls-connect._tcp',
         'install',
         '-r',
         'app/build/outputs/apk/debug/app-debug.apk',
       ])
-      expect(calls[2].args.slice(0, 2)).toEqual(['-s', 'adb-WATCH._adb-tls-connect._tcp'])
-      expect(calls[3]).toEqual({
+      expect(calls[3].args.slice(0, 2)).toEqual(['-s', 'adb-WATCH._adb-tls-connect._tcp'])
+      expect(calls[4]).toEqual({
         command: 'adb',
         args: ['-s', 'PHONE123', 'install', '-r', 'phone/build/outputs/apk/debug/phone-debug.apk'],
       })
-      expect(calls).toHaveLength(4)
+      expect(calls).toHaveLength(5)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
@@ -524,6 +534,7 @@ describe('phoneLink run plan on Wear OS', () => {
       const { calls, deps } = makeDeps(adb(PHONE, EMULATOR), characteristics)
       await runPlatform(dir, 'wearos', deps)
       expect(calls.map(c => c.args.slice(0, 2))).toEqual([
+        ['wrapper', '--gradle-version'],
         ['assembleDebug'],
         ['-s', 'emulator-5554'],
         ['-s', 'emulator-5554'],
@@ -539,7 +550,8 @@ describe('phoneLink run plan on Wear OS', () => {
     try {
       const { calls, deps } = makeDeps(adb(WATCH), characteristics)
       const { notes } = await runPlatform(dir, 'wearos', deps, { device: true })
-      expect(calls[0].args).toEqual([':app:assembleDebug'])
+      expect(calls[0].args).toEqual(GRADLE_WRAPPER_ARGS)
+      expect(calls[1]).toEqual({ command: './gradlew', args: [':app:assembleDebug'] })
       expect(calls.map(call => call.command)).not.toContain('node')
       expect(notes).toEqual([NO_PHONE_NOTE])
       expect(NO_PHONE_NOTE).toContain('no Android phone is connected')
@@ -561,8 +573,8 @@ describe('phoneLink run plan on Wear OS', () => {
       }
       await runPlatform(dir, 'wearos', deps)
       expect(queries).toEqual([['devices', '-l']])
-      expect(calls.map(c => c.args[0])).toEqual(['assembleDebug', '-s', '-s'])
-      expect(calls[1].args).toEqual(['-s', 'emulator-5554', 'install', '-r', APP_DEBUG_APK])
+      expect(calls.map(c => c.args[0])).toEqual(['wrapper', 'assembleDebug', '-s', '-s'])
+      expect(calls[2].args).toEqual(['-s', 'emulator-5554', 'install', '-r', APP_DEBUG_APK])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
