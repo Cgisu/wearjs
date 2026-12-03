@@ -1,0 +1,14 @@
+{
+  // Inside the repository the packages are not installed in this folder, so
+  // `pnpm typecheck` at the root checks the app against their sources.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@wearjs/core": ["../../packages/core/src"],
+      "@wearjs/core/*": ["../../packages/core/src/*"],
+      "@wearjs/wearx": ["../../packages/wearx/src"],
+      "@wearjs/ui": ["../../packages/ui/src"],
+      "@wearjs/plugin-*": ["../../packages/plugins/*/src"]
+    }
+  }
+}

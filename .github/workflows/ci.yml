@@ -52,7 +52,8 @@ jobs:
         # types via @ts-expect-error — the build excludes them so they ship
         # nowhere; this lane is where they're enforced. Runs after the build:
         # the type-tests resolve sibling packages through their built types.
-        run: pnpm -r run typecheck
+        # Also checks the TypeScript example against the packages' sources.
+        run: pnpm typecheck
 
   browser-e2e:
     # Drives the dev page, the inspector, device sessions, embed mode and the

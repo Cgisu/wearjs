@@ -59,6 +59,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed rule is about one key, `config-invalid`. `ConfigError` has the same
   optional `path`, and `unknownConfigKeys` returns each path as `keys` as
   well as dotted.
+- `examples/run-coach`, a complete example app in TypeScript: plans with
+  timed steps, spoken steps and laps, distance and pace from the step
+  count, heart rate during a running workout, a history kept in storage,
+  and an optional account with a guest mode. It uses typed routes, guards,
+  screen lifecycle, `onResume`, a theme, and wearx stores with computed
+  values, and the health, speech, haptics, storage, sign-in and
+  secure-storage plugins behind their capabilities; each feature checks
+  availability and falls back when a watch lacks it. A jest project
+  `examples` runs its unit tests, `pnpm typecheck` checks its types, and the
+  `docs` project bundles it for both shells and drives a run with every
+  plugin answering and with every plugin turned off.
 - `@wearjs/plugin-attestation` behind `capabilities.attestation`: evidence
   for the app's own server that a request comes from the genuine app on a
   genuine device. On watchOS App Attest keys, attestations and assertions

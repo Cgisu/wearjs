@@ -123,6 +123,13 @@ export default [
     },
   },
   {
+    // An app reports what it cannot do through the watch's console.
+    files: ['examples/**/*.ts'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
     files: ['**/*.spec.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

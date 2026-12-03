@@ -159,3 +159,4 @@ What has and has not been verified on physical hardware is tracked in [ROADMAP.m
 
 - [The app model](app-model.md) explains screens, state, and navigation.
 - [Tutorial: a workout tracker](tutorial.md) builds a complete app.
+- [`examples/run-coach`](../../examples/run-coach/README.md) is a complete app that uses typed routes, guards, stores, and six plugins together.

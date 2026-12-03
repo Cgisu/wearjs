@@ -35,7 +35,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "reference": "UPDATE_REFERENCE=1 jest --selectProjects ui cli -t reference && UPDATE_REFERENCE=1 jest --selectProjects devtools -t 'recorded session'",
-    "typecheck": "pnpm -r run typecheck"
+    "typecheck": "pnpm -r run typecheck && tsc -p examples/run-coach/tsconfig.workspace.json"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

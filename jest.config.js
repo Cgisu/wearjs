@@ -45,6 +45,19 @@ const docsProject = {
   },
 }
 
+// The examples' own logic, tested beside its sources the way a project
+// outside the repository would test it.
+const examplesProject = {
+  displayName: 'examples',
+  testEnvironment: 'node',
+  testMatch: ['<rootDir>/examples/**/*.spec.ts'],
+  transform,
+  moduleNameMapper: {
+    ...moduleNameMapper,
+    '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
+  },
+}
+
 /** @type {import('jest').Config} */
 module.exports = {
   // One temporary directory per run, removed when the run ends.
@@ -65,5 +78,6 @@ module.exports = {
     },
     project('plugins', ['plugins']),
     docsProject,
+    examplesProject,
   ],
 }

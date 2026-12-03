@@ -718,6 +718,247 @@ describe('the example through "wear sync"', () => {
 })
 
 /* ------------------------------------------------------------------ */
+/* The complete example on both platforms                              */
+/* ------------------------------------------------------------------ */
+
+const RUN_COACH = path.join(ROOT, 'examples', 'run-coach')
+
+/** The capability key of each plugin the example uses, for the shells' "disabled" message. */
+const RUN_COACH_CAPABILITIES: Record<string, string> = {
+  Haptics: 'haptics',
+  Storage: 'storage',
+  Health: 'health',
+  Speech: 'speech',
+  SignIn: 'signIn',
+  SecureStorage: 'secureStorage',
+}
+
+/**
+ * Run a release bundle in a `vm` context shaped like a watch engine: no
+ * `Proxy`, the platform's bridge, timers that never fire. `answer` decides
+ * what each plugin call resolves with, or the error it rejects with.
+ */
+async function runWatchBundle(
+  bundle: string,
+  platform: 'watchos' | 'wearos',
+  answer: (plugin: string, method: string) => { data?: unknown; error?: string },
+) {
+  const host = new TestHost()
+  const calls: { plugin: string; method: string; args: any }[] = []
+  const errors: string[] = []
+  const bridge = {
+    postMessage: (message: string) => {
+      const request = JSON.parse(message)
+      calls.push({ plugin: request.plugin, method: request.method, args: request.args })
+      if (request.plugin === 'Ui') {
+        if (request.method === 'render') host.render(request.args)
+        Promise.resolve().then(() => sandbox.__wearNativeResponse(request.callbackId))
+        return
+      }
+      const { data, error } = answer(request.plugin, request.method)
+      Promise.resolve().then(() =>
+        sandbox.__wearNativeResponse(
+          request.callbackId,
+          data === undefined ? undefined : JSON.stringify(data),
+          error,
+        ),
+      )
+    },
+  }
+  const sandbox: any = {
+    WEAR_PLATFORM: platform,
+    [platform === 'watchos' ? 'WearWatchosBridge' : 'WearAndroidBridge']: bridge,
+    console: {
+      log: () => undefined,
+      info: () => undefined,
+      warn: () => undefined,
+      error: (...a: unknown[]) => errors.push(a.join(' ')),
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => undefined,
+    setInterval: () => 0,
+    clearInterval: () => undefined,
+    Proxy: undefined,
+    Reflect: undefined,
+  }
+  sandbox.globalThis = sandbox
+  vm.createContext(sandbox)
+  try {
+    vm.runInContext(bundle, sandbox)
+  } catch (error) {
+    throw new Error(
+      `the bundle failed to run: ${(error as Error).name}: ${(error as Error).message}`,
+    )
+  }
+  await flush()
+  const action = async (handlerId: string, value?: string): Promise<void> => {
+    sandbox.__wearNativeEvent(
+      'Ui',
+      'action',
+      JSON.stringify({ handlerId, value, renderId: host.last.renderId }),
+    )
+    await flush()
+  }
+  const event = async (plugin: string, name: string, data: unknown): Promise<void> => {
+    sandbox.__wearNativeEvent(plugin, name, JSON.stringify(data))
+    await flush()
+  }
+  return { host, calls, errors, action, event }
+}
+
+describe('examples/run-coach through "wear sync"', () => {
+  let project: string
+  const bundles: Record<string, string> = {}
+
+  beforeAll(() => {
+    project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-run-coach-'))
+    fs.cpSync(RUN_COACH, project, {
+      recursive: true,
+      filter: source => !/(README\.md|\.spec\.ts)$/.test(source),
+    })
+    stagePackage(project, 'core', 'core')
+    stagePackage(project, 'wearx', 'wearx')
+    stagePackage(project, 'ui', 'ui')
+    for (const name of ['haptics', 'storage', 'health', 'speech', 'sign-in', 'secure-storage']) {
+      stagePackage(project, `plugin-${name}`, `plugins/${name}`)
+    }
+    addPlatform(project, 'watchos')
+    addPlatform(project, 'wearos')
+    const results = syncProject(project)
+    expect(results.map(result => result.platform).sort()).toEqual(['watchos', 'wearos'])
+    bundles.watchos = fs.readFileSync(path.join(project, 'platforms/watchos/app/app.js'), 'utf8')
+    bundles.wearos = fs.readFileSync(
+      path.join(project, 'platforms/wearos/app/src/main/assets/app/app.js'),
+      'utf8',
+    )
+  })
+
+  afterAll(() => {
+    fs.rmSync(project, { recursive: true, force: true })
+  })
+
+  it('lowers the TypeScript app to ES5 for both shells', () => {
+    for (const bundle of Object.values(bundles)) {
+      expect(bundle).not.toMatch(/=>/)
+      expect(bundle).not.toContain('__WEAR_DEV__')
+    }
+  })
+
+  const granted = (plugin: string, method: string): { data?: unknown } => {
+    const answers: Record<string, unknown> = {
+      'Storage.get': { value: null },
+      'SecureStorage.get': { value: null },
+      'Speech.getAvailability': { speech: true, sound: true },
+      'Speech.speak': { completed: true },
+      'SignIn.getAvailability': { platform: true, password: false, web: true },
+      'Health.requestPermissions': { granted: ['heartRate', 'steps'], daily: [] },
+    }
+    return { data: answers[`${plugin}.${method}`] }
+  }
+
+  const disabled = (plugin: string): { error: string } => ({
+    error: `${plugin} is disabled: set "capabilities": { "${RUN_COACH_CAPABILITIES[plugin]}": true } in wear.config.json and run wear sync`,
+  })
+
+  test.each(['watchos', 'wearos'] as const)(
+    'runs a coached run on %s: workout, laps, voice, summary',
+    async platform => {
+      const { host, calls, errors, action, event } = await runWatchBundle(
+        bundles[platform],
+        platform,
+        granted,
+      )
+      expect(host.last.screen.title).toBe('Run Coach')
+      expect(host.last.theme.accent).toBe('#ff6b35')
+
+      await action(host.find('list').onSelect, 'easy')
+      expect(host.last.screen.title).toBe('Easy run')
+      await action(host.find('button', node => node.label === 'Start').onTap)
+      expect(host.last.screen.title).toBe('Easy run')
+      expect(host.find('metric', node => node.label === 'Time').value).toBe('0:00')
+      const called = (plugin: string, method: string) =>
+        calls.filter(call => call.plugin === plugin && call.method === method)
+      expect(called('Health', 'startWorkout')[0].args).toEqual({ activity: 'running' })
+      expect(called('Health', 'startUpdates').map(call => call.args.metric)).toEqual([
+        'heartRate',
+        'steps',
+      ])
+      expect(called('Speech', 'speak')[0].args.text).toBe('Warm-up walk for 5 minutes.')
+
+      // 1500 steps at the default 1 m stride, five minutes in: one lap of 1 km.
+      await event('Health', 'sample', {
+        metric: 'steps',
+        value: 1500,
+        timestamp: Date.now() + 300000,
+      })
+      await event('Health', 'sample', { metric: 'heartRate', value: 150, timestamp: Date.now() })
+      expect(host.find('metric', node => node.label === 'Distance').value).toBe('1.50')
+      expect(host.find('metric', node => node.label === 'Heart rate').value).toBe('150')
+      expect(called('Speech', 'speak').some(call => /^Lap 1, /.test(call.args.text))).toBe(true)
+
+      await action(host.find('button', node => node.label === 'End run').onTap)
+      // The summary replaces the plan and the run: back leads home.
+      expect(host.last.screen.title).toBe('Run')
+      expect(host.last.depth).toBe(1)
+      expect(called('Health', 'endWorkout')[0].args).toEqual({ save: true })
+      expect(called('Storage', 'set').some(call => call.args.key === 'runCoach.history')).toBe(true)
+      await action('__back')
+      expect(host.last.screen.title).toBe('Run Coach')
+      assertValidRenders(host)
+      expect(errors).toEqual([])
+    },
+  )
+
+  test.each(['watchos', 'wearos'] as const)(
+    'sends a guest to the sign-in screen on %s, with the platform sign-in offered',
+    async platform => {
+      const { host, errors, action } = await runWatchBundle(bundles[platform], platform, granted)
+      const more = host.find('list', node => node.items.some((item: Json) => item.id === 'account'))
+      await action(more.onSelect, 'account')
+      expect(host.last.screen.title).toBe('Sign in')
+      const label = platform === 'watchos' ? 'Sign in with Apple' : 'Sign in with Google'
+      expect(host.find('button', node => node.label === label)).toBeDefined()
+      expect(errors).toEqual([])
+    },
+  )
+
+  test.each(['watchos', 'wearos'] as const)(
+    'keeps working on %s when every plugin it uses is turned off',
+    async platform => {
+      const { host, calls, errors, action } = await runWatchBundle(
+        bundles[platform],
+        platform,
+        disabled,
+      )
+      expect(host.last.screen.title).toBe('Run Coach')
+      expect(host.find('text').value).toBe('Guest')
+
+      await action(host.find('list').onSelect, 'intervals')
+      await action(host.find('button', node => node.label === 'Start').onTap)
+      expect(host.last.screen.title).toBe('Intervals')
+      expect(host.find('text', node => node.color === 'warning').value).toBe(
+        'Health is off in this build: time only.',
+      )
+      // Speech answered that it is off: the run does not try to speak.
+      expect(calls.some(call => call.plugin === 'Speech' && call.method === 'speak')).toBe(false)
+
+      await action(host.find('button', node => node.label === 'End run').onTap)
+      expect(host.last.screen.title).toBe('Run')
+      await action('__back')
+
+      const more = host.find('list', node => node.items.some((item: Json) => item.id === 'account'))
+      await action(more.onSelect, 'account')
+      expect(host.last.screen.title).toBe('Sign in')
+      expect(host.find('text', node => node.color === 'critical').value).toBe(
+        'Sign-in is off in this build.',
+      )
+      assertValidRenders(host)
+      expect(errors).toEqual([])
+    },
+  )
+})
+
+/* ------------------------------------------------------------------ */
 /* Links                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -975,7 +1216,7 @@ describe('wear.config.json', () => {
 /* ------------------------------------------------------------------ */
 
 describe('guide hygiene', () => {
-  it("names the workspace packages at their current versions in the example's package.json", () => {
+  it("names the workspace packages at their current versions in the examples' package.json", () => {
     const versions = new Map<string, string>()
     const scan = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -989,12 +1230,18 @@ describe('guide hygiene', () => {
       }
     }
     scan(path.join(ROOT, 'packages'))
-    const manifest = JSON.parse(fs.readFileSync(path.join(EXAMPLE, 'package.json'), 'utf8'))
-    const wanted = { ...manifest.dependencies, ...manifest.devDependencies }
-    const names = Object.keys(wanted).filter(name => name.startsWith('@wearjs/'))
-    expect(names.length).toBeGreaterThan(0)
-    for (const name of names) {
-      expect({ name, range: wanted[name] }).toEqual({ name, range: `^${versions.get(name)}` })
+    for (const example of [EXAMPLE, RUN_COACH]) {
+      const manifest = JSON.parse(fs.readFileSync(path.join(example, 'package.json'), 'utf8'))
+      const wanted = { ...manifest.dependencies, ...manifest.devDependencies }
+      const names = Object.keys(wanted).filter(name => name.startsWith('@wearjs/'))
+      expect(names.length).toBeGreaterThan(0)
+      for (const name of names) {
+        expect({ example: path.basename(example), name, range: wanted[name] }).toEqual({
+          example: path.basename(example),
+          name,
+          range: `^${versions.get(name)}`,
+        })
+      }
     }
   })
 
