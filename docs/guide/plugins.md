@@ -454,6 +454,35 @@ SignIn.<method> failed: Sign in with Apple is not set up for this app (set "watc
 
 The native contract is in the [package README](../../packages/plugins/sign-in/README.md).
 
+### Verifying a sign-in on the server
+
+The server checks every credential before it creates the app's session, and it keeps its own keys and secrets; nothing below runs on the watch.
+
+**A Sign in with Apple identity token** (`idToken` of `signInWithPlatform` on watchOS). It is a JSON Web Token signed by Apple.
+
+- Fetch Apple's public keys from `https://appleid.apple.com/auth/keys` and verify the signature with the key whose `kid` the token's header names.
+- `iss` must be `https://appleid.apple.com`, `exp` in the future, and `nonce` the value the app passed, when it passed one.
+- `aud` must be the client id that asked for the token, the bundle id of the app. Decode a token from the watch app once to see which bundle id it carries, and accept only the ids the server expects.
+- `sub` is the user identifier, the same as `userId`; key the account on it, not on the email.
+
+**The Apple authorization code** (`authorizationCode`). Exchange it right away; it gives the server a refresh token, which it needs to revoke access later.
+
+- `POST https://appleid.apple.com/auth/token`, form-encoded, with `client_id` (the bundle id), `client_secret`, `code` and `grant_type=authorization_code`. A native app sends no `redirect_uri`.
+- The answer holds `access_token`, `refresh_token` and `id_token`. Validating the refresh token about once a day is allowed; more often can be throttled.
+- `client_secret` is a JSON Web Token the server signs with ES256 and the private key from the Apple Developer account, with `kid` (the key id) in the header and the claims `iss` (the team id), `iat`, `exp` (at most six months later), `aud` (`https://appleid.apple.com`) and `sub` (the client id).
+
+**Account deletion.** An app that creates accounts offers their deletion in the app, and an app with Sign in with Apple revokes the user's tokens when the account is deleted: `POST https://appleid.apple.com/auth/revoke` with `client_id`, `client_secret`, `token` and `token_type_hint` (`refresh_token` or `access_token`). It answers 200, also for a token that was already invalid.
+
+**Changes Apple reports.** Apple sends signed server-to-server notifications to one URL registered on the primary App ID (Identifiers, Sign in with Apple, Configure), with the event types `consent-revoked`, `account-deleted`, `email-disabled` and `email-enabled`. On the watch, an account deletion does not fire `revoked`; `getCredentialState` reports it.
+
+**A Google ID token** (`idToken` of `signInWithPlatform` on Wear OS). Verify it with a Google API client library, the way Google recommends, or with the keys at `https://www.googleapis.com/oauth2/v3/certs`.
+
+- `aud` must be the server's web client id, the one passed as `googleServerClientId`; `iss` must be `accounts.google.com` or `https://accounts.google.com`; `exp` in the future; and the nonce the one the app passed, when it passed one.
+- `email_verified` must be true before the server trusts `email`; `hd` names the organization of a Workspace account.
+- `sub` is the user identifier and is never reused; key the account on it. Credential Manager returns an ID token only: access to Google APIs needs a separate authorization on the phone or the server.
+
+**A web sign-in code** (`signInWithWeb`). The server sends the token request to the provider with `grant_type=authorization_code`, `code`, `redirect_uri` (the one in the result), `client_id` and `code_verifier`, and treats the answer as that provider documents.
+
 ## Attestation
 
 `@wearjs/plugin-attestation` gives the app's own server evidence that a request comes from the genuine app on a genuine device: `getAvailability()`, `prepare({ cloudProjectNumber? })`, `createKey()`, `attestKey({ keyId, challenge })`, `assert({ clientData, keyId? })`, and `getDeviceToken()`. It uses App Attest and DeviceCheck on watchOS and the Play Integrity API on Wear OS. The script receives the platform's attestation, assertion or token and sends it to the server; nothing is verified on the watch.

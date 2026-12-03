@@ -328,10 +328,10 @@ keeps alive. In this order:
    web session on the watch on watchOS and with the browser step on the
    phone on Wear OS. The app keeps its session in secure storage; no
    password is typed on the watch, and saved passwords are left out on
-   watchOS, where the password request never completes. Remaining: the
-   `revoked` event on a watch, a run on a Wear OS watch, and the server
-   side in the guide: verifying an Apple sign-in and revoking its tokens
-   when the user deletes the account.
+   watchOS, where the password request never completes. The guide shows
+   what the server verifies and how it revokes Apple tokens when the user
+   deletes the account. Remaining: the `revoked` event on a watch and a
+   run on a Wear OS watch.
 10. **app attestation** — in place behind `capabilities.attestation`:
     evidence for the app's own server that a request comes from the genuine
     app on a genuine device. App Attest keys, attestations and assertions
