@@ -1505,6 +1505,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
 import androidx.wear.compose.material.ButtonDefaults
@@ -1852,7 +1853,7 @@ private fun ChipFlow(chips: List<BodyNode.Chip>, model: RenderModel, renderId: I
         icon = iconVector(chip.icon)?.let { vector ->
           { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
         },
-        label = { Text(chip.label, maxLines = 1) },
+        label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       )
     }
   }
@@ -1985,29 +1986,35 @@ private fun RenderNodeContent(
         )
       }
     }
-    is BodyNode.Button -> Button(
+    // A full-width chip, Wear's control for an action with a text label, and
+    // the counterpart of the full-width watchOS button; Button is the round
+    // control for a single icon.
+    is BodyNode.Button -> Chip(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = when (node.role) {
-        "primary" -> ButtonDefaults.primaryButtonColors()
-        "destructive" -> ButtonDefaults.primaryButtonColors(
+        "primary" -> ChipDefaults.primaryChipColors()
+        "destructive" -> ChipDefaults.primaryChipColors(
           backgroundColor = glanceColor("critical", theme),
           contentColor = Color.Black,
+          iconColor = Color.Black,
         )
-        else -> ButtonDefaults.secondaryButtonColors()
+        else -> ChipDefaults.secondaryChipColors()
       },
-      modifier = Modifier.padding(vertical = 4.dp),
-    ) {
-      val vector = iconVector(node.icon)
-      if (vector == null) {
-        Text(node.label)
-      } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true)
-          Spacer(Modifier.width(6.dp))
-          Text(node.label)
-        }
-      }
-    }
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+      // A name this shell does not know leaves the button without a glyph.
+      icon = iconVector(node.icon)?.let { vector ->
+        { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
+      },
+      label = {
+        Text(
+          node.label,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    )
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
     is BodyNode.Toggle -> ToggleChip(

@@ -706,6 +706,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- Wear OS: a button is a full-width chip, Wear's control for an action with
+  a text label, like the full-width button on watchOS; it was the round
+  icon button, sized to its label. A long button label wraps to two lines
+  and a long chip label ends in an ellipsis.
 - Accessibility of the rendered screens: a section header (and, on Wear OS,
   the screen title) is announced as a heading, a metric's label, value and
   unit are read as one item, and the Wear OS progress ring reports its
