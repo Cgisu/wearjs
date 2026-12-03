@@ -864,6 +864,49 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/core`: removing a listener handle a second time no longer drops
+  the listeners added to the same event since the first removal.
+- `@wearjs/core`: `registerPlugin` behaves the same on both watches. The
+  implementation is resolved at registration on watchOS too, as it already
+  was on Wear OS; every method returns a promise and a method that throws
+  synchronously rejects; and a plugin can be awaited or returned from an
+  async function, which never settled before. The registration error for an
+  async watch factory reads
+  `Plugin "<name>" needs a synchronous implementation on <platform>`.
+- `@wearjs/plugin-motion`: with two accelerometer listeners on watchOS, the
+  second received values scaled twice (1 g read as 96.17 m/s²). Each listener
+  now gets its own scaled copy and the event is left unchanged.
+- `@wearjs/wearx` and `@wearjs/ui`: a store subscriber, a `whenever`
+  callback or a theme listener that throws no longer stops the ones after
+  it, so the screen still renders. Every one runs, then the first error is
+  thrown.
+- `@wearjs/ui`: failures that went unreported are reported: a render the
+  watchOS or Wear OS shell rejects (`drawing render <renderId>`), the
+  rejection of an async handler (`handler on screen "<id>"`), and the
+  rejection of an async `onEnter`, `onLeave`, `onPause` or `onResume`.
+- `@wearjs/ui`: a hook that throws no longer leaves the runtime's stack
+  apart from the shell's. `back` removes the screen even when its `onLeave`
+  throws, `start()` runs `home`'s `onEnter` and every restored `onEnter`
+  even when one throws, and a guard that throws blocks the navigation; each
+  is reported with the screen id. A tree that cannot be serialized (two
+  buttons with `primaryAction`) is reported as a failed render, as a
+  throwing screen function is, instead of making `start()` or a `set`
+  throw.
+- `@wearjs/ui`: a restored stack runs the `canEnter` guard of each screen
+  above `home` again and ends below the first one that blocks, redirects or
+  throws. Guards were skipped on the grounds that their state was restored,
+  which is not so for wearx stores.
+- `@wearjs/ui`: the builders turn text props given as numbers (a `text`
+  value, labels, units, list item ids) into strings, and a `progressRing`,
+  `slider` or `stepper` value that is `NaN` or infinite into the low end of
+  its range. watchOS dropped the whole frame on either.
+- `@wearjs/plugin-phone-link` and `@wearjs/plugin-notifications`: a failed
+  pull of queued messages or held actions is reported instead of being an
+  unhandled rejection.
+- `@wearjs/plugin-buttons`: when turning capture on fails, the failure is
+  reported and `addListener` rejects without keeping the listener, so a
+  later `addListener` asks for capture again; before, no later listener
+  ever did.
 - The inspector's header counts read "1 render", "1 error" and "1 warning"
   in the singular.
 - Wear OS: each entry of a list at the top of a screen is its own item of

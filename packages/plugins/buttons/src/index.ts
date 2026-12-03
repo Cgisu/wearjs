@@ -4,6 +4,7 @@ import {
   getPlatform,
   onDevPluginEvent,
   registerPlugin,
+  reportError,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -45,6 +46,9 @@ const checkEvent = (event: unknown): 'press' => {
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeButtons implements ButtonsPlugin {
   private listeners = 0
+  // The capture request of the current listeners, shared by those added
+  // while it is in flight.
+  private capture?: Promise<unknown>
 
   getButtons(): Promise<{ buttons: HardwareButton[] }> {
     return getBridge(getPlatform()).call('Buttons', 'getButtons')
@@ -58,7 +62,19 @@ class BridgeButtons implements ButtonsPlugin {
     const bridge = getBridge(getPlatform())
     const handle = bridge.addListener('Buttons', 'press', listener as (data: unknown) => void)
     this.listeners += 1
-    if (this.listeners === 1) await bridge.call('Buttons', 'setCapture', { capture: true })
+    if (!this.capture) this.capture = bridge.call('Buttons', 'setCapture', { capture: true })
+    const capture = this.capture
+    try {
+      await capture
+    } catch (error) {
+      // Without the capture the listener would never hear a press: take it
+      // back, so that a later addListener asks for the capture again.
+      handle.remove()
+      this.listeners -= 1
+      if (this.capture === capture) this.capture = undefined
+      reportError(error, 'Buttons capture')
+      throw error
+    }
     let removed = false
     return {
       remove: () => {
@@ -68,6 +84,7 @@ class BridgeButtons implements ButtonsPlugin {
         this.listeners -= 1
         // The shell gives the buttons back to the primary action and the system.
         if (this.listeners === 0) {
+          this.capture = undefined
           bridge.call('Buttons', 'setCapture', { capture: false }).catch(() => undefined)
         }
       },

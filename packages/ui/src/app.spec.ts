@@ -1,4 +1,11 @@
-import { onDevtoolsCommand, setPlatform, resetPlatform, setErrorReporter } from '@wearjs/core'
+import {
+  onDevtoolsCommand,
+  setPlatform,
+  resetBridge,
+  resetPlatform,
+  setErrorReporter,
+  type BridgeGlobals,
+} from '@wearjs/core'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore, endCollect } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
@@ -1044,5 +1051,211 @@ describe('injected host', () => {
     app.start()
     expect(injected.payloads).toHaveLength(0)
     app.stop()
+  })
+})
+
+describe('failures on the render, hook and handler paths', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+  const collect = () => {
+    const reported: [string, string][] = []
+    setErrorReporter((error, context) =>
+      reported.push([error instanceof Error ? error.message : String(error), context]),
+    )
+    return reported
+  }
+
+  it('re-renders the screen when a store subscriber registered before start throws', () => {
+    collect()
+    const store = createStore({ state: { v: 1 } })
+    store.whenever(
+      s => s.v,
+      () => {
+        throw new Error('effect failed')
+      },
+    )
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: { home: () => screen({ title: `v ${store.select(s => s.v)}`, body: [] }) },
+    })
+    const { host, last } = makeHost()
+    app.start(host)
+    expect(() => store.setState({ v: 2 })).toThrow('effect failed')
+    expect(last().screen.title).toBe('v 2')
+    app.stop()
+  })
+
+  it('reports a render the shell rejects', async () => {
+    const g = globalThis as { WearWatchosBridge?: unknown } & BridgeGlobals
+    const reported = collect()
+    resetBridge()
+    g.WearWatchosBridge = {
+      postMessage: (raw: string) => {
+        const request = JSON.parse(raw) as { callbackId: string; method: string }
+        if (request.method === 'render') {
+          setTimeout(() => g.__wearNativeResponse?.(request.callbackId, undefined, 'bad tree'))
+        }
+      },
+    }
+    setPlatform('watchos')
+    const app = makeApp()
+    try {
+      app.start()
+      await flush()
+      await flush()
+      expect(reported).toEqual([['bad tree', 'drawing render 1']])
+    } finally {
+      app.stop()
+      resetBridge()
+      delete g.WearWatchosBridge
+    }
+  })
+
+  it('reports a handler whose promise rejects, with the screen id', async () => {
+    const reported = collect()
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: () =>
+          screen({
+            title: 'Home',
+            body: [
+              button({
+                label: 'Later',
+                onTap: async () => {
+                  await Promise.resolve()
+                  throw new Error('later')
+                },
+              }),
+            ],
+          }),
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+    act({ handlerId: 'h1', renderId: last().renderId })
+    await flush()
+    expect(reported).toEqual([['later', 'handler on screen "home"']])
+  })
+
+  it('reports async onEnter and onLeave rejections with the screen id', async () => {
+    const reported = collect()
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: ({ navigate }) =>
+          screen({ title: 'Home', body: [button({ label: 'Go', onTap: () => navigate('a') })] }),
+        a: {
+          render: () => screen({ title: 'A', body: [] }),
+          onEnter: async () => {
+            throw new Error('enter failed')
+          },
+          onLeave: async () => {
+            throw new Error('leave failed')
+          },
+        },
+      },
+    })
+    const { host } = makeHost()
+    app.start(host)
+    app.navigate('a')
+    app.back()
+    await flush()
+    expect(reported).toEqual([
+      ['enter failed', 'onEnter of screen "a"'],
+      ['leave failed', 'onLeave of screen "a"'],
+    ])
+  })
+
+  it('pops the screen and draws the one below when onLeave throws on back', () => {
+    const reported = collect()
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: ({ navigate }) =>
+          screen({ title: 'Home', body: [button({ label: 'Go', onTap: () => navigate('a') })] }),
+        a: {
+          render: () => screen({ title: 'A', body: [] }),
+          onLeave: () => {
+            throw new Error('leave failed')
+          },
+        },
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+    app.navigate('a')
+    expect(() => act({ handlerId: BACK_ACTION })).not.toThrow()
+    expect(app.currentScreen()).toBe('home')
+    expect(last().screen.title).toBe('Home')
+    expect(reported).toEqual([['leave failed', 'onLeave of screen "a"']])
+  })
+
+  it('runs home onEnter and reports when the first render has two primary actions', () => {
+    const reported = collect()
+    const entered = jest.fn()
+    const go = button({ label: 'Go', onTap: () => undefined, primaryAction: true })
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: { render: () => screen({ title: 'Run', body: [go, go] }), onEnter: entered },
+      },
+    })
+    const { host, payloads } = makeHost()
+    expect(() => app.start(host)).not.toThrow()
+    expect(entered).toHaveBeenCalledTimes(1)
+    expect(payloads).toHaveLength(0)
+    expect(reported).toEqual([
+      [
+        'screen "Run" has 2 buttons with primaryAction; a screen has at most one',
+        'render of screen "home"',
+      ],
+    ])
+  })
+
+  it('blocks the navigation and reports when a guard throws', () => {
+    const reported = collect()
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        a: {
+          render: () => screen({ title: 'A', body: [] }),
+          canEnter: () => {
+            throw new Error('guard failed')
+          },
+        },
+      },
+    })
+    const { host } = makeHost()
+    app.start(host)
+    expect(() => app.navigate('a')).not.toThrow()
+    expect(app.currentScreen()).toBe('home')
+    expect(reported).toEqual([['guard failed', 'canEnter of screen "a"']])
+  })
+
+  it('blocks the navigation and reports when a guard returns a promise', async () => {
+    const reported = collect()
+    const app = defineApp<State>({
+      state: { hr: 1 },
+      screens: {
+        home: () => screen({ title: 'Home', body: [] }),
+        a: {
+          render: () => screen({ title: 'A', body: [] }),
+          canEnter: (async () => {
+            throw new Error('async guard failed')
+          }) as unknown as () => boolean,
+        },
+      },
+    })
+    const { host, payloads } = makeHost()
+    app.start(host)
+    expect(() => app.navigate('a')).not.toThrow()
+    expect(app.currentScreen()).toBe('home')
+    expect(payloads).toHaveLength(1)
+    await flush()
+    expect(reported).toEqual([
+      ['a guard returned a promise; canEnter decides synchronously', 'canEnter of screen "a"'],
+      ['async guard failed', 'canEnter of screen "a"'],
+    ])
   })
 })

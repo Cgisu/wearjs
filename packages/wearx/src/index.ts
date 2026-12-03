@@ -129,9 +129,17 @@ export function createStore<S extends object, C = object, A = object>(
         }
       }
     }
+    // Every subscriber runs, so a failing `whenever` cannot keep a screen
+    // from re-rendering; the first failure is thrown once all have run.
+    let failure: { error: unknown } | undefined
     for (const listener of Array.from(listeners)) {
-      listener()
+      try {
+        listener()
+      } catch (error) {
+        if (!failure) failure = { error }
+      }
     }
+    if (failure) throw failure.error
   }
   const subscribe = (listener: Listener): (() => void) => {
     listeners.add(listener)

@@ -156,16 +156,14 @@ function recordSession(): DevtoolsEvent[] {
           title: 'Details',
           body: [
             card({
-              body: [
-                text({ value: `Workout ${String(params.id)}`, role: 'caption', color: 'muted' }),
-              ],
+              body: [text(`Workout ${String(params.id)}`, { role: 'caption', color: 'muted' })],
             }),
           ],
         }),
       settings: {
         // A locked app sends the user to the PIN screen first.
         canEnter: ({ state }) => (state.unlocked ? true : { redirect: 'pin' }),
-        render: () => screen({ title: 'Settings', body: [text({ value: 'Preferences' })] }),
+        render: () => screen({ title: 'Settings', body: [text('Preferences')] }),
       },
       pin: ({ set }) =>
         screen({

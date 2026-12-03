@@ -95,6 +95,10 @@ the events above with `emitPluginEvent("PhoneLink", <event>, <json>)`.
 | `ackQueued`     | `{ "ids": [ … ] }`     | — (removes those messages)                               |
 | `isReachable`   | —                      | `{ "reachable": bool }`                                  |
 
+A `takeQueued` or `ackQueued` that fails while the plugin hands queued
+messages to the `message` listeners is reported as
+`[wear] PhoneLink queued messages: ...`.
+
 ## The phone app
 
 - **watchOS:** the iOS container of the generated project becomes an iPhone

@@ -162,16 +162,21 @@ class BridgePhoneLink implements PhoneLinkPlugin {
     this.messageListeners.add(listener)
     if (!this.watchingQueue) {
       this.watchingQueue = getBridge(getPlatform()).addListener('PhoneLink', 'queued', () =>
-        this.pullQueued(),
+        this.pullQueuedReported(),
       )
     }
-    void this.pullQueued()
+    this.pullQueuedReported()
     return {
       remove: async () => {
         this.messageListeners.delete(listener)
         await handle.remove()
       },
     }
+  }
+
+  /** {@link pullQueued} started from an event or a new listener: nothing awaits it, so a failure is reported. */
+  private pullQueuedReported(): void {
+    this.pullQueued().catch((error: unknown) => reportError(error, 'PhoneLink queued messages'))
   }
 
   /** Hands the shell's queued messages to the listeners, then acknowledges them. */

@@ -86,17 +86,36 @@ export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
 }
 
-export const screen = (props: { title?: string; body: AuthoredBodyNode[] }): AuthoredScreen => ({
-  type: 'screen',
-  ...props,
-})
+// App data often puts a number where the schema wants text, and a division
+// by zero gives NaN. The watchOS decoder drops the whole frame on either, so
+// the builders turn the text props they are given into strings (absent ones
+// stay absent) and a required number that is not finite into the low end of
+// its range.
+function withText<T extends object>(node: T, keys: (keyof T)[]): T {
+  for (const key of keys) {
+    const value = node[key]
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      node[key] = String(value) as T[keyof T]
+    }
+  }
+  return node
+}
+
+const finiteOr = (value: unknown, fallback: number): number => {
+  const number = Number(value)
+  // The global isFinite, on a number already, runs on every engine.
+  return isFinite(number) ? number : fallback
+}
+
+export const screen = (props: { title?: string; body: AuthoredBodyNode[] }): AuthoredScreen =>
+  withText<AuthoredScreen>({ type: 'screen', ...props }, ['title'])
 
 export const text = (
   value: string,
   props: { role?: TextRole; color?: GlanceColor } = {},
 ): TextNode => ({
   type: 'text',
-  value,
+  value: String(value),
   ...props,
 })
 
@@ -105,15 +124,22 @@ export const metric = (props: {
   value: string | number
   unit?: string
   color?: GlanceColor
-}): MetricNode => ({
-  type: 'metric',
-  ...props,
-  value: String(props.value),
-})
+}): MetricNode =>
+  withText<MetricNode>(
+    {
+      type: 'metric',
+      ...props,
+      value: String(props.value),
+    },
+    ['label', 'unit'],
+  )
 
 export const list = (props: { items: ListItem[]; onSelect?: SelectHandler }): AuthoredList => ({
   type: 'list',
   ...props,
+  items: Array.isArray(props.items)
+    ? props.items.map(item => withText<ListItem>({ ...item }, ['id', 'label', 'detail']))
+    : props.items,
 })
 
 export const button = (props: {
@@ -122,20 +148,21 @@ export const button = (props: {
   role?: 'primary' | 'destructive'
   icon?: IconName
   primaryAction?: boolean
-}): AuthoredButton => ({
-  type: 'button',
-  ...props,
-})
+}): AuthoredButton => withText<AuthoredButton>({ type: 'button', ...props }, ['label'])
 
 export const progressRing = (props: {
   value: number
   label?: string
   color?: GlanceColor
-}): ProgressRingNode => ({
-  type: 'progressRing',
-  ...props,
-  value: Math.min(1, Math.max(0, props.value)),
-})
+}): ProgressRingNode =>
+  withText<ProgressRingNode>(
+    {
+      type: 'progressRing',
+      ...props,
+      value: Math.min(1, Math.max(0, finiteOr(props.value, 0))),
+    },
+    ['label'],
+  )
 
 export const spacer = (): SpacerNode => ({ type: 'spacer' })
 
@@ -143,7 +170,7 @@ export const toggle = (props: {
   label: string
   value: boolean
   onChange: ChangeHandler
-}): AuthoredToggle => ({ type: 'toggle', ...props })
+}): AuthoredToggle => withText<AuthoredToggle>({ type: 'toggle', ...props }, ['label'])
 
 export const card = (props: { body: AuthoredBodyNode[] }): AuthoredCard => ({
   type: 'card',
@@ -152,7 +179,7 @@ export const card = (props: { body: AuthoredBodyNode[] }): AuthoredCard => ({
 
 export const sectionHeader = (label: string): SectionHeaderNode => ({
   type: 'sectionHeader',
-  label,
+  label: String(label),
 })
 
 export const divider = (): DividerNode => ({ type: 'divider' })
@@ -174,7 +201,7 @@ export const image = (props: {
   height?: number
   fit?: ImageFit
   radius?: number
-}): ImageNode => ({ type: 'image', ...props })
+}): ImageNode => withText<ImageNode>({ type: 'image', ...props }, ['alt'])
 
 /**
  * Pick a number in a range. `onChange` receives a number on the step grid
@@ -188,7 +215,11 @@ export const slider = (props: {
   label?: string
   color?: GlanceColor
   onChange: NumberChangeHandler
-}): AuthoredSlider => ({ type: 'slider', ...props })
+}): AuthoredSlider =>
+  withText<AuthoredSlider>(
+    { type: 'slider', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
+    ['label'],
+  )
 
 /** Raise or lower a number one step at a time; a bound left out leaves that side open. */
 export const stepper = (props: {
@@ -199,7 +230,11 @@ export const stepper = (props: {
   label?: string
   unit?: string
   onChange: NumberChangeHandler
-}): AuthoredStepper => ({ type: 'stepper', ...props })
+}): AuthoredStepper =>
+  withText<AuthoredStepper>(
+    { type: 'stepper', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
+    ['label', 'unit'],
+  )
 
 /** A compact pill that is tapped, optionally drawn as selected. */
 export const chip = (props: {
@@ -207,6 +242,6 @@ export const chip = (props: {
   selected?: boolean
   icon?: IconName
   onTap: TapHandler
-}): AuthoredChip => ({ type: 'chip', ...props })
+}): AuthoredChip => withText<AuthoredChip>({ type: 'chip', ...props }, ['label'])
 
 export type BodyNodes = BodyNode[]

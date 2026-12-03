@@ -1,4 +1,4 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { BridgeGlobals, getBridge, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
 import {
   BridgeMotion,
   DevMotion,
@@ -86,6 +86,26 @@ describe('BridgeMotion', () => {
       expect(received[0].samples[0]).toEqual({ x: 0, y: 0.5 * factor, z: -1 * factor, t: 1 })
       resetBridge()
     }
+  })
+
+  it('scales watchOS acceleration once for every listener, without changing the event', async () => {
+    fakeShell('watchos')
+    const plugin = new BridgeMotion()
+    const first: AxisBatch[] = []
+    const second: AxisBatch[] = []
+    await plugin.addListener('accelerometer', data => first.push(data))
+    await plugin.addListener('accelerometer', data => second.push(data))
+    const raw: unknown[] = []
+    getBridge('watchos').addListener('Motion', 'accelerometer', data => raw.push(data))
+    ;(globalThis as BridgeGlobals).__wearNativeEvent?.(
+      'Motion',
+      'accelerometer',
+      JSON.stringify({ samples: [{ x: 1, y: 0, z: 0, t: 1 }] }),
+    )
+    await flush()
+    expect(first[0].samples[0].x).toBe(STANDARD_GRAVITY)
+    expect(second[0].samples[0].x).toBe(STANDARD_GRAVITY)
+    expect(raw).toEqual([{ samples: [{ x: 1, y: 0, z: 0, t: 1 }] }])
   })
 
   it('passes gyroscope, steps and altitude through unchanged', async () => {

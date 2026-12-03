@@ -307,15 +307,20 @@ class BridgeNotifications implements NotificationsPlugin {
     this.listeners.add(listener)
     if (!this.watching) {
       this.watching = getBridge(getPlatform()).addListener('Notifications', 'actions', () =>
-        this.pull(),
+        this.pullReported(),
       )
     }
-    void this.pull()
+    this.pullReported()
     return {
       remove: async () => {
         this.listeners.delete(listener)
       },
     }
+  }
+
+  /** {@link pull} started from an event or a new listener: nothing awaits it, so a failure is reported. */
+  private pullReported(): void {
+    this.pull().catch((error: unknown) => reportError(error, 'Notifications actions'))
   }
 
   /** Hands the actions the shell holds to the listeners, in the order they were chosen. */

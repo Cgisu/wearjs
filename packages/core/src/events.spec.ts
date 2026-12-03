@@ -36,6 +36,20 @@ describe('EventEmitter', () => {
     expect(reporter.mock.calls[0][1]).toContain('tick')
   })
 
+  it('keeps listeners added after an old handle is removed a second time', () => {
+    const emitter = new EventEmitter()
+    const a = jest.fn()
+    const b = jest.fn()
+    const handleA = emitter.addListener('tick', a)
+    handleA.remove()
+    emitter.addListener('tick', b)
+    handleA.remove()
+    emitter.emit('tick', 1)
+    expect(b).toHaveBeenCalledWith(1)
+    expect(a).not.toHaveBeenCalled()
+    expect(emitter.listenerCount('tick')).toBe(1)
+  })
+
   it('removes all listeners per event or globally', () => {
     const emitter = new EventEmitter()
     emitter.addListener('a', jest.fn())

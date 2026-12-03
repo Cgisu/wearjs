@@ -63,7 +63,11 @@ interface State {
   note?: string
 }
 
-const build = (extra: Record<string, unknown> = {}, log: string[] = []) =>
+const build = (
+  extra: Record<string, unknown> = {},
+  log: string[] = [],
+  detailHooks: Record<string, unknown> = {},
+) =>
   defineApp<State>({
     state: { count: 0 },
     screens: {
@@ -84,6 +88,7 @@ const build = (extra: Record<string, unknown> = {}, log: string[] = []) =>
         canEnter: () => {
           log.push('guard:detail')
         },
+        ...detailHooks,
       },
       more: {
         render: () => screen({ title: 'More', body: [] }),
@@ -192,6 +197,28 @@ describe('app hooks', () => {
     expect(ctrl.saved).toHaveLength(1)
     app.navigate('more')
     expect(app.currentScreen()).toBe('more')
+  })
+
+  it('reports an async hook whose promise rejects', async () => {
+    const reported: unknown[] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    const ctrl = makeHost()
+    build({
+      onPause: async () => {
+        throw new Error('pause failed')
+      },
+      onResume: async () => {
+        throw new Error('resume failed')
+      },
+    }).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.phase('inactive')
+    ctrl.phase('active')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(reported).toEqual([
+      ['pause failed', 'onPause of the app'],
+      ['resume failed', 'onResume of the app'],
+    ])
   })
 
   it('stops listening after stop() and works with a host without lifecycle support', () => {
@@ -388,12 +415,65 @@ describe('restoring', () => {
     expect(ctrl.seeded[0].map(payload => payload.canGoBack)).toEqual([false, true])
   })
 
-  it('runs onEnter for each frame from the bottom, with its own params, and no guards', () => {
+  it('runs the guards again, then onEnter for each frame from the bottom, with its own params', () => {
     const log: string[] = []
     const ctrl = makeHost()
     setRestore(snapshot())
     build({ restore: true }, log).start(ctrl.host)
-    expect(log).toEqual(['enter:home', 'enter:detail:a', 'enter:more'])
+    expect(log).toEqual(['guard:detail', 'enter:home', 'enter:detail:a', 'enter:more'])
+  })
+
+  it.each([
+    ['refuses', () => false],
+    ['redirects', () => ({ redirect: 'more' })],
+    [
+      'throws',
+      () => {
+        throw new Error('guard failed')
+      },
+    ],
+    ['returns a promise', async () => true],
+  ])('ends the restored stack below a screen whose guard %s', (name, canEnter) => {
+    const reported: unknown[] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    const log: string[] = []
+    const ctrl = makeHost()
+    const app = build({ restore: true }, log, { canEnter })
+    setRestore(snapshot())
+    app.start(ctrl.host)
+    expect(app.currentScreen()).toBe('home')
+    expect(ctrl.payloads[0].screen.title).toBe('Home')
+    expect(ctrl.payloads[0].depth).toBe(0)
+    expect(ctrl.seeded).toEqual([])
+    expect(log).toEqual(['enter:home'])
+    // The restored state is kept.
+    expect(JSON.stringify(ctrl.payloads[0])).toContain('count 7')
+    const expected: Record<string, unknown[]> = {
+      throws: [['guard failed', 'canEnter of screen "detail"']],
+      'returns a promise': [
+        [
+          'a guard returned a promise; canEnter decides synchronously',
+          'canEnter of screen "detail"',
+        ],
+      ],
+    }
+    expect(reported).toEqual(expected[name] ?? [])
+  })
+
+  it('runs each restored onEnter even when one throws', () => {
+    const reported: unknown[] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    const log: string[] = []
+    const ctrl = makeHost()
+    const app = build({ restore: true }, log, {
+      onEnter: () => {
+        throw new Error('enter failed')
+      },
+    })
+    setRestore(snapshot())
+    app.start(ctrl.host)
+    expect(log).toEqual(['guard:detail', 'enter:home', 'enter:more'])
+    expect(reported).toEqual([['enter failed', 'onEnter of screen "detail"']])
   })
 
   it('starts normally for a snapshot that names a missing screen', () => {

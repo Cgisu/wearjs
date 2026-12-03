@@ -20,7 +20,9 @@ export class EventEmitter {
     return {
       remove: () => {
         set.delete(listener as EventListener)
-        if (set.size === 0) {
+        // A handle removed again after its set emptied must not drop the set
+        // that listeners added since then live in.
+        if (set.size === 0 && this.listeners.get(event) === set) {
           this.listeners.delete(event)
         }
       },

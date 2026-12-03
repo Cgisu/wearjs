@@ -125,15 +125,19 @@ function registerPlugin<T extends object>(
 
 Register a cross-platform plugin.
 
-Returns the plugin API. Where `Proxy` exists (QuickJS, node, browsers) the
-implementation for the detected platform is resolved lazily on the first
-method call, and its factory may be async. The Wear OS engine has no
-`Proxy`, so there the implementation is resolved eagerly at registration
-and its factory must be synchronous — keep the `watchos` and `wearos`
-factories synchronous and reserve async factories for `dev`. When the
-platform has no implementation the `fallback` option is used, then `dev`;
-if none exists the call rejects with [`UnimplementedError`](#unimplementederror) (without
-`Proxy`, registration throws it).
+Returns the plugin API, whose every method returns a promise; a method
+that throws synchronously rejects instead. The API can be awaited and
+returned from an async function. On a watch (`watchos` and `wearos`) the
+implementation is resolved at registration, so its factory must be
+synchronous: keep the `watchos` and `wearos` factories synchronous and
+reserve async factories for `dev`. In development (`dev`, where `Proxy`
+exists) it is resolved lazily on the first method call, and its factory
+may be async. When the platform has no implementation the `fallback`
+option is used, then `dev`. If none exists, registration throws
+[`UnimplementedError`](#unimplementederror) on a watch, and the first call rejects with it
+in development. A method the implementation lacks is `undefined` on a
+watch, so calling it throws a `TypeError`; in development the call
+rejects with [`UnimplementedError`](#unimplementederror).
 
 ```ts
 const Haptics = registerPlugin<HapticsPlugin>('Haptics', {

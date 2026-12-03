@@ -377,7 +377,7 @@ No native bridge available on platform "<platform>"
 Bridge calls need a watch shell. In `wear dev` and in tests the `dev` implementation is used instead; this message means a plugin without one was called off a watch.
 
 ```text message
-Plugin "<name>" needs a synchronous implementation on <platform> (no Proxy)
+Plugin "<name>" needs a synchronous implementation on <platform>
 ```
 
 A `watchos` or `wearos` factory returned a promise. Make the factory synchronous.

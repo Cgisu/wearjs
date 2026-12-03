@@ -38,10 +38,10 @@ describe('registerPlugin', () => {
     await expect(plugin.echo('x')).resolves.toBe('fallback')
   })
 
-  it('supports async factories, resolved lazily and once', async () => {
-    setPlatform('wearos')
+  it('supports async factories in development, resolved lazily and once', async () => {
+    setPlatform('dev')
     const factory = jest.fn(async () => ({ echo: async (value: string) => `lazy:${value}` }))
-    const plugin = registerPlugin<EchoPlugin>('Echo', { wearos: factory })
+    const plugin = registerPlugin<EchoPlugin>('Echo', { dev: factory })
 
     expect(factory).not.toHaveBeenCalled()
     await expect(plugin.echo('a')).resolves.toBe('lazy:a')
@@ -49,12 +49,82 @@ describe('registerPlugin', () => {
     expect(factory).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects with UnimplementedError when no implementation exists', async () => {
-    setPlatform('watchos')
+  it('rejects with UnimplementedError at the call in development when no implementation exists', async () => {
+    setPlatform('dev')
     const plugin = registerPlugin<EchoPlugin>('Echo', {
       wearos: { echo: async value => value },
     })
     await expect(plugin.echo('hi')).rejects.toBeInstanceOf(UnimplementedError)
+  })
+
+  it.each(['watchos', 'wearos'] as const)(
+    'throws UnimplementedError at registration on %s when no implementation exists',
+    platform => {
+      setPlatform(platform)
+      expect(() => registerPlugin<EchoPlugin>('Echo', {})).toThrow(UnimplementedError)
+    },
+  )
+
+  it.each(['dev', 'watchos', 'wearos'] as const)('can be awaited on %s', async platform => {
+    setPlatform(platform)
+    const plugin = registerPlugin<EchoPlugin>('Echo', {
+      [platform]: { echo: async (value: string) => value },
+    })
+    expect((plugin as unknown as { then?: unknown }).then).toBeUndefined()
+    const settled = await Promise.race([
+      (async () => plugin)().then(() => 'settled'),
+      new Promise(resolve => setTimeout(() => resolve('pending'), 50)),
+    ])
+    expect(settled).toBe('settled')
+    await expect((await plugin).echo('hi')).resolves.toBe('hi')
+  })
+
+  it.each(['dev', 'watchos', 'wearos'] as const)(
+    'turns a synchronous throw into a rejection on %s',
+    async platform => {
+      setPlatform(platform)
+      const plugin = registerPlugin<EchoPlugin>('Echo', {
+        [platform]: () => ({
+          echo: (value: string): Promise<string> => {
+            throw new Error(`bad ${value}`)
+          },
+        }),
+      })
+      let call: Promise<string> | undefined
+      expect(() => {
+        call = plugin.echo('input')
+      }).not.toThrow()
+      await expect(call).rejects.toThrow('bad input')
+    },
+  )
+
+  it('rejects an async factory at registration on a watch', () => {
+    setPlatform('watchos')
+    expect(() =>
+      registerPlugin<EchoPlugin>('Echo', {
+        watchos: async () => ({ echo: async value => value }),
+      }),
+    ).toThrow('Plugin "Echo" needs a synchronous implementation on watchos')
+  })
+
+  it('calls class methods on the instance and returns a promise for each', async () => {
+    setPlatform('watchos')
+    class Base {
+      protected prefix = 'base'
+      tag(value: string): string {
+        return `${this.prefix}:${value}`
+      }
+    }
+    class Echo extends Base implements EchoPlugin {
+      async echo(value: string): Promise<string> {
+        return this.tag(value)
+      }
+    }
+    const plugin = registerPlugin<EchoPlugin & { tag(value: string): Promise<string> }>('Echo', {
+      watchos: () => new Echo() as unknown as EchoPlugin & { tag(value: string): Promise<string> },
+    })
+    await expect(plugin.echo('a')).resolves.toBe('base:a')
+    await expect(plugin.tag('b')).resolves.toBe('base:b')
   })
 
   it('rejects when the implementation is missing the method', async () => {
@@ -94,5 +164,31 @@ describe('registerPlugin', () => {
         }),
       ).toThrow(/synchronous implementation/)
     })
+
+    it.each(['watchos', 'wearos', 'dev'] as const)(
+      'runs a registered plugin on %s: methods, sync throws and await',
+      async platform => {
+        setPlatform(platform)
+        class Counter {
+          private count = 0
+          async increment(): Promise<number> {
+            this.count += 1
+            return this.count
+          }
+          fail(): Promise<void> {
+            throw new Error('failed at once')
+          }
+        }
+        const plugin = registerPlugin<Counter>('Counter', { [platform]: () => new Counter() })
+        await expect(plugin.increment()).resolves.toBe(1)
+        await expect(plugin.increment()).resolves.toBe(2)
+        let call: Promise<void> | undefined
+        expect(() => {
+          call = plugin.fail()
+        }).not.toThrow()
+        await expect(call).rejects.toThrow('failed at once')
+        await expect((async () => plugin)()).resolves.toBe(plugin)
+      },
+    )
   })
 })

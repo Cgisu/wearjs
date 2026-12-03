@@ -31,11 +31,13 @@ export const Battery = registerPlugin<BatteryPlugin>('Battery', {
 })
 ```
 
-Keep the `watchos` and `wearos` factories synchronous: the Wear OS engine has
-no `Proxy`, so the implementation is resolved at registration there rather
-than lazily on first call, and an async factory is rejected. The `dev` entry
-keeps the same code running in node and browsers during development and
-testing.
+Keep the `watchos` and `wearos` factories synchronous: on both watches the
+implementation is resolved at registration rather than lazily on first call
+(the Wear OS engine has no `Proxy`), and an async factory is rejected. Every
+method returns a promise, a synchronous throw becomes a rejection, and the
+plugin can be awaited. A missing implementation is found at import on a
+watch and at the first call in development. The `dev` entry keeps the same
+code running in node and browsers during development and testing.
 
 ## License
 

@@ -159,7 +159,8 @@ rejects with the pending-limit message when the pending count would pass 64
 (notifications shown now do not count). `getPending` returns the scheduled
 ones not yet shown, in the shape they were scheduled with. The shell holds
 chosen actions (at most 20, oldest dropped) and emits the event `actions`
-(`{}`) each time one arrives; the plugin then calls `takeActions`.
+(`{}`) each time one arrives; the plugin then calls `takeActions`. A
+`takeActions` that fails is reported as `[wear] Notifications actions: ...`.
 
 ### watchOS (UserNotifications)
 

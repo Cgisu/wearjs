@@ -89,6 +89,26 @@ describe('createStore', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('runs every subscriber when one throws, then throws the first error', () => {
+    const store = createStore({ state: { n: 0 } })
+    const seen: string[] = []
+    store.whenever(
+      s => s.n,
+      () => {
+        seen.push('first')
+        throw new Error('first failed')
+      },
+    )
+    store.subscribe(() => {
+      seen.push('second')
+      throw new Error('second failed')
+    })
+    store.subscribe(() => seen.push('third'))
+    expect(() => store.setState({ n: 1 })).toThrow('first failed')
+    expect(seen).toEqual(['first', 'second', 'third'])
+    expect(store.getState().n).toBe(1)
+  })
+
   it('select reads a slice and registers the store with an active collector', () => {
     const store = makeStore()
     store.setState({ hr: 65 })

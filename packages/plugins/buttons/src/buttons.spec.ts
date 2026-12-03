@@ -1,4 +1,10 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import {
+  BridgeGlobals,
+  resetBridge,
+  resetPlatform,
+  setErrorReporter,
+  setPlatform,
+} from '@wearjs/core'
 import { BridgeButtons, Buttons, DevButtons, type ButtonPress } from './index'
 
 afterEach(() => {
@@ -59,6 +65,53 @@ describe('BridgeButtons', () => {
       { method: 'setCapture', args: { capture: true } },
       { method: 'setCapture', args: { capture: false } },
     ])
+  })
+
+  it('undoes a listener whose capture fails, so a later one asks again', async () => {
+    const calls: unknown[] = []
+    let failures = 1
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
+      postMessage: (raw: string) => {
+        const request = JSON.parse(raw)
+        calls.push(request.args)
+        const error = failures-- > 0 ? 'capture refused' : undefined
+        setTimeout(() =>
+          (globalThis as BridgeGlobals).__wearNativeResponse?.(
+            request.callbackId,
+            undefined,
+            error,
+          ),
+        )
+      },
+    }
+    setPlatform('wearos')
+    const reported: [string, string][] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    const plugin = new BridgeButtons()
+    const failed: ButtonPress[] = []
+    const both = [
+      plugin.addListener('press', press => failed.push(press)),
+      plugin.addListener('press', press => failed.push(press)),
+    ]
+    await expect(both[0]).rejects.toThrow('capture refused')
+    await expect(both[1]).rejects.toThrow('capture refused')
+    setErrorReporter()
+    expect(calls).toEqual([{ capture: true }])
+    expect(reported).toEqual([
+      ['capture refused', 'Buttons capture'],
+      ['capture refused', 'Buttons capture'],
+    ])
+
+    const presses: ButtonPress[] = []
+    const handle = await plugin.addListener('press', press => presses.push(press))
+    expect(calls).toEqual([{ capture: true }, { capture: true }])
+    ;(globalThis as BridgeGlobals).__wearNativeEvent?.('Buttons', 'press', '{"button":"stem1"}')
+    await flush()
+    expect(presses).toEqual([{ button: 'stem1' }])
+    expect(failed).toEqual([])
+    handle.remove()
+    await flush()
+    expect(calls).toEqual([{ capture: true }, { capture: true }, { capture: false }])
   })
 
   it('rejects other event names', async () => {

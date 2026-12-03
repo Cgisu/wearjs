@@ -1,4 +1,10 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import {
+  BridgeGlobals,
+  resetBridge,
+  resetPlatform,
+  setErrorReporter,
+  setPlatform,
+} from '@wearjs/core'
 import {
   BridgePhoneLink,
   DevPhoneLink,
@@ -167,6 +173,36 @@ describe('queued messages', () => {
     for (let i = 0; i < 5; i++) await flush()
     expect(received).toEqual([{ late: true }])
     expect(calls.filter(call => call.method === 'ackQueued')).toHaveLength(1)
+  })
+
+  it('reports a pull of queued messages that fails', async () => {
+    const reported: [string, string][] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
+      postMessage: raw => {
+        const request = JSON.parse(raw)
+        setTimeout(() =>
+          (globalThis as BridgeGlobals).__wearNativeResponse?.(
+            request.callbackId,
+            undefined,
+            'queue unreadable',
+          ),
+        )
+      },
+    }
+    setPlatform('watchos')
+    try {
+      await new BridgePhoneLink().addListener('message', () => undefined)
+      for (let i = 0; i < 3; i++) await flush()
+      ;(globalThis as BridgeGlobals).__wearNativeEvent?.('PhoneLink', 'queued', '{}')
+      for (let i = 0; i < 3; i++) await flush()
+      expect(reported).toEqual([
+        ['queue unreadable', 'PhoneLink queued messages'],
+        ['queue unreadable', 'PhoneLink queued messages'],
+      ])
+    } finally {
+      setErrorReporter()
+    }
   })
 
   it('leaves queued messages in the shell while nothing listens for messages', async () => {

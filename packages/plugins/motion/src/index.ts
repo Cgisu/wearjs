@@ -139,12 +139,18 @@ class BridgeMotion implements MotionPlugin {
     return getBridge(getPlatform()).addListener('Motion', event, raw => {
       const data = (raw ?? {}) as MotionData
       if (scale !== 1 && Array.isArray(data.samples)) {
-        data.samples = data.samples.map(sample => ({
-          x: sample.x * scale,
-          y: sample.y * scale,
-          z: sample.z * scale,
-          t: sample.t,
-        }))
+        // Every listener of the event gets the same object: build a new one
+        // instead of writing the scaled samples back into it.
+        listener({
+          ...data,
+          samples: data.samples.map(sample => ({
+            x: sample.x * scale,
+            y: sample.y * scale,
+            z: sample.z * scale,
+            t: sample.t,
+          })),
+        })
+        return
       }
       listener(data)
     })

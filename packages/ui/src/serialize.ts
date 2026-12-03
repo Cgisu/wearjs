@@ -5,6 +5,7 @@ import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from
 /** A handler stored in the registry; native may pass a string value back. */
 type ValueHandler = (value?: string) => void
 import { currentTheme } from './theme'
+import { reportRejection } from './rejections'
 import { parseStepValue, sliderRange, stepperRange } from './stepping'
 import type { StepRange } from './stepping'
 
@@ -38,16 +39,22 @@ export class HandlerRegistry {
       } catch (error) {
         throw new Error(`${what} action dropped: ${(error as Error).message}`)
       }
-      handler(parsed)
+      return handler(parsed)
     })
   }
 
-  dispatch(handlerId: string, value?: string): boolean {
+  /**
+   * Run a handler; false when the id is unknown. A synchronous throw reaches
+   * the caller. When the handler is async, the rejection of its promise is
+   * reported with `context` (`handler` when left out).
+   */
+  dispatch(handlerId: string, value?: string, context?: string): boolean {
     const handler = this.handlers.get(handlerId)
     if (!handler) {
       return false
     }
-    handler(value)
+    const result: unknown = handler(value)
+    reportRejection(result, context ?? 'handler')
     return true
   }
 

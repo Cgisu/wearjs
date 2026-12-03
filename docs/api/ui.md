@@ -470,7 +470,7 @@ function WToggle(props: { label: string; value: boolean; onChange: ChangeHandler
 class HandlerRegistry {
   register(handler: SelectHandler | TapHandler | ValueHandler): string
   registerNumber(handler: (value: number) => void, range: StepRange, what: string): string
-  dispatch(handlerId: string, value?: string): boolean
+  dispatch(handlerId: string, value?: string, context?: string): boolean
   size(): number
 }
 ```
@@ -484,6 +484,9 @@ across renders.
   decimal, or a number outside the range, throws before the handler runs, so
   a faulty renderer cannot put NaN or a stray number into app state. The
   throw is reported the way any handler error is.
+- `dispatch`: Run a handler; false when the id is unknown. A synchronous throw reaches
+  the caller. When the handler is async, the rejection of its promise is
+  reported with `context` (`handler` when left out).
 
 ### `Store`
 
@@ -969,7 +972,9 @@ fires when it is popped off by `back` (including the platform back gesture).
 `onEnter`/`onLeave` receive the same context as `render` — use `onEnter` to
 load the screen's data and `onLeave` to tear down what it started. Returning
 to a screen via back does not re-fire `onEnter`: it was never left, only
-covered.
+covered. A hook that throws, or whose promise rejects when it is async, is
+reported with the screen id, and the navigation goes on; a guard that
+throws is reported and refuses entry.
 
 ### `ScreenNode`
 

@@ -1,4 +1,5 @@
 import type { GlanceTheme } from './schema/nodes'
+import { notifyAll } from './store'
 
 /**
  * The app theme, sent with every render so both renderers resolve semantic
@@ -8,11 +9,7 @@ import type { GlanceTheme } from './schema/nodes'
 let current: GlanceTheme | undefined
 const listeners = new Set<() => void>()
 
-const notify = (): void => {
-  for (const listener of Array.from(listeners)) {
-    listener()
-  }
-}
+const notify = (): void => notifyAll(listeners)
 
 // Accepts #RRGGBB, RRGGBB and #RGB; returns lowercase #rrggbb.
 const normalizeColor = (key: string, value: unknown): string => {

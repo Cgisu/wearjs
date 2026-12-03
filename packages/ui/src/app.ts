@@ -9,6 +9,7 @@ import {
 import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
 import { beginCollect, endCollect, getNamedStores, observeStores } from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
+import { isThenable, reportRejection } from './rejections'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import {
   BACK_ACTION,
@@ -16,6 +17,7 @@ import {
   type ActionPayload,
   type GlanceTheme,
   type RenderPayload,
+  type ScreenNode,
 } from './schema/nodes'
 import { Store } from './store'
 import { defineTheme, onThemeChange } from './theme'
@@ -145,7 +147,9 @@ export type GuardResult<R> = boolean | void | { redirect: keyof R & string; para
  * `onEnter`/`onLeave` receive the same context as `render` — use `onEnter` to
  * load the screen's data and `onLeave` to tear down what it started. Returning
  * to a screen via back does not re-fire `onEnter`: it was never left, only
- * covered.
+ * covered. A hook that throws, or whose promise rejects when it is async, is
+ * reported with the screen id, and the navigation goes on; a guard that
+ * throws is reported and refuses entry.
  */
 export interface ScreenDefinition<
   S extends object,
@@ -247,7 +251,9 @@ const bridgeHost = (): UiHost => {
   const bridge = getBridge(getPlatform())
   return {
     render: payload => {
-      void bridge.call('Ui', 'render', payload)
+      bridge.call('Ui', 'render', payload).catch((error: unknown) => {
+        reportError(error, `drawing render ${String(payload.renderId)}`)
+      })
     },
     onAction: listener => {
       const handle = bridge.addListener('Ui', 'action', data => {
@@ -353,12 +359,60 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       // What an onEnter started did not survive the process: run each again,
       // from the bottom of the stack to the top, with its own frame's context.
       for (const frame of [...this.stack]) {
-        this.screenDef(frame.screenId).onEnter?.(this.contextFor(frame.params))
+        this.runScreenHook('onEnter', frame)
       }
       return
     }
     // home is entered on start, symmetric with a pushed screen's onEnter.
-    this.screenDef(this.currentFrame().screenId).onEnter?.(this.context())
+    this.runScreenHook('onEnter', this.currentFrame())
+  }
+
+  // Runs app code the runtime calls on its own (a hook): a throw, or the
+  // rejection of the promise an async hook returns, is reported with
+  // `context` instead of reaching the caller.
+  private runHook(context: string, call: () => unknown): void {
+    let result: unknown
+    try {
+      result = call()
+    } catch (error) {
+      reportError(error, context)
+      return
+    }
+    reportRejection(result, context)
+  }
+
+  private runScreenHook(name: 'onEnter' | 'onLeave', frame: StackFrame): void {
+    const def = this.screenDef(frame.screenId)
+    const hook = def[name]
+    if (hook) {
+      this.runHook(`${name} of screen "${frame.screenId}"`, () =>
+        hook.call(def, this.contextFor(frame.params)),
+      )
+    }
+  }
+
+  // The verdict of the guard of `screenId` for `params`. A guard that throws,
+  // or returns a promise (guards decide synchronously), refuses entry, and
+  // the failure is reported.
+  private guardVerdict(screenId: string, params: RouteParams): GuardResult<R> {
+    const def = this.screenDef(screenId)
+    if (!def.canEnter) {
+      return true
+    }
+    const context = `canEnter of screen "${screenId}"`
+    let verdict: GuardResult<R>
+    try {
+      verdict = def.canEnter(this.contextFor(params))
+    } catch (error) {
+      reportError(error, context)
+      return false
+    }
+    if (isThenable(verdict)) {
+      reportRejection(verdict, context)
+      reportError(new Error('a guard returned a promise; canEnter decides synchronously'), context)
+      return false
+    }
+    return verdict
   }
 
   // The snapshot a shell left in `__WEAR_RESTORE__`, applied when it fits this
@@ -403,8 +457,18 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
         merged[key] = saved[key]
       }
     }
-    this.stack = stack
     this.store.set(merged as Partial<S>)
+    // Guards run again, since what they read may not be in the snapshot (a
+    // wearx store, for one). The stack ends below the first screen whose
+    // guard refuses or redirects.
+    this.stack = [stack[0]]
+    for (const frame of stack.slice(1)) {
+      const verdict = this.guardVerdict(frame.screenId, frame.params)
+      if (verdict === false || (verdict && typeof verdict === 'object')) {
+        break
+      }
+      this.stack.push(frame)
+    }
     return true
   }
 
@@ -453,11 +517,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (!hook) {
       return
     }
-    try {
-      hook.call(this.definition, this.appContext(phase))
-    } catch (error) {
-      reportError(error, `${name} of the app`)
-    }
+    this.runHook(`${name} of the app`, () => hook.call(this.definition, this.appContext(phase)))
   }
 
   private appContext(phase: AppPhase): AppContext<S, R> {
@@ -528,46 +588,45 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (!(this.definition.screens as Record<string, unknown>)[screenId]) {
       throw new Error(`Unknown screen "${screenId}"`)
     }
-    const def = this.screenDef(screenId)
     // The entry guard sees the target's params and can block or redirect
     // before anything is pushed.
-    if (def.canEnter) {
-      const verdict = def.canEnter(this.contextFor(params))
-      if (verdict === false) {
-        if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-          this.emitNavigation('blocked')
-        }
-        return
+    const verdict = this.guardVerdict(screenId, params)
+    if (verdict === false) {
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+        this.emitNavigation('blocked')
       }
-      if (verdict && typeof verdict === 'object') {
-        const next = [...chain, screenId]
-        if (next.length > MAX_REDIRECTS) {
-          throw new Error(
-            `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
-          )
-        }
-        if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-          this.emitNavigation('redirect')
-        }
-        this.enter(verdict.redirect, verdict.params ?? {}, next)
-        return
-      }
+      return
     }
-    this.stack.push({ screenId, params })
+    if (verdict && typeof verdict === 'object') {
+      const next = [...chain, screenId]
+      if (next.length > MAX_REDIRECTS) {
+        throw new Error(
+          `Guard redirect loop: more than ${MAX_REDIRECTS} redirects (${next.join(' -> ')} -> ${verdict.redirect})`,
+        )
+      }
+      if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+        this.emitNavigation('redirect')
+      }
+      this.enter(verdict.redirect, verdict.params ?? {}, next)
+      return
+    }
+    const frame = { screenId, params }
+    this.stack.push(frame)
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.emitNavigation('push')
     }
     this.render()
     // Render first so the screen shows immediately, then let onEnter load its
     // data (a set() inside re-renders through the store subscription).
-    def.onEnter?.(this.context())
+    this.runScreenHook('onEnter', frame)
   }
 
   back(): void {
     if (this.stack.length > 1) {
-      // The leaving screen's onLeave runs with its own context, before the pop.
-      const leaving = this.currentFrame()
-      this.screenDef(leaving.screenId).onLeave?.(this.context())
+      // The leaving screen's onLeave runs with its own context, before the
+      // pop. The pop happens whether or not it throws, as the shell has
+      // already left the screen.
+      this.runScreenHook('onLeave', this.currentFrame())
       this.stack.pop()
       if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
         this.emitNavigation('back')
@@ -633,22 +692,22 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const screenId = this.currentFrame().screenId
     const screenFn = this.screenDef(screenId).render
     const registry = new HandlerRegistry()
-    let authored: AuthoredScreen
+    let screen: ScreenNode
     let stores: ReturnType<typeof endCollect>
     // Track which wearx stores the screen reads, then subscribe to exactly
     // those so an unrelated store's change never re-renders this screen.
     beginCollect()
     try {
-      authored = screenFn(this.context())
+      screen = serializeScreen(screenFn(this.context()), registry)
     } catch (error) {
-      // Keep what is on screen (and its handlers) and report the failure.
+      // Keep what is on screen (and its handlers) and report the failure,
+      // whether the screen function threw or its tree cannot be serialized.
       reportError(error, `render of screen "${screenId}"`)
       return
     } finally {
       stores = endCollect()
     }
     this.resubscribeWearx(stores)
-    const screen = serializeScreen(authored, registry)
     // Each render gets its own handler table; native echoes the renderId back
     // so an action is dispatched against the tree it was tapped on.
     const renderId = ++this.renderCount
@@ -842,7 +901,12 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private run(action: ActionPayload): void {
     if (action.handlerId === BACK_ACTION) {
       this.traceAction(action, 'back')
-      this.back()
+      const leaving = this.currentFrame().screenId
+      try {
+        this.back()
+      } catch (error) {
+        reportError(error, `back from screen "${leaving}"`)
+      }
       return
     }
     const rendered =
@@ -863,7 +927,13 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     const screenId = this.currentFrame().screenId
     let outcome: ActionOutcome = 'handled'
     try {
-      if (!rendered.registry.dispatch(action.handlerId, action.value)) {
+      if (
+        !rendered.registry.dispatch(
+          action.handlerId,
+          action.value,
+          `handler on screen "${screenId}"`,
+        )
+      ) {
         outcome = 'unknown-handler'
       }
     } catch (error) {

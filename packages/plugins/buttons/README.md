@@ -35,7 +35,10 @@ is off fails with the "disabled" message that names `capabilities.buttons`.
 
 Event: `press` (`{ "button": "stem1" | "stem2" | "stem3" }`), sent only
 while capture is on. The plugin turns capture on with the first listener
-and off when the last one is removed.
+and off when the last one is removed. When `setCapture` fails, the failure
+is reported as `[wear] Buttons capture: ...`, `addListener` rejects with its
+error and the listener is not kept, so the next `addListener` asks for
+capture again.
 
 ### watchOS
 

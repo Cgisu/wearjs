@@ -40,4 +40,22 @@ describe('defineTheme', () => {
     defineTheme({ accent: '#fff' })
     expect(listener).toHaveBeenCalledTimes(1)
   })
+
+  it('notifies every subscriber when one throws, then throws the first error', () => {
+    const seen: string[] = []
+    const offs = [
+      onThemeChange(() => {
+        seen.push('first')
+        throw new Error('first failed')
+      }),
+      onThemeChange(() => seen.push('second')),
+    ]
+    try {
+      expect(() => defineTheme({ accent: '#123456' })).toThrow('first failed')
+      expect(seen).toEqual(['first', 'second'])
+      expect(currentTheme()).toEqual({ accent: '#123456' })
+    } finally {
+      offs.forEach(off => off())
+    }
+  })
 })

@@ -1,4 +1,10 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import {
+  BridgeGlobals,
+  resetBridge,
+  resetPlatform,
+  setErrorReporter,
+  setPlatform,
+} from '@wearjs/core'
 import {
   BridgeNotifications,
   DevNotifications,
@@ -308,6 +314,36 @@ describe('BridgeNotifications', () => {
     for (let i = 0; i < 5; i++) await flush()
     expect(held).toHaveLength(1)
     expect(calls.filter(call => call.method === 'takeActions')).toHaveLength(2)
+  })
+
+  it('reports a pull of held actions that fails', async () => {
+    const reported: [string, string][] = []
+    setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
+      postMessage: raw => {
+        const request = JSON.parse(raw)
+        setTimeout(() =>
+          (globalThis as BridgeGlobals).__wearNativeResponse?.(
+            request.callbackId,
+            undefined,
+            'actions unreadable',
+          ),
+        )
+      },
+    }
+    setPlatform('wearos')
+    try {
+      await new BridgeNotifications().addListener('action', () => undefined)
+      for (let i = 0; i < 3; i++) await flush()
+      ;(globalThis as BridgeGlobals).__wearNativeEvent?.('Notifications', 'actions', '{}')
+      for (let i = 0; i < 3; i++) await flush()
+      expect(reported).toEqual([
+        ['actions unreadable', 'Notifications actions'],
+        ['actions unreadable', 'Notifications actions'],
+      ])
+    } finally {
+      setErrorReporter()
+    }
   })
 
   it('rejects an unknown event', async () => {
