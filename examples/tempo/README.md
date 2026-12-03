@@ -2,6 +2,8 @@
 
 Tempo is the showcase app of wear.js, in TypeScript. Today shows the week's running goal and the latest heart rate; a plan of timed and measured steps coaches a run with a step clock, spoken steps and laps, and a Lap button; a breathing exercise draws a ring that follows the breath; the settings change the accent while the app runs. An optional account sends each finished run to the app's server; without one the app is used as a guest.
 
+![Tempo's Run screen on the Apple Watch Series 12 simulator and on the Wear OS emulator](../../docs/assets/screenshots/tempo-run.png)
+
 It shows how the parts of wear.js fit together in one app. The [tutorial](../../docs/guide/tutorial.md) and [`examples/workouts`](../workouts/README.md) introduce them one at a time.
 
 | Part                                                                  | Where it is used                                                                                                                                                                                                                                         |

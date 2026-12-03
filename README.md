@@ -3,10 +3,23 @@
 A JavaScript runtime for smartwatch apps.
 
 <p align="center">
-  <img src=".github/assets/wearjs-demos.png" alt="A wear.js app on the watchOS simulator and on a Wear OS emulator, side by side. Each shows a Workouts screen with a heart-rate metric and a daily-goal progress ring, drawn with SwiftUI and with Compose." width="100%">
+  <img src="docs/assets/screenshots/tempo-run.png" alt="Tempo's Run screen on the Apple Watch Series 12 simulator (left) and on the Wear OS emulator (right): pace 5:43 and 5:42 per kilometer, heart rate 148 bpm." width="100%">
 </p>
 
-<p align="center"><em>The same <code>app.js</code> drawn with SwiftUI on Apple watchOS (left) and with Compose on Wear OS (right).</em></p>
+<p align="center"><em><a href="examples/tempo/README.md">Tempo</a>, the showcase app, on the Apple Watch Series 12 simulator (left, drawn with SwiftUI) and on the Wear OS emulator (right, drawn with Compose for Wear OS).</em></p>
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshots/tempo-today.png" alt="Today on the Apple Watch simulator and on the Wear OS emulator: the week-goal ring at 62% with the caption Week goal, 3.1 of 5 km." width="100%"></td>
+    <td><img src="docs/assets/screenshots/tempo-breathe.png" alt="Breathe on the Apple Watch simulator and on the Wear OS emulator: the ring filling during the phase In, 6 breaths a minute." width="100%"></td>
+    <td><img src="docs/assets/screenshots/tempo-settings.png" alt="Settings on the Apple Watch simulator and on the Wear OS emulator, with the Coral accent chosen among Lime, Coral, Sky and Violet." width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center">Today</td>
+    <td align="center">Breathe</td>
+    <td align="center">Settings</td>
+  </tr>
+</table>
 
 An app is written in JavaScript or TypeScript, as logic plus a declarative
 UI (Glance). A shell per platform runs it in an embedded JavaScript engine
@@ -166,3 +179,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md).
 
 [MIT](LICENSE). Bundled QuickJS is MIT (see
 `packages/cli/assets/quickjs/PROVENANCE.md`).
+
+Apple Watch and watchOS are trademarks of Apple Inc., registered in the U.S.
+and other countries. Wear OS and Android are trademarks of Google LLC.
