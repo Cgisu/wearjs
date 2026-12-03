@@ -39,12 +39,17 @@ export type PermissionState = 'granted' | 'denied' | 'prompt'
 export type PluginImplementation<T> = T | (() => T | Promise<T>)
 
 /**
- * Map of platform name to implementation. `dev` doubles as the fallback
- * when no implementation exists for the detected platform.
+ * Map of platform name to implementation. `dev` runs in development and
+ * tests only: a watch uses its own entry, or the `fallback` option, never
+ * `dev`.
  */
 export type PluginImplementations<T> = Partial<Record<WearPlatform, PluginImplementation<T>>>
 
 export interface RegisterPluginOptions<T> {
-  /** Fallback used when the platform has no entry. Defaults to `dev`. */
+  /**
+   * Fallback used when the platform has no entry. It is the explicit way to
+   * run a JavaScript implementation on a watch; in development the `dev`
+   * entry comes first.
+   */
   fallback?: PluginImplementation<T>
 }

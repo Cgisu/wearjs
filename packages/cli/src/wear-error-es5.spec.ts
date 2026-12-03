@@ -50,6 +50,11 @@ globals.__wearNativeResponse(globals.last.callbackId, undefined, 'denied', 'PERM
 
 const Thing = registerPlugin('Thing', { wearos: () => ({ ping: () => 'pong' }) })
 results.push({ name: 'plugin', value: typeof Thing.ping })
+try {
+  registerPlugin('Simulated', { dev: () => ({ ping: () => 'simulated' }) })
+} catch (error) {
+  record('devOnly', error, UnimplementedError)
+}
 globalThis.__results = results
 globalThis.__proxy = typeof Proxy
 `
@@ -137,6 +142,16 @@ describe('WearError after the ES5 lowering of wear sync', () => {
       isClass: true,
       code: 'INVALID_ARGUMENT',
       errorName: 'SecureStorageError',
+    })
+  })
+
+  it('refuses a plugin that only has a development implementation', () => {
+    expect(byName('devOnly')).toMatchObject({
+      isWearError: true,
+      isClass: true,
+      code: 'NOT_IMPLEMENTED',
+      errorName: 'UnimplementedError',
+      message: expect.stringContaining('only has a development implementation'),
     })
   })
 

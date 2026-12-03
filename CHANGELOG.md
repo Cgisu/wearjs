@@ -64,6 +64,25 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   the file. Migration: `import type { WearConfig } from '@wearjs/cli'`.
 - The render-tree reference has no Builder column, and the inspector's node
   reference has no `builder` field. Migration: use the component name.
+- `@wearjs/core`: `registerPlugin` never runs a plugin's `dev` entry on a
+  watch. A plugin with no entry for `watchos` or `wearos` uses the `fallback`
+  option there, and without one throws `UnimplementedError`
+  (`NOT_IMPLEMENTED`) at registration; when it has a `dev` entry, the message
+  says that the development implementation does not run on a watch.
+  Migration: add `watchos` and `wearos` entries, or pass `{ fallback }` to
+  run a JavaScript implementation on a watch on purpose.
+- `@wearjs/cli`: `wear sync`, `wear build` and `wear run` stop before they
+  bundle when the installed `@wearjs` packages and the CLI have different
+  versions (before 1.0 any difference; from 1.0 on a different major or
+  minor). `wear dev` prints the same finding as a warning. Migration:
+  install one version of every `@wearjs` package.
+- `@wearjs/cli`: `wear sync` stops when the bundle has a regular-expression
+  literal that a watch engine of the added platforms cannot parse (on Wear
+  OS, a literal with the `u` flag that the bundler keeps as a literal), and
+  writes nothing. Migration: write the expression without the flag.
+- `@wearjs/cli`: `ReviewInput` has the required fields `installed` and
+  `cliVersion`. Migration: pass the installed `@wearjs` versions and the
+  CLI version to `reviewConfig`.
 
 ### Changed
 
@@ -188,6 +207,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - `@wearjs/preview` and the inspector address a keyed node by its key
   (`body.k:settings.body.k:volume`) instead of its index, so a selection
   survives an insertion above it; the preview writes `data-wear-key`.
+- `@wearjs/cli`: `wear doctor` compares the installed `@wearjs` packages with
+  the CLI: `versions-mixed` (problem), `versions-patch` (note, from 1.0 on)
+  and `versions-unreadable` (warning). The packages are found from the
+  project directory upwards in `node_modules`, reading `package.json` files
+  only; `versions-mixed` carries a fix that sets each package to the CLI's
+  version in `package.json`.
+- `@wearjs/cli`: `wear sync` checks the lowered bundle against a table of
+  what the watch engines lack (`engine-facts.ts`; Rhino's column measured,
+  QuickJS's not yet): a missing global, static or prototype method, or a
+  `new RegExp` with unsupported syntax, is a warning that `wear sync`,
+  `wear build` and `wear run` print; `wear sync --check` reports the same
+  findings, with positions in the developer's source for `--dev`.
+- The runtime packages are linted against the same table, so the code
+  bundled into every app keeps off what the engines lack.
 - `ctx.set` and `WearApp.setState` take a function of the current state,
   `set(state => ({ n: state.n + 1 }))`; `ctx.getState()` and
   `WearApp.getState()` return the current state, which `ctx.state` (taken

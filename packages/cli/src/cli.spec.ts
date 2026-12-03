@@ -13,6 +13,9 @@ import { getPlatformDefinition } from './platforms'
 import { parallelJobsArgs } from './platforms/watchos'
 import { describeWatch, parseDevicectlDevices, pickPhysicalWatch } from './platforms/watchos-device'
 import { parseAdbDevices } from './platforms/wearos'
+import { buildProgram } from './index'
+import { log } from './log'
+import { cliVersion } from './version'
 
 const makeProject = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-proj-'))
@@ -412,6 +415,33 @@ describe('add and sync', () => {
     })
   })
 
+  it('stops on syntax a watch engine cannot parse and reports what fails at run time', () => {
+    const dir = makeProject()
+    addPlatform(dir, 'wearos')
+    const bundle = path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
+    fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log(/a/u.test("a"))\n')
+    expect(() => syncProject(dir)).toThrow(
+      /cannot parse the regular expression \/a\/u[^]*A watch engine cannot parse the bundle; nothing was written\.$/,
+    )
+    expect(fs.existsSync(bundle)).toBe(false)
+    fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log([1].findLast(n => n))\n')
+    const [result] = syncProject(dir)
+    expect(result.engineWarnings).toEqual([
+      expect.stringMatching(/^warning: Rhino \(Wear OS\) has no built-in findLast method/),
+    ])
+    expect(fs.existsSync(bundle)).toBe(true)
+    // esbuild turns a literal its ES2017 target cannot express into new RegExp(...),
+    // which fails only when it runs: a warning, not a stop.
+    fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log(/(?<y>a)/.test("a"))\n')
+    expect(syncProject(dir)[0].engineWarnings).toEqual([
+      expect.stringContaining('does not support named groups in regular expressions'),
+    ])
+    fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log(/\\p{L}/u.test("a"))\n')
+    expect(syncProject(dir)[0].engineWarnings).toEqual([
+      expect.stringContaining('does not support the "u" flag in regular expressions'),
+    ])
+  })
+
   it('refuses to regenerate and reports missing platforms', () => {
     const dir = makeProject()
     selfContainedApp(dir)
@@ -422,6 +452,59 @@ describe('add and sync', () => {
     selfContainedApp(empty)
     expect(() => syncProject(empty)).toThrow(/No platforms added/)
     expect(() => syncProject(empty, 'watchos')).toThrow(/wear add watchos/)
+  })
+})
+
+describe('mixed @wearjs versions', () => {
+  const install = (dir: string, name: string, version: string): void => {
+    const pkgDir = path.join(dir, 'node_modules', ...name.split('/'))
+    fs.mkdirSync(pkgDir, { recursive: true })
+    fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version }))
+  }
+  const mixedProject = (): string => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'wearos')
+    install(dir, '@wearjs/core', cliVersion())
+    install(dir, '@wearjs/ui', '0.0.1')
+    return dir
+  }
+  const wear = (dir: string, ...args: string[]): Promise<unknown> =>
+    buildProgram(dir)
+      .exitOverride()
+      .parseAsync(['node', 'wear', ...args])
+  const MESSAGE = `@wearjs packages of different versions are installed: @wearjs/ui@0.0.1 with @wearjs/cli@${cliVersion()}.`
+  const bundleOf = (dir: string): string =>
+    path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
+
+  it('stop wear sync, wear build and wear run before anything is bundled', async () => {
+    const dir = mixedProject()
+    await expect(wear(dir, 'sync')).rejects.toThrow(MESSAGE)
+    await expect(wear(dir, 'sync', '--dev')).rejects.toThrow('npm install @wearjs/ui@')
+    await expect(wear(dir, 'build', 'wearos', '--release')).rejects.toThrow(MESSAGE)
+    await expect(wear(dir, 'run', 'wearos')).rejects.toThrow(MESSAGE)
+    expect(fs.existsSync(bundleOf(dir))).toBe(false)
+
+    install(dir, '@wearjs/ui', cliVersion())
+    const success = jest.spyOn(log, 'success').mockImplementation(() => undefined)
+    try {
+      await wear(dir, 'sync')
+    } finally {
+      success.mockRestore()
+    }
+    expect(fs.existsSync(bundleOf(dir))).toBe(true)
+  })
+
+  it('are a warning in wear dev', async () => {
+    const dir = mixedProject()
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined)
+    try {
+      // An invalid port ends the command after the check, before a server starts.
+      await expect(wear(dir, 'dev', '--port', 'none')).rejects.toThrow('Invalid port')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(MESSAGE))
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
 

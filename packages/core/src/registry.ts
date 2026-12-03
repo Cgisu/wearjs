@@ -1,4 +1,9 @@
-import type { PluginImplementation, PluginImplementations, RegisterPluginOptions } from './types'
+import type {
+  PluginImplementation,
+  PluginImplementations,
+  RegisterPluginOptions,
+  WearPlatform,
+} from './types'
 import { UnimplementedError, WearError } from './errors'
 import { getPlatform } from './platform'
 
@@ -46,7 +51,9 @@ const wrapMethods = <T extends object>(impl: T): T => {
  * reserve async factories for `dev`. In development (`dev`, where `Proxy`
  * exists) it is resolved lazily on the first method call, and its factory
  * may be async. When the platform has no implementation the `fallback`
- * option is used, then `dev`. If none exists, registration throws
+ * option is used; in development the `dev` entry comes first and `fallback`
+ * after it. A watch never runs the `dev` entry: a simulated implementation
+ * there would answer with invented data. If none exists, registration throws
  * {@link UnimplementedError} on a watch, and the first call rejects with it
  * in development. A method the implementation lacks is `undefined` on a
  * watch, so calling it throws a `TypeError`; in development the call
@@ -65,56 +72,84 @@ export function registerPlugin<T extends object>(
   implementations: PluginImplementations<T>,
   options: RegisterPluginOptions<T> = {},
 ): T {
-  const pick = (): PluginImplementation<T> | undefined =>
-    implementations[getPlatform()] ?? options.fallback ?? implementations.dev
-
-  // Rhino (Wear OS) has no ES2015 Proxy. On every watch, and wherever Proxy
-  // is missing, the platform implementation is resolved eagerly, so both
-  // watches behave the same. The watch factories are synchronous
-  // (`() => new BridgeX()`); async factories (lazy dev imports) only run on
-  // the lazy path below.
-  if (getPlatform() !== 'dev' || typeof Proxy === 'undefined') {
-    const candidate = pick()
-    if (candidate === undefined) {
-      throw new UnimplementedError(name, getPlatform())
-    }
-    const impl = typeof candidate === 'function' ? (candidate as () => T)() : candidate
-    if (impl instanceof Promise) {
-      throw new WearError(
-        `Plugin "${name}" needs a synchronous implementation on ${getPlatform()}`,
-        'ASYNC_IMPL',
-      )
-    }
-    return wrapMethods(impl)
+  const pick = (): PluginImplementation<T> | undefined => {
+    const platform = getPlatform()
+    if (platform === 'dev') return implementations.dev ?? options.fallback
+    // A watch never runs a simulated implementation: only its own entry or an
+    // explicit fallback.
+    return implementations[platform] ?? options.fallback
   }
 
-  let resolved: Promise<T> | undefined
-  const resolve = (): Promise<T> => {
-    if (!resolved) {
-      const candidate = pick()
-      if (candidate === undefined) {
-        return Promise.reject(new UnimplementedError(name, getPlatform()))
+  // Rhino (Wear OS) has no ES2015 Proxy. In development, where Proxy exists,
+  // the implementation is resolved lazily, so an async factory (a lazy dev
+  // import) can be awaited. The use of Proxy stays inside the branch that
+  // tests for it, so `wear sync` does not report it for a Wear OS bundle.
+  // eslint-disable-next-line no-restricted-globals -- feature test for the lazy path
+  if (getPlatform() === 'dev' && typeof Proxy !== 'undefined') {
+    let resolved: Promise<T> | undefined
+    const resolve = (): Promise<T> => {
+      if (!resolved) {
+        const candidate = pick()
+        if (candidate === undefined) {
+          return Promise.reject(new UnimplementedError(name, getPlatform()))
+        }
+        resolved = resolveImplementation(candidate)
       }
-      resolved = resolveImplementation(candidate)
+      return resolved
     }
-    return resolved
+
+    // eslint-disable-next-line no-restricted-globals -- guarded by the typeof test above
+    return new Proxy({} as T, {
+      get(_target, prop) {
+        // Without a `then`, `await Plugin` resolves to the API instead of
+        // waiting on a call that never settles.
+        if (typeof prop === 'symbol' || prop === 'then') {
+          return undefined
+        }
+        return (...args: unknown[]) =>
+          resolve().then(impl => {
+            const method = (impl as Record<string, unknown>)[prop]
+            if (typeof method !== 'function') {
+              throw new UnimplementedError(`${name}.${prop}`, getPlatform())
+            }
+            return method.apply(impl, args)
+          })
+      },
+    })
   }
 
-  return new Proxy({} as T, {
-    get(_target, prop) {
-      // Without a `then`, `await Plugin` resolves to the API instead of
-      // waiting on a call that never settles.
-      if (typeof prop === 'symbol' || prop === 'then') {
-        return undefined
-      }
-      return (...args: unknown[]) =>
-        resolve().then(impl => {
-          const method = (impl as Record<string, unknown>)[prop]
-          if (typeof method !== 'function') {
-            throw new UnimplementedError(`${name}.${prop}`, getPlatform())
-          }
-          return method.apply(impl, args)
-        })
-    },
-  })
+  // On every watch, and wherever Proxy is missing, the platform
+  // implementation is resolved eagerly, so both watches behave the same. The
+  // watch factories are synchronous (`() => new BridgeX()`).
+  const candidate = pick()
+  if (candidate === undefined) {
+    throw unimplemented(name, getPlatform(), implementations.dev !== undefined)
+  }
+  const impl = typeof candidate === 'function' ? (candidate as () => T)() : candidate
+  if (impl instanceof Promise) {
+    throw new WearError(
+      `Plugin "${name}" needs a synchronous implementation on ${getPlatform()}`,
+      'ASYNC_IMPL',
+    )
+  }
+  return wrapMethods(impl)
+}
+
+/**
+ * The error for a plugin with no implementation for `platform`. On a watch,
+ * when the plugin has a `dev` entry, the message says why that entry is not
+ * used and what to do.
+ */
+const unimplemented = (
+  name: string,
+  platform: WearPlatform,
+  hasDev: boolean,
+): UnimplementedError => {
+  const error = new UnimplementedError(name, platform)
+  if (hasDev && platform !== 'dev') {
+    error.message =
+      `"${name}" has no implementation for platform "${platform}"; it only has a development implementation, which does not run on a watch. ` +
+      `Add a "${platform}" entry, or pass { fallback } to run JavaScript there on purpose.`
+  }
+  return error
 }

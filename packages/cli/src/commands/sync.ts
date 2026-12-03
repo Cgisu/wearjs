@@ -6,6 +6,8 @@ import type { Message } from 'esbuild'
 import * as ts from 'typescript'
 import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
+import { checkEngineSupport, enginesFor, formatEngineFinding } from '../engine-facts'
+import type { EngineFinding, EngineName } from '../engine-facts'
 import { getPlatformDefinition } from '../platforms'
 import { resolveCapabilities } from '../platforms/capabilities'
 import type { ShellCapabilities } from '../platforms/capabilities'
@@ -22,6 +24,12 @@ export interface SyncResult {
   assets: { count: number; bytes: number; skipped: string[] }
   /** Hand edits of generated files that were replaced, a shell from a newer CLI (applyShell). */
   shellWarnings: string[]
+  /**
+   * What the bundle uses that an engine of the added platforms lacks and that
+   * fails only when it runs, one printable line each; the same for every
+   * platform of one sync.
+   */
+  engineWarnings?: string[]
 }
 
 /** The file names an app entry can have, in the order they are looked for. */
@@ -95,6 +103,12 @@ export interface DeviceBundleBuild {
   maps?: DeviceBundleMaps
   /** esbuild's warnings, with positions in the developer's files. */
   warnings?: Message[]
+  /**
+   * With `engines`: what the lowered text uses that one of those engines
+   * lacks (`checkEngineSupport`). An `error` means the engine refuses the
+   * script; the caller decides whether to write it.
+   */
+  engine?: EngineFinding[]
 }
 
 /**
@@ -146,7 +160,7 @@ const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=[^\r\n]*\s*$/
  */
 export function buildDeviceBundleDetailed(
   projectDir: string,
-  options: { dev?: boolean; entry?: string } = {},
+  options: { dev?: boolean; entry?: string; engines?: readonly EngineName[] } = {},
 ): DeviceBundleBuild {
   const entry = options.entry ?? resolveAppEntry(projectDir)
   const dev = Boolean(options.dev)
@@ -187,19 +201,25 @@ export function buildDeviceBundleDetailed(
   const lowered = dev
     ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
     : transpiled.outputText
+  const maps: DeviceBundleMaps | undefined = dev
+    ? { bundle: bundleMap ?? '', lowering: transpiled.sourceMapText ?? '' }
+    : undefined
+  // The lowered text is what the engines parse (minifying changes no
+  // syntax), so it is checked against what the added platforms' engines lack.
+  const engine =
+    options.engines !== undefined
+      ? { engine: checkEngineSupport(lowered, { engines: options.engines, maps }) }
+      : {}
   // Stage 3, release bundles only: minify. The engines parse the script on
   // every launch. Stage 1 already left out the modules that only development
   // builds reach; minifying removes the empty `if (false)` branches that
   // remain. Development bundles stay readable so error positions are useful.
-  if (!dev) {
+  if (!maps) {
     return {
       code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,
       warnings: bundle.warnings,
+      ...engine,
     }
-  }
-  const maps: DeviceBundleMaps = {
-    bundle: bundleMap ?? '',
-    lowering: transpiled.sourceMapText ?? '',
   }
   const contentId = contentIdOf(lowered, maps)
   return {
@@ -207,6 +227,7 @@ export function buildDeviceBundleDetailed(
     contentId,
     maps,
     warnings: bundle.warnings,
+    ...engine,
   }
 }
 
@@ -272,7 +293,23 @@ export function syncProject(
     throw new Error('No platforms added yet. Run "wear add <platform>" first.')
   }
 
-  const appJs = buildDeviceBundle(projectDir, { dev: options.dev })
+  // The one bundle goes to every added platform, so it is checked against
+  // the engines of all of them, whichever platform this sync writes.
+  const build = buildDeviceBundleDetailed(projectDir, {
+    dev: options.dev,
+    engines: enginesFor(addedPlatforms(projectDir)),
+  })
+  const findings = build.engine ?? []
+  if (findings.some(finding => finding.level === 'error')) {
+    throw new Error(
+      [
+        ...findings.map(formatEngineFinding),
+        'A watch engine cannot parse the bundle; nothing was written.',
+      ].join('\n'),
+    )
+  }
+  const engineWarnings = findings.map(formatEngineFinding)
+  const appJs = build.code
 
   const results: SyncResult[] = []
   for (const name of targets) {
@@ -292,6 +329,7 @@ export function syncProject(
       refreshed: [...shell.written, ...shell.created, ...shell.removed],
       assets: { count: assets.files.length, bytes: assets.bytes, skipped: assets.skipped },
       shellWarnings: shell.warnings,
+      engineWarnings,
     })
   }
   return results

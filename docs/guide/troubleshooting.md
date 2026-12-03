@@ -108,6 +108,38 @@ icon "<path>" is not a PNG image
 icon "<path>" cannot be read (resolved to <file>)
 ```
 
+### The @wearjs packages have different versions
+
+```text message
+@wearjs packages of different versions are installed: <name>@<version> with @wearjs/cli@<version>. The script and the native shell would speak different protocols.
+```
+
+`wear sync`, `wear build` and `wear run` stop with this, followed by `Install one version of every @wearjs package: npm install <name>@<version> …`, before they bundle the app; `wear dev` prints it as a warning. The CLI generates the native shell and the packages make the script, so the two halves of the app would come from different releases. Install the version the message names for each package, with your package manager, and run the command again. `wear doctor` reports the same finding as `versions-mixed` ([The configuration review in wear doctor](security.md#the-configuration-review-in-wear-doctor)).
+
+```text message
+The installed @wearjs packages could not be read, so their versions were not compared.
+```
+
+A warning: there is no `node_modules` directory in the project or above it (a Plug'n'Play install), or `@wearjs/core` is not installed. Run the package manager's install in the project.
+
+### A watch engine lacks what the bundle uses
+
+```text message
+<engine> cannot parse the regular expression <literal>: it uses <feature>. The engine refuses the whole script.
+```
+
+`wear sync` stops, after this line and `A watch engine cannot parse the bundle; nothing was written.`, when the project has the Wear OS platform (`<engine>` is `Rhino (Wear OS)`) and the script has a regular-expression literal with the `u` flag that stays a literal through the bundle stages, such as `/x/u`. Remove the flag, or write the expression without what needs it. A named group, a lookbehind or a `\p{…}` class becomes `new RegExp(…)` in the bundle, so it is reported as a warning (`<engine> does not support … in regular expressions`) and throws only when it runs; a numbered group in place of a named one, or a character range in place of `\p{…}`, avoids it. The line names the file and position in a `--dev` sync, and the module in a release sync.
+
+```text message
+<engine> has no <name>; this fails when it runs there. Guard it with a typeof test or leave it out.
+```
+
+```text message
+<engine> has no built-in <name> method; this call fails when it runs there. If this is a method of your own, ignore it.
+```
+
+Warnings, where `<engine>` is `Rhino (Wear OS)`: the script parses, and the call fails on Wear OS when it runs. The list of what each engine lacks is in [What the watch engines support](engines.md#run-time-apis).
+
 ### The bundle cannot resolve a package
 
 ```text message external
@@ -410,7 +442,13 @@ defineTheme: "<key>" must be a hex color like #RRGGBB, RRGGBB or #RGB, got <valu
 "<name>" has no implementation for platform "<platform>"
 ```
 
-The plugin has no entry for this platform and no `dev` entry.
+The plugin has no entry for this platform, and no `fallback`; in development, no `dev` entry either. On a watch, registration throws it (code `NOT_IMPLEMENTED`) when the plugin's module is loaded.
+
+```text message
+"<name>" has no implementation for platform "<platform>"; it only has a development implementation, which does not run on a watch. Add a "<platform>" entry, or pass { fallback } to run JavaScript there on purpose.
+```
+
+The plugin was registered with a `dev` entry only. A watch never runs it, because its answers are simulated. Add a `watchos` and a `wearos` entry that call the bridge ([Writing a native plugin](plugins.md#writing-a-native-plugin)), or pass `{ fallback }` as the third argument of `registerPlugin` when JavaScript alone is meant to run on the watch.
 
 ```text message
 No native bridge available on platform "<platform>"

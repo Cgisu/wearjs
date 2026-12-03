@@ -4,7 +4,7 @@ A plugin is a JavaScript API for something the watch provides: vibration, storag
 
 ## The bridge
 
-The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts a JSON message with `callbackId`, `plugin`, `method`, and `args`. The native handler for that plugin answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`, which settles the promise, and it can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`) and falls back to `dev`.
+The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts a JSON message with `callbackId`, `plugin`, `method`, and `args`. The native handler for that plugin answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`, which settles the promise, and it can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`). A watch uses its own entry or the `fallback` option and never the `dev` entry.
 
 ```js
 // run
@@ -38,7 +38,7 @@ defineApp({
 // expect: Greeter
 ```
 
-Keep the `watchos` and `wearos` factories synchronous. On both watches the implementation is resolved when the plugin is registered (the Wear OS engine has no `Proxy`, and watchOS does the same so that both behave alike); a factory that returns a promise is rejected with `Plugin "<name>" needs a synchronous implementation on <platform>`. In development (`dev`), the implementation is resolved on the first call and a factory may be asynchronous, so asynchronous factories belong on `dev`. Every method of a registered plugin returns a promise, a method that throws synchronously rejects instead, and the plugin object can be awaited or returned from an async function. With no implementation for the platform and no `dev` entry, registration throws `"<name>" has no implementation for platform "<platform>"` on a watch, and in development the first call rejects with it. A method the implementation does not have is `undefined` on a watch, so calling it throws a `TypeError`; in development the call rejects.
+Keep the `watchos` and `wearos` factories synchronous. On both watches the implementation is resolved when the plugin is registered (the Wear OS engine has no `Proxy`, and watchOS does the same so that both behave alike); a factory that returns a promise is rejected with `Plugin "<name>" needs a synchronous implementation on <platform>`. In development (`dev`), the implementation is resolved on the first call and a factory may be asynchronous, so asynchronous factories belong on `dev`. Every method of a registered plugin returns a promise, a method that throws synchronously rejects instead, and the plugin object can be awaited or returned from an async function. With no implementation for the platform, registration throws `"<name>" has no implementation for platform "<platform>"` on a watch (code `NOT_IMPLEMENTED`), and in development the first call rejects with it. A watch never runs the `dev` entry, because a simulated sensor or store would answer with invented data: a plugin that has only a `dev` entry stops the app at registration with `"<name>" has no implementation for platform "<platform>"; it only has a development implementation, which does not run on a watch. Add a "<platform>" entry, or pass { fallback } to run JavaScript there on purpose.` The third argument of `registerPlugin`, `{ fallback }`, is the implementation a platform without its own entry uses, on a watch as well; in development the `dev` entry comes first. A method the implementation does not have is `undefined` on a watch, so calling it throws a `TypeError`; in development the call rejects.
 
 A call on the bridge can be given a timeout (`getBridge().call(plugin, method, args, { timeoutMs })`); it then rejects with a `WearError` whose code is `TIMEOUT` when the host never answers. Without one, a handler that never completes leaves the promise pending.
 
@@ -683,7 +683,7 @@ A key that is not one of the fourteen is rejected by the configuration check (`c
 
 A plugin that reaches native code has three parts: a JavaScript API, a handler registered in the shell, and a development fallback so the app still runs in the preview.
 
-**JavaScript.** Call the bridge from the watch implementations and keep a fallback for `dev`:
+**JavaScript.** Call the bridge from the `watchos` and `wearos` implementations and keep a `dev` implementation for development and tests; a watch never runs the `dev` one:
 
 ```ts
 import { createBridgePlugin, invalidArgument, registerPlugin } from '@wearjs/core'

@@ -133,7 +133,30 @@ describe('checkBundle', () => {
       seen.push(options)
       return { code: '' }
     })
-    expect(seen).toEqual([{ dev: true }])
+    expect(seen).toEqual([{ dev: true, engines: [] }])
+  })
+
+  it('reports what the engines of the added platforms lack', () => {
+    write('app.js', 'const re = /a/u\nconsole.log(re, [1].findLast(n => n))\n')
+    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
+    fs.mkdirSync(path.join(dir, 'platforms', 'watchos'), { recursive: true })
+    // No probe has run in QuickJS, so a watchOS project gets no engine findings.
+    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
+    fs.mkdirSync(path.join(dir, 'platforms', 'wearos'))
+    const check = checkBundle(dir)
+    expect(check.errors).toEqual([
+      {
+        message: expect.stringMatching(
+          /^Rhino \(Wear OS\) cannot parse the regular expression \/a\/u: it uses the "u" flag\./,
+        ),
+      },
+    ])
+    expect(check.warnings).toEqual([
+      { message: expect.stringContaining('has no built-in findLast method') },
+    ])
+    expect(checkBundle(dir, { dev: true }).warnings).toEqual([
+      expect.objectContaining({ file: 'app/app.js', line: 2 }),
+    ])
   })
 })
 

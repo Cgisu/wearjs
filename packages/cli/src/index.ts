@@ -9,7 +9,7 @@ import type { SyncResult } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
-import { runDoctor } from './commands/doctor-config'
+import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
@@ -45,7 +45,12 @@ export {
 export type { DevServer, DevServerOptions } from './commands/dev'
 export { startDevTarget, parseConsoleLine, createConsoleParser } from './commands/dev-target'
 export type { DevTargetOptions, DevTargetSession, ConsoleMessage } from './commands/dev-target'
-export { reviewConfig, runDoctor } from './commands/doctor-config'
+export {
+  checkInstalledVersions,
+  reviewConfig,
+  reviewVersions,
+  runDoctor,
+} from './commands/doctor-config'
 export type { Finding, FindingLevel, ReviewInput, UnknownKeyInput } from './commands/doctor-config'
 export { checkBundle, formatBundleCheck, problemFromMessage } from './commands/check'
 export type { BundleCheck, BundleProblem } from './commands/check'
@@ -68,15 +73,30 @@ const imagesNote = (assets: SyncResult['assets']): string =>
     : ''
 
 /**
- * The files of the assets folder that were left out, named once however many
- * platforms synced, and each platform's warnings about its generated files.
+ * The files of the assets folder that were left out and what the bundle uses
+ * that a watch engine lacks, named once however many platforms synced, and
+ * each platform's warnings about its generated files.
  */
 const warnSkippedImages = (results: SyncResult[]): void => {
   const skipped = results[0]?.assets.skipped ?? []
   if (skipped.length > 0) {
     log.warn(`not copied from the assets folder:\n  ${skipped.join('\n  ')}`)
   }
+  for (const warning of results[0]?.engineWarnings ?? []) {
+    log.warn(warning)
+  }
   for (const warning of results.flatMap(result => result.shellWarnings ?? [])) {
+    log.warn(warning)
+  }
+}
+
+/**
+ * The version rule of `wear doctor` before a command bundles the app: mixed
+ * @wearjs versions stop `wear sync`, `wear build` and `wear run` (`stop`), and
+ * are printed as a warning by `wear dev`, which may look at that state.
+ */
+const checkVersions = (cwd: string, stop: boolean): void => {
+  for (const warning of checkInstalledVersions(cwd, { stop })) {
     log.warn(warning)
   }
 }
@@ -186,6 +206,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         for (const warning of configWarnings(cwd)) {
           log.warn(warning)
         }
+        checkVersions(cwd, true)
         const results = syncProject(cwd, platform, { dev: options.dev })
         for (const result of results) {
           log.success(
@@ -231,6 +252,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         target?: string
         device?: boolean | string
       }) => {
+        checkVersions(cwd, false)
         if (!/^\d+$/.test(options.port)) {
           throw new Error(`Invalid port "${options.port}". Use --port <0-65535>.`)
         }
@@ -293,6 +315,7 @@ export function buildProgram(cwd = process.cwd()): Command {
       async (platform: string, options: { device?: boolean; dev?: boolean; release?: boolean }) => {
         // The native project is generated: build what the current CLI and
         // wear.config.json produce, never a stale shell or bundle.
+        checkVersions(cwd, true)
         const result = await runBuild(cwd, platform, options, deps)
         for (const synced of result.synced) {
           log.step(
@@ -318,6 +341,7 @@ export function buildProgram(cwd = process.cwd()): Command {
     .action(async (platform: string, options: { device?: boolean | string; dev?: boolean }) => {
       // Like Capacitor's `cap run`: sync first so the deployed app always
       // carries the latest bundle, then build + deploy + launch.
+      checkVersions(cwd, true)
       const synced = syncProject(cwd, platform, { dev: options.dev })
       for (const result of synced) {
         log.step(

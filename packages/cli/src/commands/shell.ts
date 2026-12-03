@@ -86,20 +86,28 @@ function readPreviousList(platformDir: string): GeneratedList {
   }
 }
 
+/** A version such as `0.2.0-alpha.1`: major, minor and patch, and the pre-release tag. */
+export interface ParsedVersion {
+  core: [number, number, number]
+  pre: string | undefined
+}
+
+/** `major.minor.patch` with an optional `-pre.release` tag, or undefined when `version` is not one. */
+export function parseVersion(version: string): ParsedVersion | undefined {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(version.trim())
+  return match
+    ? { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre: match[4] }
+    : undefined
+}
+
 /**
  * Compares two versions such as `0.2.0` and `0.2.0-alpha.1`: negative when `a`
  * is older, positive when newer, 0 when equal or when either cannot be read.
  * A pre-release is older than its release.
  */
 export function compareVersions(a: string, b: string): number {
-  const parse = (version: string) => {
-    const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(version.trim())
-    return match
-      ? { core: [Number(match[1]), Number(match[2]), Number(match[3])], pre: match[4] }
-      : undefined
-  }
-  const left = parse(a)
-  const right = parse(b)
+  const left = parseVersion(a)
+  const right = parseVersion(b)
   if (!left || !right) return 0
   for (let i = 0; i < 3; i += 1) {
     if (left.core[i] !== right.core[i]) return left.core[i] - right.core[i]

@@ -10,7 +10,7 @@ A wear.js app does not run in a browser or in Node.js. The watchOS shell runs th
 2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to both shells; QuickJS runs it identically.
 3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
 
-The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. `wear sync --check` runs the same stages and writes nothing: it prints the errors and the warnings that esbuild reports, with their file, line, and column (`--json` for editors). A warning, such as a BigInt literal that the ES2017 target cannot express, does not stop `wear sync`, which does not print it. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
+The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. Before it is copied, the lowered script is checked against what the engines of the added platforms lack ([Checked at build time](#checked-at-build-time)). `wear sync --check` runs the same stages and writes nothing: it prints the errors and the warnings that esbuild and that check report, with their file, line, and column where they are known (`--json` for editors). An esbuild warning, such as a BigInt literal that the ES2017 target cannot express, does not stop `wear sync`, which does not print it. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
 
 ## Syntax
 
@@ -22,8 +22,32 @@ The pipeline rewrites syntax only. It adds no library functions, so what the eng
 
 - **No `Proxy` on Wear OS.** Rhino 1.7.15 has no `Proxy`. wearx, the plugin registry, and the UI runtime avoid it, and libraries that need it (reactive state built on `Proxy`, for example) cannot run there. QuickJS has `Proxy`, so code that uses it works on watchOS and fails on Wear OS.
 - **Present on both:** `Promise`, `Map`, `Set`, `Symbol` and `Symbol.iterator` (the ES5 lowering relies on the last), and `JSON`.
-- **Not established here.** The repository does not list the rest of the standard library for each engine. A library function that a package depends on should be checked on a simulator and an emulator before it is relied on. Code that uses a missing function fails when it runs, not when `wear sync` builds.
+- **Missing on Wear OS.** Rhino 1.7.15.1 has no `Proxy`, `Reflect`, `queueMicrotask`, `structuredClone`, `Intl`, `TextEncoder` or `URL`, no `Symbol.asyncIterator` or `Promise.any`, and no `Array.prototype.findLast` or `String.prototype.matchAll`. Its regular expressions have no `u` flag, no named groups and no lookbehind. `packages/cli/src/engine-facts.ts` holds this list, and `wear sync` checks the bundle against it.
+- **Present on Wear OS** among the functions probed: `globalThis`; `Promise.all`, `race`, `allSettled` and `finally`; `WeakMap`, `WeakSet`, typed arrays and `BigInt`; `Object.assign`, `entries`, `values`, `fromEntries`, `getOwnPropertyDescriptors` and `hasOwn`; `Array.from`, `of`, `includes`, `find`, `findIndex`, `flat`, `flatMap`, `fill` and `at`; the string methods `includes`, `startsWith`, `endsWith`, `repeat`, `padStart`, `padEnd`, `trimStart`, `trimEnd`, `replaceAll`, `codePointAt`, `normalize` and `at`.
+- **Not established for watchOS.** No such list has been measured for QuickJS yet, so `wear sync` reports nothing for a project with only the watchOS platform. A library function that a package depends on should be checked on a simulator before it is relied on.
 - **No Java or Swift classes.** The Wear OS script scope is Rhino's safe standard scope, and a class shutter hides every Java class from scripts, including the Java exception behind a caught error. Scripts cannot reach host-language APIs. Native functionality goes through plugins.
+
+## Checked at build time
+
+`wear sync` parses the lowered script and compares it with the list above, for the engines of the platforms the project has added. A project with both platforms is checked for both, even when one platform is synced: the same script goes to both. Only Rhino has measured gaps so far.
+
+| What the script contains                                                                       | Result                                                                                                                               |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| A regular-expression literal with a flag or syntax the engine lacks (`/x/u`)                   | An error: the engine would refuse the whole script. `wear sync` stops and writes nothing.                                            |
+| `new RegExp("…")` with such a pattern or flag                                                  | A warning: the call throws when it runs.                                                                                             |
+| A missing global (`new Proxy(…)`) that the bundle does not declare and no `typeof` test guards | A warning. A reference inside the branches of an `if`, a conditional, `&&` or `\|\|` whose test has `typeof <name>` is not reported. |
+| A missing static (`Promise.any`)                                                               | A warning, unless it is the subject of the test itself (`if (!Symbol.asyncIterator)`) or inside a branch that tests it.              |
+| A call of a missing prototype method (`.findLast(`)                                            | A warning; a method of the app's own with that name is reported too.                                                                 |
+
+esbuild rewrites a regular-expression literal that the ES2017 target cannot express (a named group, a lookbehind, a `\p{…}` class, the `s` flag) into `new RegExp(…)`, so those arrive as warnings; a literal whose only such feature is the `u` flag (`/x/u`) stays a literal and stops the sync. A warning is printed by `wear sync`, `wear build` and `wear run` and does not stop them. A development bundle (`--dev`) gives each finding the file, line and column in the developer's source; a release bundle gives the line of the script before minifying and the module it belongs to. The packages of wear.js keep to the same list: a lint rule in the repository refuses these names in their sources.
+
+```text message
+<engine> cannot parse the regular expression <literal>: it uses <feature>. The engine refuses the whole script.
+```
+
+```text message
+A watch engine cannot parse the bundle; nothing was written.
+```
 
 ## Globals the shells define
 

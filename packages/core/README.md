@@ -37,7 +37,10 @@ implementation is resolved at registration rather than lazily on first call
 method returns a promise, a synchronous throw becomes a rejection, and the
 plugin can be awaited. A missing implementation is found at import on a
 watch and at the first call in development. The `dev` entry keeps the same
-code running in node and browsers during development and testing.
+code running in node and browsers during development and testing; a watch
+never runs it, and a plugin with only a `dev` entry throws `NOT_IMPLEMENTED`
+at registration there. Pass `{ fallback }` as the third argument to run a
+JavaScript implementation on a platform without its own entry.
 
 ## Errors
 

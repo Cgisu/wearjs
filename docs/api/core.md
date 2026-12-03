@@ -193,7 +193,9 @@ synchronous: keep the `watchos` and `wearos` factories synchronous and
 reserve async factories for `dev`. In development (`dev`, where `Proxy`
 exists) it is resolved lazily on the first method call, and its factory
 may be async. When the platform has no implementation the `fallback`
-option is used, then `dev`. If none exists, registration throws
+option is used; in development the `dev` entry comes first and `fallback`
+after it. A watch never runs the `dev` entry: a simulated implementation
+there would answer with invented data. If none exists, registration throws
 [`UnimplementedError`](#unimplementederror) on a watch, and the first call rejects with it
 in development. A method the implementation lacks is `undefined` on a
 watch, so calling it throws a `TypeError`; in development the call
@@ -578,7 +580,9 @@ interface RegisterPluginOptions<T> {
 }
 ```
 
-- `fallback`: Fallback used when the platform has no entry. Defaults to `dev`.
+- `fallback`: Fallback used when the platform has no entry. It is the explicit way to
+  run a JavaScript implementation on a watch; in development the `dev`
+  entry comes first.
 
 ### `WearErrorSource`
 
@@ -640,8 +644,9 @@ factory (for lazy loading platform code).
 type PluginImplementations<T> = Partial<Record<WearPlatform, PluginImplementation<T>>>
 ```
 
-Map of platform name to implementation. `dev` doubles as the fallback
-when no implementation exists for the detected platform.
+Map of platform name to implementation. `dev` runs in development and
+tests only: a watch uses its own entry, or the `fallback` option, never
+`dev`.
 
 ### `WearErrorCode`
 

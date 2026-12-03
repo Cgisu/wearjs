@@ -8,7 +8,10 @@ import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
+import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
+import { cliVersion as runningCliVersion } from '../version'
 import { firstPartyRange } from './init'
+import { parseVersion } from './shell'
 import { doctor, DoctorReport } from './vendor'
 
 /**
@@ -85,6 +88,15 @@ export interface ReviewInput {
    * text, or the text with the key's path.
    */
   unknownKeys: readonly (string | UnknownKeyInput)[]
+  /** Installed @wearjs packages the project resolves, by name; undefined when node_modules is unreadable. */
+  installed: Readonly<Record<string, string>> | undefined
+  /** Version of the running CLI. */
+  cliVersion: string
+  /**
+   * Names in `devDependencies`, so that a fix edits the section a package is
+   * listed in; any other name is edited under `dependencies`.
+   */
+  devDependencies?: readonly string[]
 }
 
 /** The documentation the code cites for `ITSAppUsesNonExemptEncryption`. */
@@ -154,9 +166,85 @@ const isSigningFile = (file: string): boolean => {
 
 const LEVEL_ORDER: FindingLevel[] = ['problem', 'warning', 'note']
 
+/** The packages read even when the project does not list them: every app bundles them. */
+const RUNTIME_PACKAGES = ['@wearjs/core', '@wearjs/ui', '@wearjs/wearx']
+
+/**
+ * The version rule: every installed @wearjs package has the version of the
+ * running CLI, which generates the native shell and so decides the protocols
+ * its side speaks. Before 1.0 the versions must be equal; from 1.0 on, major
+ * and minor must be equal and a different patch is a note.
+ */
+export function reviewVersions(
+  input: Pick<ReviewInput, 'installed' | 'cliVersion' | 'devDependencies'>,
+): Finding[] {
+  const { installed, cliVersion: reference } = input
+  const findings: Finding[] = []
+  if (installed === undefined || installed['@wearjs/core'] === undefined) {
+    findings.push({
+      id: 'versions-unreadable',
+      level: 'warning',
+      message:
+        'The installed @wearjs packages could not be read, so their versions were not compared.',
+      fix: "Run the package manager's install in the project.",
+    })
+  }
+  if (installed === undefined) return findings
+
+  const ref = parseVersion(reference)
+  const mixed: string[] = []
+  const patch: string[] = []
+  for (const name of Object.keys(installed).sort()) {
+    const version = installed[name]
+    if (version === reference) continue
+    const parsed = parseVersion(version)
+    if (
+      ref !== undefined &&
+      ref.core[0] >= 1 &&
+      parsed !== undefined &&
+      parsed.core[0] === ref.core[0] &&
+      parsed.core[1] === ref.core[1]
+    ) {
+      patch.push(name)
+    } else {
+      mixed.push(name)
+    }
+  }
+  const list = (names: string[]): string =>
+    names.map(name => `${name}@${installed[name]}`).join(', ')
+  if (mixed.length > 0) {
+    const dev = new Set(input.devDependencies ?? [])
+    findings.push({
+      id: 'versions-mixed',
+      level: 'problem',
+      message: `@wearjs packages of different versions are installed: ${list(mixed)} with @wearjs/cli@${reference}. The script and the native shell would speak different protocols.`,
+      fix: `Install one version of every @wearjs package: npm install ${mixed.map(name => `${name}@${reference}`).join(' ')}`,
+      fixes: [
+        {
+          title: `Set every @wearjs package to ${reference} in package.json`,
+          edits: mixed.map(name => ({
+            file: 'package.json' as const,
+            path: [dev.has(name) ? 'devDependencies' : 'dependencies', name],
+            value: reference,
+          })),
+        },
+      ],
+    })
+  }
+  if (patch.length > 0) {
+    findings.push({
+      id: 'versions-patch',
+      level: 'note',
+      message: `@wearjs packages differ in patch version: ${list(patch)} with @wearjs/cli@${reference}.`,
+      fix: 'Install the same patch version to stay on a tested combination.',
+    })
+  }
+  return findings
+}
+
 export function reviewConfig(input: ReviewInput): Finding[] {
   const { config, dependencies, platforms, trackedFiles, unknownKeys } = input
-  const findings: Finding[] = []
+  const findings: Finding[] = [...reviewVersions(input)]
   const add = (
     id: string,
     level: FindingLevel,
@@ -420,16 +508,80 @@ export const gitTrackedFiles: TrackedFiles = projectDir => {
   }
 }
 
-const readDependencies = (projectDir: string): string[] | undefined => {
+/** The names in the project's `dependencies` and `devDependencies`; undefined without a readable package.json. */
+const readDependencySections = (
+  projectDir: string,
+): { dependencies: string[]; devDependencies: string[] } | undefined => {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
       devDependencies?: Record<string, string>
     }
-    return [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.devDependencies ?? {})]
+    return {
+      dependencies: Object.keys(pkg.dependencies ?? {}),
+      devDependencies: Object.keys(pkg.devDependencies ?? {}),
+    }
   } catch {
     return undefined
   }
+}
+
+/**
+ * The version of each installed @wearjs package the project resolves: the
+ * ones its package.json lists, and the runtime packages every app bundles
+ * when they are installed. Undefined when there is no `node_modules` to read
+ * (a Plug'n'Play install). Only package.json files are read.
+ */
+export function readInstalledVersions(
+  projectDir: string,
+  listed: readonly string[] = [],
+): Record<string, string> | undefined {
+  if (!hasNodeModules(projectDir)) return undefined
+  const names = new Set([
+    ...listed.filter(name => name.startsWith('@wearjs/')),
+    ...RUNTIME_PACKAGES,
+  ])
+  const installed: Record<string, string> = {}
+  for (const name of names) {
+    const version = resolvePackage(name, projectDir)?.manifest.version
+    if (typeof version === 'string') installed[name] = version
+  }
+  return installed
+}
+
+/** The input of {@link reviewVersions} for a project on disk. */
+const versionInput = (
+  projectDir: string,
+  sections: ReturnType<typeof readDependencySections>,
+  cliVersion: string,
+): Pick<ReviewInput, 'installed' | 'cliVersion' | 'devDependencies'> => ({
+  installed: readInstalledVersions(projectDir, [
+    ...(sections?.dependencies ?? []),
+    ...(sections?.devDependencies ?? []),
+  ]),
+  cliVersion,
+  devDependencies: sections?.devDependencies ?? [],
+})
+
+/**
+ * The version rule for the commands that bundle the app, read from
+ * package.json files only. With `stop`, a `problem` throws its message and
+ * fix. The other findings except notes are returned as lines to print.
+ */
+export function checkInstalledVersions(
+  projectDir: string,
+  { stop, cliVersion = runningCliVersion() }: { stop: boolean; cliVersion?: string },
+): string[] {
+  const findings = reviewVersions(
+    versionInput(projectDir, readDependencySections(projectDir), cliVersion),
+  )
+  const problem = findings.find(finding => finding.level === 'problem')
+  if (stop && problem) {
+    throw new Error(`${problem.message} ${problem.fix}`)
+  }
+  return findings
+    .filter(finding => finding.level !== 'note')
+    .map(finding => `${finding.message} ${finding.fix}`)
 }
 
 export type ConfigReview = { state: 'missing' } | { state: 'reviewed'; findings: Finding[] }
@@ -438,6 +590,7 @@ export type ConfigReview = { state: 'missing' } | { state: 'reviewed'; findings:
 export function reviewProject(
   projectDir: string,
   listTracked: TrackedFiles = gitTrackedFiles,
+  cliVersion: string = runningCliVersion(),
 ): ConfigReview {
   const file = path.join(projectDir, CONFIG_FILE)
   if (!fs.existsSync(file)) return { state: 'missing' }
@@ -461,11 +614,13 @@ export function reviewProject(
     }
   }
   const raw: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const sections = readDependencySections(projectDir)
   return {
     state: 'reviewed',
     findings: reviewConfig({
       config,
-      dependencies: readDependencies(projectDir),
+      dependencies: sections && [...sections.dependencies, ...sections.devDependencies],
+      ...versionInput(projectDir, sections, cliVersion),
       platforms: {
         watchos: fs.existsSync(path.join(projectDir, 'platforms', 'watchos')),
         wearos: fs.existsSync(path.join(projectDir, 'platforms', 'wearos')),
@@ -515,6 +670,8 @@ export interface DoctorDeps {
   checker: CommandChecker
   nodeVersion?: string
   listTracked?: TrackedFiles
+  /** The version the installed @wearjs packages are compared with; the running CLI's by default. */
+  cliVersion?: string
 }
 
 const toolchainLines = (report: DoctorReport): string[] => [
@@ -532,7 +689,7 @@ export function runDoctor(
   { json = false }: { json?: boolean } = {},
 ): DoctorRun {
   const report = doctor(deps.checker, deps.nodeVersion)
-  const review = reviewProject(projectDir, deps.listTracked)
+  const review = reviewProject(projectDir, deps.listTracked, deps.cliVersion)
   const findings = review.state === 'reviewed' ? review.findings : []
   const exitCode = findings.some(finding => finding.level === 'problem') ? 1 : 0
   if (json) {

@@ -1,11 +1,15 @@
 import type { Message } from 'esbuild'
+import { enginesFor } from '../engine-facts'
+import type { EngineFinding, EngineName } from '../engine-facts'
+import { addedPlatforms } from './add'
 import { buildDeviceBundleDetailed } from './sync'
 import type { DeviceBundleBuild } from './sync'
 
 /**
  * `wear sync --check`: build the bundle `wear sync` would write, through the
- * same stages, and report what the bundler found instead of writing it.
- * Nothing in the project changes and no platform has to exist.
+ * same stages, and report what the bundler found, and what the engines of the
+ * added platforms lack, instead of writing it. Nothing in the project changes
+ * and no platform has to exist.
  */
 
 /** One message of the check, at the place in the developer's source it is about. */
@@ -71,12 +75,19 @@ const isBuildFailure = (error: unknown): error is BuildFailureLike =>
   Array.isArray((error as BuildFailureLike).errors) &&
   (error as BuildFailureLike).errors.length > 0
 
-export type BundleBuilder = (projectDir: string, options: { dev?: boolean }) => DeviceBundleBuild
+export type BundleBuilder = (
+  projectDir: string,
+  options: { dev?: boolean; engines?: readonly EngineName[] },
+) => DeviceBundleBuild
+
+/** A finding of the engine check as a problem of the check: the level becomes the list it is in. */
+const problemFromFinding = ({ level: _level, ...problem }: EngineFinding): BundleProblem => problem
 
 /**
- * Build the device bundle and collect its errors and warnings. An error that
- * is not the bundler's (no app entry, two entries, an invalid
- * `wear.config.json`) is one error without a position.
+ * Build the device bundle and collect its errors and warnings, with the
+ * engine check for the platforms the project has added. An error that is not
+ * the bundler's (no app entry, two entries, an invalid `wear.config.json`) is
+ * one error without a position.
  */
 export function checkBundle(
   projectDir: string,
@@ -84,8 +95,18 @@ export function checkBundle(
   build: BundleBuilder = buildDeviceBundleDetailed,
 ): BundleCheck {
   try {
-    const result = build(projectDir, { dev: options.dev })
-    return { errors: [], warnings: (result.warnings ?? []).map(problemFromMessage) }
+    const result = build(projectDir, {
+      dev: options.dev,
+      engines: enginesFor(addedPlatforms(projectDir)),
+    })
+    const engine = result.engine ?? []
+    return {
+      errors: engine.filter(finding => finding.level === 'error').map(problemFromFinding),
+      warnings: [
+        ...(result.warnings ?? []).map(problemFromMessage),
+        ...engine.filter(finding => finding.level === 'warning').map(problemFromFinding),
+      ],
+    }
   } catch (error) {
     if (isBuildFailure(error)) {
       return {

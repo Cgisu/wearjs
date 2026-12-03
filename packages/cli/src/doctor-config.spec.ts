@@ -7,13 +7,16 @@ import { USAGE_PLACEHOLDERS } from './config'
 import { cliVersion } from './version'
 import type { ConfigEdit, WearConfig } from './config'
 import {
+  checkInstalledVersions,
   ENCRYPTION_DOCS_URL,
   Finding,
   isBroadAllowEntry,
   NO_FINDINGS_LINE,
   NOT_CHECKED_LINE,
+  readInstalledVersions,
   reviewConfig,
   ReviewInput,
+  reviewVersions,
   runDoctor,
 } from './commands/doctor-config'
 
@@ -37,8 +40,17 @@ const review = (
     platforms: { watchos: false, wearos: false },
     trackedFiles: [],
     unknownKeys: [],
+    installed: { '@wearjs/core': '0.2.0' },
+    cliVersion: '0.2.0',
     ...rest,
   })
+}
+
+/** Writes `node_modules/<name>/package.json` under `dir`. */
+const installPackage = (dir: string, name: string, version: string): void => {
+  const pkgDir = path.join(dir, 'node_modules', ...name.split('/'))
+  fs.mkdirSync(pkgDir, { recursive: true })
+  fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name, version }))
 }
 
 const ids = (findings: Finding[]): string[] => findings.map(finding => finding.id)
@@ -443,6 +455,162 @@ const applyConfigEdits = (config: object, edits: readonly ConfigEdit[]): object 
   return copy
 }
 
+describe('reviewVersions', () => {
+  const versions = (
+    installed: Record<string, string> | undefined,
+    cliVersion: string,
+    devDependencies: string[] = [],
+  ): Finding[] => reviewVersions({ installed, cliVersion, devDependencies })
+
+  it('has no finding when every package has the version of the CLI', () => {
+    expect(
+      versions({ '@wearjs/core': '0.2.0-alpha.1', '@wearjs/ui': '0.2.0-alpha.1' }, '0.2.0-alpha.1'),
+    ).toEqual([])
+  })
+
+  it('is a problem before 1.0 when any part of a version differs, the pre-release tag included', () => {
+    const [finding] = versions(
+      {
+        '@wearjs/core': '0.2.0-alpha.1',
+        '@wearjs/ui': '0.2.0-alpha.2',
+        '@wearjs/plugin-health': '0.2.1',
+        '@wearjs/cli': '0.1.0',
+      },
+      '0.2.0-alpha.1',
+      ['@wearjs/cli'],
+    )
+    expect(finding).toEqual({
+      id: 'versions-mixed',
+      level: 'problem',
+      message:
+        '@wearjs packages of different versions are installed: @wearjs/cli@0.1.0, @wearjs/plugin-health@0.2.1, @wearjs/ui@0.2.0-alpha.2 with @wearjs/cli@0.2.0-alpha.1. The script and the native shell would speak different protocols.',
+      fix: 'Install one version of every @wearjs package: npm install @wearjs/cli@0.2.0-alpha.1 @wearjs/plugin-health@0.2.0-alpha.1 @wearjs/ui@0.2.0-alpha.1',
+      fixes: [
+        {
+          title: 'Set every @wearjs package to 0.2.0-alpha.1 in package.json',
+          edits: [
+            {
+              file: 'package.json',
+              path: ['devDependencies', '@wearjs/cli'],
+              value: '0.2.0-alpha.1',
+            },
+            {
+              file: 'package.json',
+              path: ['dependencies', '@wearjs/plugin-health'],
+              value: '0.2.0-alpha.1',
+            },
+            { file: 'package.json', path: ['dependencies', '@wearjs/ui'], value: '0.2.0-alpha.1' },
+          ],
+        },
+      ],
+    })
+    expect(versions({ '@wearjs/core': '0.2.1' }, '0.2.0').map(f => f.id)).toEqual([
+      'versions-mixed',
+    ])
+  })
+
+  it('from 1.0 on: a different major or minor is a problem, a different patch a note', () => {
+    expect(versions({ '@wearjs/core': '1.3.0', '@wearjs/ui': '1.2.0' }, '1.2.0')).toEqual([
+      expect.objectContaining({ id: 'versions-mixed', level: 'problem' }),
+    ])
+    expect(versions({ '@wearjs/core': '2.2.0' }, '1.2.0')[0].id).toBe('versions-mixed')
+    expect(versions({ '@wearjs/core': '1.2.3', '@wearjs/ui': '1.2.0' }, '1.2.0')).toEqual([
+      {
+        id: 'versions-patch',
+        level: 'note',
+        message:
+          '@wearjs packages differ in patch version: @wearjs/core@1.2.3 with @wearjs/cli@1.2.0.',
+        fix: 'Install the same patch version to stay on a tested combination.',
+      },
+    ])
+  })
+
+  it('treats a version it cannot read as different', () => {
+    expect(versions({ '@wearjs/core': 'workspace:*' }, '1.2.0')[0].id).toBe('versions-mixed')
+  })
+
+  it('warns when the installed packages cannot be read, or @wearjs/core is not among them', () => {
+    const unreadable = {
+      id: 'versions-unreadable',
+      level: 'warning',
+      message:
+        'The installed @wearjs packages could not be read, so their versions were not compared.',
+      fix: "Run the package manager's install in the project.",
+    }
+    expect(versions(undefined, '0.2.0')).toEqual([unreadable])
+    expect(versions({}, '0.2.0')).toEqual([unreadable])
+    expect(versions({ '@wearjs/ui': '0.1.0' }, '0.2.0').map(f => f.id)).toEqual([
+      'versions-unreadable',
+      'versions-mixed',
+    ])
+  })
+
+  it('is part of the configuration review, problems first', () => {
+    expect(
+      ids(review({ installed: { '@wearjs/core': '0.1.0' }, config: { network: undefined } })),
+    ).toEqual(['versions-mixed', 'network-allow-missing'])
+  })
+})
+
+describe('installed versions on disk', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-versions-'))
+  })
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  it('reads the listed @wearjs packages and the runtime packages, from the project upwards', () => {
+    const project = path.join(dir, 'apps', 'watch')
+    fs.mkdirSync(project, { recursive: true })
+    installPackage(dir, '@wearjs/core', '0.2.0')
+    installPackage(project, '@wearjs/ui', '0.2.0')
+    installPackage(project, '@wearjs/plugin-health', '0.1.0')
+    installPackage(project, 'left-pad', '1.0.0')
+    expect(readInstalledVersions(project, ['@wearjs/plugin-health', 'left-pad'])).toEqual({
+      '@wearjs/core': '0.2.0',
+      '@wearjs/ui': '0.2.0',
+      '@wearjs/plugin-health': '0.1.0',
+    })
+  })
+
+  it('follows a linked package to its real directory', () => {
+    const real = path.join(dir, 'store', 'core')
+    fs.mkdirSync(real, { recursive: true })
+    fs.writeFileSync(
+      path.join(real, 'package.json'),
+      JSON.stringify({ name: '@wearjs/core', version: '0.3.0' }),
+    )
+    fs.mkdirSync(path.join(dir, 'node_modules', '@wearjs'), { recursive: true })
+    fs.symlinkSync(real, path.join(dir, 'node_modules', '@wearjs', 'core'), 'dir')
+    expect(readInstalledVersions(dir)).toEqual({ '@wearjs/core': '0.3.0' })
+  })
+
+  it('is undefined without node_modules', () => {
+    expect(readInstalledVersions(dir)).toBeUndefined()
+  })
+
+  it('stops a command on mixed versions with the message and the fix, and warns otherwise', () => {
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ dependencies: { '@wearjs/core': '*', '@wearjs/ui': '*' } }),
+    )
+    installPackage(dir, '@wearjs/core', '0.2.0')
+    installPackage(dir, '@wearjs/ui', '0.1.0')
+    expect(() => checkInstalledVersions(dir, { stop: true, cliVersion: '0.2.0' })).toThrow(
+      '@wearjs packages of different versions are installed: @wearjs/ui@0.1.0 with @wearjs/cli@0.2.0. The script and the native shell would speak different protocols. Install one version of every @wearjs package: npm install @wearjs/ui@0.2.0',
+    )
+    expect(checkInstalledVersions(dir, { stop: false, cliVersion: '0.2.0' })).toEqual([
+      expect.stringContaining('@wearjs/ui@0.1.0 with @wearjs/cli@0.2.0'),
+    ])
+    installPackage(dir, '@wearjs/ui', '0.2.0')
+    expect(checkInstalledVersions(dir, { stop: true, cliVersion: '0.2.0' })).toEqual([])
+    fs.rmSync(path.join(dir, 'node_modules'), { recursive: true })
+    expect(checkInstalledVersions(dir, { stop: true, cliVersion: '0.2.0' })).toEqual([
+      "The installed @wearjs packages could not be read, so their versions were not compared. Run the package manager's install in the project.",
+    ])
+  })
+})
+
 describe('edits', () => {
   it('turns on the capability a dependency needs', () => {
     const finding = find(
@@ -589,9 +757,11 @@ describe('wear doctor', () => {
   })
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
+  // The installed @wearjs/core has the version of the CLI, so the version rule finds nothing.
   const writeProject = (config: object, pkg: object = { name: 'x', dependencies: {} }): void => {
     fs.writeFileSync(path.join(dir, 'wear.config.json'), JSON.stringify(config))
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg))
+    installPackage(dir, '@wearjs/core', cliVersion())
   }
   const run = (options: { json?: boolean } = {}, tracked: string[] | undefined = []) =>
     runDoctor(
@@ -603,6 +773,24 @@ describe('wear doctor', () => {
       },
       options,
     )
+
+  it('reports mixed @wearjs versions from node_modules', () => {
+    writeProject(COMPLETE, { dependencies: { '@wearjs/plugin-haptics': '*' } })
+    installPackage(dir, '@wearjs/plugin-haptics', '0.0.1')
+    const { lines, exitCode } = run()
+    expect(lines.join('\n')).toContain(
+      `[versions-mixed] @wearjs packages of different versions are installed: @wearjs/plugin-haptics@0.0.1 with @wearjs/cli@${cliVersion()}.`,
+    )
+    expect(exitCode).toBe(1)
+    const compared = runDoctor(
+      dir,
+      { checker: () => true, nodeVersion: 'v22.1.0', listTracked: () => [], cliVersion: '0.0.1' },
+      { json: true },
+    )
+    expect(JSON.parse(compared.lines[0]).config.map((f: Finding) => f.id)).toContain(
+      'versions-mixed',
+    )
+  })
 
   it('prints the toolchain checks, then the Configuration section', () => {
     writeProject({ ...COMPLETE })

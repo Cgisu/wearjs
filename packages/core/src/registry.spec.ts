@@ -20,12 +20,39 @@ describe('registerPlugin', () => {
     await expect(plugin.echo('hi')).resolves.toBe('watchos:hi')
   })
 
-  it('falls back to the dev implementation', async () => {
-    setPlatform('wearos')
-    const plugin = registerPlugin<EchoPlugin>('Echo', {
-      dev: { echo: async value => `dev:${value}` },
-    })
-    await expect(plugin.echo('hi')).resolves.toBe('dev:hi')
+  it.each(['watchos', 'wearos'] as const)(
+    'refuses a plugin that only has a dev implementation at registration on %s',
+    platform => {
+      setPlatform(platform)
+      const register = (): EchoPlugin =>
+        registerPlugin<EchoPlugin>('Echo', { dev: { echo: async value => `dev:${value}` } })
+      expect(register).toThrow(UnimplementedError)
+      expect(register).toThrow(
+        `"Echo" has no implementation for platform "${platform}"; it only has a development implementation, which does not run on a watch. ` +
+          `Add a "${platform}" entry, or pass { fallback } to run JavaScript there on purpose.`,
+      )
+      try {
+        register()
+      } catch (error) {
+        expect((error as UnimplementedError).code).toBe('NOT_IMPLEMENTED')
+      }
+    },
+  )
+
+  it('uses the dev implementation, then the fallback, in development', async () => {
+    setPlatform('dev')
+    const both = registerPlugin<EchoPlugin>(
+      'Echo',
+      { dev: { echo: async () => 'dev' } },
+      { fallback: { echo: async () => 'fallback' } },
+    )
+    await expect(both.echo('x')).resolves.toBe('dev')
+    const fallbackOnly = registerPlugin<EchoPlugin>(
+      'Echo',
+      { watchos: { echo: async () => 'watchos' } },
+      { fallback: { echo: async () => 'fallback' } },
+    )
+    await expect(fallbackOnly.echo('x')).resolves.toBe('fallback')
   })
 
   it('prefers the explicit fallback over dev', async () => {
@@ -154,6 +181,9 @@ describe('registerPlugin', () => {
     it('throws UnimplementedError at registration when no implementation exists', () => {
       setPlatform('wearos')
       expect(() => registerPlugin<EchoPlugin>('Echo', {})).toThrow(UnimplementedError)
+      expect(() => registerPlugin<EchoPlugin>('Echo', { dev: { echo: async v => v } })).toThrow(
+        'only has a development implementation',
+      )
     })
 
     it('rejects an async factory at registration, since it cannot be awaited', () => {
