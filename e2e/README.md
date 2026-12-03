@@ -64,7 +64,7 @@ Library in `lib/`: `env.mjs` (paths, build check, `freePort`, `waitFor`),
 `browser.mjs` (`findBrowser`, `launchBrowser`, `Browser`, `Page`: `evaluate`,
 `waitFor`, `screenshot`, `takeErrors`, frame attach), `project.mjs`
 (`createProject`, which copies `examples/workouts` or, with
-`{ example: 'run-coach' }`, `examples/run-coach`; `startDev`),
+`{ example: 'tempo' }`, `examples/tempo`; `startDev`),
 `extension-panel.mjs` (the extension's panel page with a simulated
 `chrome.devtools`), `static-server.mjs`, `device-client.mjs`, `suite.mjs`
 (`runSuite`).
@@ -73,12 +73,30 @@ Library in `lib/`: `env.mjs` (paths, build check, `freePort`, `waitFor`),
 
 `pnpm store:screenshots` (`store-screenshots.mjs`, not one of the checks) uses
 the same library to make the images of the Chrome Web Store and Marketplace
-listings: it runs `wear dev` on a copy of `examples/run-coach` with a planted
+listings: it runs `wear dev` on a copy of `examples/tempo` with a planted
 error for the Console view, and captures at 1280 x 800, light and dark, the
 extension's panel page (`chrome/`) and the `wear dev` page (`dev-page/`) on the
 Tree, State, Bridge, Console and Performance views, then the 440 x 280 promo
 tile and the built icons. Every image is checked for its size. The output goes
 to `e2e/.store/`, which git ignores and `pnpm test:e2e` leaves alone.
+
+## README images
+
+`pnpm readme:screenshots` (`readme-screenshots.mjs`, not one of the checks)
+makes the images of the root README after `pnpm build`: it runs `wear dev` on
+a copy of `examples/tempo`, turns on the preview's Compare mode, and drives
+the app through the inspector's own commands (`emitPluginEvent` for heart
+rate and steps, `patchStore` for the clock of a run and of a breathing
+session). Each image shows the Apple Watch and the Wear OS skin side by side
+on a dark ground at twice the device pixel ratio, cropped to the two
+watches, each screen from its top: `tempo-hero.png` (a run in progress),
+`tempo-today.png`, `tempo-plan.png`, `tempo-breathe.png` (mid-phase) and
+`tempo-settings.png` (the Coral accent). They go to `docs/assets/screenshots/`, which git tracks;
+the script fails when an image is larger than 150 kB.
+
+`pnpm tempo:dev` (`tempo-dev.mjs`, not one of the checks) runs `wear dev` on
+such a copy of `examples/tempo` until Ctrl-C and prints its URL, so the app
+can be tried from a clone.
 
 The files are not collected by jest: its `testMatch` lists only
 `packages/**/*.spec.ts` and `docs/**/*.spec.ts`, and these files end in

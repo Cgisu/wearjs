@@ -1,23 +1,69 @@
 # wear.js
 
-**One JavaScript codebase. Every smartwatch.**
+A JavaScript runtime for smartwatch apps. It runs an app written in JavaScript or TypeScript on Apple watchOS and Google Wear OS and draws its screens with the platform's UI toolkit: SwiftUI on watchOS, Compose for Wear OS on Wear OS.
 
 <p align="center">
-  <img src=".github/assets/wearjs-demos.png" alt="The same wear.js app running on the watchOS simulator and a Wear OS emulator side by side — each shows a Workouts screen with a live heart-rate metric and a daily-goal progress ring, rendered with native SwiftUI and Compose." width="100%">
+  <img src="docs/assets/screenshots/tempo-hero.png" alt="Tempo's Run screen side by side in the Apple Watch skin and the Wear OS skin of the browser preview: pace 5:42 per kilometer, heart rate 148 bpm, and a ring with 4:24 left in the current step." width="100%">
 </p>
 
-<p align="center"><em>One <code>app.js</code>, rendered natively — SwiftUI on Apple watchOS (left), Compose on Wear OS (right).</em></p>
+<p align="center"><em>Tempo, the showcase app in <a href="examples/tempo/README.md"><code>examples/tempo</code></a>, in the browser preview's Apple Watch and Wear OS skins.</em></p>
 
-wear.js is an open-source cross-platform runtime for watch apps — what
-Capacitor is for mobile and what a WebView would be for watches if watches
-had one. They don't: **watchOS has no WKWebView and no JavaScriptCore, and
-Wear OS has no WebView.** So wear.js ships what the web runtime would have
-provided:
+The Run screen above is this part of [`examples/tempo/app/app.ts`](examples/tempo/app/app.ts):
 
-- a **bundled JS engine** per platform (QuickJS on watchOS, Rhino on Wear OS)
-- a **Glance UI DSL** rendered natively (SwiftUI on Apple Watch, Compose on
-  Wear OS) from one declarative render tree
-- a **plugin bridge** for device APIs with one protocol on every platform
+```ts
+const step = run.computed.interval
+const pace = formatPace(run.computed.pace)
+const bpm = state.heartRate || '--'
+const clock = stepClock(step, run.computed.elapsedMs)
+return WScreen({
+  title: 'Run',
+  body: [
+    WMetric({ label: 'Pace', value: pace, unit: '/km', color: 'accent' }),
+    WMetric({ label: 'Heart rate', value: bpm, unit: 'bpm', color: 'critical' }),
+    WProgressRing({ value: step.fraction, label: clock, color: 'accent' }),
+    caption(stepCaption(plan, step.index), 'muted', 'step'),
+    ...notes(state.notices),
+    WButton({ key: 'lap', label: 'Lap', role: 'primary', primaryAction: true, onTap: lap }),
+    WButton({ key: 'end', label: 'End run', role: 'destructive', onTap: endRun }),
+  ],
+})
+```
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshots/tempo-today.png" alt="Today: a week-goal ring at 62% with the caption Week goal 3.1 of 5 km, and the heart rate, 64 bpm." width="100%"></td>
+    <td><img src="docs/assets/screenshots/tempo-plan.png" alt="Plan: the Easy run, 25 min in 5 steps: Warm-up walk 5:00, Run 8:00, Walk 2:00." width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/tempo-breathe.png" alt="Breathe: a ring filling during the phase In, 6 breaths a minute, and the Minutes stepper at 3 min." width="100%"></td>
+    <td><img src="docs/assets/screenshots/tempo-settings.png" alt="Settings with the Coral accent chosen: the accent chips, and the Spoken cues and Haptics toggles drawn in coral." width="100%"></td>
+  </tr>
+</table>
+
+## Try it
+
+The packages are not on npm yet. From a clone, with Node 20+, pnpm 10+ and Chrome for the screenshots:
+
+```sh
+git clone https://github.com/cgisu/wearjs.git
+cd wearjs
+pnpm install
+pnpm build
+pnpm tempo:dev            # Tempo in the browser preview; prints the URL
+pnpm readme:screenshots   # makes the images above again
+```
+
+## Overview
+
+wear.js is an open-source runtime for watch apps. watchOS has no WKWebView
+and no JavaScriptCore, and Wear OS has no WebView, so an app's JavaScript
+cannot run in a web view on a watch. wear.js provides:
+
+- a bundled JavaScript engine per platform (QuickJS on watchOS, Rhino on
+  Wear OS)
+- a declarative UI DSL (Glance) whose render tree each platform draws with
+  its own toolkit (SwiftUI on watchOS, Compose for Wear OS on Wear OS)
+- a plugin bridge for device APIs, with one protocol on every platform
 
 ```sh
 npm create wear@latest my-app        # a new project, TypeScript starter; add -- --javascript for JavaScript
@@ -31,7 +77,7 @@ npm install @wearjs/core @wearjs/ui @wearjs/wearx
 npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
 npx wear dev                  # preview in a browser, reloads on save
-npx wear sync                 # bundles your app into both shells
+npx wear sync                 # bundles your app into the shells
 npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
@@ -87,6 +133,14 @@ file is missing. Neither command uploads.
 > published version will be the v0.2 alpha (see the [roadmap](ROADMAP.md)).
 > Install the CLI before running `npx wear`: the bare name `wear` on npm
 > belongs to an unrelated package.
+
+## On the simulators
+
+<p align="center">
+  <img src=".github/assets/wearjs-demos.png" alt="The same wear.js app running on the watchOS simulator and a Wear OS emulator side by side — each shows a Workouts screen with a live heart-rate metric and a daily-goal progress ring, rendered with native SwiftUI and Compose." width="100%">
+</p>
+
+<p align="center"><em>One <code>app.js</code> on the watchOS simulator (left, drawn with SwiftUI) and a Wear OS emulator (right, drawn with Compose).</em></p>
 
 ## The app model
 
