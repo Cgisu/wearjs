@@ -1104,6 +1104,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/preview`: the back button draws its chevron centred and at its
+  own size. The general rule for buttons in the device frame outranked the
+  back button's, so the chevron took the screen's font size and its text
+  alignment, which put it at the left edge of the button in the watchOS
+  skin.
 - Wear OS: `Health.startWorkout` ended the app's process once Health
   Services had started the exercise, and `Health.endWorkout` would have done
   the same: the result of those calls is `Void`, always null, and the
