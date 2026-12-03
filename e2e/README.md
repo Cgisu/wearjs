@@ -92,4 +92,83 @@ The files are not collected by jest: its `testMatch` lists only
   (chrome://extensions, Load unpacked, `packages/chrome-extension/dist`).
 - The VS Code extension is not covered.
 - No watch simulator, emulator or device; device sessions use a scripted client.
+  The Wear OS emulator check below covers a real shell.
 - Layout is not judged; look at the screenshots when changing styles.
+
+# Wear OS emulator check
+
+`e2e/emulator/wearos.mjs` runs the Wear OS shell on an emulator that is
+already running: it makes scratch projects with `wear init`, builds and
+installs them with the CLI's own `wear add wearos` and `wear run wearos`, and
+drives them with adb. It is not part of `pnpm test:e2e`.
+
+## Run
+
+```sh
+pnpm build                      # the check builds the packages when the CLI is missing
+pnpm test:emulator:wearos       # every step
+node e2e/emulator/wearos.mjs --only 2,3,4    # steps whose names start with these
+```
+
+Requirements: Node 22, the Android SDK (`adb`; found through `ADB`,
+`ANDROID_HOME`, `ANDROID_SDK_ROOT`, the macOS default SDK location or `PATH`),
+Gradle or a wrapper in the generated project, JDK 17 or newer, and one running
+Wear OS emulator (API 33 or newer, a round profile; a system image with Google
+Play services for the health, location and notification steps) with internet
+access (the `fetch` step reaches a public host). Exactly one emulator may be
+attached, because `wear run` and `wear dev` install on the first emulator and
+take no serial; `--serial` only confirms which one that is. A physical device
+may be attached as well: the check never addresses it and refuses to run on a
+device that is not an emulator (by its serial and its `ro.kernel.qemu`
+property) or not a watch. It keeps the screen on while it runs and restores
+the timeout, the font scale and Health Services' sensor providers afterwards.
+A full run takes about 15 minutes, most of it Gradle and waits for timers.
+
+Options: `--scratch <dir>` puts the projects there instead of a new temporary
+folder, `--keep` leaves them, `--reuse` keeps projects that already exist in
+`--scratch` (the probe's app and configuration are copied in again), and
+`--no-install` with `--reuse` launches the installed probe instead of building
+it again. The last three are for working on the check itself.
+
+## What is covered
+
+Each step prints `ok - <step> (<ms>): <evidence>`, `not ok - <step>: <reason>`
+or `skip - <step>: needs <step>`. A failed step does not stop the run; the
+steps that need it are skipped, and a summary closes the output. The exit code
+is non-zero when a step failed. The evidence is text read from the screen
+(`uiautomator dump`), logcat lines and `dumpsys` output.
+
+| Step                         | What it shows                                                                                                                                                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 starter app                | `wear add wearos` and `wear run wearos` on the default starter; its first screen; a list row navigates, Back and Done return; the generated `connectedDebugAndroidTest` passes (it uninstalls the app afterwards).       |
+| probe app                    | The probe (`e2e/emulator/probe-app`, every capability on except `phoneLink` and `push`) built and launched through the CLI.                                                                                              |
+| 2 renders driven by a timer  | A timer keeps the screen updating; ten writes of the same value, then a tap still counts.                                                                                                                                |
+| 3 engine limits              | Endless recursion is caught by the script; deeply nested `JSON.parse` ends the evaluation with the shell's stack message; an endless loop is stopped at the 10 second limit; a tap works after each.                     |
+| 4 error codes                | `DISABLED` from a plugin whose capability is off, `INVALID_ARGUMENT`, `getBridgeInfo().shellVersion` 1, and no `java` or `Packages` in the script's scope.                                                               |
+| 7 fetch                      | An HTTPS request to an allowed host; a host outside `network.allow` and a redirect to one are refused with `blocked by network policy`.                                                                                  |
+| 8 buttons                    | `KEYCODE_STEM_1` reaches a `press` listener, and runs the primary action without one.                                                                                                                                    |
+| 9 location                   | Fixes from `adb emu geo fix` after `pm grant`; `PERMISSION_DENIED` after `pm revoke`.                                                                                                                                    |
+| 10 health                    | A workout with Health Services' synthetic providers delivers heart-rate and step samples; `endWorkout({ save: false })` resolves.                                                                                        |
+| 11 motion                    | Accelerometer batches from `adb emu sensor set acceleration`, and none after `stopUpdates`.                                                                                                                              |
+| 12 notifications             | A scheduled notification in `dumpsys notification`; its action chosen in the notification stream reaches the `action` listener; the exported activity started with the extras and no secret, or a wrong one, is ignored. |
+| 6 storage                    | Storage and SecureStorage values survive `am force-stop`; `remove` and `clear`; `clear` leaves the shell's own preference files unchanged.                                                                               |
+| 13 sessions                  | The foreground service and its Ongoing Activity in `dumpsys`; `ended` when the countdown ends and after `end()`, and the service gone.                                                                                   |
+| 14 speech                    | Availability; `speak` resolves `completed: true` with the emulator's TTS engine; `playCue`; `stop` interrupts.                                                                                                           |
+| 15 sign-in and attestation   | Availability; `signInWithWeb` without a phone is `UNAVAILABLE`; `assert` before `prepare` and `prepare` with a made-up Cloud project number fail with the documented codes.                                              |
+| 16 lifecycle                 | Home and back in the same process; `am kill` in the background, then a launch restores the stack two screens deep; a font scale change keeps the script running.                                                         |
+| 17 measurements              | `am start -W` TotalTime, the debug log line `first render after <n> ms`, PSS after the start and after two minutes on a ticking screen, debug APK and bundle sizes. Printed, not judged.                                 |
+| 5 `wear dev --target wearos` | The app reads and deletes its channel file, a source edit reloads the running app without a rebuild, an error thrown in a handler appears in the terminal mapped to `app/app.js:<line>`, and the server stops.           |
+
+Not covered, and listed as such at the end of the output: the phone-link
+plugin (a paired phone), push through FCM (a Firebase project), Google
+account sign-in (an account on the emulator) and a Play Integrity verdict
+(an app installed from Play and a Cloud project). Steps that an emulator
+cannot stand in for (rotary input, haptics, real sensors, a screen that goes
+off) need a watch.
+
+## Reading a failure
+
+The reason of a wait names what was awaited and the screen text seen last. The
+probe shows codes only; it logs the message of a failed call as
+`[probe] <screen>: <code> <message>` (tag `wear js`, debug builds), so
+`adb logcat -s "wear js"` shows it. Shell errors are under the tag `wear`.

@@ -1,0 +1,464 @@
+// Steps that exercise the plugins through the probe app.
+import { sleep } from '../lib/env.mjs'
+import {
+  ACTIVITY,
+  launch,
+  openProbe,
+  projects,
+  readNumber,
+  runAs,
+  tapAndRead,
+} from './lib/probe.mjs'
+
+const PROBE = 'probe app: wear add wearos, wear run wearos'
+const needs = [PROBE]
+const HEALTH_SERVICES = 'com.google.android.wearable.healthservices'
+
+const app = () => projects.probe.applicationId
+
+export const PLUGIN_STEPS = [
+  {
+    name: '7 fetch under network.allow',
+    needs,
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'fetch')
+      const allowed = await tapAndRead(
+        device,
+        'Allowed',
+        /allowed \d+|[A-Z_]{4,}/,
+        'the allowed request',
+        40_000,
+      )
+      if (allowed[0] !== 'allowed 204') throw new Error(`allowed host: ${allowed[0]}`)
+      const blocked = await tapAndRead(
+        device,
+        'Blocked',
+        /blocked sent|ERR [^|]*/,
+        'the refused request',
+      )
+      if (!/blocked by network policy: host example\.net is not in network\.allow/.test(blocked[0]))
+        throw new Error(`a host outside network.allow: ${blocked[0]}`)
+      const redirect = await tapAndRead(
+        device,
+        'Redirect',
+        /redirect \d+|ERR [^|]*/,
+        'the redirect',
+        40_000,
+      )
+      if (!/blocked by network policy: host www\.google\.com is not/.test(redirect[0]))
+        throw new Error(`a redirect off network.allow: ${redirect[0]}`)
+      return [
+        allowed[0],
+        `host off the list: ${blocked[0]}`,
+        `redirect to a host off the list: ${redirect[0]}`,
+      ]
+    },
+  },
+  {
+    name: '8 buttons: stem1 reaches a listener, else the primary action',
+    needs,
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'buttons')
+      const listed = await tapAndRead(device, 'Listen', /listening \d+|[A-Z_]{4,}/)
+      device.key('KEYCODE_STEM_1')
+      await device.waitForText(/presses 1 primary 0/, 'a press counted by the listener')
+      await tapAndRead(device, 'Unlisten', /not listening/)
+      device.key('KEYCODE_STEM_1')
+      await device.waitForText(/presses 1 primary 1/, 'the primary action run by stem1')
+      return [listed[0], 'stem1 with a listener: presses 1 primary 0', 'without: primary 1']
+    },
+  },
+  {
+    name: '9 location: fixes from geo fix, then PERMISSION_DENIED after revoke',
+    needs,
+    run: async context => {
+      const { device } = context
+      device.shell(`pm grant ${app()} android.permission.ACCESS_FINE_LOCATION`)
+      device.shell(`pm grant ${app()} android.permission.ACCESS_COARSE_LOCATION`)
+      device.shell('cmd location set-location-enabled true', { allowFail: true })
+      await openProbe(context, 'location')
+      const started = await tapAndRead(
+        device,
+        'Start',
+        /granted updating|[a-z]+ updating|[A-Z_]{4,}/,
+      )
+      if (started[0] !== 'granted updating') throw new Error(`start: ${started[0]}`)
+      for (let i = 0; i < 8; i++) {
+        device.emu(
+          `geo fix ${(-122.084 + i * 0.0003).toFixed(5)} ${(37.422 + i * 0.0003).toFixed(5)}`,
+        )
+        await sleep(1200)
+        if ((await readNumber(device, /fixes (\d+)/)) >= 2) break
+      }
+      const fixes = await readNumber(device, /fixes (\d+)/)
+      if (fixes < 2) throw new Error(`fixes ${fixes} after eight geo fixes`)
+      const accuracy = await device.waitForText(/fix accuracy \d+/, 'the accuracy')
+      await tapAndRead(device, 'Stop', /stopped/)
+      // Revoking a runtime permission ends the app's process.
+      device.shell(`pm revoke ${app()} android.permission.ACCESS_FINE_LOCATION`)
+      device.shell(`pm revoke ${app()} android.permission.ACCESS_COARSE_LOCATION`)
+      await sleep(1000)
+      await openProbe(context, 'location')
+      const denied = await tapAndRead(
+        device,
+        'Start',
+        /PERMISSION_DENIED|[a-z]+ updating|[A-Z_]{4,}/,
+      )
+      if (denied[0] !== 'PERMISSION_DENIED') throw new Error(`after revoke: ${denied[0]}`)
+      return [started[0], `fixes ${fixes}`, accuracy[0], `after revoke: ${denied[0]}`]
+    },
+  },
+  {
+    name: '10 health: synthetic workout samples',
+    needs,
+    run: async context => {
+      const { device, runner } = context
+      for (const permission of ['BODY_SENSORS', 'ACTIVITY_RECOGNITION']) {
+        device.shell(`pm grant ${app()} android.permission.${permission}`)
+      }
+      const broadcast = action =>
+        device.shell(`am broadcast -a "${action}" ${HEALTH_SERVICES}`, { allowFail: true })
+      broadcast('whs.USE_SYNTHETIC_PROVIDERS')
+      runner.cleanup(() => {
+        broadcast('whs.synthetic.user.STOP_EXERCISE')
+        broadcast('whs.USE_SENSOR_PROVIDERS')
+      })
+      broadcast('whs.synthetic.user.START_WALKING')
+      await openProbe(context, 'health')
+      const perms = await tapAndRead(device, 'Perms', /hr \w+ steps \w+|[A-Z_]{4,}/)
+      const started = await tapAndRead(
+        device,
+        'Start',
+        /workout|[A-Z_]{4,}/,
+        'the workout start',
+        30_000,
+      )
+      if (started[0] !== 'workout') throw new Error(`startWorkout: ${started[0]}`)
+      broadcast('whs.synthetic.user.START_RUNNING')
+      const samples = await device.waitForText(
+        /hr [1-9]\d* steps [1-9]\d* kcal \d+/,
+        'heart rate and step samples',
+        60_000,
+      )
+      const ended = await tapAndRead(device, 'End', /ended|[A-Z_]{4,}/, 'the workout end', 30_000)
+      if (ended[0] !== 'ended') throw new Error(`endWorkout: ${ended[0]}`)
+      broadcast('whs.synthetic.user.STOP_EXERCISE')
+      return [
+        `checkPermissions: ${perms[0]}`,
+        `samples: ${samples[0]}`,
+        'endWorkout({ save: false }) resolved',
+      ]
+    },
+  },
+  {
+    name: '11 motion: accelerometer batches from the emulator sensor',
+    needs,
+    run: async context => {
+      const { device } = context
+      device.shell(`pm grant ${app()} android.permission.ACTIVITY_RECOGNITION`, { allowFail: true })
+      await openProbe(context, 'motion')
+      const started = await tapAndRead(device, 'Start', /acc \w+ steps \w+|[A-Z_]{4,}/)
+      if (!/acc true/.test(started[0])) throw new Error(`start: ${started[0]}`)
+      for (let i = 0; i < 4; i++) {
+        device.emu(`sensor set acceleration ${(i % 2) * 2}:9.8:${i * 0.5}`)
+        await sleep(500)
+      }
+      const batches = await context.waitFor(
+        async () => {
+          const n = await readNumber(device, /batches (\d+)/)
+          return n >= 3 ? n : 0
+        },
+        'three accelerometer batches',
+        { timeout: 20_000, interval: 1000 },
+      )
+      await tapAndRead(device, 'Stop', /stopped/)
+      const stopped = await readNumber(device, /batches (\d+)/)
+      await sleep(2500)
+      const later = await readNumber(device, /batches (\d+)/)
+      if (later > stopped + 1)
+        throw new Error(`batches kept arriving after stop: ${stopped} -> ${later}`)
+      return [started[0], `batches ${batches}`, `after stopUpdates: ${stopped} -> ${later}`]
+    },
+  },
+  {
+    name: '12 notifications: schedule, action event, forged intents ignored',
+    needs,
+    run: async context => {
+      const { device } = context
+      device.shell(`pm grant ${app()} android.permission.POST_NOTIFICATIONS`)
+      await openProbe(context, 'notify')
+      const permission = await device.waitForText(/permission \w+|[A-Z_]{4,}/, 'the permission')
+      if (permission[0] !== 'permission granted') throw new Error(permission[0])
+      const scheduled = await tapAndRead(device, 'Schedule', /scheduled 1|[A-Z_]{4,}/)
+      const posted = await context.waitFor(
+        () =>
+          /pkg=com\.example\.wearprobe[^\n]*tag=probe[^\n]*/.exec(
+            device.shell('dumpsys notification --noredact'),
+          ),
+        'the notification in dumpsys notification',
+        { timeout: 20_000, interval: 1000 },
+      )
+      // Forged choices: the exported activity started with the extras and no secret, or a wrong one.
+      const since = device.now()
+      const extras =
+        '--es wearjs.notification.id probe --es wearjs.notification.action ack --es wearjs.notification.data {}'
+      // Single top, as the shell's own notifications start it, so a running activity receives it.
+      device.shell(`am start --activity-single-top -n ${app()}/${ACTIVITY} ${extras}`)
+      await sleep(1000)
+      device.shell(
+        `am start --activity-single-top -n ${app()}/${ACTIVITY} ${extras} --es wearjs.notification.secret 0000`,
+      )
+      const ignored = await context.waitFor(
+        () => {
+          const lines = device
+            .logcat(since, 'wear:W *:S')
+            .match(/ignored a notification choice[^\n]*/g)
+          return lines && lines.length >= 2 ? lines : undefined
+        },
+        'two ignored choices in logcat',
+        { timeout: 10_000, interval: 500 },
+      )
+      await device.waitForText(/actions 0/, 'no action event from the forged intents')
+      // The real choice: open the notification from the stream and choose its action.
+      await tapNotificationAction(device, context)
+      const action = await device.waitForText(/action ack 7/, 'the action event', 20_000)
+      await device.waitForText(/actions 1/, 'one action event')
+      return [
+        scheduled[0],
+        `dumpsys: ${posted[0].slice(0, 80)}`,
+        `forged: ${ignored.length} ignored, actions 0`,
+        action[0],
+      ]
+    },
+  },
+  {
+    name: '6 storage and secure storage across a restart; clear keeps the shell keys',
+    needs,
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'storage')
+      await tapAndRead(device, 'Write', /written|[A-Z_]{4,}/)
+      device.shell(`am force-stop ${app()}`)
+      launch(device, app())
+      await openProbe(context, 'storage')
+      const read = await tapAndRead(device, 'Read', /k1 \S+ k2 \S+ s1 \S+ keys \d+|[A-Z_]{4,}/)
+      if (read[0] !== 'k1 v1 k2 v2 s1 6 keys 1') throw new Error(`after restart: ${read[0]}`)
+      await tapAndRead(device, 'Remove', /removed/)
+      const removed = await tapAndRead(device, 'Read', /k1 \S+ k2 \S+ s1 \S+ keys \d+/)
+      if (removed[0] !== 'k1 null k2 v2 s1 null keys 0')
+        throw new Error(`after remove: ${removed[0]}`)
+      await tapAndRead(device, 'Write', /written/)
+      const before = prefsDigest(device)
+      await tapAndRead(device, 'Clear', /cleared/)
+      const cleared = await tapAndRead(device, 'Read', /k1 \S+ k2 \S+ s1 \S+ keys \d+/)
+      if (cleared[0] !== 'k1 null k2 null s1 null keys 0')
+        throw new Error(`after clear: ${cleared[0]}`)
+      const after = prefsDigest(device)
+      const shellFiles = Object.keys(before).filter(
+        f => !/^(wear|wear_secure_storage)\.xml$/.test(f),
+      )
+      // The notifications step ran first, so the install's secret is there to keep.
+      if (!shellFiles.includes('wearjs.notifications.xml'))
+        throw new Error(
+          `no shell preference file to compare: ${Object.keys(before).join(', ') || 'none'}`,
+        )
+      const changed = shellFiles.filter(f => before[f] !== after[f])
+      if (changed.length > 0)
+        throw new Error(`clear changed the shell's own files: ${changed.join(', ')}`)
+      return [
+        `after restart: ${read[0]}`,
+        `after remove: ${removed[0]}`,
+        `after clear: ${cleared[0]}`,
+        `shell preference files unchanged: ${shellFiles.join(', ') || 'none'}`,
+      ]
+    },
+  },
+  {
+    name: '13 sessions: foreground service, ongoing activity, ended',
+    needs,
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'session')
+      await device.waitForText(/active false/, 'no session at first')
+      const since = device.now()
+      const started = await tapAndRead(
+        device,
+        'Start',
+        /active true|[A-Z_]{4,}/,
+        'the session start',
+      )
+      if (started[0] !== 'active true') throw new Error(`start: ${started[0]}`)
+      const service = await context.waitFor(
+        () =>
+          /ServiceRecord\{[^}]*wearjs\.shell\.WearSessionService[^}]*\}/.exec(
+            device.shell(`dumpsys activity services ${app()}`),
+          ),
+        'the session service',
+        { timeout: 10_000, interval: 500 },
+      )
+      const services = device.shell(`dumpsys activity services ${app()}`)
+      const foreground = /isForeground=true[^\n]*ONGOING_EVENT/.test(services)
+      // The system's notification stream logs each post with whether it is an
+      // Ongoing Activity; dumpsys prints the extras only when they are unparcelled.
+      const ongoing = await context
+        .waitFor(
+          () =>
+            /localPackageName=com\.example\.wearprobe[^\n]*channelId=wearjs_session[^\n]*isOngoingActivityStyle=true/.test(
+              device.logcat(since, '*:D'),
+            ),
+          'the Ongoing Activity post in logcat',
+          { timeout: 10_000, interval: 1000 },
+        )
+        .catch(() => false)
+      if (!foreground || !ongoing)
+        throw new Error(`foreground ${foreground}, ongoing activity ${ongoing}`)
+      // endsAt is 20 s after the start: the countdown ends the session by itself.
+      const ended = await device.waitForText(/ended:\w+/, 'the ended event', 40_000)
+      await context.waitFor(
+        () => !/WearSessionService/.test(device.shell(`dumpsys activity services ${app()}`)),
+        'the service to stop',
+        { timeout: 10_000, interval: 500 },
+      )
+      // A second session ended by the script.
+      await tapAndRead(device, 'Start', /active true/)
+      const endedByScript = await tapAndRead(device, 'End', /active false|[A-Z_]{4,}/)
+      await context.waitFor(
+        () => !/WearSessionService/.test(device.shell(`dumpsys activity services ${app()}`)),
+        'the service to stop after end',
+        { timeout: 10_000, interval: 500 },
+      )
+      const events = await device.waitForText(/events[^|]*/, 'the event list')
+      return [
+        `service: ${service[0].slice(0, 60)}`,
+        'foreground with an ONGOING_EVENT notification',
+        'Ongoing Activity post in logcat',
+        `countdown: ${ended[0]}`,
+        `end(): ${endedByScript[0]}, service gone`,
+        events[0].trim(),
+      ]
+    },
+  },
+  {
+    name: '14 speech: availability, speak, cue, stop',
+    needs,
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'speech')
+      const available = await tapAndRead(
+        device,
+        'Avail',
+        /speech \w+ sound \w+|[A-Z_]{4,}/,
+        'availability',
+        30_000,
+      )
+      const spoke = await tapAndRead(device, 'Speak', /spoke \w+|[A-Z_]{4,}/, 'speak', 30_000)
+      if (spoke[0] !== 'spoke true') throw new Error(`speak: ${spoke[0]}`)
+      const cue = await tapAndRead(device, 'Cue', /cue done|[A-Z_]{4,}/, 'the cue', 30_000)
+      if (cue[0] !== 'cue done') throw new Error(`playCue: ${cue[0]}`)
+      const stopped = await tapAndRead(
+        device,
+        'Interrupt',
+        /stopped \w+|[A-Z_]{4,}/,
+        'stop',
+        30_000,
+      )
+      if (stopped[0] !== 'stopped true') throw new Error(`stop: ${stopped[0]}`)
+      return [available[0], spoke[0], cue[0], stopped[0]]
+    },
+  },
+  {
+    name: '15 sign-in and attestation without a phone or a Cloud project',
+    needs,
+    run: async context => {
+      const { device } = context
+      const since = device.now()
+      await openProbe(context, 'signin')
+      // assert before prepare: the first call of the process.
+      const assert = await tapAndRead(
+        device,
+        'Assert',
+        /asserted|[A-Z_]{4,}/,
+        'assert before prepare',
+        30_000,
+      )
+      const available = await tapAndRead(
+        device,
+        'Avail',
+        /platform \w+ password \w+ web \w+ attest \w+|[A-Z_]{4,}/,
+      )
+      const web = await tapAndRead(
+        device,
+        'Web',
+        /web signed in|[A-Z_]{4,}/,
+        'signInWithWeb',
+        30_000,
+      )
+      const prepare = await tapAndRead(device, 'Prepare', /prepared|[A-Z_]{4,}/, 'prepare', 60_000)
+      // The plugin's README: "call prepare first" is NATIVE_ERROR, an invalid
+      // project number INVALID_ARGUMENT; Play Integrity may also answer that
+      // the app is not recognized (not installed from Play) or Play is out of date.
+      if (assert[0] !== 'NATIVE_ERROR') throw new Error(`assert before prepare: ${assert[0]}`)
+      if (!['INVALID_ARGUMENT', 'UNAVAILABLE', 'NATIVE_ERROR'].includes(prepare[0]))
+        throw new Error(`prepare: ${prepare[0]}`)
+      if (web[0] !== 'UNAVAILABLE') throw new Error(`signInWithWeb without a phone: ${web[0]}`)
+      const messages = (device.logcat(since, '*:I').match(/\[probe\] signin: [^\n]*/g) ?? []).map(
+        line => line.replace('[probe] signin: ', ''),
+      )
+      return [
+        available[0],
+        `assert before prepare: ${assert[0]}`,
+        `signInWithWeb: ${web[0]}`,
+        `prepare with a made-up project: ${prepare[0]}`,
+        `messages: ${messages.join(' / ')}`,
+      ]
+    },
+  },
+]
+
+/** File name to checksum of each preferences file of the probe. */
+function prefsDigest(device) {
+  const out = runAs(device, app(), 'sh -c "cd shared_prefs && md5sum *.xml"')
+  const digest = {}
+  for (const line of out.split('\n')) {
+    const [sum, file] = line.trim().split(/\s+/)
+    if (sum && file) digest[file] = sum
+  }
+  return digest
+}
+
+/**
+ * Open the notification stream from the watch face (a swipe up), open the
+ * probe's notification, scroll to its "Ack" action and choose it.
+ */
+async function tapNotificationAction(device, context) {
+  device.key('KEYCODE_HOME')
+  await sleep(1500)
+  const h = device.height()
+  device.shell(`input swipe ${h / 2} ${Math.round(h * 0.88)} ${h / 2} ${Math.round(h * 0.15)} 300`)
+  await sleep(1500)
+  let opened = false
+  await context.waitFor(
+    async () => {
+      const nodes = await device.nodes()
+      const ack = nodes.find(n => n.text === 'Ack' && n.clickable)
+      if (ack) {
+        const [x1, y1, x2, y2] = ack.bounds
+        device.shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`)
+        return true
+      }
+      const card = nodes.find(n => n.text === 'Probe notification')
+      if (card && !opened) {
+        const [x1, y1, x2, y2] = card.bounds
+        device.shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`)
+        opened = true
+      } else {
+        device.swipeUp()
+      }
+      return false
+    },
+    'the Ack action in the notification stream',
+    { timeout: 30_000, interval: 1500 },
+  )
+}

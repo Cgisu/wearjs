@@ -1,0 +1,140 @@
+// Scratch projects made by `wear init`, with the workspace packages linked,
+// and the CLI run in them.
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { cliBin, repoRoot, sleep, waitFor } from '../../lib/env.mjs'
+
+/** Every workspace package a project may import, by the name it resolves. */
+const LINKS = {
+  core: 'packages/core',
+  wearx: 'packages/wearx',
+  ui: 'packages/ui',
+  ...Object.fromEntries(
+    fs
+      .readdirSync(path.join(repoRoot, 'packages/plugins'))
+      .map(name => [`plugin-${name}`, `packages/plugins/${name}`]),
+  ),
+}
+
+export const probeAppDir = path.join(repoRoot, 'e2e/emulator/probe-app')
+
+/** Run the CLI in `dir`; throws with the end of its output when it fails. */
+export function wear(dir, args, { timeout = 900_000, env } = {}) {
+  const result = spawnSync(process.execPath, [cliBin, ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout,
+    env: { ...process.env, ...env },
+    maxBuffer: 64 << 20,
+  })
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  if (result.status !== 0) {
+    throw new Error(`wear ${args.join(' ')} exited ${result.status}:\n${output.slice(-2000)}`)
+  }
+  return output
+}
+
+/**
+ * `wear init` in `<scratch>/<name>`, the workspace packages linked into its
+ * node_modules, and, for the probe, the probe app and its configuration
+ * copied over the starter.
+ */
+export function createProject(
+  scratch,
+  name,
+  { appName, appId, probe = false, reuse = false } = {},
+) {
+  const dir = path.join(scratch, name)
+  if (reuse && fs.existsSync(path.join(dir, 'platforms/wearos'))) {
+    if (probe) copyProbe(dir)
+    return { ...describe(dir), reused: true }
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.mkdirSync(dir, { recursive: true })
+  wear(dir, ['init', appName, appId])
+  const scope = path.join(dir, 'node_modules', '@wearjs')
+  fs.mkdirSync(scope, { recursive: true })
+  for (const [link, from] of Object.entries(LINKS)) {
+    fs.symlinkSync(path.join(repoRoot, from), path.join(scope, link), 'dir')
+  }
+  if (probe) copyProbe(dir)
+  return describe(dir)
+}
+
+function copyProbe(dir) {
+  fs.copyFileSync(path.join(probeAppDir, 'wear.config.json'), path.join(dir, 'wear.config.json'))
+  fs.copyFileSync(path.join(probeAppDir, 'app/app.js'), path.join(dir, 'app/app.js'))
+}
+
+function describe(dir) {
+  const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
+  return {
+    dir,
+    applicationId: config.appId,
+    shellDir: path.join(dir, 'platforms/wearos'),
+    appFile: path.join(dir, 'app/app.js'),
+  }
+}
+
+/** `gradle <tasks>` in the project's shell, with `ANDROID_SERIAL` set for connected tasks. */
+export function gradle(project, tasks, serial) {
+  const wrapper = path.join(project.shellDir, 'gradlew')
+  const command = fs.existsSync(wrapper) ? wrapper : 'gradle'
+  const result = spawnSync(command, [...tasks, '--console=plain'], {
+    cwd: project.shellDir,
+    encoding: 'utf8',
+    env: { ...process.env, ANDROID_SERIAL: serial },
+    timeout: 1_200_000,
+    maxBuffer: 64 << 20,
+  })
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+  if (result.status !== 0)
+    throw new Error(`gradle ${tasks.join(' ')} failed:\n${output.slice(-3000)}`)
+  return output
+}
+
+/** `wear dev --target wearos` in the project, reading what it prints. */
+export async function startDevTarget(project, args = []) {
+  const child = spawn(
+    process.execPath,
+    [cliBin, 'dev', '--port', '0', '--target', 'wearos', ...args],
+    {
+      cwd: project.dir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  )
+  let output = ''
+  child.stdout.on('data', chunk => (output += chunk))
+  child.stderr.on('data', chunk => (output += chunk))
+  let exited
+  child.once('exit', (code, signal) => (exited = { code, signal }))
+  const stop = async () => {
+    if (exited) return
+    child.kill('SIGINT')
+    const ended = await Promise.race([
+      new Promise(resolve => child.once('exit', () => resolve(true))),
+      sleep(10_000).then(() => false),
+    ])
+    if (!ended) child.kill('SIGKILL')
+  }
+  return {
+    get output() {
+      return output
+    },
+    get exited() {
+      return exited
+    },
+    waitForOutput: (pattern, description, timeout = 30_000) =>
+      waitFor(
+        () => {
+          if (exited)
+            throw new Error(`wear dev exited (${JSON.stringify(exited)}):\n${output.slice(-1500)}`)
+          return new RegExp(pattern, 'm').exec(output)
+        },
+        description,
+        { timeout },
+      ),
+    stop,
+  }
+}

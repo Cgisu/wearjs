@@ -31,6 +31,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "node e2e/run.mjs",
+    "test:emulator:wearos": "node e2e/emulator/wearos.mjs",
     "store:screenshots": "node e2e/store-screenshots.mjs",
     "lint": "eslint packages docs examples e2e",
     "format": "prettier --write .",

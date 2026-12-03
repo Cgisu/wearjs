@@ -85,6 +85,13 @@ object WearLogPolicy {
   /** The line for a bundled image that failed to load, or null: a release build logs none. */
   fun image(debuggable: Boolean, src: String, problem: String): String? =
     if (debuggable) "image $src: $problem" else null
+
+  /**
+   * The line for the first render of a process, [elapsedMs] after the process
+   * started, or null: a release build logs none. Startup measurements read it.
+   */
+  fun firstRender(debuggable: Boolean, elapsedMs: Long): String? =
+    if (debuggable) "first render after $elapsedMs ms" else null
 }
 
 /**
@@ -207,6 +214,8 @@ class WearPolicyTest {
     assertEquals("js error in app.js", WearLogPolicy.error(false, "app.js", "secret"))
     assertEquals("image assets/a.png: missing", WearLogPolicy.image(true, "assets/a.png", "missing"))
     assertNull(WearLogPolicy.image(false, "assets/a.png", "missing"))
+    assertEquals("first render after 42 ms", WearLogPolicy.firstRender(true, 42))
+    assertNull(WearLogPolicy.firstRender(false, 42))
   }
 
   @Test

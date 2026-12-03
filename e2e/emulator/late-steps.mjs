@@ -1,0 +1,187 @@
+// Lifecycle, the development loop and the measurements.
+import fs from 'node:fs'
+import path from 'node:path'
+import { sleep } from '../lib/env.mjs'
+import { startDevTarget } from './lib/project.mjs'
+import { ACTIVITY, launch, openProbe, projects, readNumber } from './lib/probe.mjs'
+
+const PROBE = 'probe app: wear add wearos, wear run wearos'
+
+const app = () => projects.probe.applicationId
+
+/** Total PSS in kB from `dumpsys meminfo`. */
+function pss(device, applicationId) {
+  const out = device.shell(`dumpsys meminfo ${applicationId}`)
+  const match = /TOTAL PSS:\s+(\d+)/.exec(out) ?? /^\s*TOTAL\s+(\d+)/m.exec(out)
+  if (!match) throw new Error(`no PSS in dumpsys meminfo: ${out.slice(0, 200)}`)
+  return Number(match[1])
+}
+
+/** The height in pixels of the probe's "level 1" line. */
+async function lineHeight(device) {
+  const node = (await device.nodes()).find(n => n.text.startsWith('level 1 '))
+  if (!node) throw new Error('no "level 1" line on screen')
+  return node.bounds[3] - node.bounds[1]
+}
+
+export const LATE_STEPS = [
+  {
+    name: '16 lifecycle: background and return, process death, font scale',
+    needs: [PROBE],
+    run: async context => {
+      const { device, runner } = context
+      await openProbe(context, 'life')
+      await device.tapText('Deeper')
+      await device.waitForText(/level 2/, 'the second level')
+      const pid = device.pid(app())
+      device.key('KEYCODE_HOME')
+      await sleep(1500)
+      launch(device, app())
+      await device.waitForText(/level 2/, 'the second level after returning from home')
+      if (device.pid(app()) !== pid) throw new Error('the process changed on a return from home')
+      // The system ends a process in the background: the snapshot restores the stack.
+      device.key('KEYCODE_HOME')
+      await sleep(2000)
+      device.shell(`am kill ${app()}`)
+      await context.waitFor(() => device.pid(app()) !== pid, 'the process to end', {
+        timeout: 10_000,
+      })
+      launch(device, app())
+      const restored = await device.waitForText(
+        /level 2 up (\d+)s/,
+        'the restored second level',
+        20_000,
+      )
+      const newPid = device.pid(app())
+      if (!newPid || newPid === pid) throw new Error('no new process after am kill')
+      device.key('KEYCODE_BACK')
+      await device.waitForText(/level 1/, 'the first level below the restored one')
+      // A font scale change is handled by the activity: the script keeps running.
+      const scale = device.shell('settings get system font_scale').trim()
+      runner.cleanup(() =>
+        device.shell(`settings put system font_scale ${/^[\d.]+$/.test(scale) ? scale : '1.0'}`),
+      )
+      await device.tapText('Refresh')
+      const before = await readNumber(device, /level 1 up (\d+)s/)
+      const heightBefore = await lineHeight(device)
+      device.shell('settings put system font_scale 1.3')
+      // The activity handles the change itself: the text grows in the same process.
+      const heightAfter = await context.waitFor(
+        async () => {
+          const h = await lineHeight(device)
+          return h > heightBefore ? h : 0
+        },
+        'the text to grow with the font scale',
+        { timeout: 10_000, interval: 700 },
+      )
+      await device.tapText('Refresh')
+      const after = await readNumber(device, /level 1 up (\d+)s/)
+      device.shell(`settings put system font_scale ${/^[\d.]+$/.test(scale) ? scale : '1.0'}`)
+      if (device.pid(app()) !== newPid)
+        throw new Error('the process changed on a font scale change')
+      if (after < before)
+        throw new Error(`the script restarted on a font scale change: up ${before}s -> ${after}s`)
+      return [
+        'home and back: same process, level 2',
+        `am kill: new process, restored "${restored[0]}"`,
+        `font scale 1.3: text height ${heightBefore} -> ${heightAfter} px, same process, up ${before}s -> ${after}s`,
+      ]
+    },
+  },
+  {
+    name: '17 measurements',
+    needs: [PROBE],
+    run: async context => {
+      const { device, measurements } = context
+      device.shell(`am force-stop ${app()}`)
+      await sleep(1000)
+      const since = device.now()
+      const started = device.shell(`am start -W -n ${app()}/${ACTIVITY}`)
+      const total = /TotalTime:\s*(\d+)/.exec(started)
+      await device.waitForText(/probe \w+/, 'the first screen', 20_000)
+      const marker = await context.waitFor(
+        () => /first render after (\d+) ms/.exec(device.logcat(since, 'wear:I *:S')),
+        'the first-render marker in logcat',
+        { timeout: 10_000, interval: 500 },
+      )
+      await sleep(3000)
+      const pssStart = pss(device, app())
+      await openProbe(context, 'tick')
+      const ticks = await readNumber(device, /ticks (\d+)/)
+      await sleep(120_000)
+      const ticksAfter = await readNumber(device, /ticks (\d+)/)
+      const pssLater = pss(device, app())
+      const apk = path.join(projects.probe.shellDir, 'app/build/outputs/apk/debug/app-debug.apk')
+      const bundle = path.join(projects.probe.shellDir, 'app/src/main/assets/app/app.js')
+      measurements['cold start, am start -W TotalTime (ms)'] = total ? total[1] : 'n/a'
+      measurements['cold start, process start to first render (ms)'] = marker[1]
+      measurements['PSS after start (kB)'] = pssStart
+      measurements['PSS after 2 min on the ticking screen (kB)'] =
+        `${pssLater} (${ticksAfter - ticks} ticks)`
+      measurements['debug APK (bytes)'] = fs.statSync(apk).size
+      measurements['bundle app.js (bytes)'] = fs.statSync(bundle).size
+      return Object.entries(measurements).map(([k, v]) => `${k} ${v}`)
+    },
+  },
+  {
+    name: '5 wear dev --target wearos: channel, reload, mapped error',
+    needs: ['1 starter app: wear run wearos'],
+    run: async context => {
+      const { device, runner } = context
+      const project = projects.starter
+      const original = fs.readFileSync(project.appFile, 'utf8')
+      const dev = await startDevTarget(project)
+      runner.cleanup(() => dev.stop())
+      try {
+        await dev.waitForOutput('wearos app started on the emulator', 'the launch line', 600_000)
+        await device.waitForText(/Workouts/, 'the starter on screen', 30_000)
+        // The app reads its channel file once at the start and deletes it.
+        const listing = device.shell(
+          `run-as ${project.applicationId} sh -c 'ls -a no_backup; echo listed=$?'`,
+          { allowFail: true },
+        )
+        if (!/listed=0/.test(listing))
+          throw new Error(`run-as could not list no_backup: ${listing.trim()}`)
+        if (listing.includes('wear-dev-channel.properties'))
+          throw new Error('the channel file is still in no_backup')
+        const pid = device.pid(project.applicationId)
+        fs.writeFileSync(
+          project.appFile,
+          original.replace("title: 'Workouts'", "title: 'Workouts Live'"),
+        )
+        await device.waitForText(/Workouts Live/, 'the edited title without a rebuild', 30_000)
+        if (device.pid(project.applicationId) !== pid)
+          throw new Error('the process changed on reload')
+        fs.writeFileSync(
+          project.appFile,
+          original
+            .replace("title: 'Workouts'", "title: 'Workouts Throw'")
+            .replace(
+              "onSelect: id => navigate('detail', { workout: id }),",
+              "onSelect: id => {\n              throw new Error('probe failure ' + id)\n            },",
+            ),
+        )
+        await device.waitForText(/Workouts Throw/, 'the second reload', 30_000)
+        await device.tapText('Outdoor Run')
+        const mapped = await dev.waitForOutput(
+          '\\[[^\\]\\n]*:error\\] Error: probe failure run[^\\n]*',
+          'the thrown error in the dev server output',
+          20_000,
+        )
+        await dev.stop()
+        if (!dev.exited) throw new Error('wear dev did not stop')
+        if (!/app\/app\.js:\d+/.test(mapped[0]))
+          throw new Error(`not mapped to source: ${mapped[0]}`)
+        return [
+          'channel file read and deleted (not in no_backup)',
+          'reload: title changed, same process',
+          `terminal: ${mapped[0].trim()}`,
+          'server stopped',
+        ]
+      } finally {
+        fs.writeFileSync(project.appFile, original)
+        await dev.stop()
+      }
+    },
+  },
+]

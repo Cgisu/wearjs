@@ -1,0 +1,614 @@
+// The probe app of the Wear OS emulator check (e2e/emulator/wearos.mjs). Each
+// screen exercises one part of the runtime or one plugin and shows the outcome
+// as short text: states, counts, lengths and error codes. It never shows
+// coordinates, identifiers or tokens. The check reads the text with
+// `uiautomator dump` and taps the chips by their labels.
+import { getBridgeInfo } from '@wearjs/core'
+import { defineApp, WScreen, WText, WList, WChip, WButton } from '@wearjs/ui'
+import { Storage } from '@wearjs/plugin-storage'
+import { SecureStorage } from '@wearjs/plugin-secure-storage'
+import { PhoneLink } from '@wearjs/plugin-phone-link'
+import { Buttons } from '@wearjs/plugin-buttons'
+import { Location } from '@wearjs/plugin-location'
+import { Health } from '@wearjs/plugin-health'
+import { Motion } from '@wearjs/plugin-motion'
+import { Notifications } from '@wearjs/plugin-notifications'
+import { Sessions } from '@wearjs/plugin-sessions'
+import { Speech } from '@wearjs/plugin-speech'
+import { SignIn } from '@wearjs/plugin-sign-in'
+import { Attestation } from '@wearjs/plugin-attestation'
+
+const bootedAt = Date.now()
+const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
+
+/** The code of a rejected call; without one (fetch), the error's name and the start of its message. */
+const codeOf = error =>
+  error && error.code
+    ? error.code
+    : `ERR ${(error && error.name) || typeof error}: ${String((error && error.message) || '').slice(0, 90)}`
+
+const PROBES = [
+  'tick',
+  'limits',
+  'codes',
+  'storage',
+  'fetch',
+  'buttons',
+  'location',
+  'health',
+  'motion',
+  'notify',
+  'session',
+  'speech',
+  'signin',
+  'life',
+]
+
+// Subscriptions and timers that outlive one call; at most one of each.
+const held = {}
+const release = name => {
+  if (held[name]) {
+    held[name].remove()
+    held[name] = undefined
+  }
+}
+
+const app = defineApp({
+  restore: true,
+  state: {
+    out: {},
+    ticks: 0,
+    taps: 0,
+    mark: '',
+    pings: 0,
+    presses: 0,
+    primary: 0,
+    fixes: 0,
+    samples: {},
+    batches: 0,
+    actions: 0,
+    events: '',
+  },
+  screens: {
+    home: ({ navigate }) =>
+      WScreen({
+        title: 'Probe',
+        body: [
+          WList({
+            items: PROBES.map(id => ({ id, label: `probe ${id}` })),
+            onSelect: id => navigate(id),
+          }),
+        ],
+      }),
+
+    // Renders that no tap causes: a timer writes the state every 1.5 s.
+    tick: {
+      onEnter: () => {
+        clearInterval(held.tick)
+        held.tick = setInterval(() => app.setState(s => ({ ticks: s.ticks + 1 })), 1500)
+      },
+      onLeave: () => clearInterval(held.tick),
+      render: ({ state, set }) =>
+        WScreen({
+          title: 'tick',
+          body: [
+            WText(`ticks ${state.ticks}`),
+            WText(`taps ${state.taps} mark ${state.mark || '-'}`),
+            WChip({ label: 'Tap', onTap: () => set({ taps: state.taps + 1 }) }),
+            WChip({
+              label: 'Same',
+              // Ten timers that write the same value: nine renders send nothing new.
+              onTap: () => {
+                for (let i = 1; i <= 10; i++) {
+                  setTimeout(() => app.setState({ mark: 'same' }), i * 50)
+                }
+              },
+            }),
+          ],
+        }),
+    },
+
+    // Engine limits: recursion, nesting and a loop that never ends.
+    limits: ({ state, set }) =>
+      WScreen({
+        title: 'limits',
+        body: [
+          WText(state.out.limits || '-'),
+          WText(`pings ${state.pings}`),
+          WChip({
+            label: 'Recurse',
+            onTap: () => {
+              const down = n => down(n + 1) + 1
+              try {
+                down(0)
+                show('limits', 'recurse returned')
+              } catch (error) {
+                show('limits', `recurse caught ${error.name}`)
+              }
+            },
+          }),
+          WChip({
+            label: 'Nest',
+            onTap: () => {
+              const depth = 200000
+              const text = new Array(depth + 1).join('[') + new Array(depth + 1).join(']')
+              try {
+                JSON.parse(text)
+                show('limits', 'nest parsed')
+              } catch (error) {
+                show('limits', `nest caught ${error.name}`)
+              }
+            },
+          }),
+          WChip({
+            label: 'Loop',
+            onTap: () => {
+              for (;;) {
+                // never ends; the shell's deadline stops it
+              }
+            },
+          }),
+          WChip({ label: 'Ping', onTap: () => set({ pings: state.pings + 1 }) }),
+        ],
+      }),
+
+    // Error codes from the shell, and the bridge version it declares.
+    codes: {
+      onEnter: async () => {
+        const parts = [`shell ${getBridgeInfo().shellVersion}`]
+        try {
+          await PhoneLink.isReachable()
+          parts.push('phone ok')
+        } catch (error) {
+          parts.push(`phone ${codeOf(error)}`)
+        }
+        try {
+          await Storage.set({ key: 'k', value: 5 })
+          parts.push('arg ok')
+        } catch (error) {
+          parts.push(`arg ${codeOf(error)}`)
+        }
+        // The engine's class shutter: no host-language objects in the global scope.
+        parts.push(`java ${typeof globalThis['java']} packages ${typeof globalThis['Packages']}`)
+        show('codes', parts.join(' '))
+      },
+      render: ({ state }) => WScreen({ title: 'codes', body: [WText(state.out.codes || '-')] }),
+    },
+
+    // Storage and secure storage across a restart of the app.
+    storage: ({ state }) =>
+      WScreen({
+        title: 'storage',
+        body: [
+          WText(state.out.storage || '-'),
+          WChip({
+            label: 'Write',
+            onTap: () =>
+              run('storage', async () => {
+                await Storage.set({ key: 'k1', value: 'v1' })
+                await Storage.set({ key: 'k2', value: 'v2' })
+                await SecureStorage.set({ key: 's1', value: 'sealed' })
+                return 'written'
+              }),
+          }),
+          WChip({
+            label: 'Read',
+            onTap: () =>
+              run('storage', async () => {
+                const k1 = (await Storage.get({ key: 'k1' })).value
+                const k2 = (await Storage.get({ key: 'k2' })).value
+                const s1 = (await SecureStorage.get({ key: 's1' })).value
+                const keys = (await SecureStorage.keys()).keys.length
+                return `k1 ${k1} k2 ${k2} s1 ${s1 === null ? 'null' : s1.length} keys ${keys}`
+              }),
+          }),
+          WChip({
+            label: 'Remove',
+            onTap: () =>
+              run('storage', async () => {
+                await Storage.remove({ key: 'k1' })
+                await SecureStorage.remove({ key: 's1' })
+                return 'removed'
+              }),
+          }),
+          WChip({
+            label: 'Clear',
+            onTap: () =>
+              run('storage', async () => {
+                await Storage.clear()
+                await SecureStorage.clear()
+                return 'cleared'
+              }),
+          }),
+        ],
+      }),
+
+    // fetch under network.allow; google.com answers with a redirect to a host the list leaves out.
+    fetch: ({ state }) =>
+      WScreen({
+        title: 'fetch',
+        body: [
+          WText(state.out.fetch || '-'),
+          WChip({
+            label: 'Allowed',
+            onTap: () =>
+              run('fetch', async () => {
+                const response = await fetch('https://connectivitycheck.gstatic.com/generate_204')
+                return `allowed ${response.status}`
+              }),
+          }),
+          WChip({
+            label: 'Blocked',
+            onTap: () =>
+              run('fetch', async () => {
+                await fetch('https://example.net/')
+                return 'blocked sent'
+              }),
+          }),
+          WChip({
+            label: 'Redirect',
+            onTap: () =>
+              run('fetch', async () => {
+                const response = await fetch('https://google.com/')
+                return `redirect ${response.status}`
+              }),
+          }),
+        ],
+      }),
+
+    // Hardware buttons: a listener takes the presses, otherwise stem1 runs the primary action.
+    buttons: ({ state }) =>
+      WScreen({
+        title: 'buttons',
+        body: [
+          WText(state.out.buttons || '-'),
+          WText(`presses ${state.presses} primary ${state.primary}`),
+          WChip({
+            label: 'Listen',
+            onTap: () =>
+              run('buttons', async () => {
+                release('buttons')
+                const listed = (await Buttons.getButtons()).buttons.length
+                held.buttons = await Buttons.addListener('press', () =>
+                  app.setState(s => ({ presses: s.presses + 1 })),
+                )
+                return `listening ${listed}`
+              }),
+          }),
+          WChip({
+            label: 'Unlisten',
+            onTap: () => {
+              release('buttons')
+              show('buttons', 'not listening')
+            },
+          }),
+          WButton({
+            label: 'Primary',
+            primaryAction: true,
+            onTap: () => app.setState(s => ({ primary: s.primary + 1 })),
+          }),
+        ],
+      }),
+
+    location: ({ state }) =>
+      WScreen({
+        title: 'location',
+        body: [
+          WText(state.out.location || '-'),
+          WText(`fixes ${state.fixes}`),
+          WChip({
+            label: 'Start',
+            onTap: () =>
+              run('location', async () => {
+                const permission = (await Location.checkPermissions()).location
+                release('location')
+                held.location = await Location.addListener('position', position =>
+                  app.setState(s => ({
+                    fixes: s.fixes + 1,
+                    out: { ...s.out, location: `fix accuracy ${Math.round(position.accuracy)}` },
+                  })),
+                )
+                await Location.startUpdates({ accuracy: 'high' })
+                return `${permission} updating`
+              }),
+          }),
+          WChip({
+            label: 'Stop',
+            onTap: () =>
+              run('location', async () => {
+                await Location.stopUpdates()
+                release('location')
+                return 'stopped'
+              }),
+          }),
+        ],
+      }),
+
+    health: ({ state }) =>
+      WScreen({
+        title: 'health',
+        body: [
+          WText(state.out.health || '-'),
+          WText(
+            `hr ${state.samples.heartRate || 0} steps ${state.samples.steps || 0} kcal ${state.samples.activeEnergy || 0}`,
+          ),
+          WChip({
+            label: 'Perms',
+            onTap: () =>
+              run('health', async () => {
+                const status = await Health.checkPermissions()
+                return `hr ${status.heartRate} steps ${status.steps}`
+              }),
+          }),
+          WChip({
+            label: 'Start',
+            onTap: () =>
+              run('health', async () => {
+                release('health')
+                held.health = await Health.addListener('sample', sample =>
+                  app.setState(s => ({
+                    samples: { ...s.samples, [sample.metric]: (s.samples[sample.metric] || 0) + 1 },
+                  })),
+                )
+                await Health.startWorkout({ activity: 'walking' })
+                // Samples are delivered for the metrics the script streams.
+                await Health.startUpdates({ metric: 'heartRate' })
+                await Health.startUpdates({ metric: 'steps' })
+                return 'workout'
+              }),
+          }),
+          WChip({
+            label: 'End',
+            onTap: () =>
+              run('health', async () => {
+                await Health.stopUpdates({ metric: 'heartRate' })
+                await Health.stopUpdates({ metric: 'steps' })
+                await Health.endWorkout({ save: false })
+                release('health')
+                return 'ended'
+              }),
+          }),
+        ],
+      }),
+
+    motion: ({ state }) =>
+      WScreen({
+        title: 'motion',
+        body: [
+          WText(state.out.motion || '-'),
+          WText(`batches ${state.batches}`),
+          WChip({
+            label: 'Start',
+            onTap: () =>
+              run('motion', async () => {
+                const available = await Motion.getAvailability()
+                release('motion')
+                held.motion = await Motion.addListener('accelerometer', batch =>
+                  app.setState(s => ({ batches: s.batches + (batch.samples.length > 0 ? 1 : 0) })),
+                )
+                await Motion.startUpdates({ sensor: 'accelerometer', hz: 10 })
+                return `acc ${available.accelerometer} steps ${available.steps}`
+              }),
+          }),
+          WChip({
+            label: 'Stop',
+            onTap: () =>
+              run('motion', async () => {
+                await Motion.stopUpdates({ sensor: 'accelerometer' })
+                release('motion')
+                return 'stopped'
+              }),
+          }),
+        ],
+      }),
+
+    notify: {
+      onEnter: () =>
+        run('notify', async () => {
+          release('notify')
+          held.notify = await Notifications.addListener('action', event =>
+            app.setState(s => ({
+              actions: s.actions + 1,
+              out: { ...s.out, notify: `action ${event.actionId} ${event.data.n}` },
+            })),
+          )
+          return `permission ${(await Notifications.checkPermissions()).display}`
+        }),
+      render: ({ state }) =>
+        WScreen({
+          title: 'notify',
+          body: [
+            WText(state.out.notify || '-'),
+            WText(`actions ${state.actions}`),
+            WChip({
+              label: 'Schedule',
+              onTap: () =>
+                run('notify', async () => {
+                  const { ids } = await Notifications.schedule({
+                    notifications: [
+                      {
+                        id: 'probe',
+                        title: 'Probe',
+                        body: 'Probe notification',
+                        actions: [{ id: 'ack', title: 'Ack' }],
+                        data: { n: 7 },
+                      },
+                    ],
+                  })
+                  return `scheduled ${ids.length}`
+                }),
+            }),
+          ],
+        }),
+    },
+
+    session: {
+      onEnter: () =>
+        run('session', async () => {
+          release('sessionExpiring')
+          release('sessionEnded')
+          held.sessionExpiring = await Sessions.addListener('expiring', () =>
+            app.setState(s => ({ events: `${s.events} expiring` })),
+          )
+          held.sessionEnded = await Sessions.addListener('ended', ended =>
+            app.setState(s => ({ events: `${s.events} ended:${ended.reason}` })),
+          )
+          return `active ${(await Sessions.getState()).active}`
+        }),
+      render: ({ state }) =>
+        WScreen({
+          title: 'session',
+          body: [
+            WText(state.out.session || '-'),
+            WText(`events${state.events || ' none'}`),
+            WChip({
+              label: 'Start',
+              onTap: () =>
+                run('session', async () => {
+                  const started = await Sessions.start({
+                    title: 'Probe',
+                    endsAt: Date.now() + 20000,
+                  })
+                  return `active ${started.active}`
+                }),
+            }),
+            WChip({
+              label: 'End',
+              onTap: () =>
+                run('session', async () => {
+                  await Sessions.end()
+                  return `active ${(await Sessions.getState()).active}`
+                }),
+            }),
+          ],
+        }),
+    },
+
+    speech: ({ state }) =>
+      WScreen({
+        title: 'speech',
+        body: [
+          WText(state.out.speech || '-'),
+          WChip({
+            label: 'Avail',
+            onTap: () =>
+              run('speech', async () => {
+                const available = await Speech.getAvailability()
+                return `speech ${available.speech} sound ${available.sound}`
+              }),
+          }),
+          WChip({
+            label: 'Speak',
+            onTap: () =>
+              run('speech', async () => {
+                const result = await Speech.speak({ text: 'Probe' })
+                return `spoke ${result.completed}`
+              }),
+          }),
+          WChip({
+            label: 'Cue',
+            onTap: () =>
+              run('speech', async () => {
+                await Speech.playCue({ cue: 'done' })
+                return 'cue done'
+              }),
+          }),
+          WChip({
+            label: 'Interrupt',
+            onTap: () =>
+              run('speech', async () => {
+                const speaking = Speech.speak({
+                  text: 'This sentence is long enough to be stopped before its end by the probe.',
+                })
+                setTimeout(() => Speech.stop(), 700)
+                const result = await speaking
+                return `stopped ${!result.completed}`
+              }),
+          }),
+        ],
+      }),
+
+    signin: ({ state }) =>
+      WScreen({
+        title: 'signin',
+        body: [
+          WText(state.out.signin || '-'),
+          WChip({
+            label: 'Avail',
+            onTap: () =>
+              run('signin', async () => {
+                const a = await SignIn.getAvailability()
+                const b = await Attestation.getAvailability()
+                return `platform ${a.platform} password ${a.password} web ${a.web} attest ${b.supported}`
+              }),
+          }),
+          WChip({
+            label: 'Web',
+            onTap: () =>
+              run('signin', async () => {
+                await SignIn.signInWithWeb({
+                  authorizationUrl: 'https://google.com/o/oauth2/auth',
+                  clientId: 'probe',
+                })
+                return 'web signed in'
+              }),
+          }),
+          WChip({
+            label: 'Assert',
+            onTap: () =>
+              run('signin', async () => {
+                await Attestation.assert({ clientData: 'probe-client-data' })
+                return 'asserted'
+              }),
+          }),
+          WChip({
+            label: 'Prepare',
+            onTap: () =>
+              run('signin', async () => {
+                await Attestation.prepare({ cloudProjectNumber: '123456789012' })
+                return 'prepared'
+              }),
+          }),
+        ],
+      }),
+
+    // Lifecycle: a stack two screens deep, restored after the process ends.
+    life: ({ navigate, set, state }) =>
+      WScreen({
+        title: 'life',
+        body: [
+          WText(`level 1 ${uptime()} n ${state.pings}`),
+          WChip({ label: 'Deeper', onTap: () => navigate('life2') }),
+          WChip({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
+        ],
+      }),
+    life2: ({ set, state }) =>
+      WScreen({
+        title: 'life2',
+        body: [
+          WText(`level 2 ${uptime()} n ${state.pings}`),
+          WChip({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
+        ],
+      }),
+  },
+})
+
+/** Put one line of outcome on a screen. */
+function show(id, text) {
+  app.setState(s => ({ out: { ...s.out, [id]: text } }))
+}
+
+/** Run an async probe and show its outcome, or the code it failed with. */
+function run(id, probe) {
+  show(id, '...')
+  return probe().then(
+    text => show(id, text),
+    error => {
+      // The message reaches logcat (tag "wear js") in a debug build, beside the code on screen.
+      console.log(`[probe] ${id}: ${codeOf(error)} ${(error && error.message) || ''}`)
+      show(id, `${codeOf(error)}`)
+    },
+  )
+}
+
+app.start()

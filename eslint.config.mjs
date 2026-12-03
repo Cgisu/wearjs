@@ -125,6 +125,21 @@ export default [
     },
   },
   {
+    // The probe app of the Wear OS emulator check: an app, bundled by `wear sync`.
+    files: ['e2e/emulator/probe-app/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        console: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        setInterval: 'readonly',
+        clearInterval: 'readonly',
+        globalThis: 'readonly',
+      },
+    },
+  },
+  {
     files: ['examples/**/*.js'],
     languageOptions: {
       sourceType: 'module',

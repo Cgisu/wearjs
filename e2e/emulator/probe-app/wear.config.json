@@ -1,0 +1,32 @@
+{
+  "appId": "com.example.wearprobe",
+  "appName": "Wear Probe",
+  "appDir": "app",
+  "watchos": {
+    "healthShareUsageDescription": "Wear Probe reads your heart rate during a workout.",
+    "healthUpdateUsageDescription": "Wear Probe saves your workouts to Health.",
+    "motionUsageDescription": "Wear Probe counts your steps.",
+    "locationUsageDescription": "Wear Probe shows where you are.",
+    "sessionType": "mindfulness"
+  },
+  "wearos": {
+    "sessionDescription": "Keeps a probe session running with the screen off."
+  },
+  "capabilities": {
+    "haptics": true,
+    "storage": true,
+    "health": true,
+    "secureStorage": true,
+    "phoneLink": false,
+    "notifications": true,
+    "push": false,
+    "sessions": true,
+    "motion": true,
+    "location": true,
+    "buttons": true,
+    "speech": true,
+    "signIn": true,
+    "attestation": true
+  },
+  "network": { "allow": ["connectivitycheck.gstatic.com", "google.com"] }
+}

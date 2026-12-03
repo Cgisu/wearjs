@@ -372,7 +372,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
           if (payload != null) {
             // A render of a script that has been replaced is not drawn.
             val renderer = generation
-            mainHandler.post { if (renderer == generation) model.update(payload) }
+            mainHandler.post {
+              if (renderer == generation) {
+                model.update(payload)
+                logFirstRender()
+              }
+            }
             complete(null, null)
           } else {
             complete(null, "invalid render payload")
@@ -854,6 +859,17 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
       )
       if (phase == "active") snapshots.remove()
     }
+  }
+
+  /** Main thread only: whether this process has drawn a render yet. */
+  private var firstRenderLogged = false
+
+  /** Logs, in a debuggable build, how long after the process started the first render was handed to Compose. */
+  private fun logFirstRender() {
+    if (firstRenderLogged) return
+    firstRenderLogged = true
+    val elapsed = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+    WearLogPolicy.firstRender(debuggable, elapsed)?.let { android.util.Log.i("wear", it) }
   }
 
   /** The application id, which a development channel reports as the app's identity. */

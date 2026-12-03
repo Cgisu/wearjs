@@ -1045,7 +1045,7 @@ describe('the generated shells: reload exists in debug code only', () => {
       'callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage), owner)',
     )
     expect(runtime).toContain('respond(callbackId, dataJson, errorMessage, classify, owner)')
-    expect(runtime).toContain('if (renderer == generation) model.update(payload)')
+    expect(runtime).toMatch(/if \(renderer == generation\) \{\s+model\.update\(payload\)/)
   })
 
   it('sends the loaded build in the hello from debug code only', () => {

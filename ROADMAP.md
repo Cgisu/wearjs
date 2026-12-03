@@ -188,7 +188,10 @@ around it. In order:
    that is not in front and the user returns within a window, the app comes
    back on the screen the user left, with the navigation stack, its
    parameters, the app state, and each screen scrolled to the row it was
-   left at. Remaining: a run of both on a Wear OS watch.
+   left at. Both have run on a Wear OS emulator (leaving the front and
+   returning, a process ended in the background and restored two screens
+   deep, a font scale change without a restart). Remaining: a run of both on
+   a Wear OS watch.
 5. **Digital Crown haptics** — scrolling is in place: a watchOS screen
    scrolls in a system list, which plays a detent per row
    ([Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/digital-crown)),
@@ -204,8 +207,10 @@ around it. In order:
      recovery of a workout after a crash) and Health Services on Wear OS
      (`ExerciseClient` in a foreground service of the health type,
      `MeasureClient` for heart rate, `BODY_SENSORS` up to API 35 and
-     `READ_HEART_RATE` from API 36). The synthetic source is gone. Remaining:
-     a run on a Wear OS watch.
+     `READ_HEART_RATE` from API 36). The synthetic source is gone. A workout
+     with heart-rate and step samples has run on a Wear OS emulator with the
+     Health Services synthetic providers. Remaining: a run on a Wear OS
+     watch.
    - **phone-link** — in place behind `capabilities.phoneLink`: on watchOS
      the iOS container becomes a companion iPhone app (WatchConnectivity on
      both sides, the watch app still runs without it); on Wear OS a `phone`
@@ -273,15 +278,20 @@ keeps alive. In this order:
    and limits it to 10 minutes or an hour, and a foreground service with an
    Ongoing Activity on Wear OS, where the system shows the elapsed time or
    the countdown without the script. Workouts stay in the health plugin.
-   Remaining: a run on a Wear OS watch, and a Live Update on Wear OS 7.
+   The Wear OS side has run on an emulator: the foreground service with its
+   Ongoing Activity, the end of a countdown and `end`. Remaining: a run on a
+   Wear OS watch with the screen off, and a Live Update on Wear OS 7.
 2. **notifications** — in place behind `capabilities.notifications`:
    permission, immediate and scheduled delivery, up to three actions, and
    priority (UserNotifications on watchOS; `NotificationManager` with
    inexact alarms on Wear OS, re-armed after a restart). The system draws the
    notification; the script supplies its content and receives the chosen
    action when the app is running or opens for it, also when the action
-   launched the app. Remaining: a run on a Wear OS watch, repeating
-   schedules, and handling an action without opening the app.
+   launched the app. On a Wear OS emulator, a scheduled notification's
+   action has reached the script from the notification stream, and choices
+   forged without the install's secret were ignored. Remaining: a run on a
+   Wear OS watch, repeating schedules, and handling an action without
+   opening the app.
 3. **push notifications** — in place behind `capabilities.push`: token
    registration and delivery straight to the watch app through APNs on
    watchOS and Firebase Cloud Messaging on Wear OS, into the notifications
@@ -296,19 +306,24 @@ keeps alive. In this order:
    measures on its own schedule; a sensor reading with the app in front on
    Wear OS) and today's steps, distance and energy (HealthKit statistics on
    watchOS; daily totals the platform delivers in batches on Wear OS).
-   Remaining: a run on a Wear OS watch, and daily totals delivered while
-   the app is closed.
+   Remaining: a run on a Wear OS watch (the heart-rate reading and the
+   daily totals have not run on an emulator either), and daily totals
+   delivered while the app is closed.
 5. **motion** — in place behind `capabilities.motion`: accelerometer and
    gyroscope readings in batches (m/s², rad/s), steps since the start of
    the updates, and relative altitude with air pressure, while the app is in
    front, at up to 50 Hz (Core Motion on watchOS, SensorManager on Wear OS).
-   Remaining: a run on a Wear OS watch.
+   Accelerometer batches have run on a Wear OS emulator, which has no step
+   counter. Remaining: a run on a Wear OS watch, for steps, the gyroscope and
+   altitude.
 6. **location** — in place behind `capabilities.location`: one position, or
    a stream while the app is in front, with when-in-use permission
    (approximate or precise) and events when the fix is lost or regained
    (Core Location on watchOS, the fused location provider on Wear OS).
    Location in the background belongs to a workout session only.
-   Remaining: a run on a Wear OS watch.
+   Updates from emulated positions and the refusal after the permission was
+   revoked have run on a Wear OS emulator. Remaining: a run on a Wear OS
+   watch.
 7. **gesture and button input** — a button marked as the screen's primary
    action answers the system's one-handed gesture (Double Tap from
    watchOS 11, the one-handed gesture of Wear OS 7), and presses of a
@@ -318,13 +333,17 @@ keeps alive. In this order:
    behind `capabilities.buttons`, which hands the multifunction buttons to
    the script while it listens. Remaining: the Wear OS one-handed gesture
    (its library needs compileSdk 37 and Android Gradle plugin 9.1), and a
-   run on a Wear OS watch.
+   run on a Wear OS watch. A first multifunction button press, injected on a
+   Wear OS emulator, reached a listener and otherwise ran the primary
+   action; the emulator lists no buttons, so `getButtons` is unchecked.
 8. **speech and cues** — in place behind `capabilities.speech`: spoken
    text with a rate and a language, interrupted by the next speech or by
    `stop`, and five short cue sounds synthesized as tones; while they
    play, the shell asks the system to lower other audio
    (AVSpeechSynthesizer and AVAudioEngine on watchOS, TextToSpeech and
-   AudioTrack on Wear OS). Remaining: a run on a Wear OS watch.
+   AudioTrack on Wear OS). Speech, a cue and `stop` have run on a Wear OS
+   emulator with its text-to-speech engine. Remaining: a run on a Wear OS
+   watch.
 9. **sign-in** — in place behind `capabilities.signIn`: Sign in with
    Apple on watchOS (its entitlement with `watchos.signInWithApple`),
    Google accounts and saved passwords through Credential Manager on
@@ -334,16 +353,20 @@ keeps alive. In this order:
    password is typed on the watch, and saved passwords are left out on
    watchOS, where the password request never completes. The guide shows
    what the server verifies and how it revokes Apple tokens when the user
-   deletes the account. Remaining: the `revoked` event on a watch and a
-   run on a Wear OS watch.
+   deletes the account. On a Wear OS emulator without a phone or an
+   account, availability and the refusal of the web flow have run.
+   Remaining: the `revoked` event on a watch and a run on a Wear OS watch
+   with a Google account and a paired phone.
 10. **app attestation** — in place behind `capabilities.attestation`:
     evidence for the app's own server that a request comes from the genuine
     app on a genuine device. App Attest keys, attestations and assertions
     and DeviceCheck tokens on watchOS, Play Integrity standard requests on
     Wear OS, both bound to a SHA-256 hash of the same client data. The
     script receives the platform's token or assertion; checking it is the
-    server's job, and the guide lists the checks. Remaining: a run on a
-    Wear OS watch.
+    server's job, and the guide lists the checks. On a Wear OS emulator,
+    the refusals before `prepare` and for an unknown Cloud project have run.
+    Remaining: a run on a Wear OS watch with a token from a real Cloud
+    project.
 
 A capability that only one platform offers, or that needs an entitlement
 granted on request (home automation, water depth, fall detection, nearby
@@ -396,8 +419,10 @@ of the following hold.
   does the Wear OS shell in debug builds (`wear dev --target wearos`).
   A changed bundle reloads on the device without a rebuild, and errors are
   mapped to source with open-in-editor, in the browser preview and on a
-  device. Remaining: the Wear OS path run on an emulator and a watch, and
-  the watchOS simulator path run on a simulator.
+  device. The Wear OS path has run on an emulator (the channel file, a
+  reload without a rebuild, an error mapped to source in the terminal).
+  Remaining: the Wear OS path run on a watch, and the watchOS simulator path
+  run on a simulator.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

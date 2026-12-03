@@ -322,6 +322,23 @@ describe('health capability on, Wear OS', () => {
     )
   })
 
+  it('reads the result of a Health Services future of Void as nullable', () => {
+    // The result is always null; a lambda parameter of the inferred type Void
+    // gets Kotlin's null check, which ended the process when a workout started.
+    const source = text(files, 'WearHealth.kt')
+    const calls = [...source.matchAll(/(\w+Async)\([^)]*\)\.whenDone\(executor, \{([^\n]*)/g)]
+    const voidCalls = calls.filter(([, method]) =>
+      /^(start|end|pause|resume|prepare|flush|markLap)Exercise|^markLapAsync/.test(method),
+    )
+    expect(voidCalls.map(([, method]) => method).sort()).toEqual([
+      'endExerciseAsync',
+      'startExerciseAsync',
+    ])
+    for (const [, method, rest] of voidCalls) {
+      expect(`${method}: ${rest.trim()}`).toBe(`${method}: _: Void? ->`)
+    }
+  })
+
   it('reads daily totals through a passive listener that only lives while the app is in front', () => {
     const source = text(files, 'WearHealth.kt')
     expect(source).toContain('passiveMonitoringClient')

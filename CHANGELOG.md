@@ -162,6 +162,18 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `pnpm test:emulator:wearos` (`e2e/emulator/wearos.mjs`): a check that
+  builds the Wear OS shell from `wear init` projects, installs it on a running
+  Wear OS emulator with `wear run`, and drives it with adb. A probe app
+  (`e2e/emulator/probe-app`) exercises renders from timers, the engine
+  limits, error codes, `wear dev --target wearos`, storage, `fetch` under
+  `network.allow`, buttons, location, health, motion, notifications,
+  sessions, speech, sign-in, attestation and the lifecycle, and the check
+  prints start time, memory and size measurements. It refuses a physical
+  device and is not part of `pnpm test:e2e`.
+- Wear OS debug builds log `first render after <n> ms` (tag `wear`) once
+  per process, counted from the process start, for startup measurements.
+  Release builds log nothing.
 - `ctx.set` and `WearApp.setState` take a function of the current state,
   `set(state => ({ n: state.n + 1 }))`; `ctx.getState()` and
   `WearApp.getState()` return the current state, which `ctx.state` (taken
@@ -1003,6 +1015,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- Wear OS: `Health.startWorkout` ended the app's process once Health
+  Services had started the exercise, and `Health.endWorkout` would have done
+  the same: the result of those calls is `Void`, always null, and the
+  callback that received it was checked as non-null. Both callbacks now take
+  the result as nullable.
 - `@wearjs/ui`: a `set`, a store write or a `navigate` inside a screen
   function started a second render inside the first, and the first then sent
   its outdated tree after the newer one, with a higher `renderId`, at the

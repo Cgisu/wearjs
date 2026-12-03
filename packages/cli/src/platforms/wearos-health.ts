@@ -1010,7 +1010,9 @@ class WearHealthSource(
       )
       val exercise = client.exerciseClient
       exercise.setUpdateCallback(updateCallback)
-      exercise.startExerciseAsync(config).whenDone(executor, {
+      // The future's result is Void, always null: the parameter is typed so,
+      // or Kotlin's null check on it ends the process.
+      exercise.startExerciseAsync(config).whenDone(executor, { _: Void? ->
         val answer = startAnswer
         startAnswer = null
         if (state.started()) emit("workout", HealthJson.workout(true, activity))
@@ -1030,7 +1032,7 @@ class WearHealthSource(
       return
     }
     endAnswer = complete
-    client.exerciseClient.endExerciseAsync().whenDone(executor, {
+    client.exerciseClient.endExerciseAsync().whenDone(executor, { _: Void? ->
       // The ended state arrives as an update; if it does not, end here.
       main.postDelayed({ if (state.phase == WorkoutState.Phase.ENDING) workoutEnded() }, 3000)
     }, { error ->
