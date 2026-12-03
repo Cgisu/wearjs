@@ -78,8 +78,8 @@ The [VS Code extension](developer-tools.md#visual-studio-code-extension) ships a
 
 - **Release builds reach HTTPS URLs only.** Debug builds, which `wear run` and `wear build` without `--release` produce, also allow plain HTTP to loopback hosts (`localhost`, `127.0.0.1`, `::1`, and on Wear OS `10.0.2.2`, the emulator's name for the development machine, see [Android: emulator networking](https://developer.android.com/studio/run/emulator-networking)).
 - **`network.allow` narrows the hosts.** When the list is empty, every HTTPS host is allowed. Otherwise a host has to equal an entry, or, for a `*.example.com` entry, end with `.example.com`; the bare `example.com` does not match the wildcard. Entries are host names without scheme, port, path, query, or credentials. They are lower-cased and de-duplicated.
-- **Redirects are checked per hop.** The watchOS session checks every redirect target. The Wear OS shell follows at most five redirects itself and checks each one.
-- **Timeouts.** Wear OS requests have 30 second connect and read timeouts.
+- **Redirects are checked per hop.** Both shells follow at most five redirects and check each target; a sixth fails the request with `too many redirects`. Once a redirect leads to another host than the hop before it, the `Authorization` and `Cookie` headers the script set are no longer sent.
+- **Timeouts.** A request fails after 30 seconds without an answer or data: on Wear OS these are the connect and read timeouts, on watchOS the request timeout of the session.
 - **Response size.** A response body over 8 MB rejects the promise with `response body exceeds the 8 MB fetch limit`.
 - **Sign-in providers.** With `network.allow` set, `SignIn.signInWithWeb` opens only an authorization URL whose host the list allows, and fails with `SignIn.signInWithWeb: host <host> is not in network.allow` otherwise. List the provider's sign-in host next to the API hosts.
 

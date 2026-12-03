@@ -67,11 +67,17 @@ const imagesNote = (assets: SyncResult['assets']): string =>
     ? `, ${assets.count} image${assets.count === 1 ? '' : 's'} (${(assets.bytes / 1024).toFixed(1)} kB)`
     : ''
 
-/** The files of the assets folder that were left out, named once however many platforms synced. */
+/**
+ * The files of the assets folder that were left out, named once however many
+ * platforms synced, and each platform's warnings about its generated files.
+ */
 const warnSkippedImages = (results: SyncResult[]): void => {
   const skipped = results[0]?.assets.skipped ?? []
   if (skipped.length > 0) {
     log.warn(`not copied from the assets folder:\n  ${skipped.join('\n  ')}`)
+  }
+  for (const warning of results.flatMap(result => result.shellWarnings ?? [])) {
+    log.warn(warning)
   }
 }
 

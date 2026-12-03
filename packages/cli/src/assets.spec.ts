@@ -8,9 +8,11 @@ import {
   IMAGE_SRC_CASES,
   IMAGE_SRC_PATTERN,
   MAX_IMAGE_BYTES,
+  MAX_IMAGE_SIDE,
   MAX_PNG_SIDE,
   MAX_TOTAL_BYTES,
   contentTypeOf,
+  inspectJpeg,
   isImageSrc,
   scanAssets,
   sniffImage,
@@ -32,9 +34,31 @@ const WAIT = 15000
 const png = (width = 4, height = 4, shade = 0x80): Buffer =>
   encodePng(width, height, Buffer.alloc(width * height * 3, shade))
 
-/** The start of a JPEG (SOI, APP0 marker) followed by filler; enough for the signature check. */
-const jpeg = (size = 32): Buffer =>
-  Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.alloc(size)])
+/**
+ * The start of a JPEG: SOI, an APP0 segment and a baseline start-of-frame
+ * segment declaring `width` x `height`, then filler. Enough for the signature
+ * check and the size check.
+ */
+const jpeg = (size = 32, width = 2, height = 2): Buffer =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+    Buffer.from('JFIF\0'),
+    Buffer.alloc(9),
+    Buffer.from([
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      height >> 8,
+      height & 0xff,
+      width >> 8,
+      width & 0xff,
+      3,
+    ]),
+    Buffer.alloc(9),
+    Buffer.alloc(size),
+  ])
 
 const makeProject = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-assets-'))
@@ -178,6 +202,32 @@ describe('scanAssets', () => {
     fs.rmSync(path.join(dir, 'app/assets/wide.png'))
     put(dir, 'tall.png', png(1, MAX_PNG_SIDE + 1))
     expect(scan).toThrow(`assets/tall.png is 1x${MAX_PNG_SIDE + 1} pixels`)
+  })
+
+  it('refuses a JPEG longer than the pixel limit, reading its start-of-frame segment', () => {
+    put(dir, 'ok.jpg', jpeg(32, MAX_IMAGE_SIDE, 3))
+    expect(scan().files).toHaveLength(1)
+    put(dir, 'wide.jpg', jpeg(32, MAX_IMAGE_SIDE + 1, 3))
+    expect(scan).toThrow(
+      `assets/wide.jpg is ${MAX_IMAGE_SIDE + 1}x3 pixels; the limit is ${MAX_IMAGE_SIDE} pixels on the longer side`,
+    )
+    fs.rmSync(path.join(dir, 'app/assets/wide.jpg'))
+    put(dir, 'tall.jpeg', jpeg(32, 5, 4000))
+    expect(scan).toThrow('assets/tall.jpeg is 5x4000 pixels')
+  })
+
+  it('reads the frame size past other segments and fill bytes, and skips a JPEG without one', () => {
+    const progressive = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xff, 0xdb, 0x00, 0x04, 0x00, 0x00]),
+      Buffer.from([0xff, 0xc2, 0x00, 0x0b, 0x08, 0x01, 0x00, 0x02, 0x00, 0x01, 0x01, 0x11, 0x00]),
+    ])
+    expect(inspectJpeg(progressive)).toEqual({ width: 512, height: 256 })
+    expect(inspectJpeg(jpeg(0, 640, 480))).toEqual({ width: 640, height: 480 })
+    const noFrame = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xda])
+    expect(inspectJpeg(noFrame)).toBeUndefined()
+    expect(inspectJpeg(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x40]))).toBeUndefined()
+    put(dir, 'broken.jpg', noFrame)
+    expect(scan().skipped).toEqual(['assets/broken.jpg (the JPEG has no readable frame size)'])
   })
 
   it('refuses a total over the limit, counting only the images that are used', () => {
@@ -341,12 +391,16 @@ describe('the generated shells check the source before touching files', () => {
     expect(renderTreeSwift).toContain(`NSRegularExpression(pattern: ${rule})`)
     expect(renderTreeSwift).toContain('return match.range == whole')
     const validation = renderTreeViewSwift.indexOf('if !isBundledImageSource(src)')
-    const fileAccess = renderTreeViewSwift.indexOf('UIImage(contentsOfFile: file)')
+    const fileAccess = renderTreeViewSwift.indexOf('Self.decode(file)')
     expect(validation).toBeGreaterThan(-1)
     expect(fileAccess).toBeGreaterThan(validation)
     // The only path built from a source is the one after the rule.
     expect(renderTreeViewSwift.match(/appendingPathComponent\("app\/" \+ src\)/g)).toHaveLength(1)
-    expect(renderTreeViewSwift.match(/contentsOfFile:/g)).toHaveLength(1)
+    expect(renderTreeViewSwift.match(/CGImageSourceCreateWithURL\(/g)).toHaveLength(1)
+    expect(renderTreeViewSwift).not.toContain('contentsOfFile:')
+    // Decoded at most as wide as the screen, and only the most recent ones kept.
+    expect(renderTreeViewSwift).toContain('kCGImageSourceThumbnailMaxPixelSize')
+    expect(renderTreeViewSwift).toContain('private let images = WearLruCache<String, UIImage>()')
     expect(renderTreeViewSwift).not.toContain('NSData(contentsOf')
   })
 
@@ -378,7 +432,9 @@ describe('the generated shells check the source before touching files', () => {
     expect(screen).toContain('inSampleSize = sample')
     expect(screen).toContain('if (src in failed) return null')
     expect(screen).toContain('decoded[src] = bitmap.asImageBitmap()')
-    expect(screen).toContain('android.util.Log.e("wear", "image "')
+    expect(screen).toContain(
+      'WearLogPolicy.image(debuggable, src, problem)?.let { android.util.Log.e("wear", it) }',
+    )
     expect(screen).toContain('"unsupported: image " + node.src.substringAfterLast(\'/\')')
     expect(screen).toContain('contentDescription = node.alt')
     expect(screen).toContain('.clip(RoundedCornerShape(')

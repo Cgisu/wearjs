@@ -20,6 +20,8 @@ export interface SyncResult {
   refreshed: string[]
   /** The images of `<appDir>/assets/` that went into the platform project. */
   assets: { count: number; bytes: number; skipped: string[] }
+  /** Hand edits of generated files that were replaced, a shell from a newer CLI (applyShell). */
+  shellWarnings: string[]
 }
 
 /** The file names an app entry can have, in the order they are looked for. */
@@ -289,6 +291,7 @@ export function syncProject(
       bundleBytes: Buffer.byteLength(appJs),
       refreshed: [...shell.written, ...shell.created, ...shell.removed],
       assets: { count: assets.files.length, bytes: assets.bytes, skipped: assets.skipped },
+      shellWarnings: shell.warnings,
     })
   }
   return results

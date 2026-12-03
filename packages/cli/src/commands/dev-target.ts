@@ -28,7 +28,7 @@ import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
 import { EMULATOR_HOST, isChannelItem } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
-import { runPlatform } from './vendor'
+import { missingToolError, requireHost, runPlatform } from './vendor'
 import type { VendorCommandDeps } from './vendor'
 
 /*
@@ -427,6 +427,11 @@ export async function startDevTarget(
     return startWearosTarget(projectDir, options, deps, out)
   }
   const definition = getPlatformDefinition('watchos')
+  // Before devicectl is asked for a watch: Xcode and its tools are macOS only.
+  requireHost(definition, deps)
+  if (options.device && !deps.checker('xcrun')) {
+    throw missingToolError(definition, 'xcrun')
+  }
   const ctx = platformContext(projectDir, definition)
   const watch = options.device ? await findWatch(options, deps) : undefined
   const clientId = (deps.newClientId ?? (() => `dev-${randomBytes(6).toString('hex')}`))()

@@ -4,6 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { buildProgram } from './index'
 import { USAGE_PLACEHOLDERS } from './config'
+import { cliVersion } from './version'
 import type { ConfigEdit, WearConfig } from './config'
 import {
   ENCRYPTION_DOCS_URL,
@@ -519,6 +520,42 @@ describe('edits', () => {
     ]) {
       expect(find(findings, id).edits).toBeUndefined()
     }
+  })
+
+  it('offers two alternatives for a capability without its plugin, each of which removes the finding', () => {
+    const range = `^${cliVersion()}`
+    const input = { config: { capabilities: { health: true } }, dependencies: [] as string[] }
+    const finding = find(review(input), 'capability-without-plugin-health')
+    expect(finding.edits).toBeUndefined()
+    expect(finding.fixes).toEqual([
+      {
+        title: 'Turn off capabilities.health',
+        edits: [{ path: ['capabilities', 'health'], value: false }],
+      },
+      {
+        title: 'Add @wearjs/plugin-health to package.json',
+        edits: [
+          { file: 'package.json', path: ['dependencies', '@wearjs/plugin-health'], value: range },
+        ],
+      },
+    ])
+    const [off, add] = finding.fixes ?? []
+    const config = applyConfigEdits({ ...COMPLETE, ...input.config }, off.edits)
+    expect(ids(review({ config: config as Partial<WearConfig> }))).not.toContain(finding.id)
+    const pkg = applyConfigEdits({ dependencies: {} }, add.edits) as {
+      dependencies: Record<string, string>
+    }
+    expect(pkg.dependencies).toEqual({ '@wearjs/plugin-health': range })
+    expect(ids(review({ ...input, dependencies: Object.keys(pkg.dependencies) }))).not.toContain(
+      finding.id,
+    )
+    // Every other finding has one outcome or none.
+    const others = review({
+      config: { capabilities: { location: true } },
+      dependencies: ['@wearjs/plugin-motion', '@wearjs/plugin-location'],
+      platforms: { watchos: true, wearos: false },
+    })
+    expect(others.filter(other => other.fixes)).toEqual([])
   })
 
   it('removes the finding they belong to once applied', () => {

@@ -200,27 +200,31 @@ the expected JSON, the extension shows no message: it writes one line to the
 ### Quick fixes
 
 A finding of `wear doctor --json` that carries `edits` gets a quick fix (the light
-bulb, or Ctrl+. / Cmd+.) at its key, titled with the finding's fix. The CLI decides
-what a fix changes; the extension only makes its edits:
+bulb, or Ctrl+. / Cmd+.) at its key, titled with the finding's fix; a finding that
+carries `fixes` gets one quick fix per alternative, titled with the alternative, and
+none of them is marked preferred. The CLI decides what a fix changes; the extension
+only makes its edits:
 
 | Finding                                      | Edits                                                                                     |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `plugin-without-capability-<name>`           | sets `capabilities.<name>` to `true`                                                      |
+| `capability-without-plugin-<name>`           | either sets `capabilities.<name>` to `false`, or adds the plugin to `package.json`        |
 | `watchos-usage-description-missing`          | adds `watchos.motionUsageDescription` or `locationUsageDescription` with placeholder text |
 | `config-invalid`, health descriptions        | adds the missing `watchos.health…UsageDescription` keys with placeholder text             |
 | `config-invalid`, push without notifications | removes `"notifications": false` from `capabilities`                                      |
 
 Placeholder text starts with `TODO:`, and the CLI refuses a usage description that
 still starts with it, so it never reaches a build: the fix puts the key in place and
-the next diagnostic points at the text to replace. A finding whose fix has
-alternatives (`capability-without-plugin-<name>`: add the plugin or turn the
-capability off) or needs a command has no quick fix.
+the next diagnostic points at the text to replace. A finding whose fix needs the
+developer's words or a command has no quick fix.
 
 The edits are made on the text as it is, each with the same minimal edit as a
 capability checkbox (comments, key order and indentation kept), then the file is
 saved, which runs `wear doctor` again; a fix that changes a capability runs
-`wear sync` when a platform is added. A file with other unsaved changes is edited and
-left unsaved.
+`wear sync` when a platform is added. An edit that names `package.json` is made on
+the `package.json` next to `wear.config.json`, and the extension then says to
+install the dependencies with the project's package manager. A file with other
+unsaved changes is edited and left unsaved.
 
 ## Preview lens
 

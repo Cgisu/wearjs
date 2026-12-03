@@ -403,7 +403,13 @@ class WearLocationSource(
         }
         .addOnFailureListener(executor) { error ->
           val call = pending.remove(id) ?: return@addOnFailureListener
-          call.complete(null, WearLocationModel.failed("getCurrentPosition", error.message ?: error.toString()))
+          call.complete(
+            null,
+            WearError.message(
+              WearError.code(error),
+              WearLocationModel.failed("getCurrentPosition", error.message ?: error.toString()),
+            ),
+          )
         }
     } catch (e: SecurityException) {
       pending.remove(id)

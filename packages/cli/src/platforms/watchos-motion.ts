@@ -108,6 +108,8 @@ final class WearMotion {
       switch method {
       case "getAvailability": complete(Self.json(Self.available()), nil)
       case "requestPermissions": self.requestPermissions(complete)
+      case "checkPermissions":
+        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)
       case "startUpdates": self.start(args, complete)
       case "stopUpdates": self.stop(args, complete)
       default: complete(nil, "Motion.\\(method) is not supported")

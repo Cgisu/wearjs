@@ -149,6 +149,79 @@ describe('quick fixes', () => {
     expect(document.saved).toBe(1)
     expect(stub.calls.edits[0].replacements).toHaveLength(1)
   }, 10000)
+
+  it('offers each alternative of a finding and applies the one on package.json', async () => {
+    const alternatives = {
+      id: 'capability-without-plugin-health',
+      level: 'warning',
+      message: 'capabilities.health is true but @wearjs/plugin-health is not in package.json.',
+      fix: 'Add @wearjs/plugin-health to the dependencies, or set "capabilities.health" to false in wear.config.json.',
+      path: ['capabilities', 'health'],
+      fixes: [
+        {
+          title: 'Turn off capabilities.health',
+          edits: [{ path: ['capabilities', 'health'], value: false }],
+        },
+        {
+          title: 'Add @wearjs/plugin-health to package.json',
+          edits: [
+            {
+              file: 'package.json',
+              path: ['dependencies', '@wearjs/plugin-health'],
+              value: '^0.1.0',
+            },
+          ],
+        },
+      ],
+    }
+    setup([alternatives])
+    const file = path.join(root, 'wear.config.json')
+    const config =
+      '{\n  "appId": "com.example.a",\n  "capabilities": {\n    "health": true\n  }\n}\n'
+    const document = new stub.EditableDocument(stub.Uri.file(file), config)
+    const pkgFile = path.join(root, 'package.json')
+    const pkgText = '{\n  "name": "a",\n  "dependencies": {}\n}\n'
+    fs.writeFileSync(pkgFile, pkgText)
+    const pkg = new stub.EditableDocument(stub.Uri.file(pkgFile), pkgText)
+    stub.state.documents.set(file, document)
+    stub.state.documents.set(pkgFile, pkg)
+    stub.state.textDocuments = [document]
+    for (const listener of stub.listeners.open) {
+      listener(document)
+    }
+    await wait(500)
+    await settle()
+    const [registered] = stub.calls.actionProviders
+    const provider = registered.provider as ConfigFixProvider
+    const actions = provider.provideCodeActions(
+      document as unknown as vscode.TextDocument,
+      new stub.Range(3, 6, 3, 6) as unknown as vscode.Range,
+      { diagnostics: [] } as unknown as vscode.CodeActionContext,
+    )
+    expect(actions.map(action => [action.title, action.isPreferred])).toEqual([
+      ['Turn off capabilities.health', false],
+      ['Add @wearjs/plugin-health to package.json', false],
+    ])
+    const command = actions[1].command as vscode.Command
+    expect(command.arguments).toEqual([
+      {
+        file,
+        findingId: 'capability-without-plugin-health',
+        path: '["capabilities","health"]',
+        index: 1,
+      },
+    ])
+    await stub.handlers.get('wear.applyFix')?.(...(command.arguments ?? []))
+    expect(pkg.text).toBe(
+      '{\n  "name": "a",\n  "dependencies": {\n    "@wearjs/plugin-health": "^0.1.0"\n  }\n}\n',
+    )
+    expect(pkg.saved).toBe(1)
+    expect(document.text).toBe(config)
+    expect(document.saved).toBe(0)
+    expect(stub.calls.information.some(line => line.includes('Install the dependencies'))).toBe(
+      true,
+    )
+  }, 10000)
 })
 
 describe('the Preview lens', () => {

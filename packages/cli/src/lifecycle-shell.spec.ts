@@ -1,10 +1,13 @@
 import {
   renderModelSwift,
   renderTreeViewSwift,
-  wearAppSwift,
+  wearAppSwiftFor,
   wearRuntimeSwift,
   wearSnapshotSwift,
 } from './platforms/watchos-swift'
+
+/** The app file with the default capabilities. */
+const wearAppSwift = wearAppSwiftFor()
 import {
   mainActivityKt,
   renderModelKt,

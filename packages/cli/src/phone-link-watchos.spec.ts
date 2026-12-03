@@ -133,7 +133,7 @@ describe('phone link capability on, watchOS', () => {
     expect(source).toContain('needs a \\(noun) that is a JSON object')
     expect(source).toContain('sendMessageData(')
     expect(source).toContain('updateApplicationContext(["json": text])')
-    expect(source).toContain('PhoneLink.updateContext failed: ')
+    expect(source).toContain('Self.failure("PhoneLink.updateContext failed", error)')
     expect(source).toContain('"reachable": session.isReachable')
     for (const event of ['"message"', '"context"', '"reachabilityChange"']) {
       expect(source).toContain(`emit(${event}`)
@@ -373,6 +373,7 @@ describe('wear run watchos --device with the phone link', () => {
         {
           runner: async () => ({ code: 0 }),
           checker: () => true,
+          hostPlatform: 'darwin' as const,
           capture: async () => ({ code: 0, stdout: listing(watch) }),
           freeDiskGb: () => 100,
         },

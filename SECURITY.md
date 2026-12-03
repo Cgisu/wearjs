@@ -83,7 +83,12 @@ Notes for researchers:
   vendoring a patched release. The generated Wear OS project pins the Gradle
   distribution's SHA-256 checksum, and the repository's workflows pin their
   actions to commit SHAs.
-- Known gaps: Gradle dependency verification metadata is not generated, and
-  the renderers log the path of a bundled image that fails to load in every
-  build. [docs/guide/security.md](docs/guide/security.md#what-is-not-covered)
-  lists what the runtime does not cover.
+- `fetch` follows at most five redirects on both platforms, and stops
+  sending the `Authorization` and `Cookie` headers the script set once a
+  redirect leaves the host of the hop before it. Requests time out after 30
+  seconds without data on both platforms.
+- The path of a bundled image that fails to load reaches the system log in
+  debug builds only.
+- Known gaps: Gradle dependency verification metadata is not generated.
+  [docs/guide/security.md](docs/guide/security.md#what-is-not-covered) lists
+  what the runtime does not cover.

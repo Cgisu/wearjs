@@ -1,0 +1,34 @@
+{
+  "appId": "com.example.ciwatch",
+  "appName": "CI Watch",
+  "appDir": "app",
+  "watchos": {
+    "healthShareUsageDescription": "CI Watch reads your heart rate during a workout.",
+    "healthUpdateUsageDescription": "CI Watch saves your workouts to Health.",
+    "motionUsageDescription": "CI Watch counts your steps.",
+    "locationUsageDescription": "CI Watch shows how far you have walked.",
+    "signInWithApple": true,
+    "sessionType": "mindfulness"
+  },
+  "wearos": {
+    "googleServicesFile": "google-services.json",
+    "sessionDescription": "Keeps a timed session running with the screen off."
+  },
+  "capabilities": {
+    "haptics": true,
+    "storage": true,
+    "health": true,
+    "secureStorage": true,
+    "phoneLink": true,
+    "notifications": true,
+    "push": true,
+    "sessions": true,
+    "motion": true,
+    "location": true,
+    "buttons": true,
+    "speech": true,
+    "signIn": true,
+    "attestation": true
+  },
+  "network": { "allow": ["api.example.com", "*.example.org"] }
+}

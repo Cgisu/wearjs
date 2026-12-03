@@ -54,6 +54,7 @@ const recorder = (env: Record<string, string | undefined> = {}) => {
         return { code: 0 }
       },
       checker: () => true,
+      hostPlatform: 'darwin' as const,
       capture: async () => ({ code: 0, stdout: '' }),
       freeDiskGb: () => 100,
     },

@@ -54,7 +54,6 @@ describe('attestation capability on, watchOS', () => {
     expect(project).not.toContain('appattest')
     expect(project).not.toContain('devicecheck')
     expect(project).not.toContain('Watch.entitlements')
-    expect(text(files, '.gitignore')).not.toContain('Watch.entitlements')
     expect(source).toContain('import DeviceCheck')
   })
 

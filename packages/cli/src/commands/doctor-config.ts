@@ -8,6 +8,7 @@ import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
+import { firstPartyRange } from './init'
 import { doctor, DoctorReport } from './vendor'
 
 /**
@@ -40,9 +41,29 @@ export interface Finding {
    * with alternatives, or one that needs the developer's words or a command).
    */
   edits?: ConfigEdit[]
+  /**
+   * The alternatives, when `fix` can be carried out mechanically in more than
+   * one way: each has a title and its own edits, and the developer picks one.
+   * A finding has `edits` or `fixes`, never both.
+   */
+  fixes?: FindingFix[]
 }
 
 export type { ConfigEdit }
+
+/** Files other than `wear.config.json` that an edit of a fix may change. */
+export type FixEditFile = 'package.json'
+
+/** A change one alternative fix makes; `file` names the file when it is not `wear.config.json`. */
+export type FixEdit = ConfigEdit & { file?: FixEditFile }
+
+/** One way to carry out a finding's fix. */
+export interface FindingFix {
+  /** What the alternative does, an imperative phrase without a final period. */
+  title: string
+  /** The changes, in order. */
+  edits: FixEdit[]
+}
 
 /** An unknown key with its path, for a finding that can point at it. */
 export interface UnknownKeyInput {
@@ -143,6 +164,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     fix: string,
     path?: ConfigKeyPath,
     edits?: ConfigEdit[],
+    fixes?: FindingFix[],
   ): void => {
     findings.push({
       id,
@@ -151,6 +173,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       fix,
       ...(path !== undefined ? { path } : {}),
       ...(edits !== undefined ? { edits } : {}),
+      ...(fixes !== undefined ? { fixes } : {}),
     })
   }
 
@@ -192,6 +215,19 @@ export function reviewConfig(input: ReviewInput): Finding[] {
           `capabilities.${capability} is true but ${pkg} is not in package.json, so the app ships a handler${capability === 'health' ? ' and permissions' : ''} it does not use.`,
           `Add ${pkg} to the dependencies, or set "capabilities.${capability}" to false in wear.config.json.`,
           ['capabilities', capability],
+          undefined,
+          [
+            {
+              title: `Turn off capabilities.${capability}`,
+              edits: [{ path: ['capabilities', capability], value: false }],
+            },
+            {
+              title: `Add ${pkg} to package.json`,
+              edits: [
+                { file: 'package.json', path: ['dependencies', pkg], value: firstPartyRange() },
+              ],
+            },
+          ],
         )
       }
       if (!resolved[capability] && has) {

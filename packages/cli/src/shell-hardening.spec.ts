@@ -1,0 +1,227 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { CONFIG_SPEC } from './config-spec'
+import { loadConfig } from './config'
+import { getPlatformDefinition } from './platforms'
+import { DEV_BUNDLE_MARKER } from './platforms/marker'
+import { makeBootstrapJs } from './platforms/shell-bootstrap'
+import { APP_YML, releaseBundleCheckScript } from './platforms/watchos'
+import { wearMotionSwift } from './platforms/watchos-motion'
+import { wearNotificationsSwift } from './platforms/watchos-notifications'
+import { renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
+import { ACTIVITY_CONFIG_CHANGES, APP_GRADLE, APP_MANIFEST } from './platforms/wearos'
+import { wearHealthKt } from './platforms/wearos-health'
+import { mainActivityKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { wearMotionKt } from './platforms/wearos-motion'
+import { wearSessionsKt } from './platforms/wearos-sessions'
+import { bundleIdLine } from './commands/sync'
+import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const FIXTURE = path.join(__dirname, '..', '..', '..', '.github', 'fixtures', 'all-capabilities')
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+
+const generate = (platform: string, config: object, projectDir = '/p'): Files =>
+  getPlatformDefinition(platform).generate({
+    projectDir,
+    platformDir: path.join(projectDir, 'platforms', platform),
+    config: config as never,
+  })
+
+const text = (files: Files, suffix: string): string => {
+  const file = files.find(f => f.path.endsWith(suffix))
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const ALL = Object.fromEntries(Object.keys(CONFIG_SPEC.capabilities.fields).map(key => [key, true]))
+
+describe('the all-capabilities fixture of CI', () => {
+  it('turns on every capability the CLI knows and validates', () => {
+    const config = loadConfig(FIXTURE)
+    expect(config.capabilities).toEqual(ALL)
+    expect(config.network?.allow?.length).toBeGreaterThan(0)
+  })
+
+  it('generates both shells, with a google-services.json for the app id and no real key', () => {
+    const config = loadConfig(FIXTURE)
+    expect(text(generate('watchos', config, FIXTURE), 'WearRuntime.swift')).toContain(
+      'registerAttestationPlugin()',
+    )
+    const wearos = generate('wearos', config, FIXTURE)
+    expect(text(wearos, 'WearRuntime.kt')).toContain('registerAttestationPlugin()')
+    const services = JSON.parse(text(wearos, 'app/google-services.json'))
+    expect(services.client[0].client_info.android_client_info.package_name).toBe(config.appId)
+    expect(services.client[0].api_key[0].current_key).toMatch(/^fake-/)
+  })
+})
+
+describe('fetch on watchOS', () => {
+  const swift = wearRuntimeSwift(DEFAULT_CAPABILITIES)
+
+  it('rejects a URL that Foundation cannot parse instead of leaving the promise open', () => {
+    expect(swift).toContain(
+      'guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {\n      callGlobal("__wearFetchDone", [id, 0, "", "invalid URL"], generation: generation)',
+    )
+  })
+
+  it('keeps every header, converting a value that is not text', () => {
+    expect(swift).not.toContain('as? [String: String]')
+    expect(swift).toContain('(value as? String) ?? String(describing: value)')
+    // bootstrap.js sends every value as its string, as a browser's Headers does.
+    for (const platform of ['watchos', 'wearos'] as const) {
+      expect(makeBootstrapJs(platform)).toContain('out[name] = String(headers[name])')
+      expect(makeBootstrapJs(platform)).toContain('headers: headerText(options.headers),')
+    }
+  })
+
+  it('times out after 30 seconds, follows five redirects and drops credentials at another host', () => {
+    expect(swift).toContain('configuration.timeoutIntervalForRequest = wearFetchTimeoutSeconds')
+    expect(swift).toContain('request.timeoutInterval = wearFetchTimeoutSeconds')
+    expect(swift).toContain('guard redirects.follow(to: url) else {')
+    expect(swift).toContain('done(0, "", "too many redirects")')
+    expect(swift).toContain('next.setValue(nil, forHTTPHeaderField: "Authorization")')
+    expect(swift).toContain('next.setValue(nil, forHTTPHeaderField: "Cookie")')
+  })
+})
+
+describe('storage', () => {
+  it('refuses a missing key or a value that is not text on Wear OS, as on watchOS', () => {
+    const kotlin = wearRuntimeKt()
+    expect(kotlin).toContain('val key = args.opt("key") as? String')
+    expect(kotlin).toContain('val value = args.opt("value") as? String')
+    for (const message of [
+      'Storage.get needs a key',
+      'Storage.set needs key and value',
+      'Storage.remove needs a key',
+    ]) {
+      expect(kotlin).toContain(`complete(null, "${message}")`)
+      expect(wearRuntimeSwift()).toContain(`complete(nil, "${message}")`)
+    }
+    expect(kotlin).not.toContain('optString("key"')
+  })
+
+  it('keeps the shell own keys out of the prefix that Storage.clear() removes', () => {
+    const swift = wearNotificationsSwift(false)
+    expect(swift).toContain('static let categoriesKey = "wearjs.notifications.categories"')
+    expect(swift).toContain('static let legacyCategoriesKey = "wear.notifications.categories"')
+    expect(swift).toContain('Self.migrateCategories(UserDefaults.standard)')
+    // Only a list moves: a string there is an app's stored value.
+    expect(swift).toContain('let legacy = defaults.array(forKey: legacyCategoriesKey)')
+    expect(wearRuntimeSwift()).toContain('let prefix = "wear."')
+  })
+})
+
+describe('release builds refuse a development bundle', () => {
+  it('starts with the marker in development bundles only', () => {
+    expect(bundleIdLine('0123456789abcdef').startsWith(DEV_BUNDLE_MARKER)).toBe(true)
+  })
+
+  it('checks the bundle in a Release build of the watch app only', () => {
+    const yml = text(generate('watchos', base), 'project.yml')
+    expect(yml).toContain('    preBuildScripts:\n      # A Release build')
+    expect(yml).toContain('          - $(SRCROOT)/app/app.js\n')
+    expect(releaseBundleCheckScript).toContain('if [ "$CONFIGURATION" = "Release" ]; then')
+    expect(releaseBundleCheckScript).toContain(
+      `if [ "$(head -c ${DEV_BUNDLE_MARKER.length} "$SRCROOT/app/app.js")" = "${DEV_BUNDLE_MARKER}" ]; then`,
+    )
+    expect(releaseBundleCheckScript).toContain(
+      'Run \\"wear sync watchos\\" or \\"wear build watchos --release\\" first.',
+    )
+  })
+
+  it('wires a check into the release variant assets on Wear OS through the Variant API', () => {
+    const gradle = text(generate('wearos', base), 'app/build.gradle')
+    expect(gradle).toContain("onVariants(selector().withBuildType('release')) { variant ->")
+    expect(gradle).toContain(
+      'variant.sources.assets?.addGeneratedSourceDirectory(wearReleaseBundleCheck) { it.outputDir }',
+    )
+    expect(gradle).toContain(`new String(head, 'UTF-8') == '${DEV_BUNDLE_MARKER}'`)
+    expect(gradle).not.toContain('afterEvaluate')
+  })
+})
+
+describe('app-owned include points', () => {
+  it('applies app.gradle and merges app-manifest.xml on Wear OS when they exist', () => {
+    const gradle = text(generate('wearos', base), 'app/build.gradle')
+    expect(gradle).toContain(
+      `if (file('${APP_GRADLE}').exists()) {\n  apply from: '${APP_GRADLE}'\n}`,
+    )
+    expect(gradle).toContain(`variant.sources.manifests.addStaticManifestFile('${APP_MANIFEST}')`)
+  })
+
+  it('includes app.yml in project.yml once the file exists', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-include-'))
+    try {
+      expect(text(generate('watchos', base, dir), 'project.yml')).not.toContain('include:')
+      fs.mkdirSync(path.join(dir, 'platforms', 'watchos'), { recursive: true })
+      fs.writeFileSync(path.join(dir, 'platforms', 'watchos', APP_YML), 'targets: {}\n')
+      expect(text(generate('watchos', base, dir), 'project.yml')).toContain(
+        `include:\n  - path: ${APP_YML}\n    relativePaths: true\noptions:`,
+      )
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the Wear OS runtime lifetime', () => {
+  const all = Object.fromEntries(Object.keys(ALL).map(key => [key, true])) as never
+
+  it('gives the runtime the application context, never the activity', () => {
+    const activity = mainActivityKt(undefined, all)
+    expect(activity).toContain('runtime = WearRuntime(applicationContext, model)')
+    expect(activity).not.toContain('WearRuntime(this, model)')
+  })
+
+  it('handles configuration changes in the activity rather than being recreated', () => {
+    const manifest = text(generate('wearos', base), 'app/src/main/AndroidManifest.xml')
+    expect(manifest).toContain(`android:configChanges="${ACTIVITY_CONFIG_CHANGES}"`)
+    expect(ACTIVITY_CONFIG_CHANGES.split('|')).toEqual(
+      expect.arrayContaining(['orientation', 'screenSize', 'fontScale', 'uiMode', 'locale']),
+    )
+  })
+
+  it('clears every process-wide hook the runtime set when it shuts down', () => {
+    const runtime = wearRuntimeKt(undefined, all)
+    const shutdown = runtime.slice(runtime.indexOf('  fun shutdown('))
+    expect(shutdown).toContain('    sessionsSource.detach()\n')
+    expect(shutdown).toContain(
+      '    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null\n',
+    )
+    expect(shutdown).toContain('    signInActivity = null\n')
+    expect(shutdown).toContain('    permissionPrompt = null\n')
+    expect(wearSessionsKt()).toContain(
+      'if (WearSessionHost.emit === emit) WearSessionHost.emit = null',
+    )
+  })
+})
+
+describe('bundled images', () => {
+  it('log a failure in debug builds only, on both platforms', () => {
+    const swiftLog = renderTreeViewSwift.indexOf('print("[wear] image')
+    expect(renderTreeViewSwift.lastIndexOf('#if DEBUG', swiftLog)).toBeGreaterThan(
+      renderTreeViewSwift.lastIndexOf('#endif', swiftLog),
+    )
+    const kotlin = text(generate('wearos', base), 'RenderTreeScreen.kt')
+    expect(kotlin).toContain('WearLogPolicy.image(debuggable, src, problem)')
+    expect(kotlin).not.toContain('android.util.Log.e("wear", "image " + src')
+  })
+})
+
+describe('native permission checks', () => {
+  it('reads the motion permission without asking, on both platforms', () => {
+    expect(wearMotionSwift).toContain(
+      'case "checkPermissions":\n        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)',
+    )
+    expect(wearMotionKt()).toContain('"checkPermissions" -> complete(display(), null)')
+  })
+
+  it('reports every health permission by name on Wear OS', () => {
+    const kotlin = wearHealthKt()
+    expect(kotlin).toContain('"checkPermissions" -> complete(checkPermissions(), null)')
+    expect(kotlin).toContain('askedPrefs.edit().putStringSet("asked", asked() + missing).apply()')
+  })
+})

@@ -15,12 +15,56 @@ export type CommandRunner = (
   options?: { cwd?: string; env?: Record<string, string> },
 ) => Promise<RunResult>
 
+/**
+ * What an argument may hold when it goes through `cmd.exe`: letters, digits
+ * and punctuation that the shell leaves alone inside double quotes. It
+ * excludes `"`, `%`, `!`, `^`, `&`, `|`, `<`, `>` and control characters,
+ * which `cmd.exe` interprets even there or which end the quoting. The same
+ * rule as the VS Code extension's process.ts.
+ */
+const WINDOWS_SAFE_ARG = /^[\p{L}\p{N}\p{M} _.,:;=+@#'’()[\]{}~$\\/-]*$/u
+
+/** `value` in double quotes for `cmd.exe`, or an error when the shell would interpret it. */
+export const windowsShellArg = (value: string): string => {
+  if (!WINDOWS_SAFE_ARG.test(value) || value.endsWith('\\')) {
+    throw new Error(
+      `"${value}" has characters that the Windows command shell would interpret, so it cannot be passed to a .bat or .cmd file.`,
+    )
+  }
+  return `"${value}"`
+}
+
+/**
+ * How a command is started on `host`. Windows starts a `.bat` or `.cmd` file
+ * (the Gradle wrapper, `gradlew.bat`) only through `cmd.exe`, and Node does
+ * not quote the arguments of a shell child: every argument is checked and
+ * quoted with {@link windowsShellArg}, and the line is passed verbatim to
+ * `cmd.exe /d /s /c`. Anything else is started directly, without a shell.
+ */
+export function spawnPlan(
+  command: string,
+  args: string[],
+  host: NodeJS.Platform = process.platform,
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
+  if (host === 'win32' && /\.(bat|cmd)$/i.test(command)) {
+    const line = [command.replace(/\//g, '\\'), ...args].map(windowsShellArg).join(' ')
+    return {
+      command: process.env.ComSpec ?? 'cmd.exe',
+      args: ['/d', '/s', '/c', `"${line}"`],
+      windowsVerbatimArguments: true,
+    }
+  }
+  return { command, args }
+}
+
 export const runCommand: CommandRunner = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const plan = spawnPlan(command, args)
+    const child = spawn(plan.command, plan.args, {
       stdio: 'inherit',
       cwd: options.cwd,
       env: options.env ? { ...process.env, ...options.env } : process.env,
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
     })
     child.on('error', reject)
     child.on('close', code => resolve({ code: code ?? 1 }))
@@ -45,9 +89,11 @@ export type CommandCapturer = (
 
 export const captureCommand: CommandCapturer = (command, args, options = {}) =>
   new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
+    const plan = spawnPlan(command, args)
+    const child = spawn(plan.command, plan.args, {
       stdio: ['ignore', 'pipe', options.quiet ? 'ignore' : 'inherit'],
       cwd: options.cwd,
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
     })
     let stdout = ''
     child.stdout.on('data', chunk => {
@@ -170,10 +216,12 @@ export const spawnStream: StreamSpawner = (command, args, options = {}) => {
       listener(exit)
     }
   }
-  const child = spawn(command, args, {
+  const plan = spawnPlan(command, args)
+  const child = spawn(plan.command, plan.args, {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: options.cwd,
     env: options.env ? { ...process.env, ...options.env } : process.env,
+    windowsVerbatimArguments: plan.windowsVerbatimArguments,
   })
   const splitters = [createLineSplitter(), createLineSplitter()]
   ;[child.stdout, child.stderr].forEach((stream, index) => {

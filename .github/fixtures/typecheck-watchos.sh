@@ -1,0 +1,23 @@
+#!/bin/sh
+# Typechecks a generated watchOS shell against the watchOS simulator SDK, run
+# from its platforms/watchos folder: the app sources as a Release build and as
+# a Debug build (the development channel is compiled in Debug only), the UI
+# tests and the unit tests; then checks that the two scripts parse.
+set -eu
+PLAT=$(xcrun --sdk watchsimulator --show-sdk-platform-path)
+for FLAGS in "" "-D DEBUG"; do
+  # shellcheck disable=SC2086 # FLAGS is empty or two words on purpose.
+  xcrun -sdk watchsimulator swiftc -typecheck $FLAGS \
+    -target arm64-apple-watchos9.0-simulator \
+    -import-objc-header Sources/WearBridging.h -I Vendor/quickjs \
+    Sources/*.swift Native/*.swift
+done
+xcrun -sdk watchsimulator swiftc -typecheck \
+  -target arm64-apple-watchos9.0-simulator \
+  -F "$PLAT/Developer/Library/Frameworks" -I "$PLAT/Developer/usr/lib" UITests/*.swift
+xcrun -sdk watchsimulator swiftc -typecheck \
+  -target arm64-apple-watchos9.0-simulator \
+  -F "$PLAT/Developer/Library/Frameworks" -I "$PLAT/Developer/usr/lib" \
+  Sources/RenderTree.swift Sources/WearPolicy.swift UnitTests/*.swift
+node --check Resources/bootstrap.js
+node --check app/app.js

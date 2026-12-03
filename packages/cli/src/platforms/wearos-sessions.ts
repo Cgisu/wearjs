@@ -508,13 +508,19 @@ class WearSessionAlarmReceiver : BroadcastReceiver() {
  */
 class WearSessionsSource(
   private val context: Context,
-  emit: (event: String, dataJson: String) -> Unit,
+  private val emit: (event: String, dataJson: String) -> Unit,
 ) {
   private val main = Handler(Looper.getMainLooper())
 
   init {
     WearSessionHost.configure(context)
     WearSessionHost.emit = emit
+  }
+
+  /** The runtime ends: the host no longer carries \`ended\` to its script. */
+  fun detach() {
+    if (WearSessionHost.emit === emit) WearSessionHost.emit = null
+    WearSessionHost.inFront = false
   }
 
   /** The activity's phase; a session starts only while it is "active". */
@@ -558,7 +564,10 @@ class WearSessionsSource(
     } catch (e: Exception) {
       WearSessionHost.state = null
       WearSessionHost.stateFile()?.clear()
-      complete(null, "Sessions.start failed: \${e.message ?: "the service could not start"}")
+      complete(
+        null,
+        WearError.message(WearError.code(e), "Sessions.start failed: \${e.message ?: "the service could not start"}"),
+      )
       return
     }
     complete(state.toJson().toString(), null)

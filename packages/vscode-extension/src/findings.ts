@@ -14,11 +14,24 @@ export interface DiagnosticSpec {
 
 export type FindingLevel = 'problem' | 'warning' | 'note'
 
+/** Files besides `wear.config.json` that a fix may change; they sit next to it. */
+export const OTHER_FIX_FILES = ['package.json'] as const
+
+export type FixFile = (typeof OTHER_FIX_FILES)[number]
+
 /**
- * One change to `wear.config.json` that a finding proposes: `value` sets the
- * key, `remove` deletes it.
+ * One change that a finding proposes: `value` sets the key, `remove` deletes
+ * it. `file` names the file when it is not `wear.config.json`.
  */
-export type FindingEdit = { path: KeyPath; value: unknown } | { path: KeyPath; remove: true }
+export type FindingEdit = ({ path: KeyPath; value: unknown } | { path: KeyPath; remove: true }) & {
+  file?: FixFile
+}
+
+/** One of several ways to carry out a finding's fix. */
+export interface FindingFix {
+  title: string
+  edits: FindingEdit[]
+}
 
 /** One entry of `config` in the output of `wear doctor --json`. */
 export interface ConfigFinding {
@@ -29,6 +42,8 @@ export interface ConfigFinding {
   path?: KeyPath
   /** The edits that carry out `fix`, in order; only on findings whose fix is mechanical. */
   edits?: FindingEdit[]
+  /** Alternatives, each with its own edits, when the fix can be carried out in more than one way. */
+  fixes?: FindingFix[]
 }
 
 export type DoctorOutput = { ok: true; findings: ConfigFinding[] } | { ok: false; message: string }
@@ -84,9 +99,17 @@ export const parseDoctor = (result: RunResult): DoctorOutput => {
     findings: config
       .filter(finding => LEVELS.includes(finding.level))
       .map(finding => {
-        const { edits, ...rest } = finding as ConfigFinding & { edits?: unknown }
-        const parsed = parseEdits(edits)
-        return parsed ? { ...rest, edits: parsed } : rest
+        const { edits, fixes, ...rest } = finding as ConfigFinding & {
+          edits?: unknown
+          fixes?: unknown
+        }
+        const parsedEdits = parseEdits(edits)
+        const parsedFixes = parseFixes(fixes)
+        return {
+          ...rest,
+          ...(parsedEdits ? { edits: parsedEdits } : {}),
+          ...(parsedFixes ? { fixes: parsedFixes } : {}),
+        }
       }),
   }
 }
@@ -96,8 +119,10 @@ const isEditShape = (value: unknown): value is FindingEdit => {
     return false
   }
   const edit = value as Record<string, unknown>
-  // An edit of another file (a newer CLI) is not one this extension applies.
-  if (edit.file !== undefined || !isKeyPath(edit.path) || edit.path.length === 0) {
+  // An edit of a file this extension does not know (a newer CLI) is not one it applies.
+  const knownFile =
+    edit.file === undefined || (OTHER_FIX_FILES as readonly unknown[]).includes(edit.file)
+  if (!knownFile || !isKeyPath(edit.path) || edit.path.length === 0) {
     return false
   }
   // Keys only: an array index is not an edit this extension makes.
@@ -114,12 +139,35 @@ const isEditShape = (value: unknown): value is FindingEdit => {
  */
 const parseEdits = (value: unknown): FindingEdit[] | undefined =>
   Array.isArray(value) && value.length > 0 && value.every(isEditShape)
-    ? value.map(edit =>
-        'remove' in edit
+    ? value.map(edit => ({
+        ...('remove' in edit
           ? { path: [...edit.path], remove: true as const }
-          : { path: [...edit.path], value: edit.value },
-      )
+          : { path: [...edit.path], value: edit.value }),
+        ...(edit.file !== undefined ? { file: edit.file } : {}),
+      }))
     : undefined
+
+/**
+ * The alternatives of a finding that this extension can carry out, in order:
+ * each needs a title and edits that all have a known shape. An alternative
+ * that does not is left out; the others stay.
+ */
+const parseFixes = (value: unknown): FindingFix[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const fixes = value.flatMap((fix: unknown): FindingFix[] => {
+    if (typeof fix !== 'object' || fix === null) {
+      return []
+    }
+    const { title, edits } = fix as { title?: unknown; edits?: unknown }
+    const parsed = parseEdits(edits)
+    return typeof title === 'string' && title.trim() !== '' && parsed
+      ? [{ title, edits: parsed }]
+      : []
+  })
+  return fixes.length > 0 ? fixes : undefined
+}
 
 const SEVERITY: Record<FindingLevel, DiagnosticSpec['severity']> = {
   problem: 'error',

@@ -709,7 +709,7 @@ export const Greeter = registerPlugin<GreeterPlugin>('Greeter', {
 })
 ```
 
-**Native.** `wear add` creates two files for your own native code, and `wear sync` creates them when they are missing and never overwrites them. The runtime calls `registerAppPlugins` once, after the built-in plugins are registered, so a handler registered there under a built-in plugin's name replaces the generated one.
+**Native.** `wear add` creates two files for your own native code, and `wear sync` creates them when they are missing and never overwrites them. The runtime calls `registerAppPlugins` once, after the built-in plugins are registered, so a handler registered there under a built-in plugin's name replaces the generated one. On Wear OS the runtime holds the application context, not the activity, and lives as long as the activity: the activity handles configuration changes (rotation, font size, night mode, locale) itself instead of being recreated, so a script and its plugins keep running through them. When the activity ends, the runtime clears every process-wide hook it set; a plugin of your own that keeps a callback in a process-wide object should clear it then too.
 
 | Platform | File                                                          |
 | -------- | ------------------------------------------------------------- |
@@ -734,7 +734,48 @@ fun registerAppPlugins(runtime: WearRuntime) {
 }
 ```
 
-A call to a plugin name that has no handler fails with `<plugin>.<method> is not implemented on watchos` (or `wearos`). Native code sends an event to a plugin's JavaScript listeners with `runtime.emitPluginEvent`, which takes the plugin name, the event name, and the data as a JSON object in text, and may be called from any thread: `runtime.emitPluginEvent("Greeter", "greeted", dataJson: "{}")` in Swift, `runtime.emitPluginEvent("Greeter", "greeted", "{}")` in Kotlin. It calls the script's `__wearNativeEvent(plugin, event, dataJson)`.
+A rejected call reaches the script as an error with a `code` (the fourth argument of `__wearNativeResponse`). An error message from your handler has the code `NATIVE_ERROR`. To give it another one, complete with the message marked by `WearError.message`, which the shell removes before the script sees the text:
+
+```swift
+complete(nil, WearError.message(.invalidArgument, "Greeter.greet needs a name"))
+```
+
+```kotlin
+complete(null, WearError.message(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name"))
+```
+
+The codes are `CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT` and `NATIVE_ERROR` (`.cancelled`, `.permissionDenied`, and so on in Swift). `WearError.code(for: error)` in Swift and `WearError.code(error)` in Kotlin give the code of a system error: a cancelled or timed-out request, or a missing permission (`SecurityException`). The built-in plugins mark the errors that come from the system and give their own messages a code by their wording. Both shells set `globalThis.__wearBridgeVersion` to `1` before the app runs.
+
+A call to a plugin name that has no handler fails with `<plugin>.<method> is not implemented on watchos` (or `wearos`) and the code `NOT_IMPLEMENTED`; a call to a built-in plugin whose capability is off fails with `DISABLED`. Native code sends an event to a plugin's JavaScript listeners with `runtime.emitPluginEvent`, which takes the plugin name, the event name, and the data as a JSON object in text, and may be called from any thread: `runtime.emitPluginEvent("Greeter", "greeted", dataJson: "{}")` in Swift, `runtime.emitPluginEvent("Greeter", "greeted", "{}")` in Kotlin. It calls the script's `__wearNativeEvent(plugin, event, dataJson)`.
+
+**Native project settings.** A native plugin may need a permission, an entitlement, an `Info.plist` key, a dependency or a build setting. They go in files that `wear sync` never writes, next to the generated ones, so the generated files stay unedited:
+
+| Platform | File                                    | What it is                                                                                                                                                                                                                                                                                                                  |
+| -------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wear OS  | `platforms/wearos/app/app.gradle`       | A Gradle script that `app/build.gradle` applies when it exists (`apply from`), for dependencies and settings.                                                                                                                                                                                                               |
+| Wear OS  | `platforms/wearos/app/app-manifest.xml` | A manifest added to every variant with the Android Gradle Plugin's `addStaticManifestFile`. The manifest merger gives it the highest priority: its elements are added to the generated manifest, and on a conflict its values win, so add permissions, features, services and metadata rather than changing generated ones. |
+| watchOS  | `platforms/watchos/app.yml`             | An XcodeGen spec that `project.yml` includes once the file exists (run `wear sync` after creating it). XcodeGen merges it into the generated spec, so it can add targets, build settings, `info.properties` (keys of `Info.plist`) and `entitlements.properties` of the watch app.                                          |
+
+```yaml
+# platforms/watchos/app.yml; the target is the appName without spaces or punctuation
+targets:
+  MyWatchApp:
+    info:
+      properties:
+        NSMicrophoneUsageDescription: Records a voice memo.
+    entitlements:
+      # Needed when no capability of the app has entitlements of its own.
+      path: Watch.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+```
+
+```xml
+<!-- platforms/wearos/app/app-manifest.xml -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+</manifest>
+```
 
 ## Native contracts of the built-in plugins
 

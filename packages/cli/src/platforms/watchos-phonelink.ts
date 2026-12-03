@@ -115,6 +115,21 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
 
   static let unreachableMessage = "PhoneLink.send failed: the phone is not reachable"
 
+  /// \`prefix\`, then the error's text, marked with the code its
+  /// WatchConnectivity error stands for (WearError in WearPolicy.swift).
+  static func failure(_ prefix: String, _ error: Error) -> String {
+    let code: WearErrorCode
+    switch (error as? WCError)?.code {
+    case .notReachable?, .deviceNotPaired?, .companionAppNotInstalled?, .sessionNotActivated?,
+      .sessionNotSupported?, .sessionInactive?:
+      code = .unavailable
+    case .messageReplyTimedOut?, .transferTimedOut?: code = .timeout
+    case .payloadTooLarge?, .payloadUnsupportedTypes?, .invalidParameter?: code = .invalidArgument
+    default: code = WearError.code(for: error)
+    }
+    return WearError.message(code, "\\(prefix): \\(error.localizedDescription)")
+  }
+
   private let queue = DispatchQueue(label: "wear-phone-link")
   private var emitter: ((String, [String: Any]) -> Void)?
   private var activated = false
@@ -205,7 +220,7 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
       data,
       replyHandler: { _ in complete(nil, nil) },
       errorHandler: { error in
-        complete(nil, "PhoneLink.send failed: \\(error.localizedDescription)")
+        complete(nil, Self.failure("PhoneLink.send failed", error))
       })
   }
 
@@ -283,7 +298,7 @@ final class WearPhoneLinkSource: NSObject, WCSessionDelegate {
       try session.updateApplicationContext(["json": text])
       complete(nil, nil)
     } catch {
-      complete(nil, "PhoneLink.updateContext failed: \\(error.localizedDescription)")
+      complete(nil, Self.failure("PhoneLink.updateContext failed", error))
     }
   }
 

@@ -27,6 +27,35 @@ export interface VendorCommandDeps {
   freeDiskGb?: (dir: string) => number
   /** Starts the commands a plan marks `stream` (a console that outlives the run). */
   spawnStream?: StreamSpawner
+  /** The operating system the CLI runs on; defaults to `process.platform`. Injected by tests. */
+  hostPlatform?: NodeJS.Platform
+}
+
+/** The error for a tool that is not on PATH, with where to get it. */
+export const missingToolError = (definition: PlatformDefinition, command: string): Error => {
+  const tool = definition.tools.find(t => t.command === command)
+  return new Error(
+    `"${command}" was not found on your PATH.` +
+      (tool ? ` Install it: ${tool.hint}` : '') +
+      ` See ${definition.docsUrl}`,
+  )
+}
+
+/**
+ * Stops a command for a platform whose tools exist only on other systems
+ * (watchOS: Xcode, macOS only) before anything runs.
+ */
+export function requireHost(
+  definition: PlatformDefinition,
+  deps: Pick<VendorCommandDeps, 'hostPlatform'>,
+): void {
+  const host = deps.hostPlatform ?? process.platform
+  if (definition.hosts && !definition.hosts.includes(host)) {
+    throw new Error(
+      `${definition.displayName} projects are built with Xcode, which runs on macOS only; this computer runs ${host}. ` +
+        `"wear sync ${definition.name}" works here; build, run and open the project on a Mac.`,
+    )
+  }
 }
 
 /** Native builds of the shells need at least this much free disk. */
@@ -76,15 +105,13 @@ async function runSpecs(
     // A command written as a path (./gradlew) is a file of the project, run
     // from the command's directory; only bare names are looked up on PATH.
     const isPath = spec.command.includes('/')
-    if (isPath ? !fs.existsSync(path.resolve(cwd, spec.command)) : !deps.checker(spec.command)) {
-      const tool = definition.tools.find(t => t.command === spec.command)
+    if (isPath && !fs.existsSync(path.resolve(cwd, spec.command))) {
       throw new Error(
-        (isPath
-          ? `"${spec.command}" was not found in platforms/${definition.name}.`
-          : `"${spec.command}" was not found on your PATH.`) +
-          (tool ? ` Install it: ${tool.hint}` : '') +
-          ` See ${definition.docsUrl}`,
+        `"${spec.command}" was not found in platforms/${definition.name}. See ${definition.docsUrl}`,
       )
+    }
+    if (!isPath && !deps.checker(spec.command)) {
+      throw missingToolError(definition, spec.command)
     }
     if (spec.write) {
       writeFileEnsuring(path.join(platformDir, spec.write.path), spec.write.content)
@@ -128,6 +155,7 @@ export async function buildPlatform(
   options: TargetOptions = {},
 ): Promise<ExecutedCommand[]> {
   const definition = getPlatformDefinition(name)
+  requireHost(definition, deps)
   const ctx = platformContext(projectDir, definition)
   return (await runSpecs(projectDir, definition, definition.buildCommands(ctx, options), deps))
     .executed
@@ -143,8 +171,15 @@ export async function runPlatform(
   { launchOnly = false }: { launchOnly?: boolean } = {},
 ): Promise<{ executed: ExecutedCommand[]; notes: string[]; streams: StreamHandle[] }> {
   const definition = getPlatformDefinition(name)
+  requireHost(definition, deps)
   const ctx = platformContext(projectDir, definition)
-  const planned = await definition.runCommands(ctx, { capture: deps.capture }, options)
+  // Device discovery runs the platform's tools too: a missing one gets the
+  // same "install it" message as a build step, not a failed spawn.
+  const capture: CommandCapturer = (command, args, captureOptions) =>
+    deps.checker(command)
+      ? deps.capture(command, args, captureOptions)
+      : Promise.reject(missingToolError(definition, command))
+  const planned = await definition.runCommands(ctx, { capture }, options)
   const specs = launchOnly ? planned.filter(spec => spec.launch) : planned
   const { executed, streams } = await runSpecs(projectDir, definition, specs, deps, {
     needsDisk: !launchOnly,
@@ -165,6 +200,7 @@ export async function openPlatform(
   osPlatform: NodeJS.Platform = process.platform,
 ): Promise<ExecutedCommand[]> {
   const definition = getPlatformDefinition(name)
+  requireHost(definition, { hostPlatform: osPlatform })
   const opener = osPlatform === 'darwin' ? 'open' : osPlatform === 'win32' ? 'explorer' : 'xdg-open'
 
   let specs: CommandSpec[]

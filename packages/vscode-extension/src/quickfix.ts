@@ -1,4 +1,4 @@
-import type { ConfigFinding, FindingEdit } from './findings'
+import type { ConfigFinding, FindingEdit, FindingFix, FixFile } from './findings'
 import { applyEdits, removeValueEdits, setValueEdits } from './jsonedit'
 import type { EditResult, TextEdit } from './jsonedit'
 import { locateKeyPath } from './jsonpath'
@@ -13,13 +13,26 @@ export interface QuickFix {
   path: KeyPath
   /** Where the finding's diagnostic is. */
   range: TextRange
-  /** The keys the fix changes, as dotted paths. */
+  /**
+   * The keys the fix changes, as dotted paths; a key of another file is
+   * prefixed with the file name and a colon (`package.json:dependencies.x`).
+   */
   keys: string[]
+  /** Which of the finding's alternatives this is; 0 for a finding with one fix. */
+  index: number
+  /** Whether the finding offers other ways to fix it, so none of them is the preferred one. */
+  alternative: boolean
 }
+
+/** Reads a file next to `wear.config.json`; undefined when it is missing or unreadable. */
+export type OtherFileText = (file: FixFile) => string | undefined
 
 export type FixResult = { ok: true; edit: TextEdit | undefined } | { ok: false; reason: string }
 
 const keysOf = (edit: FindingEdit): string[] => edit.path.map(String)
+
+const keyName = (edit: FindingEdit): string =>
+  `${edit.file !== undefined ? `${edit.file}:` : ''}${keysOf(edit).join('.')}`
 
 /** The edits for one change, on the text as the changes before it left it. */
 const editsFor = (text: string, edit: FindingEdit): EditResult =>
@@ -68,29 +81,90 @@ export const fixEdit = (text: string, edits: readonly FindingEdit[]): FixResult 
 const title = (fix: string): string => fix.trim().replace(/\.$/, '')
 
 /**
- * The quick fixes for `text`, one per finding that carries edits which apply
- * to it and change something. The findings the schema reports are offered
- * too, though the extension shows no diagnostic of its own for them.
+ * The ways to carry out a finding's fix: its alternatives, or its single
+ * `edits` titled with its fix text; none when it has neither.
  */
-export const quickFixes = (findings: readonly ConfigFinding[], text: string): QuickFix[] =>
+export const fixOptions = (finding: ConfigFinding): FindingFix[] => {
+  if (finding.fixes && finding.fixes.length > 0) {
+    return finding.fixes.map(fix => ({ title: title(fix.title), edits: fix.edits }))
+  }
+  return finding.edits && finding.edits.length > 0
+    ? [{ title: title(finding.fix), edits: finding.edits }]
+    : []
+}
+
+/** One file's part of a fix: the replacement on that file's text. */
+export interface FileFix {
+  /** Undefined for `wear.config.json`. */
+  file: FixFile | undefined
+  edit: TextEdit
+}
+
+export type PlanResult = { ok: true; changes: FileFix[] } | { ok: false; reason: string }
+
+/**
+ * The replacements that carry out `edits`, one per file that changes: the
+ * edits of each file are made in order on that file's text. A fix whose
+ * other file cannot be read cannot be made. No change at all is an empty list.
+ */
+export const planFix = (
+  configText: string,
+  edits: readonly FindingEdit[],
+  otherText: OtherFileText,
+): PlanResult => {
+  const files = [...new Set(edits.map(edit => edit.file))]
+  const changes: FileFix[] = []
+  for (const file of files) {
+    const text = file === undefined ? configText : otherText(file)
+    if (text === undefined) {
+      return { ok: false, reason: `${file ?? 'wear.config.json'} could not be read.` }
+    }
+    const result = fixEdit(
+      text,
+      edits.filter(edit => edit.file === file),
+    )
+    if (!result.ok) {
+      return result
+    }
+    if (result.edit) {
+      changes.push({ file, edit: result.edit })
+    }
+  }
+  return { ok: true, changes }
+}
+
+const noOtherFiles: OtherFileText = () => undefined
+
+/**
+ * The quick fixes for `text`, one per way of fixing a finding whose edits
+ * apply and change something: a finding's single `edits`, or each of its
+ * alternatives. The findings the schema reports are offered too, though the
+ * extension shows no diagnostic of its own for them.
+ */
+export const quickFixes = (
+  findings: readonly ConfigFinding[],
+  text: string,
+  otherText: OtherFileText = noOtherFiles,
+): QuickFix[] =>
   findings.flatMap(finding => {
-    const edits = finding.edits
-    if (!edits || edits.length === 0) {
-      return []
-    }
-    const result = fixEdit(text, edits)
-    if (!result.ok || result.edit === undefined) {
-      return []
-    }
-    return [
-      {
-        title: title(finding.fix),
-        findingId: finding.id,
-        path: finding.path ?? [],
-        range: locateKeyPath(text, finding.path ?? []),
-        keys: edits.map(edit => keysOf(edit).join('.')),
-      },
-    ]
+    const options = fixOptions(finding)
+    return options.flatMap((option, index) => {
+      const result = planFix(text, option.edits, otherText)
+      if (!result.ok || result.changes.length === 0) {
+        return []
+      }
+      return [
+        {
+          title: option.title,
+          findingId: finding.id,
+          path: finding.path ?? [],
+          range: locateKeyPath(text, finding.path ?? []),
+          keys: option.edits.map(keyName),
+          index,
+          alternative: options.length > 1,
+        },
+      ]
+    })
   })
 
 const before = (a: TextPosition, b: TextPosition): boolean =>

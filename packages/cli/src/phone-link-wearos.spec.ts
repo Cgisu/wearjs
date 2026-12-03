@@ -7,7 +7,7 @@ import { syncProject } from './commands/sync'
 import { runPlatform } from './commands/vendor'
 import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
-import { NO_PHONE_NOTE, phoneVersionCode } from './platforms/wearos'
+import { APP_DEBUG_APK, NO_PHONE_NOTE, phoneVersionCode } from './platforms/wearos'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withPhone = { ...base, capabilities: { phoneLink: true } }
@@ -561,7 +561,8 @@ describe('phoneLink run plan on Wear OS', () => {
       }
       await runPlatform(dir, 'wearos', deps)
       expect(queries).toEqual([['devices', '-l']])
-      expect(calls.map(c => c.args[0])).toEqual(['installDebug', 'shell'])
+      expect(calls.map(c => c.args[0])).toEqual(['assembleDebug', '-s', '-s'])
+      expect(calls[1].args).toEqual(['-s', 'emulator-5554', 'install', '-r', APP_DEBUG_APK])
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

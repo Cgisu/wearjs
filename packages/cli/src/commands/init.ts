@@ -167,13 +167,16 @@ export const tsconfigFor = (appDir: string): string =>
     2,
   )}\n`
 
+/** The version range a project gives the first-party packages: this CLI's version and later. */
+export const firstPartyRange = (): string => `^${cliVersion()}`
+
 /** The `package.json` of a new project. */
 export function packageJsonFor(options: {
   name: string
   appName: string
   typescript: boolean
 }): string {
-  const range = `^${cliVersion()}`
+  const range = firstPartyRange()
   const scripts: Record<string, string> = { dev: 'wear dev', sync: 'wear sync' }
   const devDependencies: Record<string, string> = { '@wearjs/cli': range }
   if (options.typescript) {

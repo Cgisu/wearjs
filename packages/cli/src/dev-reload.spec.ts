@@ -756,6 +756,7 @@ describe('the console transport reloads a physical watch', () => {
   const deps = (): DevTargetDeps => ({
     runner: async () => ({ code: 0 }),
     checker: () => true,
+    hostPlatform: 'darwin',
     capture: async (command, args) => {
       if (args.includes('list')) {
         return { code: 0, stdout: WATCHES }
@@ -1043,7 +1044,7 @@ describe('the generated shells: reload exists in debug code only', () => {
     expect(runtime).toContain(
       'callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage), owner)',
     )
-    expect(runtime).toContain('respond(callbackId, dataJson, errorMessage, owner)')
+    expect(runtime).toContain('respond(callbackId, dataJson, errorMessage, classify, owner)')
     expect(runtime).toContain('if (renderer == generation) model.update(payload)')
   })
 

@@ -28,8 +28,51 @@ export const ASSETS_DIR = 'assets'
 export const MAX_IMAGE_BYTES = 1024 * 1024
 /** Largest total of all image files, in bytes (8 MB = 8,388,608). */
 export const MAX_TOTAL_BYTES = 8 * 1024 * 1024
-/** Longest side of a PNG, in pixels. */
-export const MAX_PNG_SIDE = 1024
+/** Longest side of an image, PNG or JPEG, in pixels. */
+export const MAX_IMAGE_SIDE = 1024
+/** The same limit under its earlier name, from when only PNGs were measured. */
+export const MAX_PNG_SIDE = MAX_IMAGE_SIDE
+
+/** Start-of-frame markers, whose segment holds the frame's size (ITU-T T.81, table B.1). */
+const JPEG_FRAME_MARKERS = new Set([
+  0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
+])
+
+/**
+ * The size a JPEG declares in its first start-of-frame segment, or undefined
+ * when the markers before it are damaged or there is none. Segments are
+ * walked by their lengths; the entropy-coded data after the start of scan is
+ * not read.
+ */
+export const inspectJpeg = (data: Uint8Array): { width: number; height: number } | undefined => {
+  if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) return undefined
+  let offset = 2
+  while (offset + 1 < data.length) {
+    if (data[offset] !== 0xff) return undefined
+    // Fill bytes: any number of 0xFF before a marker.
+    let marker = data[offset + 1]
+    while (marker === 0xff && offset + 2 < data.length) {
+      offset += 1
+      marker = data[offset + 1]
+    }
+    offset += 2
+    // Markers without a segment: TEM and the restart markers.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
+    // The end of the image, or the scan, before any frame.
+    if (marker === 0xd9 || marker === 0xda) return undefined
+    if (offset + 1 >= data.length) return undefined
+    const length = (data[offset] << 8) | data[offset + 1]
+    if (length < 2 || offset + length > data.length) return undefined
+    if (JPEG_FRAME_MARKERS.has(marker)) {
+      if (length < 7) return undefined
+      const height = (data[offset + 3] << 8) | data[offset + 4]
+      const width = (data[offset + 5] << 8) | data[offset + 6]
+      return width > 0 && height > 0 ? { width, height } : undefined
+    }
+    offset += length
+  }
+  return undefined
+}
 
 /** True when `src` is a path an `image` node may name. */
 export const isImageSrc = (src: string): boolean => IMAGE_SRC.test(src)
@@ -156,17 +199,19 @@ export const scanAssets = (appDir: string): AssetScan => {
       )
       continue
     }
-    if (kind === 'png') {
-      const info = inspectPng(data)
-      if (info === undefined) {
-        skipped.push(`${src} (the PNG header is damaged)`)
-        continue
-      }
-      if (Math.max(info.width, info.height) > MAX_PNG_SIDE) {
-        throw new AssetLimitError(
-          `${src} is ${info.width}x${info.height} pixels; the limit is ${MAX_PNG_SIDE} pixels on the longer side`,
-        )
-      }
+    const info = kind === 'png' ? inspectPng(data) : inspectJpeg(data)
+    if (info === undefined) {
+      skipped.push(
+        kind === 'png'
+          ? `${src} (the PNG header is damaged)`
+          : `${src} (the JPEG has no readable frame size)`,
+      )
+      continue
+    }
+    if (Math.max(info.width, info.height) > MAX_IMAGE_SIDE) {
+      throw new AssetLimitError(
+        `${src} is ${info.width}x${info.height} pixels; the limit is ${MAX_IMAGE_SIDE} pixels on the longer side`,
+      )
     }
     files.push({ src, data })
     bytes += data.length

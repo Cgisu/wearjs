@@ -9,6 +9,7 @@ import {
   setCapabilityEdits,
 } from './capabilities'
 import type { CapabilitySpec } from './capabilities'
+import type { FixFile } from './findings'
 import {
   DEFAULT_CLI_COMMAND,
   addCommand,
@@ -52,7 +53,7 @@ import {
   LENS_LANGUAGES,
   ScreenLensProvider,
 } from './providers'
-import { changesCapabilities, fixEdit, quickFixes } from './quickfix'
+import { changesCapabilities, fixOptions, planFix, quickFixes } from './quickfix'
 import { parseParams } from './screens'
 import {
   COMMAND_ROUTE,
@@ -726,10 +727,12 @@ export function activate(
   }
 
   /**
-   * A quick fix: the finding's edits, made on the text as it is now with the
-   * minimal JSON edit, then the file saved, which runs `wear doctor` again.
-   * A file with other unsaved changes is left unsaved, as a capability toggle
-   * leaves it. A fix that changes a capability runs a sync, as the toggle does.
+   * A quick fix: the edits of the finding, or of the alternative chosen, made
+   * on the text of each file as it is now with the minimal JSON edit, then the
+   * files saved, which runs `wear doctor` again. A file with other unsaved
+   * changes is left unsaved, as a capability toggle leaves it. A fix that
+   * changes a capability runs a sync, as the toggle does; one that changes
+   * package.json says to install the dependencies.
    */
   const applyFix = async (argument: unknown): Promise<void> => {
     if (!isFixArgument(argument)) {
@@ -738,42 +741,71 @@ export function activate(
     const finding = diagnostics
       ?.findingsFor(argument.file)
       ?.find(item => item.id === argument.findingId && findingKey(item) === argument.path)
-    if (!finding?.edits) {
+    const option = finding ? fixOptions(finding)[argument.index ?? 0] : undefined
+    if (!finding || !option) {
       return
     }
-    const uri = vscode.Uri.file(argument.file)
-    const document = await vscode.workspace.openTextDocument(uri)
-    const text = document.getText()
-    const [fix] = quickFixes([finding], text)
-    const result = fixEdit(text, finding.edits)
+    const fileOf = (file: FixFile | undefined): string =>
+      file === undefined ? argument.file : path.join(path.dirname(argument.file), file)
+    // wear.config.json places the fix; the other files are opened only when it changes them.
+    const documents = new Map<FixFile | undefined, vscode.TextDocument>()
+    for (const file of new Set([undefined, ...option.edits.map(edit => edit.file)])) {
+      documents.set(file, await vscode.workspace.openTextDocument(vscode.Uri.file(fileOf(file))))
+    }
+    const textOf = (file: FixFile | undefined): string | undefined => documents.get(file)?.getText()
+    const configText = textOf(undefined) ?? ''
+    const fix = quickFixes([finding], configText, file => textOf(file)).find(
+      candidate => candidate.index === (argument.index ?? 0),
+    )
+    const result = planFix(configText, option.edits, file => textOf(file))
     if (!result.ok) {
       void vscode.window.showErrorMessage(`wear.js: ${result.reason}`)
       return
     }
-    if (!result.edit || !fix) {
+    if (result.changes.length === 0 || !fix) {
       return
     }
-    const wasDirty = document.isDirty
     const edit = new vscode.WorkspaceEdit()
-    edit.replace(
-      uri,
-      new vscode.Range(
-        document.positionAt(result.edit.offset),
-        document.positionAt(result.edit.offset + result.edit.length),
-      ),
-      result.edit.text,
-    )
+    const changed: vscode.TextDocument[] = []
+    for (const change of result.changes) {
+      const document = documents.get(change.file)
+      if (!document) {
+        return
+      }
+      edit.replace(
+        document.uri,
+        new vscode.Range(
+          document.positionAt(change.edit.offset),
+          document.positionAt(change.edit.offset + change.edit.length),
+        ),
+        change.edit.text,
+      )
+      changed.push(document)
+    }
+    const dirty = changed.filter(document => document.isDirty)
     if (!(await vscode.workspace.applyEdit(edit))) {
       return
     }
-    if (wasDirty) {
+    const otherFiles = result.changes.flatMap(change => (change.file ? [change.file] : []))
+    if (otherFiles.length > 0) {
+      void vscode.window.showInformationMessage(
+        `wear.js: ${fix.title}. Install the dependencies with the project's package manager (npm install, pnpm install or yarn).`,
+      )
+    }
+    if (dirty.length > 0) {
       vscode.window.setStatusBarMessage(
-        `wear.js: ${fix.title}. Save ${CONFIG_FILE} to check it again.`,
+        `wear.js: ${fix.title}. Save ${dirty.map(document => path.basename(document.uri.fsPath)).join(' and ')} to check it again.`,
         8000,
       )
+    }
+    for (const document of changed) {
+      if (!dirty.includes(document)) {
+        await document.save()
+      }
+    }
+    if (dirty.length > 0) {
       return
     }
-    await document.save()
     await refreshProject()
     if (changesCapabilities(fix) && platformStates.some(state => state !== 'not-added')) {
       await runSync()
@@ -968,7 +1000,16 @@ export function activate(
       false,
     isAppFile,
   })
-  const fixes = new ConfigFixProvider(file => diagnostics?.findingsFor(file))
+  const fixes = new ConfigFixProvider(
+    file => diagnostics?.findingsFor(file),
+    (configFile, file) => {
+      const other = path.join(path.dirname(configFile), file)
+      return (
+        vscode.workspace.textDocuments.find(document => document.uri.fsPath === other)?.getText() ??
+        readText(other)
+      )
+    },
+  )
 
   context.subscriptions.push(
     output,

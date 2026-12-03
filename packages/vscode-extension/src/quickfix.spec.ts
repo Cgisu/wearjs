@@ -1,6 +1,13 @@
 import type { ConfigFinding } from './findings'
 import { applyEdits } from './jsonedit'
-import { changesCapabilities, fixEdit, quickFixes, rangesTouch } from './quickfix'
+import {
+  changesCapabilities,
+  fixEdit,
+  fixOptions,
+  planFix,
+  quickFixes,
+  rangesTouch,
+} from './quickfix'
 
 const CONFIG = `{
   // The app
@@ -87,8 +94,73 @@ describe('quickFixes', () => {
         path: ['capabilities', 'push'],
         range: { start: { line: 3, character: 4 }, end: { line: 3, character: 10 } },
         keys: ['capabilities.notifications'],
+        index: 0,
+        alternative: false,
       },
     ])
+  })
+
+  it('offers each alternative of a finding as its own fix, including one on package.json', () => {
+    const PACKAGE = '{\n  "name": "app",\n  "dependencies": {}\n}\n'
+    const withFixes = finding({
+      id: 'capability-without-plugin-health',
+      level: 'warning',
+      path: ['capabilities', 'push'],
+      fixes: [
+        {
+          title: 'Turn off capabilities.push',
+          edits: [{ path: ['capabilities', 'push'], value: false }],
+        },
+        {
+          title: 'Add @wearjs/plugin-notifications to package.json',
+          edits: [
+            {
+              file: 'package.json',
+              path: ['dependencies', '@wearjs/plugin-notifications'],
+              value: '^0.1.0',
+            },
+          ],
+        },
+      ],
+    })
+    const fixes = quickFixes([withFixes], CONFIG, file =>
+      file === 'package.json' ? PACKAGE : undefined,
+    )
+    expect(fixes.map(fix => [fix.title, fix.index, fix.alternative, fix.keys])).toEqual([
+      ['Turn off capabilities.push', 0, true, ['capabilities.push']],
+      [
+        'Add @wearjs/plugin-notifications to package.json',
+        1,
+        true,
+        ['package.json:dependencies.@wearjs/plugin-notifications'],
+      ],
+    ])
+    expect(changesCapabilities(fixes[0])).toBe(true)
+    expect(changesCapabilities(fixes[1])).toBe(false)
+    // Without a readable package.json the second one cannot be made.
+    expect(quickFixes([withFixes], CONFIG).map(fix => fix.index)).toEqual([0])
+    const plan = planFix(CONFIG, fixOptions(withFixes)[1].edits, () => PACKAGE)
+    if (!plan.ok) {
+      throw new Error(plan.reason)
+    }
+    expect(plan.changes).toHaveLength(1)
+    expect(plan.changes[0].file).toBe('package.json')
+    expect(applyEdits(PACKAGE, [plan.changes[0].edit])).toBe(
+      '{\n  "name": "app",\n  "dependencies": {\n    "@wearjs/plugin-notifications": "^0.1.0"\n  }\n}\n',
+    )
+  })
+
+  it('titles a single fix with the finding and alternatives with their own titles', () => {
+    expect(fixOptions(finding({}))).toEqual([])
+    expect(fixOptions(finding({ edits: [{ path: ['a'], value: 1 }] }))).toEqual([
+      {
+        title: 'Remove "notifications": false from "capabilities" in wear.config.json',
+        edits: [{ path: ['a'], value: 1 }],
+      },
+    ])
+    expect(
+      fixOptions(finding({ fixes: [{ title: 'Set a.', edits: [{ path: ['a'], value: 1 }] }] })),
+    ).toEqual([{ title: 'Set a', edits: [{ path: ['a'], value: 1 }] }])
   })
 
   it('leaves out a fix that changes nothing or cannot be made', () => {

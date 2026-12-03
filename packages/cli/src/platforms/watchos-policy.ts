@@ -1,10 +1,15 @@
 /**
  * Foundation-only Swift of the watchOS shell that the runtime's limits rest
  * on: the thread that runs JavaScript, the host matching rule of
- * `network.allow`, and the bound on fetch response bodies. It has no watch
- * frameworks, so the unit-test target compiles it in and the same tests also
- * build and run on a Mac (engine-limits.spec.ts).
+ * `network.allow`, the bound on fetch response bodies, the codes of rejected
+ * bridge calls and the bound on decoded images. It has no watch frameworks, so
+ * the unit-test target compiles it in and the same tests also build and run on
+ * a Mac (engine-limits.spec.ts).
  */
+import { wearErrorsSwift, wearErrorsTestsSwift } from './error-codes'
+
+/** Decoded bundled images each renderer keeps; the least recently drawn goes first. */
+export const IMAGE_CACHE_CAPACITY = 16
 
 /** The largest response body `fetch` reads, on both shells; the same bound as a development script. */
 export const MAX_FETCH_BODY_BYTES = 8 * 1024 * 1024
@@ -17,6 +22,35 @@ export const wearPolicySwift = `import Foundation
 /// The largest response body fetch reads (8 MB). A larger body rejects the
 /// fetch; the request is cancelled as soon as the size is known to exceed it.
 let wearMaxFetchBodyBytes = ${MAX_FETCH_BODY_BYTES}
+
+/// Seconds a fetch waits for an answer or for more data, as on Wear OS.
+let wearFetchTimeoutSeconds: TimeInterval = 30
+
+/// The most redirects one fetch follows, as on Wear OS.
+let wearMaxRedirects = 5
+
+/// The redirects of one fetch: how many were followed, and whether one left
+/// the host of the hop before it, after which the Authorization and Cookie
+/// headers the script set are not sent again.
+struct WearRedirects {
+  private(set) var count = 0
+  private(set) var dropsCredentials = false
+  private var host: String?
+
+  init(origin: URL) {
+    host = origin.host?.lowercased()
+  }
+
+  /// Counts a redirect to \`url\`. False when it would be one more than wearMaxRedirects.
+  mutating func follow(to url: URL) -> Bool {
+    if count >= wearMaxRedirects { return false }
+    count += 1
+    let next = url.host?.lowercased()
+    if next != host { dropsCredentials = true }
+    host = next
+    return true
+  }
+}
 
 /// The message a fetch rejects with when the body is larger than \`limit\`.
 func wearFetchLimitMessage(_ limit: Int) -> String {
@@ -159,7 +193,64 @@ final class WearJsThread: @unchecked Sendable {
     }
   }
 }
-`
+
+/// The longer side, in pixels, to decode a picture of \`width\` x \`height\`
+/// pixels (as it is shown) at, so that it is at most \`screenWidth\` pixels
+/// wide. Never more than the picture's own longer side: a picture is not
+/// enlarged.
+func wearThumbnailMaxPixels(width: Int, height: Int, screenWidth: Int) -> Int {
+  let longer = max(width, height, 1)
+  guard width > screenWidth, screenWidth > 0 else { return longer }
+  let scaled = (Double(screenWidth) * Double(longer) / Double(width)).rounded(.up)
+  return min(longer, max(Int(scaled), 1))
+}
+
+/// Keeps the \`capacity\` most recently used values and drops the least recently
+/// used one beyond that. The renderer keeps its decoded images in one, so a
+/// screen of many pictures does not hold every one of them in memory. Safe to
+/// use from any thread.
+final class WearLruCache<Key: Hashable, Value> {
+  let capacity: Int
+  private let lock = NSLock()
+  private var values: [Key: Value] = [:]
+  /// Keys from the least to the most recently used.
+  private var order: [Key] = []
+
+  init(capacity: Int = ${IMAGE_CACHE_CAPACITY}) {
+    self.capacity = max(capacity, 1)
+  }
+
+  var count: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return values.count
+  }
+
+  func value(for key: Key) -> Value? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let value = values[key] else { return nil }
+    touch(key)
+    return value
+  }
+
+  func insert(_ value: Value, for key: Key) {
+    lock.lock()
+    defer { lock.unlock() }
+    values[key] = value
+    touch(key)
+    while order.count > capacity {
+      values.removeValue(forKey: order.removeFirst())
+    }
+  }
+
+  private func touch(_ key: Key) {
+    order.removeAll { $0 == key }
+    order.append(key)
+  }
+}
+
+${wearErrorsSwift()}`
 
 export const wearPolicyTestsSwift = `import XCTest
 
@@ -257,5 +348,45 @@ final class WearPolicyTests: XCTestCase {
     executor.sync {}
     XCTAssertEqual(log, ["now", "sooner", "later"])
   }
-}
+
+  func testRedirectsAreCountedAndCredentialsStopAtAnotherHost() {
+    var same = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+    XCTAssertTrue(same.follow(to: URL(string: "https://API.example.com/b")!))
+    XCTAssertFalse(same.dropsCredentials)
+    var other = WearRedirects(origin: URL(string: "https://api.example.com/a")!)
+    XCTAssertTrue(other.follow(to: URL(string: "https://cdn.example.com/b")!))
+    XCTAssertTrue(other.dropsCredentials)
+    XCTAssertTrue(other.follow(to: URL(string: "https://api.example.com/c")!))
+    XCTAssertTrue(other.dropsCredentials)
+    var many = WearRedirects(origin: URL(string: "https://a.test/")!)
+    for _ in 0..<wearMaxRedirects { XCTAssertTrue(many.follow(to: URL(string: "https://a.test/")!)) }
+    XCTAssertFalse(many.follow(to: URL(string: "https://a.test/")!))
+    XCTAssertEqual(wearMaxRedirects, 5)
+    XCTAssertEqual(wearFetchTimeoutSeconds, 30)
+  }
+
+  func testAPictureIsDecodedAtMostAsWideAsTheScreen() {
+    // Landscape: the width is the longer side.
+    XCTAssertEqual(wearThumbnailMaxPixels(width: 1024, height: 512, screenWidth: 396), 396)
+    // Portrait: the longer side grows so that the width is the screen width.
+    XCTAssertEqual(wearThumbnailMaxPixels(width: 300, height: 1024, screenWidth: 200), 683)
+    XCTAssertEqual(wearThumbnailMaxPixels(width: 300, height: 1024, screenWidth: 396), 1024)
+    // Narrower than the screen: decoded as it is, never enlarged.
+    XCTAssertEqual(wearThumbnailMaxPixels(width: 100, height: 50, screenWidth: 396), 100)
+    XCTAssertEqual(wearThumbnailMaxPixels(width: 0, height: 0, screenWidth: 396), 1)
+  }
+
+  func testTheCacheKeepsTheMostRecentlyUsedValues() {
+    let cache = WearLruCache<String, Int>(capacity: 2)
+    cache.insert(1, for: "a")
+    cache.insert(2, for: "b")
+    XCTAssertEqual(cache.value(for: "a"), 1)
+    cache.insert(3, for: "c")
+    XCTAssertNil(cache.value(for: "b"))
+    XCTAssertEqual(cache.value(for: "a"), 1)
+    XCTAssertEqual(cache.value(for: "c"), 3)
+    XCTAssertEqual(cache.count, 2)
+    XCTAssertEqual(WearLruCache<String, Int>().capacity, ${IMAGE_CACHE_CAPACITY})
+  }
+${wearErrorsTestsSwift()}}
 `

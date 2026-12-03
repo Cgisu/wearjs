@@ -67,6 +67,27 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `wear sync` records a SHA-256 hash of each generated file in
+  `.wear/generated.json`. A generated file edited by hand is kept in
+  `platforms/<name>/.wear/orig/<path>` (excluded by the generated
+  `.gitignore`) and named in a warning before it is replaced, and a project
+  last synced by a newer CLI is synced with a warning.
+- The interaction tests (`UITests/RenderInteractionUITests.swift`,
+  `RenderInteractionTest.kt`) drive the starter screen, so they are app-owned
+  files now: created once, never overwritten. A copy that still carries the
+  generated first line is replaced once by the new one; an edited copy stays.
+- watchOS `build`, `run` and `open` stop at once on a system other than macOS.
+  On Windows the Gradle wrapper is `gradlew.bat`, started through `cmd.exe`
+  with each argument checked and quoted. Simulator builds of watchOS pass the
+  same `-jobs` limit as device builds on Macs with 8 GB of memory or less.
+- The Wear OS activity handles configuration changes (size, density, font
+  scale, night mode, locale, keyboard) itself: Compose recomposes, and the
+  script engine is not restarted.
+- Bundled JPEG images are held to the same 1024-pixel limit as PNG images,
+  read from their start-of-frame segment; a JPEG whose size cannot be read is
+  left out. watchOS decodes images downsampled to the screen width with
+  ImageIO, and both renderers keep the 16 most recently drawn images.
+
 - `@wearjs/core`, `@wearjs/wearx`, `@wearjs/ui` and the plugins also ship
   an ES module build, offered under the `module` export condition beside
   the CommonJS build, and declare `sideEffects`. `wear sync` bundles that
@@ -143,6 +164,30 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `HealthPermissionRequest`, Motion `MotionPermissionStatus`, and
   `@wearjs/ui` `StateUpdate`.
 - The guide has a "Handling plugin errors" section.
+- Rejected bridge calls carry an error code from the shells, the fourth
+  argument of `__wearNativeResponse`: `CANCELLED`, `PERMISSION_DENIED`,
+  `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT`
+  or `NATIVE_ERROR`. The messages are unchanged. Errors of the system are
+  mapped from their type (HealthKit, UserNotifications, WatchConnectivity,
+  Foundation, `SecurityException`), the shells' own messages by their wording,
+  and an app plugin marks its message with `WearError.message(code, text)`.
+  Both shells set `globalThis.__wearBridgeVersion` to `1`.
+- Native `checkPermissions` for Motion on both shells and for Health on Wear OS,
+  answering without asking.
+- App-owned files for native settings, which `wear sync` never writes:
+  `platforms/wearos/app/app.gradle` (applied by the app's `build.gradle`),
+  `platforms/wearos/app/app-manifest.xml` (merged into every variant) and
+  `platforms/watchos/app.yml` (included by `project.yml`, for targets,
+  settings, `Info.plist` keys and entitlements).
+- `wear doctor --json`: a finding whose fix has alternatives carries `fixes`
+  (`[{ title, edits }]`); an edit may name another file (`"file":
+"package.json"`). `capability-without-plugin-<name>` offers turning the
+  capability off or adding the plugin to `package.json`, and the VS Code
+  extension offers both as quick fixes.
+- CI builds and tests both shells a second time with every capability on
+  (`.github/fixtures/all-capabilities`), compiles the Wear OS release Kotlin,
+  typechecks the watchOS shell as a Debug build too, the companion iPhone app
+  against the iOS SDK, and runs the Foundation-only Swift unit tests on macOS.
 - The watchOS project has a `<Name>UnitTests` target with render-tree
   decoder tests (`UnitTests/RenderTreeDecodeTests.swift`), one for each Wear
   OS parser test and on the same payloads, which both generators take from
@@ -941,6 +986,29 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS: the notifications plugin kept its category definitions under
+  `wear.notifications.categories`, inside the `wear.` prefix whose keys
+  `Storage.clear()` removes. The shell's own keys now use `wearjs.`, and the
+  old key is moved once.
+- Wear OS: `Storage.get`, `set` and `remove` refuse a missing key or a value
+  that is not text (`Storage.set needs key and value`), as on watchOS, instead
+  of storing an empty string.
+- watchOS: a `fetch` of a URL that Foundation cannot parse rejects with
+  `invalid URL` instead of never settling, and a header value that is not text
+  no longer drops every header of the request. `bootstrap.js` sends header
+  values as text on both platforms, as a browser does.
+- `wear run wearos` without `--device` installed on every attached device
+  (`installDebug`) and launched with a bare `adb` command, which fails when
+  more than one is attached. It now picks one (an emulator first) and names it
+  with `adb -s <serial>` in every step.
+- `wear run` checks a platform's tools before it lists devices with them, so
+  a missing `adb` or `xcrun` gives the "install it" message instead of
+  `spawn ENOENT`.
+- Wear OS: the runtime and the plugin sources hold the application context
+  instead of the activity, and `shutdown` clears the process-wide hooks the
+  runtime set (the notification and session callbacks, the permission prompt,
+  the sign-in activity), so nothing outside keeps a finished activity alive.
+
 - `@wearjs/core`: removing a listener handle a second time no longer drops
   the listeners added to the same event since the first removal.
 - `@wearjs/core`: `registerPlugin` behaves the same on both watches. The
@@ -1065,6 +1133,16 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   one-way and every tap silently no-oped through the null reference.
 
 ### Security
+
+- watchOS `fetch` gives up after 30 seconds without an answer or data, follows
+  at most five redirects (`too many redirects` after that), and stops sending
+  the `Authorization` and `Cookie` headers the script set once a redirect
+  leaves the host of the hop before it, as the Wear OS shell does.
+- A release build made in Xcode (Release configuration) or Android Studio
+  (release variant) fails when the bundled script is a development bundle,
+  with a message that says to run `wear sync` or `wear build --release`.
+- The renderers log the path of a bundled image that fails to load in debug
+  builds only.
 
 - Wear OS: every engine context has a class shutter that hides all Java
   classes from scripts. Before, Rhino gave a caught error the Java exception

@@ -41,7 +41,6 @@ describe('notifications capability off, watchOS', () => {
     expect(app).not.toContain('WearNotifications')
     expect(app).not.toContain('WKApplicationDelegateAdaptor')
     expect(text(files, 'project.yml')).not.toContain('usernotifications')
-    expect(find(files, '.gitignore')!.content.toString()).not.toContain('entitlements')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('UserNotifications')
     }
@@ -204,9 +203,8 @@ describe('app delegate and entitlements by capability', () => {
     expect(yml.includes('com.apple.developer.healthkit.access: []')).toBe(c.healthkit)
     expect(yml.includes(TIME_SENSITIVE)).toBe(c.time)
     expect(yml.match(/entitlements:/g)?.length ?? 0).toBe(c.file ? 1 : 0)
-    expect(find(files, '.gitignore')!.content.toString().includes('Watch.entitlements')).toBe(
-      c.file,
-    )
+    // Ignored whether or not the shell writes it: app.yml may add entitlements too.
+    expect(find(files, '.gitignore')!.content.toString()).toContain('Watch.entitlements')
     const container = yml.slice(yml.indexOf('AContainer:\n'))
     expect(container).not.toContain('usernotifications')
     expect(container).not.toContain('healthkit')
@@ -254,7 +252,7 @@ describe('push capability, watchOS', () => {
     expect(source).toContain(
       'Notifications.registerForPush failed: no answer from the push service within',
     )
-    expect(source).toContain('Notifications.registerForPush failed: \\(error.localizedDescription)')
+    expect(source).toContain('Self.failure("Notifications.registerForPush failed", error)')
     expect(source).toContain('pushWaiters = []')
     expect(source).toContain(
       'DispatchQueue.main.async { WKApplication.shared().registerForRemoteNotifications() }',

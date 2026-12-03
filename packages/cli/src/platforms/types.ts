@@ -25,6 +25,12 @@ export interface GeneratedFile {
    * regenerates them.
    */
   scaffold?: boolean
+  /**
+   * A managed file that a vendor tool rewrites in a documented step (the
+   * Gradle wrapper task writes its properties): `wear sync` restores it
+   * without treating the difference as a hand edit.
+   */
+  toolRewrites?: boolean
 }
 
 export interface CommandSpec {
@@ -109,6 +115,8 @@ export interface ToolCheck {
 export interface PlatformDefinition {
   name: PlatformName
   displayName: string
+  /** Operating systems the vendor tools run on; absent means any. `wear sync` works on every one. */
+  hosts?: NodeJS.Platform[]
   /** Official vendor documentation shown in doctor/help output. */
   docsUrl: string
   /** Directory relative to the platform dir where the bundled app JS goes. */

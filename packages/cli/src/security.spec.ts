@@ -384,7 +384,7 @@ describe('redirects', () => {
     const swift = wearRuntimeSwift()
     expect(swift).toContain('willPerformHTTPRedirection')
     expect(swift).toMatch(/wearNetworkViolation\(url\)[\s\S]*completionHandler\(nil\)/)
-    expect(swift).toContain('URLSession(configuration: .default, delegate: delegate')
+    expect(swift).toContain('URLSession(configuration: configuration, delegate: delegate')
     expect(swift).not.toContain('URLSession.shared')
     expect(swift).toContain('blocked by network policy: \\(reason)')
   })

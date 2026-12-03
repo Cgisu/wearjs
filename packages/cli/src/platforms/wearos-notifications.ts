@@ -684,7 +684,13 @@ ${
           else -> once(null, "Notifications.$method is not supported")
         }
       } catch (error: Exception) {
-        once(null, "Notifications.$method failed: " + (error.message ?: error.javaClass.simpleName))
+        once(
+          null,
+          WearError.message(
+            WearError.code(error),
+            "Notifications.$method failed: " + (error.message ?: error.javaClass.simpleName),
+          ),
+        )
       }
     }
   }

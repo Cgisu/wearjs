@@ -149,7 +149,7 @@ describe('signIn capability on, Wear OS', () => {
 
   it('reaches the activity, resets on reload and detaches with the activity', () => {
     expect(text(files, 'MainActivity.kt')).toContain(
-      '    runtime = WearRuntime(this, model)\n    // Credential Manager shows its sheet from this activity, and the sign-in\n    // calls run in its lifecycle scope.\n    runtime.signInActivity = this\n',
+      '    runtime = WearRuntime(applicationContext, model)\n    // Credential Manager shows its sheet from this activity, and the sign-in\n    // calls run in its lifecycle scope.\n    runtime.signInActivity = this\n',
     )
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).toContain('    registerSignInPlugin()\n')
@@ -157,7 +157,7 @@ describe('signIn capability on, Wear OS', () => {
       '@Volatile internal var signInActivity: androidx.activity.ComponentActivity? = null',
     )
     expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
-    expect(runtime).toContain('    signInSource.detach()\n')
+    expect(runtime).toContain('    signInSource.detach()\n    signInActivity = null\n')
     expect(source).toContain('host.lifecycleScope.launch {')
     expect(source).toContain('credentialJob?.cancel()')
     expect(source).toContain('webClient?.close()')

@@ -21,8 +21,20 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
   static let pendingLimitMessage = "Notifications.schedule failed: at most 64 notifications can be pending"
   /// The most chosen actions held until the script takes them; the oldest is dropped.
   static let heldLimit = 20
-  /// The category definitions kept across launches, newest last.
-  private static let categoriesKey = "wear.notifications.categories"
+  /// The category definitions kept across launches, newest last. The shell's
+  /// own keys use the "wearjs." prefix: "wear." belongs to the Storage plugin,
+  /// whose clear() removes every key that starts with it.
+  static let categoriesKey = "wearjs.notifications.categories"
+  /// Where earlier versions kept the definitions; moved once (migrateCategories).
+  static let legacyCategoriesKey = "wear.notifications.categories"
+
+  /// \`prefix\`, then the error's text, marked with the code its
+  /// UserNotifications error stands for (WearError in WearPolicy.swift).
+  static func failure(_ prefix: String, _ error: Error) -> String {
+    let code: WearErrorCode =
+      (error as? UNError)?.code == .notificationsNotAllowed ? .permissionDenied : WearError.code(for: error)
+    return WearError.message(code, "\\(prefix): \\(error.localizedDescription)")
+  }
   private static let categoryLimit = 32
 
   private let queue = DispatchQueue(label: "wear-notifications")
@@ -64,7 +76,10 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// Called by the runtime when it registers the plugin. The callback tells
   /// the script that an action is waiting; actions held before are announced.
+  /// The category definitions move to their own key here, before any script
+  /// runs, so a Storage.clear() can no longer reach them.
   func attach(_ emit: @escaping () -> Void) {
+    Self.migrateCategories(UserDefaults.standard)
     queue.async {
       self.emitter = emit
       if !self.held.isEmpty { emit() }
@@ -156,7 +171,7 @@ ${
     guard request else { return answer() }
     center.requestAuthorization(options: [.alert, .sound]) { _, error in
       if let error = error {
-        complete(nil, "Notifications.requestPermissions failed: \\(error.localizedDescription)")
+        complete(nil, Self.failure("Notifications.requestPermissions failed", error))
       } else {
         answer()
       }
@@ -193,7 +208,7 @@ ${
       center.add(request) { error in
         self.queue.async {
           if let error = error, failure == nil {
-            failure = "Notifications.schedule failed: \\(error.localizedDescription)"
+            failure = Self.failure("Notifications.schedule failed", error)
           }
           group.leave()
         }
@@ -235,7 +250,7 @@ ${
   /// Called by the app delegate when registration failed.
   func pushFailed(_ error: Error) {
     queue.async {
-      self.finishPush(nil, "Notifications.registerForPush failed: \\(error.localizedDescription)")
+      self.finishPush(nil, Self.failure("Notifications.registerForPush failed", error))
     }
   }
 
@@ -391,7 +406,20 @@ ${
     return existing.filter { !ids.contains($0.identifier) }.union(added)
   }
 
+  /// Moves the definitions an earlier version kept under the Storage plugin's
+  /// prefix to their own key, once. Only a list moves: the Storage plugin keeps
+  /// strings only, so a string under the old key is an app's stored value
+  /// (key "notifications.categories") and stays where it is.
+  static func migrateCategories(_ defaults: UserDefaults) {
+    guard defaults.object(forKey: categoriesKey) == nil,
+      let legacy = defaults.array(forKey: legacyCategoriesKey)
+    else { return }
+    defaults.set(legacy, forKey: categoriesKey)
+    defaults.removeObject(forKey: legacyCategoriesKey)
+  }
+
   private func storedCategories() -> [(id: String, actions: [(id: String, title: String)])] {
+    Self.migrateCategories(UserDefaults.standard)
     let list = UserDefaults.standard.array(forKey: Self.categoriesKey) as? [[String: Any]] ?? []
     return list.compactMap { entry in
       guard let id = entry["id"] as? String else { return nil }

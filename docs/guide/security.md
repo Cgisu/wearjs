@@ -19,7 +19,7 @@ The limits are listed with their messages in [Engines](engines.md#execution-limi
 
 ## Network policy
 
-`fetch` is checked natively before a request is sent. Release builds reach HTTPS URLs only, and the check is applied to every redirect hop. Debug builds also allow plain HTTP to loopback hosts. With `network.allow` set, only the listed hosts can be reached; without it, any HTTPS host can be.
+`fetch` is checked natively before a request is sent. Release builds reach HTTPS URLs only, and the check is applied to every redirect hop. A request follows at most five redirects, stops sending the `Authorization` and `Cookie` headers the script set once a redirect leaves the host before it, and fails after 30 seconds without data. Debug builds also allow plain HTTP to loopback hosts. With `network.allow` set, only the listed hosts can be reached; without it, any HTTPS host can be.
 
 ```json wear.config.json fragment
 { "network": { "allow": ["api.example.com", "*.example.org"] } }
@@ -80,7 +80,6 @@ A tap or a button on a notification opens the app's launcher activity, which oth
 
 - A compromised device, a debugger attached to the app, or a rooted watch.
 - The dev server's page token against programs of the same user on the development machine (see above).
-- The renderers log the path of a bundled image that fails to load, in every build.
 - Gradle dependency verification metadata: the generated project pins versions and the Gradle distribution's checksum, but does not verify the checksums of the libraries it downloads.
 - On Windows, the VS Code extension starts the CLI through `cmd.exe` and refuses device names and settings with characters that shell interprets; tasks run through the shell VS Code chooses, with VS Code's own quoting.
 
@@ -126,7 +125,7 @@ network.allow is not set, so release builds can reach any HTTPS host.
 
 The review cannot find a secret that the app stores in plain storage or in its source. The signing and `google-services.json` rules are skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI. Each configuration finding is `{ "id", "level", "message", "fix" }`, plus `"path"` when the finding is about a key: the keys from the top of `wear.config.json`, and an index for an array element, for example `["capabilities", "sessions"]` or `["network", "allow", 1]`. The key may be absent from the file (`network-allow-missing`). `config-invalid` has a path when the rule that failed is about one key. The VS Code extension uses the path to place the finding ([Diagnostics in the editor](developer-tools.md#diagnostics-in-the-editor)).
 
-A finding whose fix is mechanical and has one outcome also has `"edits"`: the changes to `wear.config.json` that carry out the fix, in order. Each is `{ "path", "value" }`, which sets the key at `path` to the JSON `value` (adding it, and the objects on the way, when it is missing), or `{ "path", "remove": true }`, which deletes the key. A path in an edit holds keys only.
+A finding whose fix is mechanical and has one outcome also has `"edits"`: the changes to `wear.config.json` that carry out the fix, in order. Each is `{ "path", "value" }`, which sets the key at `path` to the JSON `value` (adding it, and the objects on the way, when it is missing), or `{ "path", "remove": true }`, which deletes the key. A path in an edit holds keys only. A finding whose fix is mechanical but has alternatives has `"fixes"` instead: a list of `{ "title", "edits" }`, one per alternative, of which the developer applies one. An edit with `"file": "package.json"` changes the `package.json` next to `wear.config.json`; an edit without `file` changes `wear.config.json`.
 
 | Finding                                                            | `edits`                                                                                                                     |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
@@ -135,7 +134,11 @@ A finding whose fix is mechanical and has one outcome also has `"edits"`: the ch
 | `config-invalid`: `capabilities.health` without usage descriptions | one set per missing `watchos.healthShareUsageDescription` and `watchos.healthUpdateUsageDescription`, with placeholder text |
 | `config-invalid`: `capabilities.push` with `notifications: false`  | `[{ "path": ["capabilities", "notifications"], "remove": true }]`                                                           |
 
-Placeholder text starts with `TODO:`. The CLI refuses a usage description that starts with it (`config-invalid`, at that key, with the fix to replace the text), so a placeholder never reaches a build. Findings whose fix has alternatives, such as `capability-without-plugin-<name>` (add the plugin, or turn the capability off), or that need the developer's words or a command, have no edits. Those two `config-invalid` cases also carry a `fix` that names the keys instead of the general "Correct wear.config.json".
+| Finding                            | `fixes`                                                                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capability-without-plugin-<name>` | `Turn off capabilities.<name>`: `[{ "path": ["capabilities", "<name>"], "value": false }]`; `Add <package> to package.json`: `[{ "file": "package.json", "path": ["dependencies", "<package>"], "value": "^<CLI version>" }]`, the range `wear init` writes |
+
+Placeholder text starts with `TODO:`. The CLI refuses a usage description that starts with it (`config-invalid`, at that key, with the fix to replace the text), so a placeholder never reaches a build. Findings whose fix needs the developer's words or a command have neither `edits` nor `fixes`. Those two `config-invalid` cases also carry a `fix` that names the keys instead of the general "Correct wear.config.json".
 
 A configuration that passes the review:
 

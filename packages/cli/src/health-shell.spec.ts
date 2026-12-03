@@ -103,7 +103,6 @@ describe('health capability off', () => {
     }
     expect(find(watch, 'WearHealth.swift')).toBeUndefined()
     expect(find(watch, 'WearHealthModel.swift')).toBeUndefined()
-    expect(find(watch, '.gitignore')!.content.toString()).not.toContain('entitlements')
     const app = text(watch, 'WearApp.swift')
     expect(app).not.toContain('WKApplicationDelegateAdaptor')
     expect(app).not.toContain('handleActiveWorkoutRecovery')

@@ -444,6 +444,7 @@ describe('wear dev --target watchos', () => {
       return { code: failStep !== undefined && args.includes(failStep) ? 65 : 0 }
     },
     checker: () => true,
+    hostPlatform: 'darwin',
     capture: async (command, args, options) => {
       captures.push({ command, args, cwd: options?.cwd })
       if (args.includes('simctl')) {

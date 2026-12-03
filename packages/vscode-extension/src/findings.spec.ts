@@ -88,6 +88,48 @@ describe('parseDoctor', () => {
     expect(parseDoctor(output([fixable]))).toEqual({ ok: true, findings: [fixable] })
   })
 
+  it('reads the alternatives of a finding, with edits of package.json', () => {
+    const fixes = [
+      {
+        title: 'Turn off capabilities.health',
+        edits: [{ path: ['capabilities', 'health'], value: false }],
+      },
+      {
+        title: 'Add @wearjs/plugin-health to package.json',
+        edits: [
+          {
+            file: 'package.json',
+            path: ['dependencies', '@wearjs/plugin-health'],
+            value: '^0.1.0',
+          },
+        ],
+      },
+    ]
+    const withFixes = finding({ id: 'capability-without-plugin-health', fixes } as never)
+    expect(parseDoctor(output([withFixes]))).toEqual({ ok: true, findings: [withFixes] })
+  })
+
+  it('drops an alternative it cannot carry out, and keeps the others', () => {
+    const good = {
+      title: 'Turn off capabilities.health',
+      edits: [{ path: ['capabilities', 'health'], value: false }],
+    }
+    for (const bad of [
+      { title: '', edits: good.edits },
+      { edits: good.edits },
+      { title: 'x', edits: [{ file: 'pnpm-lock.yaml', path: ['a'], value: 1 }] },
+      { title: 'x', edits: [] },
+      'x',
+    ]) {
+      const result = parseDoctor(output([{ ...finding(), fixes: [bad, good] }]))
+      expect(result).toEqual({ ok: true, findings: [{ ...finding(), fixes: [good] }] })
+    }
+    expect(parseDoctor(output([{ ...finding(), fixes: 'x' }]))).toEqual({
+      ok: true,
+      findings: [finding()],
+    })
+  })
+
   it('drops edits it cannot apply, and keeps the finding', () => {
     for (const edits of [
       'set',
@@ -97,7 +139,7 @@ describe('parseDoctor', () => {
       [{ path: ['a'] }],
       [{ path: ['a'], remove: true, value: 1 }],
       [{ path: ['a'], remove: false }],
-      [{ file: 'package.json', path: ['dependencies', 'x'], value: '^1.0.0' }],
+      [{ file: 'pnpm-lock.yaml', path: ['dependencies', 'x'], value: '^1.0.0' }],
       // Part of a fix is not the fix: one unknown edit drops them all.
       [{ path: ['a'], value: 1 }, { path: 'b' }],
     ]) {

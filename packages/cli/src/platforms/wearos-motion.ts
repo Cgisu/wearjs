@@ -364,6 +364,7 @@ class WearMotionSource(
       when (method) {
         "getAvailability" -> complete(availability(), null)
         "requestPermissions" -> requestPermissions(complete)
+        "checkPermissions" -> complete(display(), null)
         "startUpdates" -> startUpdates(args, complete)
         "stopUpdates" -> stopUpdates(args, complete)
         else -> complete(null, "Motion.$method is not supported")

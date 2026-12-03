@@ -328,9 +328,10 @@ Put the files in the `assets` folder of the app directory, for example `app/asse
 
 - A `src` is `assets/` followed by one or more folders and a file name, each starting with a letter or digit and written with letters, digits, `.`, `_`, and `-`, and ending in `.png`, `.jpg`, or `.jpeg`. A name with a space, a `..` segment, a backslash, a URL, or any other extension is a validation error, and the shells check it again before they open a file.
 - `wear sync` copies the files into each platform project (`platforms/watchos/app/assets/` and the Wear OS assets folder), keeps them in step with the folder (a removed file is removed from the project too), and prints how many images it copied and their size. A file whose name does not follow the rule, or whose content is not a PNG or a JPEG, is listed and left out.
-- Limits, checked by `wear sync`: 1 MB (1,048,576 bytes) per file, 8 MB for all files together, and 1024 pixels on the longer side of a PNG. A file over a limit stops the sync with a message that names it.
+- Limits, checked by `wear sync`: 1 MB (1,048,576 bytes) per file, 8 MB for all files together, and 1024 pixels on the longer side of a PNG or a JPEG (read from its start-of-frame segment). A file over a limit stops the sync with a message that names it.
 - Images are bundled only. There is no loading from a URL.
-- A file that is missing or cannot be decoded draws `unsupported: image <file name>` and logs one error; it is not retried on every render. In `wear dev`, the browser preview shows the files of the folder as they are, and an image that has no file shows its alt text in a dashed box.
+- A file that is missing or cannot be decoded draws `unsupported: image <file name>` and, in debug builds, logs one error; it is not retried on every render. A release build logs nothing about the app's files. A JPEG whose size cannot be read is listed and left out.
+- Each image is decoded at most as wide as the screen (ImageIO on watchOS, `BitmapFactory` sampling on Wear OS), and each renderer keeps the 16 most recently drawn decoded images. In `wear dev`, the browser preview shows the files of the folder as they are, and an image that has no file shows its alt text in a dashed box.
 
 ```js
 // run

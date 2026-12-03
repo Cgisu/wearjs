@@ -5,7 +5,8 @@
  * tests exercise it directly; the engine's own sandbox and limits are tested
  * through WearContextFactory and wearEvaluate (WearEngineTest).
  */
-import { MAX_FETCH_BODY_BYTES } from './watchos-policy'
+import { wearErrorsKt, wearErrorsTestKt } from './error-codes'
+import { IMAGE_CACHE_CAPACITY, MAX_FETCH_BODY_BYTES } from './watchos-policy'
 import { MAX_INTERPRETER_DEPTH, SHELL_PACKAGE, STACK_OVERFLOW_MESSAGE } from './wearos-kotlin'
 
 export const wearPolicyKt = (packageName: string = SHELL_PACKAGE): string => `package ${packageName}
@@ -80,8 +81,37 @@ object WearLogPolicy {
   /** The line for an evaluation of [filename] that failed with [message]. */
   fun error(debuggable: Boolean, filename: String, message: String): String =
     if (debuggable) "js error in $filename: $message" else "js error in $filename"
+
+  /** The line for a bundled image that failed to load, or null: a release build logs none. */
+  fun image(debuggable: Boolean, src: String, problem: String): String? =
+    if (debuggable) "image $src: $problem" else null
 }
-`
+
+/**
+ * Keeps the [capacity] most recently used values and drops the least recently
+ * used one beyond that. The renderer keeps its decoded images in one, so a
+ * screen of many pictures does not hold every one of them in memory. Safe to
+ * use from any thread.
+ */
+class WearLruCache<K, V>(val capacity: Int = ${IMAGE_CACHE_CAPACITY}) {
+  private val values = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+      size > capacity.coerceAtLeast(1)
+  }
+
+  val size: Int
+    @Synchronized get() = values.size
+
+  @Synchronized
+  operator fun get(key: K): V? = values[key]
+
+  @Synchronized
+  operator fun set(key: K, value: V) {
+    values[key] = value
+  }
+}
+
+${wearErrorsKt()}`
 
 export const wearPolicyTestKt = (
   packageName: string = SHELL_PACKAGE,
@@ -175,8 +205,24 @@ class WearPolicyTest {
     assertNull(WearLogPolicy.console(false, "hello"))
     assertEquals("js error in app.js: secret", WearLogPolicy.error(true, "app.js", "secret"))
     assertEquals("js error in app.js", WearLogPolicy.error(false, "app.js", "secret"))
+    assertEquals("image assets/a.png: missing", WearLogPolicy.image(true, "assets/a.png", "missing"))
+    assertNull(WearLogPolicy.image(false, "assets/a.png", "missing"))
   }
-}
+
+  @Test
+  fun theCacheKeepsTheMostRecentlyUsedValues() {
+    val cache = WearLruCache<String, Int>(2)
+    cache["a"] = 1
+    cache["b"] = 2
+    assertEquals(1, cache["a"])
+    cache["c"] = 3
+    assertNull(cache["b"])
+    assertEquals(1, cache["a"])
+    assertEquals(3, cache["c"])
+    assertEquals(2, cache.size)
+    assertEquals(${IMAGE_CACHE_CAPACITY}, WearLruCache<String, Int>().capacity)
+  }
+${wearErrorsTestKt()}}
 `
 
 /** The engine sandbox and limits, through the same factory and evaluation boundary the runtime uses. */

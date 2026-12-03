@@ -119,6 +119,25 @@ object HealthPermissionSet {
     metrics: List<HealthMetric>, daily: List<DailyMetric>, deviceSdk: Int, targetSdk: Int,
   ): List<String> = (forRequest(metrics, deviceSdk, targetSdk) + forDaily(daily)).distinct()
 
+  /**
+   * checkPermissions: the state of every permission the plugin can ask for, by
+   * the name the script uses (\`heartRate\`, \`dailySteps\`, …): granted when
+   * held, denied when it was asked for and is not held, prompt otherwise.
+   */
+  fun states(held: Set<String>, asked: Set<String>, deviceSdk: Int, targetSdk: Int): Map<String, String> {
+    fun state(permission: String): String = when (permission) {
+      in held -> "granted"
+      in asked -> "denied"
+      else -> "prompt"
+    }
+    val out = linkedMapOf<String, String>()
+    for (metric in HealthMetric.values()) out[metric.wire] = state(forMetric(metric, deviceSdk, targetSdk))
+    for (daily in DailyMetric.values()) {
+      out["daily" + daily.wire.replaceFirstChar { it.uppercase() }] = state(ACTIVITY_RECOGNITION)
+    }
+    return out
+  }
+
   /** A foreground service of the health type may only start when one of its sensor permissions is held. */
   fun mayRunHealthService(held: Set<String>, deviceSdk: Int, targetSdk: Int): Boolean =
     heartRate(deviceSdk, targetSdk) in held || ACTIVITY_RECOGNITION in held
@@ -503,6 +522,7 @@ class WearHealthSource(
       }
       when (method) {
         "requestPermissions" -> requestPermissions(args, complete)
+        "checkPermissions" -> complete(checkPermissions(), null)
         "readHeartRate" -> readHeartRate(args, complete)
         "getDailyTotals" -> getDailyTotals(args, complete)
         "startUpdates" -> startUpdates(args, complete)
@@ -529,6 +549,15 @@ class WearHealthSource(
   private fun answerGranted(metrics: List<HealthMetric>, daily: List<DailyMetric>): String =
     HealthJson.granted(granted(metrics), HealthPermissionSet.grantedDaily(daily, held()))
 
+  /** The permissions asked for at least once, kept so a refused one reads as denied rather than prompt. */
+  private val askedPrefs = context.getSharedPreferences("wearjs_health", Context.MODE_PRIVATE)
+
+  private fun asked(): Set<String> = askedPrefs.getStringSet("asked", emptySet()) ?: emptySet()
+
+  /** checkPermissions: \`{ "<permission>": "granted" | "denied" | "prompt" }\`, without asking. */
+  private fun checkPermissions(): String =
+    JSONObject(HealthPermissionSet.states(held(), asked(), deviceSdk, targetSdk)).toString()
+
   private fun requestPermissions(args: JSONObject, complete: (String?, String?) -> Unit) {
     val metrics = HealthMetric.parseAll(args.optJSONArray("read"))
     val daily = DailyMetric.parseAll(args.optJSONArray("daily"))
@@ -537,6 +566,7 @@ class WearHealthSource(
       complete(answerGranted(metrics, daily), null)
       return
     }
+    askedPrefs.edit().putStringSet("asked", asked() + missing).apply()
     val asked = askPermissions(missing.toTypedArray()) {
       main.post { complete(answerGranted(metrics, daily), null) }
     }
@@ -705,7 +735,7 @@ class WearHealthSource(
       }
 
       override fun onRegistrationFailed(throwable: Throwable) {
-        main.post { finish(null, "Health.readHeartRate failed: \${throwable.message ?: throwable.javaClass.simpleName}") }
+        main.post { finish(null, failure("Health.readHeartRate failed", throwable)) }
       }
     }
   }
@@ -751,10 +781,10 @@ class WearHealthSource(
         measure.registerMeasureCallback(DataType.HEART_RATE_BPM, session.callback)
         session.registered = true
       } catch (e: Exception) {
-        session.finish(null, "Health.readHeartRate failed: \${e.message ?: e.javaClass.simpleName}")
+        session.finish(null, failure("Health.readHeartRate failed", e))
       }
     }, { error ->
-      session.finish(null, "Health.readHeartRate failed: \${error.message ?: error.javaClass.simpleName}")
+      session.finish(null, failure("Health.readHeartRate failed", error))
     })
   }
 
@@ -948,7 +978,7 @@ class WearHealthSource(
       }
     }, { error ->
       state.startFailed()
-      complete(null, "Health.startWorkout failed: \${error.message ?: error.javaClass.simpleName}")
+      complete(null, failure("Health.startWorkout failed", error))
     })
   }
 
@@ -958,7 +988,8 @@ class WearHealthSource(
     state.startFailed()
     workoutMetrics = emptyList()
     WearWorkoutService.stop(context)
-    answer?.invoke(null, "Health.startWorkout failed: $problem")
+    // The system's text is not matched against the wording rules.
+    answer?.invoke(null, WearError.message(WearErrorCode.NATIVE_ERROR, "Health.startWorkout failed: $problem"))
     resumeMeasuring()
   }
 
@@ -1005,7 +1036,7 @@ class WearHealthSource(
     }, { error ->
       val answer = endAnswer
       endAnswer = null
-      answer?.invoke(null, "Health.endWorkout failed: \${error.message ?: error.javaClass.simpleName}")
+      answer?.invoke(null, failure("Health.endWorkout failed", error))
       workoutEnded()
     })
   }
@@ -1096,6 +1127,10 @@ class WearHealthSource(
 
   companion object {
     private const val READ_TIMEOUT_MS = 30_000L
+
+    /** [prefix], then the error's text, marked with the code it stands for (WearError in WearPolicy.kt). */
+    fun failure(prefix: String, error: Throwable): String =
+      WearError.message(WearError.code(error), "$prefix: \${error.message ?: error.javaClass.simpleName}")
 
     /** The source of the running activity; the service reaches it from here. */
     @Volatile var current: WearHealthSource? = null
@@ -1188,6 +1223,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearHealthModelTest {
+
+  @Test
+  fun checkPermissionsReportsEveryPermissionByItsScriptName() {
+    val held = setOf(HealthPermissionSet.BODY_SENSORS)
+    val asked = setOf(HealthPermissionSet.BODY_SENSORS, HealthPermissionSet.ACTIVITY_RECOGNITION)
+    assertEquals(
+      mapOf(
+        "heartRate" to "granted",
+        "steps" to "denied",
+        "activeEnergy" to "denied",
+        "dailySteps" to "denied",
+        "dailyDistance" to "denied",
+        "dailyEnergy" to "denied",
+      ),
+      HealthPermissionSet.states(held, asked, 35, 35),
+    )
+    assertEquals("prompt", HealthPermissionSet.states(emptySet(), emptySet(), 36, 36)["heartRate"])
+    // An app that targets API 36 on an API 36 watch reads heart rate under READ_HEART_RATE.
+    assertEquals("prompt", HealthPermissionSet.states(held, asked, 36, 36)["heartRate"])
+  }
 
   @Test
   fun parsesMetricsInOrderWithoutRepeatsAndSkipsUnknownNames() {

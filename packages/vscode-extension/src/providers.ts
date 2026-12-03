@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { DIAGNOSTICS_NAME } from './diagnostics'
-import type { ConfigFinding } from './findings'
+import type { ConfigFinding, FixFile } from './findings'
 import { quickFixes, rangesTouch } from './quickfix'
 import { findScreens } from './screens'
 
@@ -15,6 +15,8 @@ export interface FixArgument {
   findingId: string
   /** The finding's path as JSON, to tell apart findings that share an id. */
   path: string
+  /** Which of the finding's alternatives; absent for the first or only one. */
+  index?: number
 }
 
 export interface ScreenArgument {
@@ -28,7 +30,9 @@ export const isFixArgument = (value: unknown): value is FixArgument =>
   value !== null &&
   typeof (value as FixArgument).file === 'string' &&
   typeof (value as FixArgument).findingId === 'string' &&
-  typeof (value as FixArgument).path === 'string'
+  typeof (value as FixArgument).path === 'string' &&
+  ((value as FixArgument).index === undefined ||
+    (Number.isInteger((value as FixArgument).index) && ((value as FixArgument).index ?? 0) >= 0))
 
 export const isScreenArgument = (value: unknown): value is ScreenArgument =>
   typeof value === 'object' &&
@@ -43,8 +47,10 @@ export const findingKey = (finding: Pick<ConfigFinding, 'path'>): string =>
 
 /**
  * Quick fixes on `wear.config.json`: one per finding of the last `wear doctor
- * --json` run that carries edits, at the finding's key, titled with its fix.
- * Choosing one runs `wear.applyFix`, which makes the edits on the current text.
+ * --json` run that carries edits, at the finding's key, titled with its fix,
+ * and one per alternative of a finding that offers several, titled with the
+ * alternative. Choosing one runs `wear.applyFix`, which makes the edits on the
+ * current text of each file they change.
  */
 export class ConfigFixProvider implements vscode.CodeActionProvider {
   static readonly metadata: vscode.CodeActionProviderMetadata = {
@@ -53,6 +59,9 @@ export class ConfigFixProvider implements vscode.CodeActionProvider {
 
   constructor(
     private readonly findingsFor: (file: string) => readonly ConfigFinding[] | undefined,
+    /** Reads a file next to the given `wear.config.json` (package.json). */
+    private readonly otherText: (configFile: string, file: FixFile) => string | undefined = () =>
+      undefined,
   ) {}
 
   provideCodeActions(
@@ -68,7 +77,8 @@ export class ConfigFixProvider implements vscode.CodeActionProvider {
       start: { line: range.start.line, character: range.start.character },
       end: { line: range.end.line, character: range.end.character },
     }
-    return quickFixes(findings, document.getText())
+    const configFile = document.uri.fsPath
+    return quickFixes(findings, document.getText(), file => this.otherText(configFile, file))
       .filter(fix => rangesTouch(fix.range, requested))
       .map((fix, index) => {
         const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix)
@@ -79,11 +89,13 @@ export class ConfigFixProvider implements vscode.CodeActionProvider {
             diagnostic.range.start.line === fix.range.start.line &&
             diagnostic.range.start.character === fix.range.start.character,
         )
-        action.isPreferred = index === 0
+        // Of alternatives, none is preferred: the developer chooses.
+        action.isPreferred = index === 0 && !fix.alternative
         const argument: FixArgument = {
           file: document.uri.fsPath,
           findingId: fix.findingId,
           path: findingKey(fix),
+          ...(fix.index > 0 ? { index: fix.index } : {}),
         }
         action.command = { command: APPLY_FIX_COMMAND, title: fix.title, arguments: [argument] }
         return action

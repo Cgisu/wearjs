@@ -648,7 +648,9 @@ class WearPhoneLinkSource(
       } else {
         messages.sendMessage(node.id, WearPhoneLinkCodec.MESSAGE_PATH, bytes)
           .addOnSuccessListener { complete(null, null) }
-          .addOnFailureListener { complete(null, "PhoneLink.send failed: \${it.message ?: "the message was not sent"}") }
+          .addOnFailureListener {
+            complete(null, WearError.message(WearError.code(it), "PhoneLink.send failed: \${it.message ?: "the message was not sent"}"))
+          }
       }
     }
   }
@@ -665,7 +667,9 @@ class WearPhoneLinkSource(
     // Urgent: the Data Layer delivers it now rather than in its next batch.
     data.putDataItem(request.asPutDataRequest().setUrgent())
       .addOnSuccessListener { complete(null, null) }
-      .addOnFailureListener { complete(null, "PhoneLink.updateContext failed: \${it.message ?: "the context was not stored"}") }
+      .addOnFailureListener {
+        complete(null, WearError.message(WearError.code(it), "PhoneLink.updateContext failed: \${it.message ?: "the context was not stored"}"))
+      }
   }
 
   /** Queues a message for the phone: a data item the Data Layer keeps until the phone connects. */
@@ -681,7 +685,9 @@ class WearPhoneLinkSource(
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, message.toString())
     data.putDataItem(request.asPutDataRequest().setUrgent())
       .addOnSuccessListener { complete(null, null) }
-      .addOnFailureListener { complete(null, "PhoneLink.transfer failed: \${it.message ?: "the message was not queued"}") }
+      .addOnFailureListener {
+        complete(null, WearError.message(WearError.code(it), "PhoneLink.transfer failed: \${it.message ?: "the message was not queued"}"))
+      }
   }
 
   private fun idsOf(args: JSONObject): List<String> {

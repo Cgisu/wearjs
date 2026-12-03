@@ -54,14 +54,18 @@ at app and screen level (below).
   signed and deploys to a paired physical watch; `wear devices` lists
   targets.
 - **Shell regeneration** ✅ — `wear sync` brings an added platform in line
-  with the CLI and `wear.config.json`, rewriting only what changed.
+  with the CLI and `wear.config.json`, rewriting only what changed. A
+  generated file edited by hand is kept aside with a warning before it is
+  replaced.
 - **Engine sandbox and network policy** ✅ — scripts have no access to
   host-language APIs, evaluations are time-limited, the watchOS engine heap
   is capped, and `fetch` is HTTPS-only in release builds with an optional
   host allow list (`network.allow`) that also covers redirects. Native
   plugin handlers exist only for declared capabilities.
 - **App-owned native code** ✅ — `registerAppPlugins` entry points that
-  `wear sync` never overwrites, for custom native plugin handlers.
+  `wear sync` never overwrites, for custom native plugin handlers, and
+  app-owned files for the native projects' settings (a Gradle script and a
+  manifest on Wear OS, an XcodeGen spec on watchOS).
 - **Machine-readable schema** ✅ — one descriptor per node drives a
   payload validator, golden fixtures for every node, a parity test over both
   renderers, and the generated node reference in the `@wearjs/ui` README.

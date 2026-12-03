@@ -144,8 +144,6 @@ final class WearAppDelegate: NSObject, WKApplicationDelegate {${
     : ''
 }`
 
-export const wearAppSwift = wearAppSwiftFor()
-
 /**
  * The render-tree types the shell decodes, with the pure rules that go with
  * them (stack levels, slider and stepper numbers, image sources). The file
@@ -626,14 +624,20 @@ func wearAllowListViolation(_ url: URL) -> String? {
 
 /// One fetch. Applies the network policy to every redirect target: a rejected
 /// redirect is not followed, and the reason is kept so the fetch reports it as
-/// a policy error. Collects the body up to wearMaxFetchBodyBytes and cancels
-/// the request beyond it. Its callbacks run on the session's serial delegate queue.
+/// a policy error. Follows at most wearMaxRedirects redirects, and once a
+/// redirect leaves the host of the hop before it, the Authorization and Cookie
+/// headers the script set are no longer sent (WearRedirects), as on Wear OS.
+/// Collects the body up to wearMaxFetchBodyBytes and cancels the request beyond
+/// it. Its callbacks run on the session's serial delegate queue.
 private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
   private var violation: String?
+  private var tooManyRedirects = false
+  private var redirects: WearRedirects
   private var body = WearBoundedBody()
   private let done: (_ status: Int, _ body: String, _ error: String) -> Void
 
-  init(done: @escaping (_ status: Int, _ body: String, _ error: String) -> Void) {
+  init(origin: URL, done: @escaping (_ status: Int, _ body: String, _ error: String) -> Void) {
+    self.redirects = WearRedirects(origin: origin)
     self.done = done
   }
 
@@ -651,6 +655,8 @@ private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
   func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     if let reason = violation {
       done(0, "", "blocked by network policy: \\(reason)")
+    } else if tooManyRedirects {
+      done(0, "", "too many redirects")
     } else if body.exceeded {
       done(0, "", wearFetchLimitMessage(body.limit))
     } else {
@@ -668,11 +674,21 @@ private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
     if let url = request.url, let reason = wearNetworkViolation(url) {
       violation = reason
       completionHandler(nil)
-    } else if request.url == nil {
+    } else if let url = request.url {
+      guard redirects.follow(to: url) else {
+        tooManyRedirects = true
+        completionHandler(nil)
+        return
+      }
+      var next = request
+      if redirects.dropsCredentials {
+        next.setValue(nil, forHTTPHeaderField: "Authorization")
+        next.setValue(nil, forHTTPHeaderField: "Cookie")
+      }
+      completionHandler(next)
+    } else {
       violation = "redirect has no URL"
       completionHandler(nil)
-    } else {
-      completionHandler(request)
     }
   }
 }
@@ -696,6 +712,9 @@ final class WearRuntime {
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
+  /// The plugins the shell registered itself, whose messages are classified by
+  /// their wording (WearError.classify). Set once they are registered.
+  private var builtInPlugins = Set<String>()
   /// The snapshot a JS app saved for a relaunch (see WearSnapshot.swift).
   private let snapshots = WearSnapshotFile.standard()
   /// Identifies the running script. A timer, a fetch or a plugin call remembers
@@ -728,6 +747,7 @@ final class WearRuntime {
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}${capabilities.speech ? '\n    registerSpeechPlugin()' : ''}${capabilities.signIn ? '\n    registerSignInPlugin()' : ''}${capabilities.attestation ? '\n    registerAttestationPlugin()' : ''}
+    builtInPlugins = Set(plugins.keys)
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -851,9 +871,13 @@ final class WearRuntime {
   }
 #endif
 
-  /// Register a native plugin so JS calls through @wearjs/core reach it.
+  /// Register a native plugin so JS calls through @wearjs/core reach it. A
+  /// handler registered here after the built-in ones (registerAppPlugins)
+  /// replaces a built-in one of the same name, and its unmarked error
+  /// messages reach the script as NATIVE_ERROR.
   func registerPlugin(_ name: String, handler: @escaping WearPluginHandler) {
     plugins[name] = handler
+    builtInPlugins.remove(name)
   }
 
   /// Send a plugin event to its JS listeners. \`dataJson\` is a JSON object as
@@ -1015,21 +1039,26 @@ final class WearRuntime {
     guard
       let data = payload.data(using: .utf8),
       let spec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let id = spec["id"] as? Int,
-      let urlString = spec["url"] as? String,
-      let url = URL(string: urlString)
+      let id = spec["id"] as? Int
     else { return }
     // Read on the JS queue, where the request was made: the answer is for this script only.
     let generation = self.generation
+    // A URL that Foundation cannot parse rejects the fetch, like one the policy refuses.
+    guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {
+      callGlobal("__wearFetchDone", [id, 0, "", "invalid URL"], generation: generation)
+      return
+    }
     if let reason = wearNetworkViolation(url) {
       callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \\(reason)"], generation: generation)
       return
     }
     var request = URLRequest(url: url)
     request.httpMethod = (spec["method"] as? String) ?? "GET"
-    if let headers = spec["headers"] as? [String: String] {
-      for (name, value) in headers {
-        request.setValue(value, forHTTPHeaderField: name)
+    // bootstrap.js sends every value as text; a value of another type is sent
+    // as its description rather than dropping the other headers with it.
+    if let headers = spec["headers"] as? [String: Any] {
+      for (name, value) in headers where !(value is NSNull) {
+        request.setValue((value as? String) ?? String(describing: value), forHTTPHeaderField: name)
       }
     }
     if let body = spec["body"] as? String {
@@ -1037,10 +1066,14 @@ final class WearRuntime {
     }
     // One session per request so its delegate can vet each redirect target and
     // bound the body. callGlobal hops to the JS queue itself; no main-thread detour.
-    let delegate = WearFetchDelegate { [weak self] status, body, error in
+    let delegate = WearFetchDelegate(origin: url) { [weak self] status, body, error in
       self?.callGlobal("__wearFetchDone", [id, status, body, error], generation: generation)
     }
-    let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+    // A request fails after 30 seconds without an answer or data, as on Wear OS.
+    let configuration = URLSessionConfiguration.default
+    configuration.timeoutIntervalForRequest = wearFetchTimeoutSeconds
+    request.timeoutInterval = wearFetchTimeoutSeconds
+    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     session.dataTask(with: request).resume()
     session.finishTasksAndInvalidate()
   }
@@ -1066,23 +1099,38 @@ final class WearRuntime {
     guard let handler = plugins[plugin] else {
       let message: String
       if let capability = wearDisabledPlugins[plugin] {
-        message = "\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync"
+        message = WearError.message(
+          .disabled,
+          "\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync")
       } else {
-        message = "\\(plugin).\\(method) is not implemented on watchos"
+        message = WearError.message(.notImplemented, "\\(plugin).\\(method) is not implemented on watchos")
       }
-      respond(callbackId: callbackId, dataJson: nil, errorMessage: message, generation: generation)
+      respond(callbackId: callbackId, dataJson: nil, errorMessage: message, classify: false, generation: generation)
       return
     }
+    // The wording of the built-in plugins' messages gives an unmarked one its code.
+    let classify = builtInPlugins.contains(plugin)
     handler(method, argsJson) { [weak self] dataJson, errorMessage in
       // respond → callGlobal is thread-safe (hops to the JS queue).
       self?.respond(
-        callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage, generation: generation)
+        callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage, classify: classify,
+        generation: generation)
     }
   }
 
-  private func respond(callbackId: String, dataJson: String?, errorMessage: String?, generation: Int) {
+  /// Answers a bridge call. An error goes with its code as the fourth argument
+  /// (WearError in WearPolicy.swift); a success has three.
+  private func respond(
+    callbackId: String, dataJson: String?, errorMessage: String?, classify: Bool, generation: Int
+  ) {
+    guard let errorMessage = errorMessage else {
+      callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", ""], generation: generation)
+      return
+    }
+    let error = WearError.resolve(errorMessage, classify: classify)
     callGlobal(
-      "__wearNativeResponse", [callbackId, dataJson ?? "", errorMessage ?? ""], generation: generation)
+      "__wearNativeResponse", [callbackId, dataJson ?? "", error.message, error.code.rawValue],
+      generation: generation)
   }
 
 ${
@@ -1183,7 +1231,8 @@ ${
       if let detail = SecCopyErrorMessageString(status, nil) as String? {
         text += " (\\(detail))"
       }
-      return text
+      // The system's text is not matched against the wording rules.
+      return WearError.message(.nativeError, text)
     }
 
     // Every query is limited to this service and to items that stay on this device.
@@ -1936,8 +1985,10 @@ struct WearSnapshotFile {
 }
 `
 
-export const renderTreeViewSwift = `import SwiftUI
+export const renderTreeViewSwift = `import ImageIO
+import SwiftUI
 import UIKit
+import WatchKit
 
 // The single green accent shared with the wear.js site and the Wear OS shell.
 private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
@@ -1988,12 +2039,13 @@ private struct IconGlyph: View {
 private let inlineIconSize: CGFloat = 18
 
 /// Decodes the images bundled in the app's \`app/\` folder (copied there by
-/// \`wear sync\`) once and keeps the result for the life of the process. The
-/// total size of the files is bounded at sync time. A source that is rejected,
-/// missing or undecodable is remembered as a failure, reported once with
-/// \`print\` like the shell's other errors, and drawn as a placeholder without
-/// being read again. Decoding happens on the first draw, on the main thread:
-/// files are limited to 1 MB and 1024 pixels at sync.
+/// \`wear sync\`), downsampled with ImageIO so that the decoded picture is no
+/// wider than the screen, and keeps the most recently drawn ones
+/// (WearLruCache). The files are limited to 1 MB and 1024 pixels on the longer
+/// side at sync. A source that is rejected, missing or undecodable is
+/// remembered as a failure, reported once in debug builds, and drawn as a
+/// placeholder without being read again. Decoding happens on the first draw,
+/// on the main thread.
 final class BundledImages {
   static let shared = BundledImages()
 
@@ -2002,13 +2054,13 @@ final class BundledImages {
   private static let failureLimit = 64
 
   private let lock = NSLock()
-  private var images: [String: UIImage] = [:]
+  private let images = WearLruCache<String, UIImage>()
   private var failures = Set<String>()
 
   func image(for src: String) -> UIImage? {
     lock.lock()
     defer { lock.unlock() }
-    if let cached = images[src] { return cached }
+    if let cached = images.value(for: src) { return cached }
     if failures.contains(src) { return nil }
 
     var reason: String?
@@ -2017,17 +2069,48 @@ final class BundledImages {
       reason = "the source is not a path under assets/"
     } else if let root = Bundle.main.resourcePath {
       let file = (root as NSString).appendingPathComponent("app/" + src)
-      if let decoded = UIImage(contentsOfFile: file) {
-        images[src] = decoded
+      if let decoded = Self.decode(file) {
+        images.insert(decoded, for: src)
         return decoded
       }
       reason = "the file is missing or cannot be decoded"
     } else {
       reason = "the app bundle has no resource folder"
     }
+#if DEBUG
+    // Release builds print nothing about the app's files.
     print("[wear] image \\(src): \\(reason ?? "failed")")
+#endif
     if failures.count < BundledImages.failureLimit { failures.insert(src) }
     return nil
+  }
+
+  /// The picture of \`file\` with its orientation applied, decoded at most as many
+  /// pixels wide as the screen (CGImageSourceCreateThumbnailAtIndex bounds the
+  /// longer side, so the bound is scaled for a portrait picture).
+  private static func decode(_ file: String) -> UIImage? {
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, options),
+      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int,
+      let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int
+    else {
+      return nil
+    }
+    // EXIF orientations 5 to 8 turn the picture a quarter: its width is the stored height.
+    let turned = ((properties[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5
+    let screen = WKInterfaceDevice.current().screenBounds.width * WKInterfaceDevice.current().screenScale
+    let longer = wearThumbnailMaxPixels(
+      width: turned ? pixelHeight : pixelWidth, height: turned ? pixelWidth : pixelHeight,
+      screenWidth: Int(screen.rounded(.up)))
+    let thumbnail = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceThumbnailMaxPixelSize: longer,
+    ] as [CFString: Any] as CFDictionary
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnail) else { return nil }
+    return UIImage(cgImage: image)
   }
 }
 

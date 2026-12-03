@@ -3,7 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { ConfigError, isValidAndroidId, suggestAndroidId, type WearConfig } from '../config'
 import { assetFiles } from '../assets'
-import { withGeneratedMarkers } from './marker'
+import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './marker'
 import type {
   CommandSpec,
   DeviceListing,
@@ -215,6 +215,28 @@ const applicationIdFor = (ctx: PlatformContext): string => {
 /** Fully qualified so the manifest does not depend on the application id. */
 const ACTIVITY_CLASS = `${SHELL_PACKAGE}.MainActivity`
 
+/**
+ * The configuration changes MainActivity handles itself instead of being
+ * recreated: size and orientation, density, font scale, night mode, locale
+ * and keyboard. Compose recomposes with the new values. The runtime, and the
+ * running script, then end only when the activity finishes or the system
+ * reclaims it, which is when WearRuntime.shutdown clears its hooks.
+ */
+export const ACTIVITY_CONFIG_CHANGES = [
+  'orientation',
+  'screenSize',
+  'smallestScreenSize',
+  'screenLayout',
+  'density',
+  'fontScale',
+  'uiMode',
+  'locale',
+  'layoutDirection',
+  'keyboard',
+  'keyboardHidden',
+  'navigation',
+].join('|')
+
 /** Backup rules of the SecureStorage values file, set by the manifest when the capability is on. */
 const SECURE_STORAGE_PREFS_FILE = 'wear_secure_storage.xml'
 const BACKUP_RULES = 'wear_backup_rules'
@@ -246,9 +268,8 @@ const dataExtractionRulesXml = `<?xml version="1.0" encoding="utf-8"?>
 `
 
 /**
- * Health Services client library. 1.0.0 is the release built with a Kotlin
- * version the shell's Kotlin 1.9 compiler reads; the 1.1 line is built with
- * Kotlin 2.1 and comes with the shell's move to Kotlin 2.
+ * Health Services client library. The 1.1 line is built with Kotlin 2.1, the
+ * version of the shell's Kotlin compiler (KOTLIN_VERSION).
  */
 export const HEALTH_SERVICES_VERSION = '1.1.0'
 
@@ -399,9 +420,13 @@ ${caps.secureStorage ? `      android:dataExtractionRules="@xml/${EXTRACTION_RUL
          (developer.android.com/training/wearables/packaging). -->
     <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
 
+    <!-- The UI is Compose only, which recomposes with the new configuration, so
+         these changes do not recreate the activity: the script engine lives as
+         long as the activity (developer.android.com/guide/topics/resources/runtime-changes). -->
     <activity
         android:name="${ACTIVITY_CLASS}"
         android:exported="true"
+        android:configChanges="${ACTIVITY_CONFIG_CHANGES}"
         android:theme="@style/Theme.App.Starting">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
@@ -553,9 +578,18 @@ const themesXml = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `
 
-/** The generated wrapper script, when "gradle wrapper" has been run in the project. */
-const gradleCommand = (ctx: PlatformContext): string =>
-  fs.existsSync(path.join(ctx.platformDir, 'gradlew')) ? './gradlew' : 'gradle'
+/**
+ * The wrapper script "gradle wrapper" created in the project, or the system
+ * Gradle. On Windows the wrapper is gradlew.bat, which the CLI starts through
+ * cmd.exe with checked arguments (exec.ts).
+ */
+export const gradleCommand = (
+  ctx: PlatformContext,
+  host: NodeJS.Platform = process.platform,
+): string => {
+  const wrapper = host === 'win32' ? 'gradlew.bat' : 'gradlew'
+  return fs.existsSync(path.join(ctx.platformDir, wrapper)) ? `./${wrapper}` : 'gradle'
+}
 
 /** Keys of `keystore.properties`, as in the signing setup at developer.android.com/studio/publish/app-signing. */
 export const KEYSTORE_KEYS = ['storePassword', 'keyPassword', 'keyAlias', 'storeFile'] as const
@@ -778,8 +812,8 @@ dependencies {
   implementation 'androidx.wear.compose:compose-foundation:1.4.0'
   // The glyphs of icon nodes. compose-material 1.4.0 pulls this artifact (1.7.0)
   // as a runtime-only dependency, so its Icons.* references do not compile
-  // without this line. The core set only (about 0.8 MB as an aar, shrunk to the
-  // icons used in release builds); never the extended set:
+  // without this line. The core set only (about 0.8 MB as an aar, all of which
+  // ships, because release builds are not shrunk); never the extended set:
   // developer.android.com/jetpack/androidx/releases/compose-material
   implementation 'androidx.compose.material:material-icons-core:1.7.0'
   // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
@@ -884,8 +918,75 @@ ${
   androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.7.5'
   debugImplementation 'androidx.compose.ui:ui-test-manifest:1.7.5'
 }
-`
+
+${releaseBundleCheckGradle}
+${appIncludesGradle}`
 }
+
+/**
+ * Fails a release build of the app module whose bundled script is a
+ * development bundle. The check is a task whose output is a (generated,
+ * empty) assets folder of the release variant, so it runs before the assets
+ * are merged (developer.android.com/build/extend-agp: inputs are wired
+ * through the Variant API, not through AGP's task names).
+ */
+const releaseBundleCheckGradle = `// A release build must not ship a development bundle (one written by "wear sync --dev").
+abstract class WearReleaseBundleCheck extends DefaultTask {
+  @InputFiles
+  abstract ConfigurableFileCollection getBundle()
+
+  @OutputDirectory
+  abstract DirectoryProperty getOutputDir()
+
+  @TaskAction
+  void check() {
+    def file = bundle.singleFile
+    if (!file.exists()) {
+      throw new GradleException('app/src/main/assets/app/app.js is missing. Run "wear sync wearos" or "wear build wearos --release" first.')
+    }
+    def head = new byte[${DEV_BUNDLE_MARKER.length}]
+    def read = file.withInputStream { it.read(head) }
+    if (read == head.length && new String(head, 'UTF-8') == '${DEV_BUNDLE_MARKER}') {
+      throw new GradleException('${devBundleMessage('app/src/main/assets/app/app.js', 'wearos')}')
+    }
+  }
+}
+
+def wearReleaseBundleCheck = tasks.register('wearReleaseBundleCheck', WearReleaseBundleCheck) {
+  bundle.from(layout.projectDirectory.file('src/main/assets/app/app.js'))
+  outputDir = layout.buildDirectory.dir('generated/wear/releaseBundleCheck')
+}
+
+androidComponents {
+  onVariants(selector().withBuildType('release')) { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(wearReleaseBundleCheck) { it.outputDir }
+  }
+}
+`
+
+/** File names of the app-owned Gradle script and manifest, in platforms/wearos/app. */
+export const APP_GRADLE = 'app.gradle'
+export const APP_MANIFEST = 'app-manifest.xml'
+
+/**
+ * The app's own additions, in files the CLI never writes: a Gradle script
+ * applied after this one, and a manifest added to every variant with
+ * ManifestFiles.addStaticManifestFile (AGP 8.3.1 and later), which the
+ * manifest merger gives the highest priority.
+ */
+const appIncludesGradle = `// App-owned additions ("wear sync" never writes these files): a Gradle script
+// applied here, and a manifest merged into every variant with the highest priority.
+if (file('${APP_GRADLE}').exists()) {
+  apply from: '${APP_GRADLE}'
+}
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    if (file('${APP_MANIFEST}').exists()) {
+      variant.sources.manifests.addStaticManifestFile('${APP_MANIFEST}')
+    }
+  }
+}
+`
 
 /**
  * Version code of the phone app. Play needs a watch APK's version code to be
@@ -1088,7 +1189,12 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
       // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
       // developer.android.com/build/releases/about-agp. The wrapper JAR and
       // scripts come from "gradle wrapper" (docs.gradle.org/current/userguide/gradle_wrapper.html).
-      { path: 'gradle/wrapper/gradle-wrapper.properties', content: GRADLE_WRAPPER_PROPERTIES },
+      {
+        // "gradle wrapper" rewrites it when the wrapper scripts are created.
+        path: 'gradle/wrapper/gradle-wrapper.properties',
+        content: GRADLE_WRAPPER_PROPERTIES,
+        toolRewrites: true,
+      },
       { path: 'app/build.gradle', content: appBuildGradle(ctx) },
       { path: `${resDir}/values/themes.xml`, content: themesXml },
       { path: `${resDir}/drawable/splash_screen.xml`, content: splashScreenXml },
@@ -1265,8 +1371,11 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
       },
       { path: devChannelTestPath(packagePath), content: devChannelTestKt() },
       {
+        // It drives the starter screen, so it is the app's to change: created
+        // once, never overwritten.
         path: `${androidTestDir}/RenderInteractionTest.kt`,
         content: renderInteractionTestKt(),
+        scaffold: true,
       },
       {
         path: 'app/src/main/java/wearjs/app/AppPlugins.kt',
@@ -1281,7 +1390,7 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
         path: '.gitignore',
         // The signing settings and keys must never be committed. "wear sync"
         // copies google-services.json in from wearos.googleServicesFile.
-        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n${GOOGLE_SERVICES_TARGET}\n`,
+        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n${GOOGLE_SERVICES_TARGET}\n.wear/orig/\n`,
       },
     ])
   },
@@ -1396,11 +1505,24 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
           phones,
         )
       }
+      // One device, named in every step: "gradle installDebug" installs on every
+      // attached device, and a bare adb command fails when more than one is
+      // attached. An emulator comes first, as for "wear dev --target wearos".
+      const target = attached.find(d => isEmulator(d.serial)) ?? attached[0]
       return [
-        { command: gradleCommand(ctx), args: ['installDebug'] },
+        { command: gradleCommand(ctx), args: ['assembleDebug'] },
+        { command: 'adb', args: ['-s', target.serial, 'install', '-r', APP_DEBUG_APK] },
         {
           command: 'adb',
-          args: ['shell', 'am', 'start', '-n', `${applicationId}/${ACTIVITY_CLASS}`],
+          args: [
+            '-s',
+            target.serial,
+            'shell',
+            'am',
+            'start',
+            '-n',
+            `${applicationId}/${ACTIVITY_CLASS}`,
+          ],
         },
       ]
     }

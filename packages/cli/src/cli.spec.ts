@@ -4,6 +4,7 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { transformSync } from 'esbuild'
 import { ConfigError, loadConfig, validateConfig } from './config'
+import { spawnPlan } from './exec'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
@@ -447,6 +448,7 @@ describe('vendor commands', () => {
           return { code: 0 }
         },
         checker: () => true,
+        hostPlatform: 'darwin' as const,
         capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
         freeDiskGb: () => 100,
       },
@@ -516,8 +518,10 @@ describe('vendor commands', () => {
 
     const connected = okDeps({ adb: 'List of devices attached\nemulator-5554\tdevice\n' })
     const { executed } = await runPlatform(dir, 'wearos', connected.deps)
-    expect(executed.map(c => c.command)).toEqual(['gradle', 'adb'])
-    const start = connected.calls.find(c => c.command === 'adb')!
+    expect(executed.map(c => c.command)).toEqual(['gradle', 'adb', 'adb'])
+    expect(executed[0].args).toEqual(['assembleDebug'])
+    expect(executed[1].args.slice(0, 3)).toEqual(['-s', 'emulator-5554', 'install'])
+    const start = connected.calls.filter(c => c.command === 'adb')[1]
     expect(start.args.join(' ')).toContain('com.example.mywatch/wearjs.shell.MainActivity')
 
     const offline = okDeps({ adb: 'List of devices attached\nemulator-5554\toffline\n' })
@@ -544,9 +548,68 @@ describe('vendor commands', () => {
       checker: () => false,
       capture: async () => ({ code: 0, stdout: '' }),
       freeDiskGb: () => 100,
+      hostPlatform: 'darwin' as const,
     }
 
     await expect(buildPlatform(dir, 'watchos', deps)).rejects.toThrow(/XcodeGen/)
+  })
+
+  it('checks a tool before device discovery uses it, with the same install hint', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'wearos')
+    const captured: string[] = []
+    const deps = {
+      runner: async () => ({ code: 0 }),
+      checker: (command: string) => command !== 'adb',
+      capture: async (command: string) => {
+        captured.push(command)
+        throw Object.assign(new Error(`spawn ${command} ENOENT`), { code: 'ENOENT' })
+      },
+      freeDiskGb: () => 100,
+    }
+    await expect(runPlatform(dir, 'wearos', deps)).rejects.toThrow(
+      /^"adb" was not found on your PATH\. Install it: Android SDK platform-tools/,
+    )
+    expect(captured).toEqual([])
+  })
+
+  it('stops watchOS commands on a host other than macOS before anything runs', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = okDeps()
+    const message =
+      'Apple watchOS projects are built with Xcode, which runs on macOS only; this computer runs linux. ' +
+      '"wear sync watchos" works here; build, run and open the project on a Mac.'
+    const linux = { ...deps, hostPlatform: 'linux' as const }
+    await expect(buildPlatform(dir, 'watchos', linux)).rejects.toThrow(message)
+    await expect(runPlatform(dir, 'watchos', linux)).rejects.toThrow(message)
+    await expect(openPlatform(dir, 'watchos', deps, 'win32')).rejects.toThrow(
+      /this computer runs win32/,
+    )
+    expect(calls).toEqual([])
+    // Wear OS builds anywhere.
+    addPlatform(dir, 'wearos')
+    await expect(buildPlatform(dir, 'wearos', linux)).resolves.toHaveLength(1)
+  })
+
+  it('starts a .bat file through cmd.exe on Windows with checked, quoted arguments', () => {
+    expect(
+      spawnPlan('./gradlew.bat', ['assembleDebug', ':app:compileReleaseKotlin'], 'win32'),
+    ).toEqual({
+      command: process.env.ComSpec ?? 'cmd.exe',
+      args: ['/d', '/s', '/c', '"".\\gradlew.bat" "assembleDebug" ":app:compileReleaseKotlin""'],
+      windowsVerbatimArguments: true,
+    })
+    expect(() => spawnPlan('./gradlew.bat', ['a & calc'], 'win32')).toThrow(
+      /characters that the Windows command shell would interpret/,
+    )
+    expect(spawnPlan('adb', ['devices'], 'win32')).toEqual({ command: 'adb', args: ['devices'] })
+    expect(spawnPlan('./gradlew', ['assembleDebug'], 'darwin')).toEqual({
+      command: './gradlew',
+      args: ['assembleDebug'],
+    })
   })
 
   it('doctor reports node and per-platform tools', () => {
@@ -663,6 +726,7 @@ describe('deploying to a real watch', () => {
           return { code: 0 }
         },
         checker: () => true,
+        hostPlatform: 'darwin' as const,
         capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
         freeDiskGb: () => freeGb,
       },

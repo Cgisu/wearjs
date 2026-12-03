@@ -271,6 +271,20 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     }
   }
 
+  /// \`prefix\`, then the error's text, marked with the code its HealthKit error
+  /// stands for (WearError in WearPolicy.swift).
+  static func failure(_ prefix: String, _ error: Error) -> String {
+    let code: WearErrorCode
+    switch (error as? HKError)?.code {
+    case .errorAuthorizationDenied?, .errorAuthorizationNotDetermined?: code = .permissionDenied
+    case .errorHealthDataUnavailable?, .errorHealthDataRestricted?: code = .unavailable
+    case .errorUserCanceled?: code = .cancelled
+    case .errorInvalidArgument?: code = .invalidArgument
+    default: code = WearError.code(for: error)
+    }
+    return WearError.message(code, "\\(prefix): \\(error.localizedDescription)")
+  }
+
   func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
@@ -379,7 +393,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       success, error in
       self.queue.async {
         if let error = error {
-          complete(nil, "Health.requestPermissions failed: \\(error.localizedDescription)")
+          complete(nil, Self.failure("Health.requestPermissions failed", error))
         } else {
           let answer = WearHealthModel.granted(success ? metrics : [], daily: success ? daily : [])
           complete(WearHealthModel.json(answer), nil)
@@ -485,7 +499,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
           if (error as? HKError)?.code == .errorNoData {
             answer(nil, Date(), "stored")
           } else {
-            complete(nil, "Health.readHeartRate failed: \\(error.localizedDescription)")
+            complete(nil, Self.failure("Health.readHeartRate failed", error))
           }
           return
         }
@@ -564,7 +578,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
             nil,
             "Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first")
         } else {
-          complete(nil, "Health.getDailyTotals failed: \\(error.localizedDescription)")
+          complete(nil, Self.failure("Health.getDailyTotals failed", error))
         }
         return
       }
@@ -665,13 +679,14 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
             self.abandon()
             complete(
               nil,
-              "Health.startWorkout failed: \\(error?.localizedDescription ?? "the workout could not begin")")
+              error.map { Self.failure("Health.startWorkout failed", $0) }
+                ?? "Health.startWorkout failed: the workout could not begin")
           }
         }
       }
     } catch {
       state.startFailed()
-      complete(nil, "Health.startWorkout failed: \\(error.localizedDescription)")
+      complete(nil, Self.failure("Health.startWorkout failed", error))
     }
   }
 
@@ -696,7 +711,8 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
             let answer = self.endAnswer
             self.endAnswer = nil
             self.abandon()
-            answer?(nil, failure.map { "Health.endWorkout failed: \\($0)" })
+            // The system's text is not matched against the wording rules.
+            answer?(nil, failure.map { WearError.message(.nativeError, "Health.endWorkout failed: \\($0)") })
           }
         }
         if let collectionError = collectionError {
@@ -772,7 +788,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       let answer = self.endAnswer
       self.endAnswer = nil
       self.abandon()
-      answer?(nil, "Health.endWorkout failed: \\(error.localizedDescription)")
+      answer?(nil, Self.failure("Health.endWorkout failed", error))
     }
   }
 

@@ -71,6 +71,10 @@ storeFile=<path to my-release-key.jks, absolute or relative to platforms/wearos>
 
 Keep the key outside source control. Google Play signs the apps it distributes with its own key (Play App Signing); this one is the upload key ([Android: app signing](https://developer.android.com/studio/publish/app-signing)). Upload the bundle to a release in the Play Console ([Android: upload bundle](https://developer.android.com/studio/publish/upload-bundle)). Code shrinking is off in the generated release build; [ROADMAP.md](../../ROADMAP.md) lists keep rules for the script engine as remaining work.
 
+## A development bundle in a release build
+
+`wear sync --dev` and `wear dev` write a development bundle, which carries the developer-tools hook. A release build made in Xcode (the Release configuration, which an archive uses) or in Android Studio (the release variant) fails when the bundled `app.js` is one, and says to run `wear sync <platform>` or `wear build <platform> --release`. `wear build --release` writes a production bundle first. The check reads the first line of the script, which only development bundles have; debug builds do not run it.
+
 ## What the commands do not do
 
 - They do not upload to App Store Connect or Google Play.

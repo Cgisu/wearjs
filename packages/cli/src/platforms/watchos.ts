@@ -41,7 +41,7 @@ import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from '
 import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
 import { resolveCapabilities, type ShellCapabilities } from './capabilities'
 import { assetFiles } from '../assets'
-import { withGeneratedMarkers } from './marker'
+import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { resolveIcon } from './icon'
 import { releaseCommands } from './watchos-release'
@@ -235,6 +235,25 @@ const entitlementProperties = (capabilities: ShellCapabilities, config: WearConf
     : []),
 ]
 
+/** The app-owned XcodeGen spec that project.yml includes when it exists, in platforms/watchos. */
+export const APP_YML = 'app.yml'
+
+/**
+ * The Release-only check of the bundled script: a Release build of a
+ * development bundle fails with an error Xcode shows. Debug builds skip it.
+ */
+export const releaseBundleCheckScript = `if [ "$CONFIGURATION" = "Release" ]; then
+  if [ ! -f "$SRCROOT/app/app.js" ]; then
+    echo "error: app/app.js is missing. Run \\"wear sync watchos\\" or \\"wear build watchos --release\\" first."
+    exit 1
+  fi
+  if [ "$(head -c ${DEV_BUNDLE_MARKER.length} "$SRCROOT/app/app.js")" = "${DEV_BUNDLE_MARKER}" ]; then
+    echo ${JSON.stringify(`error: ${devBundleMessage('app/app.js', 'watchos')}`).replace(/\$/g, '\\$')}
+    exit 1
+  fi
+fi
+`
+
 const projectYml = (ctx: PlatformContext): string => {
   const bundleId = bundleIdFor(ctx)
   const watchId = watchAppBundleId(ctx)
@@ -373,8 +392,17 @@ const projectYml = (ctx: PlatformContext): string => {
       properties:
 ${entitlements.map(line => `        ${line}\n`).join('')}`
     : ''
+  // The app's own additions (targets, settings, Info.plist keys, entitlements)
+  // in a file the CLI never writes, merged by XcodeGen; included once it exists.
+  const appInclude = fs.existsSync(path.join(ctx.platformDir, APP_YML))
+    ? `# App-owned additions, merged by XcodeGen; "wear sync" never writes ${APP_YML}.
+include:
+  - path: ${APP_YML}
+    relativePaths: true
+`
+    : ''
   return `name: ${name}
-options:
+${appInclude}options:
   bundleIdPrefix: ${bundleId.split('.').slice(0, -1).join('.') || bundleId}
   # The watch app's Info.plist has no App Transport Security exception, so a
   # Release build carries none. Debug builds talk plain HTTP to the dev server
@@ -401,6 +429,14 @@ targets:
       - path: app
         type: folder
         buildPhase: resources
+    preBuildScripts:
+      # A Release build (an archive for the store) must not ship a development
+      # bundle, which starts with the line a production bundle never has.
+      - name: Check the app script
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(SRCROOT)/app/app.js
+        script: ${yamlString(releaseBundleCheckScript)}
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ${watchId}
       SWIFT_OBJC_BRIDGING_HEADER: Sources/WearBridging.h
@@ -518,6 +554,8 @@ const quickjsFiles = (): GeneratedFile[] =>
 export const watchosPlatform: PlatformDefinition = {
   name: 'watchos',
   displayName: 'Apple watchOS',
+  // Xcode, xcodebuild and the watchOS SDK exist on macOS only.
+  hosts: ['darwin'],
   docsUrl: 'https://developer.apple.com/documentation/watchos-apps',
   appAssetDir: 'app',
   generate: ctx =>
@@ -651,8 +689,11 @@ export const watchosPlatform: PlatformDefinition = {
       },
       { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
       {
+        // It drives the starter screen, so it is the app's to change: created
+        // once, never overwritten.
         path: 'UITests/RenderInteractionUITests.swift',
         content: renderInteractionUITestsSwift,
+        scaffold: true,
       },
       { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
       { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
@@ -660,7 +701,7 @@ export const watchosPlatform: PlatformDefinition = {
       ...assetFiles(ctx, 'app'),
       {
         path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${entitlementProperties(resolveCapabilities(ctx.config), ctx.config).length ? `${WATCH_ENTITLEMENTS}\n` : ''}build/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n`,
+        content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${WATCH_ENTITLEMENTS}\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n.wear/orig/\n`,
       },
     ]),
   buildCommands: (ctx, options: TargetOptions = {}) => {
@@ -701,6 +742,7 @@ export const watchosPlatform: PlatformDefinition = {
           // (the default DerivedData location is per-user and hashed).
           '-derivedDataPath',
           'build',
+          ...parallelJobsArgs(),
           'build',
         ],
       },
@@ -830,6 +872,7 @@ export const watchosPlatform: PlatformDefinition = {
           ...(launch ? ['-configuration', 'Debug'] : []),
           '-derivedDataPath',
           'build',
+          ...parallelJobsArgs(),
           'build',
         ],
       },

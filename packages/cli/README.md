@@ -32,12 +32,17 @@ npx wear open wearos          # Android Studio
 
 `wear add <platform>` creates `platforms/watchos` or `platforms/wearos`. These projects are
 managed by the CLI: `wear sync` regenerates them whenever the CLI or `wear.config.json` changes
-what they contain, and lists the files it manages in `platforms/<name>/.wear/generated.json`.
-Change the configuration and run `wear sync` rather than editing generated files.
+what they contain, and lists the files it manages, with a hash of each, in
+`platforms/<name>/.wear/generated.json`. Change the configuration and run `wear sync` rather
+than editing generated files: a hand-edited generated file is replaced, and the edited copy is
+kept in `platforms/<name>/.wear/orig/` with a warning.
 
 Native code of your own lives in files that `wear sync` creates when missing and never
 overwrites: `Native/AppPlugins.swift` in the watchOS project and
-`app/src/main/java/wearjs/app/AppPlugins.kt` in the Wear OS project.
+`app/src/main/java/wearjs/app/AppPlugins.kt` in the Wear OS project, as do the interaction
+tests. Settings for the native projects go in files the CLI never writes:
+`platforms/wearos/app/app.gradle`, `platforms/wearos/app/app-manifest.xml` and
+`platforms/watchos/app.yml`.
 
 ## Commands
 

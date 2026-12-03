@@ -89,7 +89,11 @@ ${
     // Must run before the superclass onCreate (developer.android.com/training/wearables/apps/splash-screen).
     installSplashScreen()
     super.onCreate(savedInstanceState)
-    runtime = WearRuntime(this, model)
+    // The runtime and the plugin sources hold the application context, never
+    // this activity: some of them live in process-wide objects that outlast it.
+    // What needs the activity (permission prompts, the sign-in sheet) is handed
+    // over below and cleared again in WearRuntime.shutdown.
+    runtime = WearRuntime(applicationContext, model)
 ${
   capabilities.signIn
     ? `    // Credential Manager shows its sheet from this activity, and the sign-in
@@ -332,6 +336,11 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   internal val timers = mutableMapOf<Int, Runnable>()
   private val plugins = mutableMapOf<String, WearPluginHandler>()
   /**
+   * The plugins the shell registered itself, whose messages are classified by
+   * their wording (WearError.classify). Filled once they are registered.
+   */
+  private val builtInPlugins = mutableSetOf<String>()
+  /**
    * Identifies the running script; written on the engine thread only. A timer,
    * a fetch or a plugin call remembers the value it was started under, and its
    * answer is dropped when the value has moved on, because ids such as timer 1
@@ -378,7 +387,8 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}${capabilities.signIn ? '    registerSignInPlugin()\n' : ''}${capabilities.attestation ? '    registerAttestationPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}${capabilities.signIn ? '    registerSignInPlugin()\n' : ''}${capabilities.attestation ? '    registerAttestationPlugin()\n' : ''}    builtInPlugins.addAll(plugins.keys)
+    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -425,19 +435,33 @@ ${
     val prefs = appContext.getSharedPreferences("wear", Context.MODE_PRIVATE)
     registerPlugin("Storage") { method, argsJson, complete ->
       val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
-      val key = args.optString("key", "")
+      // A key and a value are strings, as on watchOS: anything else is refused, not coerced.
+      val key = args.opt("key") as? String
       when (method) {
         "get" -> {
+          if (key == null) {
+            complete(null, "Storage.get needs a key")
+            return@registerPlugin
+          }
           val value = prefs.getString(key, null)
           val result = JSONObject()
           result.put("value", value ?: JSONObject.NULL)
           complete(result.toString(), null)
         }
         "set" -> {
-          prefs.edit().putString(key, args.optString("value", "")).apply()
+          val value = args.opt("value") as? String
+          if (key == null || value == null) {
+            complete(null, "Storage.set needs key and value")
+            return@registerPlugin
+          }
+          prefs.edit().putString(key, value).apply()
           complete(null, null)
         }
         "remove" -> {
+          if (key == null) {
+            complete(null, "Storage.remove needs a key")
+            return@registerPlugin
+          }
           prefs.edit().remove(key).apply()
           complete(null, null)
         }
@@ -467,9 +491,9 @@ ${
       val outcome: Pair<String?, String?> = try {
         secureStorageCall(prefs, cipher, method, argsJson)
       } catch (e: SecureEnvelopeException) {
-        Pair(null, "SecureStorage.$method failed: \${e.message}")
+        Pair(null, WearError.message(WearErrorCode.NATIVE_ERROR, "SecureStorage.$method failed: \${e.message}"))
       } catch (e: Exception) {
-        Pair(null, "SecureStorage.$method failed: \${e.javaClass.simpleName}: \${e.message}")
+        Pair(null, WearError.message(WearError.code(e), "SecureStorage.$method failed: \${e.javaClass.simpleName}: \${e.message}"))
       }
       complete(outcome.first, outcome.second)
     }
@@ -573,12 +597,16 @@ ${
    * button that opened the app waits in a process-wide buffer; this runtime
    * announces it to the script with the internal event \`actions\`.
    */
+  /** This runtime's hook in WearNotificationActions; shutdown removes it. */
+  private lateinit var notificationsArrive: () -> Unit
+
   private fun registerNotificationsPlugin() {
     val source = WearNotificationsSource(
       appContext,
       { names, done -> permissionPrompt?.invoke(names, done) ?: false },
     )
-    WearNotificationActions.onArrive = { emitPluginEvent("Notifications", "actions", "{}") }
+    notificationsArrive = { emitPluginEvent("Notifications", "actions", "{}") }
+    WearNotificationActions.onArrive = notificationsArrive
     registerPlugin("Notifications") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 `
@@ -884,9 +912,16 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
     }
   }
 
+  /**
+   * Ends this runtime when its activity is destroyed. The activity declares the
+   * configuration changes it handles itself (AndroidManifest.xml), so that is
+   * when it finishes or the system reclaims it, not on a rotation or a font
+   * change. Every process-wide hook this runtime set is cleared, so nothing
+   * outside keeps it, or the activity, alive.
+   */
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}${capabilities.signIn ? '    signInSource.detach()\n' : ''}${capabilities.attestation ? '    attestationSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}${capabilities.signIn ? '    signInSource.detach()\n    signInActivity = null\n' : ''}${capabilities.attestation ? '    attestationSource.detach()\n' : ''}${capabilities.sessions ? '    sessionsSource.detach()\n' : ''}${capabilities.notifications ? '    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null\n' : ''}${capabilities.health || capabilities.notifications || capabilities.motion || capabilities.location ? '    permissionPrompt = null\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()
@@ -894,9 +929,15 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
     jsThread.quitSafely()
   }
 
-  /** Register a native plugin so JS calls through @wearjs/core reach it. */
+  /**
+   * Register a native plugin so JS calls through @wearjs/core reach it. A
+   * handler registered here after the built-in ones (registerAppPlugins)
+   * replaces a built-in one of the same name, and its unmarked error messages
+   * reach the script as NATIVE_ERROR.
+   */
   fun registerPlugin(name: String, handler: WearPluginHandler) {
     plugins[name] = handler
+    builtInPlugins.remove(name)
   }
 
   /**
@@ -1104,20 +1145,34 @@ ${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneL
     if (handler == null) {
       val capability = DISABLED_PLUGINS[plugin]
       val message = if (capability != null) {
-        "$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync"
+        WearError.message(
+          WearErrorCode.DISABLED,
+          "$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync",
+        )
       } else {
-        "$plugin.$method is not implemented on wearos"
+        WearError.message(WearErrorCode.NOT_IMPLEMENTED, "$plugin.$method is not implemented on wearos")
       }
-      respond(callbackId, null, message, owner)
+      respond(callbackId, null, message, false, owner)
       return
     }
+    // The wording of the built-in plugins' messages gives an unmarked one its code.
+    val classify = plugin in builtInPlugins
     handler(method, argsJson) { dataJson, errorMessage ->
-      respond(callbackId, dataJson, errorMessage, owner)
+      respond(callbackId, dataJson, errorMessage, classify, owner)
     }
   }
 
-  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?, owner: Int) {
-    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", errorMessage ?: ""), owner)
+  /**
+   * Answers a bridge call. An error goes with its code as the fourth argument
+   * (WearError in WearPolicy.kt); a success has three.
+   */
+  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?, classify: Boolean, owner: Int) {
+    if (errorMessage == null) {
+      callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", ""), owner)
+      return
+    }
+    val (code, message) = WearError.resolve(errorMessage, classify)
+    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", message, code.name), owner)
   }
 }
 `
@@ -1668,19 +1723,19 @@ private fun GlyphIcon(
 
 /**
  * Decodes the images bundled in the app's assets (\`app/assets/...\`, copied
- * there by \`wear sync\`) once and keeps the result for the life of the process;
- * the files total at most 8 MB at sync, and each decode is downsampled to the
- * screen width. A source that is rejected, missing or undecodable is remembered
- * as a failure, logged once like the shell's other errors, and drawn as a
- * placeholder without being read again.
+ * there by \`wear sync\`), each downsampled to the screen width, and keeps the
+ * most recently drawn ones (WearLruCache); the files total at most 8 MB at
+ * sync. A source that is rejected, missing or undecodable is remembered as a
+ * failure, logged once in debuggable builds, and drawn as a placeholder without
+ * being read again.
  */
 private object BundledImages {
   private const val FAILURE_LIMIT = 64
-  private val decoded = HashMap<String, ImageBitmap>()
+  private val decoded = WearLruCache<String, ImageBitmap>()
   private val failed = HashSet<String>()
 
   @Synchronized
-  fun load(assets: AssetManager, src: String, screenWidthPx: Int): ImageBitmap? {
+  fun load(assets: AssetManager, src: String, screenWidthPx: Int, debuggable: Boolean): ImageBitmap? {
     decoded[src]?.let { return it }
     if (src in failed) return null
     // The rule runs before any asset path is built from the source.
@@ -1707,7 +1762,8 @@ private object BundledImages {
         "the file is missing or cannot be read: " + e.message
       }
     }
-    android.util.Log.e("wear", "image " + src + ": " + problem)
+    // A release build logs nothing about the app's files.
+    WearLogPolicy.image(debuggable, src, problem)?.let { android.util.Log.e("wear", it) }
     if (failed.size < FAILURE_LIMIT) failed.add(src)
     return null
   }
@@ -1724,8 +1780,10 @@ private object BundledImages {
 private fun BundledImage(node: BodyNode.Image) {
   val context = LocalContext.current
   val widthPx = context.resources.displayMetrics.widthPixels
+  val debuggable =
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
   val bitmap = remember(node.src, widthPx) {
-    BundledImages.load(context.assets, node.src, widthPx)
+    BundledImages.load(context.assets, node.src, widthPx, debuggable)
   }
   if (bitmap == null) {
     // Same treatment as a node this shell cannot draw, with the file name.

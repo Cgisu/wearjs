@@ -5,6 +5,8 @@
  * native funnel `__wearHost(op, payload)`. One template, both shells —
  * only the platform name and bridge global differ.
  */
+import { BRIDGE_VERSION } from './error-codes'
+
 export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
   const bridgeGlobal = platform === 'watchos' ? 'WearWatchosBridge' : 'WearAndroidBridge'
   return `// wear.js runtime prelude. Runs before app code inside the shell's JS engine.
@@ -12,6 +14,9 @@ export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
   'use strict'
 
   global.WEAR_PLATFORM = '${platform}'
+  // The bridge protocol this shell speaks: __wearNativeResponse(callbackId,
+  // dataJson, errorMessage, errorCode), with the code on errors only.
+  global.__wearBridgeVersion = ${BRIDGE_VERSION}
   global.${bridgeGlobal} = {
     postMessage: function (message) {
       __wearHost('bridge', message)
@@ -91,6 +96,19 @@ export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
   // ---- fetch (backed by native URLSession via __wearHost) ----
   var fetchNextId = 1
   var fetchPending = {}
+  // Header values are text, as a browser's Headers makes them: a number or a
+  // boolean is sent as its string, and an undefined or null value is left out.
+  function headerText(headers) {
+    var out = {}
+    if (headers && typeof headers === 'object') {
+      for (var name in headers) {
+        if (Object.prototype.hasOwnProperty.call(headers, name) && headers[name] != null) {
+          out[name] = String(headers[name])
+        }
+      }
+    }
+    return out
+  }
   global.fetch = function (url, options) {
     options = options || {}
     return new Promise(function (resolve, reject) {
@@ -102,7 +120,7 @@ export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
           id: id,
           url: String(url),
           method: options.method || 'GET',
-          headers: options.headers || {},
+          headers: headerText(options.headers),
           body: typeof options.body === 'string' ? options.body : undefined,
         }),
       )
@@ -134,43 +152,3 @@ export const makeBootstrapJs = (platform: 'watchos' | 'wearos'): string => {
 })(globalThis)
 `
 }
-
-/** Starter Glance app written by `wear init` into `<appDir>/app.js`. */
-export const starterAppJs = `import { defineApp, screen, metric, list, button, progressRing } from '@wearjs/ui'
-
-const app = defineApp({
-  state: {
-    heartRate: 72,
-    goal: 0.65,
-  },
-  screens: {
-    home: ({ state, navigate }) =>
-      screen({
-        title: 'Workouts',
-        body: [
-          metric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
-          progressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
-          list({
-            items: [
-              { id: 'run', label: 'Outdoor Run' },
-              { id: 'swim', label: 'Pool Swim' },
-            ],
-            // Hand the tapped workout to the detail screen as a route param —
-            // no need to stash it in global state.
-            onSelect: id => navigate('detail', { workout: id }),
-          }),
-        ],
-      }),
-    detail: ({ params }) =>
-      screen({
-        title: 'Workout',
-        body: [
-          metric({ label: 'Selected', value: params.workout ?? '-' }),
-          button({ label: 'Done', onTap: () => app.back(), role: 'primary' }),
-        ],
-      }),
-  },
-})
-
-app.start()
-`
