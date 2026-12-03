@@ -1,4 +1,4 @@
-import { NODE_SPECS, PAYLOAD_SPEC } from './specs'
+import { COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -62,6 +62,11 @@ function checkProp(
         return
       }
       value.forEach((child, index) => checkNode(child, `${path}[${index}]`, false, problems))
+      checkUnique(
+        value.map(child => (isRecord(child) ? child.key : undefined)),
+        index => `${path}[${index}].key`,
+        problems,
+      )
       return
     case 'items': {
       if (!Array.isArray(value)) {
@@ -77,12 +82,40 @@ function checkProp(
         }
         checkProps(itemProps, item, itemPath, problems)
       })
+      // The id of a row is also its identity, so it is unique within its list.
+      if ('id' in itemProps) {
+        checkUnique(
+          value.map(item => (isRecord(item) ? item.id : undefined)),
+          index => `${path}[${index}].id`,
+          problems,
+        )
+      }
       return
     }
     case 'object':
       if (!isRecord(value)) problems.push(`${path}: expected object, got ${describe(value)}`)
       return
   }
+}
+
+/** Report each string that repeats an earlier one of `values`, with both paths. */
+function checkUnique(
+  values: unknown[],
+  pathOf: (index: number) => string,
+  problems: string[],
+): void {
+  const first = new Map<string, number>()
+  values.forEach((value, index) => {
+    if (typeof value !== 'string') {
+      return
+    }
+    const earlier = first.get(value)
+    if (earlier === undefined) {
+      first.set(value, index)
+    } else {
+      problems.push(`${pathOf(index)}: duplicate of ${pathOf(earlier)}`)
+    }
+  })
 }
 
 function checkProps(
@@ -116,6 +149,9 @@ function checkNode(node: unknown, path: string, isRoot: boolean, problems: strin
   if (!hasSpec(type) || (type === 'screen') !== isRoot) {
     problems.push(`${path}.type: unknown node type ${JSON.stringify(type)}`)
     return
+  }
+  if (!isRoot) {
+    checkProps(COMMON_NODE_PROPS, node, path, problems)
   }
   const before = problems.length
   checkProps(NODE_SPECS[type].props, node, path, problems)

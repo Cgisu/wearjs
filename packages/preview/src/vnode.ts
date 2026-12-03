@@ -20,7 +20,9 @@ export interface PreviewNode {
   /**
    * Location of the source node in the payload (`screen`, `body.0`,
    * `body.3.body.1`, `body.2.items.0`); empty for chrome such as the frame.
-   * Non-empty paths are also emitted as the `data-wear-path` attribute.
+   * A node with a `key` is addressed by it instead of its index (`body.k:start`,
+   * `body.k:settings.body.k:volume`). Non-empty paths are also emitted as the
+   * `data-wear-path` attribute, and an accepted key as `data-wear-key`.
    */
   path: string
 }

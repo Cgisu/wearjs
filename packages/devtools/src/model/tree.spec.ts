@@ -4,10 +4,19 @@ import { renderPreview } from '@wearjs/preview'
 import type { PreviewNode } from '@wearjs/preview'
 import type { RenderPayload } from '@wearjs/ui'
 import { ICON_NAMES, NODE_SPECS } from '@wearjs/ui/schema'
-import { describeNode, buildTree, findNode, pathTo, resolveSelection, visibleNodes } from './tree'
+import {
+  bodySegments,
+  describeNode,
+  buildTree,
+  findNode,
+  pathTo,
+  resolveSelection,
+  visibleNodes,
+} from './tree'
 import { ACTION_VALUES, LABEL_RULES, labelFor, numberCommand } from './tree'
 import { LIST_ITEM_TYPE, handlerProps, nodeReference, platformSupport } from './reference'
 import type { NodeAction, TreeNode } from './types'
+import { nodeWarnings } from './warnings'
 
 const allNodes = JSON.parse(
   fs.readFileSync(
@@ -72,8 +81,8 @@ describe('outline of all-nodes.json', () => {
     expect(at('body.5.items.0').label).toBe('Outdoor Run · 5.2 km')
     expect(at('body.6').label).toBe('Stop')
     expect(at('body.7').label).toBe('Haptics (on)')
-    expect(at('body.9').label).toBe('3 children')
-    expect(at('body.9.body.2.body.1').label).toBe('Alert: 9')
+    expect(at('body.k:settings').label).toBe('3 children')
+    expect(at('body.k:settings.body.2.body.k:alert').label).toBe('Alert: 9')
     expect(at('body.10').label).toBe('heart')
     expect(at('body.11').label).toBe('Route map')
   })
@@ -128,7 +137,7 @@ describe('outline of all-nodes.json', () => {
       value: 'false',
       command: { value: 'false' },
     })
-    expect(at('body.9.body.1').action?.handlerId).toBe('h4')
+    expect(at('body.k:settings.body.k:inner').action?.handlerId).toBe('k:settings/inner#onTap')
     expect(at('body.5').action).toBeUndefined()
     const withAction = flatten(tree).filter(node => node.action)
     expect(withAction.map(node => node.path)).toEqual([
@@ -136,8 +145,8 @@ describe('outline of all-nodes.json', () => {
       'body.5.items.1',
       'body.6',
       'body.7',
-      'body.9.body.1',
-      'body.12',
+      'body.k:settings.body.k:inner',
+      'body.k:volume',
       'body.13',
       'body.14',
       'body.15',
@@ -145,7 +154,7 @@ describe('outline of all-nodes.json', () => {
   })
 
   it('labels the number controls and chips', () => {
-    expect(at('body.12').label).toBe('Volume 0.4')
+    expect(at('body.k:volume').label).toBe('Volume 0.4')
     expect(at('body.13').label).toBe('3 reps')
     expect(at('body.14').label).toBe('Run (selected)')
     expect(at('body.15').label).toBe('Swim')
@@ -155,19 +164,19 @@ describe('outline of all-nodes.json', () => {
   })
 
   it('gives a slider and a stepper a number input and a suggested value', () => {
-    expect(at('body.12').action).toMatchObject({
+    expect(at('body.k:volume').action).toMatchObject({
       verb: 'Change',
-      handlerId: 'h5',
+      handlerId: 'k:volume#onChange',
       value: '0.5',
       input: { min: 0, max: 1, step: 0.1 },
     })
     expect(at('body.13').action).toMatchObject({
       verb: 'Change',
-      handlerId: 'h6',
+      handlerId: 'h4',
       value: '4',
       input: { min: 0, max: 10, step: 1 },
     })
-    expect(at('body.14').action).toMatchObject({ verb: 'Tap', handlerId: 'h7' })
+    expect(at('body.14').action).toMatchObject({ verb: 'Tap', handlerId: 'h5' })
     expect(at('body.14').action).not.toHaveProperty('input')
     // At the top the suggestion steps down; an unbounded stepper steps up.
     expect(ACTION_VALUES.slider({ value: 1 })).toBe('0.9')
@@ -176,10 +185,15 @@ describe('outline of all-nodes.json', () => {
   })
 
   it('turns typed text into the command of a number control', () => {
-    const action = at('body.12').action as NodeAction
+    const action = at('body.k:volume').action as NodeAction
     expect(numberCommand(action, ' 0.30000000000000004 ')).toEqual({
       ok: true,
-      value: { type: 'dispatchAction', handlerId: 'h5', renderId: 4, value: '0.30000000000000004' },
+      value: {
+        type: 'dispatchAction',
+        handlerId: 'k:volume#onChange',
+        renderId: 4,
+        value: '0.30000000000000004',
+      },
     })
     expect(numberCommand(action, '1')).toMatchObject({ ok: true })
     expect(numberCommand(action, '0')).toMatchObject({ ok: true })
@@ -312,9 +326,9 @@ describe('node details', () => {
 describe('selection and visible rows', () => {
   it('lists rows in order and skips collapsed branches', () => {
     expect(visibleNodes(tree, new Set()).length).toBe(flatten(tree).length)
-    const collapsed = visibleNodes(tree, new Set(['body.9']))
-    expect(collapsed.map(row => row.node.path)).not.toContain('body.9.body.0')
-    expect(collapsed.find(row => row.node.path === 'body.9')).toMatchObject({
+    const collapsed = visibleNodes(tree, new Set(['body.k:settings']))
+    expect(collapsed.map(row => row.node.path)).not.toContain('body.k:settings.body.0')
+    expect(collapsed.find(row => row.node.path === 'body.k:settings')).toMatchObject({
       expandable: true,
       expanded: false,
       depth: 1,
@@ -323,11 +337,11 @@ describe('selection and visible rows', () => {
   })
 
   it('finds the chain from the root to a node', () => {
-    expect(pathTo(tree, 'body.9.body.2.body.0').map(node => node.path)).toEqual([
+    expect(pathTo(tree, 'body.k:settings.body.2.body.0').map(node => node.path)).toEqual([
       'screen',
-      'body.9',
-      'body.9.body.2',
-      'body.9.body.2.body.0',
+      'body.k:settings',
+      'body.k:settings.body.2',
+      'body.k:settings.body.2.body.0',
     ])
     expect(pathTo(tree, 'body.99')).toEqual([])
   })
@@ -350,5 +364,89 @@ describe('malformed payloads', () => {
       screen: { type: 'screen', body: [null, 4, { type: 'card', body: 'x' }] },
     })
     expect(odd?.children.map(child => child.type)).toEqual(['unknown', 'unknown', 'card'])
+  })
+})
+
+describe('keyed nodes', () => {
+  const payload = (body: unknown[]): unknown => ({
+    version: 1,
+    screen: { type: 'screen', body },
+    canGoBack: false,
+  })
+  const pathsOf = (value: unknown): string[] =>
+    flatten(buildTree(value) as TreeNode).map(node => node.path)
+
+  it('uses the key as the path segment, with the same rule as the preview', () => {
+    const edge = payload([
+      { type: 'text', value: 'A', key: 'a' },
+      { type: 'text', value: 'B', key: 'a' },
+      { type: 'text', value: 'C', key: '' },
+      { type: 'text', value: 'D', key: 'x'.repeat(65) },
+      { type: 'text', value: 'E', key: 3 },
+      { type: 'spacer', key: 'a.body.0' },
+      { type: 'spacer', key: 'a-b c%' },
+      { type: 'card', key: 'a/b', body: [{ type: 'button', label: 'X', onTap: 'h1', key: 'x' }] },
+      { type: 'list', key: 'l', items: [{ id: 'r', label: 'R' }], onSelect: 'h2' },
+    ])
+    const mine = pathsOf(edge)
+    expect(mine).toEqual([
+      'screen',
+      'body.k:a',
+      'body.1',
+      'body.2',
+      'body.3',
+      'body.4',
+      'body.k:a%2Ebody%2E0',
+      'body.k:a%2Db%20c%25',
+      'body.k:a/b',
+      'body.k:a/b.body.k:x',
+      'body.k:l',
+      'body.k:l.items.0',
+    ])
+    const previewPaths: string[] = []
+    const walk = (node: PreviewNode): void => {
+      if (node.path) {
+        previewPaths.push(node.path)
+      }
+      node.children.forEach(walk)
+    }
+    walk(renderPreview(edge as RenderPayload, { skin: 'watchos' }))
+    expect(new Set(previewPaths)).toEqual(new Set(mine))
+    expect(bodySegments([{ key: 'k' }, {}, { key: 'k' }])).toEqual(['k:k', '1', '2'])
+  })
+
+  it('keeps a keyed node selected when a node is inserted before it', () => {
+    const before = buildTree(
+      payload([{ type: 'toggle', label: 'T', value: true, onChange: 'h1', key: 't' }]),
+    )
+    const after = buildTree(
+      payload([
+        { type: 'text', value: 'New' },
+        { type: 'toggle', label: 'T', value: true, onChange: 'h2', key: 't' },
+      ]),
+    )
+    const selected = { path: 'body.k:t', type: 'toggle' }
+    expect(findNode(before, selected.path)?.type).toBe('toggle')
+    expect(resolveSelection(after, selected)).toBe('body.k:t')
+    // Without a key, the selection follows the index.
+    expect(resolveSelection(after, { path: 'body.0', type: 'toggle' })).toBeNull()
+  })
+
+  it('shows key as a known prop of a body node, with no platform warning', () => {
+    const node = findNode(
+      buildTree(payload([{ type: 'button', label: 'B', onTap: 'h1', key: 'b' }])),
+      'body.k:b',
+    ) as TreeNode
+    const details = describeNode(node)
+    expect(details.props.find(prop => prop.name === 'key')).toMatchObject({
+      value: 'b',
+      kind: 'string',
+      unknown: false,
+      handler: false,
+    })
+    expect(nodeWarnings(node)).toEqual([])
+    expect(nodeReference('button')?.props.map(prop => prop.name)).toContain('key')
+    expect(nodeReference('screen')?.props.map(prop => prop.name)).not.toContain('key')
+    expect(nodeReference(LIST_ITEM_TYPE)?.props.map(prop => prop.name)).not.toContain('key')
   })
 })

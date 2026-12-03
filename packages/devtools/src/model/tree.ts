@@ -1,4 +1,4 @@
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { NODE_KEY_MAX_LENGTH, NODE_SPECS } from '@wearjs/ui/schema'
 import type { NodeSpec, NodeTypeName } from '@wearjs/ui/schema'
 import {
   LIST_ITEM_TYPE,
@@ -171,8 +171,36 @@ const actionFor = (
   }
 }
 
-const childPath = (path: string, prop: string, index: number): string =>
-  `${path === 'screen' ? '' : `${path}.`}${prop}.${index}`
+const childPath = (path: string, prop: string, segment: string): string =>
+  `${path === 'screen' ? '' : `${path}.`}${prop}.${segment}`
+
+/**
+ * The path segment of each node of a body: `k:<key>` for the first node with
+ * a given key (a string of 1 to 64 characters), its index otherwise, so a
+ * keyed node keeps its path, and with it the selection, when siblings are
+ * inserted or moved. `%`, `.`, `-` and white space in the key are
+ * percent-encoded. The preview (`@wearjs/preview`, `bodySegments`) emits the
+ * same paths as `data-wear-path`.
+ */
+export function bodySegments(nodes: readonly unknown[]): string[] {
+  const seen = new Set<string>()
+  return nodes.map((child, i) => {
+    const key = isRecord(child) ? child.key : undefined
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      key.length > NODE_KEY_MAX_LENGTH ||
+      seen.has(key)
+    ) {
+      return String(i)
+    }
+    seen.add(key)
+    const escaped = key.replace(/[%.\-\s]/g, c =>
+      c === '.' ? '%2E' : c === '-' ? '%2D' : encodeURIComponent(c),
+    )
+    return `k:${escaped}`
+  })
+}
 
 function build(value: unknown, path: string, renderId: number | undefined): TreeNode {
   const raw = isRecord(value) ? value : {}
@@ -191,14 +219,17 @@ function build(value: unknown, path: string, renderId: number | undefined): Tree
       const kind = spec.props[name].kind
       const list = raw[name]
       if (kind === 'nodes' && Array.isArray(list)) {
-        list.forEach((child, i) => children.push(build(child, childPath(path, name, i), renderId)))
+        const segments = bodySegments(list)
+        list.forEach((child, i) =>
+          children.push(build(child, childPath(path, name, segments[i]), renderId)),
+        )
       } else if (kind === 'items' && Array.isArray(list)) {
         rowsCarryAction = true
         list.forEach((item, i) => {
           const row = isRecord(item) ? item : {}
           const rowAction = actionFor(type, raw, renderId, row)
           children.push({
-            path: `${path}.${name}.${i}`,
+            path: childPath(path, name, String(i)),
             type: LIST_ITEM_TYPE,
             label: labelFor(LIST_ITEM_TYPE, row),
             props: row,

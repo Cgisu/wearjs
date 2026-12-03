@@ -7,7 +7,10 @@ import type {
 
 /** Where the tree outline and the preview meet: a node of the render payload. */
 export interface TreeNode {
-  /** Location in the payload, in the scheme of `@wearjs/preview` (`screen`, `body.3.body.1`, `body.2.items.0`). */
+  /**
+   * Location in the payload, in the scheme of `@wearjs/preview` (`screen`,
+   * `body.3.body.1`, `body.2.items.0`; `body.k:<key>` for a keyed node).
+   */
   readonly path: string
   /** The payload's node type, `listItem` for a list row, or the raw type of a node the schema does not know. */
   readonly type: string

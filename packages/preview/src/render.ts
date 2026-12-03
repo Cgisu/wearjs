@@ -228,6 +228,36 @@ const renderRing = (n: NodeOf<'progressRing'>, path: string): PreviewNode => {
 
 const isChip = (value: unknown): boolean => (value as { type?: unknown } | null)?.type === 'chip'
 
+/** Longest node key the schema accepts. */
+const KEY_MAX_LENGTH = 64
+
+/**
+ * The path segment of each node of a body: `k:<key>` for the first node with
+ * a given key (a string of 1 to 64 characters), its index otherwise. In the
+ * key, `%`, `.`, `-` and white space are percent-encoded, so a segment never
+ * contains the path separator and the inspector's row ids stay distinct. The
+ * inspector outline (`@wearjs/devtools`, `model/tree.ts`) uses the same rule.
+ */
+export const bodySegments = (nodes: readonly unknown[]): { segment: string; key?: string }[] => {
+  const seen = new Set<string>()
+  return nodes.map((child, i) => {
+    const key = (child as { key?: unknown } | null)?.key
+    if (
+      typeof key !== 'string' ||
+      key.length === 0 ||
+      key.length > KEY_MAX_LENGTH ||
+      seen.has(key)
+    ) {
+      return { segment: String(i) }
+    }
+    seen.add(key)
+    const escaped = key.replace(/[%.\-\s]/g, c =>
+      c === '.' ? '%2E' : c === '-' ? '%2D' : encodeURIComponent(c),
+    )
+    return { segment: `k:${escaped}`, key }
+  })
+}
+
 /**
  * The nodes of a body. Consecutive chips are drawn inside one row element, which
  * scrolls sideways in the watchOS skin and wraps in the Wear OS skin (the shells
@@ -236,8 +266,14 @@ const isChip = (value: unknown): boolean => (value as { type?: unknown } | null)
 const renderChildren = (nodes: unknown, path: string, ctx: Context): PreviewNode[] => {
   const out: PreviewNode[] = []
   let row: PreviewNode | undefined
-  ;(Array.isArray(nodes) ? nodes : []).forEach((child, i) => {
-    const rendered = renderBody(child, `${path}.${i}`, ctx)
+  const list = Array.isArray(nodes) ? nodes : []
+  const segments = bodySegments(list)
+  list.forEach((child, i) => {
+    const { segment, key } = segments[i]
+    const rendered = renderBody(child, `${path}.${segment}`, ctx)
+    if (key !== undefined) {
+      rendered.attrs['data-wear-key'] = key
+    }
     if (!isChip(child)) {
       row = undefined
       out.push(rendered)

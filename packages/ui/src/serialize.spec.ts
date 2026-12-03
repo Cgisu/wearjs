@@ -1,8 +1,10 @@
 import * as fs from 'fs'
 import * as path from 'path'
+import { setErrorReporter } from '@wearjs/core'
 import {
   button,
   card,
+  chip,
   divider,
   icon,
   image,
@@ -11,10 +13,14 @@ import {
   progressRing,
   screen,
   sectionHeader,
+  slider,
   spacer,
+  stepper,
   text,
   toggle,
 } from './builders'
+import type { AuthoredBodyNode } from './builders'
+import type { BodyNode, ScreenNode } from './schema/nodes'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { SCHEMA_VERSION } from './schema/nodes'
 import { defineTheme, resetTheme } from './theme'
@@ -227,5 +233,184 @@ describe('theme', () => {
 
     defineTheme({ accent: '#4df08c', critical: '#f0645a' })
     expect(renderPayload(tree, false).theme).toEqual({ accent: '#4df08c', critical: '#f0645a' })
+  })
+})
+
+describe('keys', () => {
+  const noop = (): void => undefined
+  const serialize = (body: AuthoredBodyNode[], registry = new HandlerRegistry()): ScreenNode =>
+    serializeScreen(screen({ title: 'Keys', body }), registry)
+  const ids = (nodes: BodyNode[]): string[] =>
+    nodes.flatMap(node => {
+      const own = Object.entries(node)
+        .filter(([prop]) => /^on[A-Z]/.test(prop))
+        .map(([, id]) => id as string)
+      return node.type === 'card' ? [...own, ...ids(node.body)] : own
+    })
+  let reported: [unknown, string][]
+
+  beforeEach(() => {
+    reported = []
+    setErrorReporter((error, context) => reported.push([error, context]))
+  })
+  afterEach(() => setErrorReporter())
+
+  it('gives a keyed handler node an id from its key that an inserted node does not change', () => {
+    const before = serialize([button({ label: 'Go', onTap: noop, key: 'start' })])
+    const after = serialize([
+      button({ label: 'New', onTap: noop }),
+      button({ label: 'Go', onTap: noop, key: 'start' }),
+    ])
+    expect(ids(before.body)).toEqual(['k:start#onTap'])
+    expect(ids(after.body)).toEqual(['h1', 'k:start#onTap'])
+    expect(after.body[1]).toEqual(before.body[0])
+  })
+
+  it('numbers only the positional handlers', () => {
+    const tree = serialize([
+      button({ label: 'A', onTap: noop, key: 'a' }),
+      button({ label: 'B', onTap: noop }),
+      toggle({ label: 'T', value: true, onChange: noop, key: 't' }),
+      chip({ label: 'C', onTap: noop }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:a#onTap', 'h1', 'k:t#onChange', 'h2'])
+  })
+
+  it('names every handler prop of a keyed node', () => {
+    const tree = serialize([
+      list({ items: [{ id: 'a', label: 'A' }], onSelect: noop, key: 'l' }),
+      slider({ value: 0.5, onChange: noop, key: 's' }),
+      stepper({ value: 1, onChange: noop, key: 'n' }),
+      chip({ label: 'C', onTap: noop, key: 'c' }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:l#onSelect', 'k:s#onChange', 'k:n#onChange', 'k:c#onTap'])
+  })
+
+  it('prefixes the keys of the enclosing keyed cards', () => {
+    const tree = serialize([
+      card({
+        key: 'settings',
+        body: [
+          slider({ value: 0.5, onChange: noop, key: 'volume' }),
+          card({ key: 'more', body: [button({ label: 'B', onTap: noop, key: 'b' })] }),
+        ],
+      }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:settings/volume#onChange', 'k:settings/more/b#onTap'])
+  })
+
+  it('keeps positional ids below an unkeyed card, even for keyed nodes', () => {
+    const tree = serialize([
+      button({ label: 'A', onTap: noop, key: 'a' }),
+      card({
+        body: [
+          button({ label: 'B', onTap: noop, key: 'b' }),
+          card({ key: 'inner', body: [button({ label: 'C', onTap: noop, key: 'c' })] }),
+        ],
+      }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:a#onTap', 'h1', 'h2'])
+    // The keys themselves stay in the payload.
+    const outer = tree.body[1] as { body: { key?: string }[] }
+    expect(outer.body.map(node => node.key)).toEqual(['b', 'inner'])
+  })
+
+  it('escapes the separators in keys', () => {
+    const tree = serialize([
+      card({ key: 'a/b', body: [button({ label: 'B', onTap: noop, key: '50%#1' })] }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:a%2Fb/50%25%231#onTap'])
+  })
+
+  it('drops a duplicate key from the later node, reports it once, and dispatches both', () => {
+    const registry = new HandlerRegistry()
+    const first = jest.fn()
+    const second = jest.fn()
+    const tree = serialize(
+      [
+        button({ label: 'A', onTap: first, key: 'dup' }),
+        button({ label: 'B', onTap: second, key: 'dup' }),
+        chip({ label: 'C', onTap: noop, key: 'dup' }),
+      ],
+      registry,
+    )
+    expect(tree.body.map(node => node.key)).toEqual(['dup', undefined, undefined])
+    expect(tree.body.map(node => 'key' in node)).toEqual([true, false, false])
+    expect(ids(tree.body)).toEqual(['k:dup#onTap', 'h1', 'h2'])
+    expect(reported).toHaveLength(1)
+    expect((reported[0][0] as Error).message).toBe('duplicate key "dup" in screen "Keys"')
+    expect(reported[0][1]).toBe('render')
+    expect(registry.dispatch('k:dup#onTap')).toBe(true)
+    expect(registry.dispatch('h1')).toBe(true)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('allows the same key in different bodies', () => {
+    const tree = serialize([
+      button({ label: 'A', onTap: noop, key: 'x' }),
+      card({ key: 'c', body: [button({ label: 'B', onTap: noop, key: 'x' })] }),
+    ])
+    expect(ids(tree.body)).toEqual(['k:x#onTap', 'k:c/x#onTap'])
+    expect(reported).toEqual([])
+  })
+
+  it('drops an empty, overlong or non-string key and reports the first', () => {
+    // Without a title, the report names "a screen".
+    const tree = serializeScreen(
+      screen({
+        body: [
+          button({ label: 'A', onTap: noop, key: '' }),
+          button({ label: 'B', onTap: noop, key: 'x'.repeat(65) }),
+          { type: 'text', value: 'T', key: 7 } as unknown as AuthoredBodyNode,
+          button({ label: 'C', onTap: noop, key: 'x'.repeat(64) }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(tree.body.map(node => 'key' in node)).toEqual([false, false, false, true])
+    expect(ids(tree.body)).toEqual(['h1', 'h2', `k:${'x'.repeat(64)}#onTap`])
+    expect(reported.map(([error]) => (error as Error).message)).toEqual([
+      'key "" in a screen is not a string of 1 to 64 characters',
+    ])
+  })
+
+  it('does not change the authored nodes', () => {
+    const node = button({ label: 'A', onTap: noop, key: 'a' })
+    const twin = button({ label: 'B', onTap: noop, key: 'a' })
+    serialize([node, twin])
+    expect(twin.key).toBe('a')
+    expect(typeof twin.onTap).toBe('function')
+  })
+
+  it('serializes an unchanged keyed tree to equal JSON in two renders', () => {
+    const body = (): AuthoredBodyNode[] => [
+      text('Hi', { key: 'hi' }),
+      card({ key: 'c', body: [toggle({ label: 'T', value: false, onChange: noop, key: 't' })] }),
+      button({ label: 'Go', onTap: noop, key: 'go' }),
+    ]
+    const one = JSON.stringify(renderPayload(serialize(body()), false))
+    const two = JSON.stringify(renderPayload(serialize(body()), false))
+    expect(two).toBe(one)
+  })
+
+  it('leaves a payload without keys as it was', () => {
+    const tree = serialize([
+      button({ label: 'A', onTap: noop }),
+      card({ body: [toggle({ label: 'T', value: false, onChange: noop })] }),
+    ])
+    expect(ids(tree.body)).toEqual(['h1', 'h2'])
+    expect(JSON.stringify(tree)).not.toContain('"key"')
+    expect(reported).toEqual([])
+  })
+})
+
+describe('HandlerRegistry stable ids', () => {
+  it('uses a stable id once and falls back to the next positional id when it is taken', () => {
+    const registry = new HandlerRegistry()
+    expect(registry.register(() => undefined, 'k:a#onTap')).toBe('k:a#onTap')
+    expect(registry.register(() => undefined, 'k:a#onTap')).toBe('h1')
+    expect(registry.register(() => undefined)).toBe('h2')
+    expect(registry.size()).toBe(3)
   })
 })

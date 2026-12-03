@@ -23,7 +23,9 @@ const page = `<style>${PREVIEW_CSS}</style>${toHtml(tree)}`
 Each virtual node is `{ tag, attrs, classes, text?, children, action?, path }`.
 
 - `path` locates the source node in the payload (`screen`, `body.0`,
-  `body.3.body.1`, `body.2.items.0`) and is emitted as `data-wear-path`.
+  `body.3.body.1`, `body.2.items.0`) and is emitted as `data-wear-path`. A
+  node with a `key` uses `k:<key>` in place of its index (`body.k:lap`), so
+  its path stays the same when siblings move; list rows stay index-based.
   Chrome such as the frame and the back button has an empty path.
 - `action` is what activating the node sends: `{ handlerId, value? }`. List
   rows send the item id, toggles send the flipped boolean as a string, and the

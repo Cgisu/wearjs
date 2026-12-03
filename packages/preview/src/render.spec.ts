@@ -5,6 +5,7 @@ import {
   ICONS,
   ICON_NAMES,
   IMAGE_SRC_PATTERN as SCHEMA_IMAGE_SRC,
+  NODE_KEY_MAX_LENGTH,
   NODE_SPECS,
 } from '@wearjs/ui/schema'
 import {
@@ -28,6 +29,7 @@ import {
   toHtml,
   type PreviewNode,
 } from './index'
+import { bodySegments } from './render'
 
 const payload = JSON.parse(
   readFileSync(join(__dirname, '../../ui/src/fixtures/all-nodes.json'), 'utf8'),
@@ -50,12 +52,16 @@ const textOf = (node: PreviewNode): string =>
 const withBody = (body: unknown[], extra: Partial<RenderPayload> = {}): RenderPayload =>
   ({ version: 1, screen: { type: 'screen', body }, canGoBack: false, ...extra }) as RenderPayload
 
-// `screen` is the payload's screen node; every other path is relative to it.
+// `screen` is the payload's screen node; every other path is relative to it. A
+// `k:<key>` segment is the first node of the body with that key.
 const resolve = (root: RenderPayload, path: string): unknown =>
-  (path === 'screen' ? [] : path.split('.')).reduce<unknown>(
-    (acc, key) => (acc as Record<string, unknown>)?.[key],
-    root.screen,
-  )
+  (path === 'screen' ? [] : path.split('.')).reduce<unknown>((acc, segment) => {
+    if (segment.startsWith('k:') && Array.isArray(acc)) {
+      const key = decodeURIComponent(segment.slice(2))
+      return acc.find(node => (node as { key?: unknown } | null)?.key === key)
+    }
+    return (acc as Record<string, unknown>)?.[segment]
+  }, root.screen)
 
 describe('constants stay in step with the schema', () => {
   it('pins the supported version and the reserved back id', () => {
@@ -138,12 +144,14 @@ describe('node coverage', () => {
     expect(at('body.7').classes).toEqual(expect.arrayContaining(['wear-toggle', 'wear-on']))
     expect(at('body.7').attrs['aria-checked']).toBe('true')
     expect(at('body.8').classes).toContain('wear-spacer')
-    expect(at('body.9').classes).toContain('wear-card')
-    expect(at('body.9.body.0').classes).toContain('wear-role-caption')
-    expect(at('body.9.body.1').classes).toContain('wear-button-primary')
-    expect(at('body.9.body.1').classes).toContain('wear-primary-action')
+    expect(at('body.k:settings').classes).toContain('wear-card')
+    expect(at('body.k:settings').attrs['data-wear-key']).toBe('settings')
+    expect(at('body.k:settings.body.0').classes).toContain('wear-role-caption')
+    expect(at('body.k:settings.body.0').attrs).not.toHaveProperty('data-wear-key')
+    expect(at('body.k:settings.body.k:inner').classes).toContain('wear-button-primary')
+    expect(at('body.k:settings.body.k:inner').classes).toContain('wear-primary-action')
     expect(at('body.6').classes).not.toContain('wear-primary-action')
-    expect(at('body.9.body.2.body.1').classes).toContain('wear-color-critical')
+    expect(at('body.k:settings.body.2.body.k:alert').classes).toContain('wear-color-critical')
     expect(at('body.10').classes).toEqual(
       expect.arrayContaining(['wear-icon', 'wear-icon-large', 'wear-color-critical']),
     )
@@ -162,7 +170,7 @@ describe('node coverage', () => {
       expect(html).toContain(`data-wear-path="${path}"`)
     }
     expect(paths).toEqual(
-      expect.arrayContaining(['screen', 'body.5.items.1', 'body.9.body.2.body.0']),
+      expect.arrayContaining(['screen', 'body.5.items.1', 'body.k:settings.body.2.body.0']),
     )
   })
 })
@@ -525,5 +533,74 @@ describe('image nodes', () => {
       { ...options, assetBase: '/__wear/' },
     )
     expect(first(tree, 'img').path).toBe('body.0.body.0')
+  })
+})
+
+describe('keyed nodes', () => {
+  it('addresses a keyed node by its key and an unkeyed one by its index', () => {
+    const tree = renderPreview(
+      withBody([
+        { type: 'text', value: 'A', key: 'a' },
+        { type: 'text', value: 'B' },
+        { type: 'card', key: 'c', body: [{ type: 'button', label: 'X', onTap: 'h1', key: 'x' }] },
+      ]),
+      options,
+    )
+    const paths = all(tree)
+      .map(n => n.path)
+      .filter(path => path.startsWith('body'))
+    expect(paths).toEqual(['body.k:a', 'body.1', 'body.k:c', 'body.k:c.body.k:x'])
+    const keys = all(tree)
+      .filter(n => n.path.startsWith('body'))
+      .map(n => n.attrs['data-wear-key'])
+    expect(keys).toEqual(['a', undefined, 'c', 'x'])
+    expect(toHtml(tree)).toContain('data-wear-path="body.k:c.body.k:x"')
+    expect(toHtml(tree)).toContain('data-wear-key="x"')
+  })
+
+  it('falls back to the index for a repeated, empty, overlong or non-string key', () => {
+    expect(
+      bodySegments([
+        { key: 'a' },
+        { key: 'a' },
+        { key: '' },
+        { key: 'x'.repeat(NODE_KEY_MAX_LENGTH + 1) },
+        { key: 5 },
+        null,
+        { key: '__proto__' },
+        { key: '__proto__' },
+      ]),
+    ).toEqual([
+      { segment: 'k:a', key: 'a' },
+      { segment: '1' },
+      { segment: '2' },
+      { segment: '3' },
+      { segment: '4' },
+      { segment: '5' },
+      { segment: 'k:__proto__', key: '__proto__' },
+      { segment: '7' },
+    ])
+  })
+
+  it('escapes the path separator, the escape, hyphens and white space in a key', () => {
+    expect(bodySegments([{ key: 'a.b-c 50%\u3000' }])).toEqual([
+      { segment: 'k:a%2Eb%2Dc%2050%25%E3%80%80', key: 'a.b-c 50%\u3000' },
+    ])
+    // A key cannot make a path that equals a nested one.
+    const tree = renderPreview(
+      withBody([
+        { type: 'card', key: 'a', body: [{ type: 'spacer' }] },
+        { type: 'spacer', key: 'a.body.0' },
+      ]),
+      options,
+    )
+    const paths = all(tree)
+      .map(n => n.path)
+      .filter(Boolean)
+    expect(new Set(paths).size).toBe(paths.length)
+  })
+
+  it('accepts keys up to the schema length', () => {
+    expect(bodySegments([{ key: 'x'.repeat(NODE_KEY_MAX_LENGTH) }])[0].key).toHaveLength(64)
   })
 })

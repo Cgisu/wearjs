@@ -9,7 +9,7 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 - Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
 - Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`SCHEMA_VERSION`](#schema_version), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
 - Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
@@ -128,6 +128,7 @@ function WButton(props: {
   role?: 'primary' | 'destructive'
   icon?: IconName
   primaryAction?: boolean
+  key?: string
 }): AuthoredButton
 ```
 
@@ -136,7 +137,7 @@ A button; `onTap` runs when it is tapped. `primaryAction` gives it a hardware bu
 ### `WCard`
 
 ```ts
-function WCard(props: { body: AuthoredBodyNode[] }): AuthoredCard
+function WCard(props: { body: AuthoredBodyNode[]; key?: string }): AuthoredCard
 ```
 
 A rounded group of nodes.
@@ -149,6 +150,7 @@ function WChip(props: {
   selected?: boolean
   icon?: IconName
   onTap: TapHandler
+  key?: string
 }): AuthoredChip
 ```
 
@@ -157,7 +159,7 @@ A compact pill that is tapped, optionally drawn as selected.
 ### `WDivider`
 
 ```ts
-function WDivider(): DividerNode
+function WDivider(props?: { key?: string }): DividerNode
 ```
 
 A thin line between two groups.
@@ -165,7 +167,12 @@ A thin line between two groups.
 ### `WIcon`
 
 ```ts
-function WIcon(props: { name: IconName; color?: GlanceColor; size?: IconSize }): IconNode
+function WIcon(props: {
+  name: IconName
+  color?: GlanceColor
+  size?: IconSize
+  key?: string
+}): IconNode
 ```
 
 A symbol from the icon table, drawn by the platform's own icon set.
@@ -179,6 +186,7 @@ function WImage(props: {
   height?: number
   fit?: ImageFit
   radius?: number
+  key?: string
 }): ImageNode
 ```
 
@@ -189,7 +197,7 @@ the shells check it again before opening a file.
 ### `WList`
 
 ```ts
-function WList(props: { items: ListItem[]; onSelect?: SelectHandler }): AuthoredList
+function WList(props: { items: ListItem[]; onSelect?: SelectHandler; key?: string }): AuthoredList
 ```
 
 Tappable rows; `onSelect` receives the id of the row the user chose.
@@ -202,6 +210,7 @@ function WMetric(props: {
   value: string | number
   unit?: string
   color?: GlanceColor
+  key?: string
 }): MetricNode
 ```
 
@@ -214,6 +223,7 @@ function WProgressRing(props: {
   value: number
   label?: string
   color?: GlanceColor
+  key?: string
 }): ProgressRingNode
 ```
 
@@ -230,10 +240,10 @@ The root of a render tree: an optional `title` and the `body` nodes, top to bott
 ### `WSectionHeader`
 
 ```ts
-function WSectionHeader(label: string): SectionHeaderNode
+function WSectionHeader(label: string, props?: { key?: string }): SectionHeaderNode
 ```
 
-A heading above a group of rows: the label is its only argument.
+A heading above a group of rows: the label first, then an optional `{ key }`.
 
 ### `WSlider`
 
@@ -246,6 +256,7 @@ function WSlider(props: {
   label?: string
   color?: GlanceColor
   onChange: NumberChangeHandler
+  key?: string
 }): AuthoredSlider
 ```
 
@@ -255,7 +266,7 @@ from `min`; `validatePayload` checks the range.
 ### `WSpacer`
 
 ```ts
-function WSpacer(): SpacerNode
+function WSpacer(props?: { key?: string }): SpacerNode
 ```
 
 Empty space between two nodes.
@@ -271,6 +282,7 @@ function WStepper(props: {
   label?: string
   unit?: string
   onChange: NumberChangeHandler
+  key?: string
 }): AuthoredStepper
 ```
 
@@ -279,7 +291,10 @@ Raise or lower a number one step at a time; a bound left out leaves that side op
 ### `WText`
 
 ```ts
-function WText(value: string, props?: { role?: TextRole; color?: GlanceColor }): TextNode
+function WText(
+  value: string,
+  props?: { role?: TextRole; color?: GlanceColor; key?: string },
+): TextNode
 ```
 
 A line of text: the value first, then an optional `role` and `color`.
@@ -287,7 +302,12 @@ A line of text: the value first, then an optional `role` and `color`.
 ### `WToggle`
 
 ```ts
-function WToggle(props: { label: string; value: boolean; onChange: ChangeHandler }): AuthoredToggle
+function WToggle(props: {
+  label: string
+  value: boolean
+  onChange: ChangeHandler
+  key?: string
+}): AuthoredToggle
 ```
 
 An on/off row; `onChange` receives the new value as a boolean.
@@ -519,7 +539,7 @@ interface AuthoredToggle extends Omit<ToggleNode, 'onChange'> {
 ### `ButtonNode`
 
 ```ts
-interface ButtonNode {
+interface ButtonNode extends NodeBase {
   type: 'button'
   label: string
   onTap: string
@@ -538,7 +558,7 @@ interface ButtonNode {
 ### `CardNode`
 
 ```ts
-interface CardNode {
+interface CardNode extends NodeBase {
   type: 'card'
   body: BodyNode[]
 }
@@ -551,7 +571,7 @@ A grouped container that holds child nodes — the layout building block.
 ### `ChipNode`
 
 ```ts
-interface ChipNode {
+interface ChipNode extends NodeBase {
   type: 'chip'
   label: string
   selected?: boolean
@@ -570,7 +590,7 @@ chips form one row that scrolls sideways (watchOS) or wraps (Wear OS).
 ### `DividerNode`
 
 ```ts
-interface DividerNode {
+interface DividerNode extends NodeBase {
   type: 'divider'
 }
 ```
@@ -609,7 +629,7 @@ a renderer without theme support simply ignores it.
 ### `IconNode`
 
 ```ts
-interface IconNode {
+interface IconNode extends NodeBase {
   type: 'icon'
   name: IconName
   color?: GlanceColor
@@ -626,7 +646,7 @@ does not know the name shows its "unsupported" treatment.
 ### `ImageNode`
 
 ```ts
-interface ImageNode {
+interface ImageNode extends NodeBase {
   type: 'image'
   src: string
   alt?: string
@@ -657,12 +677,13 @@ interface ListItem {
 }
 ```
 
+- `id`: Sent back as the action value on selection; also the row's identity, unique within the list.
 - `icon`: Leading glyph of the row, by semantic name (see `ICONS` in the schema entry).
 
 ### `ListNode`
 
 ```ts
-interface ListNode {
+interface ListNode extends NodeBase {
   type: 'list'
   items: ListItem[]
   onSelect?: string
@@ -674,7 +695,7 @@ interface ListNode {
 ### `MetricNode`
 
 ```ts
-interface MetricNode {
+interface MetricNode extends NodeBase {
   type: 'metric'
   label: string
   value: string
@@ -685,10 +706,26 @@ interface MetricNode {
 
 A labelled value — the workhorse of glanceable watch UIs.
 
+### `NodeBase`
+
+```ts
+interface NodeBase {
+  key?: string
+}
+```
+
+Props every body node may carry.
+
+- `key`: Identity of the node among its siblings, stable across renders. Nodes
+  with the same key in two renders are the same node to the renderer:
+  it moves, keeps its place in the scroll and keeps its transient state.
+  1 to 64 characters, unique among the nodes of one body. Optional; a node
+  without one is identified by its position.
+
 ### `ProgressRingNode`
 
 ```ts
-interface ProgressRingNode {
+interface ProgressRingNode extends NodeBase {
   type: 'progressRing'
   value: number
   label?: string
@@ -794,7 +831,7 @@ interface ScreenNode {
 ### `SectionHeaderNode`
 
 ```ts
-interface SectionHeaderNode {
+interface SectionHeaderNode extends NodeBase {
   type: 'sectionHeader'
   label: string
 }
@@ -805,7 +842,7 @@ A group heading above a run of items — the list-section label.
 ### `SliderNode`
 
 ```ts
-interface SliderNode {
+interface SliderNode extends NodeBase {
   type: 'slider'
   value: number
   min?: number
@@ -832,7 +869,7 @@ decrease and increase buttons. The value moves on a grid of whole steps from
 ### `SpacerNode`
 
 ```ts
-interface SpacerNode {
+interface SpacerNode extends NodeBase {
   type: 'spacer'
 }
 ```
@@ -840,7 +877,7 @@ interface SpacerNode {
 ### `StepperNode`
 
 ```ts
-interface StepperNode {
+interface StepperNode extends NodeBase {
   type: 'stepper'
   value: number
   min?: number
@@ -878,7 +915,7 @@ interface StepRange {
 ### `TextNode`
 
 ```ts
-interface TextNode {
+interface TextNode extends NodeBase {
   type: 'text'
   value: string
   role?: TextRole
@@ -889,7 +926,7 @@ interface TextNode {
 ### `ToggleNode`
 
 ```ts
-interface ToggleNode {
+interface ToggleNode extends NodeBase {
   type: 'toggle'
   label: string
   value: boolean

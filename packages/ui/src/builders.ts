@@ -89,8 +89,8 @@ export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
 // App data often puts a number where the schema wants text, and a division
 // by zero gives NaN. The watchOS decoder drops the whole frame on either, so
 // the builders turn the text props they are given into strings (absent ones
-// stay absent) and a required number that is not finite into the low end of
-// its range.
+// stay absent; `key` is one of them) and a required number that is not finite
+// into the low end of its range.
 function withText<T extends object>(node: T, keys: (keyof T)[]): T {
   for (const key of keys) {
     const value = node[key]
@@ -112,18 +112,23 @@ export const screen = (props: { title?: string; body: AuthoredBodyNode[] }): Aut
 
 export const text = (
   value: string,
-  props: { role?: TextRole; color?: GlanceColor } = {},
-): TextNode => ({
-  type: 'text',
-  value: String(value),
-  ...props,
-})
+  props: { role?: TextRole; color?: GlanceColor; key?: string } = {},
+): TextNode =>
+  withText<TextNode>(
+    {
+      type: 'text',
+      value: String(value),
+      ...props,
+    },
+    ['key'],
+  )
 
 export const metric = (props: {
   label: string
   value: string | number
   unit?: string
   color?: GlanceColor
+  key?: string
 }): MetricNode =>
   withText<MetricNode>(
     {
@@ -131,16 +136,24 @@ export const metric = (props: {
       ...props,
       value: String(props.value),
     },
-    ['label', 'unit'],
+    ['label', 'unit', 'key'],
   )
 
-export const list = (props: { items: ListItem[]; onSelect?: SelectHandler }): AuthoredList => ({
-  type: 'list',
-  ...props,
-  items: Array.isArray(props.items)
-    ? props.items.map(item => withText<ListItem>({ ...item }, ['id', 'label', 'detail']))
-    : props.items,
-})
+export const list = (props: {
+  items: ListItem[]
+  onSelect?: SelectHandler
+  key?: string
+}): AuthoredList =>
+  withText<AuthoredList>(
+    {
+      type: 'list',
+      ...props,
+      items: Array.isArray(props.items)
+        ? props.items.map(item => withText<ListItem>({ ...item }, ['id', 'label', 'detail']))
+        : props.items,
+    },
+    ['key'],
+  )
 
 export const button = (props: {
   label: string
@@ -148,12 +161,14 @@ export const button = (props: {
   role?: 'primary' | 'destructive'
   icon?: IconName
   primaryAction?: boolean
-}): AuthoredButton => withText<AuthoredButton>({ type: 'button', ...props }, ['label'])
+  key?: string
+}): AuthoredButton => withText<AuthoredButton>({ type: 'button', ...props }, ['label', 'key'])
 
 export const progressRing = (props: {
   value: number
   label?: string
   color?: GlanceColor
+  key?: string
 }): ProgressRingNode =>
   withText<ProgressRingNode>(
     {
@@ -161,34 +176,50 @@ export const progressRing = (props: {
       ...props,
       value: Math.min(1, Math.max(0, finiteOr(props.value, 0))),
     },
-    ['label'],
+    ['label', 'key'],
   )
 
-export const spacer = (): SpacerNode => ({ type: 'spacer' })
+// The key of a builder whose only props object is optional. Anything but an
+// object is ignored, so `labels.map(WSectionHeader)` (which passes the index
+// as the second argument) keeps working.
+const keyOnly = (props: unknown): { key?: string } => {
+  const key =
+    typeof props === 'object' && props !== null ? (props as { key?: unknown }).key : undefined
+  return key === undefined || key === null ? {} : { key: String(key) }
+}
+
+export const spacer = (props: { key?: string } = {}): SpacerNode => ({
+  type: 'spacer',
+  ...keyOnly(props),
+})
 
 export const toggle = (props: {
   label: string
   value: boolean
   onChange: ChangeHandler
-}): AuthoredToggle => withText<AuthoredToggle>({ type: 'toggle', ...props }, ['label'])
+  key?: string
+}): AuthoredToggle => withText<AuthoredToggle>({ type: 'toggle', ...props }, ['label', 'key'])
 
-export const card = (props: { body: AuthoredBodyNode[] }): AuthoredCard => ({
-  type: 'card',
-  ...props,
-})
+export const card = (props: { body: AuthoredBodyNode[]; key?: string }): AuthoredCard =>
+  withText<AuthoredCard>({ type: 'card', ...props }, ['key'])
 
-export const sectionHeader = (label: string): SectionHeaderNode => ({
+export const sectionHeader = (label: string, props: { key?: string } = {}): SectionHeaderNode => ({
   type: 'sectionHeader',
   label: String(label),
+  ...keyOnly(props),
 })
 
-export const divider = (): DividerNode => ({ type: 'divider' })
+export const divider = (props: { key?: string } = {}): DividerNode => ({
+  type: 'divider',
+  ...keyOnly(props),
+})
 
 export const icon = (props: {
   name: IconName
   color?: GlanceColor
   size?: IconSize
-}): IconNode => ({ type: 'icon', ...props })
+  key?: string
+}): IconNode => withText<IconNode>({ type: 'icon', ...props }, ['key'])
 
 /**
  * A picture bundled with the app: `src` is `assets/<file>` relative to the app
@@ -201,7 +232,8 @@ export const image = (props: {
   height?: number
   fit?: ImageFit
   radius?: number
-}): ImageNode => withText<ImageNode>({ type: 'image', ...props }, ['alt'])
+  key?: string
+}): ImageNode => withText<ImageNode>({ type: 'image', ...props }, ['alt', 'key'])
 
 /**
  * Pick a number in a range. `onChange` receives a number on the step grid
@@ -215,10 +247,11 @@ export const slider = (props: {
   label?: string
   color?: GlanceColor
   onChange: NumberChangeHandler
+  key?: string
 }): AuthoredSlider =>
   withText<AuthoredSlider>(
     { type: 'slider', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
-    ['label'],
+    ['label', 'key'],
   )
 
 /** Raise or lower a number one step at a time; a bound left out leaves that side open. */
@@ -230,10 +263,11 @@ export const stepper = (props: {
   label?: string
   unit?: string
   onChange: NumberChangeHandler
+  key?: string
 }): AuthoredStepper =>
   withText<AuthoredStepper>(
     { type: 'stepper', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
-    ['label', 'unit'],
+    ['label', 'unit', 'key'],
   )
 
 /** A compact pill that is tapped, optionally drawn as selected. */
@@ -242,6 +276,7 @@ export const chip = (props: {
   selected?: boolean
   icon?: IconName
   onTap: TapHandler
-}): AuthoredChip => withText<AuthoredChip>({ type: 'chip', ...props }, ['label'])
+  key?: string
+}): AuthoredChip => withText<AuthoredChip>({ type: 'chip', ...props }, ['label', 'key'])
 
 export type BodyNodes = BodyNode[]

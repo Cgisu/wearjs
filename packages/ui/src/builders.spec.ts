@@ -1,6 +1,9 @@
 import {
   button,
+  card,
   chip,
+  divider,
+  icon,
   image,
   list,
   metric,
@@ -8,10 +11,12 @@ import {
   screen,
   sectionHeader,
   slider,
+  spacer,
   stepper,
   text,
   toggle,
 } from './builders'
+import { NODE_SPECS } from './schema/specs'
 import { validatePayload } from './schema/validate'
 import { renderPayload, serializeScreen, HandlerRegistry } from './serialize'
 
@@ -67,5 +72,56 @@ describe('builders', () => {
     expect(slider({ value, min: 2, max: 4, onChange: noop }).value).toBe(2)
     expect(stepper({ value, min: 3, onChange: noop }).value).toBe(3)
     expect(stepper({ value, onChange: noop }).value).toBe(0)
+  })
+
+  describe('key', () => {
+    const noop = () => undefined
+    // One call per node type, each with the key `k`.
+    const keyed = {
+      text: () => text('T', { key: 'k' }),
+      metric: () => metric({ label: 'L', value: 1, key: 'k' }),
+      list: () => list({ items: [], key: 'k' }),
+      button: () => button({ label: 'B', onTap: noop, key: 'k' }),
+      progressRing: () => progressRing({ value: 0.5, key: 'k' }),
+      spacer: () => spacer({ key: 'k' }),
+      toggle: () => toggle({ label: 'T', value: true, onChange: noop, key: 'k' }),
+      card: () => card({ body: [], key: 'k' }),
+      sectionHeader: () => sectionHeader('S', { key: 'k' }),
+      divider: () => divider({ key: 'k' }),
+      icon: () => icon({ name: 'heart', key: 'k' }),
+      image: () => image({ src: 'assets/a.png', key: 'k' }),
+      slider: () => slider({ value: 0.5, onChange: noop, key: 'k' }),
+      stepper: () => stepper({ value: 1, onChange: noop, key: 'k' }),
+      chip: () => chip({ label: 'C', onTap: noop, key: 'k' }),
+    }
+
+    it('is passed through by the builder of every body node type', () => {
+      const types = Object.keys(NODE_SPECS).filter(type => type !== 'screen')
+      expect(Object.keys(keyed).sort()).toEqual(types.sort())
+      for (const [type, build] of Object.entries(keyed)) {
+        const node = build() as { type: string; key?: unknown }
+        expect([node.type, node.key]).toEqual([type, 'k'])
+      }
+    })
+
+    it('is turned into a string when app data gives a number', () => {
+      expect(button({ label: 'B', onTap: noop, key: n }).key).toBe('42')
+      expect(text('T', { key: n }).key).toBe('42')
+      expect(card({ body: [], key: n }).key).toBe('42')
+      expect(sectionHeader('S', { key: n }).key).toBe('42')
+      expect(spacer({ key: n }).key).toBe('42')
+    })
+
+    it('stays absent when not given, and the builders without props still take none', () => {
+      expect(Object.keys(spacer())).toEqual(['type'])
+      expect(Object.keys(divider())).toEqual(['type'])
+      expect(sectionHeader('S')).toEqual({ type: 'sectionHeader', label: 'S' })
+      expect(Object.keys(button({ label: 'B', onTap: noop }))).not.toContain('key')
+      // Called through `map`, the index in the props position is ignored.
+      expect(['A', 'B'].map(sectionHeader as (label: string) => unknown)).toEqual([
+        { type: 'sectionHeader', label: 'A' },
+        { type: 'sectionHeader', label: 'B' },
+      ])
+    })
   })
 })

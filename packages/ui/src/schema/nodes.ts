@@ -44,7 +44,19 @@ export type { IconName }
 export const IMAGE_FITS = ['contain', 'cover'] as const
 export type ImageFit = (typeof IMAGE_FITS)[number]
 
-export interface TextNode {
+/** Props every body node may carry. */
+export interface NodeBase {
+  /**
+   * Identity of the node among its siblings, stable across renders. Nodes
+   * with the same key in two renders are the same node to the renderer:
+   * it moves, keeps its place in the scroll and keeps its transient state.
+   * 1 to 64 characters, unique among the nodes of one body. Optional; a node
+   * without one is identified by its position.
+   */
+  key?: string
+}
+
+export interface TextNode extends NodeBase {
   type: 'text'
   value: string
   role?: TextRole
@@ -52,7 +64,7 @@ export interface TextNode {
 }
 
 /** A labelled value — the workhorse of glanceable watch UIs. */
-export interface MetricNode {
+export interface MetricNode extends NodeBase {
   type: 'metric'
   label: string
   value: string
@@ -61,6 +73,7 @@ export interface MetricNode {
 }
 
 export interface ListItem {
+  /** Sent back as the action value on selection; also the row's identity, unique within the list. */
   id: string
   label: string
   detail?: string
@@ -68,14 +81,14 @@ export interface ListItem {
   icon?: IconName
 }
 
-export interface ListNode {
+export interface ListNode extends NodeBase {
   type: 'list'
   items: ListItem[]
   /** Handler id; native sends an action with the selected item id. */
   onSelect?: string
 }
 
-export interface ButtonNode {
+export interface ButtonNode extends NodeBase {
   type: 'button'
   label: string
   /** Handler id; native sends an action when tapped. */
@@ -91,7 +104,7 @@ export interface ButtonNode {
   primaryAction?: boolean
 }
 
-export interface ProgressRingNode {
+export interface ProgressRingNode extends NodeBase {
   type: 'progressRing'
   /** 0..1 */
   value: number
@@ -99,19 +112,19 @@ export interface ProgressRingNode {
   color?: GlanceColor
 }
 
-export interface SpacerNode {
+export interface SpacerNode extends NodeBase {
   type: 'spacer'
 }
 
 /** A grouped container that holds child nodes — the layout building block. */
-export interface CardNode {
+export interface CardNode extends NodeBase {
   type: 'card'
   /** Child nodes (the default slot). */
   body: BodyNode[]
 }
 
 /** An on/off switch row. */
-export interface ToggleNode {
+export interface ToggleNode extends NodeBase {
   type: 'toggle'
   label: string
   value: boolean
@@ -120,13 +133,13 @@ export interface ToggleNode {
 }
 
 /** A group heading above a run of items — the list-section label. */
-export interface SectionHeaderNode {
+export interface SectionHeaderNode extends NodeBase {
   type: 'sectionHeader'
   label: string
 }
 
 /** A hairline separator between items. */
-export interface DividerNode {
+export interface DividerNode extends NodeBase {
   type: 'divider'
 }
 
@@ -135,7 +148,7 @@ export interface DividerNode {
  * symbols (SF Symbols on watchOS, Material icons or vectors of its own on Wear OS). A renderer that
  * does not know the name shows its "unsupported" treatment.
  */
-export interface IconNode {
+export interface IconNode extends NodeBase {
   type: 'icon'
   name: IconName
   color?: GlanceColor
@@ -148,7 +161,7 @@ export interface IconNode {
  * each shell by `wear sync`), drawn by the platform's own image view. Network
  * images are not supported.
  */
-export interface ImageNode {
+export interface ImageNode extends NodeBase {
   type: 'image'
   /** Path of the file relative to the app directory; see `IMAGE_SRC_PATTERN`. */
   src: string
@@ -167,7 +180,7 @@ export interface ImageNode {
  * decrease and increase buttons. The value moves on a grid of whole steps from
  * `min` (see `stepping.ts`); the last grid value below `max` is the highest.
  */
-export interface SliderNode {
+export interface SliderNode extends NodeBase {
   type: 'slider'
   /** Current value, from `min` to `max`. */
   value: number
@@ -189,7 +202,7 @@ export interface SliderNode {
  * Raise or lower a number one step at a time, showing the value. A bound that
  * is left out leaves that side open.
  */
-export interface StepperNode {
+export interface StepperNode extends NodeBase {
   type: 'stepper'
   /** Current value; between `min` and `max` where those are given. */
   value: number
@@ -209,7 +222,7 @@ export interface StepperNode {
  * A compact pill that is tapped, optionally drawn as selected. Consecutive
  * chips form one row that scrolls sideways (watchOS) or wraps (Wear OS).
  */
-export interface ChipNode {
+export interface ChipNode extends NodeBase {
   type: 'chip'
   label: string
   /** Drawn as selected; false when omitted. */

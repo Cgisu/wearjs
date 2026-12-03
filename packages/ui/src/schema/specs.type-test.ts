@@ -5,8 +5,8 @@
  * interface and its spec disagree on the set of prop names or on which of
  * them are required.
  */
-import type { BodyNode, ScreenNode } from './nodes'
-import type { NODE_SPECS } from './specs'
+import type { BodyNode, NodeBase, ScreenNode } from './nodes'
+import type { COMMON_NODE_PROPS, NODE_SPECS } from './specs'
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -16,7 +16,8 @@ type AnyNode = BodyNode | ScreenNode
 type Specs = typeof NODE_SPECS
 
 type NodeFor<K extends AnyNode['type']> = Extract<AnyNode, { type: K }>
-type PropsOf<N> = Exclude<keyof N, 'type'>
+// The common props (`NodeBase`) are described once, in COMMON_NODE_PROPS.
+type PropsOf<N> = Exclude<keyof N, 'type' | keyof NodeBase>
 type RequiredKeys<N> = {
   [P in keyof N]-?: object extends Pick<N, P> ? never : P
 }[keyof N]
@@ -37,8 +38,22 @@ export type NamesAgree = Assert<
 export type RequiredAgree = Assert<
   Equal<
     {
-      [K in keyof Specs]: Equal<SpecRequired<K>, Exclude<RequiredKeys<NodeFor<K>>, 'type'>>
+      [K in keyof Specs]: Equal<
+        SpecRequired<K>,
+        Exclude<RequiredKeys<NodeFor<K>>, 'type' | keyof NodeBase>
+      >
     }[keyof Specs],
     true
   >
 >
+
+// The common props: same names, none required, carried by every body node and
+// not by the screen.
+type Common = typeof COMMON_NODE_PROPS
+export type CommonNamesAgree = Assert<Equal<keyof Common, keyof NodeBase>>
+export type CommonNoneRequired = Assert<
+  Equal<{ [P in keyof Common]: Common[P]['required'] }[keyof Common], false>
+>
+export type CommonNotRequiredOnNodes = Assert<Equal<RequiredKeys<NodeBase>, never>>
+export type EveryBodyNodeHasCommon = Assert<BodyNode extends NodeBase ? true : false>
+export type ScreenHasNoCommon = Assert<Equal<Extract<keyof ScreenNode, keyof NodeBase>, never>>

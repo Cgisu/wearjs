@@ -28,20 +28,28 @@
       { "type": "spacer" },
       {
         "type": "card",
+        "key": "settings",
         "body": [
           { "type": "text", "value": "Nested", "role": "caption", "color": "muted" },
           {
             "type": "button",
             "label": "Inner",
             "role": "primary",
-            "onTap": "h4",
-            "primaryAction": true
+            "onTap": "k:settings/inner#onTap",
+            "primaryAction": true,
+            "key": "inner"
           },
           {
             "type": "card",
             "body": [
               { "type": "text", "value": "Deep", "role": "body", "color": "default" },
-              { "type": "metric", "label": "Alert", "value": "9", "color": "critical" }
+              {
+                "type": "metric",
+                "label": "Alert",
+                "value": "9",
+                "color": "critical",
+                "key": "alert"
+              }
             ]
           }
         ]
@@ -63,7 +71,8 @@
         "step": 0.1,
         "label": "Volume",
         "color": "accent",
-        "onChange": "h5"
+        "onChange": "k:volume#onChange",
+        "key": "volume"
       },
       {
         "type": "stepper",
@@ -73,10 +82,10 @@
         "step": 1,
         "label": "Sets",
         "unit": "reps",
-        "onChange": "h6"
+        "onChange": "h4"
       },
-      { "type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h7" },
-      { "type": "chip", "label": "Swim", "onTap": "h8" }
+      { "type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h5" },
+      { "type": "chip", "label": "Swim", "onTap": "h6" }
     ]
   },
   "canGoBack": true,

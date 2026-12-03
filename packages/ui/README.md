@@ -81,6 +81,14 @@ repository root to regenerate this section.
 | `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                              |
 | `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.   |
 
+### Props of every node
+
+Every node of a body takes these props besides its own; the `screen` root does not. They are not repeated in the tables below.
+
+| Prop  | Kind            | Required | Description                                                                                                                                   |
+| ----- | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key` | string, pattern | no       | Identity among siblings, stable across renders; 1 to 64 characters, unique within one body. A node without one is identified by its position. |
+
 ### `screen`
 
 The root of every payload: an optional title above a body of nodes. Not interactive. Holds child nodes.
@@ -122,12 +130,12 @@ A selectable list of labelled rows. Interactive. Leaf node.
 
 Each entry of `items`:
 
-| Prop     | Kind                                                                                                                                                                                                                                                                                                                                                                                                                       | Required | Description                                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------- |
-| `id`     | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Stable row id, sent back as the action value on selection. |
-| `label`  | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Primary text of the row.                                   |
-| `detail` | string                                                                                                                                                                                                                                                                                                                                                                                                                     | no       | Secondary text of the row.                                 |
-| `icon`   | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up, pause, stop, minus, timer, flame, bolt, walk, run, bike, moon, sun, cloud, drop, music, battery, clock, message | no       | Glyph drawn before the row text, by semantic icon name.    |
+| Prop     | Kind                                                                                                                                                                                                                                                                                                                                                                                                                       | Required | Description                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `id`     | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Stable row id, sent back as the action value on selection; also the row's identity, unique within the list. |
+| `label`  | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Primary text of the row.                                                                                    |
+| `detail` | string                                                                                                                                                                                                                                                                                                                                                                                                                     | no       | Secondary text of the row.                                                                                  |
+| `icon`   | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up, pause, stop, minus, timer, flame, bolt, walk, run, bike, moon, sun, cloud, drop, music, battery, clock, message | no       | Glyph drawn before the row text, by semantic icon name.                                                     |
 
 ### `button`
 
@@ -179,9 +187,9 @@ A grouped container for child nodes, the layout building block. Not interactive.
 
 A group heading above a run of items. Not interactive. Leaf node.
 
-| Prop    | Kind   | Required | Description                                                |
-| ------- | ------ | -------- | ---------------------------------------------------------- |
-| `label` | string | yes      | Heading text. The component takes it as its only argument. |
+| Prop    | Kind   | Required | Description                                                 |
+| ------- | ------ | -------- | ----------------------------------------------------------- |
+| `label` | string | yes      | Heading text. The component takes it as its first argument. |
 
 ### `divider`
 

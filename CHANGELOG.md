@@ -174,6 +174,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - Wear OS debug builds log `first render after <n> ms` (tag `wear`) once
   per process, counted from the process start, for startup measurements.
   Release builds log nothing.
+- `@wearjs/ui`: every body node takes an optional `key`, a string of 1 to 64
+  characters unique among its siblings (`NodeBase`, `COMMON_NODE_PROPS`,
+  `NODE_KEY_MAX_LENGTH`). A keyed handler node whose enclosing cards are all
+  keyed gets a handler id from its key path (`k:add#onTap`,
+  `k:settings/volume#onChange`) instead of a positional `h<n>`, so a node
+  inserted above it no longer changes its props; positional ids count only
+  the unkeyed handlers. A repeated, empty or overlong key is left out of the
+  payload and the first one of a render is reported. `WSpacer`, `WDivider`
+  and `WSectionHeader` take an optional `{ key }`. `validatePayload` checks
+  the key and reports repeated keys in a body and repeated row ids in a list.
+  The schema version stays 1; the native renderers ignore the prop.
+- `@wearjs/preview` and the inspector address a keyed node by its key
+  (`body.k:settings.body.k:volume`) instead of its index, so a selection
+  survives an insertion above it; the preview writes `data-wear-key`.
 - `ctx.set` and `WearApp.setState` take a function of the current state,
   `set(state => ({ n: state.n + 1 }))`; `ctx.getState()` and
   `WearApp.getState()` return the current state, which `ctx.state` (taken

@@ -42,7 +42,7 @@ export const WSpacer = spacer
 export const WToggle = toggle
 /** A rounded group of nodes. */
 export const WCard = card
-/** A heading above a group of rows: the label is its only argument. */
+/** A heading above a group of rows: the label first, then an optional `{ key }`. */
 export const WSectionHeader = sectionHeader
 /** A thin line between two groups. */
 export const WDivider = divider

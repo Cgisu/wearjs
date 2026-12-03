@@ -1,4 +1,4 @@
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { COMMON_NODE_PROPS, NODE_SPECS } from '@wearjs/ui/schema'
 import type { NodeSpec, PropSpec } from '@wearjs/ui/schema'
 import type { NodeReference, PlatformSupport, PropReference } from './types'
 
@@ -68,7 +68,11 @@ export function nodeReference(type: string): NodeReference | undefined {
     component: spec.component,
     interactive: spec.interactive,
     container: spec.container,
-    props: propReferences(spec.props),
+    // A body node also takes the props every node may carry (`key`), after its own.
+    props:
+      type === 'screen'
+        ? propReferences(spec.props)
+        : [...propReferences(spec.props), ...propReferences(COMMON_NODE_PROPS)],
     support: platformSupport(type),
   }
 }

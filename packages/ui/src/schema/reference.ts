@@ -1,7 +1,7 @@
 import { ICONS } from './icons'
 import { IMAGE_SRC_PATTERN } from './image'
 import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
-import { ACTION_SPEC, NODE_SPECS, PAYLOAD_SPEC } from './specs'
+import { ACTION_SPEC, COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
 
 /**
@@ -57,6 +57,12 @@ export function renderReference(): string {
         spec.summary,
       ]),
     ),
+  )
+
+  blocks.push(
+    '### Props of every node',
+    `Every node of a body takes these props besides its own; the ${code('screen')} root does not. They are not repeated in the tables below.`,
+    table(PROP_HEADER, propRows(COMMON_NODE_PROPS)),
   )
 
   for (const [type, spec] of Object.entries(NODE_SPECS)) {

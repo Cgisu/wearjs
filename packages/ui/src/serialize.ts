@@ -1,3 +1,4 @@
+import { reportError } from '@wearjs/core'
 import type { BodyNode, RenderPayload, ScreenNode } from './schema/nodes'
 import { SCHEMA_VERSION } from './schema/nodes'
 import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
@@ -10,16 +11,23 @@ import { parseStepValue, sliderRange, stepperRange } from './stepping'
 import type { StepRange } from './stepping'
 
 /**
- * Handlers live in JS; the render tree carries stable string ids for them.
- * A registry is rebuilt on every render so stale handlers cannot leak
- * across renders.
+ * Handlers live in JS; the render tree carries string ids for them. A
+ * registry is rebuilt on every render so stale handlers cannot leak across
+ * renders.
  */
 export class HandlerRegistry {
   private handlers = new Map<string, (value?: string) => void>()
   private nextId = 0
 
-  register(handler: SelectHandler | TapHandler | ValueHandler): string {
-    const id = `h${++this.nextId}`
+  /**
+   * Store a handler and return its id. With `stableId` (derived from node keys
+   * by the serializer) the id is that string; without one, or when it is
+   * already taken, it is the next positional `h<n>`. A stable id does not
+   * advance the positional numbering.
+   */
+  register(handler: SelectHandler | TapHandler | ValueHandler, stableId?: string): string {
+    const id =
+      stableId !== undefined && !this.handlers.has(stableId) ? stableId : `h${++this.nextId}`
     this.handlers.set(id, handler as ValueHandler)
     return id
   }
@@ -31,7 +39,12 @@ export class HandlerRegistry {
    * a faulty renderer cannot put NaN or a stray number into app state. The
    * throw is reported the way any handler error is.
    */
-  registerNumber(handler: (value: number) => void, range: StepRange, what: string): string {
+  registerNumber(
+    handler: (value: number) => void,
+    range: StepRange,
+    what: string,
+    stableId?: string,
+  ): string {
     return this.register((value?: string) => {
       let parsed: number
       try {
@@ -40,7 +53,7 @@ export class HandlerRegistry {
         throw new Error(`${what} action dropped: ${(error as Error).message}`)
       }
       return handler(parsed)
-    })
+    }, stableId)
   }
 
   /**
@@ -63,35 +76,126 @@ export class HandlerRegistry {
   }
 }
 
-const serializeNode = (node: AuthoredBodyNode, registry: HandlerRegistry): BodyNode => {
+/** Longest accepted node key; `NODE_KEY_MAX_LENGTH` of the schema specs. */
+const KEY_MAX_LENGTH = 64
+
+/** Escape the two separators of a stable handler id, and the escape character itself. */
+const escapeKey = (key: string): string =>
+  key.replace(/%/g, '%25').replace(/\//g, '%2F').replace(/#/g, '%23')
+
+/** State shared by every body of one serialized screen. */
+interface Walk {
+  registry: HandlerRegistry
+  /** How the screen is named in a report: `screen "Title"` or `a screen`. */
+  which: string
+  /** True once a rejected key was reported: one report per screen. */
+  reported: boolean
+}
+
+/** One body: the key path of its enclosing bodies, and the keys taken in it. */
+interface Scope {
+  /**
+   * `''` for the screen body; for the body of a keyed card in a keyed scope,
+   * the card's path, its escaped key and `/`. Null below an unkeyed card,
+   * where handler ids stay positional.
+   */
+  path: string | null
+  seen: Map<string, true>
+}
+
+const newScope = (path: string | null): Scope => ({ path, seen: new Map<string, true>() })
+
+/**
+ * The key a node keeps: a string of 1 to 64 characters not yet taken in its
+ * body. Undefined when the node has none or loses it; the first lost key of a
+ * screen is reported, and the node is serialized as if it had no key.
+ */
+const acceptKey = (node: AuthoredBodyNode, scope: Scope, walk: Walk): string | undefined => {
+  const key: unknown = node.key
+  if (key === undefined || key === null) {
+    return undefined
+  }
+  const valid = typeof key === 'string' && key.length > 0 && key.length <= KEY_MAX_LENGTH
+  if (valid && !scope.seen.has(key)) {
+    scope.seen.set(key, true)
+    return key
+  }
+  if (!walk.reported) {
+    walk.reported = true
+    reportError(
+      new Error(
+        valid
+          ? `duplicate key "${key}" in ${walk.which}`
+          : `key ${JSON.stringify(key)} in ${walk.which} is not a string of 1 to 64 characters`,
+      ),
+      'render',
+    )
+  }
+  return undefined
+}
+
+const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): BodyNode => {
+  const key = acceptKey(authored, scope, walk)
+  let node = authored
+  if (key === undefined && 'key' in node) {
+    // A rejected (or null) key is left out of the payload.
+    node = { ...node }
+    delete node.key
+  }
+  const registry = walk.registry
+  // A keyed node in a keyed scope gets handler ids from its key path, so a
+  // node inserted before it does not change them.
+  const stable = (prop: string): string | undefined =>
+    key !== undefined && scope.path !== null
+      ? `k:${scope.path}${escapeKey(key)}#${prop}`
+      : undefined
   switch (node.type) {
     case 'list':
       return {
         ...node,
-        onSelect: node.onSelect ? registry.register(node.onSelect) : undefined,
+        onSelect: node.onSelect ? registry.register(node.onSelect, stable('onSelect')) : undefined,
       }
     case 'button':
-      return { ...node, onTap: registry.register(node.onTap) }
-    case 'toggle':
+      return { ...node, onTap: registry.register(node.onTap, stable('onTap')) }
+    case 'toggle': {
+      const onChange = node.onChange
       return {
         ...node,
-        onChange: registry.register((value?: string) => node.onChange(value === 'true')),
+        onChange: registry.register(
+          (value?: string) => onChange(value === 'true'),
+          stable('onChange'),
+        ),
       }
+    }
     case 'slider':
       return {
         ...node,
-        onChange: registry.registerNumber(node.onChange, sliderRange(node), 'slider'),
+        onChange: registry.registerNumber(
+          node.onChange,
+          sliderRange(node),
+          'slider',
+          stable('onChange'),
+        ),
       }
     case 'stepper':
       return {
         ...node,
-        onChange: registry.registerNumber(node.onChange, stepperRange(node), 'stepper'),
+        onChange: registry.registerNumber(
+          node.onChange,
+          stepperRange(node),
+          'stepper',
+          stable('onChange'),
+        ),
       }
     case 'chip':
-      return { ...node, onTap: registry.register(node.onTap) }
-    case 'card':
+      return { ...node, onTap: registry.register(node.onTap, stable('onTap')) }
+    case 'card': {
       // Recurse so nested children register their handlers too.
-      return { ...node, body: node.body.map(child => serializeNode(child, registry)) }
+      const inner = newScope(
+        key !== undefined && scope.path !== null ? `${scope.path}${escapeKey(key)}/` : null,
+      )
+      return { ...node, body: node.body.map(child => serializeNode(child, inner, walk)) }
+    }
     default:
       return node
   }
@@ -110,19 +214,27 @@ const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
  * Turn an authored screen into a JSON-safe schema screen, registering its
  * interaction handlers into `registry`. A screen has at most one primary
  * action: the platforms give the gesture or button to a single control.
+ *
+ * A node's `key` is kept when it is a string of 1 to 64 characters that no
+ * earlier sibling took; otherwise the node is sent without it and the first
+ * such key of the screen is reported. A keyed handler node whose enclosing
+ * cards are all keyed gets the handler id `k:<card keys>/<key>#<prop>`; every
+ * other handler gets the next positional id `h<n>`.
  */
 export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode {
+  const which = authored.title === undefined ? 'a screen' : `screen "${authored.title}"`
   const primaryActions = countPrimaryActions(authored.body)
   if (primaryActions > 1) {
-    const which = authored.title === undefined ? 'a screen' : `screen "${authored.title}"`
     throw new Error(
       `${which} has ${primaryActions} buttons with primaryAction; a screen has at most one`,
     )
   }
+  const walk: Walk = { registry, which, reported: false }
+  const scope = newScope('')
   return {
     type: 'screen',
     title: authored.title,
-    body: authored.body.map(node => serializeNode(node, registry)) as ScreenNode['body'],
+    body: authored.body.map(node => serializeNode(node, scope, walk)) as ScreenNode['body'],
   }
 }
 

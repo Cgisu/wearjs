@@ -22,6 +22,7 @@ import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { defineTheme, resetTheme } from './theme'
 import {
   ACTION_SPEC,
+  COMMON_NODE_PROPS,
   ICONS,
   ICON_NAMES,
   IMAGE_SRC_PATTERN,
@@ -63,13 +64,20 @@ describe('golden fixtures', () => {
           toggle({ label: 'Haptics', value: true, onChange: noop }),
           spacer(),
           card({
+            key: 'settings',
             body: [
               text('Nested', { role: 'caption', color: 'muted' }),
-              button({ label: 'Inner', role: 'primary', onTap: noop, primaryAction: true }),
+              button({
+                label: 'Inner',
+                role: 'primary',
+                onTap: noop,
+                primaryAction: true,
+                key: 'inner',
+              }),
               card({
                 body: [
                   text('Deep', { role: 'body', color: 'default' }),
-                  metric({ label: 'Alert', value: '9', color: 'critical' }),
+                  metric({ label: 'Alert', value: '9', color: 'critical', key: 'alert' }),
                 ],
               }),
             ],
@@ -90,6 +98,7 @@ describe('golden fixtures', () => {
             label: 'Volume',
             color: 'accent',
             onChange: noop,
+            key: 'volume',
           }),
           stepper({
             value: 3,
@@ -148,6 +157,21 @@ describe('golden fixtures', () => {
     for (const name of Object.keys(PAYLOAD_SPEC)) expected.push(`payload.${name}`)
 
     expect(expected.filter(key => !seen.has(key))).toEqual([])
+  })
+
+  it('covers the common props on a leaf, a handler node and a card, inside a card too', () => {
+    const fixture = readFixture('all-nodes.json')
+    const keyed: string[] = []
+    const walk = (nodes: Record<string, any>[], depth: number): void => {
+      for (const node of nodes) {
+        for (const name of Object.keys(COMMON_NODE_PROPS)) {
+          if (name in node) keyed.push(`${node.type}@${depth}`)
+        }
+        if (node.type === 'card') walk(node.body, depth + 1)
+      }
+    }
+    walk(fixture.screen.body, 0)
+    expect(keyed).toEqual(expect.arrayContaining(['card@0', 'button@1', 'metric@2', 'slider@0']))
   })
 })
 
@@ -315,6 +339,51 @@ describe('validatePayload', () => {
       const [problem] = validatePayload(withImage({ src: '../a.png' }))
       expect(problem).toBe(`screen.body[0].src: "../a.png" does not match ${IMAGE_SRC_PATTERN}`)
     })
+  })
+
+  it('checks the key of body nodes', () => {
+    const payload = valid()
+    payload.screen.body[0].key = 'ok'
+    payload.screen.body[1].key = 3
+    payload.screen.body[2].key = ''
+    payload.screen.body[3].key = 'x'.repeat(65)
+    payload.screen.body[4].key = 'x'.repeat(64)
+    payload.screen.key = 7 // the screen takes no key; an unknown prop there is allowed
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[1].key: expected string, got number',
+      'screen.body[2].key: "" does not match ^[\\s\\S]{1,64}$',
+      `screen.body[3].key: "${'x'.repeat(65)}" does not match ^[\\s\\S]{1,64}$`,
+    ])
+  })
+
+  it('reports a key repeated among siblings, in cards too, but not across bodies', () => {
+    const payload = valid()
+    const body = payload.screen.body
+    body[0].key = 'a'
+    body[1].key = 'b'
+    body[3].key = 'a'
+    body[4].key = 'a'
+    body.push({
+      type: 'card',
+      key: 'c',
+      body: [
+        { type: 'spacer', key: 'a' },
+        { type: 'divider', key: 'a' },
+      ],
+    })
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[5].body[1].key: duplicate of screen.body[5].body[0].key',
+      'screen.body[3].key: duplicate of screen.body[0].key',
+      'screen.body[4].key: duplicate of screen.body[0].key',
+    ])
+  })
+
+  it('reports a list item id repeated in the same list', () => {
+    const payload = valid()
+    payload.screen.body[2].items.push({ id: payload.screen.body[2].items[0].id, label: 'Again' })
+    expect(validatePayload(payload)).toEqual([
+      'screen.body[2].items[2].id: duplicate of screen.body[2].items[0].id',
+    ])
   })
 
   it('validates the theme', () => {

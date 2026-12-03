@@ -180,7 +180,7 @@ defineApp({
 
 ### spacer
 
-Flexible empty space; it takes no arguments.
+Flexible empty space; it takes no arguments besides an optional `{ key }` (see [Keys](#keys)).
 
 ```js
 // run
@@ -252,7 +252,7 @@ defineApp({
 
 ### sectionHeader
 
-A group heading; the label is the only argument.
+A group heading; the label is the first argument, and an optional `{ key }` the second (see [Keys](#keys)).
 
 ```js
 // run
@@ -278,7 +278,7 @@ defineApp({
 
 ### divider
 
-A hairline separator; it takes no arguments.
+A hairline separator; it takes no arguments besides an optional `{ key }` (see [Keys](#keys)).
 
 ```js
 // run
@@ -485,6 +485,59 @@ What the host receives for a screen is plain JSON. A shell that gets a payload w
 ```
 
 `@wearjs/ui/schema` exports the specs and `validatePayload(payload)`, which returns a list of problems with paths; an empty list means the payload is valid. It is kept out of the main entry so it does not ship in an app bundle. The guide's own tests run every complete example through it.
+
+## Keys
+
+Every node of a body takes an optional `key`: a string of 1 to 64 characters that names the node among its siblings and stays the same from one render to the next. Give keys to the nodes of a body that grows, shrinks or changes order, such as rows built from app data, and to the controls below them:
+
+```js
+// run
+import { defineApp, WScreen, WCard, WMetric, WButton } from '@wearjs/ui'
+
+defineApp({
+  state: { laps: [{ id: 'lap-1', time: '4:58' }] },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Laps',
+        body: [
+          ...state.laps.map((lap, i) =>
+            WMetric({ key: lap.id, label: `Lap ${i + 1}`, value: lap.time }),
+          ),
+          WCard({
+            key: 'controls',
+            body: [
+              WButton({
+                key: 'add',
+                label: 'Add lap',
+                onTap: () =>
+                  set({
+                    laps: [...state.laps, { id: `lap-${state.laps.length + 1}`, time: '5:00' }],
+                  }),
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Laps
+```
+
+- A keyed button, toggle, slider, stepper, chip or list gets a handler id made from its key instead of a number counted from the top of the screen: `k:add#onTap` above becomes `k:controls/add#onTap` because its card is keyed too. A node inserted above it leaves its props unchanged, so the payload changes only where the screen did. Below a card without a key, handler ids stay numbered.
+- The inspector and the browser preview address a keyed node by its key (`body.k:controls.body.k:add`) instead of its position, so a selected node stays selected when nodes are inserted above it. The preview writes the key on the element as `data-wear-key`.
+- A key is unique among the nodes of one body; the same key may appear in different cards. A repeated key, an empty one or one longer than 64 characters is left out of the payload, the node keeps a numbered handler id, and the first such key of a render is reported:
+
+```text message
+duplicate key "<key>" in <screen>
+```
+
+```text message
+key <key> in <screen> is not a string of 1 to 64 characters
+```
+
+- A list row is identified by its `id`, which is unique within its list. `validatePayload` reports a repeated row id and a repeated key with the paths of both nodes.
+- The watchOS and Wear OS renderers accept payloads with keys and do not yet use them to move rows; a node keeps its position on the watch as before.
 
 ## Reusable components with defineGlance
 

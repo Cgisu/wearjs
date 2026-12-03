@@ -14,10 +14,10 @@ describe('builder shapes', () => {
 
   it('reads positional parameters and props objects from the real builders', () => {
     expect(shapes.get('text')).toEqual({ positional: ['value'], hasProps: true })
-    expect(shapes.get('sectionHeader')).toEqual({ positional: ['label'], hasProps: false })
+    expect(shapes.get('sectionHeader')).toEqual({ positional: ['label'], hasProps: true })
     expect(shapes.get('metric')).toEqual({ positional: [], hasProps: true })
-    expect(shapes.get('spacer')).toEqual({ positional: [], hasProps: false })
-    expect(shapes.get('divider')).toEqual({ positional: [], hasProps: false })
+    expect(shapes.get('spacer')).toEqual({ positional: [], hasProps: true })
+    expect(shapes.get('divider')).toEqual({ positional: [], hasProps: true })
   })
 
   it('reads a declaration file the same way', () => {
@@ -113,8 +113,8 @@ describe('generated snippets', () => {
       /No builder named/,
     )
     const wrong = source.replace(
-      'export const sectionHeader = (label: string)',
-      'export const sectionHeader = (title: string)',
+      'export const sectionHeader = (label: string,',
+      'export const sectionHeader = (title: string,',
     )
     expect(() => generateSnippets(wrong)).toThrow(/positional parameter "title"/)
   })

@@ -124,7 +124,7 @@ export const NODE_SPECS = {
           id: {
             kind: 'string',
             required: true,
-            doc: 'Stable row id, sent back as the action value on selection.',
+            doc: "Stable row id, sent back as the action value on selection; also the row's identity, unique within the list.",
           },
           label: { kind: 'string', required: true, doc: 'Primary text of the row.' },
           detail: { kind: 'string', required: false, doc: 'Secondary text of the row.' },
@@ -241,7 +241,7 @@ export const NODE_SPECS = {
       label: {
         kind: 'string',
         required: true,
-        doc: 'Heading text. The component takes it as its only argument.',
+        doc: 'Heading text. The component takes it as its first argument.',
       },
     },
   },
@@ -434,6 +434,22 @@ export const NODE_SPECS = {
 } as const satisfies Record<string, NodeSpec>
 
 export type NodeTypeName = keyof typeof NODE_SPECS
+
+/** Longest `key` a node may carry, in UTF-16 code units (JavaScript string length). */
+export const NODE_KEY_MAX_LENGTH = 64
+
+/**
+ * Props every body node may carry, described once rather than in each node
+ * spec. The screen root does not take them.
+ */
+export const COMMON_NODE_PROPS = {
+  key: {
+    kind: 'string',
+    required: false,
+    pattern: '^[\\s\\S]{1,64}$',
+    doc: 'Identity among siblings, stable across renders; 1 to 64 characters, unique within one body. A node without one is identified by its position.',
+  },
+} as const satisfies Record<string, PropSpec>
 
 /** Kinds that only the payload envelope uses. */
 export type EnvelopeKind = PropKind | 'object'

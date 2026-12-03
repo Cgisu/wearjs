@@ -544,6 +544,42 @@ describe('WearApp', () => {
       expect(tapped).toHaveBeenCalledTimes(1)
       expect(payloads).toHaveLength(5)
     })
+
+    it('routes a stable handler id by renderId like a positional one', async () => {
+      const calls: number[] = []
+      const app = defineApp<{ n: number }>({
+        state: { n: 0 },
+        screens: {
+          home: ({ state }) =>
+            screen({
+              title: String(state.n),
+              // A row is inserted above the keyed button on every render.
+              body: [
+                ...Array.from({ length: state.n }, (_, i) =>
+                  button({ label: `Row ${i}`, onTap: () => undefined }),
+                ),
+                button({ label: 'Keep', onTap: () => calls.push(state.n), key: 'keep' }),
+              ],
+            }),
+        },
+      })
+      const { host, act, payloads } = makeHost()
+      app.start(host)
+      for (let n = 1; n <= 4; n++) {
+        app.setState({ n })
+        await flush()
+      }
+      const ids = payloads.map(
+        p => (p.screen.body[p.screen.body.length - 1] as { onTap: string }).onTap,
+      )
+      expect(new Set(ids)).toEqual(new Set(['k:keep#onTap']))
+      // Render 1 has aged out: dropped. Render 2 runs its own handler.
+      act({ handlerId: 'k:keep#onTap', renderId: 1 })
+      expect(calls).toEqual([])
+      act({ handlerId: 'k:keep#onTap', renderId: 2 })
+      act({ handlerId: 'k:keep#onTap', renderId: 5 })
+      expect(calls).toEqual([1, 4])
+    })
   })
 
   describe('error reporting', () => {
