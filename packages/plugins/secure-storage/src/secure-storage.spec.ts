@@ -1,4 +1,4 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { BridgeGlobals, REDACTED, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
 import {
   BridgeSecureStorage,
   DevSecureStorage,
@@ -144,6 +144,38 @@ describe('limits', () => {
 })
 
 describe('bridge implementation', () => {
+  it('keeps stored values out of the recorded developer-tools events', async () => {
+    const dev = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+    dev.__WEAR_DEV__ = true
+    try {
+      const native = fakeAndroid()
+      const storage = bridgeStorage()
+      const set = storage.set({ key: 'token', value: 's3cret-value' })
+      await tick()
+      native.answer({})
+      await set
+      const get = storage.get({ key: 'token' })
+      await tick()
+      native.answer({ value: 's3cret-value' })
+      await expect(get).resolves.toEqual({ value: 's3cret-value' })
+      const keys = storage.keys()
+      await tick()
+      native.answer({ keys: ['token'] })
+      await keys
+      const hook = dev.__WEAR_DEVTOOLS__ as { buffered(): { type: string; [k: string]: unknown }[] }
+      const events = hook.buffered().filter(event => event.type === 'bridge')
+      expect(JSON.stringify(events)).not.toContain('s3cret-value')
+      expect(events.filter(event => event.args === REDACTED).map(event => event.method)).toEqual([
+        'set',
+        'get',
+      ])
+      // The list of key names stays readable.
+      expect(JSON.stringify(events)).toContain('"keys":["token"]')
+    } finally {
+      delete dev.__WEAR_DEV__
+    }
+  })
+
   it('sends the plugin name, method and arguments for every method', async () => {
     const native = fakeAndroid()
     const storage = bridgeStorage()

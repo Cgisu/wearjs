@@ -89,8 +89,9 @@ The development fallback enforces the same limits.
 - Another app on the device. Both platforms isolate the values to the app, so
   this is not a concern the plugin has to address.
 - The development tools. In a debug build with the developer tools attached,
-  every bridge request and response is shown in the inspector, which includes
-  the arguments of `set` and the result of `get`. Release builds do not
+  the inspector shows bridge requests and responses; the arguments of `set`
+  and of `get` and the value `get` returns show as `[redacted]`, while key
+  names from `keys` and `remove` stay readable. Release builds do not
   include the tools. The development fallback holds plain values in memory.
 - A value that is the app's own secret to begin with: the plugin protects data
   at rest on the watch, not data in the app's memory or in a network request.

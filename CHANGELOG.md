@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `@wearjs/plugin-secure-storage`: `get` and `set` are redacted in
+  developer-tools events, so a stored value no longer shows in the
+  inspector of a development build.
 - The Wear OS project builds with Kotlin 2.1.21 and the Compose compiler
   Gradle plugin (AGP 8.6.0 and Gradle 8.7 stay), so it can use libraries
   built with Kotlin 2, and `capabilities.health` moves to Health Services

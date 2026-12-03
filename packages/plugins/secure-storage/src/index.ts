@@ -68,21 +68,25 @@ const sortKeys = (keys: string[]): string[] => keys.slice().sort()
 
 /** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeSecureStorage implements SecureStoragePlugin {
-  private call<R>(method: string, args: unknown = {}): Promise<R> {
-    return getBridge(getPlatform()).call<R>('SecureStorage', method, args)
+  /**
+   * `secret` keeps the arguments and the result out of developer-tools
+   * events: `set` carries the value and `get` returns it.
+   */
+  private call<R>(method: string, args: unknown = {}, secret = false): Promise<R> {
+    return getBridge(getPlatform()).call<R>('SecureStorage', method, args, { redact: secret })
   }
 
   async get(raw: { key: string }): Promise<{ value: string | null }> {
     const { key } = options(raw, 'get')
     checkKey(key, 'get')
-    return this.call('get', { key })
+    return this.call('get', { key }, true)
   }
 
   async set(raw: { key: string; value: string }): Promise<void> {
     const { key, value } = options(raw, 'set')
     checkKey(key, 'set')
     checkValue(value, 'set')
-    await this.call('set', { key, value })
+    await this.call('set', { key, value }, true)
   }
 
   async remove(raw: { key: string }): Promise<void> {
