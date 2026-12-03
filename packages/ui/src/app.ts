@@ -5,12 +5,18 @@ import {
   isWatch,
   onDevtoolsCommand,
   reportError,
-  utf8Length,
 } from '@wearjs/core'
 import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
-import { beginCollect, endCollect, getNamedStores, observeStores } from '@wearjs/wearx'
+import {
+  beginCollect,
+  endCollect,
+  getNamedStores,
+  observeStores,
+  type WearxStore,
+} from '@wearjs/wearx'
 import type { AuthoredScreen } from './builders'
 import { isThenable, reportRejection } from './rejections'
+import { RenderScheduler } from './scheduler'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import {
   BACK_ACTION,
@@ -20,6 +26,13 @@ import {
   type RenderPayload,
   type ScreenNode,
 } from './schema/nodes'
+import {
+  encodeSnapshot,
+  readSnapshot,
+  restoreWindow,
+  takeSnapshot,
+  type RestoreOptions,
+} from './snapshot'
 import { Store, type StateUpdate } from './store'
 import { defineTheme, onThemeChange } from './theme'
 
@@ -32,7 +45,9 @@ import { defineTheme, onThemeChange } from './theme'
 declare const __WEAR_DEV__: unknown
 
 // How many past renders keep their handler tables, so a tap on a tree that is
-// one or two renders behind still reaches the handler it was drawn from.
+// one or two renders behind still reaches the handler it was drawn from. A
+// render that would send the same payload as the last one keeps its id, so
+// renders that change nothing on screen do not age a tree out.
 const RENDER_HISTORY = 4
 // Guards that redirect to each other would otherwise recurse forever.
 const MAX_REDIRECTS = 10
@@ -124,23 +139,25 @@ export interface AppContext<S extends object, R = DefaultRoutes> {
   back(): void
 }
 
-/** The window `restore: true` uses, in seconds. */
-export const DEFAULT_RESTORE_SECONDS = 600
-/** The largest snapshot the runtime saves, in bytes of UTF-8. */
-export const MAX_SNAPSHOT_BYTES = 256 * 1024
-/** The version of the saved snapshot's layout. */
-const SNAPSHOT_VERSION = 1
-
-/** `restore` as an option object. */
-export interface RestoreOptions {
-  /** How long after the app was left a relaunch still returns to it. Default 600. */
-  maxAgeSeconds?: number
-}
-
 /** One entry on the navigation stack: which screen, and the params it got. */
 interface StackFrame {
   screenId: string
   params: RouteParams
+}
+
+/** One pass of a render, ready to send. */
+interface BuiltRender {
+  screenId: string
+  frame: StackFrame
+  depth: number
+  screen: ScreenNode
+  /** The payload as JSON without its renderId. */
+  text: string
+  registry: HandlerRegistry
+  /** The wearx stores the screen function read. */
+  stores: WearxStore<object>[]
+  /** When the pass began (development builds), for its duration. */
+  started: number
 }
 
 export type ScreenFn<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> = (
@@ -231,9 +248,6 @@ const PHASES: readonly string[] = ['active', 'inactive', 'background']
 const isPhase = (value: unknown): value is AppPhase =>
   typeof value === 'string' && PHASES.includes(value)
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const injectedHost = (): UiHost | undefined => {
   const candidate = (globalThis as { __WEAR_HOST__?: Partial<UiHost> | null }).__WEAR_HOST__
   return candidate &&
@@ -285,12 +299,14 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // Handler tables of the most recent renders, oldest first, keyed by renderId.
   private registries = new Map<number, { registry: HandlerRegistry; frame: StackFrame }>()
   private renderCount = 0
-  // > 0 while a native action is being dispatched: renders are deferred and
-  // flushed once, when the handler returns.
-  private actionDepth = 0
-  // Identifies the dispatch in progress to the timer that checks it ended.
-  private dispatchCount = 0
-  private renderPending = false
+  // The last payload sent, as text without its renderId, and that renderId.
+  private lastSent?: { text: string; renderId: number }
+  // When renders run: once per action, once per turn otherwise.
+  private readonly scheduler = new RenderScheduler<BuiltRender>({
+    build: () => this.buildRender(),
+    commit: built => this.commitRender(built),
+    screenId: () => this.currentFrame().screenId,
+  })
   private unsubscribeTheme?: () => void
   private host?: UiHost
   private unsubscribeStore?: () => void
@@ -312,17 +328,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
 
   constructor(private definition: AppDefinition<S, R>) {
     this.store = new Store(definition.state)
-    const restore = definition.restore
-    if (restore) {
-      const seconds =
-        restore === true || restore.maxAgeSeconds === undefined
-          ? DEFAULT_RESTORE_SECONDS
-          : restore.maxAgeSeconds
-      if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) {
-        throw new Error('restore.maxAgeSeconds must be a positive number')
-      }
-      this.restoreSeconds = seconds
-    }
+    this.restoreSeconds = restoreWindow(definition.restore)
   }
 
   /** Start rendering. Uses the native bridge on watches unless a host is injected. */
@@ -350,7 +356,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (restored) {
       this.seedLevels()
     }
-    this.render()
+    // The first render is sent before start returns.
+    this.scheduler.renderNow()
     if (restored) {
       // What an onEnter started did not survive the process: run each again,
       // from the bottom of the stack to the top, with its own frame's context.
@@ -414,46 +421,20 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // The snapshot a shell left in `__WEAR_RESTORE__`, applied when it fits this
   // app. The global is always cleared: it is good for one start.
   private takeRestored(): boolean {
-    const holder = globalThis as { __WEAR_RESTORE__?: unknown }
-    const snapshot = holder.__WEAR_RESTORE__
-    delete holder.__WEAR_RESTORE__
-    if (
-      this.restoreSeconds === undefined ||
-      !isRecord(snapshot) ||
-      snapshot.v !== SNAPSHOT_VERSION
-    ) {
+    const snapshot = takeSnapshot()
+    if (this.restoreSeconds === undefined) {
       return false
     }
-    const frames = snapshot.stack
-    if (!isRecord(snapshot.state) || !Array.isArray(frames) || frames.length === 0) {
+    const restored = readSnapshot(
+      snapshot,
+      this.definition.screens as Record<string, unknown>,
+      this.definition.state as Record<string, unknown>,
+    )
+    if (!restored) {
       return false
     }
-    const screens = this.definition.screens as Record<string, unknown>
-    const stack: StackFrame[] = []
-    for (const frame of frames) {
-      if (
-        !isRecord(frame) ||
-        typeof frame.screenId !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(screens, frame.screenId) ||
-        (frame.params !== undefined && !isRecord(frame.params))
-      ) {
-        return false
-      }
-      stack.push({ screenId: frame.screenId, params: (frame.params as RouteParams) ?? {} })
-    }
-    if (stack[0].screenId !== 'home') {
-      return false
-    }
-    // The initial state, with the saved value for each key it has.
-    const saved = snapshot.state
-    const initial = this.definition.state as Record<string, unknown>
-    const merged: Record<string, unknown> = {}
-    for (const key of Object.keys(initial)) {
-      if (Object.prototype.hasOwnProperty.call(saved, key)) {
-        merged[key] = saved[key]
-      }
-    }
-    this.store.set(merged as Partial<S>)
+    const stack = restored.stack
+    this.store.set(restored.state as Partial<S>)
     // Guards run again, since what they read may not be in the snapshot (a
     // wearx store, for one). The stack ends below the first screen whose
     // guard refuses or redirects.
@@ -527,17 +508,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     let text: string
     try {
-      text = JSON.stringify({
-        v: SNAPSHOT_VERSION,
-        state: this.store.get(),
-        stack: this.stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
-        maxAgeSeconds: this.restoreSeconds,
-      })
-      if (utf8Length(text) > MAX_SNAPSHOT_BYTES) {
-        throw new Error(
-          `the app state and navigation stack take more than ${MAX_SNAPSHOT_BYTES / 1024} kB`,
-        )
-      }
+      text = encodeSnapshot(this.store.get(), this.stack, this.restoreSeconds)
     } catch (error) {
       if (!this.saveFailureReported) {
         this.saveFailureReported = true
@@ -545,12 +516,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
       return
     }
-    // JSON allows these two characters inside strings; some engines do not
-    // accept them in a script, which is how a shell may hand the text back.
-    this.host.saveSnapshot(
-      text.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'),
-      this.restoreSeconds,
-    )
+    this.host.saveSnapshot(text, this.restoreSeconds)
   }
 
   stop(): void {
@@ -560,8 +526,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.unsubscribeLifecycle = undefined
     this.unsubscribeTheme?.()
     this.registries.clear()
-    this.renderPending = false
-    this.actionDepth = 0
+    this.lastSent = undefined
+    this.scheduler.reset()
     for (const unsub of this.wearxUnsubs) {
       unsub()
     }
@@ -622,8 +588,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       this.emitNavigation('push')
     }
     this.render()
-    // Render first so the screen shows immediately, then let onEnter load its
-    // data (a set() inside re-renders through the store subscription).
+    // onEnter loads the screen's data. The render asked for above waits for
+    // the end of the action or of the turn, so what onEnter sets before it
+    // returns is drawn with the screen; what it sets later renders again.
     this.runScreenHook('onEnter', frame)
   }
 
@@ -643,10 +610,11 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
 
   /**
    * Merge state from outside a screen handler and re-render — for async
-   * sources like sensor streams, timers, and fetch. Takes the changed keys,
-   * or a function of the current state that returns them. Inside a screen
-   * use the `set` from its context; this is the same store, reachable
-   * anywhere.
+   * sources like sensor streams, timers, and fetch. The render runs once the
+   * code that called it has returned, and draws every change made until
+   * then. Takes the changed keys, or a function of the current state that
+   * returns them. Inside a screen use the `set` from its context; this is
+   * the same store, reachable anywhere.
    */
   setState(update: StateUpdate<S>): void {
     this.store.set(update)
@@ -673,10 +641,6 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     return typeof screen === 'function' ? { render: screen } : screen
   }
 
-  private context(): ScreenContext<S, R, keyof R> {
-    return this.contextFor(this.currentFrame().params)
-  }
-
   // The routes generic is enforced at the authoring boundary (the screens
   // object); the engine runs on string ids, so context is built loosely and
   // presented at the screen's typed shape. `params` is passed in so a guard
@@ -694,52 +658,78 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
   }
 
+  // Ask for a render; the scheduler decides when it runs.
   private render(): void {
-    if (!this.host) {
-      return
+    if (this.host) {
+      this.scheduler.request()
     }
-    if (this.actionDepth > 0) {
-      this.renderPending = true
-      return
-    }
+  }
+
+  // One pass of a render: run the current screen's function and serialize
+  // its tree. Where the screen sits is read before the function runs: when
+  // the function navigates, the scheduler discards this pass and the next
+  // one draws the screen it went to.
+  private buildRender(): BuiltRender | undefined {
     const started = typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true ? Date.now() : 0
-    const screenId = this.currentFrame().screenId
-    const screenFn = this.screenDef(screenId).render
+    const frame = this.currentFrame()
+    const depth = this.stack.length - 1
+    const screenId = frame.screenId
     const registry = new HandlerRegistry()
     let screen: ScreenNode
-    let stores: ReturnType<typeof endCollect>
+    let text: string
+    let stores: WearxStore<object>[]
     // Track which wearx stores the screen reads, then subscribe to exactly
     // those so an unrelated store's change never re-renders this screen.
     beginCollect()
     try {
-      screen = serializeScreen(screenFn(this.context()), registry)
+      const authored = this.screenDef(screenId).render(this.contextFor(frame.params))
+      screen = serializeScreen(authored, registry)
+      // The payload as the shell would get it, without its renderId.
+      text = JSON.stringify(renderPayload(screen, depth > 0, undefined, depth))
     } catch (error) {
       // Keep what is on screen (and its handlers) and report the failure,
-      // whether the screen function threw or its tree cannot be serialized.
+      // whether the screen function threw or its tree cannot be sent.
       reportError(error, `render of screen "${screenId}"`)
-      return
+      return undefined
     } finally {
       stores = endCollect()
     }
-    this.resubscribeWearx(stores)
-    // Each render gets its own handler table; native echoes the renderId back
-    // so an action is dispatched against the tree it was tapped on.
+    return { screenId, frame, depth, screen, text, registry, stores, started }
+  }
+
+  // Send the last pass of a render, unless the shell already shows the same
+  // payload: then the id of that payload stays, and the new handler table is
+  // filed under it, so a tap on the unchanged tree still runs.
+  private commitRender(built: BuiltRender): void {
+    const host = this.host
+    if (!host) {
+      return
+    }
+    this.resubscribeWearx(built.stores)
+    const entry = { registry: built.registry, frame: built.frame }
+    if (this.lastSent && this.lastSent.text === built.text) {
+      this.registries.set(this.lastSent.renderId, entry)
+      return
+    }
+    // Each sent render gets its own handler table; native echoes the renderId
+    // back so an action is dispatched against the tree it was tapped on.
     const renderId = ++this.renderCount
-    this.registries.set(renderId, { registry, frame: this.currentFrame() })
+    this.registries.set(renderId, entry)
     this.registries.delete(renderId - RENDER_HISTORY)
-    const payload = renderPayload(screen, this.stack.length > 1, renderId, this.stack.length - 1)
+    this.lastSent = { text: built.text, renderId }
+    const payload = renderPayload(built.screen, built.depth > 0, renderId, built.depth)
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.lastRender = {
         type: 'render',
-        screenId,
+        screenId: built.screenId,
         renderId,
-        depth: this.stack.length - 1,
+        depth: built.depth,
         payload,
-        durationMs: Date.now() - started,
+        durationMs: Date.now() - built.started,
         bytes: JSON.stringify(payload).length,
       }
     }
-    this.host.render(payload)
+    host.render(payload)
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       if (this.lastRender) {
         emitDevtools(this.lastRender)
@@ -851,53 +841,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private dispatch(action: ActionPayload): void {
-    // An engine that stops a handler at its execution limit unwinds without
-    // running `finally` blocks, so the depth raised below would stay raised
-    // and every later render would wait for a dispatch that never ends. An
-    // action never arrives inside another one, so a raised depth here is
-    // such a leftover.
-    if (this.actionDepth > 0) {
-      this.recoverFromStoppedHandler()
-    }
-    const token = ++this.dispatchCount
-    // The same leftover, noticed as soon as the engine is free again: a timer
-    // cannot fire while a handler runs, so if it finds this dispatch still
-    // open, the handler never returned.
-    const watch =
-      typeof setTimeout === 'function'
-        ? setTimeout(() => {
-            if (this.actionDepth > 0 && this.dispatchCount === token) {
-              this.recoverFromStoppedHandler()
-            }
-          }, 0)
-        : undefined
-    // Renders caused by the handler are deferred and sent once at the end.
-    this.actionDepth++
-    try {
-      this.run(action)
-    } finally {
-      this.actionDepth--
-      if (watch !== undefined) {
-        clearTimeout(watch)
-      }
-      if (this.actionDepth === 0 && this.renderPending) {
-        this.renderPending = false
-        this.render()
-      }
-    }
-  }
-
-  /** Close a dispatch whose handler the engine stopped, and show the state it left. */
-  private recoverFromStoppedHandler(): void {
-    this.actionDepth = 0
-    reportError(
-      new Error('a handler did not return; the engine stopped it at its execution limit'),
-      `handler on screen "${this.currentFrame().screenId}"`,
-    )
-    if (this.renderPending) {
-      this.renderPending = false
-      this.render()
-    }
+    // Renders caused by the handler are sent once, when it returns.
+    this.scheduler.runAction(() => this.run(action))
   }
 
   private traceAction(action: ActionPayload, outcome: ActionOutcome): void {
@@ -923,10 +868,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
       return
     }
-    const rendered =
-      action.renderId === undefined
-        ? this.registries.get(this.renderCount)
-        : this.registries.get(action.renderId)
+    // A shell that sends no renderId acts on the latest render.
+    const renderId = action.renderId ?? this.lastSent?.renderId
+    const rendered = renderId === undefined ? undefined : this.registries.get(renderId)
     // An action from a screen that is no longer on top is dropped: the second
     // tap of a double-tap would otherwise repeat a navigation from the screen
     // it just left.

@@ -468,14 +468,16 @@ engine sandbox in release hardening.
 
 ## Known architectural debts (tracked, not hidden)
 
-- **Render diffing and batching**: every state change re-serializes and
-  repaints the full tree, and every write renders — three writes in one
-  handler send three payloads across the bridge. Fine at glance scale;
-  writes should coalesce into one render, and large lists need keyed
+- **Render diffing**: writes are drawn by one render per action or per turn,
+  and a render whose payload is already on screen sends nothing, but a
+  render still re-serializes the full tree and a changed tree crosses the
+  bridge and repaints in full. Fine at glance scale; large lists need keyed
   diffing before the DSL grows list-heavy nodes.
 - **Store-level subscriptions**: a screen that reads one slice of a wearx
-  store re-renders on any change to that store. Compare the selected values
-  before rendering once a busy store (a sensor stream) sits beside UI state.
+  store re-renders on any change to that store; nothing is sent when the
+  screen did not change, but its function still runs. Compare the selected
+  values before rendering once a busy store (a sensor stream) sits beside UI
+  state.
 - **Native-side testing** (largely paid down): both shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on

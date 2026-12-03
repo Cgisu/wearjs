@@ -314,10 +314,11 @@ class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   from outside a screen; typed against the app's routes map like the
   `navigate` of a screen's context.
 - `setState`: Merge state from outside a screen handler and re-render — for async
-  sources like sensor streams, timers, and fetch. Takes the changed keys,
-  or a function of the current state that returns them. Inside a screen
-  use the `set` from its context; this is the same store, reachable
-  anywhere.
+  sources like sensor streams, timers, and fetch. The render runs once the
+  code that called it has returned, and draws every change made until
+  then. Takes the changed keys, or a function of the current state that
+  returns them. Inside a screen use the `set` from its context; this is
+  the same store, reachable anywhere.
 - `getState`: The current app state.
 - `currentScreen`: Current screen id (top of the navigation stack).
 

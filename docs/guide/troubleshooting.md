@@ -368,6 +368,22 @@ These lines appear in the terminal of `wear dev`, in the inspector's console, an
 
 The stack follows on the next lines. After a failed render the previous screen stays on the watch. State that the handler wrote before it threw is kept, and the screen renders with it.
 
+```text message
+a render was requested while rendering, <limit> times in a row; a screen function must not set state, write a store or navigate
+```
+
+Reported with `render of screen "<id>"`. The screen function changes state, a store or the stack each time it runs, so every tree it returns is outdated. The last one is sent. Move the change to `onEnter` or to a handler ([What a render is](app-model.md#what-a-render-is)).
+
+```text message
+a handler did not return; the engine stopped it at its execution limit
+```
+
+```text message
+a render did not return; the engine stopped it at its execution limit
+```
+
+Reported with `handler on screen "<id>"` or `render of screen "<id>"`. A handler or a screen function ran past the execution limit of the watch engine and was stopped. The runtime notices it the next time it runs, reports it, and shows the state the app is in.
+
 ### Navigation
 
 ```text message

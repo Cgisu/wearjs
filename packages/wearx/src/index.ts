@@ -88,19 +88,36 @@ export function getNamedStores(): { name: string; store: WearxStore<object> }[] 
 }
 
 // The view layer sets a collector around each render; `select` registers the
-// stores it touched so exactly those screens re-render on change.
-let activeCollector: Set<WearxStore<object>> | undefined
+// stores it touched so exactly those screens re-render on change. Each
+// collector keeps the one that was active when it began, so a collection that
+// starts inside another hands the outer one back when it ends.
+interface Collector {
+  stores: Set<WearxStore<object>>
+  outer: Collector | undefined
+}
+let activeCollector: Collector | undefined
 
-/** Begin tracking which stores a render reads (called by the view layer). */
+/**
+ * Begin tracking which stores a render reads (called by the view layer). A
+ * collection begun while another is active is nested: reads go to the new
+ * one until {@link endCollect}, which makes the outer one active again.
+ */
 export function beginCollect(): void {
-  activeCollector = new Set()
+  activeCollector = { stores: new Set(), outer: activeCollector }
 }
 
-/** End tracking and return the stores read since {@link beginCollect}. */
+/**
+ * End tracking and return the stores read since the matching
+ * {@link beginCollect}; the collection that was active before it is active
+ * again. Without an active collection it returns an empty list.
+ */
 export function endCollect(): WearxStore<object>[] {
-  const stores = activeCollector ? Array.from(activeCollector) : []
-  activeCollector = undefined
-  return stores
+  const collector = activeCollector
+  if (!collector) {
+    return []
+  }
+  activeCollector = collector.outer
+  return Array.from(collector.stores)
 }
 
 /** Create a wearx store. */
@@ -152,7 +169,7 @@ export function createStore<S extends object, C = object, A = object>(
 
   store.select = <R>(selector: (state: Readonly<S>) => R): R => {
     if (activeCollector) {
-      activeCollector.add(store)
+      activeCollector.stores.add(store)
     }
     return selector(state)
   }
@@ -181,7 +198,7 @@ export function createStore<S extends object, C = object, A = object>(
           // A computed value is derived from this store's state, so reading
           // one during a render subscribes the screen exactly as `select` does.
           if (activeCollector) {
-            activeCollector.add(store)
+            activeCollector.stores.add(store)
           }
           return (config.computed as Record<string, (s: Readonly<S>) => unknown>)[key](state)
         },

@@ -95,47 +95,6 @@
     "at": 1760000000063
   },
   {
-    "type": "render",
-    "screenId": "home",
-    "renderId": 2,
-    "depth": 0,
-    "payload": {
-      "version": 1,
-      "screen": {
-        "type": "screen",
-        "title": "Home",
-        "body": [
-          { "type": "sectionHeader", "label": "Today" },
-          { "type": "metric", "label": "Heart rate", "value": "62", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
-          {
-            "type": "list",
-            "items": [
-              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
-              { "id": "swim", "label": "Pool Swim" }
-            ],
-            "onSelect": "h1"
-          },
-          { "type": "toggle", "label": "Haptics", "value": true, "onChange": "h2" },
-          { "type": "button", "label": "Sync", "onTap": "h3" },
-          { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Settings", "onTap": "h5" },
-          { "type": "button", "label": "Vault", "onTap": "h6" },
-          { "type": "button", "label": "Log", "onTap": "h7" },
-          { "type": "button", "label": "Goal +", "onTap": "h8" },
-          { "type": "button", "label": "Rename", "onTap": "h9" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
-        ]
-      },
-      "canGoBack": false,
-      "renderId": 2,
-      "depth": 0
-    },
-    "durationMs": 7,
-    "bytes": 877,
-    "at": 1760000000084
-  },
-  {
     "type": "state",
     "scope": "app",
     "state": {
@@ -146,20 +105,20 @@
       "selected": "run"
     },
     "changedKeys": ["haptics"],
-    "at": 1760000000091
+    "at": 1760000000077
   },
   {
     "type": "action",
     "handlerId": "h2",
     "value": "false",
-    "renderId": 2,
+    "renderId": 1,
     "outcome": "handled",
-    "at": 1760000000098
+    "at": 1760000000084
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 3,
+    "renderId": 2,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -190,19 +149,19 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 3,
+      "renderId": 2,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000000119
+    "at": 1760000000105
   },
   {
     "type": "action",
     "handlerId": "h-old",
     "renderId": 999,
     "outcome": "dropped-stale",
-    "at": 1760000000126
+    "at": 1760000000112
   },
   {
     "type": "bridge",
@@ -211,7 +170,7 @@
     "method": "set",
     "callbackId": "Storage.set.1",
     "args": { "key": "workouts" },
-    "at": 1760000000140
+    "at": 1760000000126
   },
   {
     "type": "bridge",
@@ -221,7 +180,7 @@
     "callbackId": "Storage.set.1",
     "data": { "stored": true },
     "durationMs": 14,
-    "at": 1760000000154
+    "at": 1760000000140
   },
   {
     "type": "bridge",
@@ -230,7 +189,7 @@
     "method": "get",
     "callbackId": "Storage.get.2",
     "args": { "key": "missing" },
-    "at": 1760000000168
+    "at": 1760000000154
   },
   {
     "type": "bridge",
@@ -240,7 +199,7 @@
     "callbackId": "Storage.get.2",
     "error": "storage unavailable",
     "durationMs": 14,
-    "at": 1760000000182
+    "at": 1760000000168
   },
   {
     "type": "bridge",
@@ -249,7 +208,7 @@
     "method": "ping",
     "callbackId": "Phone.ping.3",
     "args": {},
-    "at": 1760000000196
+    "at": 1760000000182
   },
   {
     "type": "bridge",
@@ -258,7 +217,7 @@
     "method": "sync",
     "callbackId": "Workouts.sync.4",
     "args": { "since": 0 },
-    "at": 1760000000210
+    "at": 1760000000196
   },
   {
     "type": "bridge",
@@ -266,9 +225,9 @@
     "plugin": "Health",
     "event": "heartRate",
     "data": { "bpm": 71 },
-    "at": 1760000000217
+    "at": 1760000000203
   },
-  { "type": "action", "handlerId": "h3", "renderId": 3, "outcome": "handled", "at": 1760000000224 },
+  { "type": "action", "handlerId": "h3", "renderId": 2, "outcome": "handled", "at": 1760000000210 },
   {
     "type": "bridge",
     "phase": "response",
@@ -277,7 +236,7 @@
     "callbackId": "Workouts.sync.4",
     "data": { "synced": 12 },
     "durationMs": 1528,
-    "at": 1760000001738
+    "at": 1760000001724
   },
   {
     "type": "state",
@@ -285,12 +244,12 @@
     "store": "vitals",
     "state": { "hr": 75, "zone": "fat burn" },
     "changedKeys": ["hr", "zone"],
-    "at": 1760000001745
+    "at": 1760000001731
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 4,
+    "renderId": 3,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -321,12 +280,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 4,
+      "renderId": 3,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001766
+    "at": 1760000001752
   },
   {
     "type": "state",
@@ -334,12 +293,12 @@
     "store": "vitals",
     "state": { "hr": 76, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001773
+    "at": 1760000001759
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 5,
+    "renderId": 4,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -370,12 +329,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 5,
+      "renderId": 4,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001794
+    "at": 1760000001780
   },
   {
     "type": "state",
@@ -383,12 +342,12 @@
     "store": "vitals",
     "state": { "hr": 77, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001801
+    "at": 1760000001787
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 6,
+    "renderId": 5,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -419,12 +378,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 6,
+      "renderId": 5,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001822
+    "at": 1760000001808
   },
   {
     "type": "state",
@@ -432,12 +391,12 @@
     "store": "vitals",
     "state": { "hr": 78, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001829
+    "at": 1760000001815
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 7,
+    "renderId": 6,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -468,12 +427,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 7,
+      "renderId": 6,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001850
+    "at": 1760000001836
   },
   {
     "type": "state",
@@ -481,12 +440,12 @@
     "store": "vitals",
     "state": { "hr": 79, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001857
+    "at": 1760000001843
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 8,
+    "renderId": 7,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -517,12 +476,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 8,
+      "renderId": 7,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001878
+    "at": 1760000001864
   },
   {
     "type": "state",
@@ -530,12 +489,12 @@
     "store": "vitals",
     "state": { "hr": 80, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001885
+    "at": 1760000001871
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 9,
+    "renderId": 8,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -566,12 +525,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 9,
+      "renderId": 8,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 878,
-    "at": 1760000001906
+    "at": 1760000001892
   },
   {
     "type": "state",
@@ -579,12 +538,12 @@
     "store": "vitals",
     "state": { "hr": 81, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001913
+    "at": 1760000001899
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 10,
+    "renderId": 9,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -615,12 +574,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 10,
+      "renderId": 9,
       "depth": 0
     },
     "durationMs": 7,
-    "bytes": 879,
-    "at": 1760000001934
+    "bytes": 878,
+    "at": 1760000001920
   },
   {
     "type": "state",
@@ -628,12 +587,12 @@
     "store": "vitals",
     "state": { "hr": 82, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001941
+    "at": 1760000001927
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 11,
+    "renderId": 10,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -664,12 +623,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 11,
+      "renderId": 10,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000001962
+    "at": 1760000001948
   },
   {
     "type": "state",
@@ -677,12 +636,12 @@
     "store": "vitals",
     "state": { "hr": 83, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001969
+    "at": 1760000001955
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 12,
+    "renderId": 11,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -713,12 +672,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 12,
+      "renderId": 11,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000001990
+    "at": 1760000001976
   },
   {
     "type": "state",
@@ -726,12 +685,12 @@
     "store": "vitals",
     "state": { "hr": 84, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000001997
+    "at": 1760000001983
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 13,
+    "renderId": 12,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -762,12 +721,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 13,
+      "renderId": 12,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002018
+    "at": 1760000002004
   },
   {
     "type": "state",
@@ -775,12 +734,12 @@
     "store": "vitals",
     "state": { "hr": 85, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000002025
+    "at": 1760000002011
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 14,
+    "renderId": 13,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -811,12 +770,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 14,
+      "renderId": 13,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002046
+    "at": 1760000002032
   },
   {
     "type": "state",
@@ -824,12 +783,12 @@
     "store": "vitals",
     "state": { "hr": 86, "zone": "fat burn" },
     "changedKeys": ["hr"],
-    "at": 1760000002053
+    "at": 1760000002039
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 15,
+    "renderId": 14,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -860,12 +819,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 15,
+      "renderId": 14,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002074
+    "at": 1760000002060
   },
   {
     "type": "navigation",
@@ -874,19 +833,19 @@
       { "screenId": "details", "params": { "id": "run" } }
     ],
     "reason": "push",
-    "at": 1760000002081
+    "at": 1760000002067
   },
   {
     "type": "action",
     "handlerId": "h4",
-    "renderId": 15,
+    "renderId": 14,
     "outcome": "handled",
-    "at": 1760000002088
+    "at": 1760000002074
   },
   {
     "type": "render",
     "screenId": "details",
-    "renderId": 16,
+    "renderId": 15,
     "depth": 1,
     "payload": {
       "version": 1,
@@ -903,24 +862,24 @@
         ]
       },
       "canGoBack": true,
-      "renderId": 16,
+      "renderId": 15,
       "depth": 1
     },
     "durationMs": 7,
     "bytes": 204,
-    "at": 1760000002109
+    "at": 1760000002095
   },
-  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002116 },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002102 },
   {
     "type": "navigation",
     "stack": [{ "screenId": "home", "params": {} }],
     "reason": "back",
-    "at": 1760000002123
+    "at": 1760000002109
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 17,
+    "renderId": 16,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -951,31 +910,31 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 17,
+      "renderId": 16,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002144
+    "at": 1760000002130
   },
   {
     "type": "navigation",
     "stack": [{ "screenId": "home", "params": {} }],
     "reason": "blocked",
-    "at": 1760000002151
+    "at": 1760000002137
   },
   {
     "type": "action",
     "handlerId": "h6",
-    "renderId": 17,
+    "renderId": 16,
     "outcome": "handled",
-    "at": 1760000002158
+    "at": 1760000002144
   },
   {
     "type": "navigation",
     "stack": [{ "screenId": "home", "params": {} }],
     "reason": "redirect",
-    "at": 1760000002165
+    "at": 1760000002151
   },
   {
     "type": "navigation",
@@ -984,19 +943,19 @@
       { "screenId": "pin", "params": {} }
     ],
     "reason": "push",
-    "at": 1760000002172
+    "at": 1760000002158
   },
   {
     "type": "action",
     "handlerId": "h5",
-    "renderId": 17,
+    "renderId": 16,
     "outcome": "handled",
-    "at": 1760000002179
+    "at": 1760000002165
   },
   {
     "type": "render",
     "screenId": "pin",
-    "renderId": 18,
+    "renderId": 17,
     "depth": 1,
     "payload": {
       "version": 1,
@@ -1006,12 +965,12 @@
         "body": [{ "type": "button", "label": "Unlock", "onTap": "h1" }]
       },
       "canGoBack": true,
-      "renderId": 18,
+      "renderId": 17,
       "depth": 1
     },
     "durationMs": 7,
     "bytes": 152,
-    "at": 1760000002200
+    "at": 1760000002186
   },
   {
     "type": "state",
@@ -1024,41 +983,105 @@
       "selected": "run"
     },
     "changedKeys": ["unlocked"],
-    "at": 1760000002207
+    "at": 1760000002193
   },
   {
     "type": "action",
     "handlerId": "h1",
-    "renderId": 18,
+    "renderId": 17,
     "outcome": "handled",
-    "at": 1760000002214
+    "at": 1760000002200
+  },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002214 },
+  {
+    "type": "navigation",
+    "stack": [{ "screenId": "home", "params": {} }],
+    "reason": "back",
+    "at": 1760000002221
   },
   {
     "type": "render",
-    "screenId": "pin",
+    "screenId": "home",
+    "renderId": 18,
+    "depth": 0,
+    "payload": {
+      "version": 1,
+      "screen": {
+        "type": "screen",
+        "title": "Home",
+        "body": [
+          { "type": "sectionHeader", "label": "Today" },
+          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
+          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
+          {
+            "type": "list",
+            "items": [
+              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
+              { "id": "swim", "label": "Pool Swim" }
+            ],
+            "onSelect": "h1"
+          },
+          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
+          { "type": "button", "label": "Sync", "onTap": "h3" },
+          { "type": "button", "label": "Details", "onTap": "h4" },
+          { "type": "button", "label": "Settings", "onTap": "h5" },
+          { "type": "button", "label": "Vault", "onTap": "h6" },
+          { "type": "button", "label": "Log", "onTap": "h7" },
+          { "type": "button", "label": "Goal +", "onTap": "h8" },
+          { "type": "button", "label": "Rename", "onTap": "h9" },
+          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
+        ]
+      },
+      "canGoBack": false,
+      "renderId": 18,
+      "depth": 0
+    },
+    "durationMs": 7,
+    "bytes": 879,
+    "at": 1760000002242
+  },
+  {
+    "type": "navigation",
+    "stack": [
+      { "screenId": "home", "params": {} },
+      { "screenId": "settings", "params": {} }
+    ],
+    "reason": "push",
+    "at": 1760000002249
+  },
+  {
+    "type": "action",
+    "handlerId": "h5",
+    "renderId": 18,
+    "outcome": "handled",
+    "at": 1760000002256
+  },
+  {
+    "type": "render",
+    "screenId": "settings",
     "renderId": 19,
     "depth": 1,
     "payload": {
       "version": 1,
       "screen": {
         "type": "screen",
-        "title": "PIN",
-        "body": [{ "type": "button", "label": "Unlock", "onTap": "h1" }]
+        "title": "Settings",
+        "body": [{ "type": "text", "value": "Preferences" }]
       },
       "canGoBack": true,
       "renderId": 19,
       "depth": 1
     },
     "durationMs": 7,
-    "bytes": 152,
-    "at": 1760000002235
+    "bytes": 147,
+    "at": 1760000002277
   },
-  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002242 },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002284 },
   {
     "type": "navigation",
     "stack": [{ "screenId": "home", "params": {} }],
     "reason": "back",
-    "at": 1760000002249
+    "at": 1760000002291
   },
   {
     "type": "render",
@@ -1099,91 +1122,7 @@
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002270
-  },
-  {
-    "type": "navigation",
-    "stack": [
-      { "screenId": "home", "params": {} },
-      { "screenId": "settings", "params": {} }
-    ],
-    "reason": "push",
-    "at": 1760000002277
-  },
-  {
-    "type": "action",
-    "handlerId": "h5",
-    "renderId": 20,
-    "outcome": "handled",
-    "at": 1760000002284
-  },
-  {
-    "type": "render",
-    "screenId": "settings",
-    "renderId": 21,
-    "depth": 1,
-    "payload": {
-      "version": 1,
-      "screen": {
-        "type": "screen",
-        "title": "Settings",
-        "body": [{ "type": "text", "value": "Preferences" }]
-      },
-      "canGoBack": true,
-      "renderId": 21,
-      "depth": 1
-    },
-    "durationMs": 7,
-    "bytes": 147,
-    "at": 1760000002305
-  },
-  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002312 },
-  {
-    "type": "navigation",
-    "stack": [{ "screenId": "home", "params": {} }],
-    "reason": "back",
-    "at": 1760000002319
-  },
-  {
-    "type": "render",
-    "screenId": "home",
-    "renderId": 22,
-    "depth": 0,
-    "payload": {
-      "version": 1,
-      "screen": {
-        "type": "screen",
-        "title": "Home",
-        "body": [
-          { "type": "sectionHeader", "label": "Today" },
-          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.5, "label": "Goal", "color": "accent" },
-          {
-            "type": "list",
-            "items": [
-              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
-              { "id": "swim", "label": "Pool Swim" }
-            ],
-            "onSelect": "h1"
-          },
-          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
-          { "type": "button", "label": "Sync", "onTap": "h3" },
-          { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Settings", "onTap": "h5" },
-          { "type": "button", "label": "Vault", "onTap": "h6" },
-          { "type": "button", "label": "Log", "onTap": "h7" },
-          { "type": "button", "label": "Goal +", "onTap": "h8" },
-          { "type": "button", "label": "Rename", "onTap": "h9" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
-        ]
-      },
-      "canGoBack": false,
-      "renderId": 22,
-      "depth": 0
-    },
-    "durationMs": 7,
-    "bytes": 879,
-    "at": 1760000002340
+    "at": 1760000002312
   },
   {
     "type": "state",
@@ -1196,19 +1135,19 @@
       "selected": "run"
     },
     "changedKeys": ["goal"],
-    "at": 1760000002347
+    "at": 1760000002319
   },
   {
     "type": "action",
     "handlerId": "h8",
-    "renderId": 22,
+    "renderId": 20,
     "outcome": "handled",
-    "at": 1760000002354
+    "at": 1760000002326
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 23,
+    "renderId": 21,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -1239,12 +1178,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 23,
+      "renderId": 21,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 880,
-    "at": 1760000002375
+    "at": 1760000002347
   },
   {
     "type": "state",
@@ -1257,19 +1196,19 @@
       "selected": "run"
     },
     "changedKeys": ["goal"],
-    "at": 1760000002382
+    "at": 1760000002354
   },
   {
     "type": "action",
     "handlerId": "h8",
-    "renderId": 23,
+    "renderId": 21,
     "outcome": "handled",
-    "at": 1760000002389
+    "at": 1760000002361
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 24,
+    "renderId": 22,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -1300,12 +1239,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 24,
+      "renderId": 22,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 879,
-    "at": 1760000002410
+    "at": 1760000002382
   },
   {
     "type": "state",
@@ -1318,19 +1257,19 @@
       "selected": "run"
     },
     "changedKeys": ["goal"],
-    "at": 1760000002417
+    "at": 1760000002389
   },
   {
     "type": "action",
     "handlerId": "h8",
-    "renderId": 24,
+    "renderId": 22,
     "outcome": "handled",
-    "at": 1760000002424
+    "at": 1760000002396
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 25,
+    "renderId": 23,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -1361,12 +1300,12 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 25,
+      "renderId": 23,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 880,
-    "at": 1760000002445
+    "at": 1760000002417
   },
   {
     "type": "state",
@@ -1379,55 +1318,14 @@
       "selected": "run"
     },
     "changedKeys": ["profile"],
-    "at": 1760000002452
+    "at": 1760000002424
   },
   {
     "type": "action",
     "handlerId": "h9",
-    "renderId": 25,
+    "renderId": 23,
     "outcome": "handled",
-    "at": 1760000002459
-  },
-  {
-    "type": "render",
-    "screenId": "home",
-    "renderId": 26,
-    "depth": 0,
-    "payload": {
-      "version": 1,
-      "screen": {
-        "type": "screen",
-        "title": "Home",
-        "body": [
-          { "type": "sectionHeader", "label": "Today" },
-          { "type": "metric", "label": "Heart rate", "value": "86", "unit": "bpm" },
-          { "type": "progressRing", "value": 0.65, "label": "Goal", "color": "accent" },
-          {
-            "type": "list",
-            "items": [
-              { "id": "run", "label": "Outdoor Run", "detail": "5.2 km" },
-              { "id": "swim", "label": "Pool Swim" }
-            ],
-            "onSelect": "h1"
-          },
-          { "type": "toggle", "label": "Haptics", "value": false, "onChange": "h2" },
-          { "type": "button", "label": "Sync", "onTap": "h3" },
-          { "type": "button", "label": "Details", "onTap": "h4" },
-          { "type": "button", "label": "Settings", "onTap": "h5" },
-          { "type": "button", "label": "Vault", "onTap": "h6" },
-          { "type": "button", "label": "Log", "onTap": "h7" },
-          { "type": "button", "label": "Goal +", "onTap": "h8" },
-          { "type": "button", "label": "Rename", "onTap": "h9" },
-          { "type": "button", "label": "Explode", "role": "destructive", "onTap": "h10" }
-        ]
-      },
-      "canGoBack": false,
-      "renderId": 26,
-      "depth": 0
-    },
-    "durationMs": 7,
-    "bytes": 880,
-    "at": 1760000002480
+    "at": 1760000002431
   },
   {
     "type": "navigation",
@@ -1436,19 +1334,19 @@
       { "screenId": "log", "params": {} }
     ],
     "reason": "push",
-    "at": 1760000002487
+    "at": 1760000002445
   },
   {
     "type": "action",
     "handlerId": "h7",
-    "renderId": 26,
+    "renderId": 23,
     "outcome": "handled",
-    "at": 1760000002494
+    "at": 1760000002452
   },
   {
     "type": "render",
     "screenId": "log",
-    "renderId": 27,
+    "renderId": 24,
     "depth": 1,
     "payload": {
       "version": 1,
@@ -1624,24 +1522,24 @@
         ]
       },
       "canGoBack": true,
-      "renderId": 27,
+      "renderId": 24,
       "depth": 1
     },
     "durationMs": 37,
     "bytes": 11430,
-    "at": 1760000002545
+    "at": 1760000002503
   },
-  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002552 },
+  { "type": "action", "handlerId": "__back", "outcome": "back", "at": 1760000002510 },
   {
     "type": "navigation",
     "stack": [{ "screenId": "home", "params": {} }],
     "reason": "back",
-    "at": 1760000002559
+    "at": 1760000002517
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 28,
+    "renderId": 25,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -1672,43 +1570,43 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 28,
+      "renderId": 25,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 880,
-    "at": 1760000002580
+    "at": 1760000002538
   },
   {
     "type": "error",
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:149:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:56:29)\n    at WearApp.run (packages/ui/src/app.ts:945:28)\n    at WearApp.dispatch (packages/ui/src/app.ts:877:12)\n    at packages/ui/src/app.ts:345:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:200:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:238:7)\n    at packages/devtools/src/model/recorded.spec.ts:287:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:286:1)",
-    "at": 1760000008587
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:56:29)\n    at WearApp.run (packages/ui/src/app.ts:888:28)\n    at packages/ui/src/app.ts:844:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:151:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:844:20)\n    at packages/ui/src/app.ts:351:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
+    "at": 1760000008545
   },
-  { "type": "action", "handlerId": "h10", "renderId": 28, "outcome": "error", "at": 1760000008594 },
+  { "type": "action", "handlerId": "h10", "renderId": 25, "outcome": "error", "at": 1760000008552 },
   {
     "type": "error",
     "context": "handler on screen \"home\"",
     "name": "Error",
     "message": "workout store is offline",
-    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:149:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:56:29)\n    at WearApp.run (packages/ui/src/app.ts:945:28)\n    at WearApp.dispatch (packages/ui/src/app.ts:877:12)\n    at packages/ui/src/app.ts:345:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:200:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:238:7)\n    at packages/devtools/src/model/recorded.spec.ts:287:18\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:286:1)",
-    "at": 1760000008601
+    "stack": "Error: workout store is offline\n    at onTap (packages/devtools/src/model/recorded.spec.ts:153:23)\n    at HandlerRegistry.dispatch (packages/ui/src/serialize.ts:56:29)\n    at WearApp.run (packages/ui/src/app.ts:888:28)\n    at packages/ui/src/app.ts:844:41\n    at RenderScheduler.runAction (packages/ui/src/scheduler.ts:151:7)\n    at WearApp.dispatch (packages/ui/src/app.ts:844:20)\n    at packages/ui/src/app.ts:351:65\n    at tap (packages/devtools/src/model/recorded.spec.ts:204:7)\n    at recordSession (packages/devtools/src/model/recorded.spec.ts:244:7)\n    at Object.<anonymous> (packages/devtools/src/model/recorded.spec.ts:297:14)",
+    "at": 1760000008559
   },
-  { "type": "action", "handlerId": "h10", "renderId": 28, "outcome": "error", "at": 1760000008608 },
+  { "type": "action", "handlerId": "h10", "renderId": 25, "outcome": "error", "at": 1760000008566 },
   {
     "type": "state",
     "scope": "store",
     "store": "vitals",
     "state": { "hr": 64, "zone": "rest" },
     "changedKeys": ["hr", "zone"],
-    "at": 1760000008615
+    "at": 1760000008573
   },
   {
     "type": "render",
     "screenId": "home",
-    "renderId": 29,
+    "renderId": 26,
     "depth": 0,
     "payload": {
       "version": 1,
@@ -1739,11 +1637,11 @@
         ]
       },
       "canGoBack": false,
-      "renderId": 29,
+      "renderId": 26,
       "depth": 0
     },
     "durationMs": 7,
     "bytes": 880,
-    "at": 1760000008636
+    "at": 1760000008594
   }
 ]

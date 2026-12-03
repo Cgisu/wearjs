@@ -143,10 +143,10 @@ A screen can be an object instead of a function: `render` draws it, and three op
 | Hook            | Runs                                                                                                                                                                   |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `canEnter(ctx)` | Before a screen is pushed by `navigate`, with the target's parameters in the context. Returns `true` or nothing to allow, `false` to block, or `{ redirect, params }`. |
-| `onEnter(ctx)`  | After the screen is pushed and drawn, and once for `home` after the first render at `start()`.                                                                         |
+| `onEnter(ctx)`  | After the screen is pushed, before the push is drawn, and once for `home` after the first render at `start()`.                                                         |
 | `onLeave(ctx)`  | When `back` pops the screen, before it is removed.                                                                                                                     |
 
-Returning to a screen that another screen covered does not run `onEnter` again. A `set` inside `onEnter` renders again, which is how a screen loads its data after it appears. A redirect runs the target's own guard; guards that redirect to each other fail after 10 redirects with `Guard redirect loop: more than 10 redirects (a -> b -> ...)`. Guards run on `navigate` and when a saved stack is restored, not for `home` at start.
+Returning to a screen that another screen covered does not run `onEnter` again. What `onEnter` sets before it returns is drawn with the push, and what it sets later, after an `await`, renders again: that is how a screen loads its data after it appears. A redirect runs the target's own guard; guards that redirect to each other fail after 10 redirects with `Guard redirect loop: more than 10 redirects (a -> b -> ...)`. Guards run on `navigate` and when a saved stack is restored, not for `home` at start.
 
 `onEnter` and `onLeave` may be `async`. A hook that throws, or whose promise rejects, is reported as `[wear] onEnter of screen "<id>": ...` (or `onLeave`), and the navigation goes on: `back` removes the screen even when its `onLeave` throws. A guard decides synchronously; a guard that throws or returns a promise is reported as `[wear] canEnter of screen "<id>": ...` and blocks the navigation.
 
@@ -251,21 +251,28 @@ The state must be JSON-serializable and its snapshot at most 256 kB. When serial
 
 ## What a render is
 
-A render calls the current screen's function with a fresh context, serializes the returned tree, and sends it to the host with a new `renderId`. It happens
+A render calls the current screen's function with a fresh context, serializes the returned tree, and sends it to the host with a new `renderId`. The runtime renders
 
-- once at `start()`;
-- after each `set` or `setState`;
+- once at `start()`, before `start` returns;
+- after `set` or `setState`;
 - after `navigate` pushes a screen and after `back` pops one;
 - when `defineTheme` changes the theme;
 - when a wearx store that the last render read changes (see [State with wearx](state.md)).
 
-Every write renders on its own, with one exception. While the runtime dispatches an action from the shell, renders are deferred and one render is sent when the handler returns. A handler that calls `set`, writes a store, and calls `back` therefore produces a single render. This holds for the synchronous part of the handler: writes after an `await`, a `set` inside `home`'s `onEnter` at `start()`, and writes from timers or streams each render separately.
+Changes made together are drawn by one render:
+
+- While the runtime dispatches an action from the shell, the render waits for the handler to return. A handler that calls `set`, writes a store, and calls `back` produces a single render. This holds for the synchronous part of the handler.
+- Any other change renders in a promise job, after the code that made it returns: writes after an `await`, writes from timers, sensor streams and `fetch` callbacks, `onEnter`, and the app's own `navigate` and `back`. On a watch, that is when the call the shell made into the script (an event, a timer, a plugin's answer) returns. Ten samples that one callback writes send one payload; samples that arrive in separate callbacks send one each.
+
+A render whose payload would be the same as the last one sent is not sent, because the shell already shows it. That payload keeps its `renderId`, and the handlers of the new render take its place under that id, so a tap on the unchanged screen runs the current handler.
+
+A screen function only reads. If it sets state, writes a store or navigates while it runs, the tree it returns is already outdated: the runtime drops it and calls the function again, which sees the change, and sends only that tree. A screen that redirects to a login screen from its render function therefore sends the login screen alone. When 10 calls in a row each change something again, the runtime sends the last tree and reports `[wear] render of screen "<id>": Error: a render was requested while rendering, 10 times in a row; ...`. Load data in `onEnter` or in a handler instead.
 
 If a screen function throws, or returns a tree that cannot be sent (two buttons with `primaryAction`, for example), the screen that is already on the watch stays, and the error is reported as `[wear] render of screen "<id>": <Name>: <message>` with its stack. This holds for the first render too: `start()` does not throw, and `home`'s `onEnter` still runs. A handler that throws, or an async handler whose promise rejects, is reported as `[wear] handler on screen "<id>": ...`. When the shell rejects a render, the runtime reports `[wear] drawing render <renderId>: ...`.
 
 ## Actions and stale taps
 
-Each render has its own table of handlers, and the shell sends the `renderId` of the tree the user tapped with every action. The runtime keeps the tables of the last four renders. An action is dropped, and not run, when:
+Each render that is sent has its own table of handlers, and the shell sends the `renderId` of the tree the user tapped with every action. The runtime keeps the tables of the last four renders it sent. A render that sends nothing does not count, so updates that change nothing on screen, such as a stream of samples the screen does not show, do not age out the tree the user sees. An action is dropped, and not run, when:
 
 - its render is older than those four, or its `renderId` is unknown; or
 - its screen is no longer on top of the stack.

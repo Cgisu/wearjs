@@ -64,7 +64,7 @@ The runtime tracks which stores a screen read while it rendered and subscribes t
 - `store.setState(partial)` merges a partial object, or `store.setState(state => partial)` merges what the function returns. The merge is shallow: `{ ...state, ...partial }`.
 - `set` inside an action is the same function as `setState`.
 
-Each write notifies subscribers, so each write renders the screens that read the store, from a handler or from outside one (a timer, a sensor stream, a `fetch` callback). Writes made in a handler that the shell dispatched are sent as one render ([The app model](app-model.md#what-a-render-is)). A subscriber or a `whenever` callback that throws does not stop the others, the screens' renders among them: every one runs, then `setState` throws the first error.
+Each write notifies subscribers, so a write renders the screen when it read the store, from a handler or from outside one (a timer, a sensor stream, a `fetch` callback). The writes of a handler that the shell dispatched are sent as one render, and other writes as one render after the code that made them returns; a render that would send the payload already on screen sends nothing ([The app model](app-model.md#what-a-render-is)). A subscriber or a `whenever` callback that throws does not stop the others, the screens' renders among them: every one runs, then `setState` throws the first error.
 
 ## whenever
 

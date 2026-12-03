@@ -30,6 +30,7 @@ import { performanceWarnings, renderChart } from './performance'
 import { createSession } from './session'
 import { diffState } from './state'
 import { findNode } from './tree'
+import type { SessionSnapshot } from './types'
 
 const FIXTURE = path.join(__dirname, '..', '..', 'fixtures', 'demo-session.json')
 
@@ -48,8 +49,11 @@ interface State {
 /**
  * Runs a small app through the real runtime with the developer-tools hook on
  * and returns every event it emitted. Time is faked so the output is stable.
+ * Outside an action the runtime renders in a promise job, so each sample of
+ * the heart-rate stream arrives on its own turn, as sensor events do.
  */
-function recordSession(): DevtoolsEvent[] {
+async function recordSession(): Promise<DevtoolsEvent[]> {
+  const nextTurn = () => new Promise(resolve => setImmediate(resolve))
   const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
   let clock = 1_760_000_000_000
   const now = jest.spyOn(Date, 'now').mockImplementation(() => (clock += 7))
@@ -212,8 +216,10 @@ function recordSession(): DevtoolsEvent[] {
       bridge.handleResponse(slowCallback, JSON.stringify({ synced: 12 }))
     }
     vitals.setState({ hr: 75, zone: 'fat burn' })
+    await nextTurn()
     for (let hr = 76; hr <= 86; hr++) {
       vitals.setState({ hr })
+      await nextTurn()
     }
     tap('Details')
     goBack()
@@ -238,6 +244,7 @@ function recordSession(): DevtoolsEvent[] {
       tap('Explode')
     }
     vitals.setState({ hr: 64, zone: 'rest' })
+    await nextTurn()
     return events.map(portable)
   } finally {
     unsubscribe()
@@ -284,12 +291,14 @@ const shapeOf = (events: readonly DevtoolsEvent[]): string[] =>
   })
 
 describe('a recorded session of a real app', () => {
-  const events = recordSession()
-  const { snapshot } = (() => {
+  let events: DevtoolsEvent[] = []
+  let snapshot: SessionSnapshot
+  beforeAll(async () => {
+    events = await recordSession()
     const session = createSession()
     session.pushAll(events)
-    return session
-  })()
+    snapshot = session.snapshot
+  })
 
   it('matches the committed demo fixture in shape', () => {
     if (process.env.UPDATE_REFERENCE === '1') {

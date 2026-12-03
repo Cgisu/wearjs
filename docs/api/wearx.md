@@ -18,7 +18,9 @@ This page lists what `packages/wearx/src/index.ts` exports, with the signatures 
 function beginCollect(): void
 ```
 
-Begin tracking which stores a render reads (called by the view layer).
+Begin tracking which stores a render reads (called by the view layer). A
+collection begun while another is active is nested: reads go to the new
+one until [`endCollect`](#endcollect), which makes the outer one active again.
 
 ### `createStore`
 
@@ -36,7 +38,9 @@ Create a wearx store.
 function endCollect(): WearxStore<object>[]
 ```
 
-End tracking and return the stores read since [`beginCollect`](#begincollect).
+End tracking and return the stores read since the matching
+[`beginCollect`](#begincollect); the collection that was active before it is active
+again. Without an active collection it returns an empty list.
 
 ### `getNamedStores`
 

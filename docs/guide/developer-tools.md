@@ -77,7 +77,7 @@ The tabs, in order:
 | Console     | `console` output and reported errors, with level and text filters, repeated entries collapsed, and stacks.                                                                                                                             |
 | Performance | Render counts, payload size and render time as charts, and warnings against thresholds: a payload over 8192 bytes, a render over 16 ms, more than 10 renders in a second, a bridge call over 1000 ms, and a call pending over 5000 ms. |
 
-A panel never keeps an optimistic copy: after a command it shows what the app reports next. A panel with nothing to show says what will appear there and the next step, for example "Plugin calls appear here, with arguments, results and durations." Before the app connects, every panel says so and offers to ask the app to connect.
+The Tree and Performance panels see the payloads the app sends. A render whose payload equals the last one sent is not sent ([What a render is](app-model.md#what-a-render-is)), so it adds no bar to the charts and does not count toward the renders in a second. A panel never keeps an optimistic copy: after a command it shows what the app reports next. A panel with nothing to show says what will appear there and the next step, for example "Plugin calls appear here, with arguments, results and durations." Before the app connects, every panel says so and offers to ask the app to connect.
 
 ### Filtering the tree and warnings
 

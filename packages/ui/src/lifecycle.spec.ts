@@ -1,6 +1,7 @@
 import { resetPlatform, setErrorReporter } from '@wearjs/core'
 import { button, screen, text } from './builders'
-import { defineApp, MAX_SNAPSHOT_BYTES, type AppContext, type AppPhase, type UiHost } from './app'
+import { defineApp, type AppContext, type AppPhase, type UiHost } from './app'
+import { MAX_SNAPSHOT_BYTES } from './snapshot'
 import type { ActionPayload, RenderPayload } from './schema/nodes'
 
 interface Saved {
@@ -359,7 +360,9 @@ describe('restoring', () => {
     ...overrides,
   })
 
-  it('returns to the saved stack, params and state, drawing the restored screen first', () => {
+  it('returns to the saved stack, params and state, drawing the restored screen first', async () => {
+    // Outside an action a render runs in a promise job.
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
     const log: string[] = []
     const ctrl = makeHost()
     const app = build({ restore: true }, log)
@@ -371,8 +374,10 @@ describe('restoring', () => {
     expect(app.currentScreen()).toBe('more')
     // Only the keys the initial state has; the others are not carried over.
     app.back()
+    await flush()
     expect(ctrl.payloads[ctrl.payloads.length - 1].screen.title).toBe('Detail a')
     app.back()
+    await flush()
     const home = ctrl.payloads[ctrl.payloads.length - 1]
     expect(JSON.stringify(home)).toContain('count 7')
     expect(restoreGlobal()).toBeUndefined()

@@ -148,6 +148,24 @@ describe('createStore', () => {
     expect(tracked).toContain(a)
     expect(tracked).not.toContain(b)
   })
+
+  it('hands the outer collection back when a nested one ends', () => {
+    const outer = makeStore()
+    const inner = makeStore()
+    const later = makeStore()
+    beginCollect()
+    outer.select(s => s.hr)
+    beginCollect()
+    inner.select(s => s.hr)
+    expect(endCollect()).toEqual([inner])
+    // The outer collection is active again and keeps what it had.
+    later.select(s => s.hr)
+    expect(endCollect()).toEqual([outer, later])
+    // Nothing is active any more: a read is not tracked, and an end without
+    // a begin returns nothing.
+    outer.select(s => s.hr)
+    expect(endCollect()).toEqual([])
+  })
 })
 
 describe('named stores', () => {

@@ -67,6 +67,23 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `@wearjs/ui`: changes made outside a native action are drawn by one render
+  in a promise job, after the code that made them returns, instead of one
+  render each: the writes, store writes, theme changes and the app's own
+  `navigate` and `back` of a timer callback, a sensor event or a `fetch`
+  callback send one payload. A native action still renders once, when its
+  handler returns, and `start()` still sends the first render before it
+  returns. What `onEnter` sets before it returns is drawn with the push.
+  Migration: code that reads the payload right after `setState` outside a
+  handler, a test for example, waits for the job first
+  (`await new Promise(resolve => setTimeout(resolve, 0))`).
+- `@wearjs/ui`: a render whose payload equals the last one sent is not sent.
+  It keeps that payload's `renderId` and files its handlers under it, and the
+  inspector shows and counts only the payloads sent. A screen function that
+  the engine stopped at its execution limit is reported the next time the
+  app renders (`a render did not return; ...`).
+- `@wearjs/wearx`: `beginCollect` keeps the collection that was active, and
+  `endCollect` makes it active again, so collections nest.
 - `wear sync` records a SHA-256 hash of each generated file in
   `.wear/generated.json`. A generated file edited by hand is kept in
   `platforms/<name>/.wear/orig/<path>` (excluded by the generated
@@ -986,6 +1003,19 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/ui`: a `set`, a store write or a `navigate` inside a screen
+  function started a second render inside the first, and the first then sent
+  its outdated tree after the newer one, with a higher `renderId`, at the
+  depth of the screen the second one drew and with its handlers filed under
+  that screen. Now the outdated tree is dropped and the screen function runs
+  again; after 10 runs in a row that each change something, the last tree is
+  sent and the loop is reported as `render of screen "<id>"`.
+- `@wearjs/wearx`: a collection begun inside another emptied the outer one,
+  so a screen that wrote state while it rendered stopped following the stores
+  it read.
+- `@wearjs/ui`: under a stream of updates that change nothing on screen, a
+  tap could arrive with a `renderId` more than four renders old and be
+  dropped. Renders that send nothing no longer advance the `renderId`.
 - watchOS: the notifications plugin kept its category definitions under
   `wear.notifications.categories`, inside the `wear.` prefix whose keys
   `Storage.clear()` removes. The shell's own keys now use `wearjs.`, and the

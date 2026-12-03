@@ -568,9 +568,11 @@ describe('tutorial', () => {
           expect(play).toHaveBeenCalledWith({ type: 'success' })
           expect(await Storage.get({ key: 'workouts.done' })).toEqual({ value: '["run"]' })
 
-          // A store change from outside any handler renders the screen that read it.
+          // A store change from outside any handler renders the screen that read
+          // it, once the code that made it has returned.
           const { log } = program.load('app/store.js')
           log.actions.finish('swim')
+          await program.flush()
           expect(host.find('metric').value).toBe('2')
 
           host.select('run')
@@ -1345,7 +1347,7 @@ import { createStore } from '@wearjs/wearx'
 `
 
 describe('documented behaviors', () => {
-  it('sends one render for the synchronous writes of a handler, and one per write otherwise', async () => {
+  it('sends one render for the synchronous writes of a handler, and one per turn otherwise', async () => {
     const source =
       HEAD +
       `
@@ -1356,24 +1358,36 @@ const app = defineApp({
     home: {
       render: ({ state, set }) => WScreen({ title: 'T' + state.a + state.b + store.select(s => s.n), body: [
         WButton({ label: 'sync', onTap: () => { set({ a: state.a + 1 }); set({ b: state.b + 1 }); store.setState({ n: 1 }) } }),
-        WButton({ label: 'async', onTap: async () => { await null; set({ a: 9 }); set({ b: 9 }) } }),
+        WButton({ label: 'async', onTap: async () => { await null; set({ a: 7 }); set({ b: 8 }); await null; set({ a: 9 }) } }),
       ] }),
-      onEnter: ({ set }) => set({ a: 0 }),
+      onEnter: ({ set }) => { set({ a: 2 }); set({ b: 3 }) },
     },
   },
 })
 app.start()
+globalThis.__stream = () => { app.setState({ a: 4 }); app.setState({ b: 5 }); store.setState({ n: 6 }) }
 `
     await withProgram({ 'a.js': source }, 'a.js', async ({ host, flush: wait }) => {
-      // start(): the first render, then home's onEnter writes and renders again.
-      expect(host.payloads.length).toBe(2)
+      // start(): the first render, then one render for home's onEnter writes.
+      expect(host.payloads.map((p: Json) => p.screen.title)).toEqual(['T000', 'T230'])
       const before = host.payloads.length
       host.tap('sync')
       expect(host.payloads.length).toBe(before + 1)
-      expect(host.last.screen.title).toBe('T111')
+      expect(host.last.screen.title).toBe('T341')
+      // One render per turn of the async handler.
       host.tap('async')
       await wait()
-      expect(host.payloads.length).toBe(before + 1 + 2)
+      expect(host.payloads.slice(before + 1).map((p: Json) => p.screen.title)).toEqual([
+        'T781',
+        'T981',
+      ])
+      // Writes from outside a handler: one render, after them.
+      ;(globalThis as any).__stream()
+      expect(host.payloads.length).toBe(before + 3)
+      await wait()
+      expect(host.payloads.length).toBe(before + 4)
+      expect(host.last.screen.title).toBe('T456')
+      delete (globalThis as any).__stream
     })
   })
 
@@ -1386,7 +1400,7 @@ globalThis.__taps = () => taps
 const app = defineApp({
   state: { n: 0 },
   screens: {
-    home: ({ state, set, navigate }) => WScreen({ title: 'Home', body: [
+    home: ({ state, set, navigate }) => WScreen({ title: 'Home ' + state.n, body: [
       WButton({ label: 'tap', onTap: () => { taps++ } }),
       WButton({ label: 'bump', onTap: () => set({ n: state.n + 1 }) }),
       WButton({ label: 'go', onTap: () => navigate('next') }),
@@ -1506,21 +1520,28 @@ defineApp({
       `
 const read = createStore({ state: { n: 0 } })
 const unread = createStore({ state: { n: 0 } })
-globalThis.__stores = { read, unread }
+let renders = 0
+globalThis.__stores = { read, unread, renders: () => renders }
 const seen = []
 globalThis.__seen = seen
 read.whenever(s => s.n, (next, prev) => seen.push([prev, next]))
-defineApp({ state: {}, screens: { home: () => WScreen({ title: 'S' + read.select(s => s.n), body: [] }) } }).start()
+defineApp({ state: {}, screens: { home: () => { renders++; return WScreen({ title: 'S' + read.select(s => s.n), body: [] }) } } }).start()
 `
-    await withProgram({ 'a.js': source }, 'a.js', ({ host }) => {
-      const { read, unread } = (globalThis as any).__stores
-      const count = host.payloads.length
+    await withProgram({ 'a.js': source }, 'a.js', async ({ host, flush: wait }) => {
+      const { read, unread, renders } = (globalThis as any).__stores
+      const count = renders()
+      const sent = host.payloads.length
       unread.setState({ n: 1 })
-      expect(host.payloads.length).toBe(count)
+      await wait()
+      expect(renders()).toBe(count)
       read.setState({ n: 0 })
-      expect(host.payloads.length).toBe(count + 1)
+      await wait()
+      expect(renders()).toBe(count + 1)
+      // The tree is the one already shown, so nothing is sent.
+      expect(host.payloads.length).toBe(sent)
       expect((globalThis as any).__seen).toEqual([])
       read.setState({ n: 2 })
+      await wait()
       expect(host.last.screen.title).toBe('S2')
       expect((globalThis as any).__seen).toEqual([[0, 2]])
     })
@@ -1534,9 +1555,10 @@ defineApp({ state: {}, screens: { home: () => WScreen({ title: 'S' + read.select
           'defineApp({ state: {}, screens: { home: () => WScreen({ body: [] }) } }).start()\n',
       },
       'a.js',
-      ({ host, hostRequire }) => {
+      async ({ host, hostRequire, flush: wait }) => {
         const { defineTheme } = hostRequire('@wearjs/ui')
         defineTheme({ muted: '#ABC' })
+        await wait()
         expect(host.last.theme).toEqual({ muted: '#aabbcc' })
         expect(() => defineTheme({ accent: 'red' })).toThrow(
           'defineTheme: "accent" must be a hex color like #RRGGBB, RRGGBB or #RGB, got "red"',

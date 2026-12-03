@@ -63,6 +63,10 @@ const makeApp = () =>
     },
   })
 
+// Outside a native action a render runs in a promise job; a timer runs after
+// every job queued before it.
+const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
 afterEach(() => {
   resetPlatform()
   resetTheme()
@@ -81,29 +85,43 @@ describe('WearApp', () => {
   })
 
   it('re-renders when state changes through set()', () => {
+    const app = defineApp<State>({
+      state: { hr: 60 },
+      screens: {
+        home: ({ state, set }) =>
+          screen({
+            title: state.selected ?? 'none',
+            body: [
+              list({ items: [{ id: 'run', label: 'Run' }], onSelect: id => set({ selected: id }) }),
+            ],
+          }),
+      },
+    })
     const { host, payloads, act, last } = makeHost()
-    makeApp().start(host)
+    app.start(host)
 
-    const listNode = last().screen.body[1] as { onSelect?: string }
+    const listNode = last().screen.body[0] as { onSelect?: string }
     act({ handlerId: listNode.onSelect!, value: 'run' })
 
     expect(payloads).toHaveLength(2)
-    expect((last().screen.body[1] as { onSelect?: string }).onSelect).toBeDefined()
+    expect(last().screen.title).toBe('run')
+    expect((last().screen.body[0] as { onSelect?: string }).onSelect).toBeDefined()
   })
 
-  it('re-renders when state changes through setState (async sources)', () => {
+  it('re-renders when state changes through setState (async sources)', async () => {
     const { host, payloads, last } = makeHost()
     const app = makeApp()
     app.start(host)
 
     // A sensor stream / timer would call this from outside any screen handler.
     app.setState({ hr: 88 })
+    await flush()
 
     expect(payloads).toHaveLength(2)
     expect((last().screen.body[0] as { value: string }).value).toBe('88')
   })
 
-  it('re-renders when a wearx store the screen reads changes', () => {
+  it('re-renders when a wearx store the screen reads changes', async () => {
     const vitals = createStore({
       state: { hr: 60 },
       actions: {
@@ -128,16 +146,18 @@ describe('WearApp', () => {
 
     // A wearx action from outside any screen handler updates the store.
     vitals.actions.setHr(91)
+    await flush()
     expect(payloads).toHaveLength(2)
     expect((last().screen.body[0] as { value: string }).value).toBe('91')
 
     // After stop(), the store no longer drives renders.
     app.stop()
     vitals.actions.setHr(45)
+    await flush()
     expect(payloads).toHaveLength(2)
   })
 
-  it('re-renders when a wearx computed value the screen reads changes', () => {
+  it('re-renders when a wearx computed value the screen reads changes', async () => {
     const session = createStore({
       state: { workoutId: undefined as string | undefined },
       computed: {
@@ -160,6 +180,7 @@ describe('WearApp', () => {
     expect((last().screen.body[0] as { value: string }).value).toBe('idle')
 
     session.setState({ workoutId: 'run' })
+    await flush()
     expect(payloads).toHaveLength(2)
     expect((last().screen.body[0] as { value: string }).value).toBe('active')
     app.stop()
@@ -315,7 +336,7 @@ describe('WearApp', () => {
     expect((last().screen.body[0] as { value: string }).value).toBe('loaded')
   })
 
-  it('runs entry guards: block, redirect, and allow', () => {
+  it('runs entry guards: block, redirect, and allow', async () => {
     const app = defineApp<{ unlocked: boolean }>({
       state: { unlocked: false },
       screens: {
@@ -360,6 +381,7 @@ describe('WearApp', () => {
     // Unlock, return home, and the settings guard now allows entry.
     app.setState({ unlocked: true })
     app.back()
+    await flush()
     act({ handlerId: settingsTap() })
     expect(app.currentScreen()).toBe('settings')
   })
@@ -416,25 +438,26 @@ describe('WearApp', () => {
   })
 
   describe('render ids', () => {
-    it('numbers each render and keeps renderPayload unchanged without one', () => {
+    it('numbers each render and keeps renderPayload unchanged without one', async () => {
       const { host, payloads, last } = makeHost()
       const app = makeApp()
       app.start(host)
       expect(payloads[0].renderId).toBe(1)
       app.setState({ hr: 70 })
+      await flush()
       expect(last().renderId).toBe(2)
       const bare = renderPayload(last().screen, false)
       expect('renderId' in bare).toBe(false)
     })
 
-    it('runs an action against the render it came from, not the current one', () => {
+    it('runs an action against the render it came from, not the current one', async () => {
       const calls: string[] = []
       const app = defineApp<{ n: number }>({
         state: { n: 0 },
         screens: {
           home: ({ state }) =>
             screen({
-              title: 'Home',
+              title: `Home ${state.n}`,
               // Which handler sits at position 1 depends on the state.
               body: [
                 button({
@@ -449,6 +472,7 @@ describe('WearApp', () => {
       app.start(host)
       const oldTap = (payloads[0].screen.body[0] as { onTap: string }).onTap
       app.setState({ n: 1 })
+      await flush()
       const newTap = (payloads[1].screen.body[0] as { onTap: string }).onTap
       expect(newTap).toBe(oldTap) // positional ids collide across renders
 
@@ -458,7 +482,7 @@ describe('WearApp', () => {
       expect(calls).toEqual(['first', 'second', 'second'])
     })
 
-    it('drops an action from a screen that is no longer on top (double tap)', () => {
+    it('drops an action from a screen that is no longer on top (double tap)', async () => {
       let pushes = 0
       const app = defineApp<{ n: number }>({
         state: { n: 0 },
@@ -490,11 +514,12 @@ describe('WearApp', () => {
 
       // Back on home, the same row works again.
       app.back()
+      await flush()
       act({ ...tap, renderId: payloads[payloads.length - 1].renderId })
       expect(pushes).toBe(2)
     })
 
-    it('drops actions whose render has aged out of the last four', () => {
+    it('drops actions whose render has aged out of the last four', async () => {
       const tapped = jest.fn()
       const app = defineApp<{ n: number }>({
         state: { n: 0 },
@@ -505,8 +530,10 @@ describe('WearApp', () => {
       })
       const { host, act, payloads } = makeHost()
       app.start(host)
+      // Each write in its own turn, as samples of a stream arrive.
       for (let n = 1; n <= 4; n++) {
         app.setState({ n })
+        await flush()
       }
       // Renders 1..5 exist; render 1 is gone, render 2 is still held.
       act({ handlerId: 'h1', renderId: 1 })
@@ -574,7 +601,7 @@ describe('WearApp', () => {
       expect(last().screen.title).toBe('2')
     })
 
-    it('keeps the previous screen when render throws, and closes the collector', () => {
+    it('keeps the previous screen when render throws, and closes the collector', async () => {
       const reporter = jest.fn()
       setErrorReporter(reporter)
       const store = createStore({ state: { v: 1 } })
@@ -593,6 +620,7 @@ describe('WearApp', () => {
       const { host, payloads } = makeHost()
       app.start(host)
       app.setState({ broken: true })
+      await flush()
       expect(payloads).toHaveLength(1)
       expect(reporter).toHaveBeenCalledTimes(1)
       expect(reporter.mock.calls[0][1]).toContain('"home"')
@@ -600,9 +628,12 @@ describe('WearApp', () => {
       // The collector was closed: a read outside a render is not tracked.
       store.select(s => s.v)
       expect(endCollect()).toEqual([])
+      // The screen renders again; the watch still shows the same tree, so
+      // nothing is sent.
       app.setState({ broken: false })
-      expect(payloads).toHaveLength(2)
-      expect(payloads[1].screen.title).toBe('Fine')
+      await flush()
+      expect(payloads).toHaveLength(1)
+      expect(payloads[0].screen.title).toBe('Fine')
     })
   })
 
@@ -708,27 +739,257 @@ describe('WearApp', () => {
       expect(order).toEqual(['enter', 'after-navigate'])
     })
 
-    it('renders synchronously for writes outside a handler', () => {
+    it('sends one payload for a burst of writes outside a handler, after the writes', async () => {
+      const vitals = createStore({ state: { hr: 60 } })
+      const app = defineApp<{ n: number }>({
+        state: { n: 0 },
+        screens: {
+          home: ({ state }) =>
+            screen({
+              title: `${state.n} ${vitals.select(s => s.hr)}`,
+              body: [button({ label: 'Go', onTap: () => undefined })],
+            }),
+          next: ({ state }) => screen({ title: `next ${state.n}`, body: [] }),
+        },
+      })
+      const { host, payloads, last } = makeHost()
+      app.start(host)
+      // A stream that delivers several samples at once, from outside a handler.
+      for (let n = 1; n <= 10; n++) {
+        app.setState({ n })
+        vitals.setState({ hr: 60 + n })
+      }
+      expect(payloads).toHaveLength(1)
+      await flush()
+      expect(payloads).toHaveLength(2)
+      expect(last().screen.title).toBe('10 70')
+      expect(last().renderId).toBe(2)
+
+      // State, theme and navigation in one turn are one payload too.
+      app.setState({ n: 11 })
+      defineTheme({ accent: '#00ff00' })
+      app.navigate('next')
+      await flush()
+      expect(payloads).toHaveLength(3)
+      expect(last()).toMatchObject({ screen: { title: 'next 11' }, depth: 1, renderId: 3 })
+      expect(last().theme).toEqual({ accent: '#00ff00' })
+      app.stop()
+    })
+
+    it('draws a write made before an action with the action, and the job then has nothing to do', async () => {
+      const { host, payloads, act, last } = makeHost()
+      const app = makeApp()
+      app.start(host)
+      app.setState({ hr: 70 })
+      act({ handlerId: (last().screen.body[2] as { onTap: string }).onTap })
+      expect(payloads).toHaveLength(2)
+      expect(last().screen.title).toBe('Details')
+      await flush()
+      expect(payloads).toHaveLength(2)
+      app.stop()
+    })
+  })
+
+  describe('a render asked for during a render', () => {
+    it('discards the outdated tree when the screen function sets state', async () => {
+      const app = defineApp<{ loaded: boolean; n: number }>({
+        state: { loaded: false, n: 0 },
+        screens: {
+          home: ({ state, set }) => {
+            if (!state.loaded) {
+              set({ loaded: true, n: 5 })
+            }
+            return screen({ title: `${state.n}/10`, body: [] })
+          },
+        },
+      })
+      const { host, payloads } = makeHost()
+      app.start(host)
+      // One payload, of the state the write left; the outdated "0/10" is
+      // never sent, so no older tree arrives after a newer one.
+      expect(payloads.map(p => [p.renderId, p.screen.title])).toEqual([[1, '5/10']])
+
+      app.setState({ n: 6 })
+      await flush()
+      expect(payloads.map(p => [p.renderId, p.screen.title])).toEqual([
+        [1, '5/10'],
+        [2, '6/10'],
+      ])
+    })
+
+    it('sends only the screen a navigate inside the screen function went to, with its handlers', () => {
+      const app = defineApp<{ signedIn: boolean }>({
+        state: { signedIn: false },
+        screens: {
+          home: ({ state, navigate }) => {
+            if (!state.signedIn) {
+              navigate('login')
+            }
+            return screen({ title: 'Home', body: [] })
+          },
+          login: ({ set, back }) =>
+            screen({
+              title: 'Login',
+              body: [
+                button({
+                  label: 'Sign in',
+                  onTap: () => {
+                    set({ signedIn: true })
+                    back()
+                  },
+                }),
+              ],
+            }),
+        },
+      })
+      const { host, payloads, act } = makeHost()
+      app.start(host)
+      expect(app.currentScreen()).toBe('login')
+      // Login at its own depth; home's tree, outdated by the push, is not sent.
+      expect(payloads).toHaveLength(1)
+      expect(payloads[0]).toMatchObject({
+        screen: { title: 'Login' },
+        depth: 1,
+        canGoBack: true,
+        renderId: 1,
+      })
+
+      // Its handlers are filed under Login's frame, so its tap runs.
+      act({ handlerId: (payloads[0].screen.body[0] as { onTap: string }).onTap, renderId: 1 })
+      expect(app.currentScreen()).toBe('home')
+      expect(payloads).toHaveLength(2)
+      expect(payloads[1]).toMatchObject({ screen: { title: 'Home' }, depth: 0, renderId: 2 })
+    })
+
+    it('keeps following the stores the screen reads', async () => {
+      const vitals = createStore({ state: { hr: 60 } })
+      const app = defineApp<{ seen: boolean }>({
+        state: { seen: false },
+        screens: {
+          home: ({ state, set }) => {
+            const hr = vitals.select(s => s.hr)
+            if (!state.seen) {
+              set({ seen: true })
+            }
+            return screen({ title: String(hr), body: [] })
+          },
+        },
+      })
+      const { host, payloads, last } = makeHost()
+      app.start(host)
+      vitals.setState({ hr: 72 })
+      await flush()
+      expect(payloads).toHaveLength(2)
+      expect(last().screen.title).toBe('72')
+      app.stop()
+    })
+
+    it('reports a screen function that asks for a render every time, and sends its last tree', async () => {
+      const reporter = jest.fn()
+      setErrorReporter(reporter)
+      let calls = 0
+      const app = defineApp<{ n: number }>({
+        state: { n: 0 },
+        screens: {
+          home: ({ state, set }) => {
+            calls++
+            set({ n: state.n + 1 })
+            return screen({ title: String(state.n), body: [] })
+          },
+        },
+      })
+      const { host, payloads } = makeHost()
+      app.start(host)
+      expect(calls).toBe(10)
+      expect(reporter).toHaveBeenCalledTimes(1)
+      expect((reporter.mock.calls[0][0] as Error).message).toBe(
+        'a render was requested while rendering, 10 times in a row; a screen function must not set state, write a store or navigate',
+      )
+      expect(reporter.mock.calls[0][1]).toBe('render of screen "home"')
+      expect(payloads.map(p => p.screen.title)).toEqual(['9'])
+      // The loop is not carried into a later turn.
+      await flush()
+      expect(calls).toBe(10)
+      expect(payloads).toHaveLength(1)
+      app.stop()
+    })
+  })
+
+  describe('a render that would send the payload already shown', () => {
+    const ticking = () => {
+      const tapped: number[] = []
+      const sensor = createStore({ state: { hr: 60, ticks: 0 } })
+      const app = defineApp<{ n: number }>({
+        state: { n: 0 },
+        screens: {
+          home: ({ state }) =>
+            screen({
+              title: `HR ${sensor.select(s => s.hr)}`,
+              body: [button({ label: 'Lap', onTap: () => tapped.push(state.n) })],
+            }),
+        },
+      })
+      return { app, sensor, tapped }
+    }
+
+    it('is not sent, and the renderId stays', async () => {
+      const { app, sensor } = ticking()
+      const { host, payloads } = makeHost()
+      app.start(host)
+      // Ten ticks of a slice the screen does not select, each on its own turn.
+      for (let tick = 1; tick <= 10; tick++) {
+        sensor.setState({ ticks: tick })
+        await flush()
+      }
+      expect(payloads).toHaveLength(1)
+      sensor.setState({ hr: 61 })
+      await flush()
+      expect(payloads.map(p => [p.renderId, p.screen.title])).toEqual([
+        [1, 'HR 60'],
+        [2, 'HR 61'],
+      ])
+      app.stop()
+    })
+
+    it('keeps a tap on the unchanged screen valid, and runs the newest handler', async () => {
+      const { app, sensor, tapped } = ticking()
+      const { host, payloads, act } = makeHost()
+      app.start(host)
+      const tap = { handlerId: (payloads[0].screen.body[0] as { onTap: string }).onTap }
+      for (let tick = 1; tick <= 10; tick++) {
+        sensor.setState({ ticks: tick })
+        app.setState({ n: tick })
+        await flush()
+      }
+      // The tree the user tapped is the one from the first render.
+      act({ ...tap, renderId: 1 })
+      expect(tapped).toEqual([10])
+      app.stop()
+    })
+
+    it('is sent again after a stop and a new start', () => {
       const { host, payloads } = makeHost()
       const app = makeApp()
       app.start(host)
-      app.setState({ hr: 1 })
-      app.setState({ hr: 2 })
-      app.navigate('details')
-      expect(payloads).toHaveLength(4)
+      app.stop()
+      app.start(host)
+      expect(payloads.map(p => p.renderId)).toEqual([1, 2])
+      app.stop()
     })
   })
 
   describe('theme', () => {
-    it('re-renders a running app when the theme changes, until stopped', () => {
+    it('re-renders a running app when the theme changes, until stopped', async () => {
       const { host, payloads, last } = makeHost()
       const app = makeApp()
       app.start(host)
       defineTheme({ accent: '#FF0000' })
+      await flush()
       expect(payloads).toHaveLength(2)
       expect(last().theme).toEqual({ accent: '#ff0000' })
       app.stop()
       defineTheme({ accent: '#00ff00' })
+      await flush()
       expect(payloads).toHaveLength(2)
     })
   })
@@ -851,6 +1112,23 @@ describe('developer tools', () => {
     expect(only('action').map(e => e.outcome)).toEqual(['handled', 'back'])
   })
 
+  it('reports a render event for each payload sent, and none for a render that sends nothing', async () => {
+    const vitals = createStore({ state: { hr: 60, ticks: 0 } })
+    const app = defineApp<State>({
+      state: { hr: 0 },
+      screens: { home: () => screen({ title: `HR ${vitals.select(s => s.hr)}`, body: [] }) },
+    })
+    const { host, payloads } = makeHost()
+    track(app).start(host)
+    vitals.setState({ ticks: 1 })
+    await flush()
+    vitals.setState({ hr: 61 })
+    await flush()
+    expect(payloads).toHaveLength(2)
+    expect(only('render').map(event => event.renderId)).toEqual([1, 2])
+    expect(only('render').map(event => event.payload)).toEqual(payloads)
+  })
+
   it('reports each action outcome', () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const app = defineApp<State>({
@@ -910,13 +1188,14 @@ describe('developer tools', () => {
     expect(only('navigation')[2].stack.map(f => f.screenId)).toEqual(['home', 'details'])
   })
 
-  it('answers commands from tools', () => {
+  it('answers commands from tools', async () => {
     const { host, last } = makeHost()
     const app = makeApp()
     track(app).start(host)
     const tap = (last().screen.body[2] as { onTap: string }).onTap
 
     send({ type: 'setState', partial: { hr: 120 } })
+    await flush()
     expect((last().screen.body[0] as { value: string }).value).toBe('120')
 
     send({ type: 'dispatchAction', handlerId: tap, renderId: last().renderId })
@@ -928,14 +1207,16 @@ describe('developer tools', () => {
     send({ type: 'navigate', screenId: 'details', params: { a: 1 } })
     expect(app.currentScreen()).toBe('details')
     expect(only('navigation').pop()?.stack[1]).toEqual({ screenId: 'details', params: { a: 1 } })
+    await flush()
 
     const before = host && last().renderId
     send({ type: 'setTheme', theme: { accent: '#ff0000' } })
+    await flush()
     expect(last().renderId).toBeGreaterThan(before as number)
     expect(last().theme?.accent).toBe('#ff0000')
   })
 
-  it('patches a named store and reports its changes', () => {
+  it('patches a named store and reports its changes', async () => {
     const vitals = createStore({ name: 'vitals-dt', state: { hr: 60 } })
     const app = defineApp<State>({
       state: { hr: 0 },
@@ -945,6 +1226,7 @@ describe('developer tools', () => {
     track(app).start(host)
 
     send({ type: 'patchStore', store: 'vitals-dt', partial: { hr: 77 } })
+    await flush()
 
     expect(last().screen.title).toBe('77')
     // The store is announced at start with its state, then reports the patch.
@@ -954,13 +1236,14 @@ describe('developer tools', () => {
     ])
   })
 
-  it('answers requestSnapshot with the current picture', () => {
+  it('answers requestSnapshot with the current picture', async () => {
     const named = createStore({ name: 'snap-store', state: { n: 1 } })
     expect(named.getState().n).toBe(1)
     const { host } = makeHost()
     const app = makeApp()
     track(app).start(host)
     app.navigate('details')
+    await flush()
     events.length = 0
 
     send({ type: 'requestSnapshot' })
@@ -1014,8 +1297,7 @@ describe('injected host', () => {
     const app = makeApp()
     app.start()
     expect(payloads).toHaveLength(1)
-    const listNode = last().screen.body[1] as { onSelect?: string }
-    act({ handlerId: listNode.onSelect!, value: 'run' })
+    act({ handlerId: (last().screen.body[2] as { onTap: string }).onTap })
     expect(payloads.length).toBeGreaterThan(1)
     app.stop()
   })
@@ -1055,7 +1337,6 @@ describe('injected host', () => {
 })
 
 describe('failures on the render, hook and handler paths', () => {
-  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
   const collect = () => {
     const reported: [string, string][] = []
     setErrorReporter((error, context) =>
@@ -1064,7 +1345,7 @@ describe('failures on the render, hook and handler paths', () => {
     return reported
   }
 
-  it('re-renders the screen when a store subscriber registered before start throws', () => {
+  it('re-renders the screen when a store subscriber registered before start throws', async () => {
     collect()
     const store = createStore({ state: { v: 1 } })
     store.whenever(
@@ -1080,6 +1361,7 @@ describe('failures on the render, hook and handler paths', () => {
     const { host, last } = makeHost()
     app.start(host)
     expect(() => store.setState({ v: 2 })).toThrow('effect failed')
+    await flush()
     expect(last().screen.title).toBe('v 2')
     app.stop()
   })
@@ -1296,16 +1578,18 @@ describe('state updates', () => {
     expect(ctxGetState?.().n).toBe(3)
     app.setState(state => ({ n: state.n * 10 }))
     expect(app.getState().n).toBe(30)
+    await flush()
     expect(last().screen.title).toBe('30')
     app.stop()
   })
 
-  it('navigates from the app object like a screen does', () => {
+  it('navigates from the app object like a screen does', async () => {
     const app = makeApp()
     const { host, last } = makeHost()
     app.start(host)
     app.navigate('details')
     expect(app.currentScreen()).toBe('details')
+    await flush()
     expect(last().screen.title).toBe('Details')
     app.stop()
   })
