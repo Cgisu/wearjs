@@ -144,9 +144,16 @@ describe('build', () => {
       const text = fs.readFileSync(path.join(outDir, html), 'utf8')
       expect(text).not.toMatch(/<script(?![^>]*\bsrc=)/)
       for (const match of text.matchAll(/(?:src|href)="([^"]+)"/g)) {
-        referenced.push(match[1] as string)
+        // The guide link is the only address outside the extension.
+        if (!/^https:/.test(match[1] as string)) {
+          referenced.push(match[1] as string)
+        }
       }
     }
+    const panel = fs.readFileSync(path.join(outDir, 'panel.html'), 'utf8')
+    expect([...panel.matchAll(/href="(https:[^"]+)"/g)].map(m => m[1])).toEqual([
+      'https://github.com/cgisu/wearjs/blob/main/docs/guide/developer-tools.md#chrome-extension',
+    ])
     for (const file of referenced) {
       expect(fs.existsSync(path.join(outDir, file))).toBe(true)
     }

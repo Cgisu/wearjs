@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatBytes, formatTime, performanceWarnings, renderChart, slowestCalls } from '../model'
+import {
+  emptyState,
+  formatBytes,
+  formatTime,
+  performanceWarnings,
+  renderChart,
+  slowestCalls,
+} from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 import BarChart from './BarChart.vue'
 
 const { snapshot, session, thresholds } = useDevtools()
@@ -41,9 +49,7 @@ function clear(): void {
       <button type="button" class="wd-btn" @click="clear">Clear</button>
     </div>
 
-    <p v-if="stats.renderCount === 0" class="wd-empty">
-      No renders yet. Figures and charts appear once the app renders a screen.
-    </p>
+    <EmptyState v-if="stats.renderCount === 0" :state="emptyState('performance', snapshot)" />
 
     <template v-else>
       <dl class="figures">

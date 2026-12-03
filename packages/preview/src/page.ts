@@ -1,8 +1,20 @@
 import { DEVICE_SIZES } from './devices'
 import type { DeviceSizeName, Skin } from './devices'
+import {
+  comparePanes,
+  pairPreviews,
+  paneCaption,
+  readCompare,
+  skinOfSize,
+  withSize,
+  writeCompare,
+} from './compare'
+import type { PageStorage, PairedPreview, SkinSizes } from './compare'
 import { mountPreview } from './dom'
 import type { PreviewHandle } from './dom'
 import { createPreviewHost } from './host'
+import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
+import type { PageColorScheme } from './page-theme'
 import {
   BoundedQueue,
   canInspect,
@@ -71,8 +83,19 @@ export interface PreviewPage {
   setTargets(sessions: readonly DeviceTarget[]): void
   /** Called when the target changes, by the selector or by a lost session. */
   onTargetChange(listener: (target: PageTarget) => void): () => void
-  /** Outline the element for a payload path in the active preview; `null` clears it. */
+  /** Outline the element for a payload path in the active preview (both frames when comparing); `null` clears it. */
   highlight(path: string | null): void
+  /** Whether both skins are shown side by side. */
+  readonly compare: boolean
+  /** Show both skins side by side (the toolbar's Compare toggle); the choice is remembered. */
+  setCompare(on: boolean): void
+  /**
+   * The page's colour scheme: the system's, or the one the embedding frame
+   * posted (see `hostThemeFromMessage`).
+   */
+  readonly colorScheme: PageColorScheme
+  /** Called when the colour scheme changes. Returns an unsubscribe. */
+  onColorSchemeChange(listener: (scheme: PageColorScheme) => void): () => void
   /**
    * With `panel: 'none'`, the empty element that fills the console column;
    * absent otherwise.
@@ -147,6 +170,27 @@ const asLocation = (value: unknown): SourceLocation | null => {
   }
 }
 
+/** The page's own `localStorage` entry for choices that have no other storage. */
+const ownStorage = (): PageStorage => ({
+  get(key) {
+    const stored = readStored()
+    const value =
+      typeof stored === 'object' && stored !== null
+        ? (stored as Record<string, unknown>)[key]
+        : undefined
+    return typeof value === 'string' ? value : null
+  },
+  set(key, value) {
+    const stored = readStored()
+    const next = typeof stored === 'object' && stored !== null ? { ...stored } : {}
+    try {
+      globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({ ...next, [key]: value }))
+    } catch {
+      // Storage can be blocked; the choice then lasts for this page load only.
+    }
+  },
+})
+
 const readStored = (): unknown => {
   try {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
@@ -156,9 +200,11 @@ const readStored = (): unknown => {
   }
 }
 
-const writeStored = (value: { skin: Skin; size: DeviceSizeName }): void => {
+const writeStored = (value: { skin: Skin; size: DeviceSizeName; sizes: SkinSizes }): void => {
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(value))
+    const stored = readStored()
+    const kept = typeof stored === 'object' && stored !== null ? stored : {}
+    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({ ...kept, ...value }))
   } catch {
     // Storage can be blocked; the choice then lasts for this page load only.
   }
@@ -173,8 +219,11 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const doc = root.ownerDocument
   const win = doc.defaultView as Window & typeof globalThis
   const config = normalizePageOptions(options, readStored())
+  const storage = options?.storage ?? ownStorage()
   let skin = config.skin
   let size = config.size
+  let sizes = config.sizes
+  let comparing = readCompare(storage, options?.compare)
 
   const el = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -210,6 +259,9 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     option.value = name
     sizeSelect.appendChild(option)
   }
+  const compareButton = el('button', undefined, 'Compare')
+  compareButton.type = 'button'
+  compareButton.title = 'Show the watchOS and Wear OS skins side by side'
   const reloadButton = el('button', undefined, 'Reload')
   reloadButton.type = 'button'
   const inspectButton = el('button', undefined, 'Inspect')
@@ -220,13 +272,26 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const targetSelect = el('select', 'wear-target')
   targetSelect.setAttribute('aria-label', 'Target')
   targetSelect.hidden = true
-  toolbar.append(targetSelect, skinSelect, sizeSelect, reloadButton, inspectButton, status)
+  toolbar.append(
+    targetSelect,
+    skinSelect,
+    sizeSelect,
+    compareButton,
+    reloadButton,
+    inspectButton,
+    status,
+  )
 
   const main = el('div', 'wear-main')
   const stage = el('div', 'wear-stage')
   const watch = el('div', 'wear-watch')
   const mirrorWatch = el('div', 'wear-watch')
   mirrorWatch.hidden = true
+  // The second frame of each target, shown in compare mode with the other skin.
+  const watchTwin = el('div', 'wear-watch wear-watch-twin')
+  watchTwin.hidden = true
+  const mirrorTwin = el('div', 'wear-watch wear-watch-twin')
+  mirrorTwin.hidden = true
   const overlay = el('pre', 'wear-build-error')
   overlay.hidden = true
   const banner = el('div', 'wear-runtime-error')
@@ -240,7 +305,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const bannerClose = el('button', 'wear-runtime-error-close', 'Dismiss')
   bannerClose.type = 'button'
   banner.append(bannerText, bannerFrame, bannerNote, bannerClose)
-  stage.append(watch, mirrorWatch, overlay, banner)
+  stage.append(watch, mirrorWatch, watchTwin, mirrorTwin, overlay, banner)
 
   const hasConsole = config.panel === 'console'
   const panelRoot = hasConsole ? undefined : el('div', 'wear-panel-root')
@@ -263,8 +328,19 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   skinSelect.value = skin
   sizeSelect.value = size
 
-  const preview = mountPreview(watch, { skin, size, assetBase: config.assetBase })
-  const mirror = mountPreview(mirrorWatch, { skin, size, assetBase: config.assetBase })
+  const frame = (container: HTMLElement): { handle: PreviewHandle; caption: HTMLElement } => {
+    const handle = mountPreview(container, { skin, size, assetBase: config.assetBase })
+    const caption = el('p', 'wear-watch-caption')
+    caption.hidden = true
+    container.appendChild(caption)
+    return { handle, caption }
+  }
+  const frames = {
+    web: [frame(watch), frame(watchTwin)],
+    device: [frame(mirrorWatch), frame(mirrorTwin)],
+  } as const
+  const preview: PairedPreview = pairPreviews(frames.web[0].handle, frames.web[1].handle)
+  const mirror: PairedPreview = pairPreviews(frames.device[0].handle, frames.device[1].handle)
   const host = {
     ...createPreviewHost(preview),
     onLifecycle: visibilityLifecycle(doc),
@@ -596,34 +672,77 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
 
   // Toolbar. While a device is the target the skin and size selectors drive
   // the mirror and are not stored; the web preview keeps its own choice.
-  const persist = (): void => writeStored({ skin, size })
+  const persist = (): void => writeStored({ skin, size, sizes })
   let mirrorChoice = { skin, size }
   const isDevice = (): boolean => currentTarget(targets).kind === 'device'
+
+  // Compare mode: each target's frames show the chosen skin and the other
+  // one, each at the size last chosen for its skin. Leaving it restores the
+  // single frame's own skin and size.
+  const layout = (): void => {
+    const device = isDevice()
+    for (const kind of ['web', 'device'] as const) {
+      const pair = kind === 'device' ? mirror : preview
+      const choice = kind === 'device' ? mirrorChoice : { skin, size }
+      const on = comparing && (kind === 'device') === device
+      const panes = comparePanes(choice.skin, sizes)
+      const [first, second] = frames[kind]
+      first.handle.setOptions(on ? panes[0] : choice)
+      second.handle.setOptions(panes[1])
+      pair.setCompare(on)
+      first.caption.textContent = paneCaption(panes[0])
+      second.caption.textContent = paneCaption(panes[1])
+      first.caption.hidden = !on
+      second.caption.hidden = !on
+    }
+    watchTwin.hidden = !comparing || device
+    mirrorTwin.hidden = !comparing || !device
+    skinSelect.hidden = comparing
+    compareButton.setAttribute('aria-pressed', String(comparing))
+    compareButton.classList.toggle('wear-active', comparing)
+    stage.classList.toggle('wear-comparing', comparing)
+  }
+  const setCompare = (on: boolean): void => {
+    if (on === comparing) {
+      return
+    }
+    comparing = on
+    writeCompare(storage, on)
+    disarm()
+    layout()
+  }
+  compareButton.addEventListener('click', () => setCompare(!comparing))
+
   skinSelect.addEventListener('change', () => {
     if (!isSkin(skinSelect.value)) {
       return
     }
     if (isDevice()) {
       mirrorChoice = { ...mirrorChoice, skin: skinSelect.value }
-      mirror.setOptions({ skin: mirrorChoice.skin })
     } else {
       skin = skinSelect.value
-      preview.setOptions({ skin })
       persist()
     }
+    layout()
   })
   sizeSelect.addEventListener('change', () => {
     if (!isSizeName(sizeSelect.value)) {
       return
     }
+    const chosen = sizeSelect.value
+    sizes = withSize(sizes, chosen)
     if (isDevice()) {
-      mirrorChoice = { ...mirrorChoice, size: sizeSelect.value }
-      mirror.setOptions({ size: mirrorChoice.size })
+      // In compare mode a size applies to the frame of its own skin.
+      if (!comparing || skinOfSize(chosen) === mirrorChoice.skin) {
+        mirrorChoice = { ...mirrorChoice, size: chosen }
+      }
     } else {
-      size = sizeSelect.value
-      preview.setOptions({ size })
+      if (!comparing || skinOfSize(chosen) === skin) {
+        size = chosen
+      }
       persist()
     }
+    layout()
   })
 
   // Target: the app in this page, or the mirror of a device session.
@@ -647,8 +766,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     mirrorWatch.hidden = target.kind !== 'device'
     if (target.kind === 'device') {
       mirrorChoice = mirrorOptions(target.session.platform, { skin, size })
-      mirror.setOptions(mirrorChoice)
     }
+    layout()
     const shown = target.kind === 'device' ? mirrorChoice : { skin, size }
     skinSelect.value = shown.skin
     sizeSelect.value = shown.size
@@ -688,6 +807,51 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     overlay.textContent = ''
     overlay.hidden = true
   }
+
+  // Colour scheme: the system's, or the one the embedding frame posts (an
+  // editor's webview relays its theme). Only the direct parent is listened to.
+  const query = (text: string): MediaQueryList | undefined =>
+    typeof win.matchMedia === 'function' ? win.matchMedia(text) : undefined
+  const darkMedia = query('(prefers-color-scheme: dark)')
+  const contrastMedia = query('(prefers-contrast: more)')
+  const schemeListeners = new Set<(scheme: PageColorScheme) => void>()
+  let hostScheme: PageColorScheme | null = null
+  let scheme: PageColorScheme = 'dark'
+  function applyScheme(): void {
+    const next = resolvePageScheme(hostScheme, {
+      dark: darkMedia?.matches ?? true,
+      moreContrast: contrastMedia?.matches ?? false,
+    })
+    const attributes = pageThemeAttributes(next)
+    shell.setAttribute('data-scheme', attributes.scheme)
+    shell.setAttribute('data-contrast', attributes.contrast)
+    doc.documentElement.style.colorScheme = attributes.scheme
+    if (next !== scheme) {
+      scheme = next
+      for (const listener of Array.from(schemeListeners)) {
+        listener(next)
+      }
+    }
+  }
+  const onHostMessage = (event: MessageEvent): void => {
+    if (win.parent === win || event.source !== win.parent) {
+      return
+    }
+    const posted = hostThemeFromMessage(event.data)
+    if (posted) {
+      hostScheme = posted
+      applyScheme()
+    }
+  }
+  scheme = resolvePageScheme(null, {
+    dark: darkMedia?.matches ?? true,
+    moreContrast: contrastMedia?.matches ?? false,
+  })
+  applyScheme()
+  darkMedia?.addEventListener?.('change', applyScheme)
+  contrastMedia?.addEventListener?.('change', applyScheme)
+  win.addEventListener('message', onHostMessage)
+  layout()
 
   // Development session: reload, build errors and log forwarding.
   let source: EventSource | undefined
@@ -737,6 +901,19 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       }
     },
     highlight: path => active().highlight(path),
+    get compare() {
+      return comparing
+    },
+    setCompare,
+    get colorScheme() {
+      return scheme
+    },
+    onColorSchemeChange(listener) {
+      schemeListeners.add(listener)
+      return () => {
+        schemeListeners.delete(listener)
+      }
+    },
     panelRoot,
     onPick,
     setStatus,
@@ -759,6 +936,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       win.removeEventListener('error', onError)
       win.removeEventListener('unhandledrejection', onRejection)
       win.removeEventListener('load', attachHook)
+      win.removeEventListener('message', onHostMessage)
+      darkMedia?.removeEventListener?.('change', applyScheme)
+      contrastMedia?.removeEventListener?.('change', applyScheme)
+      schemeListeners.clear()
       if ((globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ === host) {
         delete (globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__
       }

@@ -1,5 +1,7 @@
 import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs/core/devtools'
-import type { FramePosition, ResolvedFrame } from './model'
+import type { ColorScheme, FramePosition, ResolvedFrame } from './model'
+
+export type { ColorScheme } from './model'
 
 /** A live link to an app: send commands, stop listening. */
 export interface Connection {
@@ -45,16 +47,32 @@ export interface HostAdapter {
   highlight?(path: string | null): void
   /** Called when the user picks an element in the preview. Returns an unsubscribe. */
   onPreviewSelect?(listener: (path: string) => void): () => void
-  /** Overrides `prefers-color-scheme`. */
-  colorScheme?: 'light' | 'dark'
+  /**
+   * The host's colour scheme when the inspector opens; overrides
+   * `prefers-color-scheme` and `prefers-contrast`. Without it the inspector
+   * follows the system.
+   */
+  colorScheme?: ColorScheme
+  /**
+   * Report later changes of the host's scheme (a theme switch in the browser's
+   * DevTools or the editor). Returns an unsubscribe. A plain function, not a
+   * method that relies on `this`: hosts copy adapters with spread.
+   */
+  onColorSchemeChange?(listener: (scheme: ColorScheme) => void): () => void
 }
+
+/** The adapter features a host passes through unchanged. */
+type SharedFeatures =
+  | 'openInEditor'
+  | 'resolveFrames'
+  | 'highlight'
+  | 'onPreviewSelect'
+  | 'colorScheme'
+  | 'onColorSchemeChange'
 
 type HookHost = { __WEAR_DEVTOOLS__?: DevtoolsGlobalHook }
 
-export interface PageHookOptions extends Pick<
-  HostAdapter,
-  'openInEditor' | 'resolveFrames' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
-> {
+export interface PageHookOptions extends Pick<HostAdapter, SharedFeatures> {
   /** Delay between looks for the hook, in milliseconds. Default 250. */
   retryDelayMs?: number
   /** How many times to look before giving up. Default 40 (about 10 seconds). */
@@ -168,10 +186,7 @@ export interface RelayFetchInit {
   body: string
 }
 
-export interface RelayOptions extends Pick<
-  HostAdapter,
-  'openInEditor' | 'resolveFrames' | 'highlight' | 'onPreviewSelect' | 'colorScheme'
-> {
+export interface RelayOptions extends Pick<HostAdapter, SharedFeatures> {
   /** Server-sent events stream of one device session (its URL carries the token and session). */
   eventsUrl: string
   /** Endpoint that takes one command per POST for that session. */
@@ -211,6 +226,7 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
   }
   return {
     colorScheme: options.colorScheme,
+    onColorSchemeChange: options.onColorSchemeChange,
     openInEditor: options.openInEditor,
     resolveFrames: options.resolveFrames,
     highlight: options.highlight,
@@ -286,7 +302,7 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
 export interface ReplayOptions {
   /** Answer a command with events delivered right after it (a stand-in for the app). */
   respond?: (command: DevtoolsCommand) => DevtoolsEvent[] | void
-  colorScheme?: 'light' | 'dark'
+  colorScheme?: ColorScheme
 }
 
 export interface ReplayAdapter extends HostAdapter {
@@ -298,6 +314,8 @@ export interface ReplayAdapter extends HostAdapter {
   readonly opened: { file: string; line: number; column?: number }[]
   /** Simulate a pick in the preview. */
   pickInPreview(path: string): void
+  /** Simulate a theme switch of the host. */
+  changeColorScheme(scheme: ColorScheme): void
 }
 
 /**
@@ -312,6 +330,7 @@ export function createReplayAdapter(
   const highlights: (string | null)[] = []
   const opened: { file: string; line: number; column?: number }[] = []
   const pickers = new Set<(path: string) => void>()
+  const schemeListeners = new Set<(scheme: ColorScheme) => void>()
   const memory = new Map<string, string>()
   let deliver: ((event: DevtoolsEvent) => void) | undefined
 
@@ -358,6 +377,17 @@ export function createReplayAdapter(
     pickInPreview(path) {
       for (const listener of Array.from(pickers)) {
         listener(path)
+      }
+    },
+    onColorSchemeChange(listener) {
+      schemeListeners.add(listener)
+      return () => {
+        schemeListeners.delete(listener)
+      }
+    },
+    changeColorScheme(scheme) {
+      for (const listener of Array.from(schemeListeners)) {
+        listener(scheme)
       }
     },
   }

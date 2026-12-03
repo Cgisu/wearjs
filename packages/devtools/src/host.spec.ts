@@ -115,6 +115,25 @@ describe('page hook adapter', () => {
     expect(adapter.colorScheme).toBe('dark')
     expect(adapter.openInEditor).toBeUndefined()
     expect(adapter.resolveFrames).toBeUndefined()
+    expect(adapter.onColorSchemeChange).toBeUndefined()
+  })
+
+  it('passes a theme subscription through as a plain function', () => {
+    const listeners: ((scheme: 'light' | 'high-contrast') => void)[] = []
+    const adapter = createPageHookAdapter({
+      colorScheme: 'high-contrast',
+      onColorSchemeChange: listener => {
+        listeners.push(listener)
+        return () => undefined
+      },
+    })
+    // Hosts copy adapters with spread; the function must not depend on `this`.
+    const { onColorSchemeChange } = { ...adapter }
+    const seen: string[] = []
+    onColorSchemeChange?.(scheme => seen.push(scheme))
+    listeners.forEach(listener => listener('light'))
+    expect(adapter.colorScheme).toBe('high-contrast')
+    expect(seen).toEqual(['light'])
   })
 
   it('passes the editor and frame features of a host through', async () => {
@@ -212,6 +231,13 @@ describe('replay adapter', () => {
     expect(adapter.storage.get('x')).toBeNull()
     adapter.storage.set('x', '1')
     expect(adapter.storage.get('x')).toBe('1')
+
+    const schemes: string[] = []
+    const stop = adapter.onColorSchemeChange?.(scheme => schemes.push(scheme))
+    adapter.changeColorScheme('high-contrast-light')
+    stop?.()
+    adapter.changeColorScheme('dark')
+    expect(schemes).toEqual(['high-contrast-light'])
   })
 })
 
@@ -371,6 +397,18 @@ describe('relay adapter', () => {
     expect(highlight).toHaveBeenCalledWith('0.1')
     expect(adapter.colorScheme).toBe('dark')
     expect(adapter.resolveFrames).toBeUndefined()
+    const unsubscribe = jest.fn()
+    const onColorSchemeChange = jest.fn(() => unsubscribe)
+    const themed = createRelayAdapter({
+      eventsUrl: 'e',
+      commandsUrl: 'c',
+      EventSource: FakeSource,
+      onColorSchemeChange,
+    })
+    const listener = (): void => undefined
+    themed.onColorSchemeChange?.(listener)()
+    expect(onColorSchemeChange).toHaveBeenCalledWith(listener)
+    expect(unsubscribe).toHaveBeenCalled()
     const resolveFrames = jest.fn(() => Promise.resolve([null]))
     const mapping = createRelayAdapter({
       eventsUrl: 'e',

@@ -1,0 +1,124 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { NODE_SPECS } from '@wearjs/ui/schema'
+import { buildTree, describeNode, findNode } from './tree'
+import { nodeWarnings, treeWarnings, warningSummary } from './warnings'
+import type { TreeNode } from './types'
+
+const allNodes = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, '..', '..', '..', 'ui', 'src', 'fixtures', 'all-nodes.json'),
+    'utf8',
+  ),
+) as unknown
+
+const treeOf = (body: unknown[]): TreeNode =>
+  buildTree({ version: 1, screen: { type: 'screen', title: 'T', body }, canGoBack: false })!
+
+const warningsAt = (tree: TreeNode, p: string) => nodeWarnings(findNode(tree, p)!)
+
+describe('node warnings', () => {
+  it('finds no platform warning in the fixture that covers every node type', () => {
+    const found = treeWarnings(buildTree(allNodes))
+    for (const list of found.values()) {
+      expect(list.filter(warning => warning.kind === 'platform')).toEqual([])
+    }
+  })
+
+  it('marks a node type that is not in the schema as drawn by neither platform', () => {
+    const tree = treeOf([{ type: 'gauge', value: 3 }])
+    expect(warningsAt(tree, 'body.0')).toEqual([
+      {
+        kind: 'platform',
+        message: '"gauge" is not in the render-tree schema: watchOS and Wear OS do not draw it.',
+      },
+    ])
+  })
+
+  it('marks a prop the schema does not have', () => {
+    const tree = treeOf([{ type: 'text', value: 'Hi', weight: 'bold' }])
+    expect(warningsAt(tree, 'body.0')).toEqual([
+      {
+        kind: 'platform',
+        prop: 'weight',
+        message: '"weight" is not a prop of text in the schema; watchOS and Wear OS ignore it.',
+      },
+    ])
+  })
+
+  it('marks a value outside the allowed list, such as an icon name the set does not have', () => {
+    const tree = treeOf([
+      { type: 'icon', name: 'rocket' },
+      { type: 'text', value: 'x', color: 'purple' },
+      { type: 'icon', name: 'heart', color: 'critical' },
+    ])
+    expect(warningsAt(tree, 'body.0').map(w => [w.kind, w.prop])).toEqual([['platform', 'name']])
+    expect(warningsAt(tree, 'body.0')[0].message).toBe(
+      '"rocket" is not a known value of "name"; watchOS and Wear OS fall back to a default or a placeholder.',
+    )
+    expect(warningsAt(tree, 'body.1').map(w => w.prop)).toEqual(['color'])
+    expect(warningsAt(tree, 'body.2')).toEqual([])
+  })
+
+  it('marks a row icon outside the icon set', () => {
+    const tree = treeOf([
+      { type: 'list', items: [{ id: 'a', label: 'A', icon: 'nope' }], onSelect: 'h1' },
+    ])
+    expect(warningsAt(tree, 'body.0.items.0').map(w => w.prop)).toEqual(['icon'])
+  })
+
+  it('marks an interactive node without a label where its type has one', () => {
+    const tree = treeOf([
+      { type: 'slider', value: 0.5, onChange: 'h1' },
+      { type: 'stepper', value: 2, label: '  ', onChange: 'h2' },
+      { type: 'button', label: '', icon: 'play', onTap: 'h3' },
+      { type: 'slider', value: 0.5, label: 'Volume', onChange: 'h4' },
+      { type: 'list', items: [{ id: 'a', label: '' }], onSelect: 'h5' },
+    ])
+    const a11y = (p: string) => warningsAt(tree, p).filter(w => w.kind === 'accessibility')
+    expect(a11y('body.0')).toEqual([
+      {
+        kind: 'accessibility',
+        prop: 'label',
+        message: 'No label: VoiceOver and TalkBack have no name to read for this slider.',
+      },
+    ])
+    expect(a11y('body.1')).toHaveLength(1)
+    expect(a11y('body.2')[0].message).toContain('this button')
+    expect(a11y('body.3')).toEqual([])
+    expect(a11y('body.4.items.0')[0].message).toContain('this row')
+  })
+
+  it('does not ask for a label where the schema has none, or for the alt text of an image', () => {
+    const tree = treeOf([
+      { type: 'icon', name: 'heart' },
+      { type: 'image', src: 'assets/a.png' },
+      { type: 'text', value: '' },
+    ])
+    expect(treeWarnings(tree).size).toBe(0)
+  })
+
+  it('derives the label rule from the schema', () => {
+    const labelled = Object.entries(NODE_SPECS)
+      .filter(([, spec]) => spec.interactive && 'label' in spec.props)
+      .map(([type]) => type)
+      .sort()
+    expect(labelled).toEqual(['button', 'chip', 'slider', 'stepper', 'toggle'])
+  })
+
+  it('keys tree warnings by path and summarises them in one line', () => {
+    const tree = treeOf([{ type: 'slider', value: 0.5, onChange: 'h1', size: 3 }])
+    const found = treeWarnings(tree)
+    expect([...found.keys()]).toEqual(['body.0'])
+    const summary = warningSummary(found.get('body.0')!)
+    expect(summary).toMatch(/^2 warnings: "size" is not a prop of slider/)
+    expect(summary).toContain('No label')
+    expect(warningSummary([found.get('body.0')![1]])).toMatch(/^1 warning: No label/)
+  })
+
+  it('is part of the details of a node', () => {
+    const tree = treeOf([{ type: 'slider', value: 0.5, onChange: 'h1' }])
+    expect(describeNode(findNode(tree, 'body.0')!).warnings).toHaveLength(1)
+    expect(describeNode(tree).warnings).toEqual([])
+  })
+})

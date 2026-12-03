@@ -4,7 +4,7 @@ import { createRequire } from 'module'
 import { build as bundle } from 'esbuild'
 import { ICON_SIZES, renderIcon } from './icons'
 import { createManifest } from './manifest'
-import { DEVTOOLS_HTML, PANEL_CSS, PANEL_HTML } from './pages'
+import { DEVTOOLS_HTML, PANEL_CSS, guideUrl, panelHtml } from './pages'
 import { createZip } from './zip'
 import type { ZipEntry } from './zip'
 
@@ -72,6 +72,7 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
   const { packageDir, outDir } = options
   const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as {
     version: string
+    repository?: { url?: string }
   }
   const script =
     options.inspectorScript ?? resolveInspector(packageDir, '@wearjs/devtools/devtools.js')
@@ -92,7 +93,7 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
     },
     { name: 'devtools.html', data: Buffer.from(DEVTOOLS_HTML) },
     { name: 'devtools-page.js', data: await bundleEntry(packageDir, 'devtools-page.ts') },
-    { name: 'panel.html', data: Buffer.from(PANEL_HTML) },
+    { name: 'panel.html', data: Buffer.from(panelHtml(guideUrl(pkg.repository?.url))) },
     { name: 'panel.css', data: Buffer.from(PANEL_CSS) },
     { name: 'panel.js', data: await bundleEntry(packageDir, 'panel.ts') },
     { name: 'inspector.js', data: fs.readFileSync(script) },

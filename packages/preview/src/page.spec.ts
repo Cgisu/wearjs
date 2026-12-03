@@ -147,10 +147,19 @@ describe('normalizePageOptions', () => {
     expect(normalizePageOptions()).toEqual({
       skin: 'watchos',
       size: 'watchos-45',
+      sizes: { watchos: 'watchos-45', wearos: 'wearos-large' },
       session: undefined,
       maxEntries: DEFAULT_MAX_ENTRIES,
       panel: 'console',
     })
+  })
+  it('keeps a size per skin for compare mode', () => {
+    expect(
+      normalizePageOptions(
+        {},
+        { skin: 'watchos', size: 'watchos-41', sizes: { wearos: 'wearos-small' } },
+      ).sizes,
+    ).toEqual({ watchos: 'watchos-41', wearos: 'wearos-small' })
   })
   it('keeps the asset base for the previews and drops a value that is not text', () => {
     expect(normalizePageOptions({ assetBase: '/__wear/' }).assetBase).toBe('/__wear/')

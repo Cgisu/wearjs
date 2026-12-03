@@ -11,7 +11,7 @@ interface ChromeDevtools {
     ): void
   }
   network: { onNavigated: ExtensionApi['onNavigated'] }
-  panels: { themeName?: string }
+  panels: { themeName?: string; setThemeChangeHandler?(handler: (name: string) => void): void }
 }
 
 interface InspectorGlobal {
@@ -42,6 +42,10 @@ const api: ExtensionApi = {
   eval: (expression, callback) => devtools.inspectedWindow.eval(expression, callback),
   onNavigated: devtools.network.onNavigated,
   themeName: devtools.panels.themeName,
+  setThemeChangeHandler:
+    typeof devtools.panels.setThemeChangeHandler === 'function'
+      ? handler => devtools.panels.setThemeChangeHandler?.(handler)
+      : undefined,
 }
 
 let handle: ReturnType<InspectorGlobal['mountDevtools']> | undefined
@@ -58,7 +62,25 @@ const adapter = createExtensionAdapter({
     note.textContent = message ?? ''
     note.hidden = message === null
   },
+  // After a navigation to a page without an app, the explanation comes back;
+  // the inspector stays mounted and shows again when an app appears.
+  onPresence(present) {
+    if (handle) {
+      empty.hidden = present
+      root.hidden = !present
+    }
+  },
 })
+
+// The page around the inspector (the explanation) follows the DevTools theme too.
+// The inspector mounts later, so it starts from the scheme current at that time.
+let scheme = adapter.colorScheme ?? 'light'
+const applyScheme = (next: typeof scheme): void => {
+  scheme = next
+  document.documentElement.setAttribute('data-scheme', next === 'light' ? 'light' : 'dark')
+}
+applyScheme(scheme)
+adapter.onColorSchemeChange?.(applyScheme)
 
 const connection = adapter.connect(event => {
   if (forward) {
@@ -77,6 +99,7 @@ function mount(): void {
   root.hidden = false
   handle = WearDevtools.mountDevtools(root, {
     ...adapter,
+    colorScheme: scheme,
     connect(onEvent) {
       forward = onEvent
       for (const event of pending.splice(0)) {

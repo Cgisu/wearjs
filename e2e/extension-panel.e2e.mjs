@@ -40,11 +40,12 @@ const SIMULATED_DEVTOOLS = `
   window.chrome = window.chrome || {}
   window.chrome.devtools = {
     inspectedWindow: { eval(expression, callback) { const id = ++n; pending[id] = callback; window.__evalInInspected(JSON.stringify({ id, expression })) } },
-    panels: { themeName: 'dark', create() {} },
+    panels: { themeName: 'dark', create() {}, setThemeChangeHandler(h) { window.__themeHandler = h } },
     network: { onNavigated: { addListener(f) { navigated.push(f) }, removeListener(f) { const i = navigated.indexOf(f); if (i >= 0) navigated.splice(i, 1) } } },
   }
   window.__evalResult = (id, value, info) => { const cb = pending[id]; delete pending[id]; if (cb) cb(info ? undefined : value, info || undefined) }
   window.__fireNavigated = url => navigated.slice().forEach(f => f(url))
+  window.__fireTheme = name => window.__themeHandler && window.__themeHandler(name)
   window.__csp = []
   document.addEventListener('securitypolicyviolation', event => window.__csp.push(event.violatedDirective + ' ' + (event.blockedURI || 'inline')))
 })()`
@@ -109,9 +110,14 @@ await runSuite('Chrome extension panel', async suite => {
   await suite.step('the panel shows its empty state on a page without an app', async () => {
     await panel.navigate(`${panelServer.origin}/panel.html`)
     await panel.waitForExpression(
-      "document.getElementById('wear-empty') && !document.getElementById('wear-empty').hidden && document.body.innerText.includes('No wear.js app')",
+      "document.getElementById('wear-empty') && !document.getElementById('wear-empty').hidden && document.body.innerText.includes('No wear.js app on this page.') && document.body.innerText.includes('Open a page served by wear dev.')",
       'the empty-state explanation',
     )
+    const link = await panel.evaluate("document.querySelector('#wear-empty a')?.href ?? ''")
+    if (!/\/docs\/guide\/developer-tools\.md/.test(link))
+      throw new Error(`the empty state has no link to the guide: "${link}"`)
+    if ((await panel.evaluate("document.documentElement.getAttribute('data-scheme')")) !== 'dark')
+      throw new Error('the empty state does not follow the dark DevTools theme')
     if ((await panel.evaluate("document.getElementById('wear-root').hidden")) !== true)
       throw new Error('the inspector is mounted without an app')
   })
@@ -191,6 +197,36 @@ await runSuite('Chrome extension panel', async suite => {
         return text.includes('Outdoor Run') && !text.includes('Finish')
       },
       'the panel tree to show the reloaded home screen',
+      { timeout: 20000 },
+    )
+  })
+
+  await suite.step('the panel follows a DevTools theme change while open', async () => {
+    const scheme = () =>
+      panel.evaluate(
+        "document.documentElement.getAttribute('data-scheme') + '/' + document.querySelector('.wd-root')?.getAttribute('data-scheme')",
+      )
+    if ((await scheme()) !== 'dark/dark') throw new Error(`the panel opens as ${await scheme()}`)
+    await panel.evaluate("window.__fireTheme('default')")
+    await panel.waitFor(async () => (await scheme()) === 'light/light', 'the panel to turn light')
+    await panel.evaluate("window.__fireTheme('dark')")
+    await panel.waitFor(async () => (await scheme()) === 'dark/dark', 'the panel to turn dark')
+  })
+
+  await suite.step('a page without an app brings the explanation back', async () => {
+    await app.navigate('about:blank')
+    await fireNavigated()
+    await panel.waitForExpression(
+      "!document.getElementById('wear-empty').hidden && document.getElementById('wear-root').hidden",
+      'the empty state after navigating to a page without wear.js',
+    )
+    await app.navigate(dev.url)
+    await fireNavigated()
+    await panel.waitFor(
+      async () =>
+        (await treeText(panel)).includes('Outdoor Run') &&
+        (await panel.evaluate("document.getElementById('wear-empty').hidden")),
+      'the inspector to come back with the app',
       { timeout: 20000 },
     )
   })

@@ -213,13 +213,18 @@ command palette.
 
 The panel's page contains one frame that points at the embed URL printed by
 `wear dev --embed`, and a Content Security Policy that allows only that frame source
-(`default-src 'none'; frame-src <origin>; style-src 'unsafe-inline'`). The address goes
+and one inline script with a fresh nonce
+(`default-src 'none'; frame-src <origin>; style-src 'unsafe-inline'; script-src 'nonce-<nonce>'`). The address goes
 through `vscode.env.asExternalUri`, which forwards the port in a remote workspace.
 
 The panel is created with `enableScripts: true`. The editor runs webview content in a
 sandboxed frame and grants `allow-scripts` to it only when that option is on; a nested
 frame inherits the sandbox, so with the option off the framed preview would not run.
-The panel's own page has no script, and its policy forbids any.
+The panel's own page runs one script: it reads the editor's theme kind from the
+webview body (`data-vscode-theme-kind`, or the `vscode-light`, `vscode-dark`,
+`vscode-high-contrast` and `vscode-high-contrast-light` classes) and posts it to the
+frame's origin when the frame loads and whenever the theme changes. The page and the
+inspector inside the frame follow it, high contrast included.
 
 The embed URL carries a random token that exists only in the output of the process the
 extension started. A request without it is refused as before.

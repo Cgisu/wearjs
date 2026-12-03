@@ -260,14 +260,19 @@ ${
   inspector
     ? `const tools = globalThis.WearDevtools
 if (tools && typeof tools.mountDevtools === 'function') {
-  const page = createPreviewPage(root, Object.assign({}, config, { panel: 'none' }))
-  const shared = {
+  // The compare choice is kept in the inspector's storage, beside its own.
+  const storage = typeof tools.createStorage === 'function' ? tools.createStorage() : undefined
+  const page = createPreviewPage(root, Object.assign({}, config, { panel: 'none', storage }))
+  // Made for each mount: the page and the inspector share one scheme (the
+  // system's, or the one an embedding editor posts), read when it mounts.
+  const sharedFeatures = () => ({
     highlight: path => page.highlight(path),
     onPreviewSelect: listener => page.onPick(listener),
-    // The preview page is dark whatever the system setting is.
-    colorScheme: 'dark',
-  }
+    colorScheme: page.colorScheme,
+    onColorSchemeChange: listener => page.onColorSchemeChange(listener),
+  })
   const adapterFor = target => {
+    const shared = sharedFeatures()
     const relay = config.session && config.session.relay
     if (target.kind !== 'device' || !relay || typeof tools.createRelayAdapter !== 'function') {
       // Frames of the console are mapped and opened through the dev server.

@@ -24,7 +24,8 @@ The terminal prints the page address as a line that starts with "wear dev:" and 
 
 ### The page
 
-- **Preview.** The app runs in the page's JavaScript engine and draws into a device frame. The toolbar has the skin, the device size, Reload, Inspect, and a status label. Skin and size are remembered in the browser. Escape does what the back button does.
+- **Preview.** The app runs in the page's JavaScript engine and draws into a device frame. The toolbar has the skin, the device size, Compare, Reload, Inspect, and a status label. Skin, size, and Compare are remembered in the browser. Escape does what the back button does.
+- **Colours.** The page and the inspector follow the system's light or dark setting and its increased-contrast setting. Framed by an editor, they follow the editor's theme instead (see [Visual Studio Code extension](#visual-studio-code-extension)).
 - **Rebuilds.** Saving a source file rebuilds the bundle and reloads the page. A build error is shown over the preview, and the last working build keeps running.
 - **Inspector.** Next to the preview, with the panels below. If `@wearjs/devtools` has not been built, the page falls back to a console panel and the terminal prints `inspector unavailable: ...; using the console panel`.
 
@@ -61,6 +62,8 @@ Limits: this section covers the browser preview, that is the bundle `wear dev` s
 
 The watchOS sizes are the point sizes Apple documents per case size, and the Wear OS sizes are the small and large round classes from the Wear OS design guidance. Skin and size are independent: a watchOS skin can be drawn at a round size. `--size` takes one of the ids above and fails with `Unknown size "<id>". Use one of: ...` otherwise.
 
+Compare in the toolbar draws the same screen with both skins side by side, the chosen skin first, each with a caption. The skin selector is hidden while it is on. A size applies to the frame of its own skin, so `watchos-41` changes the watchOS frame and `wearos-small` the Wear OS frame; each frame keeps the size last chosen for its skin. Taps, highlighting, and Inspect work in both frames. With a device session as the target, the mirror is drawn twice the same way.
+
 ## The inspector
 
 The tabs, in order:
@@ -74,7 +77,20 @@ The tabs, in order:
 | Console     | `console` output and reported errors, with level and text filters, repeated entries collapsed, and stacks.                                                                                                                             |
 | Performance | Render counts, payload size and render time as charts, and warnings against thresholds: a payload over 8192 bytes, a render over 16 ms, more than 10 renders in a second, a bridge call over 1000 ms, and a call pending over 5000 ms. |
 
-A panel never keeps an optimistic copy: after a command it shows what the app reports next.
+A panel never keeps an optimistic copy: after a command it shows what the app reports next. A panel with nothing to show says what will appear there and the next step, for example "Plugin calls appear here, with arguments, results and durations." Before the app connects, every panel says so and offers to ask the app to connect.
+
+### Filtering the tree and warnings
+
+The box above the outline filters it: a node is kept when its type, its label, or one of its plain prop values contains every word typed, case ignored (handler ids are not matched). Matches are set in bold, their ancestors stay visible, and a line below the box counts the matches. `/`, or Ctrl+F (Cmd+F on macOS), moves the keyboard to the box while the Tree panel has focus; Down or Enter moves to the first match; Escape clears the box.
+
+A node gets a warning mark when the renderers will not draw it as written, or when assistive technology cannot name it. Each mark has a tooltip, and its text is part of the row for screen readers; the details pane lists the reasons under Warnings. A button with the warning count shows only the marked nodes.
+
+| Warning       | When                                                                                                                                                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Platforms     | The node type is not in the render-tree schema, so neither renderer draws it; a prop is not in the schema, so the renderers ignore it; or a value is not in the prop's list, such as an icon name the icon set lacks. |
+| Accessibility | An interactive node whose type has a `label` (button, chip, toggle, slider, stepper, and list rows) has no label or a blank one, so VoiceOver and TalkBack have no name to read.                                      |
+
+The checks come from the schema only. An image without `alt` is not marked, because the schema defines it as decorative, and an icon has no label prop to check.
 
 ### Picking a node
 
@@ -158,7 +174,7 @@ pnpm build
 2. Choose Load unpacked and select `packages/chrome-extension/dist`.
 3. Open a page with a wear.js app (for example `wear dev`), open DevTools, and choose the `wear.js` panel.
 
-The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. Details are in the [package README](../../packages/chrome-extension/README.md).
+The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. Details are in the [package README](../../packages/chrome-extension/README.md).
 
 ## Visual Studio Code extension
 
@@ -169,7 +185,7 @@ pnpm install
 pnpm build
 ```
 
-Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. The preview panel follows the editor's colour theme, light, dark, or high contrast, also when it changes while the panel is open: a script in the panel posts the theme kind to the framed page. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
 
 ### Project view, welcome text, and walkthrough
 

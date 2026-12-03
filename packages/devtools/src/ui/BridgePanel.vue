@@ -5,6 +5,7 @@ import {
   bridgePlugins,
   callStatus,
   emitEventCommand,
+  emptyState,
   filterCalls,
   formatTime,
   formatValue,
@@ -13,6 +14,7 @@ import {
 } from '../model'
 import type { BridgeCall, BridgeNativeEvent } from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
 
 const { snapshot, session, send, thresholds } = useDevtools()
@@ -108,9 +110,7 @@ function reuse(event: BridgeNativeEvent): void {
         <button type="button" class="wd-btn" @click="session.clear('bridge')">Clear</button>
       </div>
 
-      <p v-if="bridge.calls.length === 0" class="wd-empty">
-        No plugin calls yet. They appear when the app calls a plugin through the native bridge.
-      </p>
+      <EmptyState v-if="bridge.calls.length === 0" :state="emptyState('bridge', snapshot)" />
       <p v-else-if="calls.length === 0" class="wd-empty">No calls match the filter.</p>
       <table v-else class="calls">
         <thead>
@@ -199,7 +199,7 @@ function reuse(event: BridgeNativeEvent): void {
     <section class="col events-col" aria-label="Native events">
       <h3 class="wd-heading">Native events</h3>
       <p v-if="events.length === 0" class="wd-empty">
-        No native events yet. Plugins report sensor samples and phone messages as events.
+        Native events appear here: sensor samples and phone messages that plugins report.
       </p>
       <ul v-else class="events">
         <li v-for="event in events" :key="event.id">

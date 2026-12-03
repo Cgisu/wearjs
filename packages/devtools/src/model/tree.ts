@@ -9,6 +9,7 @@ import {
 } from './reference'
 import type { DispatchActionCommand } from '@wearjs/core/devtools'
 import type { ParseResult } from './input'
+import { nodeWarnings } from './warnings'
 import type { NodeAction, NodeDetails, NumberInput, PropDetail, TreeNode } from './types'
 
 const SPECS: Readonly<Record<string, NodeSpec>> = NODE_SPECS
@@ -277,20 +278,93 @@ export interface VisibleNode {
   readonly depth: number
   readonly expandable: boolean
   readonly expanded: boolean
+  /** False for an ancestor shown only because a descendant matches the filter. */
+  readonly match: boolean
 }
 
-/** The rows of an outline in display order, skipping the descendants of collapsed paths. */
-export function visibleNodes(tree: TreeNode | null, collapsed: ReadonlySet<string>): VisibleNode[] {
-  const rows: VisibleNode[] = []
-  const walk = (node: TreeNode, depth: number): void => {
-    const expandable = node.children.length > 0
-    const expanded = expandable && !collapsed.has(node.path)
-    rows.push({ node, depth, expandable, expanded })
-    if (expanded) {
-      node.children.forEach(child => walk(child, depth + 1))
+/** The outcome of a filter: the matching nodes and every node shown for them. */
+export interface TreeFilterResult {
+  /** Paths of the nodes that match. */
+  readonly matches: ReadonlySet<string>
+  /** Paths of the matches and of their ancestors. */
+  readonly shown: ReadonlySet<string>
+}
+
+export interface TreeFilterOptions {
+  /** Keep only the nodes this returns true for (combined with the text). */
+  readonly only?: (node: TreeNode) => boolean
+}
+
+/** The text a filter is matched against: type, label and the plain prop values, handler ids left out. */
+const searchText = (node: TreeNode): string => {
+  const handlers = new Set(node.action ? [node.action.prop] : [])
+  for (const name of Object.keys(node.props)) {
+    if (/^on[A-Z]/.test(name)) {
+      handlers.add(name)
     }
   }
+  const values = Object.keys(node.props)
+    .filter(name => !handlers.has(name))
+    .map(name => node.props[name])
+    .filter(value => ['string', 'number', 'boolean'].includes(typeof value))
+    .map(String)
+  return [node.type, node.label, ...values].join('\n').toLowerCase()
+}
+
+/**
+ * Filter an outline by text: a node matches when its type, label or a plain
+ * prop value contains every word of `query` (case is ignored). Ancestors of a
+ * match stay shown. Returns null when there is nothing to filter by.
+ */
+export function filterTree(
+  tree: TreeNode | null,
+  query: string,
+  options: TreeFilterOptions = {},
+): TreeFilterResult | null {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0 && !options.only) {
+    return null
+  }
+  const matches = new Set<string>()
+  const shown = new Set<string>()
+  const walk = (node: TreeNode, ancestors: readonly string[]): void => {
+    const text = words.length > 0 ? searchText(node) : ''
+    if (words.every(word => text.includes(word)) && (options.only?.(node) ?? true)) {
+      matches.add(node.path)
+      shown.add(node.path)
+      ancestors.forEach(path => shown.add(path))
+    }
+    node.children.forEach(child => walk(child, [...ancestors, node.path]))
+  }
   if (tree) {
+    walk(tree, [])
+  }
+  return { matches, shown }
+}
+
+/**
+ * The rows of an outline in display order, skipping the descendants of
+ * collapsed paths. With a filter, only the shown nodes are rows, and the
+ * ancestors of a match are open even when they were collapsed.
+ */
+export function visibleNodes(
+  tree: TreeNode | null,
+  collapsed: ReadonlySet<string>,
+  filter: TreeFilterResult | null = null,
+): VisibleNode[] {
+  const rows: VisibleNode[] = []
+  const walk = (node: TreeNode, depth: number): void => {
+    const children = filter
+      ? node.children.filter(child => filter.shown.has(child.path))
+      : node.children
+    const expandable = children.length > 0
+    const expanded = expandable && (filter !== null || !collapsed.has(node.path))
+    rows.push({ node, depth, expandable, expanded, match: filter?.matches.has(node.path) ?? true })
+    if (expanded) {
+      children.forEach(child => walk(child, depth + 1))
+    }
+  }
+  if (tree && (!filter || filter.shown.has(tree.path))) {
     walk(tree, 0)
   }
   return rows
@@ -338,5 +412,6 @@ export function describeNode(node: TreeNode): NodeDetails {
     missing,
     action: node.action,
     support: platformSupport(node.type),
+    warnings: nodeWarnings(node),
   }
 }

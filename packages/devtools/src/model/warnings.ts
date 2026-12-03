@@ -1,0 +1,97 @@
+import { nodeReference, platformSupport } from './reference'
+import type { NodeWarning, PlatformSupport, TreeNode } from './types'
+
+/** `watchOS (SwiftUI)` → `watchOS` */
+const platformName = (support: PlatformSupport): string => support.title.replace(/\s*\(.*\)$/, '')
+
+const joinNames = (names: readonly string[]): string =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+const blank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
+
+/**
+ * What a node's renderers will not draw as authored, and controls without an
+ * accessible name. Derived from the schema only: the per-platform support of
+ * the type (`platformSupport`), the props and allowed values of its spec, and
+ * whether it is interactive and has a `label` prop. An image without `alt` is
+ * not reported: the schema defines that as a decorative image.
+ */
+export function nodeWarnings(node: TreeNode): NodeWarning[] {
+  const warnings: NodeWarning[] = []
+  const support = platformSupport(node.type)
+  const missing = support.filter(item => !item.supported).map(platformName)
+  const drawing = support.filter(item => item.supported).map(platformName)
+  const reference = nodeReference(node.type)
+  if (!reference || missing.length > 0) {
+    warnings.push({
+      kind: 'platform',
+      message: `"${node.type}" is not in the render-tree schema: ${joinNames(missing)} ${
+        missing.length === 1 ? 'does' : 'do'
+      } not draw it.`,
+    })
+  }
+  if (!reference) {
+    return warnings
+  }
+  const specs = new Map(reference.props.map(prop => [prop.name, prop]))
+  const renderers = drawing.length > 0 ? joinNames(drawing) : 'The renderers'
+  for (const name of Object.keys(node.props)) {
+    const spec = specs.get(name)
+    if (!spec) {
+      warnings.push({
+        kind: 'platform',
+        prop: name,
+        message: `"${name}" is not a prop of ${node.type} in the schema; ${renderers} ignore it.`,
+      })
+      continue
+    }
+    const value = node.props[name]
+    if (
+      spec.values &&
+      value !== undefined &&
+      value !== null &&
+      !spec.values.includes(value as string)
+    ) {
+      warnings.push({
+        kind: 'platform',
+        prop: name,
+        message: `${JSON.stringify(value)} is not a known value of "${name}"; ${renderers} fall back to a default or a placeholder.`,
+      })
+    }
+  }
+  const label = specs.get('label')
+  if (reference.interactive && label?.kind === 'string' && blank(node.props.label)) {
+    warnings.push({
+      kind: 'accessibility',
+      prop: 'label',
+      message: `No label: VoiceOver and TalkBack have no name to read for this ${
+        node.type === 'listItem' ? 'row' : node.type
+      }.`,
+    })
+  }
+  return warnings
+}
+
+/** The warnings of every node that has any, by path. */
+export function treeWarnings(tree: TreeNode | null): ReadonlyMap<string, readonly NodeWarning[]> {
+  const found = new Map<string, readonly NodeWarning[]>()
+  const walk = (node: TreeNode): void => {
+    const warnings = nodeWarnings(node)
+    if (warnings.length > 0) {
+      found.set(node.path, warnings)
+    }
+    node.children.forEach(walk)
+  }
+  if (tree) {
+    walk(tree)
+  }
+  return found
+}
+
+/** A short text for a mark and its tooltip: the count and the messages. */
+export function warningSummary(warnings: readonly NodeWarning[]): string {
+  const count = `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
+  return `${count}: ${warnings.map(warning => warning.message).join(' ')}`
+}

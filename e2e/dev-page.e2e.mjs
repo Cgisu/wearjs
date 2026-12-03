@@ -12,13 +12,18 @@ import {
   clickDetailsAction,
   clickPreview,
   clickTab,
+  clickToolbar,
   clickTreeRow,
+  emulateScheme,
   panelText,
+  pressKey,
   previewText,
   previewTitle,
+  schemes,
   selectedRow,
   tabNames,
   treeText,
+  typeText,
 } from './lib/inspector.mjs'
 
 await runSuite('dev page and inspector', async suite => {
@@ -176,6 +181,20 @@ await runSuite('dev page and inspector', async suite => {
     await clickTab(page, 'Tree')
   })
 
+  await suite.step('an empty panel says what appears there and the next step', async () => {
+    await clickTab(page, 'Bridge')
+    if (!(await clickByText(page, '.wd-panel button', '^Clear$')))
+      throw new Error('no Clear button in the Bridge panel')
+    await page.waitFor(
+      async () =>
+        /Plugin calls appear here.*Use a feature of the app that calls a plugin/.test(
+          await panelText(page),
+        ),
+      'the Bridge empty state',
+    )
+    await clickTab(page, 'Tree')
+  })
+
   await suite.step('skin and size selection apply and persist', async () => {
     const frame = () =>
       page.evaluate(
@@ -204,6 +223,78 @@ await runSuite('dev page and inspector', async suite => {
       async () => /wear-skin-watchos.*198px/.test(await frame()),
       'the frame to return to watchOS at 198px',
     )
+  })
+
+  await suite.step('the page and the inspector follow the system colour scheme', async () => {
+    await emulateScheme(page, 'light')
+    await page.waitFor(
+      async () => (await schemes(page)) === 'light:normal/light:normal',
+      'the page and the inspector to turn light',
+    )
+    await emulateScheme(page, 'dark')
+    await page.waitFor(
+      async () => (await schemes(page)) === 'dark:normal/dark:normal',
+      'the page and the inspector to turn dark',
+    )
+    await emulateScheme(page, '')
+  })
+
+  await suite.step('Compare shows both skins side by side and remembers the choice', async () => {
+    const frames = () =>
+      page.evaluate(`[...document.querySelectorAll('.wear-stage .wear-watch:not([hidden])')].map(w => {
+        const d = w.querySelector('.wear-device')
+        return (d.className.match(/wear-skin-\\w+/) || [''])[0] + ' ' + d.style.width + ' ' + (w.querySelector('.wear-title')?.textContent ?? '')
+      }).join(' | ')`)
+    const pressed = () =>
+      page.evaluate(
+        "[...document.querySelectorAll('.wear-toolbar button')].find(b => b.textContent.trim() === 'Compare')?.getAttribute('aria-pressed')",
+      )
+    if ((await pressed()) !== 'false') throw new Error('Compare starts pressed')
+    if (!(await clickToolbar(page, 'Compare'))) throw new Error('no Compare button')
+    // The Wear OS frame keeps the size last chosen for Wear OS (wearos-small, above).
+    await page.waitFor(
+      async () =>
+        (await frames()) === 'wear-skin-watchos 198px Workouts | wear-skin-wearos 192px Workouts',
+      'the watchOS and Wear OS frames to show the same screen',
+    )
+    if ((await pressed()) !== 'true') throw new Error('Compare is not shown as pressed')
+    if (!(await page.evaluate("document.querySelector('select[aria-label=Skin]').hidden")))
+      throw new Error('the skin selector is shown while both skins are')
+    if (!(await chooseOption(page, 'select[aria-label="Device size"]', 'wearos-large')))
+      throw new Error('no wearos-large option')
+    await page.waitFor(
+      async () => /watchos 198px .*wearos 227px/.test(await frames()),
+      'the size to apply to the Wear OS frame only',
+    )
+    // The inspector reconnects on its own timer after the reload above.
+    await page.waitFor(() => clickTreeRow(page, 'Show details'), 'a tree row for "Show details"')
+    await page.waitFor(
+      async () =>
+        (await page.evaluate(
+          "[...document.querySelectorAll('.wear-stage .wear-highlight')].map(e => e.getAttribute('data-wear-path')).join(',')",
+        )) === 'body.2,body.2',
+      'the selected node to be outlined in both frames',
+    )
+    await clickToolbar(page, 'Inspect')
+    if (!(await clickPreview(page, '^Yoga', '.wear-watch-twin')))
+      throw new Error('no "Yoga" row in the Wear OS frame')
+    await page.waitFor(
+      async () => (await selectedRow(page)).includes('Yoga'),
+      'a pick in the Wear OS frame to select the row in the tree',
+    )
+    if ((await page.evaluate("localStorage.getItem('wear-devtools:preview.compare')")) !== 'on')
+      throw new Error("the choice is not in the inspector's storage")
+    await page.reload()
+    await page.waitFor(
+      async () => /watchos 198px Workouts \| wear-skin-wearos 227px Workouts/.test(await frames()),
+      'both frames, with their sizes, after a reload',
+    )
+    await clickToolbar(page, 'Compare')
+    await page.waitFor(
+      async () => (await frames()) === 'wear-skin-watchos 198px Workouts',
+      'one frame after Compare is turned off',
+    )
+    await chooseOption(page, 'select[aria-label="Device size"]', 'watchos-45')
   })
 
   await suite.step('editing a source file reloads the page', async () => {
@@ -328,6 +419,74 @@ await runSuite('dev page and inspector', async suite => {
         'the added buttons to be gone after the reload',
       )
       page.takeErrors()
+    },
+  )
+
+  await suite.step(
+    'the tree filter narrows the outline and a control without a label is marked',
+    async () => {
+      project.edit(source =>
+        source
+          .replace('  WButton,\n} from', '  WButton,\n  WSlider,\n} from')
+          .replace(
+            '            WToggle({',
+            '            WSlider({ value: 0.5, onChange: () => undefined }),\n            WToggle({',
+          ),
+      )
+      await clickTab(page, 'Tree')
+      await page.waitFor(
+        async () => /slider/.test(await treeText(page)),
+        'the tree to list the added slider',
+      )
+      const mark = await page.evaluate(
+        "[...document.querySelectorAll('[role=treeitem]')].find(r => r.textContent.includes('slider'))?.querySelector('.mark')?.title ?? ''",
+      )
+      if (!/^1 warning: No label: VoiceOver and TalkBack/.test(mark))
+        throw new Error(`the slider row has no warning mark with a tooltip: "${mark}"`)
+      const row = await page.evaluate(
+        "[...document.querySelectorAll('[role=treeitem]')].find(r => r.textContent.includes('slider')).textContent",
+      )
+      if (!row.includes('1 warning: No label'))
+        throw new Error(`the warning is not in the row's text for assistive technology: ${row}`)
+      // `/` focuses the filter while focus is in the panel.
+      await page.evaluate("document.querySelector('[role=tree]').focus()")
+      await pressKey(page, '/')
+      if (
+        !(await page.evaluate(
+          'document.activeElement === document.querySelector(\'input[aria-label^="Filter nodes"]\')',
+        ))
+      )
+        throw new Error('/ did not focus the filter')
+      await typeText(page, 'slider')
+      await page.waitFor(async () => {
+        const text = await treeText(page)
+        return text.startsWith('screen') && /slider/.test(text) && !/toggle|metric/.test(text)
+      }, 'the tree to show only the slider and its screen')
+      if (!/1 of \d+ nodes match/.test(await panelText(page)))
+        throw new Error(`no match count: ${await panelText(page)}`)
+      await pressKey(page, 'ArrowDown')
+      await page.waitFor(
+        async () => /Accessibility: No label/.test(await panelText(page)),
+        'the details pane to give the reason',
+      )
+      await page.evaluate('document.querySelector(\'input[aria-label^="Filter nodes"]\').focus()')
+      await pressKey(page, 'Escape')
+      await page.waitFor(
+        async () => /toggle/.test(await treeText(page)),
+        'Escape to clear the filter',
+      )
+      if (!(await clickByText(page, '.wd-panel button', '^▲\\s*1 warning$')))
+        throw new Error('no warnings toggle')
+      await page.waitFor(async () => {
+        const text = await treeText(page)
+        return /slider/.test(text) && !/toggle/.test(text)
+      }, 'the warnings toggle to keep only the marked node')
+      await clickByText(page, '.wd-panel button', '1 warning')
+      project.restore()
+      await page.waitFor(
+        async () => !/slider/.test(await treeText(page)),
+        'the slider to be gone after the reload',
+      )
     },
   )
 

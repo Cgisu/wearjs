@@ -109,10 +109,10 @@ are independent: a watchOS skin can be drawn at a round size.
 ## Page module
 
 `createPreviewPage(root, options)` builds a small development page inside
-`root`: a toolbar (skin, device size, Reload, Inspect, status), the preview
-stage and a console panel. `PAGE_CSS` is a dark, neutral stylesheet for it
-(preview on the left, console on the right, stacked below 720 px); inline it
-next to `PREVIEW_CSS`.
+`root`: a toolbar (skin, device size, Compare, Reload, Inspect, status), the
+preview stage and a console panel. `PAGE_CSS` is a neutral stylesheet for it
+(preview on the left, console on the right, stacked below 720 px) with dark,
+light and high contrast palettes; inline it next to `PREVIEW_CSS`.
 
 ```ts
 import { createPreviewPage } from '@wearjs/preview'
@@ -147,6 +147,22 @@ page.setStatus('ready', 'ok')
   is outlined, and Escape clears the picker without going back.
 - `showBuildError(text)` and `clearBuildError()` toggle an overlay over the
   stage. Skin and size choices persist in `localStorage` when it is available.
+- Compare (`page.setCompare(on)`, `page.compare`, the toolbar toggle with
+  `aria-pressed`) draws each payload in a second frame with the other skin.
+  A size choice applies to the frame of its own skin (`skinOfSize`), and
+  highlight, picking and taps work in both frames: `page.preview` and
+  `page.mirror` are paired handles (`pairPreviews`). The choice is kept in
+  `options.storage` (any `{ get, set }`, such as the inspector's
+  `createStorage()`) under `preview.compare`, or in the page's own
+  `localStorage` entry.
+- Colours: `page.colorScheme` is `light`, `dark`, `high-contrast` or
+  `high-contrast-light`, from `prefers-color-scheme` and `prefers-contrast`,
+  or from the embedding frame: the direct parent may post
+  `{ type: 'wear-host-theme', theme }` with a scheme name or an editor theme
+  kind (`vscode-light`, `vscode-dark`, `vscode-high-contrast`,
+  `vscode-high-contrast-light`); other messages and senders are ignored.
+  `page.onColorSchemeChange(listener)` reports changes. The page sets
+  `data-scheme` and `data-contrast` on `.wear-page`.
 - With `session`, the page opens an `EventSource`: a `reload` message reloads
   the page, `build-error` and `build-ok` show and clear the overlay. `log` and
   `error` lines are posted as JSON to `logUrl`, at most one request per 250 ms
@@ -164,7 +180,7 @@ page.setStatus('ready', 'ok')
   payload's render id) and the back affordance to `back`.
 - `page.target`, `page.setTargets(sessions)` and `page.onTargetChange(listener)`
   expose the target; `page.highlight(path)` and the Inspect toggle act on the
-  active preview.
+  active preview (both of its frames in compare mode).
 - The pure parts (`eventToEntry`, `parseSessionMessage`, `normalizePageOptions`,
   `BoundedQueue`, and the target helpers `updateTargets`, `selectTarget`,
   `targetLabel`, `adapterKind`, `mirrorOptions`, `mirrorCommand`) have no DOM

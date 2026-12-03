@@ -34,8 +34,12 @@ The model needs neither Vue nor a DOM and runs in Node.
 
 `mountDevtools(root, adapter, options?)` returns `{ unmount(), session }`. The
 root element needs a height; the inspector fills it. The layout works from a
-380 px side panel to a wide window, and follows `adapter.colorScheme` or
-`prefers-color-scheme`.
+380 px side panel to a wide window. Its colours follow the host's scheme
+(`adapter.colorScheme`, then `adapter.onColorSchemeChange`) or, without one,
+`prefers-color-scheme` and `prefers-contrast`. The schemes are `light`,
+`dark`, `high-contrast` and `high-contrast-light`; the high contrast ones use
+system colours, 3 px focus rings, and a border, weight or glyph for every
+state. `prefers-reduced-motion` turns transitions off.
 
 ## Host adapter
 
@@ -51,9 +55,14 @@ interface HostAdapter {
   resolveFrames?(positions): Promise<(ResolvedFrame | null)[]>
   highlight?(path: string | null): void
   onPreviewSelect?(listener: (path: string) => void): () => void
-  colorScheme?: 'light' | 'dark'
+  colorScheme?: 'light' | 'dark' | 'high-contrast' | 'high-contrast-light'
+  onColorSchemeChange?(listener: (scheme: ColorScheme) => void): () => void
 }
 ```
+
+`onColorSchemeChange` reports a theme switch of the host while the inspector
+is open. Hosts copy adapters with spread, so it is a plain function that does
+not use `this`.
 
 - `createPageHookAdapter(options?)` connects to `globalThis.__WEAR_DEVTOOLS__`
   in the same page. The hook may appear after the tools load, so it looks for it
@@ -111,7 +120,7 @@ The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
 
 | Panel       | Shows                                                                                             | Sends                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Tree        | The outline of the latest render, schema details for a node                                       | `dispatchAction` for a node's handler                       |
+| Tree        | The outline of the latest render with a filter and warning marks, schema details for a node       | `dispatchAction` for a node's handler                       |
 | State       | App state and each named store as a value tree, changed keys, a timeline with diffs               | `setState` / `patchStore` (edit a leaf, restore a snapshot) |
 | Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)       | `back`, `navigate` (screen id and JSON params)              |
 | Bridge      | Plugin calls (filter by plugin and text, arguments and result), native events, slow pending calls | `emitPluginEvent` (plugin, event, JSON data)                |
@@ -119,7 +128,16 @@ The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
 | Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                | none                                                        |
 
 A panel never keeps an optimistic copy: after a command it shows what the app
-reports next. Editing a leaf in State sends the smallest top-level partial that
+reports next. An empty panel says what will appear there and one next step
+(`emptyState(panel, snapshot)` in the model).
+
+The Tree filter (`filterTree`) keeps a node whose type, label or plain prop
+value contains every word typed, and the ancestors of each match; `/`, Ctrl+F
+or Cmd+F focuses it while the panel has focus, and Escape clears it.
+`nodeWarnings` marks a node type, prop or value that is not in the schema
+(the renderers do not draw it as written) and an interactive node whose type
+has a `label` but carries none. The marks have a tooltip and screen-reader
+text, and the details pane lists them. Editing a leaf in State sends the smallest top-level partial that
 carries the change (the commands merge at the top level, so an edit inside a
 nested value sends that whole key). Restoring a snapshot sends its top-level
 keys; keys the snapshot lacks keep their current value.

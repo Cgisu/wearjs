@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import {
   describeFrame,
+  emptyState,
   formatTime,
   groupFrames,
   isUnmappedFrame,
@@ -11,6 +12,7 @@ import {
 } from '../model'
 import type { ConsoleEntry, StackFrame } from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 
 type Filter = 'all' | 'error' | 'warn' | 'log'
 
@@ -165,13 +167,11 @@ const summary = (entry: ConsoleEntry): StackFrame | undefined => summaryFrame(en
     </p>
 
     <div ref="list" class="entries" role="log" aria-live="off" tabindex="0" @scroll="onScroll">
-      <p v-if="entries.length === 0" class="empty">
-        {{
-          snapshot.console.entries.length === 0
-            ? 'Nothing logged yet.'
-            : 'No entries match the filter.'
-        }}
-      </p>
+      <EmptyState
+        v-if="snapshot.console.entries.length === 0"
+        :state="emptyState('console', snapshot)"
+      />
+      <p v-else-if="entries.length === 0" class="empty">No entries match the filter.</p>
       <article
         v-for="entry in entries"
         :key="entry.id"

@@ -20,6 +20,26 @@ export { createPreviewPage } from './page'
 export type { PreviewPage, SourceLocation, StatusKind } from './page'
 export { PAGE_CSS } from './page-css'
 export {
+  COMPARE_KEY,
+  comparePanes,
+  initialSizes,
+  otherSkin,
+  pairPreviews,
+  paneCaption,
+  readCompare,
+  skinOfSize,
+  withSize,
+  writeCompare,
+} from './compare'
+export type { PageStorage, PairedPreview, SkinSizes } from './compare'
+export {
+  HOST_THEME_MESSAGE,
+  hostThemeFromMessage,
+  pageThemeAttributes,
+  resolvePageScheme,
+} from './page-theme'
+export type { PageColorScheme } from './page-theme'
+export {
   BoundedQueue,
   adapterKind,
   canInspect,

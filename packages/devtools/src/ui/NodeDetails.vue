@@ -77,10 +77,20 @@ const outcomeTone = computed(() =>
       </div>
       <p v-if="details.label" class="label">{{ details.label }}</p>
       <p v-if="details.reference" class="summary">{{ details.reference.summary }}</p>
-      <p v-else class="warning" role="note">
-        This node type is not in the render-tree schema. A renderer may ignore it.
-      </p>
     </header>
+
+    <section v-if="details.warnings.length > 0" class="block" aria-label="Warnings">
+      <h3>Warnings</h3>
+      <ul class="warnings">
+        <li v-for="(warning, index) in details.warnings" :key="index" class="warning" role="note">
+          <span class="glyph" aria-hidden="true">▲</span>
+          <span>
+            <strong>{{ warning.kind === 'accessibility' ? 'Accessibility' : 'Platforms' }}:</strong>
+            {{ warning.message }}
+          </span>
+        </li>
+      </ul>
+    </section>
 
     <section v-if="details.action" class="block" aria-label="Action">
       <h3>Action</h3>
@@ -181,9 +191,32 @@ const outcomeTone = computed(() =>
 .warning {
   margin: 6px 0;
   padding: 4px 8px;
+  border: 1px solid transparent;
   border-radius: 4px;
   background: var(--wd-warn-bg);
   color: var(--wd-warn);
+}
+
+.wd-root[data-contrast='more'] .warning {
+  border-color: currentColor;
+}
+
+.warnings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warnings .warning {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+
+.glyph {
+  flex: none;
+  font-size: 10px;
 }
 
 .block {

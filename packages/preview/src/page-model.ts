@@ -2,6 +2,8 @@
 import { DEVICE_SIZES, defaultSize } from './devices'
 import type { DeviceSizeName, Skin } from './devices'
 import type { PreviewHandle } from './dom'
+import { initialSizes } from './compare'
+import type { PageStorage, SkinSizes } from './compare'
 import { BACK_HANDLER } from './render'
 
 /** The page parts the lifecycle source reads; `document` satisfies it. */
@@ -80,6 +82,14 @@ export interface PreviewPageOptions {
    * empty for the caller (`panelRoot`), for example to mount an inspector.
    */
   panel?: PanelMode
+  /** Start with both skins side by side, or not; without it the stored choice applies. */
+  compare?: boolean
+  /**
+   * Where the compare choice is remembered, for example the inspector's
+   * storage (`createStorage()` of `@wearjs/devtools`). Defaults to the
+   * page's own entry in `localStorage`.
+   */
+  storage?: PageStorage
 }
 
 export type PanelMode = 'console' | 'none'
@@ -87,6 +97,8 @@ export type PanelMode = 'console' | 'none'
 export interface NormalizedPageOptions {
   skin: Skin
   size: DeviceSizeName
+  /** The size of each frame in compare mode. */
+  sizes: SkinSizes
   session?: PageSession
   assetBase?: string
   maxEntries: number
@@ -372,6 +384,7 @@ export const normalizePageOptions = (
   return {
     skin,
     size,
+    sizes: initialSizes(saved.sizes, size),
     session: options.session,
     assetBase: typeof options.assetBase === 'string' ? options.assetBase : undefined,
     maxEntries: typeof max === 'number' && max >= 1 ? Math.floor(max) : DEFAULT_MAX_ENTRIES,

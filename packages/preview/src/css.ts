@@ -163,4 +163,5 @@ export const PREVIEW_CSS = `
 .wear-skin-wearos .wear-step-button { background: rgba(255, 255, 255, 0.1); }
 .wear-skin-wearos .wear-slider, .wear-skin-wearos .wear-stepper { align-items: center; }
 .wear-skin-wearos .wear-section-header { font-size: 11px; padding-top: 10px; padding-bottom: 2px; }
+@media (prefers-reduced-motion: reduce) { .wear-toggle-track, .wear-toggle-thumb { transition: none; } }
 `

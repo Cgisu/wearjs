@@ -1,5 +1,5 @@
 import type { DevtoolsCommand, DevtoolsEvent } from '@wearjs/core/devtools'
-import type { HostAdapter } from '@wearjs/devtools/host'
+import type { ColorScheme, HostAdapter } from '@wearjs/devtools/host'
 import { highlightExpression, installExpression, POLL_EXPRESSION, sendExpression } from './bridge'
 
 /** What the callback of `inspectedWindow.eval` reports for a failed evaluation. */
@@ -14,8 +14,9 @@ export interface EvalException {
 /**
  * The slice of the extension API the adapter uses, injected so it runs in
  * Node. `eval` is `chrome.devtools.inspectedWindow.eval`, `onNavigated` is
- * `chrome.devtools.network.onNavigated` and `themeName` is
- * `chrome.devtools.panels.themeName`.
+ * `chrome.devtools.network.onNavigated`, `themeName` is
+ * `chrome.devtools.panels.themeName` and `setThemeChangeHandler` is
+ * `chrome.devtools.panels.setThemeChangeHandler` (Chrome 99 and later).
  */
 export interface ExtensionApi {
   eval(
@@ -27,7 +28,15 @@ export interface ExtensionApi {
     removeListener(listener: (url: string) => void): void
   }
   themeName?: string
+  setThemeChangeHandler?(handler: (themeName: string) => void): void
 }
+
+/**
+ * The scheme for a DevTools theme name: `dark` is dark; anything else
+ * (`default`, or no name) is light.
+ */
+export const chromeThemeScheme = (themeName: unknown): ColorScheme =>
+  themeName === 'dark' ? 'dark' : 'light'
 
 export interface ExtensionAdapterOptions {
   api: ExtensionApi
@@ -43,6 +52,14 @@ export interface ExtensionAdapterOptions {
   failureLimit?: number
   /** Prefix of the keys written to `localStorage`. Default `wear-devtools:`. */
   storagePrefix?: string
+  /**
+   * Whether the inspected page has a wear.js app: `true` once the hook is
+   * found, `false` after `absentAfter` polls in a row without it (counted
+   * from the start and from each navigation). Called on changes only.
+   */
+  onPresence?(present: boolean): void
+  /** Polls without the hook before the page counts as having no app. Default 3. */
+  absentAfter?: number
 }
 
 interface PollResult {
@@ -111,7 +128,10 @@ export function createExtensionAdapter(options: ExtensionAdapterOptions): HostAd
   const activeMs = options.activeIntervalMs ?? 250
   const idleMs = options.idleIntervalMs ?? 1000
   const failureLimit = options.failureLimit ?? 5
+  const absentAfter = options.absentAfter ?? 3
   const pickListeners = new Set<(path: string) => void>()
+  const schemeListeners = new Set<(scheme: ColorScheme) => void>()
+  let themeHandlerSet = false
   let wantPick = false
   let connected = false
 
@@ -131,7 +151,29 @@ export function createExtensionAdapter(options: ExtensionAdapterOptions): HostAd
 
   return {
     storage: createStorage(options.storagePrefix ?? 'wear-devtools:'),
-    colorScheme: api.themeName === 'dark' ? 'dark' : 'light',
+    colorScheme: chromeThemeScheme(api.themeName),
+
+    // DevTools takes one handler; it is set on the first subscription and
+    // fans out to every listener.
+    onColorSchemeChange(listener) {
+      schemeListeners.add(listener)
+      if (!themeHandlerSet && typeof api.setThemeChangeHandler === 'function') {
+        themeHandlerSet = true
+        try {
+          api.setThemeChangeHandler(themeName => {
+            const scheme = chromeThemeScheme(themeName)
+            for (const each of Array.from(schemeListeners)) {
+              each(scheme)
+            }
+          })
+        } catch {
+          // An older DevTools without the handler: the theme stays as opened.
+        }
+      }
+      return () => {
+        schemeListeners.delete(listener)
+      }
+    },
 
     connect(onEvent) {
       let stopped = false
@@ -140,7 +182,16 @@ export function createExtensionAdapter(options: ExtensionAdapterOptions): HostAd
       let failures = 0
       let reported = false
       let timer: ReturnType<typeof setTimeout> | undefined
+      let present: boolean | undefined
+      let withoutHook = 0
       connected = true
+
+      const presence = (next: boolean): void => {
+        if (present !== next) {
+          present = next
+          options.onPresence?.(next)
+        }
+      }
 
       const schedule = (delay: number): void => {
         if (timer !== undefined) {
@@ -189,6 +240,15 @@ export function createExtensionAdapter(options: ExtensionAdapterOptions): HostAd
             reported = false
             onProblem?.(null)
           }
+          if (poll.status === 'attached') {
+            withoutHook = 0
+            presence(true)
+          } else if (poll.status === 'no-hook') {
+            withoutHook += 1
+            if (withoutHook >= absentAfter) {
+              presence(false)
+            }
+          }
           if (poll.status === 'missing') {
             // The page lost the bridge without a navigation event (for example a
             // document.open); put it back.
@@ -234,6 +294,7 @@ export function createExtensionAdapter(options: ExtensionAdapterOptions): HostAd
         generation += 1
         inflight = false
         failures = 0
+        withoutHook = 0
         onReset?.()
         install()
         schedule(0)

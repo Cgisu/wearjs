@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { diffState, editCommand, formatTime, formatValue, restoreCommand } from '../model'
+import {
+  diffState,
+  editCommand,
+  emptyState,
+  formatTime,
+  formatValue,
+  restoreCommand,
+} from '../model'
 import type { StateChange, StateScope } from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
 
 const { snapshot, send } = useDevtools()
@@ -108,14 +116,11 @@ const STATUS_MARK = { added: '+', removed: '−', changed: '~' } as const
         {{ tab.title }}
       </button>
       <span v-if="snapshot.state.stores.length === 0" class="wd-muted hint">
-        No named stores: name a store with <code>createStore({ name })</code>.
+        Named stores appear here: give one a name with <code>createStore({ name })</code>.
       </span>
     </div>
 
-    <p v-if="!current" class="wd-empty">
-      No state yet. The app reports its state once it starts; connect a development build and press
-      Refresh.
-    </p>
+    <EmptyState v-if="!current" :state="emptyState('state', snapshot)" />
 
     <div v-else class="body">
       <section class="pane value-pane" :aria-label="`${current.title} value`">

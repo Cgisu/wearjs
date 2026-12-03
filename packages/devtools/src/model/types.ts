@@ -93,6 +93,23 @@ export interface NodeDetails {
   readonly action?: NodeAction
   /** Per-platform support; unsupported for a type the schema does not know. */
   readonly support: readonly PlatformSupport[]
+  /** What the renderers will not draw as authored, and a missing accessible name. */
+  readonly warnings: readonly NodeWarning[]
+}
+
+/**
+ * `platform`: a node type, prop or value that a platform's renderer does not
+ * know, so it ignores it or draws a placeholder. `accessibility`: a control
+ * that VoiceOver and TalkBack cannot name.
+ */
+export type NodeWarningKind = 'platform' | 'accessibility'
+
+export interface NodeWarning {
+  readonly kind: NodeWarningKind
+  /** One sentence: what is wrong and what it does on the watch. */
+  readonly message: string
+  /** The prop the warning is about, when there is one. */
+  readonly prop?: string
 }
 
 export interface HelloInfo {

@@ -74,3 +74,36 @@ export const chooseOption = (page, selectSelector, label) =>
     s.dispatchEvent(new Event('change', { bubbles: true }))
     return true
   })()`)
+
+const KEYS = {
+  '/': { code: 'Slash', keyCode: 191, text: '/' },
+  Escape: { code: 'Escape', keyCode: 27 },
+  ArrowDown: { code: 'ArrowDown', keyCode: 40 },
+}
+
+/** Press a key in the focused element, the way a keyboard does (keydown, then keyup). */
+export async function pressKey(page, key) {
+  const { code, keyCode, text } = KEYS[key]
+  const base = { key, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode }
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(text ? { text } : {}) })
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+}
+
+/** Type text into the focused element. */
+export const typeText = (page, text) => page.send('Input.insertText', { text })
+
+/** `data-scheme:data-contrast` of the dev page and of the inspector, as `page/inspector`. */
+export const schemes = page =>
+  page.evaluate(`(() => {
+    const of = el => el ? el.getAttribute('data-scheme') + ':' + el.getAttribute('data-contrast') : '-'
+    return of(document.querySelector('.wear-page')) + '/' + of(document.querySelector('.wd-root'))
+  })()`)
+
+/** Emulate the system colour scheme: `light`, `dark`, or `''` to stop emulating. */
+export const emulateScheme = (page, value) =>
+  page.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value }],
+  })
+
+/** Click a toolbar button of the dev page by its text. */
+export const clickToolbar = (page, label) => clickByText(page, '.wear-toolbar button', `^${label}$`)

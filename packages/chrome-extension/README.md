@@ -53,7 +53,14 @@ oldest are dropped first and the panel logs how many. The panel polls the queue
 about every 250 ms while events arrive and about every second when idle or when
 the page has no hook, and sends commands with `__WEAR_DEVTOOLS__.send`. A page
 navigation resets the session and installs the bridge again. Until the first
-event arrives the panel shows an explanation instead of the inspector.
+event arrives the panel says "No wear.js app on this page. Open a page served by
+wear dev." with a link to the developer tools guide (built from the `repository`
+of `package.json`), instead of the inspector. After three polls in a row without
+the hook, counted from a navigation, the explanation comes back; the inspector
+shows again when an app appears.
+
+The panel follows the DevTools theme: `chrome.devtools.panels.themeName` when it
+opens, then `chrome.devtools.panels.setThemeChangeHandler` while it is open.
 
 ## Relation to the dev page
 

@@ -79,7 +79,7 @@ describe('PreviewManager', () => {
     expect(manager.isRunning('/p')).toBe(true)
     print(children[0])
     await flush()
-    expect(panels[0].webview.html).toContain(`<iframe src="${EMBED}"`)
+    expect(panels[0].webview.html).toContain(`<iframe id="wear-frame" src="${EMBED}"`)
     expect(output.join('')).toContain('rebuilt in 3 ms')
   })
 

@@ -23,4 +23,4 @@ export type {
   ReplayOptions,
 } from '../host'
 export { createSession } from '../model'
-export type { Session, SessionSnapshot } from '../model'
+export type { ColorScheme, Session, SessionSnapshot } from '../model'

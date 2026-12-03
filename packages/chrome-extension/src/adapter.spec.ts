@@ -1,6 +1,6 @@
 import * as vm from 'vm'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
-import { createExtensionAdapter } from './adapter'
+import { chromeThemeScheme, createExtensionAdapter } from './adapter'
 import type { EvalException, ExtensionApi } from './adapter'
 import { BRIDGE_GLOBAL, QUEUE_LIMIT } from './bridge'
 
@@ -234,6 +234,18 @@ describe('highlight and pick', () => {
     expect(t.page.run<string>('JSON.stringify(__WEAR_PAGE__.marks)')).toBe('["root.0",null]')
   })
 
+  it("prefers the page's own highlight, which covers every frame on show", () => {
+    const t = setup()
+    t.connect()
+    t.page.installPage()
+    t.page.run(
+      '__WEAR_PAGE__.pageMarks = []; __WEAR_PAGE__.highlight = function (p) { __WEAR_PAGE__.pageMarks.push(p) }',
+    )
+    t.adapter.highlight?.('body.1')
+    expect(t.page.run<string>('JSON.stringify(__WEAR_PAGE__.pageMarks)')).toBe('["body.1"]')
+    expect(t.page.run<string>('JSON.stringify(__WEAR_PAGE__.marks)')).toBe('[]')
+  })
+
   it('registers one page-side listener and delivers picked paths through the poll', () => {
     const t = setup()
     const picked: string[] = []
@@ -335,5 +347,77 @@ describe('errors, polling and lifecycle', () => {
     t.adapter.storage.set('k', 'v')
     expect(t.adapter.storage.get('k')).toBe('v')
     expect(t.adapter.storage.get('missing')).toBeNull()
+  })
+})
+
+describe('theme', () => {
+  it('maps DevTools theme names', () => {
+    expect(chromeThemeScheme('dark')).toBe('dark')
+    expect(chromeThemeScheme('default')).toBe('light')
+    expect(chromeThemeScheme(undefined)).toBe('light')
+  })
+
+  it('follows theme changes through one DevTools handler shared by all listeners', () => {
+    const t = setup()
+    const handlers: ((name: string) => void)[] = []
+    t.api.setThemeChangeHandler = handler => void handlers.push(handler)
+    const first: string[] = []
+    const second: string[] = []
+    const stopFirst = t.adapter.onColorSchemeChange?.(scheme => first.push(scheme))
+    t.adapter.onColorSchemeChange?.(scheme => second.push(scheme))
+    expect(handlers).toHaveLength(1)
+    handlers[0]('default')
+    stopFirst?.()
+    handlers[0]('dark')
+    expect(first).toEqual(['light'])
+    expect(second).toEqual(['light', 'dark'])
+  })
+
+  it('keeps the opening theme when DevTools has no change handler', () => {
+    const t = setup()
+    const seen: string[] = []
+    expect(() => t.adapter.onColorSchemeChange?.(scheme => seen.push(scheme))).not.toThrow()
+    expect(seen).toEqual([])
+  })
+})
+
+describe('presence of an app', () => {
+  const withPresence = () => {
+    const t = setup()
+    const seen: boolean[] = []
+    const adapter = createExtensionAdapter({
+      api: t.api,
+      onPresence: present => seen.push(present),
+      absentAfter: 2,
+    })
+    return { ...t, adapter, seen, connect: () => adapter.connect(() => undefined) }
+  }
+
+  it('reports an app once the hook is found and no app after polls without it', () => {
+    const t = withPresence()
+    t.connect()
+    t.tick(1)
+    expect(t.seen).toEqual([])
+    t.tick(1000)
+    expect(t.seen).toEqual([false])
+    t.tick(1000)
+    expect(t.seen).toEqual([false])
+    t.page.install()
+    t.tick(1000)
+    expect(t.seen).toEqual([false, true])
+  })
+
+  it('counts again from a navigation', () => {
+    const t = withPresence()
+    t.page.install()
+    t.connect()
+    t.tick(1)
+    expect(t.seen).toEqual([true])
+    t.page.reload()
+    t.navigated.forEach(listener => listener('http://other.test/'))
+    t.tick(1)
+    expect(t.seen).toEqual([true])
+    t.tick(1000)
+    expect(t.seen).toEqual([true, false])
   })
 })

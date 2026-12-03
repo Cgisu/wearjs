@@ -330,8 +330,8 @@ export function activate(
           // The page frames the dev server, which is all script. Webview content
           // runs in a sandboxed iframe whose `allow-scripts` flag is set only when
           // enableScripts is true, and nested frames inherit the sandbox, so with
-          // false the framed page would not run. The page itself holds no script
-          // and its policy (default-src 'none') forbids any.
+          // false the framed page would not run. The page itself runs one script,
+          // allowed by its nonce, that relays the editor's theme to the frame.
           enableScripts: true,
           retainContextWhenHidden: true,
         },

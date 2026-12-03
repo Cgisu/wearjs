@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The inspector marks the connected state, the selected node and primary
+  actions with the wear.js green; tree rows are 22 px high.
+- The Visual Studio Code preview panel runs one script, allowed by a nonce
+  in its content security policy, that relays the editor's theme to the
+  framed page.
 - `@wearjs/plugin-secure-storage`: `get` and `set` are redacted in
   developer-tools events, so a stored value no longer shows in the
   inspector of a development build.
@@ -57,6 +62,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   steps with theme-coloured images.
 - The extension declares that it does not support virtual workspaces and
   runs on the workspace side of a remote window (`extensionKind`).
+- The inspector follows the host's theme while it is open: Chrome's DevTools
+  theme, the Visual Studio Code theme (light, dark, high contrast and high
+  contrast light) in the preview panel, and the system's colour and contrast
+  settings on the `wear dev` page, which now has a light palette too. A high
+  contrast mode uses system colours, thicker focus rings, and a non-colour
+  cue for every state.
+- Every inspector panel says what will appear there and the next step when
+  it is empty. The Chrome panel says "No wear.js app on this page. Open a
+  page served by wear dev." with a link to the guide, and shows it again
+  after a navigation to a page without an app.
+- A filter box above the Tree outline (`/`, Ctrl+F or Cmd+F; Escape clears
+  it) that keeps the ancestors of a match, and warning marks on nodes the
+  renderers will not draw as written or that VoiceOver and TalkBack cannot
+  name, with the reasons in the details pane.
+- Compare on the `wear dev` toolbar draws the screen with the watchOS and
+  Wear OS skins side by side; a size choice applies to the frame of its own
+  skin, and highlight and Inspect work in both frames.
 - Diagnostics in the VS Code extension, in a collection named `wear`: the
   configuration findings of `wear doctor --json` on `wear.config.json` when
   it is opened or saved, placed at the key they are about, and the errors and

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { resolveColorScheme, themeAttributes } from '../model'
+import type { ColorScheme } from '../model'
 import { useDevtools } from './context'
 import type { PanelDefinition } from './panels'
 
@@ -42,16 +44,27 @@ function onTabKey(event: KeyboardEvent, index: number): void {
   tabEls.value[next]?.focus()
 }
 
-// Follow the page's colour scheme unless the host fixes one.
-const media =
-  typeof globalThis.matchMedia === 'function'
-    ? globalThis.matchMedia('(prefers-color-scheme: dark)')
-    : undefined
-const systemDark = ref(media?.matches ?? false)
-const onSchemeChange = (event: MediaQueryListEvent): void => {
-  systemDark.value = event.matches
+// The host's scheme wins and may change while open (a theme switch in the
+// browser's DevTools or the editor); without one, follow the system.
+const query = (text: string): MediaQueryList | undefined =>
+  typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia(text) : undefined
+const darkMedia = query('(prefers-color-scheme: dark)')
+const contrastMedia = query('(prefers-contrast: more)')
+const system = reactive({
+  dark: darkMedia?.matches ?? false,
+  moreContrast: contrastMedia?.matches ?? false,
+})
+const onDarkChange = (event: MediaQueryListEvent): void => {
+  system.dark = event.matches
 }
-const scheme = computed(() => adapter.colorScheme ?? (systemDark.value ? 'dark' : 'light'))
+const onContrastChange = (event: MediaQueryListEvent): void => {
+  system.moreContrast = event.matches
+}
+const hostScheme = ref<ColorScheme | undefined>(adapter.colorScheme)
+const stopHostScheme = adapter.onColorSchemeChange?.(next => {
+  hostScheme.value = next
+})
+const theme = computed(() => themeAttributes(resolveColorScheme(hostScheme.value, system)))
 
 const status = computed(() => snapshot.value.connection)
 const hello = computed(() => status.value.hello)
@@ -60,7 +73,8 @@ const hello = computed(() => status.value.hello)
 // buffers recent events), so ask for a snapshot when none arrives.
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined
 onMounted(() => {
-  media?.addEventListener('change', onSchemeChange)
+  darkMedia?.addEventListener('change', onDarkChange)
+  contrastMedia?.addEventListener('change', onContrastChange)
   snapshotTimer = setTimeout(() => {
     if (snapshot.value.connection.status !== 'connected') {
       send({ type: 'requestSnapshot' })
@@ -68,7 +82,9 @@ onMounted(() => {
   }, 600)
 })
 onBeforeUnmount(() => {
-  media?.removeEventListener('change', onSchemeChange)
+  darkMedia?.removeEventListener('change', onDarkChange)
+  contrastMedia?.removeEventListener('change', onContrastChange)
+  stopHostScheme?.()
   clearTimeout(snapshotTimer)
 })
 
@@ -79,7 +95,7 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 </script>
 
 <template>
-  <div class="wd-root" :data-scheme="scheme">
+  <div class="wd-root" :data-scheme="theme.scheme" :data-contrast="theme.contrast">
     <header class="wd-bar">
       <span
         class="wd-status"
@@ -170,6 +186,11 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   --wd-ok: #17703f;
   --wd-ok-bg: #def3e6;
   --wd-focus: #1a56c8;
+  --wd-focus-width: 2px;
+  /* The wear.js green: connected, the selected node and primary actions only. */
+  --wd-brand: #11783d;
+  --wd-brand-bg: #ddf3e5;
+  --wd-brand-fg: #ffffff;
   --wd-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --wd-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
@@ -191,7 +212,78 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   --wd-ok: #6fd69a;
   --wd-ok-bg: #173a27;
   --wd-focus: #9bbcff;
+  --wd-brand: #4df08c;
+  --wd-brand-bg: #183d27;
+  --wd-brand-fg: #06210f;
   color-scheme: dark;
+}
+
+/* High contrast: system colours, borders instead of tinted backgrounds,
+   thicker focus rings. Every state also has a non-colour cue (weight, a
+   border or a glyph), so nothing relies on colour alone. */
+.wd-root[data-contrast='more'] {
+  --wd-bg: Canvas;
+  --wd-bg-alt: Canvas;
+  --wd-bg-hover: Canvas;
+  --wd-border: CanvasText;
+  --wd-fg: CanvasText;
+  --wd-muted: CanvasText;
+  --wd-accent: LinkText;
+  --wd-accent-bg: Canvas;
+  --wd-error-bg: Canvas;
+  --wd-warn-bg: Canvas;
+  --wd-ok-bg: Canvas;
+  --wd-brand-bg: Canvas;
+  --wd-focus: CanvasText;
+  --wd-focus-width: 3px;
+}
+
+.wd-root[data-contrast='more'][data-scheme='light'] {
+  --wd-error: #a1000f;
+  --wd-warn: #6b4500;
+  --wd-ok: #005a24;
+  --wd-brand: #005a24;
+  --wd-brand-fg: #ffffff;
+}
+
+.wd-root[data-contrast='more'][data-scheme='dark'] {
+  --wd-error: #ffa3a8;
+  --wd-warn: #ffd84d;
+  --wd-ok: #7dffa9;
+  --wd-brand: #4df08c;
+  --wd-brand-fg: #000000;
+}
+
+.wd-root[data-contrast='more'] .wd-btn,
+.wd-root[data-contrast='more'] .wd-chip,
+.wd-root[data-contrast='more'] .wd-input,
+.wd-root[data-contrast='more'] .wd-badge,
+.wd-root[data-contrast='more'] .wd-pill {
+  border: 1px solid CanvasText;
+}
+
+.wd-root[data-contrast='more'] .wd-btn:hover,
+.wd-root[data-contrast='more'] .wd-chip:hover,
+.wd-root[data-contrast='more'] .wd-tab:hover {
+  outline: 1px dashed CanvasText;
+  outline-offset: -1px;
+}
+
+@media (forced-colors: active) {
+  .wd-root {
+    --wd-focus: Highlight;
+    --wd-focus-width: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-root *,
+  .wd-root *::before,
+  .wd-root *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .wd-root,
@@ -221,8 +313,8 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-root :focus-visible {
-  outline: 2px solid var(--wd-focus);
-  outline-offset: -2px;
+  outline: var(--wd-focus-width) solid var(--wd-focus);
+  outline-offset: calc(-1 * var(--wd-focus-width));
 }
 
 .wd-root .wd-mono {
@@ -247,10 +339,20 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-root .wd-btn-primary {
-  border-color: var(--wd-accent);
-  background: var(--wd-accent-bg);
-  color: var(--wd-accent);
+  border-color: var(--wd-brand);
+  background: var(--wd-brand);
+  color: var(--wd-brand-fg);
   font-weight: 600;
+}
+
+.wd-root .wd-btn-primary:hover {
+  background: var(--wd-brand);
+  filter: brightness(1.08);
+}
+
+.wd-root .wd-link {
+  color: var(--wd-accent);
+  text-decoration: underline;
 }
 
 .wd-bar {
@@ -287,7 +389,7 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 }
 
 .wd-status-on .wd-dot {
-  background: var(--wd-ok);
+  background: var(--wd-brand);
 }
 
 .wd-counts {

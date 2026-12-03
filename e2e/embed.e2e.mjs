@@ -5,7 +5,7 @@ import { launchBrowser } from './lib/browser.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { startStaticServer } from './lib/static-server.mjs'
 import { runSuite } from './lib/suite.mjs'
-import { treeText, previewTitle } from './lib/inspector.mjs'
+import { schemes, treeText, previewTitle } from './lib/inspector.mjs'
 
 const framing = src =>
   `<!doctype html><meta charset="utf-8"><title>framing page</title><iframe id="frame" src="${src}" style="width:900px;height:700px;border:0"></iframe>`
@@ -69,6 +69,22 @@ await runSuite('embed mode', async suite => {
         async () => (await treeText(frame)).includes('Outdoor Run'),
         'the framed inspector to show the render',
       )
+      // An editor's webview posts its theme kind to the frame; the page and
+      // the inspector follow it, high contrast included.
+      for (const [kind, expected] of [
+        ['vscode-high-contrast', 'dark:more/dark:more'],
+        ['vscode-light', 'light:normal/light:normal'],
+        ['vscode-high-contrast-light', 'light:more/light:more'],
+        ['vscode-dark', 'dark:normal/dark:normal'],
+      ]) {
+        await top.evaluate(
+          `document.getElementById('frame').contentWindow.postMessage({ type: 'wear-host-theme', theme: ${JSON.stringify(kind)} }, '*')`,
+        )
+        await frame.waitFor(
+          async () => (await schemes(frame)) === expected,
+          `the framed page to follow ${kind}`,
+        )
+      }
       await frame.detach()
     },
   )

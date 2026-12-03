@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
-import { canGoBack, formatTime, knownScreenIds, navigateCommand, navigationLines } from '../model'
+import {
+  canGoBack,
+  emptyState,
+  formatTime,
+  knownScreenIds,
+  navigateCommand,
+  navigationLines,
+} from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
 
 const { snapshot, send } = useDevtools()
@@ -59,10 +67,7 @@ watch(
           Back
         </button>
       </h3>
-      <p v-if="stack.length === 0" class="wd-empty">
-        No navigation reported yet. The stack appears once the app starts; press Refresh to ask for
-        it.
-      </p>
+      <EmptyState v-if="stack.length === 0" :state="emptyState('navigation', snapshot)" />
       <ol v-else class="frames">
         <li
           v-for="(frame, index) in stack"

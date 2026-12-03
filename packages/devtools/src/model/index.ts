@@ -4,6 +4,7 @@ export {
   countNodes,
   describeNode,
   findNode,
+  filterTree,
   pathTo,
   resolveSelection,
   visibleNodes,
@@ -13,7 +14,12 @@ export {
   numberCommand,
   numberText,
 } from './tree'
-export type { VisibleNode } from './tree'
+export type { TreeFilterOptions, TreeFilterResult, VisibleNode } from './tree'
+export { nodeWarnings, treeWarnings, warningSummary } from './warnings'
+export { isColorScheme, resolveColorScheme, themeAttributes } from './theme'
+export type { ColorScheme, SystemPreference, ThemeAttributes } from './theme'
+export { emptyState, WAITING_STATE } from './empty'
+export type { EmptyState } from './empty'
 export {
   LIST_ITEM_TYPE,
   handlerProps,

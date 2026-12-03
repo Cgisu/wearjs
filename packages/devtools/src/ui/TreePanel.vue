@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { describeNode, findNode, pathTo, resolveSelection, visibleNodes } from '../model'
+import {
+  countNodes,
+  describeNode,
+  emptyState,
+  filterTree,
+  findNode,
+  pathTo,
+  resolveSelection,
+  treeWarnings,
+  visibleNodes,
+  warningSummary,
+} from '../model'
 import type { TreeNode } from '../model'
 import { useDevtools } from './context'
+import EmptyState from './EmptyState.vue'
 import NodeDetails from './NodeDetails.vue'
 
 const { adapter, snapshot } = useDevtools()
@@ -11,8 +23,34 @@ const tree = computed(() => snapshot.value.render?.tree ?? null)
 const collapsed = shallowRef<ReadonlySet<string>>(new Set())
 const selection = ref<{ path: string; type: string } | null>(null)
 const outline = ref<HTMLElement>()
+const filterInput = ref<HTMLInputElement>()
 
-const rows = computed(() => visibleNodes(tree.value, collapsed.value))
+// Filter by text, and optionally to the nodes with warnings.
+const query = ref('')
+const warningsOnly = ref(false)
+const warnings = computed(() => treeWarnings(tree.value))
+const warningCount = computed(() => warnings.value.size)
+const filter = computed(() =>
+  filterTree(tree.value, query.value, {
+    only: warningsOnly.value ? node => warnings.value.has(node.path) : undefined,
+  }),
+)
+const filtering = computed(() => filter.value !== null)
+const filterStatus = computed(() => {
+  const result = filter.value
+  if (!result) {
+    return ''
+  }
+  const n = result.matches.size
+  return n === 0 ? 'No nodes match.' : `${n} of ${countNodes(tree.value)} nodes match.`
+})
+watch(warningCount, count => {
+  if (count === 0) {
+    warningsOnly.value = false
+  }
+})
+
+const rows = computed(() => visibleNodes(tree.value, collapsed.value, filter.value))
 const selectedNode = computed(() =>
   selection.value ? findNode(tree.value, selection.value.path) : undefined,
 )
@@ -48,12 +86,15 @@ function setCollapsed(path: string, value: boolean): void {
 function select(node: TreeNode, reveal = false): void {
   selection.value = { path: node.path, type: node.type }
   if (reveal) {
-    // Open every ancestor so the row exists.
+    // Open every ancestor so the row exists; a filter that hides it is cleared.
     const next = new Set(collapsed.value)
     for (const ancestor of pathTo(tree.value, node.path).slice(0, -1)) {
       next.delete(ancestor.path)
     }
     collapsed.value = next
+    if (filter.value && !filter.value.shown.has(node.path)) {
+      clearFilter()
+    }
   }
   void nextTick(() => {
     outline.value?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
@@ -94,7 +135,8 @@ function onKey(event: KeyboardEvent): void {
       }
       break
     case 'ArrowLeft':
-      if (current?.expanded) {
+      // While filtering every shown node stays open, so Left goes to the parent.
+      if (current?.expanded && !filtering.value) {
         setCollapsed(current.node.path, true)
       } else if (current) {
         for (let i = index - 1; i >= 0; i--) {
@@ -113,6 +155,44 @@ function onKey(event: KeyboardEvent): void {
   }
 }
 
+const isField = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+
+/** `/`, or Ctrl+F and Cmd+F, focuses the filter while focus is inside the panel. */
+function onPanelKey(event: KeyboardEvent): void {
+  const find = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f'
+  const slash = event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey
+  if (find || (slash && !isField(event.target))) {
+    event.preventDefault()
+    filterInput.value?.focus()
+    filterInput.value?.select()
+  }
+}
+
+/** Escape clears the filter; with nothing to clear, the key is left to the host. */
+function onFilterKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    if (query.value !== '' || warningsOnly.value) {
+      event.preventDefault()
+      event.stopPropagation()
+      clearFilter()
+    }
+  } else if (event.key === 'ArrowDown' || event.key === 'Enter') {
+    const first = rows.value.find(row => row.match)
+    if (first) {
+      event.preventDefault()
+      select(first.node)
+      outline.value?.focus()
+    }
+  }
+}
+
+function clearFilter(): void {
+  query.value = ''
+  warningsOnly.value = false
+}
+
 let stopPicks: (() => void) | undefined
 onMounted(() => {
   stopPicks = adapter.onPreviewSelect?.(path => {
@@ -128,14 +208,47 @@ onBeforeUnmount(() => {
 })
 
 const rowId = (path: string): string => `wd-node-${path.replace(/\./g, '-')}`
-const activeId = computed(() => (selection.value ? rowId(selection.value.path) : undefined))
+const activeId = computed(() =>
+  selection.value && selectedIndex.value !== -1 ? rowId(selection.value.path) : undefined,
+)
+const markOf = (path: string): string | undefined => {
+  const found = warnings.value.get(path)
+  return found ? warningSummary(found) : undefined
+}
 </script>
 
 <template>
-  <div class="tree">
+  <div class="tree" @keydown="onPanelKey">
     <section class="outline-pane" aria-label="Outline">
+      <div v-if="tree" class="filter-bar">
+        <input
+          ref="filterInput"
+          v-model="query"
+          class="wd-input filter"
+          type="search"
+          placeholder="Filter nodes"
+          aria-label="Filter nodes by type, label or value"
+          aria-keyshortcuts="/ Control+F Meta+F"
+          title="Filter nodes (/ or Ctrl+F). Escape clears it."
+          spellcheck="false"
+          autocomplete="off"
+          @keydown="onFilterKey"
+        />
+        <button
+          v-if="warningCount > 0"
+          type="button"
+          class="wd-chip warn-chip"
+          :aria-pressed="warningsOnly"
+          title="Show only the nodes with warnings"
+          @click="warningsOnly = !warningsOnly"
+        >
+          <span class="glyph" aria-hidden="true">▲</span>
+          {{ warningCount }} {{ warningCount === 1 ? 'warning' : 'warnings' }}
+        </button>
+        <span class="filter-status wd-muted" role="status">{{ filterStatus }}</span>
+      </div>
       <div
-        v-if="tree"
+        v-if="tree && rows.length > 0"
         ref="outline"
         class="outline"
         role="tree"
@@ -149,7 +262,7 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
           :id="rowId(row.node.path)"
           :key="row.node.path"
           class="row"
-          :class="{ selected: row.node.path === selection?.path }"
+          :class="{ selected: row.node.path === selection?.path, hit: filtering && row.match }"
           role="treeitem"
           :aria-level="row.depth + 1"
           :aria-expanded="row.expandable ? row.expanded : undefined"
@@ -163,25 +276,31 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
             class="twisty"
             :class="{ open: row.expanded, leaf: !row.expandable }"
             aria-hidden="true"
-            @click.stop="row.expandable && setCollapsed(row.node.path, row.expanded)"
+            @click.stop="row.expandable && !filtering && setCollapsed(row.node.path, row.expanded)"
           ></span>
           <span class="type wd-mono">{{ row.node.type }}</span>
           <span v-if="row.node.label" class="label">{{ row.node.label }}</span>
           <span v-if="row.node.action" class="verb">{{ row.node.action.verb }}</span>
+          <template v-if="markOf(row.node.path)">
+            <span class="mark" :title="markOf(row.node.path)" aria-hidden="true">▲</span>
+            <span class="wd-sr">{{ markOf(row.node.path) }}</span>
+          </template>
         </div>
       </div>
-      <p v-else class="empty">
-        {{
-          snapshot.connection.status === 'connected'
-            ? 'The app has not rendered a screen yet.'
-            : 'Waiting for the app to connect.'
-        }}
-      </p>
+      <div v-else-if="tree" class="wd-empty-state">
+        <p class="wd-empty-title">No nodes match the filter.</p>
+        <p class="wd-empty-step">
+          Filter by a node type such as <span class="wd-mono">button</span>, or by a word on the
+          screen.
+          <button type="button" class="wd-btn" @click="clearFilter">Clear the filter</button>
+        </p>
+      </div>
+      <EmptyState v-else :state="emptyState('tree', snapshot)" />
     </section>
 
     <section class="details-pane" aria-label="Details">
       <NodeDetails v-if="details" :key="details.path" :details="details" />
-      <p v-else class="empty">Select a node to see its props, schema and actions.</p>
+      <p v-else-if="tree" class="empty">Select a node to see its props, schema and warnings.</p>
     </section>
   </div>
 </template>
@@ -209,6 +328,8 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
 }
 
 .outline-pane {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
   overflow: auto;
@@ -221,21 +342,58 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
   overflow: auto;
 }
 
+.filter-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-bg);
+}
+
+.filter {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.warn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wd-warn);
+}
+
+.glyph {
+  font-size: 9px;
+}
+
+.filter-status {
+  font-size: 11px;
+}
+
+.filter-status:empty {
+  display: none;
+}
+
 .outline {
-  min-height: 100%;
+  flex: 1 0 auto;
   padding: 4px 0;
 }
 
 .outline:focus-visible {
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--wd-focus-width));
 }
 
 .row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
-  min-height: 22px;
-  padding: 2px 8px 2px 6px;
+  height: 22px;
+  padding: 0 8px 0 6px;
   cursor: default;
   white-space: nowrap;
 }
@@ -245,14 +403,38 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
 }
 
 .row.selected {
-  background: var(--wd-accent-bg);
+  background: var(--wd-brand-bg);
+  box-shadow: inset 2px 0 0 var(--wd-brand);
+}
+
+.wd-root[data-contrast='more'] .row.selected {
+  outline: 1px solid var(--wd-fg);
+  outline-offset: -1px;
+  font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .row.selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* While filtering, a match is set in bold; its ancestors keep their normal
+   weight and colour, so contrast stays as it is and the cue is not colour. */
+.row.hit .type,
+.row.hit .label {
+  font-weight: 700;
+}
+
+.row.hit .label {
+  color: var(--wd-fg);
 }
 
 .twisty {
   flex: none;
   width: 10px;
   height: 10px;
-  align-self: center;
   cursor: pointer;
 }
 
@@ -295,6 +477,23 @@ const activeId = computed(() => (selection.value ? rowId(selection.value.path) :
   border: 1px solid var(--wd-border);
   color: var(--wd-muted);
   font-size: 11px;
+  line-height: 15px;
+}
+
+.mark {
+  flex: none;
+  color: var(--wd-warn);
+  font-size: 10px;
+  cursor: help;
+}
+
+.verb + .mark {
+  margin-left: 0;
+}
+
+.row > .label + .mark,
+.row > .type + .mark {
+  margin-left: auto;
 }
 
 .empty {

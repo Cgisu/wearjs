@@ -1,0 +1,35 @@
+import { GUIDE_PATH, PANEL_CSS, guideUrl, panelHtml } from './pages'
+
+describe('the panel page', () => {
+  it('derives the guide address from a GitHub repository URL', () => {
+    const expected = `https://github.com/cgisu/wearjs/blob/main/${GUIDE_PATH}#chrome-extension`
+    expect(guideUrl('git+https://github.com/cgisu/wearjs.git')).toBe(expected)
+    expect(guideUrl('https://github.com/cgisu/wearjs')).toBe(expected)
+    expect(guideUrl('git@github.com:cgisu/wearjs.git')).toBeUndefined()
+    expect(guideUrl('https://example.com/cgisu/wearjs.git')).toBeUndefined()
+    expect(guideUrl(undefined)).toBeUndefined()
+  })
+
+  it('says there is no app and what to open, with the guide link when there is one', () => {
+    const html = panelHtml('https://github.com/o/r/blob/main/docs/guide/developer-tools.md')
+    const text = html.replace(/<[^>]+>/g, '')
+    expect(text).toContain('No wear.js app on this page.')
+    expect(text).toContain('Open a page served by wear dev.')
+    expect(html).toContain(
+      '<a href="https://github.com/o/r/blob/main/docs/guide/developer-tools.md" target="_blank" rel="noopener noreferrer">',
+    )
+    expect(panelHtml()).not.toContain('<a ')
+  })
+
+  it('escapes the link and carries no inline script or style', () => {
+    const html = panelHtml('https://x.test/"><script>')
+    expect(html).not.toContain('"><script>')
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/)
+    expect(html).not.toMatch(/<style|style="/)
+  })
+
+  it('has a light and a dark palette', () => {
+    expect(PANEL_CSS).toContain(":root[data-scheme='dark']")
+    expect(PANEL_CSS).toContain('color-scheme: light')
+  })
+})

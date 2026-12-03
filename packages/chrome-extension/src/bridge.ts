@@ -91,10 +91,15 @@ export const sendExpression = (command: unknown): string =>
   if (hook && typeof hook.send === 'function') { hook.send(${embed(command)}); }
 })()`
 
+// The page's own `highlight` outlines the node in every frame on show (both
+// skins in compare mode, the mirror of a device session); `preview.highlight`
+// is the fallback for a page that predates it.
 export const highlightExpression = (path: string | null): string =>
   `(function () {
   var page = globalThis.__WEAR_PAGE__;
-  if (page && page.preview && typeof page.preview.highlight === 'function') {
+  if (page && typeof page.highlight === 'function') {
+    page.highlight(${embed(path)});
+  } else if (page && page.preview && typeof page.preview.highlight === 'function') {
     page.preview.highlight(${embed(path)});
   }
 })()`
