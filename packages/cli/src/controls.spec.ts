@@ -153,3 +153,25 @@ describe('Wear OS controls', () => {
     expect(kotlinTests).toContain('assertEquals("0.3", tenths.text(3))')
   })
 })
+
+describe('accessibility of the static nodes', () => {
+  it('marks section headers as headings on both platforms', () => {
+    expect(swiftView).toContain('.accessibilityAddTraits(.isHeader)')
+    expect(kotlinView).toContain('.padding(top = 10.dp, bottom = 2.dp).semantics { heading() }')
+  })
+
+  it('reads a metric as one item on both platforms', () => {
+    expect(swiftView).toContain('.accessibilityElement(children: .combine)')
+    expect(kotlinView).toContain('.semantics(mergeDescendants = true) {}')
+  })
+
+  it('gives the Wear OS progress ring its value and the screen title the heading role', () => {
+    expect(kotlinView).toContain('progressBarRangeInfo = ProgressBarRangeInfo(')
+    expect(kotlinView).toContain('.padding(bottom = 6.dp).semantics { heading() }')
+  })
+
+  it('shows a progress indicator on Wear OS until the first render, as on watchOS', () => {
+    expect(kotlinView).toContain('if (payload == null) {')
+    expect(swiftView).toContain('ProgressView')
+  })
+})

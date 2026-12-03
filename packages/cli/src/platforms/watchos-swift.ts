@@ -2531,6 +2531,8 @@ private struct NodeView: View {
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, 2)
+      // Label, value and unit are read as one item.
+      .accessibilityElement(children: .combine)
     case let .list(items, onSelect):
       // A list inside a container (a card) stays one block of rows.
       VStack(spacing: 6) {
@@ -2598,6 +2600,7 @@ private struct NodeView: View {
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 6)
+        .accessibilityAddTraits(.isHeader)
     case .divider:
       Divider().padding(.vertical, 4)
     case let .icon(name, color, size):

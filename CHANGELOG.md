@@ -706,6 +706,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- Accessibility of the rendered screens: a section header (and, on Wear OS,
+  the screen title) is announced as a heading, a metric's label, value and
+  unit are read as one item, and the Wear OS progress ring reports its
+  value. Wear OS shows a progress indicator until the script's first
+  render, as watchOS does.
 - watchOS: a destructive button takes the app theme's `critical` colour,
   as on Wear OS, instead of always the system red.
 - watchOS: a selected chip is filled with the app theme's accent, as on

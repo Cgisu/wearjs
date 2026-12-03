@@ -1498,7 +1498,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -1680,7 +1683,14 @@ private fun BundledImage(node: BodyNode.Image) {
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
-  val payload = model.payload.value ?: return
+  val payload = model.payload.value
+  if (payload == null) {
+    // Until the script's first render, as the watchOS shell does.
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+      CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)
+    }
+    return
+  }
   if (payload.version > RenderPayload.SUPPORTED_VERSION) {
     Text(
       text = "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.",
@@ -1766,7 +1776,7 @@ private fun RenderScreenList(
             style = MaterialTheme.typography.title2,
             color = MaterialTheme.colors.onBackground,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 6.dp),
+            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
           )
         }
       }
@@ -2030,7 +2040,7 @@ private fun RenderNodeContent(
       text = node.label.uppercase(),
       style = MaterialTheme.typography.caption2,
       color = MaterialTheme.colors.onSurfaceVariant,
-      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
     )
     BodyNode.Divider -> Box(
       Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
@@ -2067,7 +2077,8 @@ private fun RenderNodeContent(
 private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>) {
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    // Label, value and unit are read as one item.
+    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
   ) {
     Text(
       text = node.label.uppercase(),
@@ -2097,7 +2108,10 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>) {
 private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>) {
   Box(
     contentAlignment = Alignment.Center,
-    modifier = Modifier.size(74.dp).padding(vertical = 6.dp),
+    // Read as one progress item: the value, and the label when there is one.
+    modifier = Modifier.size(74.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) {
+      progressBarRangeInfo = ProgressBarRangeInfo(node.value.toFloat().coerceIn(0f, 1f), 0f..1f)
+    },
   ) {
     CircularProgressIndicator(
       progress = node.value.toFloat(),
