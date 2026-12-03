@@ -706,6 +706,8 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS: a destructive button takes the app theme's `critical` colour,
+  as on Wear OS, instead of always the system red.
 - watchOS: a selected chip is filled with the app theme's accent, as on
   Wear OS, instead of always the brand green.
 - `wear dev --target watchos --device`: a command sent to the watch could be

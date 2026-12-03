@@ -76,6 +76,10 @@ describe('watchOS controls', () => {
     expect(swiftView).toContain('model.send(handlerId: onTap, renderId: renderId)')
   })
 
+  it('tints a destructive button with the theme critical colour', () => {
+    expect(swiftView).toContain('role == "destructive" ? style(for: "critical") : nil')
+  })
+
   it('fills the selected chip with the theme accent when the app sets one', () => {
     expect(swiftView).toContain('model.payload?.theme?["accent"]')
     expect(swiftView).toContain('selected == true ? accent : Color.white.opacity(0.12)')

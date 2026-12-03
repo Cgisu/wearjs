@@ -31,7 +31,7 @@ describe('watchOS shell protocol', () => {
   })
 
   it('tints the primary button and toggle with the themed accent', () => {
-    expect(renderTreeViewSwift).toContain('.tint(role == "primary" ? style(for: "accent") : nil)')
+    expect(renderTreeViewSwift).toContain('role == "primary"\n          ? style(for: "accent")')
     expect(renderTreeViewSwift).toContain('.tint(style(for: "accent"))')
     expect(renderTreeViewSwift).not.toMatch(/\.tint\([^)]*brandGreen/)
   })

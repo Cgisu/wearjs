@@ -2553,7 +2553,10 @@ private struct NodeView: View {
       // Explicit, because a button in a list row would otherwise take the
       // row's style and lose its own background.
       .buttonStyle(.bordered)
-      .tint(role == "primary" ? style(for: "accent") : nil)
+      // The roles take the theme's accent and critical colours, as on Wear OS.
+      .tint(
+        role == "primary"
+          ? style(for: "accent") : role == "destructive" ? style(for: "critical") : nil)
       .modifier(PrimaryActionShortcut(enabled: primaryAction))
     case let .progressRing(value, label, color):
       Gauge(value: value) {
