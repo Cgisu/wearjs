@@ -1,0 +1,49 @@
+{
+  "project": {
+    ".gitignore": "59bdf4e43378b8510f02d5817cfbc3e95556bf03487c32b851da67a87f152adf",
+    "Assets.xcassets/AppIcon.appiconset/Contents.json": "48378efa85d06dc4407870f0728a69bc95536322f882e5ed3823543b0eeca633",
+    "Assets.xcassets/AppIcon.appiconset/icon.png": "b1182b53914c3ce4118977faee132ddfdf2d689c9531858357469fa2bfe948f8",
+    "Assets.xcassets/Contents.json": "f5fb0e1f3a8142892ed092efb5955c1c2cc537003a89ad7bbdb9dade7fe8985f",
+    "Resources/PrivacyInfo.xcprivacy": "0562b6e4331f1fcffb4d7b7e3e11c240ebbf6dbef84ec1b66318408d9f2d524b",
+    "Vendor/quickjs/LICENSE": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
+    "Vendor/quickjs/VERSION": "234057c4079458cba9862d4bbb6f8a059ac2e4a194947673da0ad38ca16a37fd",
+    "project.yml": "d3e1a1765b0dfa7c682edee233f061e474e97670dbc962ce1c676c6c48b1c467"
+  },
+  "sources": {
+    "Native/AppPlugins.swift": "4efc3532f2c05632d01f5f0530dc7d083b173abb0d11599566e7c98a32f76ff0",
+    "Resources/bootstrap.js": "5179eee693b0807eb82a29b944b30f8b8e88c97ad8c0e2ceb4428ef1d001565b",
+    "Sources/RenderModel.swift": "c0eeedd27d6b724e70dc4c3326ecdd6a2c7c59f07d009d7702a30c3f84b16bc8",
+    "Sources/RenderTree.swift": "0853ed15dc9bd12918f705ec410c08d82ead970b92d06e4a413af95e5e02350e",
+    "Sources/RenderTreeView.swift": "cac392237533cda3d68379e043e652457ed673b85d0347ceb9e04579ddf89047",
+    "Sources/WearApp.swift": "12f9818dd6b75d1f3e7fea493f1961d2a10a92b28324cf114264abe327806743",
+    "Sources/WearBridging.h": "1b7515cbefe631a70c1998667a56b94f2e91405279a70b1ef5c7866e41b60bfa",
+    "Sources/WearDevChannel.swift": "7a357e83d75fada066190980a3006a2278a619b2b5d323162c460d25e5ab58dc",
+    "Sources/WearPolicy.swift": "8c6507ed58e1da77272f97ec4732ac2c8cf3338856bca7658a8e1e5ee34fefa8",
+    "Sources/WearRuntime.swift": "526a0d643b4cfa3185873c570cc69d24ad52cf4365caddbeaea39a7a299d93fa",
+    "Sources/WearShim.c": "3a8760d76c8cb59872aa6427a18cb57da67fb80612ac6323da93722a285ae9c0",
+    "Sources/WearShim.h": "adbb9695f403edf496bbcf495d185f20a3066a682edff94078913c2e1804a7a5",
+    "Sources/WearSnapshot.swift": "3773baf28cbf8a311998b39930c46891aaf9d29129baab4b2b3e48cdaa6d966c",
+    "UITests/RenderInteractionUITests.swift": "9513c9a28748253e8c79ad933c0375e9b6593072697dc8ea2c6ee80d0204d6fb",
+    "UnitTests/RenderTreeDecodeTests.swift": "3f950b32405123822a5e5305f51c8ffac213ed3817eef0053e2129b72f453fe9",
+    "UnitTests/WearPolicyTests.swift": "b7cb9fbafa7d1297ac8f4cd20d1a8cc5c59bf4d4830ecedcbf8d6d5c7539053f",
+    "Vendor/quickjs/cutils.c": "b73a403a59da30726257ddbdf5e399298941c1def997782ee0d4d33f796a80a2",
+    "Vendor/quickjs/cutils.h": "d2da6d06a75b9e6c116c82b7a41df6bcc170c8b1779f374fa953ecf688eda647",
+    "Vendor/quickjs/dtoa.c": "af5abd68fa9806d1a19bdd5f2daef00d5fd0990ae56311382dfed4700343f074",
+    "Vendor/quickjs/dtoa.h": "462070f7678a894b9f3612422f280f4dce412eb360a5cc585a513f407fc23114",
+    "Vendor/quickjs/libregexp-opcode.h": "2a98d646089f3a72f25480116297c5fdb5b28fd9f815447273951f4ade4a115e",
+    "Vendor/quickjs/libregexp.c": "fdfcf86167029ab2c39c35730d4ae6875b7bbeb9406a0fcc886de4e9b1f5e2ac",
+    "Vendor/quickjs/libregexp.h": "f5c5ef1899f224dcc718422a22c789ef9d8b5b837b622818fcfaf681ae793446",
+    "Vendor/quickjs/libunicode-table.h": "cf782bc7a07549e976f606bd3cb8555858482b279574554dcb8d46412986006c",
+    "Vendor/quickjs/libunicode.c": "26203ae888c0582e7d0e2113f13db0c9b39dc7b0b3836d68fa308c54f7a0898c",
+    "Vendor/quickjs/libunicode.h": "ce310152bc80d7415dcb657e23abd9a40bf83e393c0d05d325dae384bb01d259",
+    "Vendor/quickjs/list.h": "181c6b25d9d0e4853315d36a6e6fab3b2c3554271693d898a439384ba0f67c2b",
+    "Vendor/quickjs/quickjs-atom.h": "342194359417664e652f54e7d682ee2ef91dd982e91f74decbde992a2c848236",
+    "Vendor/quickjs/quickjs-opcode.h": "a9c60a8c9366820733d9d2acbb805f48b2e9e2778df526e6bcb845fdb6b47834",
+    "Vendor/quickjs/quickjs.c": "a00762d2eee42316cecbc9c15efc4549b715ec500461845cd91b2a6c38190d08",
+    "Vendor/quickjs/quickjs.h": "2165f47772af9faee1798999a599fa9de850d1bf0259502dade1c25d4a588316"
+  },
+  "flags": {
+    "Native/AppPlugins.swift": "scaffold",
+    "UITests/RenderInteractionUITests.swift": "scaffold"
+  }
+}
