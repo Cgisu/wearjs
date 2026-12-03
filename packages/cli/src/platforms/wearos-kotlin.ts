@@ -301,7 +301,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
     ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}
-${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}${capabilities.signIn ? '    registerSignInPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
+${capabilities.phoneLink ? '    registerPhoneLinkPlugin()\n' : ''}${capabilities.notifications ? '    registerNotificationsPlugin()\n' : ''}${capabilities.sessions ? '    registerSessionsPlugin()\n' : ''}${capabilities.motion ? '    registerMotionPlugin()\n' : ''}${capabilities.location ? '    registerLocationPlugin()\n' : ''}${capabilities.buttons ? '    registerButtonsPlugin()\n' : ''}${capabilities.speech ? '    registerSpeechPlugin()\n' : ''}${capabilities.signIn ? '    registerSignInPlugin()\n' : ''}${capabilities.attestation ? '    registerAttestationPlugin()\n' : ''}    // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
 
@@ -623,6 +623,28 @@ ${
 `
       : ''
   }${
+    capabilities.attestation
+      ? `
+  // ---- built-in Attestation plugin (@wearjs/plugin-attestation), opt-in ----
+
+  private lateinit var attestationSource: WearAttestationSource
+
+  /**
+   * The calls go to WearAttestationSource (WearAttestationSource.kt): Play
+   * Integrity standard requests. Its results carry integrity tokens and are
+   * never logged.
+   */
+  private fun registerAttestationPlugin() {
+    val source = WearAttestationSource(appContext)
+    attestationSource = source
+    // The token provider and the calls the old script waits for are dropped
+    // when a reload replaces it.
+    scriptResetHooks.add { source.reset() }
+    registerPlugin("Attestation") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
+  }
+`
+      : ''
+  }${
     capabilities.motion
       ? `
   // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
@@ -785,7 +807,7 @@ ${capabilities.health ? '    healthSource.onPhase(phase)\n' : ''}${capabilities.
 
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}${capabilities.signIn ? '    signInSource.detach()\n' : ''}
+${capabilities.health ? '    healthSource.detach()\n' : ''}${capabilities.phoneLink ? '    phoneLinkSource.detach()\n' : ''}${capabilities.motion ? '    motionSource.detach()\n' : ''}${capabilities.location ? '    locationSource.detach()\n' : ''}${capabilities.buttons ? '    buttonsSource.detach()\n' : ''}${capabilities.speech ? '    speechSource.shutdown()\n' : ''}${capabilities.signIn ? '    signInSource.detach()\n' : ''}${capabilities.attestation ? '    attestationSource.detach()\n' : ''}
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
       RhinoContext.exit()

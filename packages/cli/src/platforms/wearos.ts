@@ -41,6 +41,11 @@ import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './
 import { wearButtonsKt, wearButtonsModelKt, wearButtonsModelTestKt } from './wearos-buttons'
 import { wearSpeechKt, wearSpeechModelKt, wearSpeechModelTestKt } from './wearos-speech'
 import { wearSignInKt, wearSignInModelKt, wearSignInModelTestKt } from './wearos-signin'
+import {
+  wearAttestationKt,
+  wearAttestationModelKt,
+  wearAttestationModelTestKt,
+} from './wearos-attestation'
 import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
 import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
 import {
@@ -266,6 +271,9 @@ export const GOOGLE_ID_VERSION = '1.1.1'
 
 /** RemoteAuthClient of the SignIn plugin: OAuth with the browser step on the phone. */
 export const WEAR_PHONE_INTERACTIONS_VERSION = '1.1.1'
+
+/** Play Integrity library of the Attestation plugin: standard requests. */
+export const PLAY_INTEGRITY_VERSION = '1.6.0'
 
 /** Fragment over the old release Google Play services libraries bring along. */
 const FRAGMENT_VERSION = '1.8.5'
@@ -823,6 +831,17 @@ ${
 `
       : ''
   }${
+    caps.attestation
+      ? `  // Attestation plugin: Play Integrity standard requests (a token provider,
+  // then one token for each request the app's server protects).
+  implementation 'com.google.android.play:integrity:${PLAY_INTEGRITY_VERSION}'
+  // play-services-basement brings Fragment 1.1.0, which release lint rejects next
+  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
+  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
+
+`
+      : ''
+  }${
     caps.push
       ? `  // Push: Firebase Cloud Messaging. The BoM picks the version of firebase-messaging;
   // the google-services plugin reads app/google-services.json.
@@ -1151,6 +1170,18 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
             { path: `${sourceDir}/WearSignInModel.kt`, content: wearSignInModelKt() },
             { path: `${sourceDir}/WearSignInSource.kt`, content: wearSignInKt() },
             { path: `${testDir}/WearSignInModelTest.kt`, content: wearSignInModelTestKt() },
+          ]
+        : []),
+      // The Attestation sources exist only with the capability on; `wear sync`
+      // deletes them when it is turned off again.
+      ...(caps.attestation
+        ? [
+            { path: `${sourceDir}/WearAttestationModel.kt`, content: wearAttestationModelKt() },
+            { path: `${sourceDir}/WearAttestationSource.kt`, content: wearAttestationKt() },
+            {
+              path: `${testDir}/WearAttestationModelTest.kt`,
+              content: wearAttestationModelTestKt(),
+            },
           ]
         : []),
       // The Notifications sources exist only with the capability on; `wear sync`

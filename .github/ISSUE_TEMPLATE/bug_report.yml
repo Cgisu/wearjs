@@ -26,6 +26,7 @@ body:
         - '@wearjs/plugin-buttons'
         - '@wearjs/plugin-speech'
         - '@wearjs/plugin-sign-in'
+        - '@wearjs/plugin-attestation'
         - '@wearjs/plugin-health'
         - other / unsure
     validations:

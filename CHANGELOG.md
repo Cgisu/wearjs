@@ -36,6 +36,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `@wearjs/plugin-attestation` behind `capabilities.attestation`: evidence
+  for the app's own server that a request comes from the genuine app on a
+  genuine device. On watchOS App Attest keys, attestations and assertions
+  and DeviceCheck tokens, with no entitlement; on Wear OS Play Integrity
+  standard requests, with one new token provider and one retry when the
+  provider has expired. The challenge and the client data are hashed with
+  SHA-256 over the same UTF-8 bytes on both platforms. Nothing is verified
+  on the watch; the guide lists what the server checks. Tokens, key ids
+  and attestations are never logged and are redacted in developer-tools
+  events, and a development reload drops the token provider and the calls
+  that wait.
 - `@wearjs/plugin-sign-in` behind `capabilities.signIn`: Sign in with Apple
   on watchOS (its entitlement only with the new `watchos.signInWithApple`),
   Google accounts and saved passwords through Credential Manager on Wear OS,

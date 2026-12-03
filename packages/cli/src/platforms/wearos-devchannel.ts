@@ -620,7 +620,7 @@ class WearDevChannel internal constructor(
  * What stays: registered plugins and their native state, and the channel,
  * except the per-script state each plugin resets through scriptResetHooks
  * (the Buttons capture, the speech and cue that are playing, a sign-in that
- * waits).
+ * waits, the attestation token provider and the calls that wait for it).
  * When [source] throws while loading, the error goes through the channel and
  * the screen says that the reload failed; the next successful reload recovers.
  */

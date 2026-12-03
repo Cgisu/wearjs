@@ -33,6 +33,7 @@ import { wearMotionSwift } from './watchos-motion'
 import { wearLocationSwift } from './watchos-location'
 import { wearSpeechSwift } from './watchos-speech'
 import { wearSignInSwift } from './watchos-signin'
+import { wearAttestationSwift } from './watchos-attestation'
 import { wearSessionsSwift } from './watchos-sessions'
 import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
 import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
@@ -487,6 +488,12 @@ export const watchosPlatform: PlatformDefinition = {
               content: wearSignInSwift(ctx.config.watchos?.signInWithApple === true),
             },
           ]
+        : []),
+      // App Attest, DeviceCheck and the plugin calls; only with the capability.
+      // No entitlement: the app uses the sandbox service in development and
+      // the production service once distributed.
+      ...(resolveCapabilities(ctx.config).attestation
+        ? [{ path: 'Sources/WearAttestation.swift', content: wearAttestationSwift }]
         : []),
       // The notification center's delegate and the plugin calls; only with the capability.
       ...(resolveCapabilities(ctx.config).notifications

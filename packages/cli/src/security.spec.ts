@@ -263,14 +263,14 @@ describe('capability-gated bridge', () => {
   it('names the fix when a known plugin is disabled', () => {
     const swift = runtime('watchos', { storage: false, health: true })
     expect(swift).toContain(
-      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn"]',
+      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn", "Attestation": "attestation"]',
     )
     expect(swift).toContain(
       '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
     )
     const kotlin = runtime('wearos', { storage: false, health: true })
     expect(kotlin).toContain(
-      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink", "Notifications" to "notifications", "Sessions" to "sessions", "Motion" to "motion", "Location" to "location", "Buttons" to "buttons", "Speech" to "speech", "SignIn" to "signIn")',
+      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink", "Notifications" to "notifications", "Sessions" to "sessions", "Motion" to "motion", "Location" to "location", "Buttons" to "buttons", "Speech" to "speech", "SignIn" to "signIn", "Attestation" to "attestation")',
     )
     expect(kotlin).toContain(
       '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
@@ -279,7 +279,7 @@ describe('capability-gated bridge', () => {
 
   it('lists the opt-in plugins as disabled by default and nothing disabled when all are on', () => {
     expect(runtime('watchos')).toContain(
-      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn"]',
+      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn", "Attestation": "attestation"]',
     )
     const allOn = {
       health: true,
@@ -292,6 +292,7 @@ describe('capability-gated bridge', () => {
       buttons: true,
       speech: true,
       signIn: true,
+      attestation: true,
     }
     expect(runtime('wearos', allOn)).toContain('mapOf()')
     expect(runtime('watchos', allOn)).toContain('wearDisabledPlugins: [String: String] = [:]')
@@ -336,6 +337,7 @@ describe('capabilities validation', () => {
         buttons: true,
         speech: true,
         signIn: true,
+        attestation: true,
       }),
     ).not.toThrow()
     expect(check({})).not.toThrow()
@@ -391,5 +393,63 @@ describe('sign-in credentials', () => {
     const swift = text(generate('watchos', undefined, { signIn: true }), 'Sources/WearSignIn.swift')
     expect(swift).not.toContain('localizedDescription')
     expect(swift).not.toMatch(/failed: \\\\\((callback|url)/)
+  })
+})
+
+describe('attestation tokens', () => {
+  const text = (files: ReturnType<typeof generate>, suffix: string): string => {
+    const file = files.find(f => f.path.endsWith(suffix))
+    if (!file) throw new Error(`missing ${suffix}`)
+    return file.content.toString()
+  }
+  const LOGGING =
+    /\bprint\(|NSLog|os_log|\bLogger\b|debugPrint|dump\(|\bLog\.[a-z]\(|println|printStackTrace|System\.(out|err)/
+
+  it('never prints or logs what the attestation sources handle', () => {
+    const watchos = generate('watchos', undefined, { attestation: true })
+    const wearos = generate('wearos', undefined, { attestation: true })
+    const sources = [
+      text(watchos, 'Sources/WearAttestation.swift'),
+      text(wearos, 'WearAttestationSource.kt'),
+      text(wearos, 'WearAttestationModel.kt'),
+    ]
+    for (const source of sources) expect(source).not.toMatch(LOGGING)
+    // The registrations hand the sources no logger either.
+    const swift = text(watchos, 'WearRuntime.swift')
+    const swiftBlock = swift.slice(swift.indexOf('private func registerAttestationPlugin'))
+    expect(swiftBlock.slice(0, swiftBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
+    const kotlin = text(wearos, 'WearRuntime.kt')
+    expect(kotlin).toContain('WearAttestationSource(appContext)\n')
+    const kotlinBlock = kotlin.slice(kotlin.indexOf('private fun registerAttestationPlugin'))
+    expect(kotlinBlock.slice(0, kotlinBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
+  })
+
+  it('keeps tokens and key ids in memory and in results only', () => {
+    const swift = text(
+      generate('watchos', undefined, { attestation: true }),
+      'Sources/WearAttestation.swift',
+    )
+    expect(swift).not.toMatch(/UserDefaults|FileManager|SecItem|write\(to/)
+    const kotlin = text(
+      generate('wearos', undefined, { attestation: true }),
+      'WearAttestationSource.kt',
+    )
+    expect(kotlin).not.toMatch(/SharedPreferences|openFileOutput|File\(|Intent\(/)
+  })
+
+  it('puts an error code, never exception text, into an error message', () => {
+    const wearos = generate('wearos', undefined, { attestation: true })
+    for (const name of ['WearAttestationSource.kt', 'WearAttestationModel.kt']) {
+      expect(text(wearos, name)).not.toMatch(/\.message\b|localizedMessage|errorMessage/)
+    }
+    expect(text(wearos, 'WearAttestationSource.kt')).toContain(
+      'is StandardIntegrityException -> error.errorCode',
+    )
+    const swift = text(
+      generate('watchos', undefined, { attestation: true }),
+      'Sources/WearAttestation.swift',
+    )
+    expect(swift).not.toMatch(/localizedDescription|localizedFailureReason|userInfo/)
+    expect(swift).toContain('default: return failed(method, code: failure.code)')
   })
 })

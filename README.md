@@ -141,6 +141,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | [`@wearjs/plugin-buttons`](packages/plugins/buttons)               | Presses of the multifunction buttons (Wear OS stem keys)                                      |
 | [`@wearjs/plugin-speech`](packages/plugins/speech)                 | Spoken text and cue sounds (AVSpeechSynthesizer / TextToSpeech, synthesized tones)            |
 | [`@wearjs/plugin-sign-in`](packages/plugins/sign-in)               | Sign in with Apple, Credential Manager, OAuth with PKCE (on the watch / on the phone)         |
+| [`@wearjs/plugin-attestation`](packages/plugins/attestation)       | Evidence of a genuine app and device for the app's server (App Attest / Play Integrity)       |
 | [`@wearjs/plugin-health`](packages/plugins/health)                 | Heart rate & workouts (HealthKit / Health Services)                                           |
 
 ## Platform support

@@ -1,0 +1,262 @@
+import { getPlatformDefinition } from './platforms'
+
+const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+
+type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
+
+const generate = (platform: 'watchos' | 'wearos', capabilities?: object): Files =>
+  getPlatformDefinition(platform).generate({
+    projectDir: '/p',
+    platformDir: `/p/platforms/${platform}`,
+    config: { ...base, ...(capabilities === undefined ? {} : { capabilities }) } as never,
+  })
+
+const text = (files: Files, suffix: string): string => {
+  const file = files.find(f => f.path.endsWith(suffix))
+  if (!file) throw new Error(`missing ${suffix}`)
+  return file.content.toString()
+}
+
+const SRC = 'app/src/main/java/wearjs/shell/'
+const TESTS = 'app/src/test/java/wearjs/shell/'
+
+/** What follows "Attestation.<method> failed: " in the rejections both shells send. */
+const SHARED = [
+  'not supported on this watch',
+  'the attestation service is not reachable, try again',
+  'invalid arguments',
+  'cancelled',
+]
+
+describe('attestation capability off', () => {
+  it.each([[undefined], [{ attestation: false }]])('generates nothing for it (%p)', caps => {
+    const wearos = generate('wearos', caps)
+    expect(wearos.filter(f => /WearAttestation/.test(f.path))).toEqual([])
+    expect(text(wearos, 'app/build.gradle')).not.toContain('com.google.android.play')
+    const runtime = text(wearos, 'WearRuntime.kt')
+    expect(runtime).not.toContain('registerAttestationPlugin')
+    expect(runtime).not.toContain('attestationSource')
+    expect(runtime).toContain('"Attestation" to "attestation"')
+    const watchos = generate('watchos', caps)
+    expect(watchos.filter(f => /WearAttestation/.test(f.path))).toEqual([])
+    const swift = text(watchos, 'WearRuntime.swift')
+    expect(swift).not.toContain('registerAttestationPlugin')
+    expect(swift).toContain('"Attestation": "attestation"')
+  })
+})
+
+describe('attestation capability on, watchOS', () => {
+  const files = generate('watchos', { attestation: true })
+  const source = text(files, 'Sources/WearAttestation.swift')
+
+  it('adds no entitlement, so the environment follows how the app was installed', () => {
+    const project = text(files, 'project.yml')
+    expect(project).not.toContain('appattest')
+    expect(project).not.toContain('devicecheck')
+    expect(project).not.toContain('Watch.entitlements')
+    expect(text(files, '.gitignore')).not.toContain('Watch.entitlements')
+    expect(source).toContain('import DeviceCheck')
+  })
+
+  it('registers the handler and the reset on reload', () => {
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).toContain('\n    registerAttestationPlugin()\n')
+    const block = runtime.slice(runtime.indexOf('private func registerAttestationPlugin'))
+    const body = block.slice(0, block.indexOf('\n  }\n'))
+    expect(body).toContain('let source = WearAttestation.shared')
+    expect(body).toContain('scriptResetHooks.append { source.reset() }')
+    expect(body).toContain(
+      'registerPlugin("Attestation") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
+    )
+  })
+
+  it('answers availability from App Attest and prepare at once', () => {
+    expect(source).toContain(
+      'complete(Self.json(["supported": DCAppAttestService.shared.isSupported]), nil)',
+    )
+    const prepare = source.slice(source.indexOf('case "prepare":'))
+    expect(prepare.slice(0, prepare.indexOf('case "createKey"'))).toContain('complete(nil, nil)')
+  })
+
+  it('hashes the challenge and the client data with SHA-256 over their UTF-8 bytes', () => {
+    expect(source).toContain('Data(SHA256.hash(data: Data(text.utf8)))')
+    expect(source).toContain('service.generateKey { keyId, error in')
+    expect(source).toContain(
+      'service.attestKey(keyId, clientDataHash: Self.clientDataHash(challenge))',
+    )
+    expect(source).toContain(
+      'service.generateAssertion(keyId, clientDataHash: Self.clientDataHash(clientData))',
+    )
+    expect(source).toContain('Self.json(["attestation": attestation.base64EncodedString()])')
+    expect(source).toContain(
+      'Self.json(["platform": "apple", "token": assertion.base64EncodedString()])',
+    )
+  })
+
+  it('asks for a DeviceCheck token only on a supported device', () => {
+    const block = source.slice(source.indexOf('private func deviceToken'))
+    expect(block.indexOf('guard device.isSupported')).toBeGreaterThan(0)
+    expect(block.indexOf('guard device.isSupported')).toBeLessThan(
+      block.indexOf('device.generateToken'),
+    )
+    expect(block).toContain('Self.json(["token": token.base64EncodedString()])')
+  })
+
+  it('checks support and the arguments before every App Attest call', () => {
+    for (const method of ['createKey', 'attestKey', 'assert']) {
+      expect(source).toContain(
+        `guard service.isSupported else {\n      complete(nil, Self.notSupported("${method}"))`,
+      )
+    }
+    expect(source).toContain('let length = value.utf16.count')
+    expect(source).toContain('static let minChallengeLength = 16')
+    expect(source).toContain('static let maxChallengeLength = 512')
+    expect(source).toContain('static let maxClientDataLength = 4096')
+    expect(source).toContain('static let maxKeyIdLength = 256')
+  })
+
+  it('maps the DeviceCheck error codes to the documented messages', () => {
+    expect(source).toContain('guard failure.domain == DCError.errorDomain')
+    expect(source).toContain(
+      'case DCError.Code.featureUnsupported.rawValue: return notSupported(method)',
+    )
+    expect(source).toContain('case DCError.Code.invalidInput.rawValue: return invalid(method)')
+    expect(source).toContain('case DCError.Code.invalidKey.rawValue: return invalidKey(method)')
+    expect(source).toContain(
+      'case DCError.Code.serverUnavailable.rawValue: return unreachable(method)',
+    )
+    expect(source).toContain('default: return failed(method, code: failure.code)')
+    for (const message of SHARED) {
+      expect(source).toContain(`"Attestation.\\(method) failed: ${message}"`)
+    }
+    expect(source).toContain(
+      '"Attestation.\\(method) failed: the key is not valid, create a new one"',
+    )
+    expect(source).toContain('"Attestation.\\(method) failed: error \\(code)"')
+  })
+
+  it('settles each waiting call once and drops them on reload', () => {
+    const reset = source.slice(source.indexOf('func reset()'))
+    const body = reset.slice(0, reset.indexOf('\n  }\n'))
+    expect(body).toContain('self.waiting = [:]')
+    expect(body).toContain('call.complete(nil, Self.cancelled(call.method))')
+    expect(source).toContain(
+      'guard let entry = self.waiting.removeValue(forKey: call) else { return }',
+    )
+  })
+})
+
+describe('attestation capability on, Wear OS', () => {
+  const files = generate('wearos', { attestation: true })
+  const source = text(files, 'WearAttestationSource.kt')
+  const model = text(files, 'WearAttestationModel.kt')
+  const tests = text(files, 'WearAttestationModelTest.kt')
+
+  it('adds the sources, the JVM test and the library', () => {
+    for (const name of ['WearAttestationModel.kt', 'WearAttestationSource.kt']) {
+      expect(files.some(f => f.path === SRC + name)).toBe(true)
+    }
+    expect(files.some(f => f.path === `${TESTS}WearAttestationModelTest.kt`)).toBe(true)
+    const gradle = text(files, 'app/build.gradle')
+    expect(gradle).toContain("implementation 'com.google.android.play:integrity:1.6.0'")
+    // The toolchain is the shell's own.
+    expect(gradle).toBe(
+      text(generate('wearos'), 'app/build.gradle').replace(
+        '  // Local JVM tests',
+        "  // Attestation plugin: Play Integrity standard requests (a token provider,\n  // then one token for each request the app's server protects).\n  implementation 'com.google.android.play:integrity:1.6.0'\n  // play-services-basement brings Fragment 1.1.0, which release lint rejects next\n  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).\n  implementation 'androidx.fragment:fragment:1.8.5'\n\n  // Local JVM tests",
+      ),
+    )
+  })
+
+  it('registers the handler, resets on reload and detaches with the activity', () => {
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).toContain('    registerAttestationPlugin()\n')
+    expect(runtime).toContain('val source = WearAttestationSource(appContext)')
+    expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
+    expect(runtime).toContain('    attestationSource.detach()\n')
+    const drop = source.slice(source.indexOf('private fun drop()'))
+    const body = drop.slice(0, drop.indexOf('\n  }\n'))
+    for (const line of [
+      'generation++',
+      'provider = null',
+      'projectNumber = null',
+      'calls.dropAll()',
+    ]) {
+      expect(body).toContain(line)
+    }
+  })
+
+  it('prepares a provider with the project number as a Long and keeps it in memory', () => {
+    expect(source).toContain('IntegrityManagerFactory.createStandard(context)')
+    expect(source).toContain(
+      'PrepareIntegrityTokenRequest.builder().setCloudProjectNumber(number).build()',
+    )
+    expect(model).toContain('fun projectNumber(digits: String): Long? = digits.toLongOrNull()')
+    // A provider that arrives after a reload is not kept.
+    const prepare = source.slice(source.indexOf('private fun startPrepare'))
+    expect(prepare).toContain(
+      'if (started == generation) {\n            provider = ready\n            projectNumber = number\n            onReady()',
+    )
+    expect(source).not.toMatch(/SharedPreferences|File\(|openFileOutput/)
+  })
+
+  it('asks for a token bound to the hash of the client data', () => {
+    expect(source).toContain(
+      'current.request(StandardIntegrityTokenRequest.builder().setRequestHash(hash).build())',
+    )
+    expect(source).toContain('val hash = WearAttestationModel.requestHash(clientData)')
+    expect(model).toContain('Base64.getUrlEncoder().withoutPadding()')
+    expect(model).toContain(
+      'MessageDigest.getInstance("SHA-256").digest(clientData.toByteArray(Charsets.UTF_8))',
+    )
+    expect(model).toContain('JSONObject().put("platform", "google").put("token", token)')
+    expect(source).toContain('complete(null, WearAttestationModel.NOT_PREPARED)')
+    expect(source.indexOf('WearAttestationModel.NOT_PREPARED')).toBeLessThan(
+      source.indexOf('AttestationAssertFlow('),
+    )
+  })
+
+  it('prepares again once after an invalid provider, with the remembered project number', () => {
+    expect(model).toContain(
+      'if (code == WearAttestationModel.INTEGRITY_TOKEN_PROVIDER_INVALID && !retried) {\n        retried = true\n        prepare({ attempt() }) { prepareCode -> fail(prepareCode) }',
+    )
+    expect(source).toContain(
+      'if (started == generation && number != null) startPrepare(number, onReady, onError)',
+    )
+    expect(tests).toContain('fun anInvalidProviderIsPreparedAgainOnceAndTheRequestRetriedOnce()')
+    expect(tests).toContain('"ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"')
+  })
+
+  it('reads the error code of a failed task, never its text', () => {
+    expect(source).toContain('is StandardIntegrityException -> error.errorCode')
+    expect(source).toContain('is ApiException -> error.statusCode')
+    expect(source).not.toMatch(/\.message\b|localizedMessage|errorMessage|toString\(\)/)
+  })
+
+  it('rejects the watchOS-only calls by name', () => {
+    expect(source).toContain(
+      '"createKey", "attestKey", "getDeviceToken" -> complete(null, WearAttestationModel.notAvailable(method))',
+    )
+    expect(model).toContain('"Attestation.$method failed: not available on Wear OS"')
+  })
+
+  it('carries the documented messages', () => {
+    expect(model).toContain('"Attestation.$method failed: " + when (code)')
+    for (const message of [
+      'not supported on this watch',
+      'the attestation service is not reachable, try again',
+      'too many requests, try again later',
+      'Google Play Store is missing or out of date',
+      'Google Play services is missing or out of date',
+      'the cloud project number is not valid',
+      'the app is not recognized on this watch',
+      'invalid arguments',
+      'error $code',
+    ]) {
+      expect(model).toContain(`-> "${message}"`)
+    }
+    expect(model).toContain('"Attestation.assert failed: call prepare first"')
+    expect(model).toContain('"Attestation.$method failed: invalid arguments"')
+    expect(model).toContain('"Attestation.$method failed: cancelled"')
+  })
+})

@@ -63,7 +63,7 @@ export interface WearConfig {
    * registration in the shell and the permissions/entitlements a real build
    * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
    * `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`,
-   * `buttons`, `speech` and `signIn` are opt-in.
+   * `buttons`, `speech`, `signIn` and `attestation` are opt-in.
    */
   capabilities?: {
     /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
@@ -92,6 +92,8 @@ export interface WearConfig {
     speech?: boolean
     /** Sign in with Apple, Credential Manager and OAuth via @wearjs/plugin-sign-in. Default off. */
     signIn?: boolean
+    /** App Attest, DeviceCheck and Play Integrity via @wearjs/plugin-attestation. Default off. */
+    attestation?: boolean
   }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS

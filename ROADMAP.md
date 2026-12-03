@@ -332,11 +332,14 @@ keeps alive. In this order:
    `revoked` event on a watch, a run on a Wear OS watch, and the server
    side in the guide: verifying an Apple sign-in and revoking its tokens
    when the user deletes the account.
-10. **app attestation** — evidence for the app's own server that a request
-    comes from the genuine app on a genuine device: App Attest and
-    DeviceCheck on watchOS, the Play Integrity API on Wear OS. The script
-    receives the platform's token or assertion; checking it is the server's
-    job, and the guide shows how.
+10. **app attestation** — in place behind `capabilities.attestation`:
+    evidence for the app's own server that a request comes from the genuine
+    app on a genuine device. App Attest keys, attestations and assertions
+    and DeviceCheck tokens on watchOS, Play Integrity standard requests on
+    Wear OS, both bound to a SHA-256 hash of the same client data. The
+    script receives the platform's token or assertion; checking it is the
+    server's job, and the guide lists the checks. Remaining: a run on an
+    Apple Watch and on a Wear OS watch.
 
 A capability that only one platform offers, or that needs an entitlement
 granted on request (home automation, water depth, fall detection, nearby

@@ -93,6 +93,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     buttons: true,
     speech: true,
     signIn: true,
+    attestation: true,
   },
   network: { allow: ['api.example.com'] },
   push: {

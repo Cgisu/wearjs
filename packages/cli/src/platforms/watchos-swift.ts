@@ -643,7 +643,7 @@ final class WearRuntime {
     ${capabilities.haptics ? 'registerHapticsPlugin()' : '// haptics capability off (wear.config.json capabilities.haptics)'}
     ${capabilities.storage ? 'registerStoragePlugin()' : '// storage capability off (wear.config.json capabilities.storage)'}
     ${capabilities.health ? 'registerHealthPlugin()' : '// health capability off (wear.config.json capabilities.health)'}
-    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}${capabilities.speech ? '\n    registerSpeechPlugin()' : ''}${capabilities.signIn ? '\n    registerSignInPlugin()' : ''}
+    ${capabilities.secureStorage ? 'registerSecureStoragePlugin()' : '// secureStorage capability off (wear.config.json capabilities.secureStorage)'}${capabilities.phoneLink ? '\n    registerPhoneLinkPlugin()' : ''}${capabilities.notifications ? '\n    registerNotificationsPlugin()' : ''}${capabilities.sessions ? '\n    registerSessionsPlugin()' : ''}${capabilities.motion ? '\n    registerMotionPlugin()' : ''}${capabilities.location ? '\n    registerLocationPlugin()' : ''}${capabilities.buttons ? '\n    registerButtonsPlugin()' : ''}${capabilities.speech ? '\n    registerSpeechPlugin()' : ''}${capabilities.signIn ? '\n    registerSignInPlugin()' : ''}${capabilities.attestation ? '\n    registerAttestationPlugin()' : ''}
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -721,9 +721,9 @@ final class WearRuntime {
   /// a running health stream, which the new script subscribes to again) and
   /// the dev channel, except the per-script state each plugin resets through
   /// scriptResetHooks (the speech and cue that are playing, a sign-in that
-  /// waits). When \`source\` throws while loading, the error goes through the
-  /// channel and the screen says that the reload failed; the next successful
-  /// reload recovers.
+  /// waits, attestation calls that wait). When \`source\` throws while
+  /// loading, the error goes through the channel and the screen says that the
+  /// reload failed; the next successful reload recovers.
   func restartScript(_ source: String, build: String) {
     jsQueue.async { [self] in
       generationLock.lock()
@@ -1366,6 +1366,24 @@ ${
     // A sign-in the old script started is dropped when a reload replaces it.
     scriptResetHooks.append { source.reset() }
     registerPlugin("SignIn") { method, argsJson, complete in
+      source.handle(method: method, argsJson: argsJson, complete: complete)
+    }
+  }
+`
+    : ''
+}${
+  capabilities.attestation
+    ? `
+  // MARK: - built-in Attestation plugin (@wearjs/plugin-attestation), opt-in
+
+  /// The calls go to WearAttestation (WearAttestation.swift): App Attest and
+  /// DeviceCheck. Its results carry key ids, attestations, assertions and
+  /// tokens and are never printed.
+  private func registerAttestationPlugin() {
+    let source = WearAttestation.shared
+    // Calls the old script waits for are dropped when a reload replaces it.
+    scriptResetHooks.append { source.reset() }
+    registerPlugin("Attestation") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }
