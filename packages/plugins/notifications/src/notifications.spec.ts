@@ -308,7 +308,7 @@ describe('BridgeNotifications', () => {
     expect(received.map(event => event.actionId)).toEqual(['tap', 'snooze'])
 
     // Without a listener the shell keeps them.
-    await handle.remove()
+    expect(handle.remove()).toBeUndefined()
     held.push({ id: 'c', actionId: 'tap', data: {} })
     ;(globalThis as BridgeGlobals).__wearNativeEvent?.('Notifications', 'actions', '{}')
     for (let i = 0; i < 5; i++) await flush()

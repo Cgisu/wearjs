@@ -1,12 +1,12 @@
 import type { EmitPluginEventCommand } from '@wearjs/core/devtools'
-import type { ButtonPress, ButtonsPlugin } from '@wearjs/plugin-buttons'
-import type { DailyTotals, HealthEvent, HealthSample, WorkoutState } from '@wearjs/plugin-health'
-import type { LocationAvailability, LocationEvent, Position } from '@wearjs/plugin-location'
-import type { AltitudeReading, AxisBatch, MotionSensor, StepsReading } from '@wearjs/plugin-motion'
-import type { NotificationActionEvent, NotificationsEvent } from '@wearjs/plugin-notifications'
-import type { PhoneLinkEvent, PhoneMessage, ReachabilityState } from '@wearjs/plugin-phone-link'
-import type { SessionEnded, SessionsEvent } from '@wearjs/plugin-sessions'
-import type { SignInPlugin } from '@wearjs/plugin-sign-in'
+import type { ButtonsEvents } from '@wearjs/plugin-buttons'
+import type { HealthEvents } from '@wearjs/plugin-health'
+import type { LocationEvents } from '@wearjs/plugin-location'
+import type { MotionEvents } from '@wearjs/plugin-motion'
+import type { NotificationsEvents } from '@wearjs/plugin-notifications'
+import type { PhoneLinkEvents } from '@wearjs/plugin-phone-link'
+import type { SessionsEvents } from '@wearjs/plugin-sessions'
+import type { SignInEvents } from '@wearjs/plugin-sign-in'
 
 /** One event of a preset, as the plugin's listeners receive it. */
 export interface PresetEvent {
@@ -35,49 +35,21 @@ export interface SensorPreset {
   eventAt(index: number, now: number): PresetEvent
 }
 
-type Equal<A, B> =
-  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
-
 /**
- * The payload of each event of a plugin. The keys must be exactly the
- * plugin's event names `K`: a missing name fails the constraint, and when a
- * name is renamed or removed every payload becomes `never`, so the presets
- * of that plugin stop compiling.
+ * Event names and payloads of the plugins with native events: each plugin's
+ * own events map, the one its `addListener` is typed with. A renamed or
+ * removed event, or a changed payload, stops the presets of that plugin
+ * from compiling.
  */
-type EventsOf<K extends string, M extends Record<K, unknown>> =
-  Equal<keyof M, K> extends true ? M : { [E in keyof M]: never }
-
-type EventName<P extends { addListener(event: never, listener: never): unknown }> = Parameters<
-  P['addListener']
->[0]
-
-/** An event without data; the plugins deliver `{}`. */
-type NoData = Record<string, never>
-
-/** Event names and payloads of the plugins with native events, from their own types. */
 interface PluginEvents {
-  Health: EventsOf<
-    HealthEvent,
-    { sample: HealthSample; workout: WorkoutState; dailyTotals: DailyTotals }
-  >
-  Location: EventsOf<LocationEvent, { position: Position; availability: LocationAvailability }>
-  Motion: EventsOf<
-    MotionSensor,
-    {
-      accelerometer: AxisBatch
-      gyroscope: AxisBatch
-      steps: StepsReading
-      altitude: AltitudeReading
-    }
-  >
-  Buttons: EventsOf<EventName<ButtonsPlugin>, { press: ButtonPress }>
-  Sessions: EventsOf<SessionsEvent, { expiring: NoData; ended: SessionEnded }>
-  SignIn: EventsOf<EventName<SignInPlugin>, { revoked: NoData }>
-  PhoneLink: EventsOf<
-    PhoneLinkEvent,
-    { message: PhoneMessage; context: PhoneMessage; reachabilityChange: ReachabilityState }
-  >
-  Notifications: EventsOf<NotificationsEvent, { action: NotificationActionEvent }>
+  Health: HealthEvents
+  Location: LocationEvents
+  Motion: MotionEvents
+  Buttons: ButtonsEvents
+  Sessions: SessionsEvents
+  SignIn: SignInEvents
+  PhoneLink: PhoneLinkEvents
+  Notifications: NotificationsEvents
 }
 
 type PluginName = keyof PluginEvents

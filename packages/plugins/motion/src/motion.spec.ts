@@ -96,7 +96,7 @@ describe('BridgeMotion', () => {
     await plugin.addListener('accelerometer', data => first.push(data))
     await plugin.addListener('accelerometer', data => second.push(data))
     const raw: unknown[] = []
-    getBridge('watchos').addListener('Motion', 'accelerometer', data => raw.push(data))
+    getBridge().addListener('Motion', 'accelerometer', data => raw.push(data))
     ;(globalThis as BridgeGlobals).__wearNativeEvent?.(
       'Motion',
       'accelerometer',
@@ -125,7 +125,9 @@ describe('BridgeMotion', () => {
 describe('DevMotion', () => {
   it('records started sensors, rejects a missing one, and emits readings', async () => {
     const dev = new DevMotion()
-    await expect(dev.requestPermissions()).resolves.toEqual({ display: 'granted' })
+    await expect(dev.checkPermissions()).resolves.toEqual({ motion: 'prompt' })
+    await expect(dev.requestPermissions()).resolves.toEqual({ motion: 'granted' })
+    await expect(dev.checkPermissions()).resolves.toEqual({ motion: 'granted' })
     await dev.startUpdates({ sensor: 'accelerometer', hz: 20 })
     await dev.startUpdates({ sensor: 'steps' })
     expect([...dev.running]).toEqual([

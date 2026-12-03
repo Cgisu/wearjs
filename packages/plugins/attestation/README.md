@@ -172,7 +172,7 @@ it. Plan a test setup for that.
 ## Native handler contract
 
 Both shells register an `Attestation` handler. A call made while the
-capability is off fails with the "disabled" message that names
+capability is off fails with the "disabled" message (`code` `DISABLED`) that names
 `capabilities.attestation`.
 
 | Method            | Args                         | Result                                         |
@@ -216,8 +216,14 @@ Rejections, each starting with `Attestation.<method> failed: `:
   `error unknown` on Wear OS for a failure without a code). Messages never
   contain an exception's text, a token or a key id.
 
-The JavaScript side checks every argument first and rejects with a message
-that names the argument, for example
+The `code` of the `WearError`: `CANCELLED` for `cancelled`; `UNAVAILABLE`
+for `not supported on this watch`, `the attestation service is not
+reachable`, `too many requests`, the two Google Play messages and `not
+available on Wear OS`; `INVALID_ARGUMENT` for `invalid arguments` and `the
+cloud project number is not valid`; `NATIVE_ERROR` for the rest.
+
+The JavaScript side checks every argument first and rejects
+(`INVALID_ARGUMENT`) with a message that names the argument, for example
 `Attestation.attestKey challenge must be 16 to 512 characters`.
 
 ### Tokens in the developer tools

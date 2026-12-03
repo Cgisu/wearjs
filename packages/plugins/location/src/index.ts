@@ -1,9 +1,11 @@
 import {
   EventEmitter,
-  getBridge,
-  getPlatform,
+  createBridgePlugin,
+  invalidArgument,
   onDevPluginEvent,
+  pluginError,
   registerPlugin,
+  type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -32,7 +34,8 @@ export interface Position {
   timestamp: number
 }
 
-export type LocationPermissionState = 'granted' | 'denied' | 'prompt'
+/** The state of the location permission; the same as `PermissionState` of @wearjs/core. */
+export type LocationPermissionState = PermissionState
 
 /**
  * `precise` is true only when location is granted at full accuracy; with an
@@ -65,7 +68,7 @@ export const MAX_DISTANCE_FILTER = 10_000
 const checkAccuracy = (method: string, accuracy: unknown): LocationAccuracy => {
   if (accuracy === undefined) return 'balanced'
   if (LOCATION_ACCURACIES.indexOf(accuracy as LocationAccuracy) < 0) {
-    throw new Error(`Location.${method} accuracy must be one of ${LOCATION_ACCURACIES.join(', ')}`)
+    invalidArgument(`Location.${method} accuracy must be one of ${LOCATION_ACCURACIES.join(', ')}`)
   }
   return accuracy as LocationAccuracy
 }
@@ -79,9 +82,9 @@ const checkRange = (
 ): number => {
   if (value === undefined) return fallback
   if (typeof value !== 'number' || !isFinite(value) || value < min || value > max) {
-    throw new Error(`${label} must be from ${min} to ${max}`)
+    invalidArgument(`${label} must be from ${min} to ${max}`)
   }
-  return value
+  return value as number
 }
 
 const currentArgs = (options?: CurrentPositionOptions) => ({
@@ -107,18 +110,29 @@ const updatesArgs = (options?: UpdatesOptions) => ({
   ),
 })
 
-export type LocationEvent = 'position' | 'availability'
-
 /** What the `availability` event carries: whether positions can be had right now. */
 export interface LocationAvailability {
   available: boolean
 }
 
+/**
+ * Events, with what each delivers: `position` a {@link Position};
+ * `availability` `{ available }` when the watch loses or regains a fix during
+ * updates.
+ */
+export interface LocationEvents {
+  position: Position
+  availability: LocationAvailability
+}
+
+/** The name of a {@link LocationEvents} event. */
+export type LocationEvent = keyof LocationEvents
+
 const checkEvent = (event: unknown): LocationEvent => {
   if (event !== 'position' && event !== 'availability') {
-    throw new Error('Location.addListener needs position or availability')
+    invalidArgument('Location.addListener needs position or availability')
   }
-  return event
+  return event as LocationEvent
 }
 
 /**
@@ -140,53 +154,44 @@ export interface LocationPlugin {
   /** Start `position` events. A second call replaces the options. */
   startUpdates(options?: UpdatesOptions): Promise<void>
   stopUpdates(): Promise<void>
-  /**
-   * `position` delivers a {@link Position}; `availability` delivers
-   * `{ available }` when the watch loses or regains a fix during updates.
-   */
-  addListener(
-    event: 'position',
-    listener: (position: Position) => void,
-  ): Promise<PluginListenerHandle>
-  addListener(
-    event: 'availability',
-    listener: (data: LocationAvailability) => void,
+  /** Subscribe to a location event; await the handle and call `remove()` to stop. */
+  addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeLocation implements LocationPlugin {
+  private native = createBridgePlugin('Location')
+
   checkPermissions(): Promise<LocationPermissionStatus> {
-    return getBridge(getPlatform()).call('Location', 'checkPermissions')
+    return this.native.call('checkPermissions')
   }
 
   requestPermissions(): Promise<LocationPermissionStatus> {
-    return getBridge(getPlatform()).call('Location', 'requestPermissions')
+    return this.native.call('requestPermissions')
   }
 
   async getCurrentPosition(options?: CurrentPositionOptions): Promise<Position> {
     const args = currentArgs(options)
-    return getBridge(getPlatform()).call<Position>('Location', 'getCurrentPosition', args)
+    return this.native.call<Position>('getCurrentPosition', args)
   }
 
   async startUpdates(options?: UpdatesOptions): Promise<void> {
     const args = updatesArgs(options)
-    await getBridge(getPlatform()).call('Location', 'startUpdates', args)
+    await this.native.call('startUpdates', args)
   }
 
   async stopUpdates(): Promise<void> {
-    await getBridge(getPlatform()).call('Location', 'stopUpdates')
+    await this.native.call('stopUpdates')
   }
 
-  async addListener(
-    event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
+  async addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    return getBridge(getPlatform()).addListener(
-      'Location',
-      checkEvent(event),
-      listener as (data: unknown) => void,
-    )
+    return this.native.on(checkEvent(event), listener as (data: unknown) => void)
   }
 }
 
@@ -218,7 +223,7 @@ export class DevLocation implements LocationPlugin {
 
   private requireGranted(method: string): void {
     if (this.permission.location !== 'granted') {
-      throw new Error(`Location.${method} failed: call requestPermissions first`)
+      throw pluginError(`Location.${method} failed: call requestPermissions first`)
     }
   }
 
@@ -238,17 +243,15 @@ export class DevLocation implements LocationPlugin {
     this.updates = undefined
   }
 
-  async addListener(
-    event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
+  async addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }
 
   /** Simulate an event in dev/tests. */
-  emit(event: 'position', position: Position): void
-  emit(event: 'availability', data: LocationAvailability): void
-  emit(event: LocationEvent, data: unknown): void {
+  emit<E extends LocationEvent>(event: E, data: LocationEvents[E]): void {
     if (event === 'position') this.position = data as Position
     this.events.emit(event, data)
   }
@@ -264,7 +267,7 @@ export const Location = registerPlugin<LocationPlugin>('Location', {
     const location = new DevLocation()
     // Events the developer tools send reach the fallback as native events reach a watch.
     onDevPluginEvent('Location', (event, data) =>
-      location.emit(event as 'position', data as Position),
+      location.emit(event as LocationEvent, data as LocationEvents[LocationEvent]),
     )
     return location
   },

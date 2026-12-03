@@ -28,8 +28,9 @@ await SecureStorage.clear()
 | `value`  | A string of 0 to 4096 UTF-16 code units; the empty string is allowed. |
 
 A call outside the limits, or with an argument that is not a string, rejects
-with a `SecureStorageError` (`code` is `INVALID_ARGUMENT`, and the message
-starts with `SecureStorage.<method>:`) before anything reaches the bridge.
+with a `SecureStorageError`, a `WearError` of `@wearjs/core` (`code` is
+`INVALID_ARGUMENT`, and the message starts with `SecureStorage.<method>:`)
+before anything reaches the bridge.
 The development fallback enforces the same limits.
 
 ## What each platform does

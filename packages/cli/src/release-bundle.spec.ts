@@ -79,7 +79,7 @@ function stagePackage(project: string, dir: string): void {
 }
 
 const APP = `
-import { defineApp, screen, text, button } from '@wearjs/ui'
+import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'
 import { Health } from '@wearjs/plugin-health'
 import { Buttons } from '@wearjs/plugin-buttons'
 
@@ -87,11 +87,11 @@ const app = defineApp({
   state: { beats: 0 },
   screens: {
     home: ({ state, set }) =>
-      screen({
+      WScreen({
         title: 'Pulse',
         body: [
-          text('beats ' + state.beats),
-          button({
+          WText('beats ' + state.beats),
+          WButton({
             label: 'Read',
             onTap: () => {
               Health.readHeartRate().then(reading => set({ beats: reading ? reading.bpm : 0 }))

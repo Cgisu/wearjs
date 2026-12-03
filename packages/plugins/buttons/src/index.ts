@@ -1,7 +1,7 @@
 import {
   EventEmitter,
-  getBridge,
-  getPlatform,
+  createBridgePlugin,
+  invalidArgument,
   onDevPluginEvent,
   registerPlugin,
   reportError,
@@ -23,6 +23,14 @@ export interface ButtonPress {
   button: HardwareButtonId
 }
 
+/** Events, with what each delivers: `press` — a {@link ButtonPress}. */
+export interface ButtonsEvents {
+  press: ButtonPress
+}
+
+/** The name of a {@link ButtonsEvents} event. */
+export type ButtonsEvent = keyof ButtonsEvents
+
 /**
  * Presses of a watch's multifunction buttons. Wear OS lets apps use the
  * buttons besides power and launcher; watchOS gives apps no hardware
@@ -35,34 +43,38 @@ export interface ButtonPress {
  */
 export interface ButtonsPlugin {
   getButtons(): Promise<{ buttons: HardwareButton[] }>
-  addListener(event: 'press', listener: (press: ButtonPress) => void): Promise<PluginListenerHandle>
+  /** Subscribe to presses; await the handle and call `remove()` to stop. */
+  addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 
-const checkEvent = (event: unknown): 'press' => {
-  if (event !== 'press') throw new Error('Buttons.addListener needs press')
-  return event
+const checkEvent = (event: unknown): ButtonsEvent => {
+  if (event !== 'press') invalidArgument('Buttons.addListener needs press')
+  return event as ButtonsEvent
 }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeButtons implements ButtonsPlugin {
+  private native = createBridgePlugin('Buttons')
   private listeners = 0
   // The capture request of the current listeners, shared by those added
   // while it is in flight.
   private capture?: Promise<unknown>
 
   getButtons(): Promise<{ buttons: HardwareButton[] }> {
-    return getBridge(getPlatform()).call('Buttons', 'getButtons')
+    return this.native.call('getButtons')
   }
 
-  async addListener(
-    event: 'press',
-    listener: (press: ButtonPress) => void,
+  async addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     checkEvent(event)
-    const bridge = getBridge(getPlatform())
-    const handle = bridge.addListener('Buttons', 'press', listener as (data: unknown) => void)
+    const handle = this.native.on('press', listener as (data: unknown) => void)
     this.listeners += 1
-    if (!this.capture) this.capture = bridge.call('Buttons', 'setCapture', { capture: true })
+    if (!this.capture) this.capture = this.native.call('setCapture', { capture: true })
     const capture = this.capture
     try {
       await capture
@@ -85,7 +97,9 @@ class BridgeButtons implements ButtonsPlugin {
         // The shell gives the buttons back to the primary action and the system.
         if (this.listeners === 0) {
           this.capture = undefined
-          bridge.call('Buttons', 'setCapture', { capture: false }).catch(() => undefined)
+          this.native
+            .call('setCapture', { capture: false })
+            .catch((error: unknown) => reportError(error, 'Buttons release'))
         }
       },
     }
@@ -104,9 +118,9 @@ export class DevButtons implements ButtonsPlugin {
     return { buttons: this.buttons.map(button => ({ ...button })) }
   }
 
-  async addListener(
-    event: 'press',
-    listener: (press: ButtonPress) => void,
+  async addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }

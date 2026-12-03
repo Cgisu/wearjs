@@ -10,8 +10,8 @@ sample shape and units here so app code never branches per platform.
 ```ts
 import { Health } from '@wearjs/plugin-health'
 
-const { granted } = await Health.requestPermissions({ read: ['heartRate'] })
-if (granted.includes('heartRate')) {
+const permissions = await Health.requestPermissions({ read: ['heartRate'] })
+if (permissions.heartRate === 'granted') {
   const handle = await Health.addListener('sample', s => {
     console.log(s.metric, s.value) // e.g. "heartRate 72"
   })
@@ -50,15 +50,24 @@ its start; outside a workout (watchOS only) they count from the call to
 - A metric the watch or the granted permissions do not offer during a
   workout makes `startUpdates` reject for that metric.
 
-`requestPermissions` never rejects on denial. It resolves with the metrics
-that were `granted`, so app code degrades gracefully:
+`requestPermissions` never rejects on denial. It resolves with the state of
+every permission, `granted`, `denied` or `prompt`: the metrics by name
+(`heartRate`, `steps`, `activeEnergy`) and the daily totals as `dailySteps`,
+`dailyDistance` and `dailyEnergy`. A requested permission is `granted` or
+`denied`; one the app has not asked about is `prompt`, so app code degrades
+gracefully:
 
 - **Wear OS** reports exactly what the user granted.
 - **watchOS** cannot: HealthKit never tells an app whether _read_ access was
-  refused. `granted` lists the requested metrics once the prompt has been
+  refused. The requested metrics come back `granted` once the prompt has been
   answered without an error; a refused metric simply delivers no samples. The
   request always includes permission to save workouts, which `startWorkout`
   needs.
+
+`checkPermissions()` resolves the same shape without asking. HealthKit does
+not reveal read access on watchOS, and the Wear OS shell has no check call
+yet, so it reports what `requestPermissions` resolved since the app started,
+and `prompt` for the rest.
 
 ## Workouts and readings
 
@@ -90,7 +99,8 @@ for its metrics again.
 `steps` (count), `distance` (meters) and `energy` (kilocalories burned in all,
 resting energy included), with `from` (the midnight, epoch ms) and
 `updatedAt`. Ask for them with `requestPermissions({ daily: [...] })`, which
-resolves `{ granted, daily }`. A metric without a value yet is absent.
+resolves `dailySteps`, `dailyDistance` and `dailyEnergy` among the other
+permissions. A metric without a value yet is absent.
 
 - watchOS sums the Health store (`HKStatisticsQuery`, `.cumulativeSum`;
   energy is active plus basal energy). HealthKit does not reveal a refused
@@ -132,7 +142,7 @@ It records the `save` option of `endWorkout` in `lastWorkoutSaved`.
 Both shells register a `Health` handler for these methods and send the
 events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
 calls the script's `__wearNativeEvent`. A call made while the capability is
-off fails with the "disabled" message that names `capabilities.health`.
+off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.health`.
 
 | Method               | Args                                                  | Result                                                      |
 | -------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |

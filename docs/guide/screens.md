@@ -1,21 +1,21 @@
 # Building screens
 
-A screen function returns a tree of nodes. There are eleven node types; each has a builder (`screen`, `text`, `metric`, and so on) and a component with the same behavior under a `W` name (`WScreen`, `WText`, `WMetric`). The components are the same functions as the builders, exported under the names the guide uses:
+A screen function returns a tree of nodes. Each node type has a component, a function under a `W` name (`WScreen`, `WText`, `WMetric`, and so on) that `@wearjs/ui` exports; calling it returns the node:
 
 ```js
 // run
-import { defineApp, screen, WScreen, text, WText } from '@wearjs/ui'
+import { defineApp, WScreen, WText } from '@wearjs/ui'
 
-console.log(WScreen === screen, WText === text)
+console.log(WText('ok').type)
 
 defineApp({
   state: {},
-  screens: { home: () => WScreen({ title: 'Same functions', body: [WText('ok')] }) },
+  screens: { home: () => WScreen({ title: 'Components', body: [WText('ok')] }) },
 }).start()
-// expect: Same functions
+// expect: Components
 ```
 
-The full property tables, the allowed values of roles and colors, and the payload envelope are in the [render-tree reference](../../packages/ui/README.md#render-tree-reference), which is generated from the schema that both native renderers implement. This page shows one example per node and describes what each builder does with its arguments.
+The full property tables, the allowed values of roles and colors, and the payload envelope are in the [render-tree reference](../../packages/ui/README.md#render-tree-reference), which is generated from the schema that both native renderers implement. This page shows one example per node and describes what each component does with its arguments.
 
 Colors are names, never values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`. Each renderer maps a name to its own palette, and an app theme can override every name except `default` (see [Themes](#themes)). Text roles are `title`, `body`, and `caption`; button roles are `primary` and `destructive`.
 
@@ -63,7 +63,7 @@ defineApp({
 
 ### metric
 
-A labelled value. `value` takes a string or a number; the builder converts a number to a string.
+A labelled value. `value` takes a string or a number; the component converts a number to a string.
 
 ```js
 // run
@@ -159,7 +159,7 @@ whose content people scroll through.
 
 ### progressRing
 
-`value` is a number from 0 to 1; the builder clamps values outside that range. `label` and `color` are optional.
+`value` is a number from 0 to 1; the component clamps values outside that range. `label` and `color` are optional.
 
 ```js
 // run
@@ -197,7 +197,7 @@ defineApp({
 
 ### toggle
 
-An on/off row. `onChange` receives the new value as a boolean. The renderer sends it back as the string `true` or `false`, and the builder converts it.
+An on/off row. `onChange` receives the new value as a boolean. The renderer sends it back as the string `true` or `false`, and the component converts it.
 
 ```js
 // run

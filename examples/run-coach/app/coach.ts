@@ -65,7 +65,8 @@ export function startRun(planId: PlanId): void {
 async function startWorkout(): Promise<void> {
   let granted: HealthMetric[] = []
   try {
-    granted = (await Health.requestPermissions({ read: METRICS })).granted
+    const permissions = await Health.requestPermissions({ read: METRICS })
+    granted = METRICS.filter(metric => permissions[metric] === 'granted')
   } catch (error) {
     run.actions.workout('unavailable')
     run.actions.notice(

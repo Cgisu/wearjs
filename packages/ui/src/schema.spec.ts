@@ -433,12 +433,13 @@ describe('specs', () => {
     expect(Object.keys(ACTION_SPEC)).toEqual(['handlerId', 'value', 'renderId'])
   })
 
-  it('name a builder and a component that the barrel exports', () => {
+  it('name a component that the barrel exports, and a builder it keeps internal', () => {
     const components = fs.readFileSync(path.join(__dirname, 'components.ts'), 'utf8')
     const index = fs.readFileSync(path.join(__dirname, 'index.ts'), 'utf8')
     for (const spec of Object.values(NODE_SPECS)) {
       expect(components).toContain(`export const ${spec.component} = ${spec.builder}`)
-      expect(index).toContain(`  ${spec.builder},`)
+      expect(index).toContain(`  ${spec.component},`)
+      expect(index).not.toContain(`  ${spec.builder},`)
     }
   })
 })

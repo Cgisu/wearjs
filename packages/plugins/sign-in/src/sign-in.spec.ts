@@ -220,7 +220,7 @@ describe('BridgeSignIn', () => {
     await plugin.addListener('revoked', listener)
     g.__wearNativeEvent?.('SignIn', 'revoked', '{}')
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith()
+    expect(listener).toHaveBeenCalledWith({})
     await expect(plugin.addListener('changed' as never, jest.fn())).rejects.toThrow(
       'SignIn.addListener needs revoked',
     )
@@ -348,7 +348,7 @@ describe('DevSignIn', () => {
     await expect(dev.getCredentialState({ userId: 'dev-user' })).resolves.toEqual({
       state: 'revoked',
     })
-    await handle.remove()
+    handle.remove()
     dev.emit('revoked')
     expect(listener).toHaveBeenCalledTimes(1)
   })
@@ -366,5 +366,45 @@ describe('DevSignIn', () => {
     expect(SIGN_IN_MESSAGES.credentialStateNotOnWearos).toBe(
       'SignIn.getCredentialState failed: not available on Wear OS',
     )
+  })
+})
+
+describe('error codes', () => {
+  it('rejects a simulated failure with the code its message tells', async () => {
+    const dev = new DevSignIn()
+    dev.nextFailure = 'cancelled'
+    await expect(
+      dev.signInWithWeb({ authorizationUrl: 'https://example.com/auth', clientId: 'c' }),
+    ).rejects.toMatchObject({
+      code: 'CANCELLED',
+      plugin: 'SignIn',
+      method: 'signInWithWeb',
+      message: SIGN_IN_MESSAGES.cancelled('signInWithWeb'),
+    })
+    dev.nextFailure = 'notSetUp'
+    await expect(dev.signInWithPlatform()).rejects.toMatchObject({ code: 'DISABLED' })
+    dev.passwordResult = null
+    await expect(dev.signInWithPassword()).rejects.toMatchObject({ code: 'UNAVAILABLE' })
+    await expect(dev.signInWithPlatform({ scopes: ['phone' as never] })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+    })
+  })
+
+  it('reads the code of a shell rejection from its message', async () => {
+    const posted: string[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = { postMessage: json => posted.push(json) }
+    setPlatform('watchos')
+    try {
+      const call = new BridgeSignIn().signInWithPlatform()
+      await new Promise(resolve => setTimeout(resolve, 0))
+      ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
+        JSON.parse(posted[0]).callbackId,
+        undefined,
+        SIGN_IN_MESSAGES.cancelled('signInWithPlatform'),
+      )
+      await expect(call).rejects.toMatchObject({ code: 'CANCELLED', method: 'signInWithPlatform' })
+    } finally {
+      delete (globalThis as BridgeGlobals).WearWatchosBridge
+    }
   })
 })

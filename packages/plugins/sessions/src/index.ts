@@ -1,8 +1,9 @@
 import {
   EventEmitter,
-  getBridge,
-  getPlatform,
+  createBridgePlugin,
+  invalidArgument,
   onDevPluginEvent,
+  pluginError,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -34,16 +35,22 @@ export interface SessionEnded {
 }
 
 /**
- * Events: `expiring` — the platform ends the session soon (watchOS, about 15
- * seconds before `expiresAt`); `ended` — the session is over.
+ * Events, with what each delivers: `expiring` — the platform ends the
+ * session soon (watchOS, about 15 seconds before `expiresAt`), with no data;
+ * `ended` — the session is over, with a {@link SessionEnded}.
  */
-export type SessionsEvent = 'expiring' | 'ended'
+export interface SessionsEvents {
+  expiring: Record<string, never>
+  ended: SessionEnded
+}
+
+/** The name of a {@link SessionsEvents} event. */
+export type SessionsEvent = keyof SessionsEvents
 
 export const MAX_TITLE_LENGTH = 64
 
-const fail = (method: string, detail: string): never => {
-  throw new Error(`Sessions.${method} failed: ${detail}`)
-}
+const fail = (method: string, detail: string): never =>
+  invalidArgument(`Sessions.${method} failed: ${detail}`)
 
 const checkTitle = (method: string, title: unknown): string => {
   if (typeof title !== 'string' || title.trim() === '') {
@@ -61,6 +68,16 @@ const checkEndsAt = (method: string, endsAt: unknown, now: number): number | und
     return fail(method, 'endsAt must be a time in the future, in epoch milliseconds')
   }
   return Math.floor(endsAt)
+}
+
+const checkEvent = (event: unknown): SessionsEvent => {
+  if (event !== 'expiring' && event !== 'ended') {
+    invalidArgument(`Sessions has no event ${String(event)}`, {
+      plugin: 'Sessions',
+      method: 'addListener',
+    })
+  }
+  return event as SessionsEvent
 }
 
 /**
@@ -86,19 +103,21 @@ export interface SessionsPlugin {
    * listening.
    */
   getState(): Promise<SessionState>
-  addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  /** Subscribe to a session event; await the handle and call `remove()` to stop. */
+  addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeSessions implements SessionsPlugin {
+  private native = createBridgePlugin('Sessions')
+
   async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
     const title = checkTitle('start', options?.title)
     const endsAt = checkEndsAt('start', options?.endsAt, Date.now())
-    return getBridge(getPlatform()).call<SessionState>(
-      'Sessions',
+    return this.native.call<SessionState>(
       'start',
       endsAt === undefined ? { title } : { title, endsAt },
     )
@@ -109,27 +128,22 @@ class BridgeSessions implements SessionsPlugin {
     if (options?.title !== undefined) args.title = checkTitle('update', options.title)
     const endsAt = checkEndsAt('update', options?.endsAt, Date.now())
     if (endsAt !== undefined) args.endsAt = endsAt
-    return getBridge(getPlatform()).call<SessionState>('Sessions', 'update', args)
+    return this.native.call<SessionState>('update', args)
   }
 
   async end(): Promise<void> {
-    await getBridge(getPlatform()).call('Sessions', 'end')
+    await this.native.call('end')
   }
 
   getState(): Promise<SessionState> {
-    return getBridge(getPlatform()).call<SessionState>('Sessions', 'getState')
+    return this.native.call<SessionState>('getState')
   }
 
-  async addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  async addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    if (event !== 'expiring' && event !== 'ended') {
-      throw new Error(`Sessions has no event ${String(event)}`)
-    }
-    return getBridge(getPlatform()).addListener('Sessions', event, data =>
-      listener((data ?? {}) as SessionEnded),
-    )
+    return this.native.on(checkEvent(event), data => listener((data ?? {}) as SessionsEvents[E]))
   }
 }
 
@@ -146,14 +160,14 @@ export class DevSessions implements SessionsPlugin {
   async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
     const title = checkTitle('start', options?.title)
     const endsAt = checkEndsAt('start', options?.endsAt, this.now())
-    if (this.state.active) fail('start', 'a session is already running')
+    if (this.state.active) throw pluginError('Sessions.start failed: a session is already running')
     this.state = { active: true, title, startedAt: this.now() }
     if (endsAt !== undefined) this.state.endsAt = endsAt
     return { ...this.state }
   }
 
   async update(options: { title?: string; endsAt?: number }): Promise<SessionState> {
-    if (!this.state.active) fail('update', 'no session is running')
+    if (!this.state.active) throw pluginError('Sessions.update failed: no session is running')
     if (options?.title !== undefined) this.state.title = checkTitle('update', options.title)
     const endsAt = checkEndsAt('update', options?.endsAt, this.now())
     if (endsAt !== undefined) this.state.endsAt = endsAt
@@ -168,11 +182,11 @@ export class DevSessions implements SessionsPlugin {
     return { ...this.state }
   }
 
-  async addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  async addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    return this.events.addListener(event, listener as (data: unknown) => void)
+    return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }
 
   /** Simulates the platform's warning before it ends the session. */

@@ -43,9 +43,9 @@ export const session = createStore({
 ```ts
 // In a screen function:
 home: () =>
-  screen({
+  WScreen({
     title: 'Vitals',
-    body: [metric({ label: 'Heart rate', value: session.select(s => s.hr), unit: 'bpm' })],
+    body: [WMetric({ label: 'Heart rate', value: session.select(s => s.hr), unit: 'bpm' })],
   })
 ```
 

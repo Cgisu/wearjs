@@ -3,12 +3,15 @@ import {
   BridgeRequest,
   createNativeBridge,
   getBridge,
+  getBridgeInfo,
+  BRIDGE_VERSION,
   NativeBridge,
   REDACTED,
   resetBridge,
 } from './bridge'
 import { resetDevtools } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
+import { resetPlatform, setPlatform } from './platform'
 
 describe('NativeBridge', () => {
   const makeBridge = () => {
@@ -44,6 +47,25 @@ describe('NativeBridge', () => {
     const call = bridge.call('Storage', 'get')
     bridge.handleResponse(posted[0].callbackId, undefined, 'not found')
     await expect(call).rejects.toThrow('not found')
+  })
+
+  it('rejects with the code the host sends, and NATIVE_ERROR for none or an unknown one', async () => {
+    const { bridge, posted } = makeBridge()
+    const coded = bridge.call('Location', 'getCurrentPosition')
+    const plain = bridge.call('Storage', 'get')
+    const unknown = bridge.call('Storage', 'set')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'Location failed', 'PERMISSION_DENIED')
+    bridge.handleResponse(posted[1].callbackId, undefined, 'not found')
+    bridge.handleResponse(posted[2].callbackId, undefined, 'odd', 'SOMETHING_ELSE')
+    await expect(coded).rejects.toMatchObject({
+      message: 'Location failed',
+      code: 'PERMISSION_DENIED',
+      plugin: 'Location',
+      method: 'getCurrentPosition',
+    })
+    await expect(plain).rejects.toMatchObject({ code: 'NATIVE_ERROR', plugin: 'Storage' })
+    await expect(unknown).rejects.toMatchObject({ message: 'odd', code: 'NATIVE_ERROR' })
+    await expect(plain).rejects.toBeInstanceOf(WearError)
   })
 
   it('rejects on malformed response JSON', async () => {
@@ -233,7 +255,9 @@ describe('NativeBridge developer-tools events', () => {
     ;(globalThis as { WearWatchosBridge?: unknown }).WearWatchosBridge = {
       postMessage: () => undefined,
     }
-    const bridge = getBridge('watchos')
+    setPlatform('watchos')
+    const bridge = getBridge()
+    resetPlatform()
     const listener = jest.fn()
     bridge.addListener('Health', 'heartRate', listener)
 
@@ -255,5 +279,54 @@ describe('NativeBridge developer-tools events', () => {
     bridge.handleResponse(posted[0].callbackId)
     await call
     expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
+  })
+})
+
+describe('getBridgeInfo', () => {
+  const g = globalThis as { __wearBridgeVersion?: unknown }
+  afterEach(() => {
+    delete g.__wearBridgeVersion
+  })
+
+  it('accepts a shell that declares no version', () => {
+    expect(getBridgeInfo()).toEqual({
+      version: BRIDGE_VERSION,
+      shellVersion: undefined,
+      compatible: true,
+    })
+  })
+
+  it('reports a shell older than the runtime as incompatible', () => {
+    g.__wearBridgeVersion = BRIDGE_VERSION - 1
+    expect(getBridgeInfo()).toMatchObject({ shellVersion: BRIDGE_VERSION - 1, compatible: false })
+    g.__wearBridgeVersion = BRIDGE_VERSION
+    expect(getBridgeInfo().compatible).toBe(true)
+    g.__wearBridgeVersion = 'two'
+    expect(getBridgeInfo().shellVersion).toBeUndefined()
+  })
+
+  it('warns once in development when the shell is older', () => {
+    const globals = globalThis as {
+      __WEAR_DEV__?: unknown
+      WearWatchosBridge?: unknown
+    }
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      globals.__WEAR_DEV__ = true
+      globals.WearWatchosBridge = { postMessage: () => undefined }
+      g.__wearBridgeVersion = 0
+      setPlatform('watchos')
+      resetBridge()
+      getBridge()
+      getBridge()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0][0])).toContain('bridge protocol 0')
+    } finally {
+      warn.mockRestore()
+      resetBridge()
+      resetPlatform()
+      delete globals.__WEAR_DEV__
+      delete globals.WearWatchosBridge
+    }
   })
 })

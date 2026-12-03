@@ -1,4 +1,11 @@
-import { BridgeGlobals, REDACTED, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import {
+  BridgeGlobals,
+  REDACTED,
+  WearError,
+  resetBridge,
+  resetPlatform,
+  setPlatform,
+} from '@wearjs/core'
 import {
   BridgeSecureStorage,
   DevSecureStorage,
@@ -338,5 +345,19 @@ describe('dev fallback', () => {
     })
     core.resetBridge()
     core.resetPlatform()
+  })
+})
+
+describe('SecureStorageError', () => {
+  it('is a WearError with INVALID_ARGUMENT', () => {
+    const error = new SecureStorageError('SecureStorage.get: key must be a string')
+    expect(error).toBeInstanceOf(WearError)
+    expect(error).toBeInstanceOf(SecureStorageError)
+    expect(error).toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      plugin: 'SecureStorage',
+      method: 'get',
+    })
+    expect(error.name).toBe('SecureStorageError')
   })
 })

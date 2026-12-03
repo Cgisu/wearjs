@@ -50,7 +50,7 @@ npx wear init "Workouts" com.example.workouts
 ```
 
 ```js file=app/app.js
-import { defineApp, screen, metric, list, button, progressRing } from '@wearjs/ui'
+import { defineApp, WScreen, WMetric, WList, WButton, WProgressRing } from '@wearjs/ui'
 
 const app = defineApp({
   state: {
@@ -59,12 +59,12 @@ const app = defineApp({
   },
   screens: {
     home: ({ state, navigate }) =>
-      screen({
+      WScreen({
         title: 'Workouts',
         body: [
-          metric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
-          progressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
-          list({
+          WMetric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
+          WProgressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
+          WList({
             items: [
               { id: 'run', label: 'Outdoor Run' },
               { id: 'swim', label: 'Pool Swim' },
@@ -76,11 +76,11 @@ const app = defineApp({
         ],
       }),
     detail: ({ params }) =>
-      screen({
+      WScreen({
         title: 'Workout',
         body: [
-          metric({ label: 'Selected', value: params.workout ?? '-' }),
-          button({ label: 'Done', onTap: () => app.back(), role: 'primary' }),
+          WMetric({ label: 'Selected', value: params.workout ?? '-' }),
+          WButton({ label: 'Done', onTap: () => app.back(), role: 'primary' }),
         ],
       }),
   },

@@ -17,48 +17,55 @@ import {
   toggle,
 } from './builders'
 
-/**
- * The built-in `W*` component layer — the blessed authoring surface. Each
- * `W*` component is a node builder under a branded, PascalCase name; call
- * them like components (`WMetric({ label, value })`) and compose by nesting.
- * The lowercase builders remain the internal node primitives.
+/*
+ * The `W*` components are the public builders of the render tree. Call them
+ * like components (`WMetric({ label, value })`) and compose by nesting. Each
+ * is the internal node builder of `builders.ts` under its component name;
+ * the lowercase builders are not exported from the package.
  */
+
+/** The root of a render tree: an optional `title` and the `body` nodes, top to bottom. */
 export const WScreen = screen
-/** {@link text} under its component name. */
+/** A line of text: the value first, then an optional `role` and `color`. */
 export const WText = text
-/** {@link metric} under its component name. */
+/** A labelled value with an optional unit; a number `value` is converted to a string. */
 export const WMetric = metric
-/** {@link list} under its component name. */
+/** Tappable rows; `onSelect` receives the id of the row the user chose. */
 export const WList = list
-/** {@link button} under its component name. */
+/** A button; `onTap` runs when it is tapped. `primaryAction` gives it a hardware button. */
 export const WButton = button
-/** {@link progressRing} under its component name. */
+/** A ring that fills from 0 to 1; values outside that range are clamped. */
 export const WProgressRing = progressRing
-/** {@link spacer} under its component name. */
+/** Empty space between two nodes. */
 export const WSpacer = spacer
-/** {@link toggle} under its component name. */
+/** An on/off row; `onChange` receives the new value as a boolean. */
 export const WToggle = toggle
-/** {@link card} under its component name. */
+/** A rounded group of nodes. */
 export const WCard = card
-/** {@link sectionHeader} under its component name. */
+/** A heading above a group of rows: the label is its only argument. */
 export const WSectionHeader = sectionHeader
-/** {@link divider} under its component name. */
+/** A thin line between two groups. */
 export const WDivider = divider
-/** {@link icon} under its component name. */
+/** A symbol from the icon table, drawn by the platform's own icon set. */
 export const WIcon = icon
-/** {@link image} under its component name. */
+/**
+ * A picture bundled with the app: `src` is `assets/<file>` relative to the app
+ * directory. The component does not check `src`; `validatePayload` does, and
+ * the shells check it again before opening a file.
+ */
 export const WImage = image
-/** {@link slider} under its component name. */
+/**
+ * Pick a number in a range. `onChange` receives a number on the step grid
+ * from `min`; `validatePayload` checks the range.
+ */
 export const WSlider = slider
-/** {@link stepper} under its component name. */
+/** Raise or lower a number one step at a time; a bound left out leaves that side open. */
 export const WStepper = stepper
-/** {@link chip} under its component name. */
+/** A compact pill that is tapped, optionally drawn as selected. */
 export const WChip = chip
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {
-  /** Optional prop names, for docs and future runtime validation. */
-  props?: Record<string, unknown>
   /** Produce the render tree from props. */
   render: (props: P) => R
 }

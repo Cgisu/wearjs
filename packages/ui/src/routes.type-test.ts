@@ -6,7 +6,7 @@
  * unused and the check fails. It imports the public barrel so it exercises the
  * types a consumer actually sees.
  */
-import { defineApp, screen, metric } from './index'
+import { defineApp, WScreen as screen, WMetric as metric } from './index'
 import type { AppPhase, GuardResult } from './index'
 
 interface Routes {
@@ -76,7 +76,7 @@ export const untypedApp = defineApp<State>({
 export const hookedApp = defineApp<State, Routes>({
   state: { n: 0 },
   restore: { maxAgeSeconds: 120 },
-  onPause: ({ state, phase, set, navigate, back }) => {
+  onPause: ({ state, phase, set, getState, navigate, back }) => {
     const n: number = state.n
     const p: AppPhase = phase
     set({ n: n + 1 })
@@ -87,6 +87,11 @@ export const hookedApp = defineApp<State, Routes>({
     navigate('detail')
     // @ts-expect-error unknown state key
     set({ missing: 1 })
+    set(current => ({ n: current.n + 1 }))
+    // @ts-expect-error an updater returns known keys only
+    set(() => ({ missing: 1 }))
+    const now: number = getState().n
+    void now
     back()
   },
   onResume: () => undefined,
@@ -117,3 +122,18 @@ export const badRestore = defineApp<State, Routes>({
     settings: () => screen({ body: [] }),
   },
 })
+
+// The app object: typed navigate, getState, and setState with an updater.
+typedApp.navigate('detail', { workout: 'swim' })
+typedApp.navigate('settings')
+// @ts-expect-error missing required params
+typedApp.navigate('detail')
+// @ts-expect-error unknown screen id
+typedApp.navigate('nope')
+// @ts-expect-error params passed to a param-less route
+typedApp.navigate('home', { x: 1 })
+untypedApp.navigate('anywhere', { any: 1 })
+typedApp.setState(state => ({ n: state.n + 1 }))
+// @ts-expect-error unknown state key
+typedApp.setState({ missing: 1 })
+export const current: number = typedApp.getState().n

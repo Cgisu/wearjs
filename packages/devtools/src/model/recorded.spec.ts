@@ -12,16 +12,16 @@ import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore } from '@wearjs/wearx'
 import {
   BACK_ACTION,
-  button,
-  card,
+  WButton,
+  WCard,
   defineApp,
-  list,
-  metric,
-  progressRing,
-  screen,
-  sectionHeader,
-  text,
-  toggle,
+  WList,
+  WMetric,
+  WProgressRing,
+  WScreen,
+  WSectionHeader,
+  WText,
+  WToggle,
 } from '@wearjs/ui'
 import type { ActionPayload, RenderPayload, UiHost } from '@wearjs/ui'
 import { bridgeErrorCount, filterCalls, isSlowPending, slowestCalls } from './bridge'
@@ -102,25 +102,25 @@ function recordSession(): DevtoolsEvent[] {
     },
     screens: {
       home: ({ state, set, navigate }) =>
-        screen({
+        WScreen({
           title: 'Home',
           body: [
-            sectionHeader('Today'),
-            metric({ label: 'Heart rate', value: vitals.select(s => s.hr), unit: 'bpm' }),
-            progressRing({ value: state.goal / 10000, label: 'Goal', color: 'accent' }),
-            list({
+            WSectionHeader('Today'),
+            WMetric({ label: 'Heart rate', value: vitals.select(s => s.hr), unit: 'bpm' }),
+            WProgressRing({ value: state.goal / 10000, label: 'Goal', color: 'accent' }),
+            WList({
               items: [
                 { id: 'run', label: 'Outdoor Run', detail: '5.2 km' },
                 { id: 'swim', label: 'Pool Swim' },
               ],
               onSelect: id => set({ selected: id }),
             }),
-            toggle({
+            WToggle({
               label: 'Haptics',
               value: state.haptics,
               onChange: value => set({ haptics: value }),
             }),
-            button({
+            WButton({
               label: 'Sync',
               onTap: () => {
                 void bridge.call('Storage', 'set', { key: 'workouts' })
@@ -130,19 +130,19 @@ function recordSession(): DevtoolsEvent[] {
                 bridge.deliverEvent('Health', 'heartRate', { bpm: 71 })
               },
             }),
-            button({
+            WButton({
               label: 'Details',
               onTap: () => navigate('details', { id: state.selected ?? 'none' }),
             }),
-            button({ label: 'Settings', onTap: () => navigate('settings') }),
-            button({ label: 'Vault', onTap: () => navigate('vault') }),
-            button({ label: 'Log', onTap: () => navigate('log') }),
-            button({ label: 'Goal +', onTap: () => set({ goal: state.goal + 500 }) }),
-            button({
+            WButton({ label: 'Settings', onTap: () => navigate('settings') }),
+            WButton({ label: 'Vault', onTap: () => navigate('vault') }),
+            WButton({ label: 'Log', onTap: () => navigate('log') }),
+            WButton({ label: 'Goal +', onTap: () => set({ goal: state.goal + 500 }) }),
+            WButton({
               label: 'Rename',
               onTap: () => set({ profile: { ...state.profile, name: 'Grace' } }),
             }),
-            button({
+            WButton({
               label: 'Explode',
               role: 'destructive',
               onTap: () => {
@@ -152,35 +152,35 @@ function recordSession(): DevtoolsEvent[] {
           ],
         }),
       details: ({ params }) =>
-        screen({
+        WScreen({
           title: 'Details',
           body: [
-            card({
-              body: [text(`Workout ${String(params.id)}`, { role: 'caption', color: 'muted' })],
+            WCard({
+              body: [WText(`Workout ${String(params.id)}`, { role: 'caption', color: 'muted' })],
             }),
           ],
         }),
       settings: {
         // A locked app sends the user to the PIN screen first.
         canEnter: ({ state }) => (state.unlocked ? true : { redirect: 'pin' }),
-        render: () => screen({ title: 'Settings', body: [text('Preferences')] }),
+        render: () => WScreen({ title: 'Settings', body: [WText('Preferences')] }),
       },
       pin: ({ set }) =>
-        screen({
+        WScreen({
           title: 'PIN',
-          body: [button({ label: 'Unlock', onTap: () => set({ unlocked: true }) })],
+          body: [WButton({ label: 'Unlock', onTap: () => set({ unlocked: true }) })],
         }),
       vault: {
         canEnter: () => false,
-        render: () => screen({ title: 'Vault', body: [] }),
+        render: () => WScreen({ title: 'Vault', body: [] }),
       },
       log: () => {
         // A long list that takes a while to build.
         clock += 30
-        return screen({
+        return WScreen({
           title: 'Log',
           body: [
-            list({
+            WList({
               items: Array.from({ length: 160 }, (_, i) => ({
                 id: `entry-${i}`,
                 label: `Workout entry number ${i}`,

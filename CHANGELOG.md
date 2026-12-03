@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- `WearError` has a documented set of codes: `CANCELLED`, `PERMISSION_DENIED`,
+  `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`,
+  `TIMEOUT`, `NATIVE_ERROR`, and the kept `INVALID_RESPONSE`,
+  `BRIDGE_NOT_FOUND` and `ASYNC_IMPL`; it also carries `plugin` and `method`.
+  A shell's failure message now rejects with `NATIVE_ERROR` (or the code the
+  message tells) instead of `INVALID_RESPONSE`, and `UnimplementedError` has
+  the code `NOT_IMPLEMENTED` instead of `UNIMPLEMENTED`. Migration: branch on
+  `error.code` with the new names; `INVALID_RESPONSE` now means only an
+  answer that could not be read.
+- Every plugin rejects a bad argument with a `WearError` whose code is
+  `INVALID_ARGUMENT` instead of a plain `Error`, and the development
+  fallbacks reject with the code a watch would. `SecureStorageError` extends
+  `WearError`. Migration: none for code that reads `message`; check
+  `error.code === 'INVALID_ARGUMENT'` instead of `instanceof Error` alone.
+- `__wearNativeResponse(callbackId, dataJson?, errorMessage?, errorCode?)`
+  takes an optional fourth argument: a known code is kept, anything else
+  becomes `NATIVE_ERROR`. Migration: none for shells; a custom host that
+  answers calls may pass a code.
+- `getBridge()` takes no argument; it uses the detected platform.
+  Migration: `getBridge(getPlatform())` → `getBridge()`.
+- `addListener` of Health, Motion, Location, PhoneLink, Sessions,
+  Notifications, Buttons and SignIn is typed by an exported events map
+  (`HealthEvents`, `MotionEvents`, `LocationEvents`, `PhoneLinkEvents`,
+  `SessionsEvents`, `NotificationsEvents`, `ButtonsEvents`, `SignInEvents`):
+  the listener receives the data of its event instead of an intersection of
+  all of them, and SignIn's `revoked` listener receives `{}`. Migration:
+  remove casts of the listener argument; type a listener as
+  `(data: HealthEvents['sample']) => void`.
+- `PluginListenerHandle.remove()` is synchronous on every plugin, PhoneLink
+  and Notifications included. Migration: `await handle.remove()` →
+  `handle.remove()`.
+- Plugins with permissions resolve one shape from `checkPermissions()` and
+  `requestPermissions()`, `{ [permission]: 'granted' | 'denied' | 'prompt' }`.
+  Health resolves `heartRate`, `steps`, `activeEnergy`, `dailySteps`,
+  `dailyDistance` and `dailyEnergy` instead of `{ granted, daily }` lists, and
+  gains `checkPermissions()`; Motion resolves `{ motion }` instead of
+  `{ display }` and gains `checkPermissions()`. Location (`{ location,
+precise }`) and Notifications (`{ display }`) are unchanged. Migration:
+  `(await Health.requestPermissions({ read: ['heartRate'] })).granted.includes('heartRate')`
+  → `(await Health.requestPermissions({ read: ['heartRate'] })).heartRate === 'granted'`;
+  `.display` of Motion → `.motion`.
+- `@wearjs/ui` exports the `W*` components as its builders; the lowercase
+  builders (`screen`, `text`, `metric`, …), `HandlerRegistry`,
+  `serializeScreen`, `renderPayload` and the `Store` class are no longer
+  exported. Migration: `screen(…)` → `WScreen(…)`, `text(…)` → `WText(…)`,
+  and so on for every node.
+- `GlanceOptions.props` of `defineGlance` is removed; it had no effect.
+  Migration: delete the `props` option.
+- `WearApp.navigate` is typed against the routes map like the `navigate` of
+  a screen's context. Migration: pass the params a route declares.
+- `WearConfig`, `WearCapabilities`, `WatchosConfig`, `WearosConfig` and
+  `WearNetworkConfig` move from `@wearjs/core` to `@wearjs/cli`, which reads
+  the file. Migration: `import type { WearConfig } from '@wearjs/cli'`.
+- The render-tree reference has no Builder column, and the inspector's node
+  reference has no `builder` field. Migration: use the component name.
+
 ### Changed
 
 - `@wearjs/core`, `@wearjs/wearx`, `@wearjs/ui` and the plugins also ship
@@ -66,6 +124,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ctx.set` and `WearApp.setState` take a function of the current state,
+  `set(state => ({ n: state.n + 1 }))`; `ctx.getState()` and
+  `WearApp.getState()` return the current state, which `ctx.state` (taken
+  when the context was made) does not after an `await`.
+- `BRIDGE_VERSION` and `getBridgeInfo()` in `@wearjs/core`: a shell declares
+  its protocol version in `globalThis.__wearBridgeVersion`; a development
+  build warns once when it is older than the runtime's. A shell without one
+  is accepted.
+- `invalidArgument`, `pluginError`, `sourceOfMessage`, `isWearErrorCode`,
+  `WEAR_ERROR_CODES`, `WearErrorSource`, `PermissionState`, `utf8Length`
+  and `createBridgePlugin(name)` (`call`, `on`, `pullQueue`) in
+  `@wearjs/core` for plugin authors; the built-in plugins use them.
+- Each plugin with events exports its events map and the union of its event
+  names (`HealthEvent`, `ButtonsEvent`, `SignInEvent`, `MotionEvent`, …);
+  Health exports `HealthPermission`, `HEALTH_PERMISSIONS`,
+  `DAILY_PERMISSIONS`, `HealthPermissionStatus` and
+  `HealthPermissionRequest`, Motion `MotionPermissionStatus`, and
+  `@wearjs/ui` `StateUpdate`.
+- The guide has a "Handling plugin errors" section.
 - The watchOS project has a `<Name>UnitTests` target with render-tree
   decoder tests (`UnitTests/RenderTreeDecodeTests.swift`), one for each Wear
   OS parser test and on the same payloads, which both generators take from

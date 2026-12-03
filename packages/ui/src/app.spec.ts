@@ -1259,3 +1259,54 @@ describe('failures on the render, hook and handler paths', () => {
     ])
   })
 })
+
+describe('state updates', () => {
+  it('takes an updater function, and getState reads the current state after an await', async () => {
+    const seen: number[] = []
+    let ctxGetState: (() => Readonly<{ n: number }>) | undefined
+    const app = defineApp<{ n: number }>({
+      state: { n: 1 },
+      screens: {
+        home: ctx => {
+          ctxGetState = ctx.getState
+          return screen({
+            title: String(ctx.state.n),
+            body: [
+              button({
+                label: 'Twice',
+                onTap: async () => {
+                  ctx.set(state => ({ n: state.n + 1 }))
+                  await Promise.resolve()
+                  ctx.set(state => ({ n: state.n + 1 }))
+                  seen.push(ctx.state.n, ctx.getState().n)
+                },
+              }),
+            ],
+          })
+        },
+      },
+    })
+    const { host, act, last } = makeHost()
+    app.start(host)
+    act({ handlerId: last().screen.body[0].onTap as string, renderId: last().renderId })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(seen).toEqual([1, 3])
+    expect(app.getState()).toEqual({ n: 3 })
+    expect(ctxGetState?.().n).toBe(3)
+    app.setState(state => ({ n: state.n * 10 }))
+    expect(app.getState().n).toBe(30)
+    expect(last().screen.title).toBe('30')
+    app.stop()
+  })
+
+  it('navigates from the app object like a screen does', () => {
+    const app = makeApp()
+    const { host, last } = makeHost()
+    app.start(host)
+    app.navigate('details')
+    expect(app.currentScreen()).toBe('details')
+    expect(last().screen.title).toBe('Details')
+    app.stop()
+  })
+})

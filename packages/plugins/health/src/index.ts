@@ -1,9 +1,10 @@
 import {
   EventEmitter,
-  getBridge,
-  getPlatform,
+  createBridgePlugin,
+  invalidArgument,
   onDevPluginEvent,
   registerPlugin,
+  type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -71,13 +72,47 @@ export interface HeartRateReading {
 }
 
 /**
- * Events pushed from native:
+ * Events pushed from native, with what each delivers:
  * - `sample`: a new {@link HealthSample} for a metric with live updates
  * - `workout`: the workout session changed state ({@link WorkoutState})
  * - `dailyTotals`: new {@link DailyTotals} while the app is in front (Wear OS
  *   delivers them in batches; watchOS when the store changes)
  */
-export type HealthEvent = 'sample' | 'workout' | 'dailyTotals'
+export interface HealthEvents {
+  sample: HealthSample
+  workout: WorkoutState
+  dailyTotals: DailyTotals
+}
+
+/** The name of a {@link HealthEvents} event. */
+export type HealthEvent = keyof HealthEvents
+
+/**
+ * What `requestPermissions` asks for and `checkPermissions` reports: reading
+ * a metric's samples (`heartRate`, `steps`, `activeEnergy`) and reading a
+ * daily total (`dailySteps`, `dailyDistance`, `dailyEnergy`).
+ */
+export type HealthPermission = HealthMetric | 'dailySteps' | 'dailyDistance' | 'dailyEnergy'
+
+/** Every {@link HealthPermission}. */
+export const HEALTH_PERMISSIONS: readonly HealthPermission[] = [
+  'heartRate',
+  'steps',
+  'activeEnergy',
+  'dailySteps',
+  'dailyDistance',
+  'dailyEnergy',
+]
+
+/** The state of every {@link HealthPermission}. */
+export type HealthPermissionStatus = Record<HealthPermission, PermissionState>
+
+/** The permission that reads each daily total. */
+export const DAILY_PERMISSIONS: Readonly<Record<DailyMetric, HealthPermission>> = {
+  steps: 'dailySteps',
+  distance: 'dailyDistance',
+  energy: 'dailyEnergy',
+}
 
 /** Checks the `metrics` of `getDailyTotals`: a non-empty list of known names. */
 export const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
@@ -86,11 +121,54 @@ export const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
     metrics.length === 0 ||
     metrics.some(metric => DAILY_METRICS.indexOf(metric as DailyMetric) < 0)
   ) {
-    throw new Error(
+    invalidArgument(
       `Health.getDailyTotals needs metrics from ${DAILY_METRICS.join(', ')}, e.g. { metrics: ['steps'] }`,
     )
   }
   return metrics as DailyMetric[]
+}
+
+/** Options of `requestPermissions`: the metrics to read (`read`) and the daily totals (`daily`). */
+export interface HealthPermissionRequest {
+  read?: HealthMetric[]
+  daily?: DailyMetric[]
+}
+
+interface CheckedRequest {
+  read: HealthMetric[]
+  daily: DailyMetric[]
+}
+
+const permissionRequest = (options: HealthPermissionRequest | undefined): CheckedRequest => {
+  const daily = options?.daily ?? []
+  if (daily.length > 0) checkDailyMetrics(daily)
+  return { read: options?.read ?? [], daily }
+}
+
+/**
+ * The permissions the app has asked about in this run. Without a check call
+ * in the shells, one never asked about is `prompt`.
+ */
+class PermissionMemo {
+  private known: Partial<HealthPermissionStatus> = {}
+
+  record(requested: CheckedRequest, granted: CheckedRequest): void {
+    for (const metric of requested.read) {
+      this.known[metric] = granted.read.indexOf(metric) >= 0 ? 'granted' : 'denied'
+    }
+    for (const metric of requested.daily) {
+      this.known[DAILY_PERMISSIONS[metric]] =
+        granted.daily.indexOf(metric) >= 0 ? 'granted' : 'denied'
+    }
+  }
+
+  status(): HealthPermissionStatus {
+    const status = {} as HealthPermissionStatus
+    for (const permission of HEALTH_PERMISSIONS) {
+      status[permission] = this.known[permission] ?? 'prompt'
+    }
+    return status
+  }
 }
 
 /**
@@ -101,16 +179,21 @@ export const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
  */
 export interface HealthPlugin {
   /**
-   * Request read access to the given metrics (`read`) and daily totals
-   * (`daily`). Resolves with what the user granted (never rejects on denial
-   * — check `granted` and `daily`). On watchOS HealthKit does not reveal a
-   * refused read, so the requested metrics come back once the prompt is
-   * answered, and a refused one later reads as no data.
+   * The state of every {@link HealthPermission}, without asking. HealthKit
+   * does not reveal read access on watchOS, and the Wear OS shell has no
+   * check call yet, so this reports what `requestPermissions` resolved in
+   * this run, and `prompt` for the rest.
    */
-  requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }>
+  checkPermissions(): Promise<HealthPermissionStatus>
+  /**
+   * Request read access to the given metrics (`read`) and daily totals
+   * (`daily`). Resolves with the state of every permission and never rejects
+   * on denial: a requested one is `granted` or `denied`, one not asked about
+   * is `prompt`. On watchOS HealthKit does not reveal a refused read, so the
+   * requested metrics come back `granted` once the prompt is answered, and a
+   * refused one later reads as no data.
+   */
+  requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus>
   /**
    * The latest heart rate. watchOS returns the newest sample the watch stored
    * (it measures on its own schedule; there is no on-demand reading outside a
@@ -144,34 +227,37 @@ export interface HealthPlugin {
    */
   endWorkout(options?: { save?: boolean }): Promise<void>
   /** Subscribe to a health event; await the handle and call `remove()` to stop. */
-  addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeHealth implements HealthPlugin {
-  async requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }> {
-    const daily = options?.daily ?? []
-    if (daily.length > 0) checkDailyMetrics(daily)
-    const result = await getBridge(getPlatform()).call<{
+  private native = createBridgePlugin('Health')
+  private permissions = new PermissionMemo()
+
+  async checkPermissions(): Promise<HealthPermissionStatus> {
+    return this.permissions.status()
+  }
+
+  async requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus> {
+    const request = permissionRequest(options)
+    const result = await this.native.call<{
       granted?: HealthMetric[]
       daily?: DailyMetric[]
-    }>('Health', 'requestPermissions', { read: options?.read ?? [], daily })
-    return { granted: result?.granted ?? [], daily: result?.daily ?? [] }
+    }>('requestPermissions', request)
+    this.permissions.record(request, { read: result?.granted ?? [], daily: result?.daily ?? [] })
+    return this.permissions.status()
   }
 
   async readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null> {
     const maxAgeMs = options?.maxAgeMs
     if (maxAgeMs !== undefined && (typeof maxAgeMs !== 'number' || !(maxAgeMs > 0))) {
-      throw new Error('Health.readHeartRate maxAgeMs must be a positive number of milliseconds')
+      invalidArgument('Health.readHeartRate maxAgeMs must be a positive number of milliseconds')
     }
-    const { reading } = await getBridge(getPlatform()).call<{ reading: HeartRateReading | null }>(
-      'Health',
+    const { reading } = await this.native.call<{ reading: HeartRateReading | null }>(
       'readHeartRate',
       maxAgeMs === undefined ? {} : { maxAgeMs },
     )
@@ -180,32 +266,30 @@ class BridgeHealth implements HealthPlugin {
 
   async getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals> {
     const metrics = checkDailyMetrics(options?.metrics)
-    return getBridge(getPlatform()).call<DailyTotals>('Health', 'getDailyTotals', { metrics })
+    return this.native.call<DailyTotals>('getDailyTotals', { metrics })
   }
 
   async startUpdates(options: { metric: HealthMetric }): Promise<void> {
-    await getBridge(getPlatform()).call('Health', 'startUpdates', options)
+    await this.native.call('startUpdates', options)
   }
 
   async stopUpdates(options: { metric: HealthMetric }): Promise<void> {
-    await getBridge(getPlatform()).call('Health', 'stopUpdates', options)
+    await this.native.call('stopUpdates', options)
   }
 
   async startWorkout(options: { activity: WorkoutActivity }): Promise<void> {
-    await getBridge(getPlatform()).call('Health', 'startWorkout', options)
+    await this.native.call('startWorkout', options)
   }
 
   async endWorkout(options?: { save?: boolean }): Promise<void> {
-    await getBridge(getPlatform()).call('Health', 'endWorkout', options ?? {})
+    await this.native.call('endWorkout', options ?? {})
   }
 
-  async addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  async addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    return getBridge(getPlatform()).addListener('Health', event, data =>
-      listener((data ?? {}) as HealthSample & WorkoutState & DailyTotals),
-    )
+    return this.native.on(event, data => listener((data ?? {}) as HealthEvents[E]))
   }
 }
 
@@ -230,15 +314,27 @@ export class DevHealth implements HealthPlugin {
   /** What `readHeartRate` reports; set it in tests. */
   heartRate: HeartRateReading | null = null
 
-  async requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }> {
-    const daily = options?.daily ?? []
-    if (daily.length > 0) checkDailyMetrics(daily)
-    for (const metric of options?.read ?? []) this.granted.add(metric)
-    for (const metric of daily) this.grantedDaily.add(metric)
-    return { granted: [...this.granted], daily: [...this.grantedDaily] }
+  async checkPermissions(): Promise<HealthPermissionStatus> {
+    return this.status()
+  }
+
+  async requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus> {
+    const request = permissionRequest(options)
+    for (const metric of request.read) this.granted.add(metric)
+    for (const metric of request.daily) this.grantedDaily.add(metric)
+    return this.status()
+  }
+
+  private status(): HealthPermissionStatus {
+    const status = {} as HealthPermissionStatus
+    for (const permission of HEALTH_PERMISSIONS) status[permission] = 'prompt'
+    this.granted.forEach(metric => {
+      status[metric] = 'granted'
+    })
+    this.grantedDaily.forEach(metric => {
+      status[DAILY_PERMISSIONS[metric]] = 'granted'
+    })
+    return status
   }
 
   async readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null> {
@@ -281,15 +377,15 @@ export class DevHealth implements HealthPlugin {
     this.events.emit('workout', this.workout)
   }
 
-  async addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  async addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     return this.events.addListener(event, listener as (data: unknown) => void)
   }
 
   /** Simulate a health event in dev/tests. */
-  emit(event: HealthEvent, data: HealthSample | WorkoutState | DailyTotals): void {
+  emit<E extends HealthEvent>(event: E, data: HealthEvents[E]): void {
     this.events.emit(event, data)
   }
 }
@@ -304,7 +400,7 @@ export const Health = registerPlugin<HealthPlugin>('Health', {
     const health = new DevHealth()
     // Events the developer tools send reach the fallback as native events reach a watch.
     onDevPluginEvent('Health', (event, data) =>
-      health.emit(event as HealthEvent, data as HealthSample),
+      health.emit(event as HealthEvent, data as HealthEvents[HealthEvent]),
     )
     return health
   },

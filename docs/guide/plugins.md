@@ -4,7 +4,7 @@ A plugin is a JavaScript API for something the watch provides: vibration, storag
 
 ## The bridge
 
-The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts a JSON message with `callbackId`, `plugin`, `method`, and `args`. The native handler for that plugin answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorMessage)`, which settles the promise, and it can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`) and falls back to `dev`.
+The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts a JSON message with `callbackId`, `plugin`, `method`, and `args`. The native handler for that plugin answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`, which settles the promise, and it can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`) and falls back to `dev`.
 
 ```js
 // run
@@ -40,7 +40,67 @@ defineApp({
 
 Keep the `watchos` and `wearos` factories synchronous. On both watches the implementation is resolved when the plugin is registered (the Wear OS engine has no `Proxy`, and watchOS does the same so that both behave alike); a factory that returns a promise is rejected with `Plugin "<name>" needs a synchronous implementation on <platform>`. In development (`dev`), the implementation is resolved on the first call and a factory may be asynchronous, so asynchronous factories belong on `dev`. Every method of a registered plugin returns a promise, a method that throws synchronously rejects instead, and the plugin object can be awaited or returned from an async function. With no implementation for the platform and no `dev` entry, registration throws `"<name>" has no implementation for platform "<platform>"` on a watch, and in development the first call rejects with it. A method the implementation does not have is `undefined` on a watch, so calling it throws a `TypeError`; in development the call rejects.
 
-A call on the bridge can be given a timeout (`getBridge(platform).call(plugin, method, args, { timeoutMs })`); it then rejects with a `WearError` whose code is `TIMEOUT` when the host never answers. Without one, a handler that never completes leaves the promise pending.
+A call on the bridge can be given a timeout (`getBridge().call(plugin, method, args, { timeoutMs })`); it then rejects with a `WearError` whose code is `TIMEOUT` when the host never answers. Without one, a handler that never completes leaves the promise pending.
+
+The bridge protocol has a version, `BRIDGE_VERSION` in `@wearjs/core`. A shell declares the version it speaks in `globalThis.__wearBridgeVersion`, and `getBridgeInfo()` returns `{ version, shellVersion, compatible }`. A shell that declares no version is accepted; a development build warns once when the shell declares an older one.
+
+## Handling plugin errors
+
+Every plugin call rejects with a `WearError` from `@wearjs/core`. Its `code` tells the reason, `plugin` and `method` name the call, and the message says it in words for people. Branch on `code`; the message may change.
+
+| `code`              | Reason                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `CANCELLED`         | The user dismissed a prompt or a sheet.                                                               |
+| `PERMISSION_DENIED` | A permission the call needs is not granted.                                                           |
+| `UNAVAILABLE`       | The watch, the platform or the phone cannot do it now: no sensor, location off, phone not reachable.  |
+| `DISABLED`          | The plugin's capability is off in `wear.config.json`, or the feature is not set up for the app.       |
+| `NOT_IMPLEMENTED`   | The plugin has no implementation for the platform.                                                    |
+| `INVALID_ARGUMENT`  | An argument is outside the documented limits; the plugin checks it before anything reaches the shell. |
+| `TIMEOUT`           | No answer within the time the call allows.                                                            |
+| `NATIVE_ERROR`      | The shell reported a failure with no more specific code.                                              |
+| `INVALID_RESPONSE`  | The shell's answer could not be read.                                                                 |
+
+```js
+// run
+import { WearError } from '@wearjs/core'
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+import { PhoneLink } from '@wearjs/plugin-phone-link'
+
+const describe = error => {
+  if (!(error instanceof WearError)) return 'failed'
+  if (error.code === 'UNAVAILABLE') return 'phone away'
+  if (error.code === 'DISABLED') return 'phone link off'
+  if (error.code === 'INVALID_ARGUMENT') return 'bad message'
+  return 'failed'
+}
+
+defineApp({
+  state: { status: '...' },
+  screens: {
+    home: {
+      render: ({ state }) => WScreen({ title: 'Sync', body: [WText(state.status)] }),
+      onEnter: async ({ set }) => {
+        try {
+          // In development no phone is reachable, so this rejects with UNAVAILABLE.
+          await PhoneLink.send({ message: { kind: 'sync' } })
+          set({ status: 'sent' })
+        } catch (error) {
+          set({ status: describe(error) })
+        }
+      },
+    },
+  },
+}).start()
+// expect: Sync
+```
+
+The development fallbacks reject with the same codes as a watch. A shell answers a failed call with a message and, from bridge version 1, an optional code (`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`); a known code is kept, and a failure without one gets the code its message tells (the shells word the common reasons the same way on both platforms), else `NATIVE_ERROR`. The plugins still export the messages they produce (`SIGN_IN_MESSAGES`, `SPEECH_MESSAGES`, `ATTESTATION_MESSAGES`, `UNREACHABLE_MESSAGE`, `PENDING_LIMIT_MESSAGE`) for the reasons one code covers, for example which of the speech engine's failures happened.
+
+## Events and permissions
+
+Plugins with events have one `addListener(event, listener)`: the event names and what each delivers are an exported map per plugin (`HealthEvents`, `MotionEvents`, `LocationEvents`, `PhoneLinkEvents`, `SessionsEvents`, `NotificationsEvents`, `ButtonsEvents`, `SignInEvents`), so the listener's argument is typed by the event name. `addListener` resolves a handle; its `remove()` is synchronous on every plugin, and the listener receives nothing after it returns.
+
+Plugins with permissions (Health, Motion, Location, Notifications) have `checkPermissions()` and `requestPermissions()`. Both resolve an object with one entry per permission, each `granted`, `denied`, or `prompt` while the user has not been asked; `requestPermissions` never rejects on denial. Where the shell has no check call (Health and Motion for now), `checkPermissions` reports what `requestPermissions` resolved since the app started, and `prompt` until the app has asked. A plugin adds a boolean only where it carries information of its own, such as `precise` of Location.
 
 ## Haptics
 
@@ -168,7 +228,7 @@ defineApp({
 
 ## Health
 
-`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `requestPermissions({ read })` (resolves with the subset that was `granted`, and does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
+`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `checkPermissions()` and `requestPermissions({ read, daily })` (resolve `granted`, `denied` or `prompt` for each metric, `heartRate`, `steps`, `activeEnergy`, and each daily total, `dailySteps`, `dailyDistance`, `dailyEnergy`; a request does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
 
 Status: with `capabilities.health` set to `true`, both shells read the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the two platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
 
@@ -177,7 +237,7 @@ With the capability on, `wear.config.json` has to hold the two texts the watchOS
 Things the app should know:
 
 - On watchOS, heart rate is sampled at workout frequency only during a workout. Outside one, the system's own rate applies.
-- On watchOS, `granted` lists the requested metrics once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples.
+- On watchOS, the requested metrics come back `granted` once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples. `checkPermissions()` reports what `requestPermissions` resolved since the app started, and `prompt` for the rest: HealthKit does not reveal read access, and the Wear OS shell has no check call yet.
 - `endWorkout()` saves the finished workout to Apple Health unless `save` is `false`. On Wear OS the option has no effect.
 - On Wear OS, steps and energy are available during a workout only, and energy is the platform's total calories, which include the basal rate.
 - On a physical watch, heart rate needs the watch to be worn.
@@ -202,9 +262,9 @@ defineApp({
           ],
         }),
       onEnter: async ({ set }) => {
-        const { granted } = await Health.requestPermissions({ read: ['heartRate'] })
-        set({ granted: granted.includes('heartRate') ? 'granted' : 'denied' })
-        if (granted.includes('heartRate')) {
+        const { heartRate } = await Health.requestPermissions({ read: ['heartRate'] })
+        set({ granted: heartRate })
+        if (heartRate === 'granted') {
           await Health.addListener('sample', sample => set({ hr: sample.value }))
           await Health.startUpdates({ metric: 'heartRate' })
         }
@@ -319,13 +379,13 @@ The native contract is in the [package README](../../packages/plugins/sessions/R
 
 ## Motion
 
-`@wearjs/plugin-motion` reads the motion sensors while the app is in front: `getAvailability()`, `requestPermissions()` (for steps and altitude), `startUpdates({ sensor, hz? })`, `stopUpdates({ sensor })`, and one event per sensor. The accelerometer reads m/s² with gravity included and the gyroscope rad/s, both in batches of `{ x, y, z, t }` samples; `steps` counts from the start of the updates, and `altitude` gives meters relative to the first reading with the air pressure in kPa.
+`@wearjs/plugin-motion` reads the motion sensors while the app is in front: `getAvailability()`, `checkPermissions()` and `requestPermissions()` (`{ motion }`, for steps and altitude; `checkPermissions` reports `prompt` until the app has asked), `startUpdates({ sensor, hz? })`, `stopUpdates({ sensor })`, and one event per sensor. The accelerometer reads m/s² with gravity included and the gyroscope rad/s, both in batches of `{ x, y, z, t }` samples; `steps` counts from the start of the updates, and `altitude` gives meters relative to the first reading with the air pressure in kPa.
 
 ```ts
 import { Motion } from '@wearjs/plugin-motion'
 
 await Motion.addListener('steps', ({ steps }) => console.log('steps so far', steps))
-if ((await Motion.requestPermissions()).display === 'granted') {
+if ((await Motion.requestPermissions()).motion === 'granted') {
   await Motion.startUpdates({ sensor: 'steps' })
 }
 ```
@@ -626,15 +686,19 @@ A plugin that reaches native code has three parts: a JavaScript API, a handler r
 **JavaScript.** Call the bridge from the watch implementations and keep a fallback for `dev`:
 
 ```ts
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, invalidArgument, registerPlugin } from '@wearjs/core'
 
 interface GreeterPlugin {
   greet(options: { name: string }): Promise<{ greeting: string }>
 }
 
 class BridgeGreeter implements GreeterPlugin {
-  greet(options: { name: string }): Promise<{ greeting: string }> {
-    return getBridge(getPlatform()).call('Greeter', 'greet', options)
+  // The bridge as this plugin sees it: call(method, args, options), on(event, listener).
+  private native = createBridgePlugin('Greeter')
+
+  async greet(options: { name: string }): Promise<{ greeting: string }> {
+    if (typeof options?.name !== 'string') invalidArgument('Greeter.greet needs a name')
+    return this.native.call('greet', options)
   }
 }
 
@@ -652,7 +716,7 @@ export const Greeter = registerPlugin<GreeterPlugin>('Greeter', {
 | watchOS  | `platforms/watchos/Native/AppPlugins.swift`                   |
 | Wear OS  | `platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` |
 
-A handler receives the method name, the arguments as a JSON string, and a completion function. It completes with a JSON result and no error, or with no result and an error message, which rejects the promise in JavaScript.
+A handler receives the method name, the arguments as a JSON string, and a completion function. It completes with a JSON result and no error, or with no result and an error message, which rejects the promise in JavaScript with a `WearError` that names the plugin and the method. `createBridgePlugin(name)` gives the JavaScript side `call`, `on`, and `pullQueue` for a queue the shell holds until the script takes it; `invalidArgument(message)` rejects an argument with the code `INVALID_ARGUMENT`.
 
 ```swift
 func registerAppPlugins(_ runtime: WearRuntime) {

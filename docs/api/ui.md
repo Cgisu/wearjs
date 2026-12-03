@@ -6,44 +6,13 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 ## Contents
 
-- Functions: [`button`](#button), [`card`](#card), [`chip`](#chip), [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`divider`](#divider), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`icon`](#icon), [`image`](#image), [`indexOfValue`](#indexofvalue), [`list`](#list), [`metric`](#metric), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`progressRing`](#progressring), [`renderPayload`](#renderpayload), [`screen`](#screen), [`sectionHeader`](#sectionheader), [`serializeScreen`](#serializescreen), [`slider`](#slider), [`sliderRange`](#sliderrange), [`spacer`](#spacer), [`stepper`](#stepper), [`stepperRange`](#stepperrange), [`text`](#text), [`toggle`](#toggle), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
-- Classes: [`HandlerRegistry`](#handlerregistry), [`Store`](#store), [`WearApp`](#wearapp)
+- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
+- Classes: [`WearApp`](#wearapp)
 - Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`SCHEMA_VERSION`](#schema_version), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload-1), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen-1), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
-
-### `button`
-
-```ts
-function button(props: {
-  label: string
-  onTap: TapHandler
-  role?: 'primary' | 'destructive'
-  icon?: IconName
-  primaryAction?: boolean
-}): AuthoredButton
-```
-
-### `card`
-
-```ts
-function card(props: { body: AuthoredBodyNode[] }): AuthoredCard
-```
-
-### `chip`
-
-```ts
-function chip(props: {
-  label: string
-  selected?: boolean
-  icon?: IconName
-  onTap: TapHandler
-}): AuthoredChip
-```
-
-A compact pill that is tapped, optionally drawn as selected.
 
 ### `defineApp`
 
@@ -83,12 +52,6 @@ function defineTheme(theme: GlanceTheme): void
 Override the semantic palette for this app. Colors are validated and
 normalized to lowercase `#rrggbb`; running apps re-render with the new theme.
 
-### `divider`
-
-```ts
-function divider(): DividerNode
-```
-
 ### `formatNumber`
 
 ```ts
@@ -105,28 +68,6 @@ function highestIndex(range: StepRange): number | undefined
 
 Index of the last grid value, or undefined when there is no upper bound.
 
-### `icon`
-
-```ts
-function icon(props: { name: IconName; color?: GlanceColor; size?: IconSize }): IconNode
-```
-
-### `image`
-
-```ts
-function image(props: {
-  src: string
-  alt?: string
-  height?: number
-  fit?: ImageFit
-  radius?: number
-}): ImageNode
-```
-
-A picture bundled with the app: `src` is `assets/<file>` relative to the app
-directory. The builder does not check `src`; `validatePayload` does, and the
-shells re-check it before opening a file.
-
 ### `indexOfValue`
 
 ```ts
@@ -134,23 +75,6 @@ function indexOfValue(range: StepRange, value: number): number
 ```
 
 The index nearest to `value`, kept inside the bounds.
-
-### `list`
-
-```ts
-function list(props: { items: ListItem[]; onSelect?: SelectHandler }): AuthoredList
-```
-
-### `metric`
-
-```ts
-function metric(props: {
-  label: string
-  value: string | number
-  unit?: string
-  color?: GlanceColor
-}): MetricNode
-```
 
 ### `parseDecimal`
 
@@ -171,66 +95,6 @@ the text is not a plain decimal, or the number lies outside the bounds
 (beyond a tolerance of 1e-9, relative); otherwise returns the nearest grid
 value, so `"0.30000000000000004"` on a 0.1 grid is 0.3.
 
-### `progressRing`
-
-```ts
-function progressRing(props: {
-  value: number
-  label?: string
-  color?: GlanceColor
-}): ProgressRingNode
-```
-
-### `renderPayload`
-
-```ts
-function renderPayload(
-  screen: ScreenNode,
-  canGoBack: boolean,
-  renderId?: number,
-  depth?: number,
-): RenderPayload
-```
-
-### `screen`
-
-```ts
-function screen(props: { title?: string; body: AuthoredBodyNode[] }): AuthoredScreen
-```
-
-### `sectionHeader`
-
-```ts
-function sectionHeader(label: string): SectionHeaderNode
-```
-
-### `serializeScreen`
-
-```ts
-function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode
-```
-
-Turn an authored screen into a JSON-safe schema screen, registering its
-interaction handlers into `registry`. A screen has at most one primary
-action: the platforms give the gesture or button to a single control.
-
-### `slider`
-
-```ts
-function slider(props: {
-  value: number
-  min?: number
-  max?: number
-  step?: number
-  label?: string
-  color?: GlanceColor
-  onChange: NumberChangeHandler
-}): AuthoredSlider
-```
-
-Pick a number in a range. `onChange` receives a number on the step grid
-from `min` (see `stepping.ts`); `validatePayload` checks the range.
-
 ### `sliderRange`
 
 ```ts
@@ -239,28 +103,6 @@ function sliderRange(node: { min?: number; max?: number; step?: number }): StepR
 
 Defaults and anchor of a slider: min 0, max 1, step a tenth of the range.
 
-### `spacer`
-
-```ts
-function spacer(): SpacerNode
-```
-
-### `stepper`
-
-```ts
-function stepper(props: {
-  value: number
-  min?: number
-  max?: number
-  step?: number
-  label?: string
-  unit?: string
-  onChange: NumberChangeHandler
-}): AuthoredStepper
-```
-
-Raise or lower a number one step at a time; a bound left out leaves that side open.
-
 ### `stepperRange`
 
 ```ts
@@ -268,18 +110,6 @@ function stepperRange(node: { value: number; min?: number; max?: number; step?: 
 ```
 
 Anchor and defaults of a stepper: step 1, anchored at `min`, else at the current value.
-
-### `text`
-
-```ts
-function text(value: string, props?: { role?: TextRole; color?: GlanceColor }): TextNode
-```
-
-### `toggle`
-
-```ts
-function toggle(props: { label: string; value: boolean; onChange: ChangeHandler }): AuthoredToggle
-```
 
 ### `valueAtIndex`
 
@@ -301,7 +131,7 @@ function WButton(props: {
 }): AuthoredButton
 ```
 
-[`button`](#button) under its component name.
+A button; `onTap` runs when it is tapped. `primaryAction` gives it a hardware button.
 
 ### `WCard`
 
@@ -309,7 +139,7 @@ function WButton(props: {
 function WCard(props: { body: AuthoredBodyNode[] }): AuthoredCard
 ```
 
-[`card`](#card) under its component name.
+A rounded group of nodes.
 
 ### `WChip`
 
@@ -322,7 +152,7 @@ function WChip(props: {
 }): AuthoredChip
 ```
 
-[`chip`](#chip) under its component name.
+A compact pill that is tapped, optionally drawn as selected.
 
 ### `WDivider`
 
@@ -330,7 +160,7 @@ function WChip(props: {
 function WDivider(): DividerNode
 ```
 
-[`divider`](#divider) under its component name.
+A thin line between two groups.
 
 ### `WIcon`
 
@@ -338,7 +168,7 @@ function WDivider(): DividerNode
 function WIcon(props: { name: IconName; color?: GlanceColor; size?: IconSize }): IconNode
 ```
 
-[`icon`](#icon) under its component name.
+A symbol from the icon table, drawn by the platform's own icon set.
 
 ### `WImage`
 
@@ -352,7 +182,9 @@ function WImage(props: {
 }): ImageNode
 ```
 
-[`image`](#image) under its component name.
+A picture bundled with the app: `src` is `assets/<file>` relative to the app
+directory. The component does not check `src`; `validatePayload` does, and
+the shells check it again before opening a file.
 
 ### `WList`
 
@@ -360,7 +192,7 @@ function WImage(props: {
 function WList(props: { items: ListItem[]; onSelect?: SelectHandler }): AuthoredList
 ```
 
-[`list`](#list) under its component name.
+Tappable rows; `onSelect` receives the id of the row the user chose.
 
 ### `WMetric`
 
@@ -373,7 +205,7 @@ function WMetric(props: {
 }): MetricNode
 ```
 
-[`metric`](#metric) under its component name.
+A labelled value with an optional unit; a number `value` is converted to a string.
 
 ### `WProgressRing`
 
@@ -385,7 +217,7 @@ function WProgressRing(props: {
 }): ProgressRingNode
 ```
 
-[`progressRing`](#progressring) under its component name.
+A ring that fills from 0 to 1; values outside that range are clamped.
 
 ### `WScreen`
 
@@ -393,10 +225,7 @@ function WProgressRing(props: {
 function WScreen(props: { title?: string; body: AuthoredBodyNode[] }): AuthoredScreen
 ```
 
-The built-in `W*` component layer — the blessed authoring surface. Each
-`W*` component is a node builder under a branded, PascalCase name; call
-them like components (`WMetric({ label, value })`) and compose by nesting.
-The lowercase builders remain the internal node primitives.
+The root of a render tree: an optional `title` and the `body` nodes, top to bottom.
 
 ### `WSectionHeader`
 
@@ -404,7 +233,7 @@ The lowercase builders remain the internal node primitives.
 function WSectionHeader(label: string): SectionHeaderNode
 ```
 
-[`sectionHeader`](#sectionheader) under its component name.
+A heading above a group of rows: the label is its only argument.
 
 ### `WSlider`
 
@@ -420,7 +249,8 @@ function WSlider(props: {
 }): AuthoredSlider
 ```
 
-[`slider`](#slider) under its component name.
+Pick a number in a range. `onChange` receives a number on the step grid
+from `min`; `validatePayload` checks the range.
 
 ### `WSpacer`
 
@@ -428,7 +258,7 @@ function WSlider(props: {
 function WSpacer(): SpacerNode
 ```
 
-[`spacer`](#spacer) under its component name.
+Empty space between two nodes.
 
 ### `WStepper`
 
@@ -444,7 +274,7 @@ function WStepper(props: {
 }): AuthoredStepper
 ```
 
-[`stepper`](#stepper) under its component name.
+Raise or lower a number one step at a time; a bound left out leaves that side open.
 
 ### `WText`
 
@@ -452,7 +282,7 @@ function WStepper(props: {
 function WText(value: string, props?: { role?: TextRole; color?: GlanceColor }): TextNode
 ```
 
-[`text`](#text) under its component name.
+A line of text: the value first, then an optional `role` and `color`.
 
 ### `WToggle`
 
@@ -460,48 +290,9 @@ function WText(value: string, props?: { role?: TextRole; color?: GlanceColor }):
 function WToggle(props: { label: string; value: boolean; onChange: ChangeHandler }): AuthoredToggle
 ```
 
-[`toggle`](#toggle) under its component name.
+An on/off row; `onChange` receives the new value as a boolean.
 
 ## Classes
-
-### `HandlerRegistry`
-
-```ts
-class HandlerRegistry {
-  register(handler: SelectHandler | TapHandler | ValueHandler): string
-  registerNumber(handler: (value: number) => void, range: StepRange, what: string): string
-  dispatch(handlerId: string, value?: string, context?: string): boolean
-  size(): number
-}
-```
-
-Handlers live in JS; the render tree carries stable string ids for them.
-A registry is rebuilt on every render so stale handlers cannot leak
-across renders.
-
-- `registerNumber`: Register a handler that receives a number. The renderer's string is parsed
-  and snapped to the step grid of `range`; a string that is not a plain
-  decimal, or a number outside the range, throws before the handler runs, so
-  a faulty renderer cannot put NaN or a stray number into app state. The
-  throw is reported the way any handler error is.
-- `dispatch`: Run a handler; false when the id is unknown. A synchronous throw reaches
-  the caller. When the handler is async, the rejection of its promise is
-  reported with `context` (`handler` when left out).
-
-### `Store`
-
-```ts
-class Store<S extends object> {
-  constructor(state: S)
-  get(): Readonly<S>
-  set(partial: Partial<S>): void
-  subscribe(listener: StoreListener): () => void
-}
-```
-
-A tiny reactive store: `set` merges partial state and notifies
-subscribers once per call. Watch apps are small; there is no need for
-selectors or batching machinery.
 
 ### `WearApp`
 
@@ -510,17 +301,24 @@ class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   constructor(definition: AppDefinition<S, R>)
   start(host?: UiHost): void
   stop(): void
-  navigate(screenId: string, params?: RouteParams): void
+  navigate<K extends keyof R & string>(...args: NavigateArgs<R, K>): void
   back(): void
-  setState(partial: Partial<S>): void
+  setState(update: StateUpdate<S>): void
+  getState(): Readonly<S>
   currentScreen(): string
 }
 ```
 
 - `start`: Start rendering. Uses the native bridge on watches unless a host is injected.
+- `navigate`: Push a screen onto the navigation stack, optionally with route params,
+  from outside a screen; typed against the app's routes map like the
+  `navigate` of a screen's context.
 - `setState`: Merge state from outside a screen handler and re-render — for async
-  sources like sensor streams, timers, and fetch. Inside a screen use the
-  `set` from its context; this is the same store, reachable anywhere.
+  sources like sensor streams, timers, and fetch. Takes the changed keys,
+  or a function of the current state that returns them. Inside a screen
+  use the `set` from its context; this is the same store, reachable
+  anywhere.
+- `getState`: The current app state.
 - `currentScreen`: Current screen id (top of the navigation stack).
 
 ## Constants
@@ -619,7 +417,8 @@ The payload native sends back when the user acts.
 interface AppContext<S extends object, R = DefaultRoutes> {
   state: Readonly<S>
   phase: AppPhase
-  set(partial: Partial<S>): void
+  set(update: StateUpdate<S>): void
+  getState(): Readonly<S>
   navigate: NavigateFn<R>
   back(): void
 }
@@ -628,8 +427,11 @@ interface AppContext<S extends object, R = DefaultRoutes> {
 What an app hook (`onResume`, `onPause`) receives: the app state, the phase
 the app moved to, and the same `set`, `navigate` and `back` a screen has.
 
+- `state`: The state when the hook was called; read `getState()` after an `await`.
 - `phase`: The phase the app moved to: `active` in `onResume`, `inactive` or `background` in `onPause`.
-- `set`: Merge state; triggers a re-render of the current screen.
+- `set`: Merge state; triggers a re-render of the current screen. Takes the
+  changed keys, or a function of the current state that returns them.
+- `getState`: The current state, which a `set` since the hook was called has changed.
 - `navigate`: Push a screen onto the navigation stack, optionally with route params.
 - `back`: Pop the navigation stack (no-op at the root).
 
@@ -778,14 +580,12 @@ A hairline separator between items.
 
 ```ts
 interface GlanceOptions<P extends object, R> {
-  props?: Record<string, unknown>
   render: (props: P) => R
 }
 ```
 
 Options for [`defineGlance`](#defineglance).
 
-- `props`: Optional prop names, for docs and future runtime validation.
 - `render`: Produce the render tree from props.
 
 ### `GlanceTheme`
@@ -938,7 +738,8 @@ interface RestoreOptions {
 interface ScreenContext<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> {
   state: Readonly<S>
   params: Readonly<ParamsOf<R, K>>
-  set(partial: Partial<S>): void
+  set(update: StateUpdate<S>): void
+  getState(): Readonly<S>
   navigate: NavigateFn<R>
   back(): void
 }
@@ -946,10 +747,13 @@ interface ScreenContext<S extends object, R = DefaultRoutes, K extends keyof R =
 
 What a screen function receives.
 
+- `state`: The state when the context was made; read `getState()` after an `await`.
 - `params`: Route params passed to this screen by the `navigate` that pushed it —
   `{}` at the root and whenever a screen is entered without params. Restored
   from the stack frame on back, so a screen sees the same params each visit.
-- `set`: Merge state; triggers a re-render of the current screen.
+- `set`: Merge state; triggers a re-render of the current screen. Takes the
+  changed keys, or a function of the current state that returns them.
+- `getState`: The current state, which a `set` since the context was made has changed.
 - `navigate`: Push a screen onto the navigation stack, optionally with route params.
 - `back`: Pop the navigation stack (no-op at the root).
 
@@ -1288,6 +1092,14 @@ type ScreenFn<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> 
 ```ts
 type SelectHandler = (itemId: string) => void
 ```
+
+### `StateUpdate`
+
+```ts
+type StateUpdate<S> = Partial<S> | ((state: Readonly<S>) => Partial<S>)
+```
+
+A state change: the changed keys, or a function of the current state that returns them.
 
 ### `TapHandler`
 

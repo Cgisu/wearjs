@@ -91,23 +91,23 @@ file is missing. Neither command uploads.
 ## The app model
 
 ```js
-import { defineApp, screen, metric, list, button } from '@wearjs/ui'
+import { defineApp, WScreen, WMetric, WList, WButton } from '@wearjs/ui'
 
 const app = defineApp({
   state: { hr: 72 },
   screens: {
     home: ({ state, set, navigate }) =>
-      screen({
+      WScreen({
         title: 'Workouts',
         body: [
-          metric({ label: 'Heart rate', value: state.hr, unit: 'bpm', color: 'accent' }),
-          list({
+          WMetric({ label: 'Heart rate', value: state.hr, unit: 'bpm', color: 'accent' }),
+          WList({
             items: [{ id: 'run', label: 'Outdoor Run' }],
             onSelect: id => navigate('detail'),
           }),
         ],
       }),
-    detail: ({ state }) => screen({ title: 'Workout', body: [/* … */] }),
+    detail: ({ state }) => WScreen({ title: 'Workout', body: [/* … */] }),
   },
 })
 

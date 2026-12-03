@@ -1,9 +1,12 @@
 import {
   EventEmitter,
-  getBridge,
+  createBridgePlugin,
   getPlatform,
+  invalidArgument,
   onDevPluginEvent,
+  pluginError,
   registerPlugin,
+  type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -51,6 +54,25 @@ export interface AltitudeReading {
 
 export type MotionAvailability = Record<MotionSensor, boolean>
 
+/** What each sensor's event delivers; the event names are the {@link MotionSensor} names. */
+export interface MotionEvents {
+  accelerometer: AxisBatch
+  gyroscope: AxisBatch
+  steps: StepsReading
+  altitude: AltitudeReading
+}
+
+/** The name of a {@link MotionEvents} event: a {@link MotionSensor}. */
+export type MotionEvent = keyof MotionEvents
+
+/**
+ * `motion`: what steps and altitude need (Core Motion's motion permission on
+ * watchOS; activity recognition on Wear OS). The axis sensors need none.
+ */
+export interface MotionPermissionStatus {
+  motion: PermissionState
+}
+
 /** The default and the highest sampling rate of the axis sensors, per second. */
 export const DEFAULT_RATE_HZ = 10
 export const MAX_RATE_HZ = 50
@@ -60,7 +82,7 @@ export const STANDARD_GRAVITY = 9.80665
 
 const checkSensor = (method: string, sensor: unknown): MotionSensor => {
   if (MOTION_SENSORS.indexOf(sensor as MotionSensor) < 0) {
-    throw new Error(`Motion.${method} needs a sensor from ${MOTION_SENSORS.join(', ')}`)
+    invalidArgument(`Motion.${method} needs a sensor from ${MOTION_SENSORS.join(', ')}`)
   }
   return sensor as MotionSensor
 }
@@ -68,9 +90,9 @@ const checkSensor = (method: string, sensor: unknown): MotionSensor => {
 const checkRate = (hz: unknown): number => {
   if (hz === undefined) return DEFAULT_RATE_HZ
   if (typeof hz !== 'number' || !isFinite(hz) || hz <= 0 || hz > MAX_RATE_HZ) {
-    throw new Error(`Motion.startUpdates hz must be above 0 and at most ${MAX_RATE_HZ}`)
+    invalidArgument(`Motion.startUpdates hz must be above 0 and at most ${MAX_RATE_HZ}`)
   }
-  return hz
+  return hz as number
 }
 
 /**
@@ -83,12 +105,18 @@ export interface MotionPlugin {
   /** Which sensors this watch has. */
   getAvailability(): Promise<MotionAvailability>
   /**
+   * Whether steps and altitude may be read, without asking. The shells have
+   * no check call yet, so this is what `requestPermissions` resolved in this
+   * run, else `prompt`.
+   */
+  checkPermissions(): Promise<MotionPermissionStatus>
+  /**
    * Ask for what steps and altitude need (Core Motion's motion permission on
    * watchOS; activity recognition on Wear OS). The axis sensors need none.
-   * Resolves `{ display: 'granted' | 'denied' | 'prompt' }` and never rejects
+   * Resolves `{ motion: 'granted' | 'denied' | 'prompt' }` and never rejects
    * on denial.
    */
-  requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }>
+  requestPermissions(): Promise<MotionPermissionStatus>
   /**
    * Start events for a sensor. `hz` (axis sensors only; default
    * {@link DEFAULT_RATE_HZ}, at most {@link MAX_RATE_HZ}) is a request: the
@@ -96,29 +124,37 @@ export interface MotionPlugin {
    */
   startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void>
   stopUpdates(options: { sensor: MotionSensor }): Promise<void>
-  addListener(
-    event: MotionSensor,
-    listener: (data: AxisBatch & StepsReading & AltitudeReading) => void,
+  /** Subscribe to a sensor's readings; await the handle and call `remove()` to stop. */
+  addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 
-type MotionData = AxisBatch & StepsReading & AltitudeReading
-
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeMotion implements MotionPlugin {
+  private native = createBridgePlugin('Motion')
+  private permission: PermissionState = 'prompt'
+
   getAvailability(): Promise<MotionAvailability> {
-    return getBridge(getPlatform()).call<MotionAvailability>('Motion', 'getAvailability')
+    return this.native.call<MotionAvailability>('getAvailability')
   }
 
-  requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }> {
-    return getBridge(getPlatform()).call('Motion', 'requestPermissions')
+  async checkPermissions(): Promise<MotionPermissionStatus> {
+    return { motion: this.permission }
+  }
+
+  async requestPermissions(): Promise<MotionPermissionStatus> {
+    // The shells answer `{ display }`.
+    const result = await this.native.call<{ display?: PermissionState }>('requestPermissions')
+    if (result?.display) this.permission = result.display
+    return { motion: this.permission }
   }
 
   async startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void> {
     const sensor = checkSensor('startUpdates', options?.sensor)
     const hz = checkRate(options?.hz)
-    await getBridge(getPlatform()).call(
-      'Motion',
+    await this.native.call(
       'startUpdates',
       sensor === 'accelerometer' || sensor === 'gyroscope' ? { sensor, hz } : { sensor },
     )
@@ -126,22 +162,23 @@ class BridgeMotion implements MotionPlugin {
 
   async stopUpdates(options: { sensor: MotionSensor }): Promise<void> {
     const sensor = checkSensor('stopUpdates', options?.sensor)
-    await getBridge(getPlatform()).call('Motion', 'stopUpdates', { sensor })
+    await this.native.call('stopUpdates', { sensor })
   }
 
-  async addListener(
-    event: MotionSensor,
-    listener: (data: MotionData) => void,
+  async addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     checkSensor('addListener', event)
     // watchOS reports acceleration in g; every platform reads m/s².
     const scale = event === 'accelerometer' && getPlatform() === 'watchos' ? STANDARD_GRAVITY : 1
-    return getBridge(getPlatform()).addListener('Motion', event, raw => {
-      const data = (raw ?? {}) as MotionData
+    const deliver = listener as (data: unknown) => void
+    return this.native.on(event, raw => {
+      const data = (raw ?? {}) as Partial<AxisBatch>
       if (scale !== 1 && Array.isArray(data.samples)) {
         // Every listener of the event gets the same object: build a new one
         // instead of writing the scaled samples back into it.
-        listener({
+        deliver({
           ...data,
           samples: data.samples.map(sample => ({
             x: sample.x * scale,
@@ -152,7 +189,7 @@ class BridgeMotion implements MotionPlugin {
         })
         return
       }
-      listener(data)
+      deliver(data)
     })
   }
 }
@@ -168,7 +205,7 @@ export class DevMotion implements MotionPlugin {
     steps: true,
     altitude: true,
   }
-  permission: 'granted' | 'denied' | 'prompt' = 'prompt'
+  permission: PermissionState = 'prompt'
   running = new Map<MotionSensor, number | undefined>()
   private events = new EventEmitter()
 
@@ -176,16 +213,20 @@ export class DevMotion implements MotionPlugin {
     return { ...this.available }
   }
 
-  async requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }> {
+  async checkPermissions(): Promise<MotionPermissionStatus> {
+    return { motion: this.permission }
+  }
+
+  async requestPermissions(): Promise<MotionPermissionStatus> {
     if (this.permission === 'prompt') this.permission = 'granted'
-    return { display: this.permission }
+    return { motion: this.permission }
   }
 
   async startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void> {
     const sensor = checkSensor('startUpdates', options?.sensor)
     const hz = checkRate(options?.hz)
     if (!this.available[sensor])
-      throw new Error(`Motion.startUpdates failed: this watch has no ${sensor} sensor`)
+      throw pluginError(`Motion.startUpdates failed: this watch has no ${sensor} sensor`)
     this.running.set(sensor, sensor === 'accelerometer' || sensor === 'gyroscope' ? hz : undefined)
   }
 
@@ -193,16 +234,16 @@ export class DevMotion implements MotionPlugin {
     this.running.delete(checkSensor('stopUpdates', options?.sensor))
   }
 
-  async addListener(
-    event: MotionSensor,
-    listener: (data: MotionData) => void,
+  async addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
     checkSensor('addListener', event)
     return this.events.addListener(event, listener as (data: unknown) => void)
   }
 
   /** Simulate readings in dev/tests (already in the plugin's units). */
-  emit(event: MotionSensor, data: AxisBatch | StepsReading | AltitudeReading): void {
+  emit<E extends MotionEvent>(event: E, data: MotionEvents[E]): void {
     this.events.emit(event, data)
   }
 }
@@ -217,7 +258,7 @@ export const Motion = registerPlugin<MotionPlugin>('Motion', {
     const motion = new DevMotion()
     // Events the developer tools send reach the fallback as native events reach a watch.
     onDevPluginEvent('Motion', (event, data) =>
-      motion.emit(event as MotionSensor, data as StepsReading),
+      motion.emit(event as MotionEvent, data as MotionEvents[MotionEvent]),
     )
     return motion
   },

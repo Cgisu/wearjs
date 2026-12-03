@@ -1,4 +1,10 @@
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import {
+  createBridgePlugin,
+  getPlatform,
+  invalidArgument,
+  pluginError,
+  registerPlugin,
+} from '@wearjs/core'
 
 /** Whether the platform's attestation service can be used on this watch. */
 export interface AttestationAvailability {
@@ -89,7 +95,7 @@ const DIGITS = /^[0-9]+$/
 
 const checkLength = (label: string, value: unknown, min: number, max: number): string => {
   if (typeof value !== 'string' || value.length < min || value.length > max) {
-    throw new Error(`${label} must be ${min} to ${max} characters`)
+    invalidArgument(`${label} must be ${min} to ${max} characters`)
   }
   return value
 }
@@ -105,7 +111,7 @@ const prepareArgs = (options: PrepareOptions | undefined): PrepareOptions => {
     number.length > MAX_PROJECT_NUMBER_DIGITS ||
     !DIGITS.test(number)
   ) {
-    throw new Error(
+    invalidArgument(
       `Attestation.prepare cloudProjectNumber must be a string of 1 to ${MAX_PROJECT_NUMBER_DIGITS} digits`,
     )
   }
@@ -161,50 +167,42 @@ const SECRET = { redact: true }
 
 /** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeAttestation implements AttestationPlugin {
+  private native = createBridgePlugin('Attestation')
+
   getAvailability(): Promise<AttestationAvailability> {
-    return getBridge(getPlatform()).call<AttestationAvailability>('Attestation', 'getAvailability')
+    return this.native.call<AttestationAvailability>('getAvailability')
   }
 
   async prepare(options?: PrepareOptions): Promise<void> {
     const args = prepareArgs(options)
     if (getPlatform() === 'wearos' && args.cloudProjectNumber === undefined) {
-      throw new Error(ATTESTATION_MESSAGES.needsCloudProjectNumber)
+      invalidArgument(ATTESTATION_MESSAGES.needsCloudProjectNumber)
     }
-    await getBridge(getPlatform()).call('Attestation', 'prepare', args)
+    await this.native.call('prepare', args)
   }
 
   createKey(): Promise<{ keyId: string }> {
-    return getBridge(getPlatform()).call<{ keyId: string }>('Attestation', 'createKey', {}, SECRET)
+    return this.native.call<{ keyId: string }>('createKey', {}, SECRET)
   }
 
   async attestKey(options: AttestKeyOptions): Promise<{ attestation: string }> {
     const args = attestKeyArgs(options)
-    return getBridge(getPlatform()).call<{ attestation: string }>(
-      'Attestation',
-      'attestKey',
-      args,
-      SECRET,
-    )
+    return this.native.call<{ attestation: string }>('attestKey', args, SECRET)
   }
 
   async assert(options: AssertOptions): Promise<AssertResult> {
     const args = assertArgs(options)
     const platform = getPlatform()
     if (platform === 'watchos' && args.keyId === undefined) {
-      throw new Error(ATTESTATION_MESSAGES.needsKeyId)
+      invalidArgument(ATTESTATION_MESSAGES.needsKeyId)
     }
     // Wear OS has no key: the id stays on the script's side of the bridge.
     if (platform === 'wearos') delete args.keyId
-    return getBridge(platform).call<AssertResult>('Attestation', 'assert', args, SECRET)
+    return this.native.call<AssertResult>('assert', args, SECRET)
   }
 
   getDeviceToken(): Promise<{ token: string }> {
-    return getBridge(getPlatform()).call<{ token: string }>(
-      'Attestation',
-      'getDeviceToken',
-      {},
-      SECRET,
-    )
+    return this.native.call<{ token: string }>('getDeviceToken', {}, SECRET)
   }
 }
 
@@ -240,17 +238,17 @@ export class DevAttestation implements AttestationPlugin {
     const failure = this.nextFailure
     if (failure === undefined) return
     this.nextFailure = undefined
-    throw new Error(ATTESTATION_MESSAGES[failure](method))
+    throw pluginError(ATTESTATION_MESSAGES[failure](method))
   }
 
   private appleOnly(method: string): void {
-    if (this.platform === 'google') throw new Error(ATTESTATION_MESSAGES.notOnWearos(method))
+    if (this.platform === 'google') throw pluginError(ATTESTATION_MESSAGES.notOnWearos(method))
   }
 
   async prepare(options?: PrepareOptions): Promise<void> {
     const args = prepareArgs(options)
     if (this.platform === 'google' && args.cloudProjectNumber === undefined) {
-      throw new Error(ATTESTATION_MESSAGES.needsCloudProjectNumber)
+      invalidArgument(ATTESTATION_MESSAGES.needsCloudProjectNumber)
     }
     this.fail('prepare')
     if (this.platform === 'google') this.prepared = true
@@ -272,10 +270,10 @@ export class DevAttestation implements AttestationPlugin {
   async assert(options: AssertOptions): Promise<AssertResult> {
     const args = assertArgs(options)
     if (this.platform === 'apple' && args.keyId === undefined) {
-      throw new Error(ATTESTATION_MESSAGES.needsKeyId)
+      invalidArgument(ATTESTATION_MESSAGES.needsKeyId)
     }
     if (this.platform === 'google' && !this.prepared) {
-      throw new Error(ATTESTATION_MESSAGES.notPrepared)
+      throw pluginError(ATTESTATION_MESSAGES.notPrepared)
     }
     this.fail('assert')
     return { platform: this.platform, token: this.token }

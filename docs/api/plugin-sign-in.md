@@ -8,8 +8,8 @@ This page lists what `packages/plugins/sign-in/src/index.ts` exports, with the s
 
 - Classes: [`BridgeSignIn`](#bridgesignin), [`DevSignIn`](#devsignin)
 - Constants: [`MAX_ID_LENGTH`](#max_id_length), [`MAX_NONCE_LENGTH`](#max_nonce_length), [`MAX_SCHEME_LENGTH`](#max_scheme_length), [`MAX_SCOPE_LENGTH`](#max_scope_length), [`MAX_URL_LENGTH`](#max_url_length), [`RESERVED_PARAMETERS`](#reserved_parameters), [`SIGN_IN_MESSAGES`](#sign_in_messages), [`SIGN_IN_SCOPES`](#sign_in_scopes), [`SignIn`](#signin)
-- Interfaces: [`PasswordCredential`](#passwordcredential), [`PlatformSignInOptions`](#platformsigninoptions), [`PlatformSignInResult`](#platformsigninresult), [`SignInAvailability`](#signinavailability), [`SignInPlugin`](#signinplugin), [`WebSignInOptions`](#websigninoptions), [`WebSignInResult`](#websigninresult)
-- Types: [`CredentialState`](#credentialstate), [`SignInFailure`](#signinfailure), [`SignInScope`](#signinscope)
+- Interfaces: [`PasswordCredential`](#passwordcredential), [`PlatformSignInOptions`](#platformsigninoptions), [`PlatformSignInResult`](#platformsigninresult), [`SignInAvailability`](#signinavailability), [`SignInEvents`](#signinevents), [`SignInPlugin`](#signinplugin), [`WebSignInOptions`](#websigninoptions), [`WebSignInResult`](#websigninresult)
+- Types: [`CredentialState`](#credentialstate), [`SignInEvent`](#signinevent), [`SignInFailure`](#signinfailure), [`SignInScope`](#signinscope)
 
 ## Classes
 
@@ -23,7 +23,10 @@ class BridgeSignIn implements SignInPlugin {
   signInWithPassword(): Promise<PasswordCredential>
   signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult>
   signOut(): Promise<void>
-  addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle>
+  addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -46,8 +49,11 @@ class DevSignIn implements SignInPlugin {
   signInWithPassword(): Promise<PasswordCredential>
   signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult>
   signOut(): Promise<void>
-  addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle>
-  emit(event: 'revoked'): void
+  addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
+  emit(event: SignInEvent): void
 }
 ```
 
@@ -200,6 +206,17 @@ interface SignInAvailability {
 - `web` — an OAuth sign-in page can be opened (on the watch on watchOS,
   on the paired phone on Wear OS)
 
+### `SignInEvents`
+
+```ts
+interface SignInEvents {
+  revoked: Record<string, never>
+}
+```
+
+Events, with what each delivers: `revoked` — the user stopped using Sign
+in with Apple with this app (watchOS), with no data.
+
 ### `SignInPlugin`
 
 ```ts
@@ -210,7 +227,10 @@ interface SignInPlugin {
   signInWithPassword(): Promise<PasswordCredential>
   signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult>
   signOut(): Promise<void>
-  addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle>
+  addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -226,7 +246,7 @@ server and stores the session it gets back in
 - `signInWithPassword`: A saved password, chosen by the user (Wear OS only).
 - `signInWithWeb`: OAuth 2 authorization code with PKCE (S256); the app's server exchanges the code.
 - `signOut`: Forget the platform's sign-in state; the app removes its own stored session.
-- `addListener`: `revoked`: the user stopped using Sign in with Apple with this app (watchOS).
+- `addListener`: Subscribe to an event; await the handle and call `remove()` to stop.
 
 ### `WebSignInOptions`
 
@@ -265,6 +285,14 @@ already been checked against the request.
 ```ts
 type CredentialState = 'authorized' | 'revoked' | 'notFound' | 'transferred'
 ```
+
+### `SignInEvent`
+
+```ts
+type SignInEvent = keyof SignInEvents
+```
+
+The name of a [`SignInEvents`](#signinevents) event.
 
 ### `SignInFailure`
 

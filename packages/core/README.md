@@ -39,6 +39,37 @@ plugin can be awaited. A missing implementation is found at import on a
 watch and at the first call in development. The `dev` entry keeps the same
 code running in node and browsers during development and testing.
 
+## Errors
+
+Everything wear.js rejects with is a `WearError`: `code` tells the reason
+(`CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`,
+`NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT`, `NATIVE_ERROR`, …) and
+`plugin` and `method` name the call. `instanceof WearError` holds in the
+ES5 bundle `wear sync` makes, too.
+
+```ts
+import { WearError } from '@wearjs/core'
+
+try {
+  await Battery.getLevel()
+} catch (error) {
+  if (error instanceof WearError && error.code === 'DISABLED') {
+    // the capability is off in wear.config.json
+  }
+}
+```
+
+## Writing a plugin
+
+`createBridgePlugin(name)` is the bridge as one plugin sees it: `call(method,
+args, options)` rejects with a `WearError` that names the call, `on(event,
+listener)` listens to the plugin's native events, and `pullQueue` takes what
+the shell holds until the script asks for it. `invalidArgument(message)`
+rejects an argument with `INVALID_ARGUMENT`, and `utf8Length` counts the
+bytes of a payload where the watch engines have no `TextEncoder`.
+`BRIDGE_VERSION` and `getBridgeInfo()` report the protocol version of the
+runtime and of the shell.
+
 ## License
 
 MIT

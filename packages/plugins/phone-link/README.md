@@ -55,7 +55,10 @@ shell, and the shells check again.
 ## Events
 
 Subscribe with `addListener(event, cb)`; `await` the returned handle and call
-`handle.remove()` to stop.
+`handle.remove()` to stop. `remove()` is synchronous: the listener gets
+nothing after it returns. `PhoneLinkEvents` maps each event to its data. A
+`send` while no phone is reachable rejects with `code` `UNAVAILABLE`, and a
+payload the transports cannot carry with `INVALID_ARGUMENT`.
 
 | Event                | Fires when                              | Data                     |
 | -------------------- | --------------------------------------- | ------------------------ |

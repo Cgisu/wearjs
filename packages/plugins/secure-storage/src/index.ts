@@ -1,4 +1,4 @@
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import { WearError, createBridgePlugin, registerPlugin, sourceOfMessage } from '@wearjs/core'
 
 /** Longest key, in UTF-16 code units. */
 export const MAX_KEY_LENGTH = 128
@@ -19,14 +19,14 @@ export interface SecureStoragePlugin {
   keys(): Promise<{ keys: string[] }>
 }
 
-/** Rejection of an argument outside the documented limits; `code` is `INVALID_ARGUMENT`. */
-export class SecureStorageError extends Error {
-  readonly code = 'INVALID_ARGUMENT'
-
+/**
+ * Rejection of an argument outside the documented limits: a
+ * {@link WearError} whose `code` is `INVALID_ARGUMENT`.
+ */
+export class SecureStorageError extends WearError {
   constructor(message: string) {
-    super(message)
-    // The Wear OS bundle is lowered to ES5, where subclassing Error loses the prototype.
-    Object.setPrototypeOf(this, SecureStorageError.prototype)
+    // WearError keeps the prototype after the ES5 lowering of the bundle.
+    super(message, 'INVALID_ARGUMENT', sourceOfMessage(message))
     this.name = 'SecureStorageError'
   }
 }
@@ -72,8 +72,10 @@ class BridgeSecureStorage implements SecureStoragePlugin {
    * `secret` keeps the arguments and the result out of developer-tools
    * events: `set` carries the value and `get` returns it.
    */
+  private native = createBridgePlugin('SecureStorage')
+
   private call<R>(method: string, args: unknown = {}, secret = false): Promise<R> {
-    return getBridge(getPlatform()).call<R>('SecureStorage', method, args, { redact: secret })
+    return this.native.call<R>(method, args, { redact: secret })
   }
 
   async get(raw: { key: string }): Promise<{ value: string | null }> {

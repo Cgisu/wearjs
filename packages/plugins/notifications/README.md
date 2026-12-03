@@ -142,7 +142,7 @@ Both shells register a `Notifications` handler for these methods. The
 arguments always carry the complete shape that `normalizeNotification`
 produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
 `{}` when not given). A call made while the capability is off fails with the
-"disabled" message that names `capabilities.notifications`.
+"disabled" message (`code` `DISABLED`) that names `capabilities.notifications`.
 
 | Method               | Args                                     | Result                                                                       |
 | -------------------- | ---------------------------------------- | ---------------------------------------------------------------------------- |

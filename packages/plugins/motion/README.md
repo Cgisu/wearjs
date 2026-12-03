@@ -40,13 +40,16 @@ real rate, and each sample carries its own time.
   rejects for a missing one.
 - `requestPermissions()` asks for what steps and altitude need (Core
   Motion's motion permission on watchOS; `ACTIVITY_RECOGNITION` on Wear OS)
-  and resolves `{ display }`. The axis sensors need no permission.
+  and resolves `{ motion }`, `granted`, `denied` or `prompt`. The axis
+  sensors need no permission. `checkPermissions()` resolves the same shape
+  without asking. The shells have no check call yet, so it is what
+  `requestPermissions` resolved since the app started, else `prompt`.
 
 ## Native handler contract
 
 Both shells register a `Motion` handler and send each sensor's readings as
 the event of the same name. A call made while the capability is off fails
-with the "disabled" message that names `capabilities.motion`.
+with the "disabled" message (`code` `DISABLED`) that names `capabilities.motion`.
 
 | Method               | Args                                              | Result                                                             |
 | -------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
@@ -55,9 +58,14 @@ with the "disabled" message that names `capabilities.motion`.
 | `startUpdates`       | `{ "sensor", "hz"? }` (`hz` for the axis sensors) | —                                                                  |
 | `stopUpdates`        | `{ "sensor" }`                                    | —                                                                  |
 
-Rejection when a sensor is missing: `Motion.startUpdates failed: this watch
-has no <sensor> sensor`. Steps or altitude without permission:
-`Motion.startUpdates failed: call requestPermissions first`.
+The shells have no `checkPermissions` method yet: the plugin answers it
+itself, and maps the `display` of the `requestPermissions` result to
+`motion`.
+
+Rejection when a sensor is missing (`code` `UNAVAILABLE`): `Motion.startUpdates
+failed: this watch has no <sensor> sensor`. Steps or altitude without
+permission (`code` `PERMISSION_DENIED`): `Motion.startUpdates failed: call
+requestPermissions first`.
 
 ### watchOS (Core Motion)
 

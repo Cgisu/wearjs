@@ -152,12 +152,12 @@ describe('quick fixes', () => {
 })
 
 describe('the Preview lens', () => {
-  const APP = `import { defineApp, screen } from '@wearjs/ui'
+  const APP = `import { defineApp, WScreen } from '@wearjs/ui'
 defineApp({
   state: {},
   screens: {
-    home: () => screen({ title: 'Home', body: [] }),
-    detail: ({ params }) => screen({ title: params.id, body: [] }),
+    home: () => WScreen({ title: 'Home', body: [] }),
+    detail: ({ params }) => WScreen({ title: params.id, body: [] }),
   },
 })
 `

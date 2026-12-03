@@ -45,7 +45,8 @@ const app = defineApp({
 })
 ```
 
-The hooks receive `{ state, phase, set, navigate, back }`. The state must be
+The hooks receive `{ state, phase, set, getState, navigate, back }`; `set` takes the changed keys
+or a function of the current state, and `getState()` reads the current state after an `await`. The state must be
 JSON-serializable (at most 256 kB) and hold no secrets; timers and requests are not restored, and
 `onEnter` runs again for each restored screen. Each screen comes back scrolled to the row the user left it at, as long as its list still has that row. The guide's app model page has the
 details.
@@ -61,24 +62,24 @@ repository root to regenerate this section.
 
 ### Nodes
 
-| Node            | Builder         | Component        | Summary                                                                                                                                     |
-| --------------- | --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen`        | `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                                                         |
-| `text`          | `text`          | `WText`          | A run of text styled by role and semantic color.                                                                                            |
-| `metric`        | `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                                                                |
-| `list`          | `list`          | `WList`          | A selectable list of labelled rows.                                                                                                         |
-| `button`        | `button`        | `WButton`        | A tappable button.                                                                                                                          |
-| `progressRing`  | `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                                                       |
-| `spacer`        | `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                                                         |
-| `toggle`        | `toggle`        | `WToggle`        | An on/off switch row.                                                                                                                       |
-| `card`          | `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                                                             |
-| `sectionHeader` | `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                                                       |
-| `divider`       | `divider`       | `WDivider`       | A hairline separator between items.                                                                                                         |
-| `icon`          | `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and with Material icons or vectors drawn for wear.js on Wear OS. |
-| `image`         | `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.                                                 |
-| `slider`        | `slider`        | `WSlider`        | Pick a number in a range, drawn as the platform slider with decrease and increase buttons.                                                  |
-| `stepper`       | `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                              |
-| `chip`          | `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.   |
+| Node            | Component        | Summary                                                                                                                                     |
+| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                                                         |
+| `text`          | `WText`          | A run of text styled by role and semantic color.                                                                                            |
+| `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                                                                |
+| `list`          | `WList`          | A selectable list of labelled rows.                                                                                                         |
+| `button`        | `WButton`        | A tappable button.                                                                                                                          |
+| `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                                                       |
+| `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                                                         |
+| `toggle`        | `WToggle`        | An on/off switch row.                                                                                                                       |
+| `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                                                             |
+| `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                                                       |
+| `divider`       | `WDivider`       | A hairline separator between items.                                                                                                         |
+| `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and with Material icons or vectors drawn for wear.js on Wear OS. |
+| `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.                                                 |
+| `slider`        | `WSlider`        | Pick a number in a range, drawn as the platform slider with decrease and increase buttons.                                                  |
+| `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                              |
+| `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.   |
 
 ### `screen`
 
@@ -93,31 +94,31 @@ The root of every payload: an optional title above a body of nodes. Not interact
 
 A run of text styled by role and semantic color. Not interactive. Leaf node.
 
-| Prop    | Kind                                                       | Required | Description                                                   |
-| ------- | ---------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| `value` | string                                                     | yes      | The text to show. The builder takes it as its first argument. |
-| `role`  | enum: title, body, caption                                 | no       | Type-scale role; renderers map it to the platform scale.      |
-| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the text.                                   |
+| Prop    | Kind                                                       | Required | Description                                                     |
+| ------- | ---------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| `value` | string                                                     | yes      | The text to show. The component takes it as its first argument. |
+| `role`  | enum: title, body, caption                                 | no       | Type-scale role; renderers map it to the platform scale.        |
+| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the text.                                     |
 
 ### `metric`
 
 A labelled value, the workhorse of glanceable watch screens. Not interactive. Leaf node.
 
-| Prop    | Kind                                                       | Required | Description                                                               |
-| ------- | ---------------------------------------------------------- | -------- | ------------------------------------------------------------------------- |
-| `label` | string                                                     | yes      | What the value measures.                                                  |
-| `value` | string                                                     | yes      | The value as a string; the builder also accepts a number and converts it. |
-| `unit`  | string                                                     | no       | Unit shown next to the value.                                             |
-| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the value.                                              |
+| Prop    | Kind                                                       | Required | Description                                                                 |
+| ------- | ---------------------------------------------------------- | -------- | --------------------------------------------------------------------------- |
+| `label` | string                                                     | yes      | What the value measures.                                                    |
+| `value` | string                                                     | yes      | The value as a string; the component also accepts a number and converts it. |
+| `unit`  | string                                                     | no       | Unit shown next to the value.                                               |
+| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the value.                                                |
 
 ### `list`
 
 A selectable list of labelled rows. Interactive. Leaf node.
 
-| Prop       | Kind    | Required | Description                                                                                                          |
-| ---------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `items`    | items   | yes      | The rows of the list, in order.                                                                                      |
-| `onSelect` | handler | no       | Handler id sent with the selected row id as the action value; the builder takes a function that receives the row id. |
+| Prop       | Kind    | Required | Description                                                                                                            |
+| ---------- | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `items`    | items   | yes      | The rows of the list, in order.                                                                                        |
+| `onSelect` | handler | no       | Handler id sent with the selected row id as the action value; the component takes a function that receives the row id. |
 
 Each entry of `items`:
 
@@ -135,7 +136,7 @@ A tappable button. Interactive. Leaf node.
 | Prop            | Kind                                                                                                                                                                                                                                                                                                                                                                                                                       | Required | Description                                                                                                                         |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `label`         | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Text of the button.                                                                                                                 |
-| `onTap`         | handler                                                                                                                                                                                                                                                                                                                                                                                                                    | yes      | Handler id sent as an action on tap; the builder takes a function.                                                                  |
+| `onTap`         | handler                                                                                                                                                                                                                                                                                                                                                                                                                    | yes      | Handler id sent as an action on tap; the component takes a function.                                                                |
 | `role`          | enum: primary, destructive                                                                                                                                                                                                                                                                                                                                                                                                 | no       | Visual emphasis of the button.                                                                                                      |
 | `icon`          | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up, pause, stop, minus, timer, flame, bolt, walk, run, bike, moon, sun, cloud, drop, music, battery, clock, message | no       | Glyph drawn before the label, by semantic icon name.                                                                                |
 | `primaryAction` | boolean                                                                                                                                                                                                                                                                                                                                                                                                                    | no       | The screen's primary action, at most one per screen: Double Tap on watchOS 11 and later, the first multifunction button on Wear OS. |
@@ -144,11 +145,11 @@ A tappable button. Interactive. Leaf node.
 
 A circular progress indicator with an optional label. Not interactive. Leaf node.
 
-| Prop    | Kind                                                       | Required | Description                                                   |
-| ------- | ---------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| `value` | number, 0 to 1                                             | yes      | Progress from 0 to 1; the builder clamps out-of-range values. |
-| `label` | string                                                     | no       | Caption shown with the ring.                                  |
-| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the ring.                                   |
+| Prop    | Kind                                                       | Required | Description                                                     |
+| ------- | ---------------------------------------------------------- | -------- | --------------------------------------------------------------- |
+| `value` | number, 0 to 1                                             | yes      | Progress from 0 to 1; the component clamps out-of-range values. |
+| `label` | string                                                     | no       | Caption shown with the ring.                                    |
+| `color` | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the ring.                                     |
 
 ### `spacer`
 
@@ -160,11 +161,11 @@ No props.
 
 An on/off switch row. Interactive. Leaf node.
 
-| Prop       | Kind    | Required | Description                                                                                                                             |
-| ---------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | string  | yes      | Text beside the switch.                                                                                                                 |
-| `value`    | boolean | yes      | Whether the switch is on.                                                                                                               |
-| `onChange` | handler | yes      | Handler id sent with the new state as the action value, the string true or false; the builder takes a function that receives a boolean. |
+| Prop       | Kind    | Required | Description                                                                                                                               |
+| ---------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | string  | yes      | Text beside the switch.                                                                                                                   |
+| `value`    | boolean | yes      | Whether the switch is on.                                                                                                                 |
+| `onChange` | handler | yes      | Handler id sent with the new state as the action value, the string true or false; the component takes a function that receives a boolean. |
 
 ### `card`
 
@@ -178,9 +179,9 @@ A grouped container for child nodes, the layout building block. Not interactive.
 
 A group heading above a run of items. Not interactive. Leaf node.
 
-| Prop    | Kind   | Required | Description                                              |
-| ------- | ------ | -------- | -------------------------------------------------------- |
-| `label` | string | yes      | Heading text. The builder takes it as its only argument. |
+| Prop    | Kind   | Required | Description                                                |
+| ------- | ------ | -------- | ---------------------------------------------------------- |
+| `label` | string | yes      | Heading text. The component takes it as its only argument. |
 
 ### `divider`
 
@@ -214,40 +215,40 @@ A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory 
 
 Pick a number in a range, drawn as the platform slider with decrease and increase buttons. Interactive. Leaf node.
 
-| Prop       | Kind                                                       | Required | Description                                                                                                                                                                                                                                               |
-| ---------- | ---------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`    | number                                                     | yes      | Current value, from min to max. A value outside the range is a validation error, not clamped.                                                                                                                                                             |
-| `min`      | number                                                     | no       | Lowest value; 0 when omitted. Must be below max.                                                                                                                                                                                                          |
-| `max`      | number                                                     | no       | Highest value; 1 when omitted.                                                                                                                                                                                                                            |
-| `step`     | number                                                     | no       | Distance between values, at least 0.000001 and at most max minus min; a tenth of the range when omitted. Values are min plus whole multiples of the step; when the step does not divide the range the last value is the last one below max.               |
-| `label`    | string                                                     | no       | Shown above the control and announced by assistive technology.                                                                                                                                                                                            |
-| `color`    | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the filled part of the bar.                                                                                                                                                                                                             |
-| `onChange` | handler                                                    | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number. |
+| Prop       | Kind                                                       | Required | Description                                                                                                                                                                                                                                                 |
+| ---------- | ---------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`    | number                                                     | yes      | Current value, from min to max. A value outside the range is a validation error, not clamped.                                                                                                                                                               |
+| `min`      | number                                                     | no       | Lowest value; 0 when omitted. Must be below max.                                                                                                                                                                                                            |
+| `max`      | number                                                     | no       | Highest value; 1 when omitted.                                                                                                                                                                                                                              |
+| `step`     | number                                                     | no       | Distance between values, at least 0.000001 and at most max minus min; a tenth of the range when omitted. Values are min plus whole multiples of the step; when the step does not divide the range the last value is the last one below max.                 |
+| `label`    | string                                                     | no       | Shown above the control and announced by assistive technology.                                                                                                                                                                                              |
+| `color`    | color: default, accent, positive, warning, critical, muted | no       | Semantic color of the filled part of the bar.                                                                                                                                                                                                               |
+| `onChange` | handler                                                    | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The component takes a function that receives a number. |
 
 ### `stepper`
 
 Raise or lower a number one step at a time, showing the value. Interactive. Leaf node.
 
-| Prop       | Kind    | Required | Description                                                                                                                                                                                                                             |
-| ---------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`    | number  | yes      | Current value; between min and max where those are given, otherwise a validation error.                                                                                                                                                 |
-| `min`      | number  | no       | Lowest value; without it the value is unbounded below. When present it is the origin of the step grid.                                                                                                                                  |
-| `max`      | number  | no       | Highest value; without it the value is unbounded above. Must be above min.                                                                                                                                                              |
-| `step`     | number  | no       | Distance between values, at least 0.000001 and, with both bounds, at most max minus min; 1 when omitted. Without min the grid starts at the current value.                                                                              |
-| `label`    | string  | no       | Describes the value; shown above it and announced by assistive technology.                                                                                                                                                              |
-| `unit`     | string  | no       | Shown after the value.                                                                                                                                                                                                                  |
-| `onChange` | handler | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number. |
+| Prop       | Kind    | Required | Description                                                                                                                                                                                                                               |
+| ---------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `value`    | number  | yes      | Current value; between min and max where those are given, otherwise a validation error.                                                                                                                                                   |
+| `min`      | number  | no       | Lowest value; without it the value is unbounded below. When present it is the origin of the step grid.                                                                                                                                    |
+| `max`      | number  | no       | Highest value; without it the value is unbounded above. Must be above min.                                                                                                                                                                |
+| `step`     | number  | no       | Distance between values, at least 0.000001 and, with both bounds, at most max minus min; 1 when omitted. Without min the grid starts at the current value.                                                                                |
+| `label`    | string  | no       | Describes the value; shown above it and announced by assistive technology.                                                                                                                                                                |
+| `unit`     | string  | no       | Shown after the value.                                                                                                                                                                                                                    |
+| `onChange` | handler | yes      | Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The component takes a function that receives a number. |
 
 ### `chip`
 
 A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS. Interactive. Leaf node.
 
-| Prop       | Kind                                                                                                                                                                                                                                                                                                                                                                                                                       | Required | Description                                                        |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------ |
-| `label`    | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Text of the chip.                                                  |
-| `selected` | boolean                                                                                                                                                                                                                                                                                                                                                                                                                    | no       | Draw the chip as selected; false when omitted.                     |
-| `icon`     | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up, pause, stop, minus, timer, flame, bolt, walk, run, bike, moon, sun, cloud, drop, music, battery, clock, message | no       | Glyph drawn before the label, by semantic icon name.               |
-| `onTap`    | handler                                                                                                                                                                                                                                                                                                                                                                                                                    | yes      | Handler id sent as an action on tap; the builder takes a function. |
+| Prop       | Kind                                                                                                                                                                                                                                                                                                                                                                                                                       | Required | Description                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------- |
+| `label`    | string                                                                                                                                                                                                                                                                                                                                                                                                                     | yes      | Text of the chip.                                                    |
+| `selected` | boolean                                                                                                                                                                                                                                                                                                                                                                                                                    | no       | Draw the chip as selected; false when omitted.                       |
+| `icon`     | enum: heart, heart-outline, play, check, check-circle, close, plus, settings, bell, location, star, star-outline, phone, mail, chevron-right, chevron-left, chevron-up, chevron-down, info, warning, refresh, share, search, person, home, calendar, lock, send, delete, edit, list, menu, cart, thumb-up, pause, stop, minus, timer, flame, bolt, walk, run, bike, moon, sun, cloud, drop, music, battery, clock, message | no       | Glyph drawn before the label, by semantic icon name.                 |
+| `onTap`    | handler                                                                                                                                                                                                                                                                                                                                                                                                                    | yes      | Handler id sent as an action on tap; the component takes a function. |
 
 ### Semantic colors
 

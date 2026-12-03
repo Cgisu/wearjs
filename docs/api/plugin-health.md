@@ -8,9 +8,9 @@ This page lists what `packages/plugins/health/src/index.ts` exports, with the si
 
 - Functions: [`checkDailyMetrics`](#checkdailymetrics)
 - Classes: [`BridgeHealth`](#bridgehealth), [`DevHealth`](#devhealth)
-- Constants: [`DAILY_METRICS`](#daily_metrics), [`Health`](#health)
-- Interfaces: [`DailyTotals`](#dailytotals), [`HealthPlugin`](#healthplugin), [`HealthSample`](#healthsample), [`HeartRateReading`](#heartratereading), [`WorkoutState`](#workoutstate)
-- Types: [`DailyMetric`](#dailymetric), [`HealthEvent`](#healthevent), [`HealthMetric`](#healthmetric), [`WorkoutActivity`](#workoutactivity)
+- Constants: [`DAILY_METRICS`](#daily_metrics), [`DAILY_PERMISSIONS`](#daily_permissions), [`Health`](#health), [`HEALTH_PERMISSIONS`](#health_permissions)
+- Interfaces: [`DailyTotals`](#dailytotals), [`HealthEvents`](#healthevents), [`HealthPermissionRequest`](#healthpermissionrequest), [`HealthPlugin`](#healthplugin), [`HealthSample`](#healthsample), [`HeartRateReading`](#heartratereading), [`WorkoutState`](#workoutstate)
+- Types: [`DailyMetric`](#dailymetric), [`HealthEvent`](#healthevent), [`HealthMetric`](#healthmetric), [`HealthPermission`](#healthpermission), [`HealthPermissionStatus`](#healthpermissionstatus), [`WorkoutActivity`](#workoutactivity)
 
 ## Functions
 
@@ -28,19 +28,17 @@ Checks the `metrics` of `getDailyTotals`: a non-empty list of known names.
 
 ```ts
 class BridgeHealth implements HealthPlugin {
-  requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }>
+  checkPermissions(): Promise<HealthPermissionStatus>
+  requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus>
   readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null>
   getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals>
   startUpdates(options: { metric: HealthMetric }): Promise<void>
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
-  addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -58,21 +56,19 @@ class DevHealth implements HealthPlugin {
   grantedDaily: Set<DailyMetric>
   dailyTotals: Omit<DailyTotals, 'from' | 'updatedAt'>
   heartRate: HeartRateReading | null
-  requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }>
+  checkPermissions(): Promise<HealthPermissionStatus>
+  requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus>
   readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null>
   getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals>
   startUpdates(options: { metric: HealthMetric }): Promise<void>
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
-  addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle>
-  emit(event: HealthEvent, data: HealthSample | WorkoutState | DailyTotals): void
+  emit<E extends HealthEvent>(event: E, data: HealthEvents[E]): void
 }
 ```
 
@@ -95,6 +91,14 @@ samples and workout state.
 const DAILY_METRICS: readonly DailyMetric[]
 ```
 
+### `DAILY_PERMISSIONS`
+
+```ts
+const DAILY_PERMISSIONS: Readonly<Record<DailyMetric, HealthPermission>>
+```
+
+The permission that reads each daily total.
+
 ### `Health`
 
 ```ts
@@ -102,6 +106,14 @@ const Health: HealthPlugin
 ```
 
 The `Health` plugin: [`BridgeHealth`](#bridgehealth) on watchOS and Wear OS, [`DevHealth`](#devhealth) in development.
+
+### `HEALTH_PERMISSIONS`
+
+```ts
+const HEALTH_PERMISSIONS: readonly HealthPermission[]
+```
+
+Every [`HealthPermission`](#healthpermission).
 
 ## Interfaces
 
@@ -122,23 +134,49 @@ Today's totals. A metric without a value yet is absent.
 - `from`: Epoch milliseconds of the local midnight the totals count from.
 - `updatedAt`: Epoch milliseconds when the values were last brought up to date.
 
+### `HealthEvents`
+
+```ts
+interface HealthEvents {
+  sample: HealthSample
+  workout: WorkoutState
+  dailyTotals: DailyTotals
+}
+```
+
+Events pushed from native, with what each delivers:
+
+- `sample`: a new [`HealthSample`](#healthsample) for a metric with live updates
+- `workout`: the workout session changed state ([`WorkoutState`](#workoutstate))
+- `dailyTotals`: new [`DailyTotals`](#dailytotals) while the app is in front (Wear OS
+  delivers them in batches; watchOS when the store changes)
+
+### `HealthPermissionRequest`
+
+```ts
+interface HealthPermissionRequest {
+  read?: HealthMetric[]
+  daily?: DailyMetric[]
+}
+```
+
+Options of `requestPermissions`: the metrics to read (`read`) and the daily totals (`daily`).
+
 ### `HealthPlugin`
 
 ```ts
 interface HealthPlugin {
-  requestPermissions(options: {
-    read?: HealthMetric[]
-    daily?: DailyMetric[]
-  }): Promise<{ granted: HealthMetric[]; daily: DailyMetric[] }>
+  checkPermissions(): Promise<HealthPermissionStatus>
+  requestPermissions(options?: HealthPermissionRequest): Promise<HealthPermissionStatus>
   readHeartRate(options?: { maxAgeMs?: number }): Promise<HeartRateReading | null>
   getDailyTotals(options: { metrics: DailyMetric[] }): Promise<DailyTotals>
   startUpdates(options: { metric: HealthMetric }): Promise<void>
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
-  addListener(
-    event: HealthEvent,
-    listener: (data: HealthSample & WorkoutState & DailyTotals) => void,
+  addListener<E extends HealthEvent>(
+    event: E,
+    listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -148,11 +186,16 @@ behind it — HealthKit (`HKAnchoredObjectQuery` / `HKWorkoutSession`) on
 watchOS and Health Services (`MeasureClient` / `ExerciseClient`) on
 Wear OS — normalized to the same sample shape and units here.
 
+- `checkPermissions`: The state of every [`HealthPermission`](#healthpermission), without asking. HealthKit
+  does not reveal read access on watchOS, and the Wear OS shell has no
+  check call yet, so this reports what `requestPermissions` resolved in
+  this run, and `prompt` for the rest.
 - `requestPermissions`: Request read access to the given metrics (`read`) and daily totals
-  (`daily`). Resolves with what the user granted (never rejects on denial
-  — check `granted` and `daily`). On watchOS HealthKit does not reveal a
-  refused read, so the requested metrics come back once the prompt is
-  answered, and a refused one later reads as no data.
+  (`daily`). Resolves with the state of every permission and never rejects
+  on denial: a requested one is `granted` or `denied`, one not asked about
+  is `prompt`. On watchOS HealthKit does not reveal a refused read, so the
+  requested metrics come back `granted` once the prompt is answered, and a
+  refused one later reads as no data.
 - `readHeartRate`: The latest heart rate. watchOS returns the newest sample the watch stored
   (it measures on its own schedule; there is no on-demand reading outside a
   workout); Wear OS reads the sensor with the app in front, which can take
@@ -231,15 +274,10 @@ Totals for the current day (from local midnight):
 ### `HealthEvent`
 
 ```ts
-type HealthEvent = 'sample' | 'workout' | 'dailyTotals'
+type HealthEvent = keyof HealthEvents
 ```
 
-Events pushed from native:
-
-- `sample`: a new [`HealthSample`](#healthsample) for a metric with live updates
-- `workout`: the workout session changed state ([`WorkoutState`](#workoutstate))
-- `dailyTotals`: new [`DailyTotals`](#dailytotals) while the app is in front (Wear OS
-  delivers them in batches; watchOS when the store changes)
+The name of a [`HealthEvents`](#healthevents) event.
 
 ### `HealthMetric`
 
@@ -255,6 +293,24 @@ code reads one unit per metric on every platform:
   `startUpdates`, outside a workout)
 - `activeEnergy` — cumulative kilocalories, counted the same way; on
   Wear OS the platform's figure includes basal energy
+
+### `HealthPermission`
+
+```ts
+type HealthPermission = HealthMetric | 'dailySteps' | 'dailyDistance' | 'dailyEnergy'
+```
+
+What `requestPermissions` asks for and `checkPermissions` reports: reading
+a metric's samples (`heartRate`, `steps`, `activeEnergy`) and reading a
+daily total (`dailySteps`, `dailyDistance`, `dailyEnergy`).
+
+### `HealthPermissionStatus`
+
+```ts
+type HealthPermissionStatus = Record<HealthPermission, PermissionState>
+```
+
+The state of every [`HealthPermission`](#healthpermission).
 
 ### `WorkoutActivity`
 

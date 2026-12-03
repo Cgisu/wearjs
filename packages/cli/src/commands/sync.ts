@@ -181,26 +181,7 @@ export function buildDeviceBundleDetailed(
   })
   const bundleText = bundle.outputFiles.find(file => !file.path.endsWith('.map'))?.text ?? ''
   const bundleMap = bundle.outputFiles.find(file => file.path.endsWith('.map'))?.text
-  // Stage 2 of 2: lower to ES5 with tsc. Rhino 1.7.15 (Wear OS) rejects
-  // ES2015 syntax even at VERSION_ES6 — default and destructured
-  // parameters fail to parse with "missing formal parameter"
-  // (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle
-  // ships to every shell; QuickJS (watchOS) executes ES5 identically.
-  const transpiled = ts.transpileModule(bundleText, {
-    fileName: 'app.js',
-    compilerOptions: {
-      allowJs: true,
-      target: ts.ScriptTarget.ES5,
-      module: ts.ModuleKind.None,
-      // Without this, tsc lowers for...of, spread, and array destructuring as
-      // if every iterable were an array (an index loop over `.length`), so
-      // iterating a Set, a Map, or a generator silently yields nothing. With
-      // it, the emitted helpers go through Symbol.iterator, which both
-      // engines provide.
-      downlevelIteration: true,
-      ...(dev ? { sourceMap: true } : {}),
-    },
-  })
+  const transpiled = lowerToEs5(bundleText, { sourceMap: dev })
   const lowered = dev
     ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
     : transpiled.outputText
@@ -225,6 +206,34 @@ export function buildDeviceBundleDetailed(
     maps,
     warnings: bundle.warnings,
   }
+}
+
+/**
+ * Stage 2 of the device bundle: lower esbuild's output to ES5 with tsc.
+ * Rhino 1.7.15 (Wear OS) rejects ES2015 syntax even at VERSION_ES6 — default
+ * and destructured parameters fail to parse with "missing formal parameter"
+ * (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle ships
+ * to every shell; QuickJS (watchOS) executes ES5 identically.
+ */
+export function lowerToEs5(
+  bundleText: string,
+  options: { sourceMap?: boolean } = {},
+): ts.TranspileOutput {
+  return ts.transpileModule(bundleText, {
+    fileName: 'app.js',
+    compilerOptions: {
+      allowJs: true,
+      target: ts.ScriptTarget.ES5,
+      module: ts.ModuleKind.None,
+      // Without this, tsc lowers for...of, spread, and array destructuring as
+      // if every iterable were an array (an index loop over `.length`), so
+      // iterating a Set, a Map, or a generator silently yields nothing. With
+      // it, the emitted helpers go through Symbol.iterator, which both
+      // engines provide.
+      downlevelIteration: true,
+      ...(options.sourceMap ? { sourceMap: true } : {}),
+    },
+  })
 }
 
 /** The text of the device bundle; see `buildDeviceBundleDetailed`. */

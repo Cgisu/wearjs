@@ -73,7 +73,7 @@ Both shells register a `Sessions` handler and send `expiring` and `ended` with
 `runtime.emitPluginEvent("Sessions", …)`. The session's state lives outside
 the script's runtime (it outlives the script on Wear OS, and a watchOS session
 is owned by the app). A call made while the capability is off fails with the
-"disabled" message that names `capabilities.sessions`.
+"disabled" message (`code` `DISABLED`) that names `capabilities.sessions`.
 
 | Method     | Args                      | Result                                                          |
 | ---------- | ------------------------- | --------------------------------------------------------------- |

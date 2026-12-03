@@ -9,7 +9,7 @@ This page lists what `packages/plugins/phone-link/src/index.ts` exports, with th
 - Functions: [`checkPayload`](#checkpayload)
 - Classes: [`BridgePhoneLink`](#bridgephonelink), [`DevPhoneLink`](#devphonelink)
 - Constants: [`MAX_PAYLOAD_BYTES`](#max_payload_bytes), [`PhoneLink`](#phonelink), [`UNREACHABLE_MESSAGE`](#unreachable_message)
-- Interfaces: [`PhoneLinkPlugin`](#phonelinkplugin), [`ReachabilityState`](#reachabilitystate)
+- Interfaces: [`PhoneLinkEvents`](#phonelinkevents), [`PhoneLinkPlugin`](#phonelinkplugin), [`ReachabilityState`](#reachabilitystate)
 - Types: [`PhoneLinkEvent`](#phonelinkevent), [`PhoneMessage`](#phonemessage)
 
 ## Functions
@@ -33,7 +33,10 @@ class BridgePhoneLink implements PhoneLinkPlugin {
   updateContext(options: { context: PhoneMessage }): Promise<void>
   transfer(options: { message: PhoneMessage }): Promise<void>
   isReachable(): Promise<ReachabilityState>
-  addListener(event: PhoneLinkEvent, listener: MessageListener): Promise<PluginListenerHandle>
+  addListener<E extends PhoneLinkEvent>(
+    event: E,
+    listener: (data: PhoneLinkEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -56,8 +59,11 @@ class DevPhoneLink implements PhoneLinkPlugin {
   updateContext(options: { context: PhoneMessage }): Promise<void>
   transfer(options: { message: PhoneMessage }): Promise<void>
   isReachable(): Promise<ReachabilityState>
-  addListener(event: PhoneLinkEvent, listener: MessageListener): Promise<PluginListenerHandle>
-  emit(event: PhoneLinkEvent, data?: PhoneMessage | ReachabilityState): void
+  addListener<E extends PhoneLinkEvent>(
+    event: E,
+    listener: (data: PhoneLinkEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
+  emit<E extends PhoneLinkEvent>(event: E, data: PhoneLinkEvents[E]): void
 }
 ```
 
@@ -98,6 +104,22 @@ The rejection of `send` while no phone can receive it, the same on every platfor
 
 ## Interfaces
 
+### `PhoneLinkEvents`
+
+```ts
+interface PhoneLinkEvents {
+  message: PhoneMessage
+  context: PhoneMessage
+  reachabilityChange: ReachabilityState
+}
+```
+
+Events pushed from native, with what each delivers:
+
+- `message`: an interactive or queued message arrived from the phone
+- `context`: the phone published new application context
+- `reachabilityChange`: reachability flipped ([`ReachabilityState`](#reachabilitystate))
+
 ### `PhoneLinkPlugin`
 
 ```ts
@@ -106,9 +128,9 @@ interface PhoneLinkPlugin {
   updateContext(options: { context: PhoneMessage }): Promise<void>
   transfer(options: { message: PhoneMessage }): Promise<void>
   isReachable(): Promise<ReachabilityState>
-  addListener(
-    event: PhoneLinkEvent,
-    listener: (data: PhoneMessage & ReachabilityState) => void,
+  addListener<E extends PhoneLinkEvent>(
+    event: E,
+    listener: (data: PhoneLinkEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -150,14 +172,10 @@ interface ReachabilityState {
 ### `PhoneLinkEvent`
 
 ```ts
-type PhoneLinkEvent = 'message' | 'context' | 'reachabilityChange'
+type PhoneLinkEvent = keyof PhoneLinkEvents
 ```
 
-Events pushed from native:
-
-- `message`: an interactive message arrived from the phone
-- `context`: the phone published new application context
-- `reachabilityChange`: reachability flipped (data is [`ReachabilityState`](#reachabilitystate))
+The name of a [`PhoneLinkEvents`](#phonelinkevents) event.
 
 ### `PhoneMessage`
 

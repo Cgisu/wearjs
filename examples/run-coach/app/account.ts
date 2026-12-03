@@ -6,7 +6,7 @@ import { getPlatform } from '@wearjs/core'
 import { SignIn, SIGN_IN_MESSAGES } from '@wearjs/plugin-sign-in'
 import { SecureStorage } from '@wearjs/plugin-secure-storage'
 import { account, history, type AccountState, type RunRecord } from './stores'
-import { isDisabled, messageOf } from './errors'
+import { codeOf, isDisabled, messageOf } from './errors'
 
 /**
  * The app's server and the sign-in providers. Replace these with your own:
@@ -114,8 +114,8 @@ export const webLabel = (): string =>
 
 /** What the user reads after a failed sign-in; nothing when they closed the sheet. */
 function failureText(error: unknown, method: string): string {
+  if (codeOf(error) === 'CANCELLED') return ''
   const message = messageOf(error)
-  if (message === SIGN_IN_MESSAGES.cancelled(method)) return ''
   if (message === SIGN_IN_MESSAGES.notSetUp(method)) return 'Sign in with Apple is not set up.'
   if (message === SIGN_IN_MESSAGES.phoneUnreachable(method)) return 'The phone is not reachable.'
   if (message === SIGN_IN_MESSAGES.inProgress(method)) return 'A sign-in is already open.'

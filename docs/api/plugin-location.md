@@ -8,7 +8,7 @@ This page lists what `packages/plugins/location/src/index.ts` exports, with the 
 
 - Classes: [`BridgeLocation`](#bridgelocation), [`DevLocation`](#devlocation)
 - Constants: [`DEFAULT_TIMEOUT_MS`](#default_timeout_ms), [`Location`](#location), [`LOCATION_ACCURACIES`](#location_accuracies), [`MAX_AGE_MS`](#max_age_ms), [`MAX_DISTANCE_FILTER`](#max_distance_filter), [`MAX_TIMEOUT_MS`](#max_timeout_ms)
-- Interfaces: [`CurrentPositionOptions`](#currentpositionoptions), [`LocationAvailability`](#locationavailability), [`LocationPermissionStatus`](#locationpermissionstatus), [`LocationPlugin`](#locationplugin), [`Position`](#position), [`UpdatesOptions`](#updatesoptions)
+- Interfaces: [`CurrentPositionOptions`](#currentpositionoptions), [`LocationAvailability`](#locationavailability), [`LocationEvents`](#locationevents), [`LocationPermissionStatus`](#locationpermissionstatus), [`LocationPlugin`](#locationplugin), [`Position`](#position), [`UpdatesOptions`](#updatesoptions)
 - Types: [`LocationAccuracy`](#locationaccuracy), [`LocationEvent`](#locationevent), [`LocationPermissionState`](#locationpermissionstate)
 
 ## Classes
@@ -22,9 +22,9 @@ class BridgeLocation implements LocationPlugin {
   getCurrentPosition(options?: CurrentPositionOptions): Promise<Position>
   startUpdates(options?: UpdatesOptions): Promise<void>
   stopUpdates(): Promise<void>
-  addListener(
-    event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
+  addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -43,12 +43,11 @@ class DevLocation implements LocationPlugin {
   getCurrentPosition(options?: CurrentPositionOptions): Promise<Position>
   startUpdates(options?: UpdatesOptions): Promise<void>
   stopUpdates(): Promise<void>
-  addListener(
-    event: LocationEvent,
-    listener: ((position: Position) => void) | ((data: LocationAvailability) => void),
+  addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle>
-  emit(event: 'position', position: Position): void
-  emit(event: 'availability', data: LocationAvailability): void
+  emit<E extends LocationEvent>(event: E, data: LocationEvents[E]): void
 }
 ```
 
@@ -123,6 +122,19 @@ interface LocationAvailability {
 
 What the `availability` event carries: whether positions can be had right now.
 
+### `LocationEvents`
+
+```ts
+interface LocationEvents {
+  position: Position
+  availability: LocationAvailability
+}
+```
+
+Events, with what each delivers: `position` a [`Position`](#position);
+`availability` `{ available }` when the watch loses or regains a fix during
+updates.
+
 ### `LocationPermissionStatus`
 
 ```ts
@@ -144,13 +156,9 @@ interface LocationPlugin {
   getCurrentPosition(options?: CurrentPositionOptions): Promise<Position>
   startUpdates(options?: UpdatesOptions): Promise<void>
   stopUpdates(): Promise<void>
-  addListener(
-    event: 'position',
-    listener: (position: Position) => void,
-  ): Promise<PluginListenerHandle>
-  addListener(
-    event: 'availability',
-    listener: (data: LocationAvailability) => void,
+  addListener<E extends LocationEvent>(
+    event: E,
+    listener: (data: LocationEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -165,8 +173,7 @@ returns. Location in the background belongs to a workout session.
 - `getCurrentPosition`: One position. Rejects when permission is missing, when location is off,
   or when no fix comes within `timeoutMs`.
 - `startUpdates`: Start `position` events. A second call replaces the options.
-- `addListener`: `position` delivers a [`Position`](#position); `availability` delivers
-  `{ available }` when the watch loses or regains a fix during updates.
+- `addListener`: Subscribe to a location event; await the handle and call `remove()` to stop.
 
 ### `Position`
 
@@ -215,11 +222,15 @@ type LocationAccuracy = 'high' | 'balanced'
 ### `LocationEvent`
 
 ```ts
-type LocationEvent = 'position' | 'availability'
+type LocationEvent = keyof LocationEvents
 ```
+
+The name of a [`LocationEvents`](#locationevents) event.
 
 ### `LocationPermissionState`
 
 ```ts
-type LocationPermissionState = 'granted' | 'denied' | 'prompt'
+type LocationPermissionState = PermissionState
 ```
+
+The state of the location permission; the same as `PermissionState` of @wearjs/core.

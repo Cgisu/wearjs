@@ -65,7 +65,7 @@ sound ends.
 ## Native handler contract
 
 Both shells register a `Speech` handler. A call made while the capability
-is off fails with the "disabled" message that names `capabilities.speech`.
+is off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.speech`.
 
 | Method            | Args                               | Result                     |
 | ----------------- | ---------------------------------- | -------------------------- |
@@ -89,6 +89,10 @@ Rejections of `speak`:
 - no audio output: `Speech.speak failed: no audio output`
 
 and of `playTones`: `Speech.playCue failed: no audio output`.
+
+Each of these rejects with a `WearError` whose `code` is `UNAVAILABLE`;
+`SPEECH_MESSAGES` tells them apart. The tone limits and the argument checks
+of the plugin reject with `INVALID_ARGUMENT`.
 
 A development reload of the script stops the speech and the cue that are
 playing.

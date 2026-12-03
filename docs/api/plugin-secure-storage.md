@@ -45,13 +45,13 @@ same limits as a watch.
 ### `SecureStorageError`
 
 ```ts
-class SecureStorageError extends Error {
-  readonly code = 'INVALID_ARGUMENT'
+class SecureStorageError extends WearError {
   constructor(message: string)
 }
 ```
 
-Rejection of an argument outside the documented limits; `code` is `INVALID_ARGUMENT`.
+Rejection of an argument outside the documented limits: a
+[`WearError`](core.md#wearerror) whose `code` is `INVALID_ARGUMENT`.
 
 ## Constants
 

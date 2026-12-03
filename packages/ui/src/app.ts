@@ -5,6 +5,7 @@ import {
   isWatch,
   onDevtoolsCommand,
   reportError,
+  utf8Length,
 } from '@wearjs/core'
 import { DEVTOOLS_PROTOCOL_VERSION, type ActionOutcome } from '@wearjs/core/devtools'
 import { beginCollect, endCollect, getNamedStores, observeStores } from '@wearjs/wearx'
@@ -19,7 +20,7 @@ import {
   type RenderPayload,
   type ScreenNode,
 } from './schema/nodes'
-import { Store } from './store'
+import { Store, type StateUpdate } from './store'
 import { defineTheme, onThemeChange } from './theme'
 
 /**
@@ -73,8 +74,11 @@ type ParamsOf<R, K extends keyof R> = RouteParams extends R[K]
     ? R[K]
     : Record<string, never>
 
+export type { StateUpdate }
+
 /** What a screen function receives. */
 export interface ScreenContext<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> {
+  /** The state when the context was made; read `getState()` after an `await`. */
   state: Readonly<S>
   /**
    * Route params passed to this screen by the `navigate` that pushed it —
@@ -82,8 +86,13 @@ export interface ScreenContext<S extends object, R = DefaultRoutes, K extends ke
    * from the stack frame on back, so a screen sees the same params each visit.
    */
   params: Readonly<ParamsOf<R, K>>
-  /** Merge state; triggers a re-render of the current screen. */
-  set(partial: Partial<S>): void
+  /**
+   * Merge state; triggers a re-render of the current screen. Takes the
+   * changed keys, or a function of the current state that returns them.
+   */
+  set(update: StateUpdate<S>): void
+  /** The current state, which a `set` since the context was made has changed. */
+  getState(): Readonly<S>
   /** Push a screen onto the navigation stack, optionally with route params. */
   navigate: NavigateFn<R>
   /** Pop the navigation stack (no-op at the root). */
@@ -98,11 +107,17 @@ export type AppPhase = 'active' | 'inactive' | 'background'
  * the app moved to, and the same `set`, `navigate` and `back` a screen has.
  */
 export interface AppContext<S extends object, R = DefaultRoutes> {
+  /** The state when the hook was called; read `getState()` after an `await`. */
   state: Readonly<S>
   /** The phase the app moved to: `active` in `onResume`, `inactive` or `background` in `onPause`. */
   phase: AppPhase
-  /** Merge state; triggers a re-render of the current screen. */
-  set(partial: Partial<S>): void
+  /**
+   * Merge state; triggers a re-render of the current screen. Takes the
+   * changed keys, or a function of the current state that returns them.
+   */
+  set(update: StateUpdate<S>): void
+  /** The current state, which a `set` since the hook was called has changed. */
+  getState(): Readonly<S>
   /** Push a screen onto the navigation stack, optionally with route params. */
   navigate: NavigateFn<R>
   /** Pop the navigation stack (no-op at the root). */
@@ -219,25 +234,6 @@ const isPhase = (value: unknown): value is AppPhase =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-// Bytes of the text in UTF-8, without TextEncoder (not in every engine).
-const utf8Length = (text: string): number => {
-  let bytes = 0
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x80) {
-      bytes += 1
-    } else if (code < 0x800) {
-      bytes += 2
-    } else if (code >= 0xd800 && code <= 0xdbff) {
-      bytes += 4
-      i++
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
-}
-
 const injectedHost = (): UiHost | undefined => {
   const candidate = (globalThis as { __WEAR_HOST__?: Partial<UiHost> | null }).__WEAR_HOST__
   return candidate &&
@@ -248,7 +244,7 @@ const injectedHost = (): UiHost | undefined => {
 }
 
 const bridgeHost = (): UiHost => {
-  const bridge = getBridge(getPlatform())
+  const bridge = getBridge()
   return {
     render: payload => {
       bridge.call('Ui', 'render', payload).catch((error: unknown) => {
@@ -521,8 +517,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   }
 
   private appContext(phase: AppPhase): AppContext<S, R> {
-    const { state, set, navigate, back } = this.contextFor(this.currentFrame().params)
-    return { state, phase, set, navigate, back }
+    const { state, set, getState, navigate, back } = this.contextFor(this.currentFrame().params)
+    return { state, phase, set, getState, navigate, back }
   }
 
   private saveSnapshot(): void {
@@ -579,7 +575,17 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.host = undefined
   }
 
-  navigate(screenId: string, params: RouteParams = {}): void {
+  /**
+   * Push a screen onto the navigation stack, optionally with route params,
+   * from outside a screen; typed against the app's routes map like the
+   * `navigate` of a screen's context.
+   */
+  navigate<K extends keyof R & string>(...args: NavigateArgs<R, K>): void {
+    const [screenId, params] = args as unknown as [string, RouteParams | undefined]
+    this.go(screenId, params ?? {})
+  }
+
+  private go(screenId: string, params: RouteParams): void {
     this.enter(screenId, params, [])
   }
 
@@ -637,11 +643,18 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
 
   /**
    * Merge state from outside a screen handler and re-render — for async
-   * sources like sensor streams, timers, and fetch. Inside a screen use the
-   * `set` from its context; this is the same store, reachable anywhere.
+   * sources like sensor streams, timers, and fetch. Takes the changed keys,
+   * or a function of the current state that returns them. Inside a screen
+   * use the `set` from its context; this is the same store, reachable
+   * anywhere.
    */
-  setState(partial: Partial<S>): void {
-    this.store.set(partial)
+  setState(update: StateUpdate<S>): void {
+    this.store.set(update)
+  }
+
+  /** The current app state. */
+  getState(): Readonly<S> {
+    return this.store.get()
   }
 
   /** Current screen id (top of the navigation stack). */
@@ -670,11 +683,12 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   // can see the target screen's params before it is pushed.
   private contextFor(params: RouteParams): ScreenContext<S, R, keyof R> {
     const navigate = ((screenId: string, next?: RouteParams) =>
-      this.navigate(screenId, next ?? {})) as NavigateFn<R>
+      this.go(screenId, next ?? {})) as NavigateFn<R>
     return {
       state: this.store.get(),
       params: params as Readonly<ParamsOf<R, keyof R>>,
-      set: partial => this.store.set(partial),
+      set: update => this.store.set(update),
+      getState: () => this.store.get(),
       navigate,
       back: () => this.back(),
     }
@@ -820,7 +834,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
           target.store.setState(command.partial)
         }),
         onDevtoolsCommand('navigate', command =>
-          this.navigate(command.screenId, (command.params ?? {}) as RouteParams),
+          this.go(command.screenId, (command.params ?? {}) as RouteParams),
         ),
         onDevtoolsCommand('back', () => this.back()),
         onDevtoolsCommand('setTheme', command => defineTheme(command.theme as GlanceTheme)),

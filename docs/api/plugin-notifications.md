@@ -9,7 +9,7 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 - Functions: [`normalizeNotification`](#normalizenotification), [`normalizeSchedule`](#normalizeschedule)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
 - Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`PENDING_LIMIT_MESSAGE`](#pending_limit_message)
-- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationPermission`](#notificationpermission), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
+- Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
 - Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`PermissionState`](#permissionstate)
 
 ## Functions
@@ -44,7 +44,10 @@ class BridgeNotifications implements NotificationsPlugin {
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
   registerForPush(): Promise<PushRegistration>
-  addListener(event: NotificationsEvent, listener: ActionListener): Promise<PluginListenerHandle>
+  addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -66,9 +69,12 @@ class DevNotifications implements NotificationsPlugin {
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
   registerForPush(): Promise<PushRegistration>
-  addListener(event: NotificationsEvent, listener: ActionListener): Promise<PluginListenerHandle>
+  addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
   deliver(): void
-  emit(event: NotificationsEvent, data: NotificationActionEvent): void
+  emit<E extends NotificationsEvent>(event: E, data: NotificationsEvents[E]): void
   choose(id: string, actionId?: string): void
 }
 ```
@@ -187,6 +193,18 @@ interface NotificationPermission {
 }
 ```
 
+`display`: whether the app may show notifications.
+
+### `NotificationsEvents`
+
+```ts
+interface NotificationsEvents {
+  action: NotificationActionEvent
+}
+```
+
+Events, with what each delivers: `action` — the user tapped a notification or chose one of its actions.
+
 ### `NotificationsPlugin`
 
 ```ts
@@ -197,9 +215,9 @@ interface NotificationsPlugin {
   cancel(options: { ids: string[] }): Promise<void>
   getPending(): Promise<{ notifications: ScheduledNotification[] }>
   registerForPush(): Promise<PushRegistration>
-  addListener(
-    event: NotificationsEvent,
-    listener: (event: NotificationActionEvent) => void,
+  addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -273,13 +291,16 @@ goes to the high-importance channel on Wear OS.
 ### `NotificationsEvent`
 
 ```ts
-type NotificationsEvent = 'action'
+type NotificationsEvent = keyof NotificationsEvents
 ```
 
-Events: `action` — the user tapped a notification or chose one of its actions.
+The name of a [`NotificationsEvents`](#notificationsevents) event.
 
 ### `PermissionState`
 
 ```ts
 type PermissionState = 'granted' | 'denied' | 'prompt'
 ```
+
+The state of one permission: `granted`, `denied`, or `prompt` while the
+user has not been asked (or the platform cannot tell without asking).

@@ -60,7 +60,6 @@ export interface PropReference {
 export interface NodeReference {
   readonly type: string
   readonly summary: string
-  readonly builder?: string
   readonly component?: string
   readonly interactive: boolean
   readonly container: boolean

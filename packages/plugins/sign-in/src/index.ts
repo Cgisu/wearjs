@@ -1,8 +1,10 @@
 import {
   EventEmitter,
-  getBridge,
+  createBridgePlugin,
   getPlatform,
+  invalidArgument,
   onDevPluginEvent,
+  pluginError,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -129,7 +131,7 @@ const HTTPS_URL = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?][^\s#]*)?$/
 
 const checkToken = (label: string, value: unknown, max: number): string => {
   if (typeof value !== 'string' || value.length > max || !NO_SPACE.test(value)) {
-    throw new Error(`${label} must be 1 to ${max} characters without spaces`)
+    invalidArgument(`${label} must be 1 to ${max} characters without spaces`)
   }
   return value
 }
@@ -149,7 +151,7 @@ const platformArgs = (options: PlatformSignInOptions | undefined): PlatformArgs 
         SIGN_IN_SCOPES.indexOf(scope as SignInScope) < 0 || scopes.indexOf(scope) !== index,
     )
   ) {
-    throw new Error('SignIn.signInWithPlatform scopes must list email and name, each at most once')
+    invalidArgument('SignIn.signInWithPlatform scopes must list email and name, each at most once')
   }
   const args: PlatformArgs = { scopes: scopes.slice() }
   if (options?.nonce !== undefined) {
@@ -168,7 +170,7 @@ const platformArgs = (options: PlatformSignInOptions | undefined): PlatformArgs 
 const userIdArg = (options: { userId: string } | undefined): { userId: string } => {
   const userId = options?.userId
   if (typeof userId !== 'string' || userId.length < 1 || userId.length > MAX_ID_LENGTH) {
-    throw new Error(`SignIn.getCredentialState userId must be 1 to ${MAX_ID_LENGTH} characters`)
+    invalidArgument(`SignIn.getCredentialState userId must be 1 to ${MAX_ID_LENGTH} characters`)
   }
   return { userId }
 }
@@ -201,14 +203,14 @@ interface WebArgs {
 const webArgs = (options: WebSignInOptions | undefined): WebArgs => {
   const url = options?.authorizationUrl
   if (typeof url !== 'string' || url.length > MAX_URL_LENGTH || !HTTPS_URL.test(url)) {
-    throw new Error(
+    invalidArgument(
       `SignIn.signInWithWeb authorizationUrl must be an https URL without a fragment, at most ${MAX_URL_LENGTH} characters`,
     )
   }
   const names = queryNames(url)
   const taken = RESERVED_PARAMETERS.filter(name => names.indexOf(name) >= 0)
   if (taken.length > 0) {
-    throw new Error(
+    invalidArgument(
       `SignIn.signInWithWeb authorizationUrl must not carry ${taken.join(', ')}; the plugin adds them`,
     )
   }
@@ -219,7 +221,7 @@ const webArgs = (options: WebSignInOptions | undefined): WebArgs => {
   const scope = options?.scope
   if (scope !== undefined) {
     if (typeof scope !== 'string' || scope.length > MAX_SCOPE_LENGTH || !SCOPE.test(scope)) {
-      throw new Error(
+      invalidArgument(
         `SignIn.signInWithWeb scope must be OAuth scopes separated by single spaces, at most ${MAX_SCOPE_LENGTH} characters`,
       )
     }
@@ -233,7 +235,7 @@ const webArgs = (options: WebSignInOptions | undefined): WebArgs => {
       !SCHEME.test(scheme) ||
       /^https?$/i.test(scheme)
     ) {
-      throw new Error(
+      invalidArgument(
         'SignIn.signInWithWeb callbackScheme must be a custom URL scheme such as com.example.app, not http or https',
       )
     }
@@ -262,13 +264,27 @@ export interface SignInPlugin {
   signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult>
   /** Forget the platform's sign-in state; the app removes its own stored session. */
   signOut(): Promise<void>
-  /** `revoked`: the user stopped using Sign in with Apple with this app (watchOS). */
-  addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle>
+  /** Subscribe to an event; await the handle and call `remove()` to stop. */
+  addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 
-const checkEvent = (event: unknown): 'revoked' => {
-  if (event !== 'revoked') throw new Error('SignIn.addListener needs revoked')
-  return event
+/**
+ * Events, with what each delivers: `revoked` — the user stopped using Sign
+ * in with Apple with this app (watchOS), with no data.
+ */
+export interface SignInEvents {
+  revoked: Record<string, never>
+}
+
+/** The name of a {@link SignInEvents} event. */
+export type SignInEvent = keyof SignInEvents
+
+const checkEvent = (event: unknown): SignInEvent => {
+  if (event !== 'revoked') invalidArgument('SignIn.addListener needs revoked')
+  return event as SignInEvent
 }
 
 /** Calls that carry credentials stay out of developer-tools events. */
@@ -276,51 +292,46 @@ const SECRET = { redact: true }
 
 /** Watch implementation: bridge calls and events handled by the shell natively. */
 class BridgeSignIn implements SignInPlugin {
+  private native = createBridgePlugin('SignIn')
+
   getAvailability(): Promise<SignInAvailability> {
-    return getBridge(getPlatform()).call<SignInAvailability>('SignIn', 'getAvailability')
+    return this.native.call<SignInAvailability>('getAvailability')
   }
 
   async signInWithPlatform(options?: PlatformSignInOptions): Promise<PlatformSignInResult> {
     const args = platformArgs(options)
     if (getPlatform() === 'wearos' && args.googleServerClientId === undefined) {
-      throw new Error(SIGN_IN_MESSAGES.needsGoogleServerClientId)
+      invalidArgument(SIGN_IN_MESSAGES.needsGoogleServerClientId)
     }
-    return getBridge(getPlatform()).call<PlatformSignInResult>(
-      'SignIn',
-      'signInWithPlatform',
-      args,
-      SECRET,
-    )
+    return this.native.call<PlatformSignInResult>('signInWithPlatform', args, SECRET)
   }
 
   async getCredentialState(options: { userId: string }): Promise<{ state: CredentialState }> {
     const args = userIdArg(options)
-    return getBridge(getPlatform()).call('SignIn', 'getCredentialState', args, SECRET)
+    return this.native.call('getCredentialState', args, SECRET)
   }
 
   signInWithPassword(): Promise<PasswordCredential> {
-    return getBridge(getPlatform()).call<PasswordCredential>(
-      'SignIn',
-      'signInWithPassword',
-      {},
-      SECRET,
-    )
+    return this.native.call<PasswordCredential>('signInWithPassword', {}, SECRET)
   }
 
   async signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult> {
     const args = webArgs(options)
     if (getPlatform() === 'watchos' && args.callbackScheme === undefined) {
-      throw new Error(SIGN_IN_MESSAGES.needsCallbackScheme)
+      invalidArgument(SIGN_IN_MESSAGES.needsCallbackScheme)
     }
-    return getBridge(getPlatform()).call<WebSignInResult>('SignIn', 'signInWithWeb', args, SECRET)
+    return this.native.call<WebSignInResult>('signInWithWeb', args, SECRET)
   }
 
   async signOut(): Promise<void> {
-    await getBridge(getPlatform()).call('SignIn', 'signOut')
+    await this.native.call('signOut')
   }
 
-  async addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle> {
-    return getBridge(getPlatform()).addListener('SignIn', checkEvent(event), () => listener())
+  async addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle> {
+    return this.native.on(checkEvent(event), () => listener({} as SignInEvents[E]))
   }
 }
 
@@ -359,7 +370,7 @@ export class DevSignIn implements SignInPlugin {
     const failure = this.nextFailure
     if (failure === undefined) return
     this.nextFailure = undefined
-    throw new Error(SIGN_IN_MESSAGES[failure](method))
+    throw pluginError(SIGN_IN_MESSAGES[failure](method))
   }
 
   async signInWithPlatform(options?: PlatformSignInOptions): Promise<PlatformSignInResult> {
@@ -379,7 +390,7 @@ export class DevSignIn implements SignInPlugin {
   async signInWithPassword(): Promise<PasswordCredential> {
     this.fail('signInWithPassword')
     if (this.passwordResult === null) {
-      throw new Error(SIGN_IN_MESSAGES.noCredential('signInWithPassword'))
+      throw pluginError(SIGN_IN_MESSAGES.noCredential('signInWithPassword'))
     }
     return { ...this.passwordResult }
   }
@@ -399,12 +410,15 @@ export class DevSignIn implements SignInPlugin {
     this.signOuts++
   }
 
-  async addListener(event: 'revoked', listener: () => void): Promise<PluginListenerHandle> {
-    return this.events.addListener(checkEvent(event), () => listener())
+  async addListener<E extends SignInEvent>(
+    event: E,
+    listener: (data: SignInEvents[E]) => void,
+  ): Promise<PluginListenerHandle> {
+    return this.events.addListener(checkEvent(event), () => listener({} as SignInEvents[E]))
   }
 
   /** Simulate an event in dev/tests. */
-  emit(event: 'revoked'): void {
+  emit(event: SignInEvent): void {
     if (event === 'revoked') this.credentialState = 'revoked'
     this.events.emit(checkEvent(event), {})
   }

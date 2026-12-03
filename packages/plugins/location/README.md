@@ -51,11 +51,13 @@ Optional fields are left out when the fix has no valid value.
 - `requestPermissions()` asks for when-in-use location and resolves
   `{ location: 'granted' | 'denied' | 'prompt', precise }`. `precise` is
   false when the user allowed only an approximate location.
+- A position without permission rejects with `code` `PERMISSION_DENIED`,
+  with location off `UNAVAILABLE`, and without a fix in time `TIMEOUT`.
 
 ## Native handler contract
 
 Both shells register a `Location` handler. A call made while the capability
-is off fails with the "disabled" message that names `capabilities.location`.
+is off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.location`.
 
 | Method               | Args                                      | Result                                                         |
 | -------------------- | ----------------------------------------- | -------------------------------------------------------------- |

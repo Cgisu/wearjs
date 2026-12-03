@@ -153,7 +153,7 @@ await SignIn.addListener('revoked', () => SecureStorage.remove({ key: 'session' 
 ## Native handler contract
 
 Both shells register a `SignIn` handler. A call made while the capability is
-off fails with the "disabled" message that names `capabilities.signIn`.
+off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.signIn`.
 
 | Method               | Args                                                              | Result                                                                         |
 | -------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -171,30 +171,32 @@ One sign-in of a kind runs at a time: `signInWithPlatform` and
 its own. A second call while one waits rejects with
 `SignIn.<method> failed: a sign-in is already in progress`.
 
-Rejections, each starting with `SignIn.<method> failed: `:
+Rejections, each starting with `SignIn.<method> failed: `, with the `code`
+of the `WearError` in brackets:
 
-- `cancelled`: the user closed the sheet or the page (watchOS
+- `cancelled` (`CANCELLED`): the user closed the sheet or the page (watchOS
   `ASAuthorizationError` 1001 and `ASWebAuthenticationSessionError` 1;
   Wear OS `GetCredentialCancellationException`)
-- `no saved credential`: Wear OS `NoCredentialException`
-- `Sign in with Apple is not set up for this app (…)`: `watchos.signInWithApple`
+- `no saved credential` (`UNAVAILABLE`): Wear OS `NoCredentialException`
+- `Sign in with Apple is not set up for this app (…)` (`DISABLED`): `watchos.signInWithApple`
   is off, or `ASAuthorizationError` 1000, which is what a watch app without
   the entitlement or the App ID capability gets. The message names
   `watchos.signInWithApple` and the App ID capability.
-- `the phone is not reachable`: Wear OS `RemoteAuthClient.ERROR_PHONE_UNAVAILABLE`
-- `the phone cannot open the sign-in page`: Wear OS `RemoteAuthClient.ERROR_UNSUPPORTED`
+- `the phone is not reachable` (`UNAVAILABLE`): Wear OS `RemoteAuthClient.ERROR_PHONE_UNAVAILABLE`
+- `the phone cannot open the sign-in page` (`UNAVAILABLE`): Wear OS `RemoteAuthClient.ERROR_UNSUPPORTED`
 - `the state in the response does not match`, `the response has no code`,
   `<error>` (the provider's `error` parameter): `signInWithWeb`
-- `Credential Manager is not available on this watch`: Wear OS without a
+- `Credential Manager is not available on this watch` (`UNAVAILABLE`): Wear OS without a
   Credential Manager provider
 - `interrupted, try again`: Wear OS `GetCredentialInterruptedException`
 - `not available on watchOS` (`signInWithPassword`), `not available on
-Wear OS` (`getCredentialState`)
-- anything else: `error <code>` on watchOS, the exception's class name on
-  Wear OS. Messages never contain a token, a code or a response URL.
+Wear OS` (`getCredentialState`), both `UNAVAILABLE`
+- anything else (`NATIVE_ERROR`): `error <code>` on watchOS, the
+  exception's class name on Wear OS. Messages never contain a token, a code
+  or a response URL.
 
-The JavaScript side checks every argument first and rejects with a message
-that names the argument, for example
+The JavaScript side checks every argument first and rejects (`INVALID_ARGUMENT`)
+with a message that names the argument, for example
 `SignIn.signInWithWeb clientId must be 1 to 256 characters without spaces`.
 
 ### Credentials in the developer tools

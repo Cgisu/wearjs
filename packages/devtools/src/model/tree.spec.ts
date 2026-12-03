@@ -103,7 +103,8 @@ describe('outline of all-nodes.json', () => {
     expect(details.known).toBe(true)
     expect(details.props.map(prop => prop.name)).toEqual(['src', 'alt', 'height', 'fit', 'radius'])
     expect(details.missing).toEqual([])
-    expect(details.reference).toMatchObject({ builder: 'image', component: 'WImage' })
+    expect(details.reference).toMatchObject({ component: 'WImage' })
+    expect(details.reference).not.toHaveProperty('builder')
     expect(at('body.11').action).toBeUndefined()
   })
 
@@ -256,7 +257,6 @@ describe('node details', () => {
     expect(details.known).toBe(true)
     expect(details.reference).toMatchObject({
       summary: 'A tappable button.',
-      builder: 'button',
       component: 'WButton',
       interactive: true,
     })

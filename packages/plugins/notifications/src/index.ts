@@ -1,10 +1,12 @@
 import {
   EventEmitter,
-  getBridge,
-  getPlatform,
+  createBridgePlugin,
+  invalidArgument,
   onDevPluginEvent,
+  pluginError,
   registerPlugin,
-  reportError,
+  utf8Length,
+  type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
 
@@ -74,14 +76,21 @@ export interface PushRegistration {
   environment: 'development' | 'production'
 }
 
-export type PermissionState = 'granted' | 'denied' | 'prompt'
+/** The state of a permission; the same as `PermissionState` of @wearjs/core. */
+export type { PermissionState }
 
+/** `display`: whether the app may show notifications. */
 export interface NotificationPermission {
   display: PermissionState
 }
 
-/** Events: `action` — the user tapped a notification or chose one of its actions. */
-export type NotificationsEvent = 'action'
+/** Events, with what each delivers: `action` — the user tapped a notification or chose one of its actions. */
+export interface NotificationsEvents {
+  action: NotificationActionEvent
+}
+
+/** The name of a {@link NotificationsEvents} event. */
+export type NotificationsEvent = keyof NotificationsEvents
 
 /** The most notifications an app may have pending at once, on every platform. */
 export const MAX_PENDING = 64
@@ -95,27 +104,10 @@ export const PENDING_LIMIT_MESSAGE = `Notifications.schedule failed: at most ${M
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 const PRIORITIES: NotificationPriority[] = ['low', 'default', 'high']
 
-/** Bytes of the UTF-8 encoding of a string; engines on the watch have no TextEncoder. */
-const utf8Length = (text: string): number => {
-  let bytes = 0
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x80) bytes += 1
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      bytes += 4
-      i++
-    } else bytes += 3
-  }
-  return bytes
-}
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-const fail = (detail: string): never => {
-  throw new Error(`Notifications.schedule failed: ${detail}`)
-}
+const fail = (detail: string): never => invalidArgument(`Notifications.schedule failed: ${detail}`)
 
 /**
  * Checks one notification and fills in the defaults, so every shell
@@ -192,7 +184,7 @@ export const normalizeSchedule = (options: unknown): ScheduledNotification[] => 
   if (!Array.isArray(list) || list.length === 0) {
     return fail('it needs a non-empty list of notifications')
   }
-  if (list.length > MAX_PENDING) throw new Error(PENDING_LIMIT_MESSAGE)
+  if (list.length > MAX_PENDING) invalidArgument(PENDING_LIMIT_MESSAGE)
   const notifications = list.map(normalizeNotification)
   const seen: Record<string, true> = {}
   for (const notification of notifications) {
@@ -205,9 +197,19 @@ export const normalizeSchedule = (options: unknown): ScheduledNotification[] => 
 const checkIds = (options: unknown): string[] => {
   const ids = isObject(options) ? options.ids : undefined
   if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string')) {
-    throw new Error('Notifications.cancel needs a list of ids')
+    invalidArgument('Notifications.cancel needs a list of ids')
   }
   return ids as string[]
+}
+
+const checkEvent = (event: unknown): NotificationsEvent => {
+  if (event !== 'action') {
+    invalidArgument(`Notifications has no event ${String(event)}`, {
+      plugin: 'Notifications',
+      method: 'addListener',
+    })
+  }
+  return event as NotificationsEvent
 }
 
 /**
@@ -243,9 +245,9 @@ export interface NotificationsPlugin {
    * Subscribe to `action`. A tap or action that opened the app is delivered
    * once the first listener is added.
    */
-  addListener(
-    event: NotificationsEvent,
-    listener: (event: NotificationActionEvent) => void,
+  addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 
@@ -257,98 +259,63 @@ type ActionListener = (event: NotificationActionEvent) => void
  * each internal `actions` event the shell emits when another one arrives.
  */
 class BridgeNotifications implements NotificationsPlugin {
-  private listeners = new Set<ActionListener>()
+  private native = createBridgePlugin('Notifications')
+  private listeners: ActionListener[] = []
   private watching: PluginListenerHandle | undefined
-  private pulling = false
-  private pullAgain = false
+  private queue = this.native.pullQueue<NotificationActionEvent>({
+    take: () =>
+      this.native
+        .call<{ actions?: NotificationActionEvent[] }>('takeActions')
+        .then(result => result?.actions),
+    listeners: () => this.listeners,
+    context: 'Notifications actions',
+    listenerContext: 'Notifications action listener',
+  })
 
   checkPermissions(): Promise<NotificationPermission> {
-    return getBridge(getPlatform()).call<NotificationPermission>(
-      'Notifications',
-      'checkPermissions',
-    )
+    return this.native.call<NotificationPermission>('checkPermissions')
   }
 
   requestPermissions(): Promise<NotificationPermission> {
-    return getBridge(getPlatform()).call<NotificationPermission>(
-      'Notifications',
-      'requestPermissions',
-    )
+    return this.native.call<NotificationPermission>('requestPermissions')
   }
 
   async schedule(options: { notifications: LocalNotification[] }): Promise<{ ids: string[] }> {
     const notifications = normalizeSchedule(options)
-    return getBridge(getPlatform()).call<{ ids: string[] }>('Notifications', 'schedule', {
-      notifications,
-    })
+    return this.native.call<{ ids: string[] }>('schedule', { notifications })
   }
 
   async cancel(options: { ids: string[] }): Promise<void> {
     const ids = checkIds(options)
-    await getBridge(getPlatform()).call('Notifications', 'cancel', { ids })
+    await this.native.call('cancel', { ids })
   }
 
   getPending(): Promise<{ notifications: ScheduledNotification[] }> {
-    return getBridge(getPlatform()).call<{ notifications: ScheduledNotification[] }>(
-      'Notifications',
-      'getPending',
-    )
+    return this.native.call<{ notifications: ScheduledNotification[] }>('getPending')
   }
 
   registerForPush(): Promise<PushRegistration> {
-    return getBridge(getPlatform()).call<PushRegistration>('Notifications', 'registerForPush')
+    return this.native.call<PushRegistration>('registerForPush')
   }
 
-  async addListener(
-    event: NotificationsEvent,
-    listener: ActionListener,
+  async addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    if (event !== 'action') throw new Error(`Notifications has no event ${String(event)}`)
-    this.listeners.add(listener)
+    checkEvent(event)
+    const actionListener = listener as ActionListener
+    this.listeners.push(actionListener)
     if (!this.watching) {
-      this.watching = getBridge(getPlatform()).addListener('Notifications', 'actions', () =>
-        this.pullReported(),
-      )
+      this.watching = this.native.on('actions', () => this.queue.pull())
     }
-    this.pullReported()
+    this.queue.pull()
+    let removed = false
     return {
-      remove: async () => {
-        this.listeners.delete(listener)
+      remove: () => {
+        if (removed) return
+        removed = true
+        this.listeners = this.listeners.filter(entry => entry !== actionListener)
       },
-    }
-  }
-
-  /** {@link pull} started from an event or a new listener: nothing awaits it, so a failure is reported. */
-  private pullReported(): void {
-    this.pull().catch((error: unknown) => reportError(error, 'Notifications actions'))
-  }
-
-  /** Hands the actions the shell holds to the listeners, in the order they were chosen. */
-  private async pull(): Promise<void> {
-    if (this.listeners.size === 0) return
-    if (this.pulling) {
-      this.pullAgain = true
-      return
-    }
-    this.pulling = true
-    try {
-      do {
-        this.pullAgain = false
-        const { actions } = await getBridge(getPlatform()).call<{
-          actions: NotificationActionEvent[]
-        }>('Notifications', 'takeActions')
-        for (const action of actions ?? []) {
-          for (const listener of [...this.listeners]) {
-            try {
-              listener(action)
-            } catch (error) {
-              reportError(error, 'Notifications action listener')
-            }
-          }
-        }
-      } while (this.pullAgain)
-    } finally {
-      this.pulling = false
     }
   }
 }
@@ -388,7 +355,7 @@ export class DevNotifications implements NotificationsPlugin {
     const ids = notifications.map(notification => notification.id)
     const kept = this.pending.filter(entry => ids.indexOf(entry.id) < 0)
     const later = notifications.filter(notification => notification.at > this.now())
-    if (kept.length + later.length > MAX_PENDING) throw new Error(PENDING_LIMIT_MESSAGE)
+    if (kept.length + later.length > MAX_PENDING) throw pluginError(PENDING_LIMIT_MESSAGE)
     this.pending = kept.concat(later).sort((a, b) => a.at - b.at)
     for (const notification of notifications) {
       if (notification.at <= this.now()) this.shown.push(notification)
@@ -409,12 +376,11 @@ export class DevNotifications implements NotificationsPlugin {
     return { ...this.pushRegistration }
   }
 
-  async addListener(
-    event: NotificationsEvent,
-    listener: ActionListener,
+  async addListener<E extends NotificationsEvent>(
+    event: E,
+    listener: (data: NotificationsEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    if (event !== 'action') throw new Error(`Notifications has no event ${String(event)}`)
-    return this.events.addListener(event, listener as (data: unknown) => void)
+    return this.events.addListener(checkEvent(event), listener as (data: unknown) => void)
   }
 
   /** Shows the pending notifications that are due. */
@@ -425,7 +391,7 @@ export class DevNotifications implements NotificationsPlugin {
   }
 
   /** Simulates an `action` event with the data the platform would deliver. */
-  emit(event: NotificationsEvent, data: NotificationActionEvent): void {
+  emit<E extends NotificationsEvent>(event: E, data: NotificationsEvents[E]): void {
     this.events.emit(event, data)
   }
 

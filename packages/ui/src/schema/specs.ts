@@ -38,9 +38,9 @@ export interface PropSpec {
 
 export interface NodeSpec {
   readonly summary: string
-  /** DSL function name. */
+  /** The internal node builder (`builders.ts`) behind the component; not exported from the package. */
   readonly builder: string
-  /** Component-layer name. */
+  /** The public component an app calls, e.g. `WText`. */
   readonly component: string
   /** True when the node sends actions back to JS. */
   readonly interactive: boolean
@@ -71,7 +71,7 @@ export const NODE_SPECS = {
       value: {
         kind: 'string',
         required: true,
-        doc: 'The text to show. The builder takes it as its first argument.',
+        doc: 'The text to show. The component takes it as its first argument.',
       },
       role: {
         kind: 'enum',
@@ -98,7 +98,7 @@ export const NODE_SPECS = {
       value: {
         kind: 'string',
         required: true,
-        doc: 'The value as a string; the builder also accepts a number and converts it.',
+        doc: 'The value as a string; the component also accepts a number and converts it.',
       },
       unit: { kind: 'string', required: false, doc: 'Unit shown next to the value.' },
       color: {
@@ -139,7 +139,7 @@ export const NODE_SPECS = {
       onSelect: {
         kind: 'handler',
         required: false,
-        doc: 'Handler id sent with the selected row id as the action value; the builder takes a function that receives the row id.',
+        doc: 'Handler id sent with the selected row id as the action value; the component takes a function that receives the row id.',
       },
     },
   },
@@ -154,7 +154,7 @@ export const NODE_SPECS = {
       onTap: {
         kind: 'handler',
         required: true,
-        doc: 'Handler id sent as an action on tap; the builder takes a function.',
+        doc: 'Handler id sent as an action on tap; the component takes a function.',
       },
       role: {
         kind: 'enum',
@@ -186,7 +186,7 @@ export const NODE_SPECS = {
         kind: 'number',
         required: true,
         range: [0, 1],
-        doc: 'Progress from 0 to 1; the builder clamps out-of-range values.',
+        doc: 'Progress from 0 to 1; the component clamps out-of-range values.',
       },
       label: { kind: 'string', required: false, doc: 'Caption shown with the ring.' },
       color: {
@@ -217,7 +217,7 @@ export const NODE_SPECS = {
       onChange: {
         kind: 'handler',
         required: true,
-        doc: 'Handler id sent with the new state as the action value, the string true or false; the builder takes a function that receives a boolean.',
+        doc: 'Handler id sent with the new state as the action value, the string true or false; the component takes a function that receives a boolean.',
       },
     },
   },
@@ -241,7 +241,7 @@ export const NODE_SPECS = {
       label: {
         kind: 'string',
         required: true,
-        doc: 'Heading text. The builder takes it as its only argument.',
+        doc: 'Heading text. The component takes it as its only argument.',
       },
     },
   },
@@ -360,7 +360,7 @@ export const NODE_SPECS = {
       onChange: {
         kind: 'handler',
         required: true,
-        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number.',
+        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals (for example 0.3); the registry parses it, snaps it to the step grid and drops anything else. The component takes a function that receives a number.',
       },
     },
   },
@@ -400,7 +400,7 @@ export const NODE_SPECS = {
       onChange: {
         kind: 'handler',
         required: true,
-        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The builder takes a function that receives a number.',
+        doc: 'Handler id sent with the new value as the action value, a plain decimal string with at most 9 decimals; the registry parses it, snaps it to the step grid and drops anything else. The component takes a function that receives a number.',
       },
     },
   },
@@ -427,7 +427,7 @@ export const NODE_SPECS = {
       onTap: {
         kind: 'handler',
         required: true,
-        doc: 'Handler id sent as an action on tap; the builder takes a function.',
+        doc: 'Handler id sent as an action on tap; the component takes a function.',
       },
     },
   },

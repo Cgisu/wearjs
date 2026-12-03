@@ -50,10 +50,9 @@ export function renderReference(): string {
   blocks.push(
     '### Nodes',
     table(
-      ['Node', 'Builder', 'Component', 'Summary'],
+      ['Node', 'Component', 'Summary'],
       Object.entries(NODE_SPECS).map(([type, spec]) => [
         code(type),
-        code(spec.builder),
         code(spec.component),
         spec.summary,
       ]),

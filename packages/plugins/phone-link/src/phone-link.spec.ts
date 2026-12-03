@@ -282,3 +282,29 @@ describe('BridgePhoneLink', () => {
     expect(received).toEqual([{ kind: 'reply', ok: true }])
   })
 })
+
+describe('error codes and handles', () => {
+  it('rejects an unreachable send with UNAVAILABLE and a bad payload with INVALID_ARGUMENT', async () => {
+    const dev = new DevPhoneLink()
+    await expect(dev.send({ message: { a: 1 } })).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+      message: UNREACHABLE_MESSAGE,
+    })
+    await expect(dev.send({ message: [] as never })).rejects.toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      plugin: 'PhoneLink',
+      method: 'send',
+    })
+  })
+
+  it('removes a message listener synchronously', async () => {
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = { postMessage: () => undefined }
+    setPlatform('watchos')
+    try {
+      const handle = await new BridgePhoneLink().addListener('message', () => undefined)
+      expect(handle.remove()).toBeUndefined()
+    } finally {
+      delete (globalThis as BridgeGlobals).WearWatchosBridge
+    }
+  })
+})

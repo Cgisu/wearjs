@@ -11,18 +11,18 @@ import * as vm from 'vm'
 const root = path.resolve(__dirname, '../../..')
 
 const APP = `
-import { defineApp, screen, text, button } from '@wearjs/ui'
+import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'
 const app = defineApp({
   state: { pings: 0, note: 'ready' },
   screens: {
     home: ({ state, set }) =>
-      screen({
+      WScreen({
         title: 'Limits',
         body: [
-          text('pings ' + state.pings),
-          text(state.note),
-          button({ label: 'Ping', onTap: () => set({ pings: state.pings + 1 }) }),
-          button({
+          WText('pings ' + state.pings),
+          WText(state.note),
+          WButton({ label: 'Ping', onTap: () => set({ pings: state.pings + 1 }) }),
+          WButton({
             label: 'Loop',
             onTap: () => {
               set({ note: 'looping' })

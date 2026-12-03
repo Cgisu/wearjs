@@ -71,7 +71,7 @@ describe('findScreens', () => {
       defineApp({
         state: { screens: { nope: 1 } },
         screens: {
-          home: () => screen({ title: 'Home', body: { inner: 1 } }),
+          home: () => WScreen({ title: 'Home', body: { inner: 1 } }),
           'detail-view': { render: ({ params }) => x(params.id), canEnter: () => true },
           "settings": function () { return { deep: { screen: 1 } } },
           async later({ navigate }) { return navigate('home') },

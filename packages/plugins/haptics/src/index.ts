@@ -1,4 +1,4 @@
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, registerPlugin } from '@wearjs/core'
 
 /**
  * Semantic haptic types, mapped natively:
@@ -12,8 +12,10 @@ export interface HapticsPlugin {
 
 /** Watch implementation: one bridge call, handled by the shell natively. */
 class BridgeHaptics implements HapticsPlugin {
+  private native = createBridgePlugin('Haptics')
+
   async play(options: { type: HapticType }): Promise<void> {
-    await getBridge(getPlatform()).call('Haptics', 'play', options)
+    await this.native.call('play', options)
   }
 }
 

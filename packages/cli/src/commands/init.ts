@@ -3,7 +3,6 @@ import * as path from 'path'
 import { CONFIG_FILE, WearConfig, validateConfig, writeConfig } from '../config'
 import { CONFIG_SCHEMA_PATH } from '../config-spec'
 import { writeFileEnsuring } from '../fsutil'
-import { starterAppJs } from '../platforms/shell-bootstrap'
 import { cliVersion } from '../version'
 
 export interface InitOptions {
@@ -51,8 +50,48 @@ export function packageNameFrom(text: string): string {
   return name === '' ? 'wear-app' : name
 }
 
+/** Starter Glance app written by `wear init` into `<appDir>/app.js`. */
+export const starterAppJs = `import { defineApp, WScreen, WMetric, WList, WButton, WProgressRing } from '@wearjs/ui'
+
+const app = defineApp({
+  state: {
+    heartRate: 72,
+    goal: 0.65,
+  },
+  screens: {
+    home: ({ state, navigate }) =>
+      WScreen({
+        title: 'Workouts',
+        body: [
+          WMetric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
+          WProgressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
+          WList({
+            items: [
+              { id: 'run', label: 'Outdoor Run' },
+              { id: 'swim', label: 'Pool Swim' },
+            ],
+            // Hand the tapped workout to the detail screen as a route param —
+            // no need to stash it in global state.
+            onSelect: id => navigate('detail', { workout: id }),
+          }),
+        ],
+      }),
+    detail: ({ params }) =>
+      WScreen({
+        title: 'Workout',
+        body: [
+          WMetric({ label: 'Selected', value: params.workout ?? '-' }),
+          WButton({ label: 'Done', onTap: () => app.back(), role: 'primary' }),
+        ],
+      }),
+  },
+})
+
+app.start()
+`
+
 /** Starter Glance app written by `wear init --typescript` into `<appDir>/app.ts`. */
-export const starterAppTs = `import { defineApp, screen, metric, list, button, progressRing } from '@wearjs/ui'
+export const starterAppTs = `import { defineApp, WScreen, WMetric, WList, WButton, WProgressRing } from '@wearjs/ui'
 
 interface State {
   heartRate: number
@@ -73,12 +112,12 @@ const app = defineApp<State, Routes>({
   },
   screens: {
     home: ({ state, navigate }) =>
-      screen({
+      WScreen({
         title: 'Workouts',
         body: [
-          metric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
-          progressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
-          list({
+          WMetric({ label: 'Heart rate', value: state.heartRate, unit: 'bpm', color: 'accent' }),
+          WProgressRing({ value: state.goal, label: 'Daily goal', color: 'positive' }),
+          WList({
             items: [
               { id: 'run', label: 'Outdoor Run' },
               { id: 'swim', label: 'Pool Swim' },
@@ -90,11 +129,11 @@ const app = defineApp<State, Routes>({
         ],
       }),
     detail: ({ params, back }) =>
-      screen({
+      WScreen({
         title: 'Workout',
         body: [
-          metric({ label: 'Selected', value: params.workout }),
-          button({ label: 'Done', onTap: () => back(), role: 'primary' }),
+          WMetric({ label: 'Selected', value: params.workout }),
+          WButton({ label: 'Done', onTap: () => back(), role: 'primary' }),
         ],
       }),
   },

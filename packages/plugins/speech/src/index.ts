@@ -1,4 +1,4 @@
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, invalidArgument, pluginError, registerPlugin } from '@wearjs/core'
 
 /**
  * - `speech` — the watch can turn text into speech
@@ -100,16 +100,16 @@ interface SpeakArgs {
 const speakArgs = (options: SpeakOptions | undefined): SpeakArgs => {
   const text = options?.text
   if (typeof text !== 'string' || text.length < 1 || text.length > MAX_TEXT_LENGTH) {
-    throw new Error(`Speech.speak text must be from 1 to ${MAX_TEXT_LENGTH} characters`)
+    invalidArgument(`Speech.speak text must be from 1 to ${MAX_TEXT_LENGTH} characters`)
   }
   const rate = options?.rate === undefined ? 1 : options.rate
   if (typeof rate !== 'number' || !isFinite(rate) || rate < MIN_RATE || rate > MAX_RATE) {
-    throw new Error(`Speech.speak rate must be from ${MIN_RATE} to ${MAX_RATE}`)
+    invalidArgument(`Speech.speak rate must be from ${MIN_RATE} to ${MAX_RATE}`)
   }
   const language = options?.language
   if (language === undefined) return { text, rate }
   if (typeof language !== 'string' || !LANGUAGE_TAG.test(language)) {
-    throw new Error('Speech.speak language must be a BCP 47 tag such as en-US')
+    invalidArgument('Speech.speak language must be a BCP 47 tag such as en-US')
   }
   return { text, rate, language }
 }
@@ -117,7 +117,7 @@ const speakArgs = (options: SpeakOptions | undefined): SpeakArgs => {
 /** The tones of a cue, copied so the caller cannot change the table. */
 export const cueTones = (cue: unknown): Tone[] => {
   if (SPEECH_CUES.indexOf(cue as SpeechCue) < 0) {
-    throw new Error(`Speech.playCue cue must be one of ${SPEECH_CUES.join(', ')}`)
+    invalidArgument(`Speech.playCue cue must be one of ${SPEECH_CUES.join(', ')}`)
   }
   return CUE_TONES[cue as SpeechCue].map(tone => ({ hz: tone.hz, ms: tone.ms }))
 }
@@ -144,22 +144,24 @@ export interface SpeechPlugin {
 
 /** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeSpeech implements SpeechPlugin {
+  private native = createBridgePlugin('Speech')
+
   getAvailability(): Promise<SpeechAvailability> {
-    return getBridge(getPlatform()).call<SpeechAvailability>('Speech', 'getAvailability')
+    return this.native.call<SpeechAvailability>('getAvailability')
   }
 
   async speak(options: SpeakOptions): Promise<SpeakResult> {
     const args = speakArgs(options)
-    return getBridge(getPlatform()).call<SpeakResult>('Speech', 'speak', args)
+    return this.native.call<SpeakResult>('speak', args)
   }
 
   async stop(): Promise<void> {
-    await getBridge(getPlatform()).call('Speech', 'stop')
+    await this.native.call('stop')
   }
 
   async playCue(options: { cue: SpeechCue }): Promise<void> {
     const tones = cueTones(options?.cue)
-    await getBridge(getPlatform()).call('Speech', 'playTones', { tones })
+    await this.native.call('playTones', { tones })
   }
 }
 
@@ -183,8 +185,8 @@ export class DevSpeech implements SpeechPlugin {
 
   async speak(options: SpeakOptions): Promise<SpeakResult> {
     const args = speakArgs(options)
-    if (!this.availability.speech) throw new Error(SPEECH_MESSAGES.noEngine)
-    if (!this.availability.sound) throw new Error(SPEECH_MESSAGES.noOutput)
+    if (!this.availability.speech) throw pluginError(SPEECH_MESSAGES.noEngine)
+    if (!this.availability.sound) throw pluginError(SPEECH_MESSAGES.noOutput)
     this.interrupt()
     this.spoken.push(args)
     return new Promise<SpeakResult>(resolve => {
@@ -215,7 +217,7 @@ export class DevSpeech implements SpeechPlugin {
 
   async playCue(options: { cue: SpeechCue }): Promise<void> {
     cueTones(options?.cue)
-    if (!this.availability.sound) throw new Error(SPEECH_MESSAGES.cueNoOutput)
+    if (!this.availability.sound) throw pluginError(SPEECH_MESSAGES.cueNoOutput)
     this.cues.push(options.cue)
   }
 

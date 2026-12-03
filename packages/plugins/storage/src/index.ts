@@ -1,4 +1,4 @@
-import { getBridge, getPlatform, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, registerPlugin } from '@wearjs/core'
 
 /**
  * Key-value storage backed natively: UserDefaults on watchOS,
@@ -13,8 +13,10 @@ export interface StoragePlugin {
 
 /** Watch implementation: bridge calls handled by the shell natively. */
 class BridgeStorage implements StoragePlugin {
+  private native = createBridgePlugin('Storage')
+
   private call<R>(method: string, args: unknown = {}): Promise<R> {
-    return getBridge(getPlatform()).call<R>('Storage', method, args)
+    return this.native.call<R>(method, args)
   }
 
   get(options: { key: string }): Promise<{ value: string | null }> {

@@ -6,13 +6,32 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createNativeBridge`](#createnativebridge), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`getBridge`](#getbridge), [`getPlatform`](#getplatform), [`isWatch`](#iswatch), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`pluginError`](#pluginerror), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
-- Constants: [`REDACTED`](#redacted), [`WEAR_PLATFORMS`](#wear_platforms)
-- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeRequest`](#bridgerequest), [`BridgeTransport`](#bridgetransport), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`RegisterPluginOptions`](#registerpluginoptions), [`WatchosConfig`](#watchosconfig), [`WearCapabilities`](#wearcapabilities), [`WearConfig`](#wearconfig), [`WearNetworkConfig`](#wearnetworkconfig), [`WearosConfig`](#wearosconfig)
-- Types: [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
+- Constants: [`BRIDGE_VERSION`](#bridge_version), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms)
+- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeRequest`](#bridgerequest), [`BridgeTransport`](#bridgetransport), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
+- Types: [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
+
+### `createBridgePlugin`
+
+```ts
+function createBridgePlugin(name: string): BridgePlugin
+```
+
+The bridge for the watch implementation of plugin `name`. The shared
+bridge is looked up on each call, so this can be made at import time,
+before a shell has installed its globals.
+
+```ts
+class BridgeHaptics implements HapticsPlugin {
+  private native = createBridgePlugin('Haptics')
+  async play(options: { type: HapticType }): Promise<void> {
+    await this.native.call('play', options)
+  }
+}
+```
 
 ### `createNativeBridge`
 
@@ -60,11 +79,22 @@ Publish an event to tools. A no-op unless dev tools are enabled; never throws.
 ### `getBridge`
 
 ```ts
-function getBridge(platform: WearPlatform): NativeBridge
+function getBridge(): NativeBridge
 ```
 
-The process-wide bridge, created on first use from the global scope.
-Plugins call through this so every package shares one pending-call table.
+The process-wide bridge for the current platform, created on first use
+from the global scope. Plugins call through this so every package shares
+one pending-call table. Throws [`BridgeNotFoundError`](#bridgenotfounderror) when no host
+bridge global exists (in development, for one).
+
+### `getBridgeInfo`
+
+```ts
+function getBridgeInfo(): BridgeInfo
+```
+
+The bridge protocol versions of this runtime and of the shell. A shell
+that declares no version is reported as `undefined` and accepted.
 
 ### `getPlatform`
 
@@ -74,6 +104,16 @@ function getPlatform(): WearPlatform
 
 The platform the app is running on, detected once and cached.
 
+### `invalidArgument`
+
+```ts
+function invalidArgument(message: string, source?: WearErrorSource): never
+```
+
+Throw a [`WearError`](#wearerror) with code `INVALID_ARGUMENT`. The plugins check
+their arguments with it before anything crosses the bridge. `source`
+defaults to the `Plugin.method` the message starts with.
+
 ### `isWatch`
 
 ```ts
@@ -81,6 +121,14 @@ function isWatch(): boolean
 ```
 
 True when running inside a watch host shell (not plain dev).
+
+### `isWearErrorCode`
+
+```ts
+function isWearErrorCode(value: unknown): value is WearErrorCode
+```
+
+Whether `value` is one of [`WEAR_ERROR_CODES`](#wear_error_codes).
 
 ### `isWearPlatform`
 
@@ -112,6 +160,18 @@ function onDevtoolsCommand<T extends DevtoolsCommandType>(
 
 Handle a command from tools. Returns an unsubscribe. When dev tools are
 disabled the handler is never stored or called.
+
+### `pluginError`
+
+```ts
+function pluginError(message: string, code?: WearErrorCode): WearError
+```
+
+A [`WearError`](#wearerror) for a plugin failure described by `message`: the code
+is `code` when given, else the one the message tells (the wording the
+shells share for common reasons, else `NATIVE_ERROR`), and the source is the `Plugin.method` the message starts with. The
+development fallbacks reject with it, so `error.code` reads the same as on
+a watch.
 
 ### `registerPlugin`
 
@@ -196,6 +256,25 @@ function setPlatform(platform: WearPlatform): void
 
 Force the platform. Host shells call this; tests use it to simulate.
 
+### `sourceOfMessage`
+
+```ts
+function sourceOfMessage(message: string): WearErrorSource
+```
+
+The plugin and method a message starts with (`Health.startWorkout failed: …`), if any.
+
+### `utf8Length`
+
+```ts
+function utf8Length(text: string): number
+```
+
+Bytes of the UTF-8 encoding of a string. The engines on the watch have no
+`TextEncoder`, so the runtime and the plugins count limits with this. A
+surrogate pair is one code point of four bytes; a lone surrogate counts as
+three, as its replacement character would.
+
 ## Classes
 
 ### `BridgeNotFoundError`
@@ -238,7 +317,12 @@ class NativeBridge {
     event: string,
     listener: (data: unknown) => void,
   ): PluginListenerHandle
-  handleResponse(callbackId: string, dataJson?: string, errorMessage?: string): void
+  handleResponse(
+    callbackId: string,
+    dataJson?: string,
+    errorMessage?: string,
+    errorCode?: string,
+  ): void
   handleEvent(plugin: string, event: string, dataJson?: string): void
   deliverEvent(plugin: string, event: string, data?: unknown): void
 }
@@ -247,14 +331,18 @@ class NativeBridge {
 Promise-based RPC channel to a host shell.
 
 Requests carry a `callbackId`; the shell answers by invoking the global
-`__wearNativeResponse(callbackId, dataJson, errorMessage)` and pushes
-spontaneous events through `__wearNativeEvent(plugin, event, dataJson)`.
+`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)` and
+pushes spontaneous events through `__wearNativeEvent(plugin, event,
+dataJson)`. A failure rejects with a [`WearError`](#wearerror) whose code is
+`errorCode` when it is a known [`WearErrorCode`](#wearerrorcode), else `NATIVE_ERROR`.
 
 - `call`: Call a native plugin method. `timeoutMs` (opt-in) rejects with a
   TIMEOUT WearError if the host never answers, so a broken native
   handler cannot leak a pending promise forever. `redact` keeps the
   arguments and the result out of developer-tools events.
-- `handleResponse`: Called (indirectly) by the host shell to settle a pending call.
+- `handleResponse`: Called (indirectly) by the host shell to settle a pending call. A failure
+  keeps `errorMessage` and takes `errorCode` when it is a known
+  [`WearErrorCode`](#wearerrorcode); any other code, and none, becomes `NATIVE_ERROR`.
 - `handleEvent`: Called (indirectly) by the host shell to deliver a native event.
 - `deliverEvent`: Deliver an already-parsed event to listeners; the path every native event takes.
 
@@ -273,13 +361,28 @@ Thrown when a plugin method is called on a platform with no implementation.
 ```ts
 class WearError extends Error {
   readonly code: WearErrorCode
-  constructor(message: string, code: WearErrorCode)
+  readonly plugin?: string
+  readonly method?: string
+  constructor(message: string, code: WearErrorCode, source?: WearErrorSource)
 }
 ```
 
-Base error for everything thrown by wear.js.
+Base error for everything thrown by wear.js. `code` tells the reason (see
+[`WearErrorCode`](#wearerrorcode)); `plugin` and `method` name the call when a plugin
+raised it.
 
 ## Constants
+
+### `BRIDGE_VERSION`
+
+```ts
+const BRIDGE_VERSION = 1
+```
+
+The version of the bridge protocol this runtime speaks: the request and
+event shapes and the `__wearNativeResponse` / `__wearNativeEvent` entry
+points. A shell declares the version it speaks in
+`globalThis.__wearBridgeVersion`.
 
 ### `REDACTED`
 
@@ -288,6 +391,14 @@ const REDACTED = '[redacted]'
 ```
 
 What developer-tools events show in place of redacted arguments and results.
+
+### `WEAR_ERROR_CODES`
+
+```ts
+const WEAR_ERROR_CODES: readonly WearErrorCode[]
+```
+
+Every [`WearErrorCode`](#wearerrorcode).
 
 ### `WEAR_PLATFORMS`
 
@@ -321,10 +432,54 @@ Options of `NativeBridge.call`.
 interface BridgeGlobals extends PlatformGlobals {
   WearWatchosBridge?: { postMessage(message: string): void }
   WearAndroidBridge?: { postMessage(message: string): void }
-  __wearNativeResponse?: (callbackId: string, dataJson?: string, errorMessage?: string) => void
+  __wearNativeResponse?: (
+    callbackId: string,
+    dataJson?: string,
+    errorMessage?: string,
+    errorCode?: string,
+  ) => void
   __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
+  __wearBridgeVersion?: unknown
 }
 ```
+
+- `__wearBridgeVersion`: The bridge protocol version the shell speaks; see [`BRIDGE_VERSION`](#bridge_version).
+
+### `BridgeInfo`
+
+```ts
+interface BridgeInfo {
+  version: number
+  shellVersion: number | undefined
+  compatible: boolean
+}
+```
+
+What [`getBridgeInfo`](#getbridgeinfo) reports.
+
+- `version`: The protocol version of this runtime, [`BRIDGE_VERSION`](#bridge_version).
+- `shellVersion`: The version the shell declared, or `undefined` when it declares none (unknown, accepted).
+- `compatible`: False only when the shell declared a version older than [`BRIDGE_VERSION`](#bridge_version).
+
+### `BridgePlugin`
+
+```ts
+interface BridgePlugin {
+  readonly name: string
+  call<R = unknown>(method: string, args?: unknown, options?: BridgeCallOptions): Promise<R>
+  on(event: string, listener: (data: unknown) => void): PluginListenerHandle
+  pullQueue<T, E = T>(options: PullQueueOptions<T, E>): PullQueue
+}
+```
+
+The bridge, seen from one plugin.
+
+- `name`: The plugin name on the bridge, e.g. `Health`.
+- `call`: Call a native method of the plugin. A failure rejects with a
+  [`WearError`](#wearerror) that names the plugin and the method; a shell that
+  sends no code (older than bridge version 1) gets the one its message tells.
+- `on`: Listen to a native event of the plugin.
+- `pullQueue`: A queue the shell holds until the script takes it; see [`PullQueue`](#pullqueue).
 
 ### `BridgeRequest`
 
@@ -374,7 +529,46 @@ interface PluginListenerHandle {
 }
 ```
 
-A handle returned by event subscriptions, used to unsubscribe.
+A handle returned by event subscriptions, used to unsubscribe. `remove()`
+is synchronous on every plugin: the listener gets nothing more once it
+returns, and native clean-up that follows runs on its own and reports its
+failures.
+
+### `PullQueue`
+
+```ts
+interface PullQueue {
+  pull(): void
+}
+```
+
+A queue of items the shell holds until the script takes them.
+
+- `pull`: Take what the shell holds and deliver it. Pulls that overlap run once
+  more after the current one instead of in parallel. Nothing awaits it, so
+  a failure is reported.
+
+### `PullQueueOptions`
+
+```ts
+interface PullQueueOptions<T, E = T> {
+  take(): Promise<T[] | undefined>
+  listeners(): readonly ((event: E) => void)[]
+  eventOf?(item: T): E
+  ack?(items: T[]): Promise<unknown>
+  context: string
+  listenerContext: string
+}
+```
+
+Options of `BridgePlugin.pullQueue`.
+
+- `take`: Takes the items the shell holds; an empty list ends a pull.
+- `listeners`: The listeners each item goes to, in order; nothing is taken while there are none.
+- `eventOf`: What a listener receives for an item; the item itself by default.
+- `ack`: Runs after a batch was delivered, so the shell drops it only then.
+- `context`: Names the queue in reported failures, e.g. `PhoneLink queued messages`.
+- `listenerContext`: Names a listener in reported failures, e.g. `PhoneLink message listener`.
 
 ### `RegisterPluginOptions`
 
@@ -386,124 +580,19 @@ interface RegisterPluginOptions<T> {
 
 - `fallback`: Fallback used when the platform has no entry. Defaults to `dev`.
 
-### `WatchosConfig`
+### `WearErrorSource`
 
 ```ts
-interface WatchosConfig {
-  bundleId?: string
-  deploymentTarget?: string
-  teamId?: string
-  usesNonExemptEncryption?: boolean
-  healthShareUsageDescription?: string
-  healthUpdateUsageDescription?: string
-  signInWithApple?: boolean
+interface WearErrorSource {
+  plugin?: string
+  method?: string
 }
 ```
 
-Apple watchOS settings (developer.apple.com/watchos).
+Where an error came from, when a plugin call raised it.
 
-- `bundleId`: Bundle identifier of the app in the store; defaults to appId in lower
-  case. The watch app itself is this identifier plus `.watchkitapp`.
-- `deploymentTarget`: Minimum watchOS version, e.g. `9.0`.
-- `teamId`: Apple Developer team that signs real-watch builds (`wear run --device`).
-- `usesNonExemptEncryption`: Whether the app uses encryption Apple does not exempt. Default false.
-- `healthShareUsageDescription`: NSHealthShareUsageDescription; required when `capabilities.health` is on.
-- `healthUpdateUsageDescription`: NSHealthUpdateUsageDescription; required when `capabilities.health` is on.
-- `signInWithApple`: The Sign in with Apple entitlement, with `capabilities.signIn`. Default false.
-
-### `WearCapabilities`
-
-```ts
-interface WearCapabilities {
-  health?: boolean
-  haptics?: boolean
-  storage?: boolean
-  secureStorage?: boolean
-  phoneLink?: boolean
-  notifications?: boolean
-  push?: boolean
-  sessions?: boolean
-  motion?: boolean
-  location?: boolean
-  buttons?: boolean
-  speech?: boolean
-  signIn?: boolean
-  attestation?: boolean
-}
-```
-
-Native capabilities: `health`, `secureStorage`, `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`, `buttons`, `speech`, `signIn` and `attestation` are opt-in; `haptics` and `storage` default to on.
-
-- `health`: Heart-rate / workout streaming via @wearjs/plugin-health. Default off.
-- `haptics`: Vibration via @wearjs/plugin-haptics. Default on.
-- `storage`: Key-value storage via @wearjs/plugin-storage. Default on.
-- `secureStorage`: Keystore-backed string values via @wearjs/plugin-secure-storage. Default off.
-- `phoneLink`: Messages with a companion phone app via @wearjs/plugin-phone-link. Default off.
-- `notifications`: Local notifications via @wearjs/plugin-notifications. Default off.
-- `push`: Push notifications via @wearjs/plugin-notifications; turns on `notifications`. Default off.
-- `sessions`: Long-running user sessions via @wearjs/plugin-sessions. Default off.
-- `motion`: Motion sensor readings via @wearjs/plugin-motion. Default off.
-- `location`: The watch's position via @wearjs/plugin-location. Default off.
-- `buttons`: Multifunction button presses via @wearjs/plugin-buttons. Default off.
-- `speech`: Spoken text and cue sounds via @wearjs/plugin-speech. Default off.
-- `signIn`: Sign in with Apple, Credential Manager and OAuth via @wearjs/plugin-sign-in. Default off.
-- `attestation`: App Attest, DeviceCheck and Play Integrity via @wearjs/plugin-attestation. Default off.
-
-### `WearConfig`
-
-```ts
-interface WearConfig {
-  $schema?: string
-  appId: string
-  appName: string
-  appDir: string
-  version?: string
-  build?: number
-  icon?: string
-  watchos?: WatchosConfig
-  wearos?: WearosConfig
-  capabilities?: WearCapabilities
-  network?: WearNetworkConfig
-}
-```
-
-Shape of `wear.config.json` at the root of a wear.js project.
-
-- `$schema`: JSON Schema reference for editors; it has no effect at run time.
-- `appId`: Reverse-DNS application id, e.g. `com.example.mywatchapp`.
-- `appName`: Human readable application name.
-- `appDir`: Directory containing the app source; its `app.js` bundle is the entry.
-- `version`: Marketing version (dotted numbers). Default `1.0.0`.
-- `build`: Build number, a positive integer. Default 1.
-- `icon`: Path, relative to the project, to a 1024x1024 opaque PNG app icon.
-- `capabilities`: Opt-in platform capabilities; each gates a native handler + permissions.
-- `network`: Network policy for `fetch` (release builds are HTTPS-only).
-
-### `WearNetworkConfig`
-
-```ts
-interface WearNetworkConfig {
-  allow?: string[]
-}
-```
-
-Which hosts the app's `fetch` may reach.
-
-- `allow`: Host names (`api.example.com`) or subdomain wildcards (`*.example.com`); empty allows any HTTPS host.
-
-### `WearosConfig`
-
-```ts
-interface WearosConfig {
-  applicationId?: string
-  minSdkVersion?: number
-  targetSdkVersion?: number
-}
-```
-
-Wear OS settings (developer.android.com/training/wearables).
-
-- `applicationId`: Gradle applicationId; defaults to appId.
+- `plugin`: The plugin name on the bridge, e.g. `Health`.
+- `method`: The method that failed, e.g. `startWorkout`.
 
 ## Types
 
@@ -527,6 +616,15 @@ type ErrorReporter = (error: unknown, context: string) => void
 type EventListener<T = unknown> = (data: T) => void
 ```
 
+### `PermissionState`
+
+```ts
+type PermissionState = 'granted' | 'denied' | 'prompt'
+```
+
+The state of one permission: `granted`, `denied`, or `prompt` while the
+user has not been asked (or the platform cannot tell without asking).
+
 ### `PluginImplementation`
 
 ```ts
@@ -549,13 +647,35 @@ when no implementation exists for the detected platform.
 
 ```ts
 type WearErrorCode =
+  | 'CANCELLED'
+  | 'PERMISSION_DENIED'
   | 'UNAVAILABLE'
-  | 'UNIMPLEMENTED'
-  | 'BRIDGE_NOT_FOUND'
-  | 'INVALID_RESPONSE'
+  | 'DISABLED'
+  | 'NOT_IMPLEMENTED'
+  | 'INVALID_ARGUMENT'
   | 'TIMEOUT'
+  | 'NATIVE_ERROR'
+  | 'INVALID_RESPONSE'
+  | 'BRIDGE_NOT_FOUND'
   | 'ASYNC_IMPL'
 ```
+
+Why a wear.js call failed. Apps branch on `error.code`; the message is for
+people and may change.
+
+- `CANCELLED` — the user dismissed a prompt or a sheet
+- `PERMISSION_DENIED` — a permission the call needs is not granted
+- `UNAVAILABLE` — the watch, the platform or a paired device cannot do it
+  right now (no sensor, no network, phone not reachable, not on this platform)
+- `DISABLED` — the plugin's capability is off in `wear.config.json`, or the
+  feature is not set up for this app
+- `NOT_IMPLEMENTED` — the plugin has no implementation for this platform
+- `INVALID_ARGUMENT` — an argument is outside the documented limits
+- `TIMEOUT` — no answer within the time the call allows
+- `NATIVE_ERROR` — the shell reported a failure with no more specific code
+- `INVALID_RESPONSE` — the shell's answer could not be read
+- `BRIDGE_NOT_FOUND` — no host bridge exists for the platform
+- `ASYNC_IMPL` — a watch implementation was registered with an async factory
 
 ### `WearPlatform`
 

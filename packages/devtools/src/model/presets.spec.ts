@@ -320,11 +320,8 @@ describe('presets and the plugins', () => {
       send(command)
       handle.remove()
       expect(listener).toHaveBeenCalledTimes(1)
-      if (item.plugin === 'SignIn') {
-        expect(listener).toHaveBeenCalledWith()
-      } else {
-        expect(listener).toHaveBeenCalledWith(command.data)
-      }
+      // Every plugin hands the listener the event's data; an event without data is {}.
+      expect(listener).toHaveBeenCalledWith(command.data)
     },
   )
 })

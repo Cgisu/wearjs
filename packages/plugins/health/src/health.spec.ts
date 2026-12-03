@@ -13,10 +13,16 @@ afterEach(() => {
 describe('DevHealth', () => {
   it('grants requested permissions and tracks streaming state', async () => {
     const dev = new DevHealth()
+    await expect(dev.checkPermissions()).resolves.toMatchObject({ heartRate: 'prompt' })
     await expect(dev.requestPermissions({ read: ['heartRate', 'steps'] })).resolves.toEqual({
-      granted: ['heartRate', 'steps'],
-      daily: [],
+      heartRate: 'granted',
+      steps: 'granted',
+      activeEnergy: 'prompt',
+      dailySteps: 'prompt',
+      dailyDistance: 'prompt',
+      dailyEnergy: 'prompt',
     })
+    await expect(dev.checkPermissions()).resolves.toMatchObject({ steps: 'granted' })
 
     await dev.startUpdates({ metric: 'heartRate' })
     expect(dev.streaming.has('heartRate')).toBe(true)
@@ -109,7 +115,14 @@ describe('BridgeHealth', () => {
       JSON.stringify({ granted: ['heartRate'] }),
     )
     // A shell that predates daily totals answers without `daily`.
-    await expect(call).resolves.toEqual({ granted: ['heartRate'], daily: [] })
+    await expect(call).resolves.toEqual({
+      heartRate: 'granted',
+      steps: 'prompt',
+      activeEnergy: 'denied',
+      dailySteps: 'prompt',
+      dailyDistance: 'prompt',
+      dailyEnergy: 'prompt',
+    })
   })
 
   it('reads a heart rate, null when there is none, and checks maxAgeMs', async () => {
@@ -218,9 +231,11 @@ describe('README', () => {
 
   it('reports daily totals and a heart rate in development', async () => {
     const dev = new DevHealth()
-    await expect(dev.requestPermissions({ daily: ['steps', 'energy'] })).resolves.toEqual({
-      granted: [],
-      daily: ['steps', 'energy'],
+    await expect(dev.requestPermissions({ daily: ['steps', 'energy'] })).resolves.toMatchObject({
+      steps: 'prompt',
+      dailySteps: 'granted',
+      dailyEnergy: 'granted',
+      dailyDistance: 'prompt',
     })
     dev.dailyTotals = { steps: 1234, distance: 900 }
     const totals = await dev.getDailyTotals({ metrics: ['steps', 'energy'] })
@@ -236,8 +251,8 @@ describe('README', () => {
 
   it('runs its quick start against the development fallback', async () => {
     const dev = new DevHealth()
-    const { granted } = await dev.requestPermissions({ read: ['heartRate'] })
-    expect(granted).toContain('heartRate')
+    const permissions = await dev.requestPermissions({ read: ['heartRate'] })
+    expect(permissions.heartRate).toBe('granted')
     await dev.startWorkout({ activity: 'running' })
     await dev.startUpdates({ metric: 'heartRate' })
     await dev.stopUpdates({ metric: 'heartRate' })

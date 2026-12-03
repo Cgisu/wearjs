@@ -8,8 +8,8 @@ This page lists what `packages/plugins/buttons/src/index.ts` exports, with the s
 
 - Classes: [`BridgeButtons`](#bridgebuttons), [`DevButtons`](#devbuttons)
 - Constants: [`Buttons`](#buttons), [`HARDWARE_BUTTONS`](#hardware_buttons)
-- Interfaces: [`ButtonPress`](#buttonpress), [`ButtonsPlugin`](#buttonsplugin), [`HardwareButton`](#hardwarebutton)
-- Types: [`HardwareButtonId`](#hardwarebuttonid)
+- Interfaces: [`ButtonPress`](#buttonpress), [`ButtonsEvents`](#buttonsevents), [`ButtonsPlugin`](#buttonsplugin), [`HardwareButton`](#hardwarebutton)
+- Types: [`ButtonsEvent`](#buttonsevent), [`HardwareButtonId`](#hardwarebuttonid)
 
 ## Classes
 
@@ -18,7 +18,10 @@ This page lists what `packages/plugins/buttons/src/index.ts` exports, with the s
 ```ts
 class BridgeButtons implements ButtonsPlugin {
   getButtons(): Promise<{ buttons: HardwareButton[] }>
-  addListener(event: 'press', listener: (press: ButtonPress) => void): Promise<PluginListenerHandle>
+  addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -30,7 +33,10 @@ Watch implementation: bridge calls and events handled by the shell natively.
 class DevButtons implements ButtonsPlugin {
   buttons: HardwareButton[]
   getButtons(): Promise<{ buttons: HardwareButton[] }>
-  addListener(event: 'press', listener: (press: ButtonPress) => void): Promise<PluginListenerHandle>
+  addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
   press(button: HardwareButtonId): void
 }
 ```
@@ -66,12 +72,25 @@ interface ButtonPress {
 }
 ```
 
+### `ButtonsEvents`
+
+```ts
+interface ButtonsEvents {
+  press: ButtonPress
+}
+```
+
+Events, with what each delivers: `press` — a [`ButtonPress`](#buttonpress).
+
 ### `ButtonsPlugin`
 
 ```ts
 interface ButtonsPlugin {
   getButtons(): Promise<{ buttons: HardwareButton[] }>
-  addListener(event: 'press', listener: (press: ButtonPress) => void): Promise<PluginListenerHandle>
+  addListener<E extends ButtonsEvent>(
+    event: E,
+    listener: (data: ButtonsEvents[E]) => void,
+  ): Promise<PluginListenerHandle>
 }
 ```
 
@@ -83,6 +102,8 @@ Presses reach the script while it has at least one `press` listener and
 the app is in front. Without a listener, the first button runs the
 screen's primary action (a button with `primaryAction: true`) and the
 others go to the system.
+
+- `addListener`: Subscribe to presses; await the handle and call `remove()` to stop.
 
 ### `HardwareButton`
 
@@ -96,6 +117,14 @@ interface HardwareButton {
 - `label`: Where the button sits, as the system describes it (for example "Top right"), when known.
 
 ## Types
+
+### `ButtonsEvent`
+
+```ts
+type ButtonsEvent = keyof ButtonsEvents
+```
+
+The name of a [`ButtonsEvents`](#buttonsevents) event.
 
 ### `HardwareButtonId`
 

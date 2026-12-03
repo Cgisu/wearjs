@@ -8,8 +8,8 @@ This page lists what `packages/plugins/motion/src/index.ts` exports, with the si
 
 - Classes: [`BridgeMotion`](#bridgemotion), [`DevMotion`](#devmotion)
 - Constants: [`DEFAULT_RATE_HZ`](#default_rate_hz), [`MAX_RATE_HZ`](#max_rate_hz), [`Motion`](#motion), [`MOTION_SENSORS`](#motion_sensors), [`STANDARD_GRAVITY`](#standard_gravity)
-- Interfaces: [`AltitudeReading`](#altitudereading), [`AxisBatch`](#axisbatch), [`AxisSample`](#axissample), [`MotionPlugin`](#motionplugin), [`StepsReading`](#stepsreading)
-- Types: [`MotionAvailability`](#motionavailability), [`MotionSensor`](#motionsensor)
+- Interfaces: [`AltitudeReading`](#altitudereading), [`AxisBatch`](#axisbatch), [`AxisSample`](#axissample), [`MotionEvents`](#motionevents), [`MotionPermissionStatus`](#motionpermissionstatus), [`MotionPlugin`](#motionplugin), [`StepsReading`](#stepsreading)
+- Types: [`MotionAvailability`](#motionavailability), [`MotionEvent`](#motionevent), [`MotionSensor`](#motionsensor)
 
 ## Classes
 
@@ -18,12 +18,13 @@ This page lists what `packages/plugins/motion/src/index.ts` exports, with the si
 ```ts
 class BridgeMotion implements MotionPlugin {
   getAvailability(): Promise<MotionAvailability>
-  requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }>
+  checkPermissions(): Promise<MotionPermissionStatus>
+  requestPermissions(): Promise<MotionPermissionStatus>
   startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void>
   stopUpdates(options: { sensor: MotionSensor }): Promise<void>
-  addListener(
-    event: MotionSensor,
-    listener: (data: MotionData) => void,
+  addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -35,17 +36,18 @@ Watch implementation: bridge calls and events handled by the shell natively.
 ```ts
 class DevMotion implements MotionPlugin {
   available: MotionAvailability
-  permission: 'granted' | 'denied' | 'prompt'
+  permission: PermissionState
   running: Map<MotionSensor, number | undefined>
   getAvailability(): Promise<MotionAvailability>
-  requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }>
+  checkPermissions(): Promise<MotionPermissionStatus>
+  requestPermissions(): Promise<MotionPermissionStatus>
   startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void>
   stopUpdates(options: { sensor: MotionSensor }): Promise<void>
-  addListener(
-    event: MotionSensor,
-    listener: (data: MotionData) => void,
+  addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle>
-  emit(event: MotionSensor, data: AxisBatch | StepsReading | AltitudeReading): void
+  emit<E extends MotionEvent>(event: E, data: MotionEvents[E]): void
 }
 ```
 
@@ -130,17 +132,42 @@ interface AxisSample {
 
 One three-axis reading; `t` is epoch milliseconds.
 
+### `MotionEvents`
+
+```ts
+interface MotionEvents {
+  accelerometer: AxisBatch
+  gyroscope: AxisBatch
+  steps: StepsReading
+  altitude: AltitudeReading
+}
+```
+
+What each sensor's event delivers; the event names are the [`MotionSensor`](#motionsensor) names.
+
+### `MotionPermissionStatus`
+
+```ts
+interface MotionPermissionStatus {
+  motion: PermissionState
+}
+```
+
+`motion`: what steps and altitude need (Core Motion's motion permission on
+watchOS; activity recognition on Wear OS). The axis sensors need none.
+
 ### `MotionPlugin`
 
 ```ts
 interface MotionPlugin {
   getAvailability(): Promise<MotionAvailability>
-  requestPermissions(): Promise<{ display: 'granted' | 'denied' | 'prompt' }>
+  checkPermissions(): Promise<MotionPermissionStatus>
+  requestPermissions(): Promise<MotionPermissionStatus>
   startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void>
   stopUpdates(options: { sensor: MotionSensor }): Promise<void>
-  addListener(
-    event: MotionSensor,
-    listener: (data: AxisBatch & StepsReading & AltitudeReading) => void,
+  addListener<E extends MotionEvent>(
+    event: E,
+    listener: (data: MotionEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -151,13 +178,17 @@ Updates run while the app is in front; the shell pauses them when the app
 leaves the front and resumes them when it returns.
 
 - `getAvailability`: Which sensors this watch has.
+- `checkPermissions`: Whether steps and altitude may be read, without asking. The shells have
+  no check call yet, so this is what `requestPermissions` resolved in this
+  run, else `prompt`.
 - `requestPermissions`: Ask for what steps and altitude need (Core Motion's motion permission on
   watchOS; activity recognition on Wear OS). The axis sensors need none.
-  Resolves `{ display: 'granted' | 'denied' | 'prompt' }` and never rejects
+  Resolves `{ motion: 'granted' | 'denied' | 'prompt' }` and never rejects
   on denial.
 - `startUpdates`: Start events for a sensor. `hz` (axis sensors only; default
   [`DEFAULT_RATE_HZ`](#default_rate_hz), at most [`MAX_RATE_HZ`](#max_rate_hz)) is a request: the
   platform decides the real rate. Rejects when the watch lacks the sensor.
+- `addListener`: Subscribe to a sensor's readings; await the handle and call `remove()` to stop.
 
 ### `StepsReading`
 
@@ -177,6 +208,14 @@ interface StepsReading {
 ```ts
 type MotionAvailability = Record<MotionSensor, boolean>
 ```
+
+### `MotionEvent`
+
+```ts
+type MotionEvent = keyof MotionEvents
+```
+
+The name of a [`MotionEvents`](#motionevents) event: a [`MotionSensor`](#motionsensor).
 
 ### `MotionSensor`
 

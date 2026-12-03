@@ -8,7 +8,7 @@ This page lists what `packages/plugins/sessions/src/index.ts` exports, with the 
 
 - Classes: [`BridgeSessions`](#bridgesessions), [`DevSessions`](#devsessions)
 - Constants: [`MAX_TITLE_LENGTH`](#max_title_length), [`Sessions`](#sessions)
-- Interfaces: [`SessionEnded`](#sessionended), [`SessionsPlugin`](#sessionsplugin), [`SessionState`](#sessionstate)
+- Interfaces: [`SessionEnded`](#sessionended), [`SessionsEvents`](#sessionsevents), [`SessionsPlugin`](#sessionsplugin), [`SessionState`](#sessionstate)
 - Types: [`SessionEndReason`](#sessionendreason), [`SessionsEvent`](#sessionsevent)
 
 ## Classes
@@ -21,9 +21,9 @@ class BridgeSessions implements SessionsPlugin {
   update(options: { title?: string; endsAt?: number }): Promise<SessionState>
   end(): Promise<void>
   getState(): Promise<SessionState>
-  addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -40,9 +40,9 @@ class DevSessions implements SessionsPlugin {
   update(options: { title?: string; endsAt?: number }): Promise<SessionState>
   end(): Promise<void>
   getState(): Promise<SessionState>
-  addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
   expire(): void
   finish(reason: SessionEndReason, message?: string): void
@@ -82,6 +82,19 @@ interface SessionEnded {
 }
 ```
 
+### `SessionsEvents`
+
+```ts
+interface SessionsEvents {
+  expiring: Record<string, never>
+  ended: SessionEnded
+}
+```
+
+Events, with what each delivers: `expiring` — the platform ends the
+session soon (watchOS, about 15 seconds before `expiresAt`), with no data;
+`ended` — the session is over, with a [`SessionEnded`](#sessionended).
+
 ### `SessionsPlugin`
 
 ```ts
@@ -90,9 +103,9 @@ interface SessionsPlugin {
   update(options: { title?: string; endsAt?: number }): Promise<SessionState>
   end(): Promise<void>
   getState(): Promise<SessionState>
-  addListener(
-    event: SessionsEvent,
-    listener: (data: SessionEnded) => void,
+  addListener<E extends SessionsEvent>(
+    event: E,
+    listener: (data: SessionsEvents[E]) => void,
   ): Promise<PluginListenerHandle>
 }
 ```
@@ -110,6 +123,7 @@ activity on Wear OS. Workouts belong to `@wearjs/plugin-health`.
 - `getState`: The session as the shell knows it. Call it when the app starts: a
   session can outlive the script (Wear OS) or end while it was not
   listening.
+- `addListener`: Subscribe to a session event; await the handle and call `remove()` to stop.
 
 ### `SessionState`
 
@@ -147,8 +161,7 @@ Why a session ended:
 ### `SessionsEvent`
 
 ```ts
-type SessionsEvent = 'expiring' | 'ended'
+type SessionsEvent = keyof SessionsEvents
 ```
 
-Events: `expiring` — the platform ends the session soon (watchOS, about 15
-seconds before `expiresAt`); `ended` — the session is over.
+The name of a [`SessionsEvents`](#sessionsevents) event.

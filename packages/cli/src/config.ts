@@ -3,7 +3,11 @@ import * as path from 'path'
 import { CONFIG_SPEC, describeUnknownKey, unknownConfigKeys } from './config-spec'
 import { allowEntryProblem } from './network-policy'
 
-/** Mirrors `WearConfig` in @wearjs/core (kept dependency-free). */
+/**
+ * Shape of `wear.config.json` at the root of a wear.js project. The CLI is
+ * its only reader; `CONFIG_SPEC` (config-spec.ts) and the JSON Schema follow
+ * this type.
+ */
 export interface WearConfig {
   /** Location of the JSON Schema for editors; ignored by the CLI. */
   $schema?: string
@@ -114,6 +118,17 @@ export interface WearConfig {
     fcmServiceAccountPath?: string
   }
 }
+
+/** The `watchos` settings of {@link WearConfig} (developer.apple.com/watchos). */
+export type WatchosConfig = NonNullable<WearConfig['watchos']>
+/** The `wearos` settings of {@link WearConfig} (developer.android.com/wear). */
+export type WearosConfig = NonNullable<WearConfig['wearos']>
+/** The opt-in `capabilities` of {@link WearConfig}. */
+export type WearCapabilities = NonNullable<WearConfig['capabilities']>
+/** The `network` policy of {@link WearConfig}. */
+export type WearNetworkConfig = NonNullable<WearConfig['network']>
+/** The `push` signing settings of {@link WearConfig}. */
+export type WearPushConfig = NonNullable<WearConfig['push']>
 
 export const CONFIG_FILE = 'wear.config.json'
 

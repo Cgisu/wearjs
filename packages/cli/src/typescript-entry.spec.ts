@@ -10,12 +10,12 @@ import {
   TYPESCRIPT_RANGE,
   initProject,
   packageNameFrom,
+  starterAppJs,
   starterAppTs,
 } from './commands/init'
 import { createDeviceFrameResolver } from './commands/dev-frames'
 import { buildDeviceBundleDetailed, resolveAppEntry, syncProject } from './commands/sync'
 import { cliVersion } from './version'
-import { starterAppJs } from './platforms/shell-bootstrap'
 
 const REPO = path.resolve(__dirname, '../../..')
 const SLOW = 90_000

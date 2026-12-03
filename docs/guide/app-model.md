@@ -28,15 +28,46 @@ app.start()
 
 `defineApp({ state, screens })` returns the app. `screens` must contain `home`, the root screen. A screen function receives a context and returns a screen node:
 
-| Member     | Meaning                                                                                                   |
-| ---------- | --------------------------------------------------------------------------------------------------------- |
-| `state`    | The current app state, read-only.                                                                         |
-| `params`   | The parameters the `navigate` call that pushed this screen passed; `{}` at the root and when none passed. |
-| `set`      | Merges a partial object into the state and renders again.                                                 |
-| `navigate` | Pushes a screen, optionally with parameters.                                                              |
-| `back`     | Pops the stack; does nothing at the root.                                                                 |
+| Member     | Meaning                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `state`    | The app state when the context was made, read-only.                                                                           |
+| `getState` | Returns the current app state; after an `await` in a handler it includes the `set` calls made since.                          |
+| `params`   | The parameters the `navigate` call that pushed this screen passed; `{}` at the root and when none passed.                     |
+| `set`      | Merges a partial object, or what a function of the current state returns (`set(state => ({ n: state.n + 1 }))`), and renders. |
+| `navigate` | Pushes a screen, optionally with parameters.                                                                                  |
+| `back`     | Pops the stack; does nothing at the root.                                                                                     |
 
-The app object has `start(host?)`, `stop()`, `navigate(id, params?)`, `back()`, `setState(partial)` (the same store as `set`, reachable from outside a screen, for example from a timer or a sensor stream), and `currentScreen()`.
+The app object has `start(host?)`, `stop()`, `navigate(id, params?)` (typed against the routes like the context's `navigate`), `back()`, `setState(update)` (the same store as `set`, reachable from outside a screen, for example from a timer or a sensor stream; it takes a partial object or a function too), `getState()`, and `currentScreen()`.
+
+```js
+// run
+import { defineApp, WScreen, WButton } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { laps: 0 },
+  screens: {
+    home: ({ state, set, getState }) =>
+      WScreen({
+        title: `Laps ${state.laps}`,
+        body: [
+          WButton({
+            label: 'Two laps',
+            onTap: async () => {
+              set(current => ({ laps: current.laps + 1 }))
+              await Promise.resolve()
+              set(current => ({ laps: current.laps + 1 }))
+              console.log(getState().laps)
+            },
+          }),
+        ],
+      }),
+  },
+})
+app.start()
+app.setState(current => ({ laps: current.laps + 10 }))
+console.log(app.getState().laps)
+// expect: Laps 10
+```
 
 `start()` renders the home screen. The payload goes to a UI host chosen in this order: the argument to `start`; on a watch, the native bridge; a host that a page provided as `globalThis.__WEAR_HOST__` (`wear dev` does this); otherwise the console host, which prints each payload as JSON. A watch never reads the global.
 
@@ -147,7 +178,7 @@ Two app-level hooks follow the app as it leaves and returns to the front. `onPau
 
 | Option     | Meaning                                                                                                      |
 | ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `onPause`  | Receives `{ state, phase, set, navigate, back }`; `phase` is `inactive` or `background`.                     |
+| `onPause`  | Receives `{ state, phase, set, getState, navigate, back }`; `phase` is `inactive` or `background`.           |
 | `onResume` | Receives the same context; `phase` is `active`.                                                              |
 | `restore`  | `true`, or `{ maxAgeSeconds }`: return to the screen the user left after the system ended the app's process. |
 

@@ -25,6 +25,7 @@ export * from './platforms'
 export {
   initProject,
   packageNameFrom,
+  starterAppJs,
   starterAppTs,
   PROJECT_DEPENDENCIES,
   TYPESCRIPT_RANGE,

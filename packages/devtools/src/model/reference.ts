@@ -65,7 +65,6 @@ export function nodeReference(type: string): NodeReference | undefined {
   return {
     type,
     summary: spec.summary,
-    builder: spec.builder,
     component: spec.component,
     interactive: spec.interactive,
     container: spec.container,
