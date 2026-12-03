@@ -22,9 +22,40 @@ where they go; the files themselves are the code.
 | `shared/` | `bootstrap.js` and the developer-tools transport, both engines | `Resources/`, `app/src/main/assets/`, or embedded |
 | `plugins/<name>/watchos/`, `plugins/<name>/wearos/` | each plugin's sources, tests (`tests/`) and resources (`res/`), generated only with its capability | as above |
 
+## Project files and plugin descriptors
+
 Project files (`project.yml`, the manifests, the Gradle scripts, the
-entitlements and privacy manifests) are written by the TypeScript
-generators, from the configuration.
+entitlements and privacy manifests, the asset catalogs, the ignore files)
+are written by the TypeScript generators (`src/platforms/watchos.ts`,
+`src/platforms/wearos.ts`). What a plugin adds to them comes from its
+descriptor, data in `src/plugins/builtin/<name>.ts`:
+
+- `capabilities` and `config`: its keys in `wear.config.json`, which the
+  configuration spec and type take, and the message when a key it needs is
+  missing (`requiredWhen`, `requiredMessage`);
+- `watchos`: `sources` and `tests` (copied to `Sources/` and `UnitTests/`),
+  `infoPlist`, `backgroundModes`, `entitlements`, `privacy`;
+- `wearos`: `sources`, `tests` and `resources` (copied to
+  `app/src/main/java/wearjs/shell/`, `app/src/test/java/wearjs/shell/` and
+  `app/src/main/res/`), `permissions`, `features`, `queries`, `components`
+  (services and receivers), `dependencies`;
+- `hostFeatures`: parts of the shell the CLI implements for one plugin
+  (`companionApp`, `phoneModule`, `googleServices`, `backupExclusion`).
+
+A descriptor names its files as `native/<platform>/…`, which is
+`plugins/<name>/<platform>/…` here. An entry applies when its plugin is on
+and its `when` holds: a capability of the plugin, a configuration value, the
+Wear OS target API level, or `not`, `all`, `any` of these. The shell's own
+entries (`src/plugins/builtin/shell.ts`) come first in each list; the
+plugins' follow in the order of `src/plugins/order.ts`, a table per list
+that keeps the generated files as they were written by hand. A permission
+two plugins declare is written once; a Gradle line two plugins declare is
+written by each.
+
+To change what a plugin adds to a project, change its descriptor, run the
+golden spec, and add an entry to the list's table in `order.ts` when the
+plugin contributes to a list for the first time (`src/plugins/builtin.spec.ts`
+fails until it is there).
 
 ## Directives and tokens
 

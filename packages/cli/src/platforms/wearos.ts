@@ -15,15 +15,13 @@ import type {
 } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
-import { resolveCapabilities, type ShellCapabilities } from './capabilities'
+import { capabilityFlags, DEFAULT_CAPABILITIES, resolveCapabilities } from './capabilities'
 import {
   appPluginsKt,
-  keystoreCipherKt,
   mainActivityKt,
   renderModelKt,
   renderTreeScreenKt,
   renderWearIconsKt,
-  secureEnvelopeKt,
   SHELL_PACKAGE,
   wearRuntimeKt,
   wearSnapshotKt,
@@ -33,37 +31,13 @@ import {
   devChannelTestPath,
   renderInteractionTestKt,
   renderTreeParseTestKt,
-  secureEnvelopeTestKt,
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
-import { wearLocationKt, wearLocationModelKt, wearLocationModelTestKt } from './wearos-location'
-import { wearButtonsKt, wearButtonsModelKt, wearButtonsModelTestKt } from './wearos-buttons'
-import { wearSpeechKt, wearSpeechModelKt, wearSpeechModelTestKt } from './wearos-speech'
-import { wearSignInKt, wearSignInModelKt, wearSignInModelTestKt } from './wearos-signin'
 import {
-  wearAttestationKt,
-  wearAttestationModelKt,
-  wearAttestationModelTestKt,
-} from './wearos-attestation'
-import { wearMotionKt, wearMotionModelKt, wearMotionModelTestKt } from './wearos-motion'
-import { wearHealthKt, wearHealthModelKt, wearHealthModelTestKt } from './wearos-health'
-import {
-  NOTIFICATION_BOOT_RECEIVER,
-  NOTIFICATION_RECEIVER,
-  notificationIconXml,
-  wearNotificationsKt,
-  wearNotificationsStoreKt,
-  wearNotificationsStoreTestKt,
-} from './wearos-notifications'
-import {
-  FIREBASE_BOM_VERSION,
   GOOGLE_SERVICES_PLUGIN_VERSION,
   GOOGLE_SERVICES_TARGET,
-  PUSH_SERVICE,
-  wearPushKt,
-  wearPushModelKt,
-  wearPushModelTestKt,
+  PUSH_DISABLED_MESSAGE,
 } from './wearos-push'
 import {
   devChannelPath,
@@ -82,22 +56,32 @@ import {
   phoneThemesXml,
   phoneWearPhoneLinkKt,
   phoneWearXml,
-  WATCH_SERVICE,
-  watchWearXml,
   WEARABLE_VERSION,
   wearPhoneLinkCodecKt,
   wearPhoneLinkCodecTestKt,
-  wearPhoneLinkKt,
 } from './wearos-phonelink'
+import { readNativeFile, renderNativeFile } from './native-files'
+import type {
+  ComponentSpec,
+  GradleDependency,
+  NativeFile,
+  WearosContribution,
+} from '../plugins/descriptor'
+import { FRAGMENT_VERSION, SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
+import { HEALTH } from '../plugins/builtin/health'
 import {
-  SESSION_ALARM_RECEIVER,
-  SESSION_SERVICE,
-  sessionIconXml,
-  wearSessionModelKt,
-  wearSessionModelTestKt,
-  wearSessionsKt,
-} from './wearos-sessions'
-import { readNativeFile } from './native-files'
+  configText,
+  contributions,
+  entries,
+  hasWearosFeature,
+  holds,
+  inListOrder,
+  nativeSourcePath,
+  requireConfigKeys,
+  wearosHostFeatures,
+  type Contribution,
+  type WhenContext,
+} from '../plugins/contributions'
 
 /** Connected adb targets from `adb devices -l`: a header line, then "<serial> <state> …" rows. */
 export const parseAdbDevices = (
@@ -240,61 +224,23 @@ export const ACTIVITY_CONFIG_CHANGES = [
 
 /**
  * Backup rules of the SecureStorage values file (wear_secure_storage.xml), set
- * by the manifest when the capability is on.
+ * by the manifest with the backupExclusion host feature; the rule files are
+ * the plugin's resources.
  */
 const BACKUP_RULES = 'wear_backup_rules'
 const EXTRACTION_RULES = 'wear_data_extraction_rules'
 
-/**
- * Excludes only the secure-storage preferences file, so every other file keeps
- * the default backup behaviour (an <include> would switch the default off).
- * The values are sealed with a keystore key that is not backed up, so a
- * restored copy could never be read: developer.android.com/identity/data/autobackup
- */
-const backupRulesXml = readNativeFile('plugins/secure-storage/wearos/res/xml/wear_backup_rules.xml')
-
-/** Android 12 and higher (android:dataExtractionRules), for cloud backup and device transfer alike. */
-const dataExtractionRulesXml = readNativeFile(
-  'plugins/secure-storage/wearos/res/xml/wear_data_extraction_rules.xml',
-)
-
-/**
- * Health Services client library. The 1.1 line is built with Kotlin 2.1, the
- * version of the shell's Kotlin compiler (KOTLIN_VERSION).
- */
-export const HEALTH_SERVICES_VERSION = '1.1.0'
-
-/**
- * Fused location provider of the Location plugin (play-services-location).
- * 21.4.0 carries Kotlin 2.3 metadata, which the shell's Kotlin 2.1 compiler
- * rejects; 21.3.0 compiles.
- */
-export const PLAY_SERVICES_LOCATION_VERSION = '21.3.0'
-
-/** Button information of the Buttons plugin (WearableButtons). */
-export const WEAR_INPUT_VERSION = '1.2.0'
-
-/** Ongoing activity library of the Sessions plugin. */
-export const WEAR_ONGOING_VERSION = '1.1.0'
-
-/** Credential Manager of the SignIn plugin, with its Google Play services provider. */
-export const CREDENTIALS_VERSION = '1.6.0'
-
-/**
- * Sign in with Google for Credential Manager (GetGoogleIdOption). 1.2.x
- * carries Kotlin 2.4 metadata, which the shell's Kotlin 2.1 compiler
- * rejects; 1.1.1 compiles.
- */
-export const GOOGLE_ID_VERSION = '1.1.1'
-
-/** RemoteAuthClient of the SignIn plugin: OAuth with the browser step on the phone. */
-export const WEAR_PHONE_INTERACTIONS_VERSION = '1.1.1'
-
-/** Play Integrity library of the Attestation plugin: standard requests. */
-export const PLAY_INTEGRITY_VERSION = '1.6.0'
-
-/** Fragment over the old release Google Play services libraries bring along. */
-const FRAGMENT_VERSION = '1.8.5'
+// The libraries of the plugins are declared in their descriptors.
+export { GUAVA_VERSION, HEALTH_SERVICES_VERSION } from '../plugins/builtin/health'
+export { PLAY_SERVICES_LOCATION_VERSION } from '../plugins/builtin/location'
+export { WEAR_INPUT_VERSION } from '../plugins/builtin/buttons'
+export { WEAR_ONGOING_VERSION } from '../plugins/builtin/sessions'
+export {
+  CREDENTIALS_VERSION,
+  GOOGLE_ID_VERSION,
+  WEAR_PHONE_INTERACTIONS_VERSION,
+} from '../plugins/builtin/sign-in'
+export { PLAY_INTEGRITY_VERSION } from '../plugins/builtin/attestation'
 
 /**
  * Kotlin Gradle plugin and Compose compiler plugin version. Kotlin 2.1.x is
@@ -302,109 +248,127 @@ const FRAGMENT_VERSION = '1.8.5'
  * (kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin).
  */
 export const KOTLIN_VERSION = '2.1.21'
-/**
- * Health Services returns Guava's ListenableFuture and brings Guava at run
- * time; this is the same version, declared so the type is on the compile
- * classpath as well.
- */
-export const GUAVA_VERSION = '31.1-android'
 
-/** The service that owns a workout (a foreground service of the health type). */
-export const WORKOUT_SERVICE = `${SHELL_PACKAGE}.WearWorkoutService`
+/** What the descriptors' conditions read for this project. */
+const whenContext = (ctx: PlatformContext): WhenContext => ({
+  capabilities: resolveCapabilities(ctx.config),
+  config: ctx.config,
+  targetSdk: ctx.config.wearos?.targetSdkVersion ?? 35,
+})
+
+type PermissionSpec = NonNullable<WearosContribution['permissions']>[number]
 
 /**
- * The manifest entries of the health capability for a target API level:
- * BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36, ACTIVITY_RECOGNITION
- * for steps and energy, and the foreground service permissions a workout needs.
+ * The manifest entries of the health capability for a target API level, from
+ * its descriptor: BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36,
+ * ACTIVITY_RECOGNITION for steps and energy, and the foreground service
+ * permissions a workout needs.
  */
 export const healthManifestPermissions = (
   targetSdk: number,
-): { name: string; maxSdkVersion?: number }[] => [
-  { name: 'android.permission.FOREGROUND_SERVICE' },
-  { name: 'android.permission.FOREGROUND_SERVICE_HEALTH' },
-  { name: 'android.permission.ACTIVITY_RECOGNITION' },
-  ...(targetSdk >= 36
-    ? [
-        { name: 'android.permission.BODY_SENSORS', maxSdkVersion: 35 },
-        { name: 'android.permission.health.READ_HEART_RATE' },
-      ]
-    : [{ name: 'android.permission.BODY_SENSORS' }]),
-]
-
-/**
- * The special-use subtype text of the session service, which Google Play
- * reviews. Required with `capabilities.sessions`.
- */
-const sessionSubtype = (config: WearConfig): string => {
-  const description = config.wearos?.sessionDescription
-  if (description === undefined || description.trim() === '') {
-    throw new ConfigError(
-      'capabilities.sessions needs wearos.sessionDescription: a sentence that says what the session is for. ' +
-        'Google Play reviews this text (the special-use foreground service declaration), so set ' +
-        '"wearos": { "sessionDescription": "<text>" } in wear.config.json.',
+): { name: string; maxSdkVersion?: number }[] =>
+  (HEALTH.wearos.permissions as readonly PermissionSpec[])
+    .filter(permission =>
+      holds(permission.when, {
+        capabilities: { ...DEFAULT_CAPABILITIES, health: true },
+        config: { appId: '', appName: '', appDir: '' },
+        targetSdk,
+      }),
     )
-  }
-  return description
+    .map(({ name, maxSdkVersion }) => ({
+      name,
+      ...(maxSdkVersion === undefined ? {} : { maxSdkVersion }),
+    }))
+
+/** An XML comment of one or more lines, the later ones aligned under the first. */
+const xmlComment = (indent: string, text: string): string =>
+  `${indent}<!-- ${text.split('\n').join(`\n${indent}     `)} -->\n`
+
+/** The shell's permissions, then the enabled plugins', each name once. */
+const permissionLines = (context: WhenContext): string => {
+  const written = new Set<string>()
+  return [
+    ...(SHELL_DESCRIPTOR.wearos.permissions as readonly PermissionSpec[]),
+    ...entries('wearosPermissions', context, descriptor => descriptor.wearos?.permissions),
+  ]
+    .filter(permission => {
+      if (written.has(permission.name)) return false
+      written.add(permission.name)
+      return true
+    })
+    .map(
+      ({ name, maxSdkVersion, comment }) =>
+        `${comment === undefined ? '' : xmlComment('  ', comment)}  <uses-permission android:name="${name}"${maxSdkVersion === undefined ? '' : ` android:maxSdkVersion="${maxSdkVersion}"`} />\n`,
+    )
+    .join('')
 }
 
-const androidManifest = (
-  appName: string,
-  caps: ShellCapabilities,
-  targetSdk: number,
-  sessionDescription?: string,
-): string => `<?xml version="1.0" encoding="utf-8"?>
+type FeatureSpec = NonNullable<WearosContribution['features']>[number]
+
+/** The shell's features, then the enabled plugins'; `required` is written only when false. */
+const featureLines = (context: WhenContext): string =>
+  [
+    ...(SHELL_DESCRIPTOR.wearos.features as readonly FeatureSpec[]),
+    ...entries('wearosFeatures', context, descriptor => descriptor.wearos?.features),
+  ]
+    .map(
+      ({ name, required }) =>
+        `  <uses-feature android:name="${name}"${required ? '' : ' android:required="false"'} />\n`,
+    )
+    .join('')
+
+/** Package visibility: one `<queries>` element per intent an enabled plugin looks for. */
+const queriesXml = (context: WhenContext): string => {
+  const queries = entries('wearosQueries', context, descriptor => descriptor.wearos?.queries)
+  return queries.length === 0
+    ? ''
+    : `\n${queries
+        .map(
+          ({ intentAction, comment }) =>
+            `${comment === undefined ? '' : xmlComment('  ', comment)}  <queries>\n    <intent>\n      <action android:name="${intentAction}" />\n    </intent>\n  </queries>\n`,
+        )
+        .join('')}`
+}
+
+/** A service or receiver of a plugin, preceded by an empty line and its comment. */
+const componentXml = (component: ComponentSpec, config: WearConfig): string => {
+  const children = [
+    ...(component.intentFilters ?? []).map(
+      filter =>
+        `      <intent-filter>\n${filter.actions
+          .map(action => `        <action android:name="${action}" />\n`)
+          .join('')}${
+          filter.data === undefined
+            ? ''
+            : `        <data android:scheme="${filter.data.scheme}"${filter.data.host === undefined ? '' : ` android:host="${filter.data.host}"`}${filter.data.pathPrefix === undefined ? '' : ` android:pathPrefix="${filter.data.pathPrefix}"`} />\n`
+        }      </intent-filter>\n`,
+    ),
+    ...(component.properties ?? []).map(
+      property =>
+        `      <property\n          android:name="${property.name}"\n          android:value="${xmlAttr(typeof property.value === 'string' ? property.value : configText(config, property.value))}" />\n`,
+    ),
+  ]
+  return `\n${component.comment === undefined ? '' : xmlComment('    ', component.comment)}    <${component.kind}\n        android:name="${component.name}"\n        android:exported="${component.exported}"${
+    component.foregroundServiceType === undefined
+      ? ''
+      : `\n        android:foregroundServiceType="${component.foregroundServiceType}"`
+  }${children.length === 0 ? ' />\n' : `>\n${children.join('')}    </${component.kind}>\n`}`
+}
+
+const androidManifest = (context: WhenContext, appName: string): string => {
+  // The texts and settings the enabled plugins need, such as the session's
+  // subtype text, which Google Play reviews.
+  requireConfigKeys(context, 'wearos')
+  return `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-  <uses-permission android:name="android.permission.INTERNET" />
-${caps.haptics ? '  <uses-permission android:name="android.permission.VIBRATE" />\n' : ''}${
-  caps.health
-    ? healthManifestPermissions(targetSdk)
-        .map(
-          ({ name, maxSdkVersion }) =>
-            `  <uses-permission android:name="${name}"${maxSdkVersion === undefined ? '' : ` android:maxSdkVersion="${maxSdkVersion}"`} />\n`,
-        )
-        .join('')
-    : ''
-}${
-  caps.motion && !caps.health
-    ? '  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n'
-    : ''
-}${
-  caps.location
-    ? '  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
-    : ''
-}${
-  caps.notifications || caps.sessions
-    ? '  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
-    : ''
-}${
-  caps.notifications
-    ? '  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
-    : ''
-}${
-  caps.sessions
-    ? `  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n${
-        caps.health
-          ? ''
-          : '  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
-      }`
-    : ''
-}  <uses-feature android:name="android.hardware.type.watch" />
-${
-  caps.location
-    ? '  <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n  <uses-feature android:name="android.hardware.location.network" android:required="false" />\n'
-    : ''
-}${
-  caps.speech
-    ? '\n  <!-- Speech plugin: lets the app find the text-to-speech engine (package visibility). -->\n  <queries>\n    <intent>\n      <action android:name="android.intent.action.TTS_SERVICE" />\n    </intent>\n  </queries>\n'
-    : ''
-}
+${permissionLines(context)}${featureLines(context)}${queriesXml(context)}
 
   <application
       android:label="${xmlAttr(appName)}"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
-${caps.secureStorage ? `      android:dataExtractionRules="@xml/${EXTRACTION_RULES}"\n      android:fullBackupContent="@xml/${BACKUP_RULES}"\n` : ''}      android:usesCleartextTraffic="\${usesCleartextTraffic}"
+${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRules="@xml/${EXTRACTION_RULES}"\n      android:fullBackupContent="@xml/${BACKUP_RULES}"\n` : ''}      android:usesCleartextTraffic="\${usesCleartextTraffic}"
       android:theme="@style/Theme.App">
 
     <!-- Watch apps must declare standalone for the Play Store
@@ -424,88 +388,44 @@ ${caps.secureStorage ? `      android:dataExtractionRules="@xml/${EXTRACTION_RUL
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-${
-  caps.health
-    ? `
-    <!-- Owns a workout: Health Services needs a foreground service of the
-         health type for an exercise to run with the screen off. -->
-    <service
-        android:name="${WORKOUT_SERVICE}"
-        android:exported="false"
-        android:foregroundServiceType="health" />
-`
-    : ''
-}${
-  caps.sessions
-    ? `
-    <!-- Keeps a session running with the wrist down. Google Play reviews the
-         subtype text (the special-use foreground service declaration). -->
-    <service
-        android:name="${SESSION_SERVICE}"
-        android:exported="false"
-        android:foregroundServiceType="specialUse">
-      <property
-          android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-          android:value="${xmlAttr(sessionDescription ?? '')}" />
-    </service>
-
-    <!-- Ends a countdown at its time when the watch was asleep. -->
-    <receiver
-        android:name="${SESSION_ALARM_RECEIVER}"
-        android:exported="false" />
-`
-    : ''
-}${
-  caps.phoneLink
-    ? `
-    <!-- Stores the phone's queued messages while the app is not running;
-         the Data Layer starts the service for them. -->
-    <service
-        android:name="${WATCH_SERVICE}"
-        android:exported="true">
-      <intent-filter>
-        <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
-        <data android:scheme="wear" android:host="*" android:pathPrefix="/wearjs/queue/phone" />
-      </intent-filter>
-    </service>
-`
-    : ''
-}${
-  caps.notifications
-    ? `
-    <!-- Posts a scheduled notification when its alarm fires. -->
-    <receiver
-        android:name="${NOTIFICATION_RECEIVER}"
-        android:exported="false" />
-
-    <!-- Alarms are cleared by a restart: arms the stored notifications again.
-         The system sends BOOT_COMPLETED, so the receiver is not exported. -->
-    <receiver
-        android:name="${NOTIFICATION_BOOT_RECEIVER}"
-        android:exported="false">
-      <intent-filter>
-        <action android:name="android.intent.action.BOOT_COMPLETED" />
-      </intent-filter>
-    </receiver>
-`
-    : ''
-}${
-  caps.push
-    ? `
-    <!-- Firebase Cloud Messaging delivers the push data messages here. Only
-         the system sends MESSAGING_EVENT, so the service is not exported. -->
-    <service
-        android:name="${PUSH_SERVICE}"
-        android:exported="false">
-      <intent-filter>
-        <action android:name="com.google.firebase.MESSAGING_EVENT" />
-      </intent-filter>
-    </service>
-`
-    : ''
-}  </application>
+${entries('wearosComponents', context, descriptor => descriptor.wearos?.components)
+  .map(component => componentXml(component, context.config))
+  .join('')}  </application>
 </manifest>
 `
+}
+
+/** One dependency line with its comment. */
+const dependencyLines = ({ notation, platform, comment }: GradleDependency): string =>
+  `${
+    comment === undefined
+      ? ''
+      : comment
+          .split('\n')
+          .map(line => `  // ${line}\n`)
+          .join('')
+  }  implementation ${platform ? `platform('${notation}')` : `'${notation}'`}\n`
+
+/**
+ * The enabled plugins' dependencies, one block per capability followed by an
+ * empty line. A line two plugins declare is written by each (Fragment).
+ */
+const pluginDependencies = (context: WhenContext): string => {
+  const blocks: { group: string; text: string }[] = []
+  for (const found of contributions(
+    'gradleDependencies',
+    context,
+    descriptor => descriptor.wearos?.dependencies,
+  )) {
+    const last = blocks[blocks.length - 1]
+    if (last?.group === found.group) {
+      last.text += dependencyLines(found.entry)
+    } else {
+      blocks.push({ group: found.group, text: dependencyLines(found.entry) })
+    }
+  }
+  return blocks.map(block => `${block.text}\n`).join('')
+}
 
 const GRADLE_VERSION = '8.7'
 
@@ -707,7 +627,7 @@ const googleServicesContent = (ctx: PlatformContext): string => {
 }
 
 const appBuildGradle = (ctx: PlatformContext): string => {
-  const caps = resolveCapabilities(ctx.config)
+  const context = whenContext(ctx)
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
   // Google Play requires Wear OS apps to target API 35 or higher:
@@ -719,7 +639,7 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   id 'com.android.application'
   id 'org.jetbrains.kotlin.android'
   id 'org.jetbrains.kotlin.plugin.compose'
-${caps.push ? "  id 'com.google.gms.google-services'\n" : ''}}
+${hasWearosFeature(context, 'googleServices') ? "  id 'com.google.gms.google-services'\n" : ''}}
 
 ${SIGNING_PREAMBLE}
 
@@ -787,91 +707,7 @@ dependencies {
   // github.com/mozilla/rhino/security/advisories/GHSA-3w8q-xq97-5j7x
   implementation 'org.mozilla:rhino:1.7.15.1'
 
-${
-  caps.health
-    ? `  // Health plugin: Health Services for workouts and heart-rate readings. Its
-  // calls return Guava's ListenableFuture; Guava is declared at the version
-  // the library brings at run time, so the type compiles.
-  implementation 'androidx.health:health-services-client:${HEALTH_SERVICES_VERSION}'
-  implementation 'com.google.guava:guava:${GUAVA_VERSION}'
-
-`
-    : ''
-}${
-    caps.location
-      ? `  // Location plugin: the fused location provider, which may take the position from the phone.
-  implementation 'com.google.android.gms:play-services-location:${PLAY_SERVICES_LOCATION_VERSION}'
-  // play-services-base brings Fragment 1.1.0, which release lint rejects next
-  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
-  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
-
-`
-      : ''
-  }${
-    caps.phoneLink
-      ? `  // PhoneLink plugin: the Wearable Data Layer client (messages, context items,
-  // capabilities) shared with the phone module.
-  implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
-  // play-services-base brings Fragment 1.1.0, which release lint rejects next
-  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
-  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
-
-`
-      : ''
-  }${
-    caps.buttons
-      ? `  // Buttons plugin: which multifunction buttons the watch has, and where.
-  implementation 'androidx.wear:wear-input:${WEAR_INPUT_VERSION}'
-
-`
-      : ''
-  }${
-    caps.sessions
-      ? `  // Sessions plugin: the ongoing activity of the session on the watch face and in Recents.
-  implementation 'androidx.wear:wear-ongoing:${WEAR_ONGOING_VERSION}'
-
-`
-      : ''
-  }${
-    caps.signIn
-      ? `  // SignIn plugin: Credential Manager with its Google Play services provider,
-  // Sign in with Google, and RemoteAuthClient for OAuth on the phone. googleid
-  // stays at 1.1.1: 1.2.x carries Kotlin 2.4 metadata, which Kotlin 2.1 rejects.
-  implementation 'androidx.credentials:credentials:${CREDENTIALS_VERSION}'
-  implementation 'androidx.credentials:credentials-play-services-auth:${CREDENTIALS_VERSION}'
-  implementation 'com.google.android.libraries.identity.googleid:googleid:${GOOGLE_ID_VERSION}'
-  implementation 'androidx.wear:wear-phone-interactions:${WEAR_PHONE_INTERACTIONS_VERSION}'
-
-`
-      : ''
-  }${
-    caps.attestation
-      ? `  // Attestation plugin: Play Integrity standard requests (a token provider,
-  // then one token for each request the app's server protects).
-  implementation 'com.google.android.play:integrity:${PLAY_INTEGRITY_VERSION}'
-  // play-services-basement brings Fragment 1.1.0, which release lint rejects next
-  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
-  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
-
-`
-      : ''
-  }${
-    caps.push
-      ? `  // Push: Firebase Cloud Messaging. The BoM picks the version of firebase-messaging;
-  // the google-services plugin reads app/google-services.json.
-  implementation platform('com.google.firebase:firebase-bom:${FIREBASE_BOM_VERSION}')
-  implementation 'com.google.firebase:firebase-messaging'
-${
-  caps.phoneLink
-    ? ''
-    : `  // play-services-base brings Fragment 1.1.0, which release lint rejects next
-  // to Activity 1.9 (InvalidFragmentVersionForActivityResult).
-  implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
-`
-}
-`
-      : ''
-  }  // Local JVM tests for the render-tree parser (no emulator needed).
+${pluginDependencies(context)}  // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
@@ -1102,13 +938,81 @@ const withPhoneSteps = (plan: CommandSpec[], phones: AdbDevice[]): CommandSpec[]
         index === plan.length - 1 ? { ...spec, note: NO_PHONE_NOTE } : spec,
       )
 
+/** The files of each Wear OS host feature; backupExclusion has none of its own. */
+const hostFeatureFiles = (
+  ctx: PlatformContext,
+  icon: ReturnType<typeof resolveIcon>,
+): Record<'phoneModule' | 'googleServices' | 'backupExclusion', () => GeneratedFile[]> => ({
+  // The phone module, the other end of the phone link's wire format.
+  phoneModule: () => phoneModuleFiles(ctx, icon),
+  // The Firebase client configuration, copied from wearos.googleServicesFile.
+  googleServices: () => [{ path: GOOGLE_SERVICES_TARGET, content: googleServicesContent(ctx) }],
+  backupExclusion: () => [],
+})
+
+/**
+ * The enabled plugins' sources (`app/src/main/java/wearjs/shell/`), tests
+ * (`app/src/test/java/wearjs/shell/`) and resources (`app/src/main/res/`),
+ * each capability's followed by the files of the host features it asks for,
+ * in the order of the list's table (plugins/order.ts).
+ */
+const pluginFiles = (
+  ctx: PlatformContext,
+  icon: ReturnType<typeof resolveIcon>,
+): GeneratedFile[] => {
+  const context = whenContext(ctx)
+  const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
+  const options = {
+    flags: capabilityFlags(context.capabilities),
+    tokens: {
+      APPLICATION_ID: applicationIdFor(ctx),
+      PUSH_DISABLED_MESSAGE: PUSH_DISABLED_MESSAGE.replace(/"/g, '\\"'),
+    },
+  }
+  const copied =
+    (folder: string) =>
+    (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
+      group: found.group,
+      files: [
+        {
+          path: `${folder}/${path.posix.basename(found.entry.from)}`,
+          content: renderNativeFile(nativeSourcePath(found.plugin, found.entry.from), options),
+        },
+      ],
+    })
+  const hostFiles = hostFeatureFiles(ctx, icon)
+  return inListOrder('wearosFiles', [
+    ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.sources).map(
+      copied(`app/src/main/java/${packagePath}`),
+    ),
+    ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.tests).map(
+      copied(`app/src/test/java/${packagePath}`),
+    ),
+    ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.resources).map(
+      found => ({
+        group: found.group,
+        files: [
+          {
+            path: `app/src/main/res/${found.entry.to}`,
+            content: readNativeFile(nativeSourcePath(found.plugin, found.entry.from)),
+          },
+        ],
+      }),
+    ),
+    ...wearosHostFeatures(context).map(request => ({
+      group: request.group,
+      files: hostFiles[request.feature](),
+    })),
+  ]).flatMap(item => item.files)
+}
+
 export const wearosPlatform: PlatformDefinition = {
   name: 'wearos',
   displayName: 'Google Wear OS',
   docsUrl: 'https://developer.android.com/training/wearables/get-started/creating',
   appAssetDir: 'app/src/main/assets/app',
   generate: ctx => {
-    const caps = resolveCapabilities(ctx.config)
+    const context = whenContext(ctx)
     const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`
     const testDir = `app/src/test/java/${packagePath}`
@@ -1133,7 +1037,7 @@ dependencyResolutionManagement {
 }
 rootProject.name = '${gradleProjectName(ctx.config.appName)}'
 include ':app'
-${caps.phoneLink ? "include ':phone'\n" : ''}`,
+${hasWearosFeature(context, 'phoneModule') ? "include ':phone'\n" : ''}`,
       },
       {
         path: 'build.gradle',
@@ -1141,7 +1045,7 @@ ${caps.phoneLink ? "include ':phone'\n" : ''}`,
   id 'com.android.application' version '8.6.0' apply false
   id 'org.jetbrains.kotlin.android' version '${KOTLIN_VERSION}' apply false
   id 'org.jetbrains.kotlin.plugin.compose' version '${KOTLIN_VERSION}' apply false
-${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_PLUGIN_VERSION}' apply false\n` : ''}}
+${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_PLUGIN_VERSION}' apply false\n` : ''}}
 `,
       },
       // The heap the Android Studio project template gives the Gradle daemon;
@@ -1174,17 +1078,19 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
         : []),
       {
         path: 'app/src/main/AndroidManifest.xml',
-        content: androidManifest(
-          ctx.config.appName,
-          caps,
-          ctx.config.wearos?.targetSdkVersion ?? 35,
-          caps.sessions ? sessionSubtype(ctx.config) : undefined,
-        ),
+        content: androidManifest(context, ctx.config.appName),
       },
-      { path: `${sourceDir}/MainActivity.kt`, content: mainActivityKt(SHELL_PACKAGE, caps) },
+      {
+        path: `${sourceDir}/MainActivity.kt`,
+        content: mainActivityKt(SHELL_PACKAGE, context.capabilities),
+      },
       {
         path: `${sourceDir}/WearRuntime.kt`,
-        content: wearRuntimeKt(SHELL_PACKAGE, caps, ctx.config.network?.allow ?? []),
+        content: wearRuntimeKt(
+          SHELL_PACKAGE,
+          context.capabilities,
+          ctx.config.network?.allow ?? [],
+        ),
       },
       { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
       { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
@@ -1196,136 +1102,10 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
       { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
       { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
       { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
-      // The SecureStorage sources exist only with the capability on; `wear sync`
-      // deletes them when it is turned off again.
-      ...(caps.secureStorage
-        ? [
-            { path: `${sourceDir}/SecureEnvelope.kt`, content: secureEnvelopeKt() },
-            { path: `${sourceDir}/KeystoreCipher.kt`, content: keystoreCipherKt() },
-            { path: `${testDir}/SecureEnvelopeTest.kt`, content: secureEnvelopeTestKt() },
-            { path: `${resDir}/xml/${BACKUP_RULES}.xml`, content: backupRulesXml },
-            { path: `${resDir}/xml/${EXTRACTION_RULES}.xml`, content: dataExtractionRulesXml },
-          ]
-        : []),
-      // The Health sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.health
-        ? [
-            { path: `${sourceDir}/WearHealthModel.kt`, content: wearHealthModelKt() },
-            { path: `${sourceDir}/WearHealth.kt`, content: wearHealthKt() },
-            { path: `${testDir}/WearHealthModelTest.kt`, content: wearHealthModelTestKt() },
-          ]
-        : []),
-      // The Motion sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.motion
-        ? [
-            { path: `${sourceDir}/WearMotionModel.kt`, content: wearMotionModelKt() },
-            { path: `${sourceDir}/WearMotion.kt`, content: wearMotionKt() },
-            { path: `${testDir}/WearMotionModelTest.kt`, content: wearMotionModelTestKt() },
-          ]
-        : []),
-      // The Location sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.location
-        ? [
-            { path: `${sourceDir}/WearLocationModel.kt`, content: wearLocationModelKt() },
-            { path: `${sourceDir}/WearLocationSource.kt`, content: wearLocationKt() },
-            { path: `${testDir}/WearLocationModelTest.kt`, content: wearLocationModelTestKt() },
-          ]
-        : []),
-      // The Buttons sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.buttons
-        ? [
-            { path: `${sourceDir}/WearButtonsModel.kt`, content: wearButtonsModelKt() },
-            { path: `${sourceDir}/WearButtonsSource.kt`, content: wearButtonsKt() },
-            { path: `${testDir}/WearButtonsModelTest.kt`, content: wearButtonsModelTestKt() },
-          ]
-        : []),
-      // The Speech sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.speech
-        ? [
-            { path: `${sourceDir}/WearSpeechModel.kt`, content: wearSpeechModelKt() },
-            { path: `${sourceDir}/WearSpeechSource.kt`, content: wearSpeechKt() },
-            { path: `${testDir}/WearSpeechModelTest.kt`, content: wearSpeechModelTestKt() },
-          ]
-        : []),
-      // The SignIn sources exist only with the capability on; `wear sync` deletes
-      // them when it is turned off again.
-      ...(caps.signIn
-        ? [
-            { path: `${sourceDir}/WearSignInModel.kt`, content: wearSignInModelKt() },
-            { path: `${sourceDir}/WearSignInSource.kt`, content: wearSignInKt() },
-            { path: `${testDir}/WearSignInModelTest.kt`, content: wearSignInModelTestKt() },
-          ]
-        : []),
-      // The Attestation sources exist only with the capability on; `wear sync`
-      // deletes them when it is turned off again.
-      ...(caps.attestation
-        ? [
-            { path: `${sourceDir}/WearAttestationModel.kt`, content: wearAttestationModelKt() },
-            { path: `${sourceDir}/WearAttestationSource.kt`, content: wearAttestationKt() },
-            {
-              path: `${testDir}/WearAttestationModelTest.kt`,
-              content: wearAttestationModelTestKt(),
-            },
-          ]
-        : []),
-      // The Notifications sources exist only with the capability on; `wear sync`
-      // deletes them when it is turned off again.
-      ...(caps.notifications
-        ? [
-            { path: `${sourceDir}/WearNotificationsStore.kt`, content: wearNotificationsStoreKt() },
-            {
-              path: `${sourceDir}/WearNotifications.kt`,
-              content: wearNotificationsKt(applicationIdFor(ctx), SHELL_PACKAGE, caps.push),
-            },
-            {
-              path: `${testDir}/WearNotificationsStoreTest.kt`,
-              content: wearNotificationsStoreTestKt(),
-            },
-            { path: `${resDir}/drawable/wearjs_notification.xml`, content: notificationIconXml },
-          ]
-        : []),
-      // The Sessions sources and icon exist only with the capability on; `wear sync`
-      // deletes them when it is turned off again.
-      ...(caps.sessions
-        ? [
-            { path: `${sourceDir}/WearSessionModel.kt`, content: wearSessionModelKt() },
-            {
-              path: `${sourceDir}/WearSessions.kt`,
-              content: wearSessionsKt(applicationIdFor(ctx), SHELL_PACKAGE),
-            },
-            { path: `${testDir}/WearSessionModelTest.kt`, content: wearSessionModelTestKt() },
-            { path: `${resDir}/drawable/wearjs_session.xml`, content: sessionIconXml },
-          ]
-        : []),
-      // The push sources and the Firebase client configuration exist only with
-      // the capability on; `wear sync` deletes them when it is turned off again.
-      ...(caps.push
-        ? [
-            { path: `${sourceDir}/WearPushModel.kt`, content: wearPushModelKt() },
-            { path: `${sourceDir}/WearPush.kt`, content: wearPushKt(applicationIdFor(ctx)) },
-            { path: `${testDir}/WearPushModelTest.kt`, content: wearPushModelTestKt() },
-            { path: GOOGLE_SERVICES_TARGET, content: googleServicesContent(ctx) },
-          ]
-        : []),
-      // The PhoneLink sources exist only with the capability on: the watch side
-      // with its capability declaration, and the phone module that is the other
-      // end of the wire format. `wear sync` deletes the managed ones when it is
-      // turned off again; the phone's MainActivity is yours and stays.
-      ...(caps.phoneLink
-        ? [
-            { path: `${sourceDir}/WearPhoneLinkCodec.kt`, content: wearPhoneLinkCodecKt() },
-            { path: `${sourceDir}/WearPhoneLink.kt`, content: wearPhoneLinkKt() },
-            { path: `${testDir}/WearPhoneLinkCodecTest.kt`, content: wearPhoneLinkCodecTestKt() },
-            { path: `${resDir}/values/wear.xml`, content: watchWearXml },
-            { path: `${resDir}/raw/keep.xml`, content: keepXml },
-            ...phoneModuleFiles(ctx, icon),
-          ]
-        : []),
+      // The enabled plugins' sources, tests and resources, and the files of the
+      // host features they ask for; `wear sync` deletes them when a capability
+      // is turned off again. The phone's MainActivity is the app's and stays.
+      ...pluginFiles(ctx, icon),
       // The development channel is a source set: the debug variant has the
       // channel, the release variant a stand-in that does nothing.
       { path: devChannelPath('debug', packagePath), content: wearDevChannelDebugKt(SHELL_PACKAGE) },
@@ -1371,7 +1151,7 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
     return [{ command: gradleCommand(ctx), args: ['assembleDebug'] }]
   },
   releaseSummary: ctx =>
-    resolveCapabilities(ctx.config).phoneLink
+    hasWearosFeature(whenContext(ctx), 'phoneModule')
       ? [
           `Signed watch app bundle: platforms/wearos/${RELEASE_BUNDLE}`,
           `Signed phone app bundle: platforms/wearos/${PHONE_RELEASE_BUNDLE}`,
@@ -1387,7 +1167,7 @@ ${caps.push ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_
     const applicationId = applicationIdFor(ctx)
     // With PhoneLink, a connected phone is not a watch: it gets the phone app, and
     // the watch is chosen among the rest. A development launch keeps its one target.
-    const phoneLink = resolveCapabilities(ctx.config).phoneLink && !options.launch
+    const phoneLink = hasWearosFeature(whenContext(ctx), 'phoneModule') && !options.launch
     const phones: AdbDevice[] = []
     const watches: AdbDevice[] = []
     for (const d of connected) {

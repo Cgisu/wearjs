@@ -1,10 +1,21 @@
 import { code, markdownTable } from './markdown'
+import { BUILTIN_CAPABILITIES, type CapabilityKey } from './plugins/builtin'
+import { HEALTH } from './plugins/builtin/health'
+import { LOCATION } from './plugins/builtin/location'
+import { MOTION } from './plugins/builtin/motion'
+import { NOTIFICATIONS } from './plugins/builtin/notifications'
+import { SESSIONS } from './plugins/builtin/sessions'
+import { SIGN_IN } from './plugins/builtin/sign-in'
+import type { ConfigKeySpec, WearPluginDescriptor } from './plugins/descriptor'
 
 /**
  * `wear.config.json` described as data. The JSON Schema, the generated
  * reference, the unknown-key check and the validator's patterns all read this
  * one tree; `config-spec.spec.ts` and `config-spec.type-test.ts` fail when it
  * and `WearConfig` disagree. Plain data with no dependency on the generators.
+ *
+ * The capability flags and the keys a plugin reads come from the built-in
+ * plugin descriptors (plugins/builtin.ts); this tree places them.
  */
 
 export type FieldType = 'string' | 'integer' | 'boolean' | 'object' | 'string[]'
@@ -29,6 +40,48 @@ export interface FieldSpec {
 
 /** A string with at least one non-whitespace character. */
 const NON_BLANK = '\\S'
+
+type ConfigKeysOf<D> = D extends { readonly config: readonly (infer C)[] } ? C : never
+type ConfigPathsOf<D> = ConfigKeysOf<D> extends { readonly path: infer P } ? P : never
+
+/** A plugin's configuration key as a spec entry: the descriptor entry without its path and requirement. */
+type PluginField<C> = {
+  readonly [K in Exclude<keyof C, 'path' | 'requiredWhen' | 'requiredMessage'>]: C[K]
+}
+
+/** The spec entry of a key a built-in plugin declares. */
+const pluginKey = <D extends WearPluginDescriptor, const P extends string>(
+  descriptor: D,
+  path: P & ConfigPathsOf<D>,
+): PluginField<Extract<ConfigKeysOf<D>, { readonly path: P }>> => {
+  const entry = descriptor.config?.find(key => key.path === path)
+  if (entry === undefined) throw new Error(`${descriptor.name} declares no key ${path}`)
+  const omitted = new Set<keyof ConfigKeySpec>(['path', 'requiredWhen', 'requiredMessage'])
+  return Object.fromEntries(
+    Object.entries(entry).filter(([key]) => !omitted.has(key as keyof ConfigKeySpec)),
+  ) as PluginField<Extract<ConfigKeysOf<D>, { readonly path: P }>>
+}
+
+/** The flag of a built-in capability: off unless its descriptor says otherwise. */
+interface CapabilityField {
+  readonly type: 'boolean'
+  readonly default: boolean
+  readonly description: string
+  readonly example: true
+}
+
+/** One flag per built-in capability, in the order of the built-in table. */
+const CAPABILITY_FIELDS = Object.fromEntries(
+  BUILTIN_CAPABILITIES.map(capability => [
+    capability.key,
+    {
+      type: 'boolean',
+      default: capability.default,
+      description: capability.description,
+      example: true,
+    },
+  ]),
+) as { readonly [K in CapabilityKey]: CapabilityField }
 
 export const CONFIG_SPEC = {
   appId: {
@@ -111,48 +164,12 @@ export const CONFIG_SPEC = {
           'Whether the app uses encryption that Apple does not exempt; HTTPS through URLSession is exempt. It is written as `ITSAppUsesNonExemptEncryption`, which spares the export-compliance questions on each upload.',
         example: false,
       },
-      healthShareUsageDescription: {
-        type: 'string',
-        description:
-          'Text of `NSHealthShareUsageDescription`, which the permission prompt shows when the app reads health data. Required when `capabilities.health` is true; say what the app reads and why.',
-        pattern: NON_BLANK,
-        example: 'Workouts reads your heart rate and energy burned during a workout.',
-      },
-      healthUpdateUsageDescription: {
-        type: 'string',
-        description:
-          'Text of `NSHealthUpdateUsageDescription`, which the permission prompt shows when the app saves a workout to Health. Required when `capabilities.health` is true; say what the app saves and why.',
-        pattern: NON_BLANK,
-        example: 'Workouts saves your finished workouts to Health.',
-      },
-      motionUsageDescription: {
-        type: 'string',
-        description:
-          'Text of `NSMotionUsageDescription`, which the permission prompt shows before the app reads steps or altitude. Required to generate the watchOS project with `capabilities.motion` on.',
-        pattern: NON_BLANK,
-        example: 'Counts your steps and tracks climbs during a session.',
-      },
-      locationUsageDescription: {
-        type: 'string',
-        description:
-          'Text of `NSLocationWhenInUseUsageDescription`, which the permission prompt shows before the app reads its position. Required to generate the watchOS project with `capabilities.location` on.',
-        pattern: NON_BLANK,
-        example: 'Shows how far you have walked.',
-      },
-      signInWithApple: {
-        type: 'boolean',
-        default: false,
-        description:
-          'With `capabilities.signIn`, adds the Sign in with Apple entitlement (`com.apple.developer.applesignin`) to the watch app. The App ID needs the Sign in with Apple capability in the developer account first, or builds for a real watch fail. Off, `SignIn.signInWithPlatform` rejects on watchOS and web sign-in still works.',
-        example: true,
-      },
-      sessionType: {
-        type: 'string',
-        enum: ['self-care', 'mindfulness', 'physical-therapy'],
-        description:
-          'The extended runtime session type of `capabilities.sessions`, chosen by what the app is for (App Review checks it): `self-care` (in front, up to 10 minutes), `mindfulness` (in front, up to 1 hour) or `physical-therapy` (also in the background, up to 1 hour). Required to generate the watchOS project with sessions on.',
-        example: 'mindfulness',
-      },
+      healthShareUsageDescription: pluginKey(HEALTH, 'watchos.healthShareUsageDescription'),
+      healthUpdateUsageDescription: pluginKey(HEALTH, 'watchos.healthUpdateUsageDescription'),
+      motionUsageDescription: pluginKey(MOTION, 'watchos.motionUsageDescription'),
+      locationUsageDescription: pluginKey(LOCATION, 'watchos.locationUsageDescription'),
+      signInWithApple: pluginKey(SIGN_IN, 'watchos.signInWithApple'),
+      sessionType: pluginKey(SESSIONS, 'watchos.sessionType'),
     },
   },
   wearos: {
@@ -183,125 +200,15 @@ export const CONFIG_SPEC = {
         minimum: 30,
         example: 35,
       },
-      googleServicesFile: {
-        type: 'string',
-        description:
-          'The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.',
-        example: 'firebase/google-services.json',
-      },
-      sessionDescription: {
-        type: 'string',
-        description:
-          'What the foreground service of `capabilities.sessions` does, in a sentence; written as the special-use subtype that Google Play reviews. Required to generate the Wear OS project with sessions on.',
-        pattern: NON_BLANK,
-        example:
-          'Keeps a breathing exercise the user started running and visible with the wrist down.',
-      },
+      googleServicesFile: pluginKey(NOTIFICATIONS, 'wearos.googleServicesFile'),
+      sessionDescription: pluginKey(SESSIONS, 'wearos.sessionDescription'),
     },
   },
   capabilities: {
     type: 'object',
     description:
       'Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.',
-    fields: {
-      haptics: {
-        type: 'boolean',
-        default: true,
-        description:
-          'Vibration through @wearjs/plugin-haptics; on Wear OS it adds the VIBRATE permission.',
-        example: true,
-      },
-      storage: {
-        type: 'boolean',
-        default: true,
-        description: 'Key-value storage through @wearjs/plugin-storage.',
-        example: true,
-      },
-      health: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Heart rate and workout streaming through @wearjs/plugin-health. On watchOS it adds the HealthKit capability, the workout-processing background mode and the two usage descriptions (`watchos.healthShareUsageDescription`, `watchos.healthUpdateUsageDescription`, both required). On Wear OS it adds the Health Services dependency, a foreground service for workouts and the permissions for the target API.',
-        example: true,
-      },
-      secureStorage: {
-        type: 'boolean',
-        default: false,
-        description:
-          'String values kept by the platform keystore through @wearjs/plugin-secure-storage: Keychain Services on watchOS and an Android Keystore key on Wear OS. On Wear OS it also excludes the encrypted values from cloud backup and device transfer.',
-        example: true,
-      },
-      phoneLink: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Messages and shared state with a companion phone app through @wearjs/plugin-phone-link. On watchOS the iOS container becomes a companion iPhone app (WatchConnectivity) and the watch app keeps running without it. On Wear OS it adds a `phone` module with the same application id and signing (Data Layer).',
-        example: true,
-      },
-      notifications: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Local notifications through @wearjs/plugin-notifications: permission, immediate and scheduled notifications, actions and priority. On watchOS it adds the time-sensitive notifications entitlement; on Wear OS the notification permission, a boot receiver that re-arms scheduled notifications, and a notification icon.',
-        example: true,
-      },
-      push: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Push notifications through @wearjs/plugin-notifications: Notifications.registerForPush returns the device token, and a pushed notification reaches the same action listener as a local one. Turns on capabilities.notifications too. On watchOS it adds the aps-environment entitlement (APNs).',
-        example: true,
-      },
-      sessions: {
-        type: 'boolean',
-        default: false,
-        description:
-          'A long-running task of the user (a timer, a breathing exercise) kept alive with the wrist down through @wearjs/plugin-sessions: an extended runtime session of `watchos.sessionType` on watchOS, a foreground service with an ongoing activity on Wear OS.',
-        example: true,
-      },
-      motion: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Accelerometer, gyroscope, step and altitude readings through @wearjs/plugin-motion, while the app is in front. On watchOS it adds NSMotionUsageDescription from `watchos.motionUsageDescription`; on Wear OS the activity-recognition permission for steps.',
-        example: true,
-      },
-      location: {
-        type: 'boolean',
-        default: false,
-        description:
-          "The watch's position through @wearjs/plugin-location, while the app is in front. On watchOS it adds NSLocationWhenInUseUsageDescription from `watchos.locationUsageDescription`; on Wear OS the fine and coarse location permissions and the fused location provider.",
-        example: true,
-      },
-      buttons: {
-        type: 'boolean',
-        default: false,
-        description:
-          "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it adds androidx.wear:wear-input; watchOS gives apps no hardware buttons.",
-        example: true,
-      },
-      speech: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Spoken text and short cue sounds through @wearjs/plugin-speech. On watchOS AVSpeechSynthesizer and synthesized tones; on Wear OS TextToSpeech, with the text-to-speech service query in the manifest, and synthesized tones.',
-        example: true,
-      },
-      signIn: {
-        type: 'boolean',
-        default: false,
-        description:
-          'Sign-in through @wearjs/plugin-sign-in. On watchOS Sign in with Apple (its entitlement only with `watchos.signInWithApple`) and OAuth in a web session on the watch; on Wear OS Credential Manager with Google accounts and saved passwords, and OAuth with the browser step on the phone (androidx.credentials, googleid and wear-phone-interactions).',
-        example: true,
-      },
-      attestation: {
-        type: 'boolean',
-        default: false,
-        description:
-          "Evidence for the app's own server through @wearjs/plugin-attestation; nothing is verified on the watch. On watchOS App Attest keys, attestations and assertions and DeviceCheck tokens (DeviceCheck framework, no entitlement); on Wear OS Play Integrity standard requests (com.google.android.play:integrity).",
-        example: true,
-      },
-    },
+    fields: CAPABILITY_FIELDS,
   },
   network: {
     type: 'object',

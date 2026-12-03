@@ -98,6 +98,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   (`packages/cli/native/README.md`). The generated projects are unchanged:
   a spec compares the SHA-256 of every generated file, for a matrix of
   configurations, with stored maps.
+- `@wearjs/cli` (internal): each built-in plugin is described by a
+  descriptor, data in the CLI (`packages/cli/src/plugins/`): its capability
+  keys, the configuration keys it reads, its native sources, tests and
+  resources, and what it adds to the project files. The Wear OS manifest, the
+  app's Gradle script, `settings.gradle` and the root Gradle script,
+  `project.yml` (Info.plist keys, background modes, entitlements), the watch
+  app's privacy manifest and the list of plugin files of both shells are
+  rendered from the descriptors; the capability type, the defaults, the
+  configuration spec's capability flags and plugin keys, the disabled-plugin
+  map and the doctor's package checks are derived from them. The generated
+  projects and `wear.config.schema.json` are unchanged.
 - `@wearjs/ui`: changes made outside a native action are drawn by one render
   in a promise job, after the code that made them returns, instead of one
   render each: the writes, store writes, theme changes and the app's own

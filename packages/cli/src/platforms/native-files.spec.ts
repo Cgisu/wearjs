@@ -8,6 +8,8 @@ import {
   readNativeFile,
   withKotlinPackage,
 } from './native-files'
+import { BUILTIN_PLUGINS } from '../plugins/builtin'
+import { descriptorNativeFiles } from '../plugins/contributions'
 
 const text = (...lines: string[]): string => lines.join('\n')
 
@@ -112,8 +114,8 @@ describe('the real files', () => {
     }
   })
 
-  it('are each read by a generator, and every path a generator names exists', () => {
-    const named = new Set<string>()
+  it('are each read by a generator or named by a plugin descriptor, and every path named exists', () => {
+    const named = new Set<string>(BUILTIN_PLUGINS.flatMap(descriptorNativeFiles))
     for (const module of fs.readdirSync(__dirname)) {
       if (!module.endsWith('.ts') || module.endsWith('.spec.ts')) continue
       const source = fs.readFileSync(path.join(__dirname, module), 'utf8')

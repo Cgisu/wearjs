@@ -8,14 +8,11 @@
 import { SHELL_PACKAGE } from './wearos-kotlin'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
-/** The service the manifest declares for MESSAGING_EVENT. */
-export const PUSH_SERVICE = `${SHELL_PACKAGE}.WearPushService`
-
 /** The Gradle plugin that reads google-services.json (maven.google.com, com.google.gms:google-services). */
 export const GOOGLE_SERVICES_PLUGIN_VERSION = '4.6.0'
 
-/** The Firebase BoM; it pins firebase-messaging 26.0.2. */
-export const FIREBASE_BOM_VERSION = '35.2.0'
+/** The Firebase BoM, which the notifications plugin's descriptor declares. */
+export { FIREBASE_BOM_VERSION } from '../plugins/builtin/notifications'
 
 /** Where the shell keeps the Firebase client configuration, inside the app module. */
 export const GOOGLE_SERVICES_TARGET = 'app/google-services.json'

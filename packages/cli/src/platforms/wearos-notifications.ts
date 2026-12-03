@@ -10,17 +10,6 @@ import { SHELL_PACKAGE } from './wearos-kotlin'
 import { PUSH_DISABLED_MESSAGE } from './wearos-push'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
-/** The receiver an alarm starts; the manifest declares it. */
-export const NOTIFICATION_RECEIVER = `${SHELL_PACKAGE}.WearNotificationReceiver`
-
-/** The receiver of BOOT_COMPLETED that arms the stored notifications again. */
-export const NOTIFICATION_BOOT_RECEIVER = `${SHELL_PACKAGE}.WearNotificationBootReceiver`
-
-/** The status-bar glyph of every notification: white on transparent, as the platform expects. */
-export const notificationIconXml = readNativeFile(
-  'plugins/notifications/wearos/res/drawable/wearjs_notification.xml',
-)
-
 /**
  * The pending list, the notification JSON and the buffer of chosen actions.
  * Pure: org.json and java.io only, so JVM tests cover it.

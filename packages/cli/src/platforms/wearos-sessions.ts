@@ -8,17 +8,6 @@
 import { SHELL_PACKAGE } from './wearos-kotlin'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
-/** The service that keeps a session alive (a foreground service of the specialUse type). */
-export const SESSION_SERVICE = `${SHELL_PACKAGE}.WearSessionService`
-
-/** Receives the alarm that ends a countdown while the watch sleeps. */
-export const SESSION_ALARM_RECEIVER = `${SHELL_PACKAGE}.WearSessionAlarmReceiver`
-
-/** Monochrome icon of the session notification and its ongoing activity (a timer). */
-export const sessionIconXml = readNativeFile(
-  'plugins/sessions/wearos/res/drawable/wearjs_session.xml',
-)
-
 /** The session state, its JSON shapes, the clock conversions and the state file; org.json and java.io only. */
 export const wearSessionModelKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('plugins/sessions/wearos/WearSessionModel.kt'), packageName)

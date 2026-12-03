@@ -29,17 +29,28 @@ import {
 } from './watchos-swift'
 import { renderInteractionUITestsSwift, renderTreeDecodeTestsSwift } from './watchos-swift-tests'
 import { wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
-import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
-import { wearNotificationsSwift } from './watchos-notifications'
-import { wearMotionSwift } from './watchos-motion'
-import { wearLocationSwift } from './watchos-location'
-import { wearSpeechSwift } from './watchos-speech'
-import { wearSignInSwift } from './watchos-signin'
-import { wearAttestationSwift } from './watchos-attestation'
-import { wearSessionsSwift } from './watchos-sessions'
-import { companionAppSwift, companionPhoneLinkSwift, wearPhoneLinkSwift } from './watchos-phonelink'
-import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
-import { resolveCapabilities, type ShellCapabilities } from './capabilities'
+import {
+  companionAppSwift,
+  companionPhoneLinkSwift,
+  phoneLinkCodecSwift,
+} from './watchos-phonelink'
+import { requireHealthUsageDescriptions, type WearConfig } from '../config'
+import { capabilityFlags, resolveCapabilities } from './capabilities'
+import { renderNativeFile } from './native-files'
+import type { NativeFile, PlistValue } from '../plugins/descriptor'
+import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
+import {
+  configText,
+  contributions,
+  entries,
+  hasWatchosFeature,
+  inListOrder,
+  nativeSourcePath,
+  requireConfigKeys,
+  watchosHostFeatures,
+  type Contribution,
+  type WhenContext,
+} from '../plugins/contributions'
 import { assetFiles } from '../assets'
 import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './marker'
 import { makeBootstrapJs } from './shell-bootstrap'
@@ -140,29 +151,39 @@ export interface AccessedApiType {
   reasons: string[]
 }
 
+/** What the descriptors' conditions read for this project. */
+const whenContext = (ctx: PlatformContext): WhenContext => ({
+  capabilities: resolveCapabilities(ctx.config),
+  config: ctx.config,
+})
+
 /**
  * The required-reason APIs the watch app's generated code uses, with Apple's
  * reason codes
  * (developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons):
- * - system boot time, 35F9.1 (elapsed time between events in the app): the
- *   render view times how long a scroll position holds with
- *   ProcessInfo.systemUptime;
- * - system boot time, 8FFB.1 (absolute timestamps of events in the app): the
- *   motion handler turns Core Motion's time-since-boot stamps into dates;
- * - user defaults, CA92.1 (data only the app itself reads): the storage
- *   handler's values, and the notification categories the notifications
- *   handler registers.
- * Code that only debug builds compile (the development channel) is not listed.
+ * the shell's own (plugins/builtin/shell.ts), then each enabled plugin's
+ * (its descriptor's `watchos.privacy`), merged per category with each reason
+ * once. Code that only debug builds compile (the development channel) is not
+ * listed.
  */
-export const watchAccessedApiTypes = (capabilities: ShellCapabilities): AccessedApiType[] => [
-  {
-    category: 'NSPrivacyAccessedAPICategorySystemBootTime',
-    reasons: ['35F9.1', ...(capabilities.motion ? ['8FFB.1'] : [])],
-  },
-  ...(capabilities.storage || capabilities.notifications
-    ? [{ category: 'NSPrivacyAccessedAPICategoryUserDefaults', reasons: ['CA92.1'] }]
-    : []),
-]
+export const watchAccessedApiTypes = (context: WhenContext): AccessedApiType[] => {
+  const types: AccessedApiType[] = []
+  const add = (category: string, reasons: readonly string[]): void => {
+    const known = types.find(type => type.category === category)
+    if (known === undefined) {
+      types.push({ category, reasons: [...reasons] })
+      return
+    }
+    for (const reason of reasons) {
+      if (!known.reasons.includes(reason)) known.reasons.push(reason)
+    }
+  }
+  for (const entry of SHELL_DESCRIPTOR.watchos.privacy) add(entry.category, entry.reasons)
+  for (const entry of entries('privacy', context, descriptor => descriptor.watchos?.privacy)) {
+    add(entry.category, entry.reasons)
+  }
+  return types
+}
 
 /**
  * The companion iPhone app (capabilities.phoneLink) is its own bundle and
@@ -218,22 +239,29 @@ export const yamlString = (value: string): string => JSON.stringify(value)
 /** The entitlements file XcodeGen writes for the watch app when a capability needs entitlements. */
 const WATCH_ENTITLEMENTS = 'Watch.entitlements'
 
-/** Entitlements of the watch app, one block of YAML properties per capability. */
-const entitlementProperties = (capabilities: ShellCapabilities, config: WearConfig): string[] => [
-  ...(capabilities.health
-    ? ['com.apple.developer.healthkit: true', 'com.apple.developer.healthkit.access: []']
-    : []),
-  ...(capabilities.notifications
-    ? ['com.apple.developer.usernotifications.time-sensitive: true']
-    : []),
-  // Rewritten to production by the export for distribution.
-  ...(capabilities.push ? ['aps-environment: development'] : []),
-  // Sign in with Apple only when asked for: a build for a real watch fails
-  // unless the App ID has the capability, and web sign-in does not need it.
-  ...(capabilities.signIn && config.watchos?.signInWithApple === true
-    ? ['com.apple.developer.applesignin: [Default]']
-    : []),
-]
+/** A plain YAML scalar where the text allows one, a double-quoted one otherwise. */
+const yamlScalar = (value: string): string =>
+  /^[A-Za-z][A-Za-z0-9._-]*$/.test(value) ? value : yamlString(value)
+
+/** A boolean, a string or a flow list of strings as YAML. */
+const yamlValue = (value: boolean | string | readonly string[]): string =>
+  typeof value === 'boolean'
+    ? String(value)
+    : typeof value === 'string'
+      ? yamlScalar(value)
+      : `[${value.map(yamlScalar).join(', ')}]`
+
+/** An Info.plist value of a descriptor: a configuration value is quoted text. */
+const plistValue = (config: WearConfig, value: PlistValue): string =>
+  typeof value === 'object' && !Array.isArray(value) && 'config' in value
+    ? yamlString(configText(config, value))
+    : yamlValue(value as boolean | string | readonly string[])
+
+/** Entitlements of the watch app: the enabled plugins' descriptor entries, as YAML properties. */
+const entitlementProperties = (context: WhenContext): string[] =>
+  entries('entitlements', context, descriptor => descriptor.watchos?.entitlements).map(
+    entry => `${entry.key}: ${yamlValue(entry.value)}`,
+  )
 
 /** The app-owned XcodeGen spec that project.yml includes when it exists, in platforms/watchos. */
 export const APP_YML = 'app.yml'
@@ -269,58 +297,22 @@ const projectYml = (ctx: PlatformContext): string => {
   // too instead of whichever signed-in account Xcode would choose.
   const teamId = ctx.config.watchos?.teamId
   const team = teamId ? `      DEVELOPMENT_TEAM: ${teamId}\n` : ''
-  // HealthKit: the capability (entitlement), both usage descriptions, which App
-  // Review requires and the permission prompt shows, and the background mode
-  // that keeps a workout session running with the app out of front.
-  // Added only when the health capability is on.
-  const health = resolveCapabilities(ctx.config).health
-  if (health) requireHealthUsageDescriptions(ctx.config)
-  const healthUsage = health
-    ? `        NSHealthShareUsageDescription: ${yamlString(ctx.config.watchos?.healthShareUsageDescription ?? '')}
-        NSHealthUpdateUsageDescription: ${yamlString(ctx.config.watchos?.healthUpdateUsageDescription ?? '')}
-`
-    : ''
-  // Background modes: the extended runtime session type for sessions, and
-  // workout-processing for health, each once.
-  const backgroundModes: string[] = []
-  if (resolveCapabilities(ctx.config).sessions) {
-    const sessionType = ctx.config.watchos?.sessionType
-    if (!sessionType) {
-      throw new ConfigError(
-        'capabilities.sessions needs watchos.sessionType for watchOS: one of self-care, mindfulness, physical-therapy, chosen by what the app is for',
-      )
-    }
-    backgroundModes.push(sessionType)
-  }
-  if (health) backgroundModes.push('workout-processing')
-  // Core Motion: the motion permission prompt shows this text, and the app
-  // crashes on the first pedometer or altimeter call without it.
-  const motionText = ctx.config.watchos?.motionUsageDescription
-  if (
-    resolveCapabilities(ctx.config).motion &&
-    (typeof motionText !== 'string' || motionText.trim() === '')
-  ) {
-    throw new ConfigError(
-      'capabilities.motion needs watchos.motionUsageDescription: the text the motion permission prompt shows',
-    )
-  }
-  const motionUsage = resolveCapabilities(ctx.config).motion
-    ? `        NSMotionUsageDescription: ${yamlString(motionText ?? '')}\n`
-    : ''
-  // Core Location: the location permission prompt shows this text.
-  const locationText = ctx.config.watchos?.locationUsageDescription
-  if (
-    resolveCapabilities(ctx.config).location &&
-    (typeof locationText !== 'string' || locationText.trim() === '')
-  ) {
-    throw new ConfigError(
-      'capabilities.location needs watchos.locationUsageDescription: the text the location permission prompt shows',
-    )
-  }
-  const locationUsage = resolveCapabilities(ctx.config).location
-    ? `        NSLocationWhenInUseUsageDescription: ${yamlString(locationText ?? '')}\n`
-    : ''
-  const healthInfo = `${locationUsage}${motionUsage}${healthUsage}${
+  const context = whenContext(ctx)
+  // HealthKit: App Review requires both usage descriptions, and the check
+  // comes with its fixes (config.ts). The other texts and settings a plugin
+  // needs are declared with its configuration keys.
+  if (context.capabilities.health) requireHealthUsageDescriptions(ctx.config)
+  requireConfigKeys(context, 'watchos')
+  // The enabled plugins' Info.plist keys (usage descriptions), then their
+  // background modes, each once.
+  const backgroundModes = entries(
+    'backgroundModes',
+    context,
+    descriptor => descriptor.watchos?.backgroundModes,
+  ).map(entry => (typeof entry.mode === 'string' ? entry.mode : configText(ctx.config, entry.mode)))
+  const pluginInfo = `${entries('infoPlist', context, descriptor => descriptor.watchos?.infoPlist)
+    .map(entry => `        ${entry.key}: ${plistValue(ctx.config, entry.value)}\n`)
+    .join('')}${
     backgroundModes.length > 0
       ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
       : ''
@@ -328,7 +320,7 @@ const projectYml = (ctx: PlatformContext): string => {
   // Phone link: the watch app declares the iPhone app that carries it and keeps
   // running without it, and the container becomes a real iPhone app (the
   // sample companion) instead of an empty wrapper.
-  const phoneLink = resolveCapabilities(ctx.config).phoneLink
+  const phoneLink = hasWatchosFeature(context, 'companionApp')
   const watchKind = phoneLink
     ? `        WKCompanionAppBundleIdentifier: ${bundleId}
         WKRunsIndependentlyOfCompanionApp: true
@@ -385,7 +377,7 @@ const projectYml = (ctx: PlatformContext): string => {
       INFOPLIST_KEY_CFBundleDisplayName: ${yamlString(ctx.config.appName)}
       INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: ${encryption ? 'YES' : 'NO'}
 `
-  const entitlements = entitlementProperties(resolveCapabilities(ctx.config), ctx.config)
+  const entitlements = entitlementProperties(context)
   const watchEntitlements = entitlements.length
     ? `    entitlements:
       path: ${WATCH_ENTITLEMENTS}
@@ -459,7 +451,7 @@ ${team}${watchEntitlements}    info:
         WKApplication: true
 ${watchKind}        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
-${healthInfo}  ${name}UITests:
+${pluginInfo}  ${name}UITests:
     type: bundle.ui-testing
     platform: watchOS
     deploymentTarget: '${deploymentTarget}'
@@ -551,6 +543,79 @@ const quickjsFiles = (): GeneratedFile[] =>
       content: fs.readFileSync(path.join(quickjsAssetDir(), name)),
     }))
 
+/** The JSON of an asset catalog's `Contents.json`, as Xcode writes it. */
+const assetCatalogJson = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
+
+/**
+ * The companionApp host feature (phone link): the iPhone side of the link, the
+ * iPhone app that carries the watch app, its privacy manifest and its icon.
+ * The sample app is app-owned, so it stays when the capability goes off.
+ */
+const companionFiles = (ctx: PlatformContext): GeneratedFile[] => [
+  { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift },
+  { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
+  {
+    path: 'Companion/PrivacyInfo.xcprivacy',
+    content: privacyManifest(companionAccessedApiTypes()),
+  },
+  {
+    path: 'Companion/Assets.xcassets/Contents.json',
+    content: assetCatalogJson({ info: { author: 'xcode', version: 1 } }),
+  },
+  {
+    path: 'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json',
+    content: assetCatalogJson({
+      images: [{ filename: 'icon.png', idiom: 'universal', platform: 'ios', size: '1024x1024' }],
+      info: { author: 'xcode', version: 1 },
+    }),
+  },
+  { path: 'Companion/Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
+]
+
+/** The files of each watchOS host feature. */
+const HOST_FEATURE_FILES: Record<'companionApp', (ctx: PlatformContext) => GeneratedFile[]> = {
+  companionApp: companionFiles,
+}
+
+/**
+ * The enabled plugins' sources (`Sources/<name>`) and tests
+ * (`UnitTests/<name>`), each followed by the files of the host features its
+ * capability asks for, in the order of the list's table (plugins/order.ts).
+ */
+const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
+  const context = whenContext(ctx)
+  const options = {
+    flags: capabilityFlags(context.capabilities),
+    tokens: {
+      APPLE_ENABLED: ctx.config.watchos?.signInWithApple === true ? 'true' : 'false',
+      PHONE_LINK_CODEC: phoneLinkCodecSwift,
+    },
+  }
+  const copied =
+    (folder: string) =>
+    (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
+      group: found.group,
+      files: [
+        {
+          path: `${folder}/${path.posix.basename(found.entry.from)}`,
+          content: renderNativeFile(nativeSourcePath(found.plugin, found.entry.from), options),
+        },
+      ],
+    })
+  return inListOrder('watchosFiles', [
+    ...contributions('watchosFiles', context, descriptor => descriptor.watchos?.sources).map(
+      copied('Sources'),
+    ),
+    ...contributions('watchosFiles', context, descriptor => descriptor.watchos?.tests).map(
+      copied('UnitTests'),
+    ),
+    ...watchosHostFeatures(context).map(request => ({
+      group: request.group,
+      files: HOST_FEATURE_FILES[request.feature](ctx),
+    })),
+  ]).flatMap(item => item.files)
+}
+
 export const watchosPlatform: PlatformDefinition = {
   name: 'watchos',
   displayName: 'Apple watchOS',
@@ -570,95 +635,9 @@ export const watchosPlatform: PlatformDefinition = {
         content: wearRuntimeSwift(resolveCapabilities(ctx.config), ctx.config.network?.allow ?? []),
       },
       { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
-      // HealthKit exists only in these two files, and only with the capability on;
-      // `wear sync` deletes them when it is turned off again.
-      ...(resolveCapabilities(ctx.config).health
-        ? [
-            { path: 'Sources/WearHealthModel.swift', content: wearHealthModelSwift },
-            { path: 'Sources/WearHealth.swift', content: wearHealthSwift },
-          ]
-        : []),
-      // The extended runtime session and the plugin calls; only with the capability.
-      ...(resolveCapabilities(ctx.config).sessions
-        ? [{ path: 'Sources/WearSessions.swift', content: wearSessionsSwift }]
-        : []),
-      // Core Motion and the plugin calls; only with the capability.
-      ...(resolveCapabilities(ctx.config).motion
-        ? [{ path: 'Sources/WearMotion.swift', content: wearMotionSwift }]
-        : []),
-      // Core Location and the plugin calls; only with the capability.
-      ...(resolveCapabilities(ctx.config).location
-        ? [{ path: 'Sources/WearLocation.swift', content: wearLocationSwift }]
-        : []),
-      // The speech synthesizer, the tone player and the plugin calls; only with the capability.
-      ...(resolveCapabilities(ctx.config).speech
-        ? [{ path: 'Sources/WearSpeech.swift', content: wearSpeechSwift }]
-        : []),
-      // Sign in with Apple, the web session and the plugin calls; only with the
-      // capability. Sign in with Apple runs only with watchos.signInWithApple.
-      ...(resolveCapabilities(ctx.config).signIn
-        ? [
-            {
-              path: 'Sources/WearSignIn.swift',
-              content: wearSignInSwift(ctx.config.watchos?.signInWithApple === true),
-            },
-          ]
-        : []),
-      // App Attest, DeviceCheck and the plugin calls; only with the capability.
-      // No entitlement: the app uses the sandbox service in development and
-      // the production service once distributed.
-      ...(resolveCapabilities(ctx.config).attestation
-        ? [{ path: 'Sources/WearAttestation.swift', content: wearAttestationSwift }]
-        : []),
-      // The notification center's delegate and the plugin calls; only with the capability.
-      ...(resolveCapabilities(ctx.config).notifications
-        ? [
-            {
-              path: 'Sources/WearNotifications.swift',
-              content: wearNotificationsSwift(resolveCapabilities(ctx.config).push),
-            },
-          ]
-        : []),
-      // The watch side of the phone link, the iPhone app that carries the watch app,
-      // and its icon; only with the capability, and `wear sync` deletes the managed
-      // ones when it is turned off. The sample app is app-owned, so it stays.
-      ...(resolveCapabilities(ctx.config).phoneLink
-        ? [
-            { path: 'Sources/WearPhoneLink.swift', content: wearPhoneLinkSwift },
-            { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift },
-            { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
-            {
-              path: 'Companion/PrivacyInfo.xcprivacy',
-              content: privacyManifest(companionAccessedApiTypes()),
-            },
-            {
-              path: 'Companion/Assets.xcassets/Contents.json',
-              content: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`,
-            },
-            {
-              path: 'Companion/Assets.xcassets/AppIcon.appiconset/Contents.json',
-              content: `${JSON.stringify(
-                {
-                  images: [
-                    {
-                      filename: 'icon.png',
-                      idiom: 'universal',
-                      platform: 'ios',
-                      size: '1024x1024',
-                    },
-                  ],
-                  info: { author: 'xcode', version: 1 },
-                },
-                null,
-                2,
-              )}\n`,
-            },
-            {
-              path: 'Companion/Assets.xcassets/AppIcon.appiconset/icon.png',
-              content: resolveIcon(ctx).png,
-            },
-          ]
-        : []),
+      // The enabled plugins' sources, and the files of the host features they
+      // ask for; `wear sync` deletes them when a capability is turned off again.
+      ...pluginFiles(ctx),
       { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
       { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
       { path: 'Sources/WearShim.h', content: wearShimH },
@@ -668,24 +647,20 @@ export const watchosPlatform: PlatformDefinition = {
       { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },
       {
         path: 'Resources/PrivacyInfo.xcprivacy',
-        content: privacyManifest(watchAccessedApiTypes(resolveCapabilities(ctx.config))),
+        content: privacyManifest(watchAccessedApiTypes(whenContext(ctx))),
       },
       {
         path: 'Assets.xcassets/Contents.json',
-        content: `${JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2)}\n`,
+        content: assetCatalogJson({ info: { author: 'xcode', version: 1 } }),
       },
       {
         path: 'Assets.xcassets/AppIcon.appiconset/Contents.json',
-        content: `${JSON.stringify(
-          {
-            images: [
-              { filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' },
-            ],
-            info: { author: 'xcode', version: 1 },
-          },
-          null,
-          2,
-        )}\n`,
+        content: assetCatalogJson({
+          images: [
+            { filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' },
+          ],
+          info: { author: 'xcode', version: 1 },
+        }),
       },
       { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
       {

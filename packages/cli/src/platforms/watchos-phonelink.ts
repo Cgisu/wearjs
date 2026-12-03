@@ -13,17 +13,19 @@ import { readNativeFile, renderNativeFile } from './native-files'
  * WatchConnectivity, so the same text is compiled into the watch app and
  * into the iPhone app.
  */
-const codecSwift = readNativeFile('plugins/phone-link/watchos/WearPhoneLinkCodec.swift')
+export const phoneLinkCodecSwift = readNativeFile(
+  'plugins/phone-link/watchos/WearPhoneLinkCodec.swift',
+)
 
 /** The watch side: the WCSession owner and the handler behind the PhoneLink plugin. */
 export const wearPhoneLinkSwift = renderNativeFile(
   'plugins/phone-link/watchos/WearPhoneLink.swift',
-  { tokens: { PHONE_LINK_CODEC: codecSwift } },
+  { tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift } },
 )
 
 /** The iPhone side: the class the container app and the developer's own iPhone code use. */
 export const companionPhoneLinkSwift = renderNativeFile('watchos/Companion/WearPhoneLink.swift', {
-  tokens: { PHONE_LINK_CODEC: codecSwift },
+  tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift },
 })
 
 /** The sample iPhone app, written once and owned by the app afterwards. */

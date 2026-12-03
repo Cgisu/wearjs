@@ -3,10 +3,13 @@ import * as fs from 'fs'
 import * as path from 'path'
 import pc from 'picocolors'
 import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } from '../config'
+import type { UsageDescriptionKey } from '../config'
 import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
-import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
+import { resolveCapabilities } from '../platforms/capabilities'
+import { BUILTIN_PLUGINS, pluginCapability, pluginSlug } from '../plugins/builtin'
+import type { WearPluginDescriptor } from '../plugins/descriptor'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
 import { cliVersion as runningCliVersion } from '../version'
@@ -103,40 +106,40 @@ export interface ReviewInput {
 export const ENCRYPTION_DOCS_URL =
   'https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations'
 
-// push rides on the notifications package; its checks are the notifications ones.
-const PLUGIN_PACKAGE: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
-  haptics: '@wearjs/plugin-haptics',
-  storage: '@wearjs/plugin-storage',
-  health: '@wearjs/plugin-health',
-  secureStorage: '@wearjs/plugin-secure-storage',
-  phoneLink: '@wearjs/plugin-phone-link',
-  notifications: '@wearjs/plugin-notifications',
-  sessions: '@wearjs/plugin-sessions',
-  motion: '@wearjs/plugin-motion',
-  location: '@wearjs/plugin-location',
-  buttons: '@wearjs/plugin-buttons',
-  speech: '@wearjs/plugin-speech',
-  signIn: '@wearjs/plugin-sign-in',
-  attestation: '@wearjs/plugin-attestation',
+/**
+ * Each built-in plugin's own capability with its package and the slug of its
+ * finding ids, from the built-in table. push rides on the notifications
+ * package, so its checks are the notifications ones.
+ */
+const PLUGIN_CHECKS = BUILTIN_PLUGINS.map(plugin => ({
+  capability: pluginCapability(plugin),
+  pkg: plugin.package,
+  slug: pluginSlug(plugin),
+}))
+
+const STORAGE_PACKAGE = PLUGIN_CHECKS.find(check => check.capability === 'storage')?.pkg
+
+/**
+ * What each permission prompt of the watchOS project is about, by the key of
+ * its text. The keys are the ones a built-in descriptor requires for watchOS
+ * with a message and a placeholder (`PROMPT_KEYS`); a spec checks the two agree.
+ */
+export const PROMPT_SUBJECTS: Readonly<Record<string, string>> = {
+  motionUsageDescription: 'the motion sensors',
+  locationUsageDescription: "the watch's position",
 }
 
-const KEBAB: Record<Exclude<keyof ShellCapabilities, 'push'>, string> = {
-  haptics: 'haptics',
-  storage: 'storage',
-  health: 'health',
-  secureStorage: 'secure-storage',
-  phoneLink: 'phone-link',
-  notifications: 'notifications',
-  sessions: 'sessions',
-  motion: 'motion',
-  location: 'location',
-  buttons: 'buttons',
-  speech: 'speech',
-  signIn: 'sign-in',
-  attestation: 'attestation',
-}
-
-const CAPABILITIES = Object.keys(PLUGIN_PACKAGE) as (keyof typeof PLUGIN_PACKAGE)[]
+/** The watchOS prompt texts the built-in plugins require, with the capability that requires each. */
+export const PROMPT_KEYS = BUILTIN_PLUGINS.flatMap(plugin =>
+  ((plugin.descriptor as WearPluginDescriptor).config ?? []).flatMap(key => {
+    const name = key.path.replace(/^watchos\./, '')
+    return key.requiredMessage !== undefined &&
+      key.path.startsWith('watchos.') &&
+      name in USAGE_PLACEHOLDERS
+      ? [{ capability: pluginCapability(plugin), key: name as UsageDescriptionKey }]
+      : []
+  }),
+)
 
 /**
  * Entries that can reach more than one registrable name. Without a
@@ -290,9 +293,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
   // Capabilities against the project's dependencies.
   const resolved = resolveCapabilities(config)
   if (dependencies !== undefined) {
-    for (const capability of CAPABILITIES) {
-      const pkg = PLUGIN_PACKAGE[capability]
-      const key = KEBAB[capability]
+    for (const { capability, pkg, slug: key } of PLUGIN_CHECKS) {
       const has = dependencies.includes(pkg)
       // haptics and storage are on by default; only an explicit true is a decision.
       const explicitOn = config.capabilities?.[capability] === true
@@ -329,7 +330,11 @@ export function reviewConfig(input: ReviewInput): Finding[] {
         )
       }
     }
-    if (dependencies.includes(PLUGIN_PACKAGE.storage) && !resolved.secureStorage) {
+    if (
+      STORAGE_PACKAGE !== undefined &&
+      dependencies.includes(STORAGE_PACKAGE) &&
+      !resolved.secureStorage
+    ) {
       add(
         'storage-not-encrypted',
         'note',
@@ -372,11 +377,8 @@ export function reviewConfig(input: ReviewInput): Finding[] {
 
   // The watchOS project is generated only with the text of each permission prompt.
   if (platforms.watchos) {
-    const prompts = [
-      { capability: 'motion', key: 'motionUsageDescription', what: 'the motion sensors' },
-      { capability: 'location', key: 'locationUsageDescription', what: "the watch's position" },
-    ] as const
-    for (const { capability, key, what } of prompts) {
+    for (const { capability, key } of PROMPT_KEYS) {
+      const what = PROMPT_SUBJECTS[key]
       const text = config.watchos?.[key]
       if (resolved[capability] && (typeof text !== 'string' || text.trim() === '')) {
         add(

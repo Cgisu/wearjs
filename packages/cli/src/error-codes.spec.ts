@@ -14,11 +14,12 @@ import { wearPolicySwift, wearPolicyTestsSwift } from './platforms/watchos-polic
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 import { wearPolicyKt, wearPolicyTestKt } from './platforms/wearos-policy'
 import { wearRuntimeKt } from './platforms/wearos-kotlin'
+import { BUILTIN_PLUGINS } from './plugins/builtin'
 
 const PLATFORMS_DIR = path.join(__dirname, 'platforms')
 const NATIVE_DIR = path.join(__dirname, '..', 'native')
-const PLUGINS =
-  'Ui|Haptics|Storage|SecureStorage|Health|PhoneLink|Notifications|Sessions|Motion|Location|Buttons|Speech|SignIn|Attestation'
+/** The bridge names: the render sink and the built-in plugins. */
+const PLUGINS = ['Ui', ...BUILTIN_PLUGINS.map(plugin => plugin.descriptor.name)].join('|')
 
 /** The Swift and Kotlin sources of the shells under native/, relative to it. */
 const nativeSources = (dir = ''): string[] =>

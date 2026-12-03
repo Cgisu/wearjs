@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_SPEC, describeUnknownKey, unknownConfigKeys } from './config-spec'
 import { allowEntryProblem } from './network-policy'
+import type { CapabilityKey } from './plugins/builtin'
 
 /**
  * Shape of `wear.config.json` at the root of a wear.js project. The CLI is
@@ -65,40 +66,11 @@ export interface WearConfig {
   /**
    * Platform capabilities. Each flag gates both the native handler
    * registration in the shell and the permissions/entitlements a real build
-   * needs. `haptics` and `storage` default to on; `health`, `secureStorage`,
-   * `phoneLink`, `notifications`, `push`, `sessions`, `motion`, `location`,
-   * `buttons`, `speech`, `signIn` and `attestation` are opt-in.
+   * needs. The keys are the capability keys of the built-in plugin table
+   * (plugins/builtin.ts); `haptics` and `storage` default to on, the rest are
+   * opt-in, and `push` turns on `notifications`.
    */
-  capabilities?: {
-    /** Heart-rate / workout streaming via @wearjs/plugin-health. Default off. */
-    health?: boolean
-    /** Vibration via @wearjs/plugin-haptics (and the Wear OS VIBRATE permission). Default on. */
-    haptics?: boolean
-    /** Key-value storage via @wearjs/plugin-storage. Default on. */
-    storage?: boolean
-    /** Keystore-backed string values via @wearjs/plugin-secure-storage. Default off. */
-    secureStorage?: boolean
-    /** Messages with a companion phone app via @wearjs/plugin-phone-link. Default off. */
-    phoneLink?: boolean
-    /** Local notifications via @wearjs/plugin-notifications. Default off. */
-    notifications?: boolean
-    /** Push notifications via @wearjs/plugin-notifications; turns on `notifications`. Default off. */
-    push?: boolean
-    /** Long-running user sessions via @wearjs/plugin-sessions. Default off. */
-    sessions?: boolean
-    /** Motion sensor readings via @wearjs/plugin-motion. Default off. */
-    motion?: boolean
-    /** The watch's position via @wearjs/plugin-location. Default off. */
-    location?: boolean
-    /** Multifunction button presses via @wearjs/plugin-buttons. Default off. */
-    buttons?: boolean
-    /** Spoken text and cue sounds via @wearjs/plugin-speech. Default off. */
-    speech?: boolean
-    /** Sign in with Apple, Credential Manager and OAuth via @wearjs/plugin-sign-in. Default off. */
-    signIn?: boolean
-    /** App Attest, DeviceCheck and Play Integrity via @wearjs/plugin-attestation. Default off. */
-    attestation?: boolean
-  }
+  capabilities?: { [K in CapabilityKey]?: boolean }
   /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
    * hosts; when `allow` is non-empty, only the listed hosts (`api.example.com`)

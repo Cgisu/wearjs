@@ -125,6 +125,21 @@ const CONFIGURATIONS: Configuration[] = [
     },
   },
   {
+    // The entitlement needs the capability as well as the setting.
+    name: 'sign-in-with-apple-without-sign-in',
+    config: {
+      ...base(),
+      capabilities: { ...allOff },
+      watchos: { ...base().watchos, signInWithApple: true },
+    },
+  },
+  {
+    // Both declare the notification permission, sessions also the foreground
+    // service one that health declares; each is written once.
+    name: 'notifications-and-sessions',
+    config: { ...base(), capabilities: { ...allOff, notifications: true, sessions: true } },
+  },
+  {
     name: 'push-with-phone-link',
     config: { ...base(), capabilities: { ...allOff, push: true, phoneLink: true } },
   },
