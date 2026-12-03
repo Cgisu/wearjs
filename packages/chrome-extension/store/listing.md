@@ -66,7 +66,7 @@ writes these files into `e2e/.store/`, which git ignores:
 
 The screenshots show the extension's panel page, built from
 `packages/chrome-extension/dist` and served with its extension-page policy,
-inspecting `examples/tempo` in `wear dev`: Tree with a selected node,
+inspecting `examples/run-coach` in `wear dev`: Tree with a selected node,
 State with the timeline of the `run` store, Bridge with the heart rate ramp
 running, Console with an error and its stack, and Performance. The
 extension's Console does not map frames to source files; the `wear dev` page

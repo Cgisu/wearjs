@@ -196,7 +196,7 @@ describe('the bundles of the starter and the examples', () => {
     return dir
   }
 
-  it.each([undefined, 'workouts', 'tempo'])('use nothing the engines lack: %s', example => {
+  it.each([undefined, 'workouts', 'run-coach'])('use nothing the engines lack: %s', example => {
     const dir = project(example)
     for (const dev of [false, true]) {
       const build = buildDeviceBundleDetailed(dir, { dev, engines: ['quickjs', 'rhino'] })

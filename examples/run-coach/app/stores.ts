@@ -1,6 +1,6 @@
 // The app's state in wearx stores: the run in progress, the finished runs,
-// the latest heart rate, the settings, and the account. Screens read them;
-// coach.ts, breathe.ts and account.ts write them.
+// the settings, and the account. Screens read them; coach.ts and account.ts
+// write them.
 import { createStore } from '@wearjs/wearx'
 import { Storage } from '@wearjs/plugin-storage'
 import { intervalAt, planOrFree, type PlanId } from './plans'
@@ -14,22 +14,7 @@ import {
   type Lap,
   type TrackPoint,
 } from './run-math'
-import { ACCENTS, applyAccent, type AccentId } from './theme'
-import { BREATH_PATTERNS, type BreathPatternId } from './breath'
 import { messageOf } from './errors'
-
-/** A lap every kilometer; the Lap button adds laps of its own. */
-export const LAP_METERS = 1000
-
-/**
- * Distance is estimated from the step count at this length of a step,
- * because the health plugin streams heart rate, steps and energy, not
- * distance.
- */
-export const STRIDE_METERS = 1
-
-/** The week goal on Today. */
-export const WEEK_GOAL_METERS = 5000
 
 /* The run in progress --------------------------------------------------- */
 
@@ -43,9 +28,9 @@ export interface RunState {
   startedAt: number
   /** Epoch milliseconds of the last tick. */
   now: number
+  strideMeters: number
+  lapMeters: number
   track: TrackPoint[]
-  /** When the Lap button was pressed, in milliseconds since the start. */
-  marks: number[]
   heartRate: number
   heartRateSum: number
   heartRateCount: number
@@ -60,8 +45,9 @@ const idleRun: RunState = {
   planId: 'free',
   startedAt: 0,
   now: 0,
+  strideMeters: 1,
+  lapMeters: 1000,
   track: [],
-  marks: [],
   heartRate: 0,
   heartRateSum: 0,
   heartRateCount: 0,
@@ -79,12 +65,14 @@ export const run = createStore({
     elapsedMs: (state: RunState) => elapsedOf(state),
     distance: (state: RunState) => trackDistance(state.track),
     pace: (state: RunState) => paceSecondsPerKm(trackDistance(state.track), elapsedOf(state)),
-    laps: (state: RunState) => splitLaps(state.track, LAP_METERS, state.marks),
-    interval: (state: RunState) =>
-      intervalAt(planOrFree(state.planId), elapsedOf(state), state.track, state.marks),
+    laps: (state: RunState) => splitLaps(state.track, state.lapMeters),
+    interval: (state: RunState) => intervalAt(planOrFree(state.planId), elapsedOf(state)),
   },
   actions: {
-    start(set, start: Pick<RunState, 'runId' | 'planId' | 'startedAt'>) {
+    start(
+      set,
+      start: Pick<RunState, 'runId' | 'planId' | 'startedAt' | 'strideMeters' | 'lapMeters'>,
+    ) {
       set({ ...idleRun, ...start, status: 'running', now: start.startedAt, workout: 'starting' })
     },
     tick(set, now: number) {
@@ -95,7 +83,7 @@ export const run = createStore({
       set(state => ({
         track: addTrackPoint(state.track, {
           t: Math.max(0, timestamp - state.startedAt),
-          d: distanceFromSteps(steps, STRIDE_METERS),
+          d: distanceFromSteps(steps, state.strideMeters),
         }),
       }))
     },
@@ -105,10 +93,6 @@ export const run = createStore({
         heartRateSum: state.heartRateSum + bpm,
         heartRateCount: state.heartRateCount + 1,
       }))
-    },
-    /** The Lap button, at epoch milliseconds `now`. */
-    lap(set, now: number) {
-      set(state => ({ now, marks: state.marks.concat([Math.max(0, now - state.startedAt)]) }))
     },
     workout(set, workout: WorkoutStatus) {
       set({ workout })
@@ -133,6 +117,7 @@ export interface RunRecord {
   durationMs: number
   distance: number
   laps: Lap[]
+  lapMeters: number
   averageHeartRate?: number
   /** Where the run went: kept on the watch, sent to the account, or not sent. */
   sync: 'local' | 'sending' | 'sent' | 'failed'
@@ -173,60 +158,34 @@ export function recordOf(state: RunState): RunRecord {
     startedAt: state.startedAt,
     durationMs: elapsedOf(state),
     distance: trackDistance(state.track),
-    laps: splitLaps(state.track, LAP_METERS, state.marks),
+    laps: splitLaps(state.track, state.lapMeters),
+    lapMeters: state.lapMeters,
     averageHeartRate: averageHeartRate === undefined ? undefined : Math.round(averageHeartRate),
     sync: 'local',
   }
 }
 
-/* The latest heart rate, for Today ----------------------------------------- */
-
-export interface PulseState {
-  /** Beats per minute; 0 while there is none. */
-  bpm: number
-  /** Why there is none: still asking, never allowed, or health off in this build. */
-  status: 'unknown' | 'reading' | 'notAsked' | 'denied' | 'off'
-}
-
-export const pulse = createStore({
-  name: 'pulse',
-  state: { bpm: 0, status: 'unknown' } as PulseState,
-  actions: {
-    update(set, partial: Partial<PulseState>) {
-      set(partial)
-    },
-  },
-})
-
 /* Settings ---------------------------------------------------------------- */
 
 export interface SettingsState {
   voice: boolean
-  haptics: boolean
-  /** The rate of the spoken cues, from 0.5 to 2. */
-  voiceRate: number
-  accent: AccentId
-  breathPattern: BreathPatternId
-  breathMinutes: number
+  strideCm: number
+  lapMeters: number
   /** What the watch answered to `Speech.getAvailability()`; not saved. */
   speechAvailable: boolean
   soundAvailable: boolean
-  /** False once a vibration failed because haptics are off in this build; not saved. */
-  hapticsAvailable: boolean
 }
+
+export const LAP_LENGTHS = [400, 1000]
 
 export const settings = createStore({
   name: 'settings',
   state: {
     voice: true,
-    haptics: true,
-    voiceRate: 1,
-    accent: 'lime',
-    breathPattern: 'calm',
-    breathMinutes: 3,
+    strideCm: 100,
+    lapMeters: 1000,
     speechAvailable: true,
     soundAvailable: true,
-    hapticsAvailable: true,
   } as SettingsState,
   computed: {
     speaks: (state: SettingsState) => state.voice && state.speechAvailable,
@@ -237,12 +196,6 @@ export const settings = createStore({
     },
   },
 })
-
-// The accent follows the setting, also the one loaded from storage.
-settings.whenever(
-  state => state.accent,
-  accent => applyAccent(accent),
-)
 
 /* The account ------------------------------------------------------------- */
 
@@ -279,8 +232,8 @@ export const account = createStore({
 
 /* Saving between launches ------------------------------------------------- */
 
-const HISTORY_KEY = 'tempo.history'
-const SETTINGS_KEY = 'tempo.settings'
+const HISTORY_KEY = 'runCoach.history'
+const SETTINGS_KEY = 'runCoach.settings'
 
 const save = (key: string, value: string): void => {
   Storage.set({ key, value }).catch(error => console.warn(`saving ${key}: ${messageOf(error)}`))
@@ -291,44 +244,11 @@ history.whenever(
   runs => save(HISTORY_KEY, JSON.stringify(runs)),
 )
 
-/** The settings that are kept between launches. */
-export const savedSettings = (state: SettingsState): string =>
-  JSON.stringify({
-    voice: state.voice,
-    haptics: state.haptics,
-    voiceRate: state.voiceRate,
-    accent: state.accent,
-    breathPattern: state.breathPattern,
-    breathMinutes: state.breathMinutes,
-  })
-
-settings.whenever(savedSettings, saved => save(SETTINGS_KEY, saved))
-
-const oneOf = <T extends string>(value: unknown, allowed: T[], fallback: T): T =>
-  allowed.indexOf(value as T) >= 0 ? (value as T) : fallback
-
-const inRange = (value: unknown, min: number, max: number, fallback: number): number =>
-  typeof value === 'number' && value >= min && value <= max ? value : fallback
-
-/** Settings read back from storage; a value that is missing or out of range keeps its default. */
-export function parseSettings(values: Record<string, unknown>): Partial<SettingsState> {
-  return {
-    voice: values.voice !== false,
-    haptics: values.haptics !== false,
-    voiceRate: inRange(values.voiceRate, 0.5, 2, 1),
-    accent: oneOf(
-      values.accent,
-      ACCENTS.map(accent => accent.id),
-      'lime',
-    ),
-    breathPattern: oneOf(
-      values.breathPattern,
-      BREATH_PATTERNS.map(pattern => pattern.id),
-      'calm',
-    ),
-    breathMinutes: inRange(values.breathMinutes, 1, 10, 3),
-  }
-}
+settings.whenever(
+  state =>
+    JSON.stringify({ voice: state.voice, strideCm: state.strideCm, lapMeters: state.lapMeters }),
+  saved => save(SETTINGS_KEY, saved),
+)
 
 let loaded = false
 
@@ -337,14 +257,20 @@ export async function loadSaved(): Promise<void> {
   if (loaded) return
   loaded = true
   try {
-    const [saved, savedSettingsText] = await Promise.all([
+    const [saved, savedSettings] = await Promise.all([
       Storage.get({ key: HISTORY_KEY }),
       Storage.get({ key: SETTINGS_KEY }),
     ])
     const runs = saved?.value ? JSON.parse(saved.value) : undefined
     if (Array.isArray(runs)) history.actions.replace(runs)
-    const values = savedSettingsText?.value ? JSON.parse(savedSettingsText.value) : undefined
-    if (values && typeof values === 'object') settings.actions.update(parseSettings(values))
+    const values = savedSettings?.value ? JSON.parse(savedSettings.value) : undefined
+    if (values && typeof values === 'object') {
+      settings.actions.update({
+        voice: values.voice !== false,
+        strideCm: typeof values.strideCm === 'number' ? values.strideCm : 100,
+        lapMeters: LAP_LENGTHS.indexOf(values.lapMeters) >= 0 ? values.lapMeters : 1000,
+      })
+    }
   } catch (error) {
     console.warn(`loading saved runs: ${messageOf(error)}`)
   }

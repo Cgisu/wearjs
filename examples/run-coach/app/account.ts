@@ -22,13 +22,13 @@ export const SERVER = {
   /** OAuth with PKCE: on the watch on watchOS, on the phone on Wear OS. */
   web: {
     authorizationUrl: 'https://auth.example.com/authorize',
-    clientId: 'tempo-watch',
+    clientId: 'run-coach-watch',
     scope: 'openid profile',
-    callbackScheme: 'com.example.tempo',
+    callbackScheme: 'com.example.runcoach',
   },
 }
 
-const ACCOUNT_KEY = 'tempo.account'
+const ACCOUNT_KEY = 'runCoach.account'
 
 interface SavedAccount {
   session: string

@@ -52,13 +52,12 @@ describe('findScreens', () => {
     // Untyped: the screen that reads `params` needs them.
     expect(needs(workouts)).toEqual({ home: false, detail: true })
 
-    const tempo = fs.readFileSync(path.join(examples, 'tempo', 'app', 'app.ts'), 'utf8')
-    expect(needs(tempo)).toEqual({
+    const coach = fs.readFileSync(path.join(examples, 'run-coach', 'app', 'app.ts'), 'utf8')
+    expect(needs(coach)).toEqual({
       home: false,
       plan: true,
       run: true,
       summary: true,
-      breathe: false,
       history: false,
       settings: false,
       account: false,

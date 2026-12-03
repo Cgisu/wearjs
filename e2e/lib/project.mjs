@@ -15,13 +15,12 @@ const BASE_LINKS = {
 }
 const EXAMPLES = {
   workouts: { entry: 'app/app.js', links: BASE_LINKS },
-  tempo: {
+  'run-coach': {
     entry: 'app/app.ts',
     links: {
       ...BASE_LINKS,
       'plugin-health': 'packages/plugins/health',
       'plugin-speech': 'packages/plugins/speech',
-      'plugin-sessions': 'packages/plugins/sessions',
       'plugin-sign-in': 'packages/plugins/sign-in',
       'plugin-secure-storage': 'packages/plugins/secure-storage',
     },

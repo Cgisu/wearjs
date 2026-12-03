@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@wearjs/cli/schema/wear.config.schema.json",
+  "appId": "com.example.runcoach",
+  "appName": "Run Coach",
+  "appDir": "app",
+  "version": "1.0.0",
+  "build": 1,
+  "watchos": {
+    "healthShareUsageDescription": "Run Coach reads your heart rate and steps during a run to show your pace and laps.",
+    "healthUpdateUsageDescription": "Run Coach saves your finished runs to Health.",
+    "signInWithApple": true
+  },
+  "capabilities": {
+    "haptics": true,
+    "storage": true,
+    "health": true,
+    "speech": true,
+    "signIn": true,
+    "secureStorage": true
+  },
+  "network": { "allow": ["api.example.com"] }
+}

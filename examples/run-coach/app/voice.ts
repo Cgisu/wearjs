@@ -1,10 +1,9 @@
 // The coach's voice and the vibrations that go with it. Nothing here may
-// stop a run or a breathing session: every call is checked, caught, and
-// never awaited by the caller.
+// stop a run: every call is checked, caught, and never awaited by the run.
 import { Speech, SPEECH_MESSAGES, type SpeechCue } from '@wearjs/plugin-speech'
 import { Haptics, type HapticType } from '@wearjs/plugin-haptics'
 import { settings } from './stores'
-import { codeOf, isDisabled, messageOf } from './errors'
+import { isDisabled, messageOf } from './errors'
 
 /**
  * Ask the watch what it can do: speak, play sounds, or neither. Asked at
@@ -43,10 +42,7 @@ function onSpeechError(error: unknown): void {
   }
 }
 
-/**
- * Play a cue, then speak at the chosen voice speed, each only when the
- * settings and the watch allow it.
- */
+/** Play a cue, then speak, each only when the settings and the watch allow it. */
 export function announce(cue: SpeechCue | undefined, text: string): void {
   const state = settings.getState()
   if (!state.voice) return
@@ -54,7 +50,7 @@ export function announce(cue: SpeechCue | undefined, text: string): void {
     cue && state.soundAvailable ? Speech.playCue({ cue }).catch(onSpeechError) : Promise.resolve()
   played.then(() => {
     if (settings.computed.speaks) {
-      Speech.speak({ text, rate: settings.getState().voiceRate }).catch(onSpeechError)
+      Speech.speak({ text }).catch(onSpeechError)
     }
   })
 }
@@ -64,14 +60,7 @@ export function hush(): void {
   Speech.stop().catch(() => undefined)
 }
 
-/**
- * A vibration, when the Haptics setting is on. A build without haptics turns
- * the setting's note on; a watch without a vibration motor changes nothing.
- */
+/** A vibration. A watch without one, or haptics turned off, changes nothing. */
 export function buzz(type: HapticType): void {
-  const state = settings.getState()
-  if (!state.haptics || !state.hapticsAvailable) return
-  Haptics.play({ type }).catch(error => {
-    if (codeOf(error) === 'DISABLED') settings.actions.update({ hapticsAvailable: false })
-  })
+  Haptics.play({ type }).catch(() => undefined)
 }

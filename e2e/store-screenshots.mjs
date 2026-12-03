@@ -3,7 +3,7 @@
 // any change to the inspector: `pnpm store:screenshots` after `pnpm build`.
 // Not one of the checks (`run.mjs` collects `*.e2e.mjs` only).
 //
-// It runs `wear dev` on a copy of examples/tempo and captures, at
+// It runs `wear dev` on a copy of examples/run-coach and captures, at
 // 1280 x 800 and in the light and the dark theme:
 //   chrome/<theme>/   the extension's panel page (built output, served with its
 //                     extension-page policy, `chrome.devtools` simulated)
@@ -75,7 +75,7 @@ await runSuite('store screenshots', async suite => {
   fs.rmSync(outDir, { recursive: true, force: true })
   const written = []
 
-  const project = createProject({ example: 'tempo' })
+  const project = createProject({ example: 'run-coach' })
   suite.cleanup(() => project.remove())
   // A bug for the Console view, in the copy only: "History" opens the latest
   // run, which does not exist yet on a new watch.
@@ -153,11 +153,11 @@ await runSuite('store screenshots', async suite => {
     await target.theme('light')
   }
 
-  await suite.step('wear dev shows Tempo and the panel attaches', async () => {
+  await suite.step('wear dev shows run-coach and the panel attaches', async () => {
     await devPage.navigate(dev.url)
     await devPage.waitFor(
-      async () => (await previewTitle(devPage)) === 'Tempo',
-      'the preview to show Tempo',
+      async () => (await previewTitle(devPage)) === 'Run Coach',
+      'the preview to show Run Coach',
       { timeout: 30000 },
     )
     await connection.open()
