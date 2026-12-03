@@ -21,7 +21,7 @@ import type { DevServer } from './commands/dev'
 import { initProject } from './commands/init'
 import { syncProject } from './commands/sync'
 import { encodePng } from './platforms/icon'
-import { renderTreeViewSwift } from './platforms/watchos-swift'
+import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
@@ -338,8 +338,8 @@ describe('wear sync copies the images as managed files', () => {
 describe('the generated shells check the source before touching files', () => {
   it('Swift validates with the schema rule before building a path', () => {
     const rule = JSON.stringify(IMAGE_SRC_PATTERN)
-    expect(renderTreeViewSwift).toContain(`NSRegularExpression(pattern: ${rule})`)
-    expect(renderTreeViewSwift).toContain('return match.range == whole')
+    expect(renderTreeSwift).toContain(`NSRegularExpression(pattern: ${rule})`)
+    expect(renderTreeSwift).toContain('return match.range == whole')
     const validation = renderTreeViewSwift.indexOf('if !isBundledImageSource(src)')
     const fileAccess = renderTreeViewSwift.indexOf('UIImage(contentsOfFile: file)')
     expect(validation).toBeGreaterThan(-1)

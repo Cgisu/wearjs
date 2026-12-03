@@ -1,4 +1,4 @@
-import { renderModelSwift, renderTreeViewSwift } from './platforms/watchos-swift'
+import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { mainActivityKt, renderModelKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
@@ -10,10 +10,10 @@ import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 describe('watchOS primary action', () => {
   it('decodes the prop with false as the default', () => {
-    expect(renderModelSwift).toContain(
+    expect(renderTreeSwift).toContain(
       'case button(label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool)',
     )
-    expect(renderModelSwift).toContain(
+    expect(renderTreeSwift).toContain(
       'primaryAction: try container.decodeIfPresent(Bool.self, forKey: .primaryAction) ?? false',
     )
   })

@@ -1,14 +1,20 @@
-import { renderModelSwift, renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
+import {
+  renderModelSwift,
+  renderTreeSwift,
+  renderTreeViewSwift,
+  wearRuntimeSwift,
+} from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 import { renderInteractionUITestsSwift } from './platforms/watchos-swift-tests'
 
 describe('watchOS stack mirroring', () => {
   it('decodes the stack depth and caches one payload per depth', () => {
-    expect(renderModelSwift).toContain('let depth: Int?')
+    expect(renderTreeSwift).toContain('let depth: Int?')
     expect(renderModelSwift).toContain('@Published private(set) var levels: [RenderPayload]')
-    expect(renderModelSwift).toContain('while next.count < depth { next.append(incoming) }')
-    expect(renderModelSwift).toContain('levels.prefix(depth)')
+    expect(renderTreeSwift).toContain('while next.count < depth { next.append(incoming) }')
+    expect(renderTreeSwift).toContain('levels.prefix(depth)')
+    expect(renderModelSwift).toContain('levels = RenderPayload.cacheLevels(levels, incoming)')
     expect(wearRuntimeSwift()).toContain('self.model.apply(payload)')
   })
 

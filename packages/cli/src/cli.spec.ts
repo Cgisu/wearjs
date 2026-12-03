@@ -70,6 +70,7 @@ describe('watchos template', () => {
     for (const expected of [
       'project.yml',
       'Sources/WearApp.swift',
+      'Sources/RenderTree.swift',
       'Sources/RenderModel.swift',
       'Sources/WearRuntime.swift',
       'Sources/RenderTreeView.swift',
@@ -78,6 +79,7 @@ describe('watchos template', () => {
       'Sources/WearBridging.h',
       'Resources/bootstrap.js',
       'UITests/RenderInteractionUITests.swift',
+      'UnitTests/RenderTreeDecodeTests.swift',
       'Vendor/quickjs/quickjs.c',
       'Vendor/quickjs/quickjs.h',
       'Vendor/quickjs/libregexp.c',
@@ -751,8 +753,8 @@ describe('deploying to a real watch', () => {
         },
       })
     const yml = (teamId?: string) => files(teamId).find(f => f.path === 'project.yml')!.content
-    // The watch app, its UI-test target and the container are signed by the same team.
-    expect((yml('ABCDE12345') as string).match(/DEVELOPMENT_TEAM: ABCDE12345/g)).toHaveLength(3)
+    // The watch app, its two test targets and the container are signed by the same team.
+    expect((yml('ABCDE12345') as string).match(/DEVELOPMENT_TEAM: ABCDE12345/g)).toHaveLength(4)
     expect(yml()).not.toContain('DEVELOPMENT_TEAM')
     expect(files().find(f => f.path === '.gitignore')!.content).toContain('build-device/')
   })

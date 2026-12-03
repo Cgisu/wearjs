@@ -1,4 +1,4 @@
-import { renderModelSwift, renderTreeViewSwift } from './platforms/watchos-swift'
+import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
@@ -8,7 +8,7 @@ import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
  * type-checked and the Kotlin ones compiled by the platform verification steps.
  */
 
-const swiftModel = renderModelSwift
+const swiftModel = renderTreeSwift
 const swiftView = renderTreeViewSwift
 const kotlinModel = renderModelKt('com.example.app')
 const kotlinView = renderTreeScreenKt('com.example.app')

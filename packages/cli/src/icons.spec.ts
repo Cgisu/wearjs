@@ -8,7 +8,7 @@ import {
   materialImport,
 } from './platforms/icon-table'
 import { getPlatformDefinition } from './platforms'
-import { renderModelSwift, renderTreeViewSwift } from './platforms/watchos-swift'
+import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt, renderWearIconsKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt, wearIconsTestKt } from './platforms/wearos-kotlin-tests'
 
@@ -52,12 +52,12 @@ describe('watchOS icon renderer', () => {
   })
 
   it('decodes the icon node and the icon prop of buttons and rows', () => {
-    expect(renderModelSwift).toContain('case "icon":')
-    expect(renderModelSwift).toContain('case icon(name: String, color: String?, size: String?)')
-    expect(renderModelSwift).toContain(
+    expect(renderTreeSwift).toContain('case "icon":')
+    expect(renderTreeSwift).toContain('case icon(name: String, color: String?, size: String?)')
+    expect(renderTreeSwift).toContain(
       'icon: try container.decodeIfPresent(String.self, forKey: .icon)',
     )
-    expect(renderModelSwift).toMatch(/struct ListItem[^}]*let icon: String\?/)
+    expect(renderTreeSwift).toMatch(/struct ListItem[^}]*let icon: String\?/)
   })
 
   it('draws SF Symbols at a size per step, colored, labelled, and degrades for unknown names', () => {

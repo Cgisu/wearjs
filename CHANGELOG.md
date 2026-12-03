@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The watchOS project has a `<Name>UnitTests` target with render-tree
+  decoder tests (`UnitTests/RenderTreeDecodeTests.swift`), one for each Wear
+  OS parser test and on the same payloads, which both generators take from
+  one table. They run with the UI tests in the scheme's test action. The
+  decoder types move from `RenderModel.swift` to `Sources/RenderTree.swift`,
+  which needs Foundation only, so the tests also build and run for macOS
+  without a simulator; a spec in the CLI does that on a Mac with Xcode and
+  skips it elsewhere. Run `wear sync` to regenerate an existing project.
 - Store listing kits for both extensions: `packages/chrome-extension/store/`
   (name, summary, description, privacy practices answers, privacy policy
   text, promo tile template) and `packages/vscode-extension/store/`

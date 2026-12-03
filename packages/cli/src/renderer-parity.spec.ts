@@ -1,6 +1,6 @@
 import { NODE_SPECS } from '@wearjs/ui/schema'
 import type { PropSpec } from '@wearjs/ui/schema'
-import { renderModelSwift } from './platforms/watchos-swift'
+import { renderTreeSwift } from './platforms/watchos-swift'
 import { renderModelKt } from './platforms/wearos-kotlin'
 
 /**
@@ -21,7 +21,7 @@ const KNOWN_GAPS: { swift: string[]; kotlin: string[] } = {
   kotlin: [],
 }
 
-const swiftSource = renderModelSwift
+const swiftSource = renderTreeSwift
 const kotlinSource = renderModelKt('com.example.app')
 
 /** `case "<type>":` branches of the Swift `init(from:)` switch, in order. */

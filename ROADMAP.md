@@ -475,10 +475,11 @@ engine sandbox in release hardening.
 - **Native-side testing** (largely paid down): both shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on
-  watchOS (`xcodebuild test`), plus JVM parser unit tests on Wear OS. CI
-  lanes exist for all three; the interaction lanes are awaiting their first
-  hosted run. Remaining: Swift decoder unit tests for parity with the Kotlin
-  parser tests.
+  watchOS (`xcodebuild test`), plus decoder unit tests on both: JVM parser
+  tests on Wear OS and XCTest decoder tests on watchOS, written against the
+  same payloads (the Swift ones also run on macOS without a simulator). CI
+  lanes exist for all of them; the interaction lanes are awaiting their
+  first hosted run (the watchOS one also runs the decoder tests).
 - **Renderer visual parity**: mostly paid — both renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).

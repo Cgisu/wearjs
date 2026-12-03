@@ -1,6 +1,11 @@
 import * as vm from 'vm'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
-import { renderModelSwift, renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
+import {
+  renderModelSwift,
+  renderTreeSwift,
+  renderTreeViewSwift,
+  wearRuntimeSwift,
+} from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
@@ -8,7 +13,7 @@ const PKG = 'com.example.shell'
 
 describe('watchOS shell protocol', () => {
   it('decodes renderId and echoes it with every action', () => {
-    expect(renderModelSwift).toContain('let renderId: Int?')
+    expect(renderTreeSwift).toContain('let renderId: Int?')
     expect(renderModelSwift).toContain(
       'func send(handlerId: String, value: String? = nil, renderId: Int? = nil)',
     )
@@ -24,10 +29,11 @@ describe('watchOS shell protocol', () => {
   })
 
   it('declares the supported schema version and shows a message above it', () => {
-    expect(renderModelSwift).toContain('let supportedSchemaVersion = 1')
+    expect(renderTreeSwift).toContain('let supportedSchemaVersion = 1')
     expect(renderTreeViewSwift).toContain('payload.version > supportedSchemaVersion')
     expect(renderTreeViewSwift).toContain('wear sync')
-    expect(wearRuntimeSwift()).toContain('probe.version > supportedSchemaVersion')
+    expect(renderTreeSwift).toContain('probe.version > supportedSchemaVersion')
+    expect(wearRuntimeSwift()).toContain('let payload = try RenderPayload.decode(from: data)')
   })
 
   it('tints the primary button and toggle with the themed accent', () => {

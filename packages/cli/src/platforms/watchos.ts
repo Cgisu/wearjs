@@ -21,12 +21,13 @@ import { wearDevChannelSwift } from './watchos-devchannel'
 import {
   appPluginsSwift,
   renderModelSwift,
+  renderTreeSwift,
   renderTreeViewSwift,
   wearAppSwiftFor,
   wearRuntimeSwift,
   wearSnapshotSwift,
 } from './watchos-swift'
-import { renderInteractionUITestsSwift } from './watchos-swift-tests'
+import { renderInteractionUITestsSwift, renderTreeDecodeTestsSwift } from './watchos-swift-tests'
 import { wearHealthModelSwift, wearHealthSwift } from './watchos-health'
 import { wearNotificationsSwift } from './watchos-notifications'
 import { wearMotionSwift } from './watchos-motion'
@@ -377,14 +378,30 @@ ${healthInfo}  ${name}UITests:
       PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.uitests
       TEST_TARGET_NAME: ${name}
       GENERATE_INFOPLIST_FILE: YES
+${team}  # The render-tree decoder tests. They compile the decoder in rather than
+  # importing the app module, so the same files also build for macOS.
+  ${name}UnitTests:
+    type: bundle.unit-test
+    platform: watchOS
+    deploymentTarget: '${deploymentTarget}'
+    sources:
+      - UnitTests
+      - Sources/RenderTree.swift
+    dependencies:
+      - target: ${name}
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: ${bundleId}.unittests
+      GENERATE_INFOPLIST_FILE: YES
 ${team}${containerYml}${team}schemes:
   ${name}:
     build:
       targets:
         ${name}: all
         ${name}UITests: [test]
+        ${name}UnitTests: [test]
     test:
       targets:
+        - ${name}UnitTests
         - ${name}UITests
   # "wear build watchos --release" archives this scheme.
   ${container}:
@@ -449,6 +466,7 @@ export const watchosPlatform: PlatformDefinition = {
     withGeneratedMarkers([
       { path: 'project.yml', content: projectYml(ctx) },
       { path: 'Sources/WearApp.swift', content: wearAppSwiftFor(resolveCapabilities(ctx.config)) },
+      { path: 'Sources/RenderTree.swift', content: renderTreeSwift },
       { path: 'Sources/RenderModel.swift', content: renderModelSwift },
       {
         path: 'Sources/WearRuntime.swift',
@@ -573,6 +591,7 @@ export const watchosPlatform: PlatformDefinition = {
         path: 'UITests/RenderInteractionUITests.swift',
         content: renderInteractionUITestsSwift,
       },
+      { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
       ...quickjsFiles(),
       ...assetFiles(ctx, 'app'),
       {

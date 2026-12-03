@@ -146,7 +146,13 @@ final class WearAppDelegate: NSObject, WKApplicationDelegate {${
 
 export const wearAppSwift = wearAppSwiftFor()
 
-export const renderModelSwift = `import Foundation
+/**
+ * The render-tree types the shell decodes, with the pure rules that go with
+ * them (stack levels, slider and stepper numbers, image sources). The file
+ * needs Foundation only, so the decoder unit tests (UnitTests/) also build
+ * and run for macOS without a simulator.
+ */
+export const renderTreeSwift = `import Foundation
 
 /// Codable mirror of the @wearjs/ui render-tree schema v1. Unknown node
 /// types decode as .unknown so newer apps degrade instead of crashing.
@@ -162,6 +168,40 @@ struct RenderPayload: Codable {
   /// Screens below this one on the JS navigation stack (0 at the root). Absent
   /// from older apps, which get the single-screen fallback.
   let depth: Int?
+}
+
+extension RenderPayload {
+  /// Decodes a render payload. A payload from a newer schema may not decode at
+  /// all; its version is still readable, so it becomes an empty payload of that
+  /// version, which the view shows as "update the shell". Any other payload
+  /// that does not decode throws the decoder's error.
+  static func decode(from data: Data) throws -> RenderPayload {
+    do {
+      return try JSONDecoder().decode(RenderPayload.self, from: data)
+    } catch {
+      struct VersionProbe: Decodable { let version: Int }
+      if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
+        probe.version > supportedSchemaVersion
+      {
+        return RenderPayload(
+          version: probe.version, screen: ScreenNode(title: nil, body: []),
+          canGoBack: false, theme: nil, renderId: nil, depth: nil)
+      }
+      throw error
+    }
+  }
+
+  /// The payload kept for each stack depth after \`incoming\` arrives: entries
+  /// above its depth are dropped, missing lower entries are filled with
+  /// \`incoming\`, and \`incoming\` is stored at its depth (index = depth). A
+  /// payload without a depth clears the cache.
+  static func cacheLevels(_ levels: [RenderPayload], _ incoming: RenderPayload) -> [RenderPayload] {
+    guard let depth = incoming.depth, depth >= 0 else { return [] }
+    var next = Array(levels.prefix(depth))
+    while next.count < depth { next.append(incoming) }
+    next.append(incoming)
+    return next
+  }
 }
 
 /// The highest render-tree schema version this shell can draw.
@@ -384,6 +424,22 @@ struct StepGrid {
   }
 }
 
+/// The rule every image source must satisfy before a file is opened: the
+/// pattern of the render-tree schema (\`IMAGE_SRC_PATTERN\`), which allows only
+/// \`assets/\` plus plain path segments ending in .png, .jpg or .jpeg. The whole
+/// string must match, because ICU's \`$\` also matches before a final newline.
+private let imageSourceRule = try? NSRegularExpression(pattern: ${JSON.stringify(IMAGE_SRC_PATTERN)})
+
+func isBundledImageSource(_ src: String) -> Bool {
+  guard let rule = imageSourceRule else { return false }
+  let whole = NSRange(src.startIndex..., in: src)
+  guard let match = rule.firstMatch(in: src, options: [], range: whole) else { return false }
+  return match.range == whole
+}
+`
+
+export const renderModelSwift = `import Foundation
+
 /// Observable state driving the SwiftUI renderer, updated by WearRuntime.
 final class RenderModel: ObservableObject {
   @Published var payload: RenderPayload?
@@ -435,10 +491,7 @@ final class RenderModel: ObservableObject {
     }
     payload = incoming
     scroll.forget(levelsAbove: depth)
-    var next = Array(levels.prefix(depth))
-    while next.count < depth { next.append(incoming) }
-    next.append(incoming)
-    levels = next
+    levels = RenderPayload.cacheLevels(levels, incoming)
     let target = depth > 0 ? Array(1...depth) : []
     if path != target { path = target }
   }
@@ -1411,7 +1464,9 @@ ${
       // The script that rendered; a render of a replaced script is not drawn.
       let generation = self?.generation
       do {
-        let payload = try JSONDecoder().decode(RenderPayload.self, from: data)
+        // A payload from a newer schema that does not decode arrives as an
+        // empty payload of its version: the view shows "update the shell".
+        let payload = try RenderPayload.decode(from: data)
         DispatchQueue.main.async {
           if let self = self, self.generation == generation {
             self.model.apply(payload)
@@ -1419,22 +1474,6 @@ ${
           complete(nil, nil)
         }
       } catch {
-        // A payload from a newer schema may not decode at all; its version is
-        // still readable, so show the "update the shell" message instead.
-        struct VersionProbe: Decodable { let version: Int }
-        if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
-          probe.version > supportedSchemaVersion
-        {
-          DispatchQueue.main.async {
-            if let self = self, self.generation == generation {
-              self.model.apply(RenderPayload(
-                version: probe.version, screen: ScreenNode(title: nil, body: []),
-                canGoBack: false, theme: nil, renderId: nil, depth: nil))
-            }
-            complete(nil, nil)
-          }
-          return
-        }
         complete(nil, "invalid render payload: \\(error.localizedDescription)")
       }
     }
@@ -1917,19 +1956,6 @@ private struct IconGlyph: View {
 
 /// Size of the glyph before the label of a button or a list row.
 private let inlineIconSize: CGFloat = 18
-
-/// The rule every image source must satisfy before a file is opened: the
-/// pattern of the render-tree schema (\`IMAGE_SRC_PATTERN\`), which allows only
-/// \`assets/\` plus plain path segments ending in .png, .jpg or .jpeg. The whole
-/// string must match, because ICU's \`$\` also matches before a final newline.
-private let imageSourceRule = try? NSRegularExpression(pattern: ${JSON.stringify(IMAGE_SRC_PATTERN)})
-
-func isBundledImageSource(_ src: String) -> Bool {
-  guard let rule = imageSourceRule else { return false }
-  let whole = NSRange(src.startIndex..., in: src)
-  guard let match = rule.firstMatch(in: src, options: [], range: whole) else { return false }
-  return match.range == whole
-}
 
 /// Decodes the images bundled in the app's \`app/\` folder (copied there by
 /// \`wear sync\`) once and keeps the result for the life of the process. The
