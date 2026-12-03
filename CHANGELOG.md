@@ -425,6 +425,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `docs` project bundles it for each shell and drives a run, a breathing
   session and an accent change with every plugin answering, and the same
   screens with every plugin turned off.
+- The README opens with screenshots of `examples/tempo` taken on the Apple
+  Watch simulator and on the Wear OS emulator (`docs/assets/screenshots/`),
+  each in the device body its vendor's tools draw.
 - `pnpm tempo:dev` (`e2e/tempo-dev.mjs`) runs `wear dev` on a temporary
   copy of `examples/tempo` with the built workspace packages linked, so the
   app can be tried from a clone before the packages are on npm.
