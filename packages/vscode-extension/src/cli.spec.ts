@@ -6,11 +6,13 @@ import {
   describeInvocation,
   devicesCommand,
   doctorCommand,
+  doctorJsonCommand,
   previewCommand,
   runSimulatorCommand,
   runTargetCommand,
   runWatchCommand,
   splitCommand,
+  syncCheckCommand,
   syncCommand,
 } from './cli'
 import type { Target } from './cli'
@@ -67,6 +69,8 @@ describe('command lines', () => {
     expect(all(addCommand('wearos'))).toEqual(['wear', 'add', 'wearos'])
     expect(all(devicesCommand())).toEqual(['wear', 'devices', '--json'])
     expect(all(previewCommand())).toEqual(['wear', 'dev', '--port', '0', '--embed'])
+    expect(all(doctorJsonCommand())).toEqual(['wear', 'doctor', '--json'])
+    expect(all(syncCheckCommand())).toEqual(['wear', 'sync', '--check', '--json'])
   })
 
   it('names each task after the command', () => {

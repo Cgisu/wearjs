@@ -82,6 +82,12 @@ export class Uri {
   static parse(text: string): Uri {
     return new Uri(text)
   }
+  static file(fsPath: string): Uri {
+    return new Uri(`file://${fsPath}`)
+  }
+  get scheme(): string {
+    return this.text.split(':')[0]
+  }
   get fsPath(): string {
     return this.text.replace(/^file:\/\//, '')
   }
@@ -89,6 +95,74 @@ export class Uri {
     return this.text
   }
 }
+
+export class Position {
+  constructor(
+    public line: number,
+    public character: number,
+  ) {}
+}
+
+export class Range {
+  start: Position
+  end: Position
+  constructor(startLine: number, startCharacter: number, endLine: number, endCharacter: number) {
+    this.start = new Position(startLine, startCharacter)
+    this.end = new Position(endLine, endCharacter)
+  }
+}
+
+export enum DiagnosticSeverity {
+  Error = 0,
+  Warning = 1,
+  Information = 2,
+  Hint = 3,
+}
+
+export class Diagnostic {
+  source?: string
+  code?: string | number
+  constructor(
+    public range: Range,
+    public message: string,
+    public severity: DiagnosticSeverity = DiagnosticSeverity.Error,
+  ) {}
+}
+
+/** A diagnostic collection that keeps its entries by URI text, for the tests to read. */
+export class DiagnosticCollection {
+  readonly entries = new Map<string, Diagnostic[]>()
+  disposed = false
+  constructor(public readonly name: string) {}
+  set(uri: Uri, diagnostics: readonly Diagnostic[]): void {
+    this.entries.set(uri.toString(), [...diagnostics])
+  }
+  delete(uri: Uri): void {
+    this.entries.delete(uri.toString())
+  }
+  get(uri: Uri): readonly Diagnostic[] | undefined {
+    return this.entries.get(uri.toString())
+  }
+  clear(): void {
+    this.entries.clear()
+  }
+  dispose(): void {
+    this.disposed = true
+    this.entries.clear()
+  }
+}
+
+/** The part of a text document the extension reads. */
+export interface TextDocumentLike {
+  uri: Uri
+  getText(): string
+}
+
+/** A document whose text is `text`, at the file path `fsPath`. */
+export const document = (fsPath: string, text = ''): TextDocumentLike => ({
+  uri: Uri.file(fsPath),
+  getText: () => text,
+})
 
 /** What the tests read back: everything registered or executed through the stub. */
 export const calls = {
@@ -99,6 +173,7 @@ export const calls = {
   panels: [] as { viewType: string; title: string; options: unknown; showOptions: unknown }[],
   treeViews: [] as string[],
   quickPicks: [] as unknown[],
+  collections: [] as DiagnosticCollection[],
 }
 
 export const settings: Record<string, unknown> = {}
@@ -107,6 +182,14 @@ export const state = {
   activeFile: undefined as string | undefined,
   findFiles: [] as Uri[],
   quickPickAnswer: undefined as unknown,
+  isTrusted: true,
+  textDocuments: [] as TextDocumentLike[],
+}
+
+/** Listeners registered for workspace events; `fire` calls them as the editor would. */
+export const listeners = {
+  open: [] as ((document: TextDocumentLike) => void)[],
+  save: [] as ((document: TextDocumentLike) => void)[],
 }
 
 export const reset = (): void => {
@@ -117,6 +200,9 @@ export const reset = (): void => {
   calls.panels.length = 0
   calls.treeViews.length = 0
   calls.quickPicks.length = 0
+  calls.collections.length = 0
+  listeners.open.length = 0
+  listeners.save.length = 0
   for (const key of Object.keys(settings)) {
     delete settings[key]
   }
@@ -124,6 +210,8 @@ export const reset = (): void => {
   state.activeFile = undefined
   state.findFiles = []
   state.quickPickAnswer = undefined
+  state.isTrusted = true
+  state.textDocuments = []
 }
 
 const disposable = { dispose: () => undefined }
@@ -159,6 +247,28 @@ export const workspace = {
       (settings[`${section}.${key}`] as T | undefined) ?? fallback,
   }),
   findFiles: async (): Promise<Uri[]> => state.findFiles,
+  get isTrusted() {
+    return state.isTrusted
+  },
+  get textDocuments() {
+    return state.textDocuments
+  },
+  onDidOpenTextDocument: (listener: (document: TextDocumentLike) => void) => {
+    listeners.open.push(listener)
+    return disposable
+  },
+  onDidSaveTextDocument: (listener: (document: TextDocumentLike) => void) => {
+    listeners.save.push(listener)
+    return disposable
+  },
+}
+
+export const languages = {
+  createDiagnosticCollection: (name: string): DiagnosticCollection => {
+    const collection = new DiagnosticCollection(name)
+    calls.collections.push(collection)
+    return collection
+  },
 }
 
 const makeStatusItem = () => ({

@@ -3,6 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import pc from 'picocolors'
 import { CONFIG_FILE, ConfigError, loadConfig, WearConfig } from '../config'
+import type { ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
@@ -26,6 +27,19 @@ export interface Finding {
   message: string
   /** What to do, one sentence naming the key or command. */
   fix: string
+  /**
+   * The key the finding is about, from the top of `wear.config.json`, e.g.
+   * `['capabilities', 'sessions']`; the key may be absent from the file. Left
+   * out when the subject is not a key (a dependency, a tracked file).
+   */
+  path?: ConfigKeyPath
+}
+
+/** An unknown key with its path, for a finding that can point at it. */
+export interface UnknownKeyInput {
+  /** `describeUnknownKey` text. */
+  message: string
+  path: ConfigKeyPath
 }
 
 export interface ReviewInput {
@@ -36,8 +50,11 @@ export interface ReviewInput {
   platforms: { watchos: boolean; wearos: boolean }
   /** Paths tracked by git, relative to the project; undefined when it is not a git repository. */
   trackedFiles: readonly string[] | undefined
-  /** `describeUnknownKey` text for each key the configuration spec does not describe. */
-  unknownKeys: readonly string[]
+  /**
+   * Each key the configuration spec does not describe: its `describeUnknownKey`
+   * text, or the text with the key's path.
+   */
+  unknownKeys: readonly (string | UnknownKeyInput)[]
 }
 
 /** The documentation the code cites for `ITSAppUsesNonExemptEncryption`. */
@@ -107,8 +124,14 @@ const LEVEL_ORDER: FindingLevel[] = ['problem', 'warning', 'note']
 export function reviewConfig(input: ReviewInput): Finding[] {
   const { config, dependencies, platforms, trackedFiles, unknownKeys } = input
   const findings: Finding[] = []
-  const add = (id: string, level: FindingLevel, message: string, fix: string): void => {
-    findings.push({ id, level, message, fix })
+  const add = (
+    id: string,
+    level: FindingLevel,
+    message: string,
+    fix: string,
+    path?: ConfigKeyPath,
+  ): void => {
+    findings.push({ id, level, message, fix, ...(path !== undefined ? { path } : {}) })
   }
 
   // Network policy.
@@ -119,6 +142,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'warning',
       'network.allow is not set, so release builds can reach any HTTPS host.',
       'List the hosts the app uses in "network.allow" in wear.config.json.',
+      ['network', 'allow'],
     )
   }
   const broad = allow.filter(isBroadAllowEntry)
@@ -128,6 +152,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'warning',
       `network.allow has ${broad.length === 1 ? 'an entry' : 'entries'} that cover${broad.length === 1 ? 's' : ''} a whole top-level domain: ${broad.map(entry => `"${entry}"`).join(', ')}.`,
       'Replace each wildcard in "network.allow" with the host or the "*.<domain>" of the service the app uses.',
+      ['network', 'allow'],
     )
   }
 
@@ -146,6 +171,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
           'warning',
           `capabilities.${capability} is true but ${pkg} is not in package.json, so the app ships a handler${capability === 'health' ? ' and permissions' : ''} it does not use.`,
           `Add ${pkg} to the dependencies, or set "capabilities.${capability}" to false in wear.config.json.`,
+          ['capabilities', capability],
         )
       }
       if (!resolved[capability] && has) {
@@ -154,6 +180,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
           'problem',
           `${pkg} is a dependency but capabilities.${capability} is off, so its calls fail at run time.`,
           `Set "capabilities.${capability}" to true in wear.config.json and run "wear sync".`,
+          ['capabilities', capability],
         )
       }
     }
@@ -163,6 +190,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
         'note',
         '@wearjs/plugin-storage keeps values unencrypted (UserDefaults, SharedPreferences).',
         'Keep credentials in @wearjs/plugin-secure-storage and set "capabilities.secureStorage" to true.',
+        ['capabilities', 'secureStorage'],
       )
     }
   }
@@ -174,6 +202,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'capabilities.health is on: the app reads heart rate, steps or energy, and both stores ask what health data an app handles.',
       'Answer the health and fitness data questions in App Store Connect and complete the health apps declaration in Play Console before uploading (see "Health data on the stores" in docs/guide/security.md).',
+      ['capabilities', 'health'],
     )
     if (platforms.watchos && config.watchos?.teamId === undefined) {
       add(
@@ -181,6 +210,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
         'warning',
         'capabilities.health adds the HealthKit entitlement, which only a signed build carries, and watchos.teamId is not set.',
         'Set "watchos.teamId" in wear.config.json to the 10-character Apple Developer team id, so Xcode can sign with HealthKit.',
+        ['watchos', 'teamId'],
       )
     }
   }
@@ -191,6 +221,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'capabilities.phoneLink is on: the watchOS app ships inside a companion iPhone app instead of a watch-only container.',
       'If the app is already on the App Store as a watch-only app, adding an iPhone app is not a plain update and existing users may not receive it; try the transition with TestFlight before releasing.',
+      ['capabilities', 'phoneLink'],
     )
   }
 
@@ -201,6 +232,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'watchos.signInWithApple is on: the watch app carries the Sign in with Apple entitlement, and a build for a real watch fails unless its App ID allows it.',
       'Turn on Sign in with Apple for the App ID of the watch app (the bundle id plus ".watchkitapp") in the Apple Developer account; with automatic signing, signing in to Xcode with the team\'s account and building once adds it. App Review asks that an app offering another account sign-in also offers Sign in with Apple (guideline 4.8).',
+      ['watchos', 'signInWithApple'],
     )
   }
   if (config.watchos?.signInWithApple === true && !resolved.signIn) {
@@ -209,6 +241,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'warning',
       'watchos.signInWithApple is true but capabilities.signIn is off, so the entitlement is not added.',
       'Set "capabilities.signIn" to true in wear.config.json and run "wear sync", or remove "watchos.signInWithApple".',
+      ['watchos', 'signInWithApple'],
     )
   }
 
@@ -223,6 +256,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       `${parts.join('; ')}.`,
       'Set "version" and "build" in wear.config.json; "build" has to grow with each store upload.',
+      [config.version === undefined ? 'version' : 'build'],
     )
   }
   if (config.icon === undefined) {
@@ -231,6 +265,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'icon is not set, so the generated default icon is used.',
       'Set "icon" in wear.config.json to a 1024x1024 PNG without an alpha channel.',
+      ['icon'],
     )
   }
 
@@ -252,6 +287,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'watchos.teamId is not set; a real watch and a release build need it.',
       'Set "watchos.teamId" in wear.config.json to the 10-character Apple Developer team id.',
+      ['watchos', 'teamId'],
     )
   }
 
@@ -262,15 +298,17 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'note',
       'watchos.usesNonExemptEncryption is true, so uploads declare encryption beyond the exempt forms.',
       `Check the declaration against Apple's export-compliance documentation: ${ENCRYPTION_DOCS_URL}`,
+      ['watchos', 'usesNonExemptEncryption'],
     )
   }
 
-  for (const message of unknownKeys) {
+  for (const unknown of unknownKeys) {
     add(
       'unknown-config-key',
       'warning',
-      message,
+      typeof unknown === 'string' ? unknown : unknown.message,
       'Correct or remove the key in wear.config.json; the CLI ignores it.',
+      typeof unknown === 'string' ? undefined : unknown.path,
     )
   }
 
@@ -327,6 +365,7 @@ export function reviewProject(
           level: 'problem',
           message: error.message,
           fix: `Correct ${CONFIG_FILE}; every wear command reads it.`,
+          ...(error.path !== undefined ? { path: error.path } : {}),
         },
       ],
     }
@@ -342,7 +381,10 @@ export function reviewProject(
         wearos: fs.existsSync(path.join(projectDir, 'platforms', 'wearos')),
       },
       trackedFiles: listTracked(projectDir),
-      unknownKeys: unknownConfigKeys(raw).map(describeUnknownKey),
+      unknownKeys: unknownConfigKeys(raw).map(unknown => ({
+        message: describeUnknownKey(unknown),
+        path: unknown.keys,
+      })),
     }),
   }
 }

@@ -10,7 +10,7 @@ A wear.js app does not run in a browser or in Node.js. The watchOS shell runs th
 2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to both shells; QuickJS runs it identically.
 3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
 
-The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
+The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. `wear sync --check` runs the same stages and writes nothing: it prints the errors and the warnings that esbuild reports, with their file, line, and column (`--json` for editors). A warning, such as a BigInt literal that the ES2017 target cannot express, does not stop `wear sync`, which does not print it. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
 
 ## Syntax
 

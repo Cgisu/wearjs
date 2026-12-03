@@ -10,6 +10,7 @@ import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
 import { runDoctor } from './commands/doctor-config'
+import { checkBundle, formatBundleCheck } from './commands/check'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
@@ -44,7 +45,9 @@ export type { DevServer, DevServerOptions } from './commands/dev'
 export { startDevTarget, parseConsoleLine, createConsoleParser } from './commands/dev-target'
 export type { DevTargetOptions, DevTargetSession, ConsoleMessage } from './commands/dev-target'
 export { reviewConfig, runDoctor } from './commands/doctor-config'
-export type { Finding, FindingLevel, ReviewInput } from './commands/doctor-config'
+export type { Finding, FindingLevel, ReviewInput, UnknownKeyInput } from './commands/doctor-config'
+export { checkBundle, formatBundleCheck, problemFromMessage } from './commands/check'
+export type { BundleCheck, BundleProblem } from './commands/check'
 export {
   buildPlatform,
   runPlatform,
@@ -142,20 +145,51 @@ export function buildProgram(cwd = process.cwd()): Command {
     .description('Bundle the app and copy it into added platforms')
     .argument('[platform]', `optional: only sync one of ${platformList}`)
     .option('--dev', 'build with developer-tools hooks enabled')
-    .action((platform: string | undefined, options: { dev?: boolean }) => {
-      for (const warning of configWarnings(cwd)) {
-        log.warn(warning)
-      }
-      const results = syncProject(cwd, platform, { dev: options.dev })
-      for (const result of results) {
-        log.success(
-          `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
-            imagesNote(result.assets) +
-            refreshedNote(result.refreshed.length),
-        )
-      }
-      warnSkippedImages(results)
-    })
+    .option(
+      '--check',
+      'build the bundle and report its errors and warnings; writes nothing and needs no platform',
+    )
+    .option('--json', 'with --check: print { errors, warnings } as JSON and nothing else')
+    .action(
+      (
+        platform: string | undefined,
+        options: { dev?: boolean; check?: boolean; json?: boolean },
+      ) => {
+        if (options.json && !options.check) {
+          throw new Error('--json needs --check: wear sync --check --json')
+        }
+        if (options.check) {
+          if (platform !== undefined) {
+            throw new Error(
+              '--check takes no platform: every platform gets the same bundle. Run "wear sync --check".',
+            )
+          }
+          if (!options.json) {
+            for (const warning of configWarnings(cwd)) {
+              log.warn(warning)
+            }
+          }
+          const run = formatBundleCheck(checkBundle(cwd, { dev: options.dev }), {
+            json: options.json,
+          })
+          run.lines.forEach(line => log.info(line))
+          if (run.exitCode !== 0) process.exitCode = run.exitCode
+          return
+        }
+        for (const warning of configWarnings(cwd)) {
+          log.warn(warning)
+        }
+        const results = syncProject(cwd, platform, { dev: options.dev })
+        for (const result of results) {
+          log.success(
+            `${result.platform}: bundled app.js (${(result.bundleBytes / 1024).toFixed(1)} kB)` +
+              imagesNote(result.assets) +
+              refreshedNote(result.refreshed.length),
+          )
+        }
+        warnSkippedImages(results)
+      },
+    )
 
   program
     .command('dev')

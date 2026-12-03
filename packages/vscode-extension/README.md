@@ -25,6 +25,7 @@ confirmed.
 - Snippets for JavaScript and TypeScript: one per Glance component (`WScreen`,
   `WText`, `WMetric`, and so on), generated from the UI package's node specs, with a
   tab stop for each prop in the documented order.
+- Diagnostics in the Problems panel, from the CLI (see below).
 
 ## Requirements
 
@@ -64,6 +65,38 @@ message shows which project a command acts on.
 `wear run` has no option to choose one simulator, so a simulator target selects the
 platform; a physical watch is passed by name.
 
+## Diagnostics
+
+The extension shows two kinds of problems from the CLI in one diagnostic collection,
+`wear`. Both run in the background, after a pause of 400 ms with one run at a time; a
+burst of saves gives one run, and the result of a run that a newer save has overtaken
+is dropped.
+
+- **Configuration.** When `wear.config.json` is opened or saved, the extension runs
+  `wear doctor --json` in its folder and shows each configuration finding on the
+  file: a `problem` as an error, a `warning` as a warning, a `note` as information,
+  with the fix on a second line and the finding id as the code. A finding sits on the
+  key the CLI names in its `path`; when that key is not in the file (a finding about
+  a missing key), or there is no path, on the first line. The toolchain checks of
+  `wear doctor` are left out. So is `unknown-config-key`, because the bundled schema
+  already marks a key it does not describe, and `config-invalid` when the file is not
+  JSON at all, because the editor marks the syntax error. `config-invalid` is kept
+  otherwise: the schema covers types, patterns and allowed values, but not rules
+  across keys, such as `capabilities.health` needing the usage descriptions.
+- **Bundle.** When a source file under the app directory (`appDir`, `.js`, `.ts`,
+  `.json` and the like) is saved, the extension runs `wear sync --check --json`, which
+  builds the bundle `wear sync` would write, through the same stages, and writes
+  nothing. Its errors (a syntax error, an import that does not resolve, syntax the
+  ES2017 stage cannot express, such as top-level `await`) and warnings (for example a
+  BigInt literal) appear at their file, line and column. A clean run removes them. An
+  error without a file (no app entry, two entries) is written to the output channel.
+
+The rules come from the CLI; the extension only places what it prints. Nothing runs
+in an untrusted workspace, or for a `wear.config.json` outside the workspace folders.
+When the CLI is missing, is too old to know `--check`, or prints something other than
+the expected JSON, the extension shows no message: it writes one line to the
+`wear.js` output channel and shows no diagnostics for that run.
+
 ## Setting
 
 | Setting             | Default            | Description                                                                   |
@@ -102,24 +135,30 @@ extension started. A request without it is refused as before.
 
 ## Not there yet
 
-- Diagnostics: build errors from `wear sync` and `wear dev` are not shown in the Problems
-  panel (the tasks have no problem matcher yet).
+- A problem matcher for the tasks: the output of `wear sync` and `wear build` run as a
+  task stays in the terminal; the Problems panel shows the diagnostics above.
 - Open in editor: selecting a node in the inspector does not open its source.
 - Choosing a specific simulator or emulator for `wear run`.
 
 ## Layout
 
-| Path               | Role                                                                    |
-| ------------------ | ----------------------------------------------------------------------- |
-| `src/extension.ts` | Activation and wiring; the only file that talks to the editor at length |
-| `src/cli.ts`       | Command lines, from the setting and the target                          |
-| `src/devices.ts`   | Device parsing, grouping, status text                                   |
-| `src/devserver.ts` | Parser for the two lines `wear dev --embed` prints                      |
-| `src/preview.ts`   | One preview per project: process, panel, failure reporting              |
-| `src/webview.ts`   | The panel's HTML and policy                                             |
-| `src/tree.ts`      | The Wear Devices view                                                   |
-| `src/build/`       | Build: bundle, schema copy, snippets, icon                              |
-| `test/vscode.ts`   | Stand-in for the `vscode` module in tests                               |
+| Path                 | Role                                                              |
+| -------------------- | ----------------------------------------------------------------- |
+| `src/extension.ts`   | Activation and wiring of commands, views, preview and diagnostics |
+| `src/cli.ts`         | Command lines, from the setting and the target                    |
+| `src/devices.ts`     | Device parsing, grouping, status text                             |
+| `src/devserver.ts`   | Parser for the two lines `wear dev --embed` prints                |
+| `src/diagnostics.ts` | Diagnostics: events, runs and the `wear` collection               |
+| `src/findings.ts`    | `wear doctor --json`: parsing and placing configuration findings  |
+| `src/jsonpath.ts`    | Where a key path is in the text of `wear.config.json`             |
+| `src/bundlecheck.ts` | `wear sync --check --json`: parsing and placing bundle problems   |
+| `src/runqueue.ts`    | Debounced runs, one at a time, with stale results dropped         |
+| `src/output.ts`      | Reading the JSON a CLI command printed, at any exit code          |
+| `src/preview.ts`     | One preview per project: process, panel, failure reporting        |
+| `src/webview.ts`     | The panel's HTML and policy                                       |
+| `src/tree.ts`        | The Wear Devices view                                             |
+| `src/build/`         | Build: bundle, schema copy, snippets, icon                        |
+| `test/vscode.ts`     | Stand-in for the `vscode` module in tests                         |
 
 ## License
 

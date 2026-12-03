@@ -380,18 +380,19 @@ of the following hold.
   beside the preview), and the Chrome extension, which still needs a check
   in a browser's own DevTools and a store listing, and the VS Code
   extension (commands, devices view, preview panel, configuration schema,
-  snippets), which still needs a run in the editor and a Marketplace
-  listing. Device sessions are half in place: the dev server relays a
-  device's events and commands, and the page mirrors a device and points
-  the inspector at it, and the watchOS shell connects in development
+  snippets, diagnostics from `wear doctor` and `wear sync --check`), which
+  still needs a run in the editor and a Marketplace listing. Device
+  sessions are half in place: the dev server relays a device's events and
+  commands, and the page mirrors a device and points the inspector at it,
+  and the watchOS shell connects in development
   builds (`wear dev --target watchos`, with `--device` for a paired watch
   through the `devicectl` tunnel, since a physical Apple Watch cannot be
   assumed to reach the development machine over the network), and so
   does the Wear OS shell in debug builds (`wear dev --target wearos`).
   A changed bundle reloads on the device without a rebuild, and errors are
   mapped to source with open-in-editor, in the browser preview and on a
-  device. Remaining: the Wear OS path run on an emulator and a watch, the
-  watchOS simulator path run on a simulator, and diagnostics in the editor.
+  device. Remaining: the Wear OS path run on an emulator and a watch, and
+  the watchOS simulator path run on a simulator.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

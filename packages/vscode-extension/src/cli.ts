@@ -81,6 +81,10 @@ const words = (label: string, ...rest: Arg[]): Subcommand => ({
 
 export const syncCommand = (): Subcommand => words('sync')
 export const doctorCommand = (): Subcommand => words('doctor')
+/** `wear doctor --json`: the configuration findings shown on `wear.config.json`. */
+export const doctorJsonCommand = (): Subcommand => words('doctor', plain('--json'))
+/** `wear sync --check --json`: the bundle's errors and warnings, with nothing written. */
+export const syncCheckCommand = (): Subcommand => words('sync', plain('--check'), plain('--json'))
 export const addCommand = (platform: Platform): Subcommand => words(`add ${platform}`)
 export const devicesCommand = (): Subcommand => ({
   label: 'devices',

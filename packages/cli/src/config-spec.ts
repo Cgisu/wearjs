@@ -453,6 +453,8 @@ function closestKey(key: string, known: string[]): string | undefined {
 export interface UnknownConfigKey {
   /** Dotted path of the key, e.g. `watchos.teamID`. */
   path: string
+  /** The same path as keys, e.g. `['watchos', 'teamID']`; a key may itself contain a dot. */
+  keys: string[]
   /** The closest known key at that level, as a dotted path. */
   suggestion?: string
 }
@@ -460,7 +462,7 @@ export interface UnknownConfigKey {
 /** Keys at any level that the spec does not describe. `$schema` is allowed at the top. */
 export function unknownConfigKeys(raw: unknown): UnknownConfigKey[] {
   const found: UnknownConfigKey[] = []
-  const walk = (value: unknown, fields: Fields, prefix: string): void => {
+  const walk = (value: unknown, fields: Fields, prefix: string, parents: string[]): void => {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return
     const known = Object.keys(fields)
     for (const [key, child] of Object.entries(value)) {
@@ -470,19 +472,22 @@ export function unknownConfigKeys(raw: unknown): UnknownConfigKey[] {
         const close = closestKey(key, known)
         found.push({
           path: `${prefix}${key}`,
+          keys: [...parents, key],
           ...(close !== undefined ? { suggestion: `${prefix}${close}` } : {}),
         })
       } else if (field.fields) {
-        walk(child, field.fields, `${prefix}${key}.`)
+        walk(child, field.fields, `${prefix}${key}.`, [...parents, key])
       }
     }
   }
-  walk(raw, rootFields, '')
+  walk(raw, rootFields, '', [])
   return found
 }
 
 /** One line per unknown key, for CLI output. */
-export const describeUnknownKey = (unknown: UnknownConfigKey): string =>
+export const describeUnknownKey = (
+  unknown: Pick<UnknownConfigKey, 'path' | 'suggestion'>,
+): string =>
   `${unknown.path} is not a known wear.config.json key` +
   (unknown.suggestion ? `; did you mean "${unknown.suggestion}"?` : '')
 

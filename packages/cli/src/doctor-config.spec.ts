@@ -326,6 +326,64 @@ describe('reviewConfig', () => {
     expect(findings.map(f => f.level)).toEqual(['problem', 'problem', 'warning', 'warning', 'note'])
   })
 
+  it('points each finding at the key it is about, and leaves the path out otherwise', () => {
+    const findings = review({
+      config: {
+        network: { allow: ['*.com'] },
+        version: undefined,
+        icon: undefined,
+        capabilities: { health: true, phoneLink: true, signIn: false, haptics: true },
+        watchos: { usesNonExemptEncryption: true, signInWithApple: true },
+      },
+      dependencies: ['@wearjs/plugin-storage', '@wearjs/plugin-attestation'],
+      platforms: { watchos: true, wearos: false },
+      trackedFiles: ['a.jks'],
+      unknownKeys: [
+        'plain text',
+        { message: 'watchos.team.id is not a known key', path: ['watchos', 'team.id'] },
+      ],
+    })
+    const paths = findings.map(finding => [finding.id, finding.path])
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        ['network-allow-broad', ['network', 'allow']],
+        ['capability-without-plugin-health', ['capabilities', 'health']],
+        ['capability-without-plugin-haptics', ['capabilities', 'haptics']],
+        ['plugin-without-capability-attestation', ['capabilities', 'attestation']],
+        ['health-store-declarations', ['capabilities', 'health']],
+        ['health-needs-team', ['watchos', 'teamId']],
+        ['phone-link-companion', ['capabilities', 'phoneLink']],
+        ['sign-in-with-apple-unused', ['watchos', 'signInWithApple']],
+        ['store-version-default', ['version']],
+        ['store-icon-default', ['icon']],
+        ['watchos-team-missing', ['watchos', 'teamId']],
+        ['watchos-encryption-declared', ['watchos', 'usesNonExemptEncryption']],
+        ['unknown-config-key', ['watchos', 'team.id']],
+        ['storage-not-encrypted', ['capabilities', 'secureStorage']],
+      ]),
+    )
+    const withoutPath = findings.filter(finding => !('path' in finding)).map(finding => finding.id)
+    expect(withoutPath.sort()).toEqual(['signing-material-tracked', 'unknown-config-key'].sort())
+    expect(find(findings, 'unknown-config-key').message).toBe('plain text')
+    expect(find(review({ config: { network: undefined } }), 'network-allow-missing').path).toEqual([
+      'network',
+      'allow',
+    ])
+    expect(find(review({ config: { build: undefined } }), 'store-version-default').path).toEqual([
+      'build',
+    ])
+    expect(
+      find(
+        review({
+          config: { capabilities: { signIn: true }, watchos: { signInWithApple: true } },
+          platforms: { watchos: true, wearos: false },
+          dependencies: ['@wearjs/plugin-sign-in'],
+        }),
+        'sign-in-with-apple',
+      ).path,
+    ).toEqual(['watchos', 'signInWithApple'])
+  })
+
   it('gives every finding a kebab-case id and a one-line message and fix', () => {
     const findings = review({
       config: {
@@ -426,6 +484,42 @@ describe('wear doctor', () => {
     const { lines, exitCode } = run()
     expect(lines.join('\n')).toContain('[config-invalid]')
     expect(exitCode).toBe(1)
+  })
+
+  it('gives an invalid configuration the path of the key it is about, when there is one', () => {
+    const invalid = (config: object): Finding[] => {
+      writeProject(config)
+      return JSON.parse(run({ json: true }).lines[0]).config
+    }
+    expect(invalid({ ...COMPLETE, watchos: { teamId: 'x' } })).toEqual([
+      expect.objectContaining({ id: 'config-invalid', path: ['watchos', 'teamId'] }),
+    ])
+    expect(invalid({ ...COMPLETE, appName: undefined })[0].path).toEqual(['appName'])
+    expect(
+      invalid({ ...COMPLETE, network: { allow: ['api.example.com', 'http://x'] } })[0].path,
+    ).toEqual(['network', 'allow', 1])
+    expect(
+      invalid({ ...COMPLETE, capabilities: { push: true, notifications: false } })[0].path,
+    ).toEqual(['capabilities', 'push'])
+    fs.writeFileSync(path.join(dir, 'wear.config.json'), '{ "appId": ')
+    const [notJson] = JSON.parse(run({ json: true }).lines[0]).config
+    expect(notJson.id).toBe('config-invalid')
+    expect('path' in notJson).toBe(false)
+  })
+
+  it('gives an unknown key its path in the JSON output', () => {
+    writeProject({ ...COMPLETE, watchos: { teamID: 'ABCDE12345' } })
+    const { config } = JSON.parse(run({ json: true }).lines[0])
+    expect(config).toEqual([
+      {
+        id: 'unknown-config-key',
+        level: 'warning',
+        message:
+          'watchos.teamID is not a known wear.config.json key; did you mean "watchos.teamId"?',
+        fix: 'Correct or remove the key in wear.config.json; the CLI ignores it.',
+        path: ['watchos', 'teamID'],
+      },
+    ])
   })
 
   it('says so when there is no wear.config.json', () => {

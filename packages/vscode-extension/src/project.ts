@@ -22,6 +22,42 @@ const isInside = (dir: string, folder: string): boolean => {
 }
 
 /**
+ * The project of a file: the nearest directory with a `wear.config.json`,
+ * walking up from the file to the workspace folder that contains it. A file
+ * outside every workspace folder has none.
+ */
+export const nearestProject = <F extends FolderLike>(
+  folders: readonly F[],
+  file: string,
+  hasConfig: (dir: string) => boolean,
+): Project<F> | undefined => {
+  const folder = folders.find(candidate => isInside(file, candidate.fsPath))
+  if (!folder) {
+    return undefined
+  }
+  for (let dir = path.dirname(file); isInside(dir, folder.fsPath);) {
+    if (hasConfig(dir)) {
+      return { dir, folder, name: path.basename(dir) }
+    }
+    const parent = path.dirname(dir)
+    if (parent === dir) {
+      break
+    }
+    dir = parent
+  }
+  return undefined
+}
+
+/** The project whose configuration `configFile` is, when the file is in a workspace folder. */
+export const projectOfConfigFile = <F extends FolderLike>(
+  folders: readonly F[],
+  configFile: string,
+): Project<F> | undefined =>
+  path.basename(configFile) === CONFIG_FILE
+    ? nearestProject(folders, configFile, dir => dir === path.dirname(configFile))
+    : undefined
+
+/**
  * Decide which wear.js project a command acts on. The activation event matches
  * `wear.config.json` at any depth, so the project may be a subfolder of a
  * workspace folder.
@@ -42,20 +78,9 @@ export const findProject = async <F extends FolderLike>(
     folder,
     name: path.basename(dir),
   })
-  if (activeFile) {
-    const folder = folders.find(candidate => isInside(activeFile, candidate.fsPath))
-    if (folder) {
-      for (let dir = path.dirname(activeFile); isInside(dir, folder.fsPath);) {
-        if (hasConfig(dir)) {
-          return make(dir, folder)
-        }
-        const parent = path.dirname(dir)
-        if (parent === dir) {
-          break
-        }
-        dir = parent
-      }
-    }
+  const nearest = activeFile ? nearestProject(folders, activeFile, hasConfig) : undefined
+  if (nearest) {
+    return nearest
   }
   for (const folder of folders) {
     if (hasConfig(folder.fsPath)) {

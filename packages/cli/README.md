@@ -75,9 +75,11 @@ Bundle the app and copy it into added platforms.
 | ------------ | -------------------------------------------- |
 | `[platform]` | optional: only sync one of watchos \| wearos |
 
-| Option  | Default | Description                              |
-| ------- | ------- | ---------------------------------------- |
-| `--dev` |         | build with developer-tools hooks enabled |
+| Option    | Default | Description                                                                               |
+| --------- | ------- | ----------------------------------------------------------------------------------------- |
+| `--dev`   |         | build with developer-tools hooks enabled                                                  |
+| `--check` |         | build the bundle and report its errors and warnings; writes nothing and needs no platform |
+| `--json`  |         | with --check: print { errors, warnings } as JSON and nothing else                         |
 
 ### `wear dev`
 

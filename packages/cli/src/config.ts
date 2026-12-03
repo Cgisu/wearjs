@@ -117,10 +117,17 @@ export interface WearConfig {
 
 export const CONFIG_FILE = 'wear.config.json'
 
+/** A key, or an array index, on the way from the top of `wear.config.json` to a value. */
+export type ConfigKeyPath = readonly (string | number)[]
+
 export class ConfigError extends Error {
-  constructor(message: string) {
+  /** The key the error is about, when there is one, e.g. `['watchos', 'teamId']`. */
+  readonly path?: ConfigKeyPath
+
+  constructor(message: string, path?: ConfigKeyPath) {
     super(message)
     this.name = 'ConfigError'
+    if (path !== undefined) this.path = path
   }
 }
 
@@ -154,6 +161,7 @@ export function requireHealthUsageDescriptions(config: Partial<WearConfig>): voi
       throw new ConfigError(
         `capabilities.health is true, so watchos.${key} is required: the permission prompt on the watch shows this text and App Review rejects an app without it. ` +
           `Add "${key}" under "watchos" in ${CONFIG_FILE}, saying what the app reads or saves and why.`,
+        ['watchos', key],
       )
     }
   }
@@ -171,18 +179,20 @@ export function validateConfig(raw: unknown): WearConfig {
   const config = raw as Partial<WearConfig>
   for (const field of ['appId', 'appName', 'appDir'] as const) {
     if (typeof config[field] !== 'string' || config[field].trim() === '') {
-      throw new ConfigError(`${CONFIG_FILE} is missing required field "${field}"`)
+      throw new ConfigError(`${CONFIG_FILE} is missing required field "${field}"`, [field])
     }
   }
   if (!APP_ID_PATTERN.test(config.appId as string)) {
     throw new ConfigError(
       `appId "${config.appId}" must be reverse-DNS, e.g. "com.example.mywatchapp"`,
+      ['appId'],
     )
   }
   const version = config.version as unknown
   if (version !== undefined && (typeof version !== 'string' || !VERSION_PATTERN.test(version))) {
     throw new ConfigError(
       `version "${String(version)}" must be dotted numbers with up to three parts, e.g. "1.0.0"`,
+      ['version'],
     )
   }
   const build = config.build as unknown
@@ -190,11 +200,13 @@ export function validateConfig(raw: unknown): WearConfig {
     build !== undefined &&
     (typeof build !== 'number' || !Number.isSafeInteger(build) || build < 1)
   ) {
-    throw new ConfigError(`build "${String(build)}" must be a positive integer, e.g. 1`)
+    throw new ConfigError(`build "${String(build)}" must be a positive integer, e.g. 1`, ['build'])
   }
   const icon = config.icon as unknown
   if (icon !== undefined && (typeof icon !== 'string' || icon.trim() === '')) {
-    throw new ConfigError('icon must be a path to a 1024x1024 PNG, relative to the project')
+    throw new ConfigError('icon must be a path to a 1024x1024 PNG, relative to the project', [
+      'icon',
+    ])
   }
   for (const section of ['watchos', 'wearos', 'network', 'push'] as const) {
     const value = config[section] as unknown
@@ -202,7 +214,7 @@ export function validateConfig(raw: unknown): WearConfig {
       value !== undefined &&
       (typeof value !== 'object' || value === null || Array.isArray(value))
     ) {
-      throw new ConfigError(`${section} must be an object`)
+      throw new ConfigError(`${section} must be an object`, [section])
     }
   }
   // These values are written into project.yml and build.gradle as they are.
@@ -213,6 +225,7 @@ export function validateConfig(raw: unknown): WearConfig {
   ) {
     throw new ConfigError(
       `watchos.deploymentTarget "${String(deploymentTarget)}" must be a watchOS version of 9 or later, e.g. "10.0"`,
+      ['watchos', 'deploymentTarget'],
     )
   }
   for (const key of ['minSdkVersion', 'targetSdkVersion'] as const) {
@@ -223,6 +236,7 @@ export function validateConfig(raw: unknown): WearConfig {
     ) {
       throw new ConfigError(
         `wearos.${key} "${String(level)}" must be an Android API level of ${MIN_API_LEVEL} or higher, e.g. 35`,
+        ['wearos', key],
       )
     }
   }
@@ -232,26 +246,34 @@ export function validateConfig(raw: unknown): WearConfig {
   if (targetSdk < minSdk) {
     throw new ConfigError(
       `wearos.targetSdkVersion ${targetSdk} cannot be lower than wearos.minSdkVersion ${minSdk}`,
+      ['wearos', 'targetSdkVersion'],
     )
   }
   const teamId = config.watchos?.teamId as unknown
   if (teamId !== undefined && (typeof teamId !== 'string' || !TEAM_ID_PATTERN.test(teamId))) {
     throw new ConfigError(
       `watchos.teamId "${teamId}" must be a 10-character Apple Developer team id, e.g. "ABCDE12345"`,
+      ['watchos', 'teamId'],
     )
   }
   const encryption = config.watchos?.usesNonExemptEncryption as unknown
   if (encryption !== undefined && typeof encryption !== 'boolean') {
-    throw new ConfigError('watchos.usesNonExemptEncryption must be true or false')
+    throw new ConfigError('watchos.usesNonExemptEncryption must be true or false', [
+      'watchos',
+      'usesNonExemptEncryption',
+    ])
   }
   const signInWithApple = config.watchos?.signInWithApple as unknown
   if (signInWithApple !== undefined && typeof signInWithApple !== 'boolean') {
-    throw new ConfigError('watchos.signInWithApple must be true or false')
+    throw new ConfigError('watchos.signInWithApple must be true or false', [
+      'watchos',
+      'signInWithApple',
+    ])
   }
   for (const key of HEALTH_USAGE_KEYS) {
     const text = config.watchos?.[key] as unknown
     if (text !== undefined && (typeof text !== 'string' || text.trim() === '')) {
-      throw new ConfigError(`watchos.${key} must be a non-empty string`)
+      throw new ConfigError(`watchos.${key} must be a non-empty string`, ['watchos', key])
     }
   }
   const bundleId = config.watchos?.bundleId as unknown
@@ -261,31 +283,37 @@ export function validateConfig(raw: unknown): WearConfig {
   ) {
     throw new ConfigError(
       `watchos.bundleId "${bundleId}" may contain only letters, digits, hyphens and dots, e.g. "com.example.mywatchapp"`,
+      ['watchos', 'bundleId'],
     )
   }
   const applicationId = config.wearos?.applicationId as unknown
   if (applicationId !== undefined && typeof applicationId !== 'string') {
-    throw new ConfigError('wearos.applicationId must be a string, e.g. "com.example.mywatchapp"')
+    throw new ConfigError('wearos.applicationId must be a string, e.g. "com.example.mywatchapp"', [
+      'wearos',
+      'applicationId',
+    ])
   }
   if (applicationId !== undefined && !isValidAndroidId(applicationId)) {
     throw new ConfigError(
       `wearos.applicationId "${applicationId}" must have dot-separated segments of letters, digits and underscores, each starting with a letter` +
         ` (no hyphens), e.g. "${suggestAndroidId(applicationId)}"`,
+      ['wearos', 'applicationId'],
     )
   }
   const capabilities = config.capabilities as unknown
   if (capabilities !== undefined) {
     if (typeof capabilities !== 'object' || capabilities === null || Array.isArray(capabilities)) {
-      throw new ConfigError('capabilities must be an object of boolean flags')
+      throw new ConfigError('capabilities must be an object of boolean flags', ['capabilities'])
     }
     for (const [key, value] of Object.entries(capabilities)) {
       if (!CAPABILITY_KEYS.includes(key)) {
         throw new ConfigError(
           `capabilities.${key} is not a known capability (known: ${CAPABILITY_KEYS.join(', ')})`,
+          ['capabilities', key],
         )
       }
       if (typeof value !== 'boolean') {
-        throw new ConfigError(`capabilities.${key} must be true or false`)
+        throw new ConfigError(`capabilities.${key} must be true or false`, ['capabilities', key])
       }
     }
   }
@@ -293,6 +321,7 @@ export function validateConfig(raw: unknown): WearConfig {
   if (config.capabilities?.push === true && config.capabilities?.notifications === false) {
     throw new ConfigError(
       'capabilities.push needs capabilities.notifications: remove "notifications": false from wear.config.json',
+      ['capabilities', 'push'],
     )
   }
   const apnsKeyId = config.push?.apnsKeyId as unknown
@@ -302,11 +331,15 @@ export function validateConfig(raw: unknown): WearConfig {
   ) {
     throw new ConfigError(
       `push.apnsKeyId "${String(apnsKeyId)}" must be the 10-character Key ID of an APNs key, e.g. "ABC123DEFG"`,
+      ['push', 'apnsKeyId'],
     )
   }
   const apnsKeyPath = config.push?.apnsKeyPath as unknown
   if (apnsKeyPath !== undefined && (typeof apnsKeyPath !== 'string' || apnsKeyPath.trim() === '')) {
-    throw new ConfigError('push.apnsKeyPath must be a path to the .p8 key file')
+    throw new ConfigError('push.apnsKeyPath must be a path to the .p8 key file', [
+      'push',
+      'apnsKeyPath',
+    ])
   }
   const serviceAccount = config.push?.fcmServiceAccountPath as unknown
   if (
@@ -315,6 +348,7 @@ export function validateConfig(raw: unknown): WearConfig {
   ) {
     throw new ConfigError(
       'push.fcmServiceAccountPath must be a path to the service account JSON file',
+      ['push', 'fcmServiceAccountPath'],
     )
   }
   const sessionType = config.watchos?.sessionType as unknown
@@ -325,42 +359,59 @@ export function validateConfig(raw: unknown): WearConfig {
   ) {
     throw new ConfigError(
       `watchos.sessionType "${String(sessionType)}" must be one of ${sessionTypes.join(', ')}`,
+      ['watchos', 'sessionType'],
     )
   }
   const motionText = config.watchos?.motionUsageDescription as unknown
   if (motionText !== undefined && (typeof motionText !== 'string' || motionText.trim() === '')) {
-    throw new ConfigError('watchos.motionUsageDescription must be a non-empty string')
+    throw new ConfigError('watchos.motionUsageDescription must be a non-empty string', [
+      'watchos',
+      'motionUsageDescription',
+    ])
   }
   const locationText = config.watchos?.locationUsageDescription as unknown
   if (
     locationText !== undefined &&
     (typeof locationText !== 'string' || locationText.trim() === '')
   ) {
-    throw new ConfigError('watchos.locationUsageDescription must be a non-empty string')
+    throw new ConfigError('watchos.locationUsageDescription must be a non-empty string', [
+      'watchos',
+      'locationUsageDescription',
+    ])
   }
   const sessionDescription = config.wearos?.sessionDescription as unknown
   if (
     sessionDescription !== undefined &&
     (typeof sessionDescription !== 'string' || sessionDescription.trim() === '')
   ) {
-    throw new ConfigError('wearos.sessionDescription must be a sentence describing the session')
+    throw new ConfigError('wearos.sessionDescription must be a sentence describing the session', [
+      'wearos',
+      'sessionDescription',
+    ])
   }
   const googleServices = config.wearos?.googleServicesFile as unknown
   if (
     googleServices !== undefined &&
     (typeof googleServices !== 'string' || googleServices.trim() === '')
   ) {
-    throw new ConfigError('wearos.googleServicesFile must be a path to google-services.json')
+    throw new ConfigError('wearos.googleServicesFile must be a path to google-services.json', [
+      'wearos',
+      'googleServicesFile',
+    ])
   }
   const allow = config.network?.allow
   if (allow !== undefined) {
     if (!Array.isArray(allow)) {
-      throw new ConfigError('network.allow must be an array of host names')
+      throw new ConfigError('network.allow must be an array of host names', ['network', 'allow'])
     }
-    for (const entry of allow) {
+    for (const [index, entry] of allow.entries()) {
       const problem = allowEntryProblem(entry)
       if (problem !== undefined) {
-        throw new ConfigError(`network.allow entry "${String(entry)}" ${problem}`)
+        throw new ConfigError(`network.allow entry "${String(entry)}" ${problem}`, [
+          'network',
+          'allow',
+          index,
+        ])
       }
     }
   }

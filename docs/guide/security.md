@@ -107,7 +107,7 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `unknown-config-key`                          | warning | The file has a key the CLI does not know.                                                                                                                          |
 | `config-invalid`                              | problem | `wear.config.json` fails validation.                                                                                                                               |
 
-The review cannot find a secret that the app stores in plain storage or in its source. The signing rule is skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI.
+The review cannot find a secret that the app stores in plain storage or in its source. The signing rule is skipped when the project is not in a git repository. `wear doctor --json` prints `{ "tools": [...], "config": [...] }` and nothing else, for editors and CI. Each configuration finding is `{ "id", "level", "message", "fix" }`, plus `"path"` when the finding is about a key: the keys from the top of `wear.config.json`, and an index for an array element, for example `["capabilities", "sessions"]` or `["network", "allow", 1]`. The key may be absent from the file (`network-allow-missing`). `config-invalid` has a path when the rule that failed is about one key. The VS Code extension uses the path to place the finding ([Diagnostics in the editor](developer-tools.md#diagnostics-in-the-editor)).
 
 A configuration that passes the review:
 

@@ -310,13 +310,27 @@ describe('unknown keys', () => {
         shoe: 1,
       }),
     ).toEqual([
-      { path: 'watchOS', suggestion: 'watchos' },
-      { path: 'wearos.applicationID', suggestion: 'wearos.applicationId' },
-      { path: 'wearos.zzzzzz' },
-      { path: 'watchos.teamID', suggestion: 'watchos.teamId' },
-      { path: 'capabilities.hapticss', suggestion: 'capabilities.haptics' },
-      { path: 'network.alow', suggestion: 'network.allow' },
-      { path: 'shoe' },
+      { path: 'watchOS', keys: ['watchOS'], suggestion: 'watchos' },
+      {
+        path: 'wearos.applicationID',
+        keys: ['wearos', 'applicationID'],
+        suggestion: 'wearos.applicationId',
+      },
+      { path: 'wearos.zzzzzz', keys: ['wearos', 'zzzzzz'] },
+      { path: 'watchos.teamID', keys: ['watchos', 'teamID'], suggestion: 'watchos.teamId' },
+      {
+        path: 'capabilities.hapticss',
+        keys: ['capabilities', 'hapticss'],
+        suggestion: 'capabilities.haptics',
+      },
+      { path: 'network.alow', keys: ['network', 'alow'], suggestion: 'network.allow' },
+      { path: 'shoe', keys: ['shoe'] },
+    ])
+  })
+
+  it('keeps a key that contains a dot as one key', () => {
+    expect(unknownConfigKeys({ watchos: { 'team.id': 'x' } })).toEqual([
+      { path: 'watchos.team.id', keys: ['watchos', 'team.id'], suggestion: 'watchos.teamId' },
     ])
   })
 

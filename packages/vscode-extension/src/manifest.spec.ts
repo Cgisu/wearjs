@@ -40,10 +40,12 @@ describe('manifest', () => {
     activate(fakeContext() as unknown as vscode.ExtensionContext)
     expect([...stub.calls.commands].sort()).toEqual([...contributed].sort())
     expect(stub.calls.treeViews).toEqual(['wear.devices'])
+    expect(stub.calls.collections.map(collection => collection.name)).toEqual(['wear'])
     expect(manifest.contributes.views.explorer.map((view: { id: string }) => view.id)).toEqual([
       'wear.devices',
     ])
     deactivate()
+    expect(stub.calls.collections[0].disposed).toBe(true)
   })
 
   it('activates when the workspace holds a wear.config.json', () => {

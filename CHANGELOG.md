@@ -39,6 +39,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Diagnostics in the VS Code extension, in a collection named `wear`: the
+  configuration findings of `wear doctor --json` on `wear.config.json` when
+  it is opened or saved, placed at the key they are about, and the errors and
+  warnings of `wear sync --check --json` at their file, line and column when
+  a source file under `appDir` is saved. Runs wait 400 ms, run one at a time
+  and drop results a newer run has overtaken; nothing runs in an untrusted
+  workspace, and a missing CLI or unexpected output is one line in the
+  output channel. `unknown-config-key` is left to the bundled schema.
+- `wear sync --check` builds the bundle `wear sync` would write, through the
+  same stages, without writing anything or needing a platform, and prints
+  esbuild's errors and warnings with their position; it exits with 1 on an
+  error. With `--json` it prints `{ errors, warnings }`, each entry a
+  `message` with an optional `file` (relative to the project), `line`,
+  `column` (1-based, in UTF-16 code units) and `length`.
+- `wear doctor --json`: a configuration finding about a key carries its
+  `path`, for example `["capabilities", "sessions"]` or
+  `["network", "allow", 1]`, including `unknown-config-key` and, when the
+  failed rule is about one key, `config-invalid`. `ConfigError` has the same
+  optional `path`, and `unknownConfigKeys` returns each path as `keys` as
+  well as dotted.
 - `@wearjs/plugin-attestation` behind `capabilities.attestation`: evidence
   for the app's own server that a request comes from the genuine app on a
   genuine device. On watchOS App Attest keys, attestations and assertions

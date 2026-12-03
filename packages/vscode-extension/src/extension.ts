@@ -27,6 +27,7 @@ import {
 } from './commands'
 import type { CommandId } from './commands'
 import { loadDevices, reconcileTarget, statusText } from './devices'
+import { WearDiagnostics } from './diagnostics'
 import { runCapture, spawnServer, stopProcessTree } from './process'
 import { PreviewManager } from './preview'
 import { CONFIG_FILE, findProject } from './project'
@@ -41,6 +42,7 @@ const asFolder = (folder: vscode.WorkspaceFolder): Folder => ({
 })
 
 let preview: PreviewManager | undefined
+let diagnostics: WearDiagnostics | undefined
 
 export function activate(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('wear.js')
@@ -208,6 +210,20 @@ export function activate(context: vscode.ExtensionContext): void {
     output,
   })
 
+  diagnostics = new WearDiagnostics({
+    run: runCapture(),
+    cliSetting,
+    log: line => output.appendLine(line),
+    hasConfig: dir => fs.existsSync(path.join(dir, CONFIG_FILE)),
+    readFile: file => {
+      try {
+        return fs.readFileSync(file, 'utf8')
+      } catch {
+        return undefined
+      }
+    },
+  })
+
   const platformOf = async (): Promise<Platform | undefined> => target?.platform ?? pickPlatform()
 
   const handlers: Record<CommandId, (argument?: unknown) => Promise<void> | void> = {
@@ -274,6 +290,7 @@ export function activate(context: vscode.ExtensionContext): void {
     treeView,
     statusItem,
     { dispose: () => preview?.stopAll() },
+    { dispose: () => diagnostics?.dispose() },
     treeView.onDidChangeVisibility(event => {
       // The device query starts simulator tooling, so it waits until the view is shown.
       if (event.visible && !devicesLoaded) {
@@ -284,6 +301,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   renderTarget()
   statusItem.show()
+  diagnostics.start()
   void resolveProject().then(project =>
     vscode.commands.executeCommand('setContext', ACTIVE_CONTEXT, project !== undefined),
   )
@@ -292,4 +310,6 @@ export function activate(context: vscode.ExtensionContext): void {
 export function deactivate(): void {
   preview?.stopAll()
   preview = undefined
+  diagnostics?.dispose()
+  diagnostics = undefined
 }

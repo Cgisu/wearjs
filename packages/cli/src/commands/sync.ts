@@ -2,6 +2,7 @@ import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import { buildSync, transformSync } from 'esbuild'
+import type { Message } from 'esbuild'
 import * as ts from 'typescript'
 import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
@@ -68,6 +69,8 @@ export interface DeviceBundleBuild {
    */
   contentId?: string
   maps?: DeviceBundleMaps
+  /** esbuild's warnings, with positions in the developer's files. */
+  warnings?: Message[]
 }
 
 /**
@@ -180,6 +183,7 @@ export function buildDeviceBundleDetailed(
   if (!dev) {
     return {
       code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,
+      warnings: bundle.warnings,
     }
   }
   const maps: DeviceBundleMaps = {
@@ -187,7 +191,12 @@ export function buildDeviceBundleDetailed(
     lowering: transpiled.sourceMapText ?? '',
   }
   const contentId = contentIdOf(lowered, maps)
-  return { code: bundleIdLine(contentId) + lowered, contentId, maps }
+  return {
+    code: bundleIdLine(contentId) + lowered,
+    contentId,
+    maps,
+    warnings: bundle.warnings,
+  }
 }
 
 /** The text of the device bundle; see `buildDeviceBundleDetailed`. */

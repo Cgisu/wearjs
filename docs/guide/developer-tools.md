@@ -162,11 +162,24 @@ The extension is Manifest V3 and requests no permissions, content scripts, or ba
 
 ## Visual Studio Code extension
 
-`packages/vscode-extension` runs the CLI from the editor, lists watches, simulators, and emulators in an Explorer view, opens the `wear dev` page and inspector in a panel beside the code (`wear.js: Open Preview` starts `wear dev --port 0 --embed`), completes and validates `wear.config.json` from the bundled schema, and adds a snippet for each Glance component. It is private and not published to npm.
+`packages/vscode-extension` runs the CLI from the editor, lists watches, simulators, and emulators in an Explorer view, opens the `wear dev` page and inspector in a panel beside the code (`wear.js: Open Preview` starts `wear dev --port 0 --embed`), completes and validates `wear.config.json` from the bundled schema, adds a snippet for each Glance component, and shows problems from the CLI in the Problems panel. It is private and not published to npm.
 
 ```sh
 pnpm install
 pnpm build
 ```
 
-Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces. Build errors in the Problems panel, opening a node's source from the inspector, and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+
+### Diagnostics in the editor
+
+The extension runs two CLI commands in the background, one at a time, 400 ms after the last event, and drops the result of a run that a newer one has overtaken:
+
+| When                                  | Command                    | Shown                                                                                                                          |
+| ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `wear.config.json` is opened or saved | `wear doctor --json`       | The configuration findings on the file, at the key in each finding's `path`, with the fix; the toolchain checks are not shown. |
+| A source file under `appDir` is saved | `wear sync --check --json` | The bundle's errors and warnings at their file, line, and column; a clean run removes them.                                    |
+
+`wear sync --check` builds the bundle that `wear sync` would write, through the same stages, and writes nothing, so it needs no platform project. Its JSON is `{ "errors": [...], "warnings": [...] }`; each entry has a `message` and, when the bundler names a place, a `file` relative to the project, a 1-based `line` and `column` (the column counted in UTF-16 code units, as editors count), and a `length`. An error stops `wear sync` and makes the check exit with 1; a warning, for example a BigInt literal that the ES2017 stage cannot express, does not. `--json` without `--check` is refused, and so is a platform with `--check`.
+
+Two findings of `wear doctor` are not shown: `unknown-config-key`, because the bundled schema marks a key it does not describe, and `config-invalid` when the file is not JSON, because the editor marks the syntax error. When the CLI is missing or prints something else, the extension writes one line to its `wear.js` output channel and shows nothing else.
