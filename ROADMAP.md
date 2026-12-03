@@ -338,8 +338,8 @@ keeps alive. In this order:
     and DeviceCheck tokens on watchOS, Play Integrity standard requests on
     Wear OS, both bound to a SHA-256 hash of the same client data. The
     script receives the platform's token or assertion; checking it is the
-    server's job, and the guide lists the checks. Remaining: a run on an
-    Apple Watch and on a Wear OS watch.
+    server's job, and the guide lists the checks. Remaining: a run on a
+    Wear OS watch.
 
 A capability that only one platform offers, or that needs an entitlement
 granted on request (home automation, water depth, fall detection, nearby
