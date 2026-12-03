@@ -1,6 +1,14 @@
+import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as vscode from 'vscode'
+import {
+  capabilitySpecs,
+  firstSentence,
+  readCapabilities,
+  setCapabilityEdits,
+} from './capabilities'
+import type { CapabilitySpec } from './capabilities'
 import {
   DEFAULT_CLI_COMMAND,
   addCommand,
@@ -16,6 +24,7 @@ import {
   runTargetCommand,
   runWatchCommand,
   syncCommand,
+  versionCommand,
 } from './cli'
 import type { Platform, Subcommand, Target } from './cli'
 import {
@@ -23,16 +32,40 @@ import {
   COMMAND_IDS,
   SETTING_CLI_COMMAND,
   SETTING_SECTION,
+  SYNCED_CONFIG_STATE_KEY,
   TARGET_STATE_KEY,
 } from './commands'
 import type { CommandId } from './commands'
 import { loadDevices, reconcileTarget, statusText } from './devices'
+import type { Runner } from './devices'
 import { WearDiagnostics } from './diagnostics'
+import { GENERATED_LIST, listedFiles, parseVersion, platformState } from './platformstate'
+import type { PlatformFacts, PlatformState } from './platformstate'
 import { runCapture, spawnServer, stopProcessTree } from './process'
 import { PreviewManager } from './preview'
 import { CONFIG_FILE, findProject } from './project'
 import type { Project } from './project'
-import { createWearTask } from './tasks'
+import {
+  isCapabilityNode,
+  isPlatformNode,
+  PROJECT_VIEW_ID,
+  ProjectTreeProvider,
+} from './projecttree'
+import type { ProjectNode } from './projecttree'
+import {
+  appNameProblem,
+  classifyProbe,
+  CLI_PACKAGE,
+  createAppCommand,
+  detectPackageManager,
+  installCliCommand,
+  showsItems,
+  STATE_CONTEXT,
+  workspaceState,
+} from './setup'
+import type { CliProbe } from './setup'
+import { isSyncTask, syncedPlatforms, syncStatus } from './syncstatus'
+import { createShellTask, createWearTask } from './tasks'
 import { DEVICES_VIEW_ID, DeviceTreeProvider, isDeviceNode } from './tree'
 
 type Folder = vscode.WorkspaceFolder & { fsPath: string }
@@ -44,10 +77,72 @@ const asFolder = (folder: vscode.WorkspaceFolder): Folder => ({
 let preview: PreviewManager | undefined
 let diagnostics: WearDiagnostics | undefined
 
-export function activate(context: vscode.ExtensionContext): void {
+/** What `activate` uses from outside the editor; tests replace the process runner. */
+export interface ActivationDeps {
+  run: Runner
+}
+
+const hashText = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+const mtimeMs = (file: string): number | undefined => {
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch {
+    return undefined
+  }
+}
+
+/** A new or empty directory, which is what create-wear accepts. */
+const isUsableAppDir = (dir: string): boolean => {
+  try {
+    return fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0
+  } catch {
+    return true
+  }
+}
+
+/** What the files of `platforms/<name>` say, for `platformState`. */
+const platformFacts = (projectDir: string, platform: Platform): PlatformFacts => {
+  const platformDir = path.join(projectDir, 'platforms', platform)
+  if (!fs.existsSync(platformDir)) {
+    return { exists: false }
+  }
+  const listFile = path.join(platformDir, GENERATED_LIST)
+  const generated = readJson(listFile)
+  if (typeof generated !== 'object' || generated === null) {
+    return { exists: true }
+  }
+  const times = [listFile, ...listedFiles(generated).map(file => path.join(platformDir, file))]
+    .map(mtimeMs)
+    .filter((time): time is number => time !== undefined)
+  return {
+    exists: true,
+    generated,
+    newestGeneratedMs: times.length > 0 ? Math.max(...times) : undefined,
+  }
+}
+
+export function activate(
+  context: vscode.ExtensionContext,
+  deps: Partial<ActivationDeps> = {},
+): void {
+  const run = deps.run ?? runCapture()
   const output = vscode.window.createOutputChannel('wear.js')
   const provider = new DeviceTreeProvider()
   const treeView = vscode.window.createTreeView(DEVICES_VIEW_ID, { treeDataProvider: provider })
+  const projectTree = new ProjectTreeProvider()
+  const projectView = vscode.window.createTreeView<ProjectNode>(PROJECT_VIEW_ID, {
+    treeDataProvider: projectTree,
+    manageCheckboxStateManually: true,
+  })
   const statusItem = vscode.window.createStatusBarItem(
     'wear.target',
     vscode.StatusBarAlignment.Left,
@@ -55,10 +150,34 @@ export function activate(context: vscode.ExtensionContext): void {
   )
   statusItem.name = 'wear.js target'
   statusItem.command = 'wear.selectTarget'
+  // Next to the target, on the left side: both describe the workspace.
+  const syncItem = vscode.window.createStatusBarItem(
+    'wear.sync',
+    vscode.StatusBarAlignment.Left,
+    49,
+  )
+  syncItem.name = 'wear.js sync'
+  syncItem.command = 'wear.sync'
 
   let target: Target | undefined = context.workspaceState.get<Target>(TARGET_STATE_KEY)
   let devices: Target[] | undefined
   let devicesLoaded = false
+
+  // What is known about the workspace: a project or not, whether the CLI
+  // starts in it, and what the files of its platforms say.
+  let hasProject: boolean | undefined
+  let projectDir: string | undefined
+  let probe: CliProbe = { state: 'unknown' }
+  /** The first CLI check has ended (a timeout counts). */
+  let probeDone = false
+  let probeGeneration = 0
+  let specs: CapabilitySpec[] | undefined
+  let platformStates: PlatformState[] = []
+  const runningSyncs = new Set<vscode.TaskExecution>()
+  let lastSyncExit: number | undefined
+  let syncAgain = false
+  /** Create tasks by name, with the folder each one creates. */
+  const creating = new Map<string, string>()
 
   const cliSetting = (): string =>
     vscode.workspace.getConfiguration(SETTING_SECTION).get<string>(SETTING_CLI_COMMAND) ||
@@ -118,17 +237,29 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const refreshDevices = async (): Promise<void> => {
     const project = await resolveProject()
-    if (!project) {
-      provider.setState({ kind: 'error', message: `No ${CONFIG_FILE} found in the workspace.` })
+    // Wait for the first CLI check: a CLI that does not start gets the welcome
+    // text, not the error of `wear devices`.
+    const ready = (): boolean =>
+      probeDone && project !== undefined && showsItems(workspaceState(true, probe))
+    if (!project || !ready()) {
+      // The view's welcome text says what is missing; the check's end loads again.
+      provider.setState({ kind: 'none' })
+      devicesLoaded = false
       return
     }
     provider.setState({ kind: 'loading' })
     devicesLoaded = true
     const result = await loadDevices(
-      runCapture(),
+      run,
       buildInvocation(cliSetting(), devicesCommand()),
       project.dir,
     )
+    if (!ready()) {
+      // The CLI check ended meanwhile and found no CLI.
+      provider.setState({ kind: 'none' })
+      devicesLoaded = false
+      return
+    }
     if (!result.ok) {
       devices = undefined
       output.appendLine(`[wear.js] ${result.message}`)
@@ -211,7 +342,7 @@ export function activate(context: vscode.ExtensionContext): void {
   })
 
   diagnostics = new WearDiagnostics({
-    run: runCapture(),
+    run,
     cliSetting,
     log: line => output.appendLine(line),
     hasConfig: dir => fs.existsSync(path.join(dir, CONFIG_FILE)),
@@ -226,8 +357,319 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const platformOf = async (): Promise<Platform | undefined> => target?.platform ?? pickPlatform()
 
-  const handlers: Record<CommandId, (argument?: unknown) => Promise<void> | void> = {
-    'wear.sync': () => runWear(syncCommand()),
+  const capabilityList = (): CapabilitySpec[] => {
+    // The CLI's schema, which the build copies next to the bundle.
+    specs ??= capabilitySpecs(
+      readJson(context.asAbsolutePath(path.join('dist', 'schemas', 'wear.config.schema.json'))),
+    )
+    return specs
+  }
+  /** By project directory and platform: the configuration hash the last successful sync saw. */
+  type SyncedHashes = Record<string, Partial<Record<Platform, string>>>
+  const syncedHashes = (): SyncedHashes =>
+    context.workspaceState.get<SyncedHashes>(SYNCED_CONFIG_STATE_KEY) ?? {}
+  const recordSync = async (dir: string, platforms: readonly Platform[]): Promise<void> => {
+    let text: string
+    try {
+      text = fs.readFileSync(path.join(dir, CONFIG_FILE), 'utf8')
+    } catch {
+      return
+    }
+    const all = syncedHashes()
+    const hash = hashText(text)
+    const entry = { ...all[dir] }
+    for (const platform of platforms) {
+      entry[platform] = hash
+    }
+    await context.workspaceState.update(SYNCED_CONFIG_STATE_KEY, { ...all, [dir]: entry })
+  }
+
+  const renderSync = (): void => {
+    const status = syncStatus({
+      running: runningSyncs.size > 0,
+      lastExitCode: lastSyncExit,
+      platforms: hasProject ? platformStates : [],
+    })
+    syncItem.text = status.text
+    syncItem.tooltip = status.tooltip
+    if (status.visible) {
+      syncItem.show()
+    } else {
+      syncItem.hide()
+    }
+  }
+
+  /** Context keys, status items and view contents from what is known now. */
+  const applyState = (): void => {
+    const state = workspaceState(hasProject, probe)
+    void vscode.commands.executeCommand('setContext', STATE_CONTEXT, state)
+    if (hasProject) {
+      statusItem.show()
+    } else {
+      statusItem.hide()
+    }
+    if (!showsItems(state)) {
+      provider.setState({ kind: 'none' })
+      projectTree.setModel(undefined)
+    } else if (probeDone && treeView.visible && !devicesLoaded) {
+      // Set before the query starts, so the calls that follow do not start another.
+      devicesLoaded = true
+      void refreshDevices()
+    }
+    renderSync()
+  }
+
+  /** Re-read the project; when it is another one than before, check the CLI in it again. */
+  const refreshProject = async (reprobe = true): Promise<void> => {
+    const project = await resolveProject()
+    hasProject = project !== undefined
+    if (!project) {
+      projectDir = undefined
+      platformStates = []
+      applyState()
+      return
+    }
+    if (reprobe && project.dir !== projectDir) {
+      projectDir = project.dir
+      void probeCli(project.dir)
+    }
+    projectDir = project.dir
+    const configFile = path.join(project.dir, CONFIG_FILE)
+    let text = ''
+    try {
+      text = fs.readFileSync(configFile, 'utf8')
+    } catch {
+      // Removed meanwhile; the watcher refreshes again.
+    }
+    const facts = {
+      configMtimeMs: mtimeMs(configFile) ?? 0,
+      configHash: hashText(text),
+      cliVersion: probe.state === 'ok' ? probe.version : undefined,
+    }
+    const synced = syncedHashes()[project.dir] ?? {}
+    const platforms = PLATFORMS.map(platform => ({
+      platform,
+      state: platformState(platformFacts(project.dir, platform), {
+        ...facts,
+        syncedConfigHash: synced[platform],
+      }),
+    }))
+    platformStates = platforms.map(entry => entry.state)
+    applyState()
+    if (showsItems(workspaceState(true, probe))) {
+      projectTree.setModel({ platforms, capabilities: readCapabilities(capabilityList(), text) })
+    }
+  }
+
+  /** `wear --version` in the project: does the CLI command start? */
+  const probeCli = async (dir: string): Promise<void> => {
+    const generation = ++probeGeneration
+    const result = await run(buildInvocation(cliSetting(), versionCommand()), dir)
+    if (generation !== probeGeneration) {
+      return
+    }
+    const next = classifyProbe(result, parseVersion)
+    if (next.state === 'missing') {
+      output.appendLine(
+        `[wear.js] the wear command did not start in ${dir} (${result.error ?? `exit code ${String(result.code)}`}).`,
+      )
+    }
+    if (probe.state === 'missing' && next.state !== 'missing') {
+      devicesLoaded = false
+    }
+    probe = next
+    probeDone = true
+    await refreshProject(false)
+  }
+
+  const runSync = async (): Promise<void> => {
+    if (runningSyncs.size > 0) {
+      // One more run once the current one ends, so it sees the latest file.
+      syncAgain = true
+      return
+    }
+    await runWear(syncCommand())
+  }
+
+  const toggleCapability = async (argument?: unknown, checked?: unknown): Promise<void> => {
+    const project = await requireProject()
+    if (!project) {
+      return
+    }
+    const uri = vscode.Uri.file(path.join(project.dir, CONFIG_FILE))
+    const document = await vscode.workspace.openTextDocument(uri)
+    const read = readCapabilities(capabilityList(), document.getText())
+    if (!read.ok) {
+      void vscode.window.showErrorMessage(`wear.js: ${read.reason}`)
+      await refreshProject()
+      return
+    }
+    let name: string
+    let on: boolean
+    if (isCapabilityNode(argument)) {
+      name = argument.capability.name
+      on = typeof checked === 'boolean' ? checked : !argument.capability.on
+    } else {
+      const picked = await vscode.window.showQuickPick(
+        read.capabilities.map(capability => ({
+          label: capability.name,
+          description: capability.on ? 'on' : 'off',
+          detail: firstSentence(capability.description),
+          capability,
+        })),
+        { placeHolder: 'Capability to turn on or off' },
+      )
+      if (!picked) {
+        return
+      }
+      name = picked.capability.name
+      on = !picked.capability.on
+    }
+    const result = setCapabilityEdits(document.getText(), name, on)
+    if (!result.ok) {
+      void vscode.window.showErrorMessage(`wear.js: ${result.reason}`)
+      await refreshProject()
+      return
+    }
+    const wasDirty = document.isDirty
+    const edit = new vscode.WorkspaceEdit()
+    for (const change of result.edits) {
+      edit.replace(
+        uri,
+        new vscode.Range(
+          document.positionAt(change.offset),
+          document.positionAt(change.offset + change.length),
+        ),
+        change.text,
+      )
+    }
+    if (!(await vscode.workspace.applyEdit(edit))) {
+      await refreshProject()
+      return
+    }
+    if (wasDirty) {
+      // Saving now would also save the edits that are not the toggle's.
+      vscode.window.setStatusBarMessage(
+        `wear.js: ${name} set to ${String(on)}. Save ${CONFIG_FILE} and run Sync.`,
+        8000,
+      )
+      return
+    }
+    await document.save()
+    await refreshProject()
+    if (platformStates.some(state => state !== 'not-added')) {
+      await runSync()
+    }
+  }
+
+  const createApp = async (): Promise<void> => {
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      openLabel: 'Create App Here',
+      title: 'Folder for the new app',
+    })
+    const parent = picked?.[0]?.fsPath
+    if (!parent) {
+      return
+    }
+    const name = await vscode.window.showInputBox({
+      title: 'Create a wear.js app',
+      prompt: `The app folder, created in ${parent}`,
+      value: 'my-watch-app',
+      validateInput: value =>
+        appNameProblem(value, candidate => isUsableAppDir(path.join(parent, candidate))),
+    })
+    if (!name) {
+      return
+    }
+    const label = `create ${name}`
+    const line = createAppCommand(name)
+    const folder = vscode.workspace.workspaceFolders?.[0]
+    if (!folder) {
+      // A task needs a workspace folder as its scope (the API reference says
+      // global tasks are not supported), so a window without a folder runs the
+      // command in a terminal. `appNameProblem` allows only letters, digits,
+      // dots, dashes and underscores, which no shell interprets.
+      const terminal = vscode.window.createTerminal({ name: `wear: ${label}`, cwd: parent })
+      terminal.show()
+      terminal.sendText([line.command, ...line.args].join(' '))
+      return
+    }
+    creating.set(`wear: ${label}`, path.join(parent, name))
+    await vscode.tasks.executeTask(createShellTask(folder, parent, label, line))
+  }
+
+  const installCli = async (): Promise<void> => {
+    const project = await requireProject()
+    if (!project) {
+      return
+    }
+    const { manager } = detectPackageManager(project.dir, project.folder.fsPath, {
+      exists: file => fs.existsSync(file),
+      readPackageJson: dir => {
+        const value = readJson(path.join(dir, 'package.json'))
+        return typeof value === 'object' && value !== null && !Array.isArray(value)
+          ? (value as Record<string, unknown>)
+          : undefined
+      },
+    })
+    const line = installCliCommand(manager, {
+      pnpmWorkspaceRoot: fs.existsSync(path.join(project.dir, 'pnpm-workspace.yaml')),
+    })
+    await vscode.tasks.executeTask(
+      createShellTask(project.folder, project.dir, `install ${CLI_PACKAGE}`, line),
+    )
+  }
+
+  const taskEnded = async (event: vscode.TaskProcessEndEvent): Promise<void> => {
+    const { task } = event.execution
+    const synced = syncedPlatforms(task.definition)
+    const cwd = (task.execution as vscode.ShellExecution | undefined)?.options?.cwd
+    if (synced && event.exitCode === 0 && cwd) {
+      // `wear run` and `wear build` sync their platform first.
+      await recordSync(cwd, synced)
+      if (!isSyncTask(task.definition)) {
+        await refreshProject()
+      }
+    }
+    if (isSyncTask(task.definition)) {
+      runningSyncs.delete(event.execution)
+      lastSyncExit = event.exitCode
+      await refreshProject()
+      if (syncAgain) {
+        syncAgain = false
+        await runSync()
+      }
+      return
+    }
+    if (task.definition.type !== 'wear' || event.exitCode !== 0) {
+      creating.delete(task.name)
+      return
+    }
+    if (task.definition.command === `install ${CLI_PACKAGE}` && projectDir) {
+      await probeCli(projectDir)
+      return
+    }
+    const created = creating.get(task.name)
+    if (created) {
+      creating.delete(task.name)
+      const open = await vscode.window.showInformationMessage(
+        `wear.js: created ${path.basename(created)}.`,
+        'Open Folder',
+      )
+      if (open) {
+        await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(created))
+      }
+    }
+  }
+
+  const handlers: Record<
+    CommandId,
+    (argument?: unknown, ...rest: unknown[]) => Promise<void> | void
+  > = {
+    'wear.sync': () => runSync(),
     'wear.run': async () => {
       const chosen = target ?? (await selectTarget())
       if (chosen) {
@@ -263,8 +705,8 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     },
     'wear.doctor': () => runWear(doctorCommand()),
-    'wear.addPlatform': async () => {
-      const platform = await pickPlatform()
+    'wear.addPlatform': async argument => {
+      const platform = isPlatformNode(argument) ? argument.platform : await pickPlatform()
       if (platform) {
         await runWear(addCommand(platform))
       }
@@ -280,15 +722,74 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showInformationMessage('wear.js: no preview is running.')
       }
     },
+    'wear.createApp': () => createApp(),
+    'wear.installCli': () => installCli(),
+    'wear.toggleCapability': (argument, checked) => toggleCapability(argument, checked),
   }
   for (const id of COMMAND_IDS) {
     context.subscriptions.push(vscode.commands.registerCommand(id, handlers[id]))
   }
 
+  const configWatcher = vscode.workspace.createFileSystemWatcher(`**/${CONFIG_FILE}`)
+  const generatedWatcher = vscode.workspace.createFileSystemWatcher(
+    `**/platforms/*/${GENERATED_LIST}`,
+  )
+  const packageWatcher = vscode.workspace.createFileSystemWatcher('**/package.json')
+  const refresh = (): void => void refreshProject()
+  const reprobe = (): void => {
+    if (projectDir) {
+      void probeCli(projectDir)
+    }
+  }
+
   context.subscriptions.push(
     output,
     treeView,
+    projectView,
     statusItem,
+    syncItem,
+    configWatcher,
+    generatedWatcher,
+    packageWatcher,
+    configWatcher.onDidCreate(refresh),
+    configWatcher.onDidChange(refresh),
+    configWatcher.onDidDelete(refresh),
+    generatedWatcher.onDidCreate(refresh),
+    generatedWatcher.onDidChange(refresh),
+    generatedWatcher.onDidDelete(refresh),
+    packageWatcher.onDidChange(reprobe),
+    vscode.workspace.onDidChangeWorkspaceFolders(refresh),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration(`${SETTING_SECTION}.${SETTING_CLI_COMMAND}`)) {
+        reprobe()
+      }
+    }),
+    projectView.onDidChangeCheckboxState(async event => {
+      for (const [node, state] of event.items) {
+        if (isCapabilityNode(node)) {
+          // Through the command, so the walkthrough sees the step done.
+          await vscode.commands.executeCommand(
+            'wear.toggleCapability',
+            node,
+            state === vscode.TreeItemCheckboxState.Checked,
+          )
+        }
+      }
+    }),
+    vscode.tasks.onDidStartTaskProcess(event => {
+      if (isSyncTask(event.execution.task.definition)) {
+        runningSyncs.add(event.execution)
+        lastSyncExit = undefined
+        renderSync()
+      }
+    }),
+    vscode.tasks.onDidEndTaskProcess(event => void taskEnded(event)),
+    vscode.tasks.onDidEndTask(event => {
+      // A task whose process never started ends without the event above.
+      if (runningSyncs.delete(event.execution)) {
+        renderSync()
+      }
+    }),
     { dispose: () => preview?.stopAll() },
     { dispose: () => diagnostics?.dispose() },
     treeView.onDidChangeVisibility(event => {
@@ -299,12 +800,13 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
   )
 
+  // The views are shown once the extension is active; their content or
+  // welcome text follows `wear.state`.
+  void vscode.commands.executeCommand('setContext', ACTIVE_CONTEXT, true)
   renderTarget()
-  statusItem.show()
+  applyState()
   diagnostics.start()
-  void resolveProject().then(project =>
-    vscode.commands.executeCommand('setContext', ACTIVE_CONTEXT, project !== undefined),
-  )
+  void refreshProject()
 }
 
 export function deactivate(): void {

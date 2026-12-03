@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" role="img" aria-label="The code editor on the left and a round watch preview on the right">
+  <style>
+    .box { stroke: var(--vscode-foreground); stroke-width: 1.5; fill: none; }
+    .code { stroke: var(--vscode-descriptionForeground); stroke-width: 6; stroke-linecap: round; }
+    .accent { stroke: var(--vscode-textLink-foreground); stroke-width: 6; stroke-linecap: round; }
+    .face { stroke: var(--vscode-foreground); stroke-width: 2; fill: none; }
+    .strap { stroke: var(--vscode-descriptionForeground); stroke-width: 1.5; fill: none; }
+    .text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 15px; text-anchor: middle; }
+    .value { fill: var(--vscode-textLink-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 22px; text-anchor: middle; }
+  </style>
+  <rect class="box" x="20" y="30" width="190" height="200" rx="6"/>
+  <path class="code" d="M40 60 h90 M52 84 h120 M52 108 h70 M64 132 h100 M64 156 h60 M40 180 h40"/>
+  <path class="accent" d="M134 108 h40"/>
+  <rect class="box" x="226" y="30" width="154" height="200" rx="6"/>
+  <path class="strap" d="M282 52 v-14 h42 v14 M282 208 v14 h42 v-14"/>
+  <circle class="face" cx="303" cy="130" r="72"/>
+  <text class="text" x="303" y="112">Pace</text>
+  <text class="value" x="303" y="142">5:42</text>
+</svg>

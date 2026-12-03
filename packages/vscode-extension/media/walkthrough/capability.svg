@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" role="img" aria-label="A list of capabilities with checkboxes, two of them on">
+  <style>
+    .box { stroke: var(--vscode-foreground); stroke-width: 1.5; fill: none; }
+    .check { stroke: var(--vscode-textLink-foreground); stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .mono { fill: var(--vscode-foreground); font-family: var(--vscode-editor-font-family, monospace); font-size: 15px; }
+    .muted { fill: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; }
+    .text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 15px; }
+  </style>
+  <rect class="box" x="70" y="24" width="260" height="212" rx="6"/>
+  <text class="text" x="90" y="56">Capabilities</text>
+  <text class="muted" x="270" y="56">2 on</text>
+  <rect class="box" x="94" y="78" width="16" height="16" rx="3"/>
+  <path class="check" d="M97 86 l4 4 l7 -8"/>
+  <text class="mono" x="124" y="92">health</text>
+  <rect class="box" x="94" y="114" width="16" height="16" rx="3"/>
+  <path class="check" d="M97 122 l4 4 l7 -8"/>
+  <text class="mono" x="124" y="128">speech</text>
+  <rect class="box" x="94" y="150" width="16" height="16" rx="3"/>
+  <text class="mono" x="124" y="164">location</text>
+  <rect class="box" x="94" y="186" width="16" height="16" rx="3"/>
+  <text class="mono" x="124" y="200">notifications</text>
+</svg>

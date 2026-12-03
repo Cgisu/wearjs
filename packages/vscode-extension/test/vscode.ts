@@ -23,12 +23,23 @@ export enum TreeItemCollapsibleState {
   Expanded = 2,
 }
 
+export enum TreeItemCheckboxState {
+  Unchecked = 0,
+  Checked = 1,
+}
+
+export class MarkdownString {
+  constructor(public value = '') {}
+}
+
 export class TreeItem {
   description?: string
-  tooltip?: string
+  tooltip?: string | MarkdownString
   iconPath?: unknown
   contextValue?: string
   id?: string
+  checkboxState?: TreeItemCheckboxState
+  accessibilityInformation?: { label: string }
   constructor(
     public label: string,
     public collapsibleState: TreeItemCollapsibleState = TreeItemCollapsibleState.None,
@@ -65,6 +76,11 @@ export class ShellExecution {
     public args: unknown[],
     public options?: { cwd?: string },
   ) {}
+}
+
+export enum TaskScope {
+  Global = 1,
+  Workspace = 2,
 }
 
 export class Task {
@@ -106,9 +122,25 @@ export class Position {
 export class Range {
   start: Position
   end: Position
-  constructor(startLine: number, startCharacter: number, endLine: number, endCharacter: number) {
-    this.start = new Position(startLine, startCharacter)
-    this.end = new Position(endLine, endCharacter)
+  constructor(start: Position, end: Position)
+  constructor(startLine: number, startCharacter: number, endLine: number, endCharacter: number)
+  constructor(...args: (number | Position)[]) {
+    if (args[0] instanceof Position && args[1] instanceof Position) {
+      this.start = args[0]
+      this.end = args[1]
+    } else {
+      const [startLine, startCharacter, endLine, endCharacter] = args as number[]
+      this.start = new Position(startLine, startCharacter)
+      this.end = new Position(endLine, endCharacter)
+    }
+  }
+}
+
+/** The replacements of a workspace edit, as the tests read them. */
+export class WorkspaceEdit {
+  readonly replacements: { uri: Uri; range: Range; text: string }[] = []
+  replace(uri: Uri, range: Range, text: string): void {
+    this.replacements.push({ uri, range, text })
   }
 }
 
@@ -164,6 +196,44 @@ export const document = (fsPath: string, text = ''): TextDocumentLike => ({
   getText: () => text,
 })
 
+const offsetIn = (text: string, position: Position): number => {
+  const lines = text.split('\n')
+  let offset = 0
+  for (let line = 0; line < position.line; line++) {
+    offset += lines[line].length + 1
+  }
+  return offset + position.character
+}
+
+/** An open document that `workspace.applyEdit` changes and `save` records. */
+export class EditableDocument implements TextDocumentLike {
+  saved = 0
+  constructor(
+    public uri: Uri,
+    public text: string,
+    public isDirty = false,
+  ) {}
+  getText(): string {
+    return this.text
+  }
+  positionAt(offset: number): Position {
+    const before = this.text.slice(0, offset).split('\n')
+    return new Position(before.length - 1, before[before.length - 1].length)
+  }
+  async save(): Promise<boolean> {
+    this.saved++
+    this.isDirty = false
+    return true
+  }
+  apply(range: Range, text: string): void {
+    this.text =
+      this.text.slice(0, offsetIn(this.text, range.start)) +
+      text +
+      this.text.slice(offsetIn(this.text, range.end))
+    this.isDirty = true
+  }
+}
+
 /** What the tests read back: everything registered or executed through the stub. */
 export const calls = {
   commands: [] as string[],
@@ -174,6 +244,15 @@ export const calls = {
   treeViews: [] as string[],
   quickPicks: [] as unknown[],
   collections: [] as DiagnosticCollection[],
+  watchers: [] as string[],
+  edits: [] as WorkspaceEdit[],
+  errors: [] as string[],
+  executed: [] as { id: string; args: unknown[] }[],
+  statusItems: [] as { name: string; text: string; tooltip?: string; visible: boolean }[],
+  information: [] as string[],
+  terminals: [] as { options: { name: string; cwd: string }; sent: string[]; shown: boolean }[],
+  /** The data provider of each tree view, in the order of `treeViews`. */
+  devicesProviders: [] as unknown[],
 }
 
 export const settings: Record<string, unknown> = {}
@@ -184,13 +263,26 @@ export const state = {
   quickPickAnswer: undefined as unknown,
   isTrusted: true,
   textDocuments: [] as TextDocumentLike[],
+  /** What `workspace.openTextDocument` returns, by file path. */
+  documents: new Map<string, EditableDocument>(),
+  openDialogAnswer: undefined as Uri[] | undefined,
+  inputBoxAnswer: undefined as string | undefined,
+  informationAnswer: undefined as string | undefined,
+  /** Whether the tree views report themselves as visible. */
+  treeVisible: false,
 }
 
 /** Listeners registered for workspace events; `fire` calls them as the editor would. */
 export const listeners = {
   open: [] as ((document: TextDocumentLike) => void)[],
   save: [] as ((document: TextDocumentLike) => void)[],
+  checkbox: [] as ((event: { items: [unknown, TreeItemCheckboxState][] }) => unknown)[],
+  taskStart: [] as ((event: { execution: { task: Task } }) => void)[],
+  taskEnd: [] as ((event: { execution: { task: Task }; exitCode?: number }) => unknown)[],
 }
+
+/** Command handlers by id, so `commands.executeCommand` can call them. */
+export const handlers = new Map<string, (...args: unknown[]) => unknown>()
 
 export const reset = (): void => {
   calls.commands.length = 0
@@ -201,8 +293,22 @@ export const reset = (): void => {
   calls.treeViews.length = 0
   calls.quickPicks.length = 0
   calls.collections.length = 0
+  calls.watchers.length = 0
+  calls.edits.length = 0
+  calls.errors.length = 0
+  calls.executed.length = 0
+  calls.statusItems.length = 0
+  calls.information.length = 0
+  calls.terminals.length = 0
+  state.informationAnswer = undefined
+  state.treeVisible = false
+  calls.devicesProviders.length = 0
   listeners.open.length = 0
   listeners.save.length = 0
+  listeners.checkbox.length = 0
+  listeners.taskStart.length = 0
+  listeners.taskEnd.length = 0
+  handlers.clear()
   for (const key of Object.keys(settings)) {
     delete settings[key]
   }
@@ -212,26 +318,57 @@ export const reset = (): void => {
   state.quickPickAnswer = undefined
   state.isTrusted = true
   state.textDocuments = []
+  state.documents.clear()
+  state.openDialogAnswer = undefined
+  state.inputBoxAnswer = undefined
 }
 
 const disposable = { dispose: () => undefined }
 
 export const commands = {
-  registerCommand: (id: string): { dispose(): void } => {
+  registerCommand: (id: string, handler?: (...args: unknown[]) => unknown): { dispose(): void } => {
     calls.commands.push(id)
+    if (handler) {
+      handlers.set(id, handler)
+    }
     return disposable
   },
-  executeCommand: async (id: string, ...args: unknown[]): Promise<void> => {
+  executeCommand: async (id: string, ...args: unknown[]): Promise<unknown> => {
     if (id === 'setContext') {
       calls.contexts.push([String(args[0]), args[1]])
+      return undefined
     }
+    calls.executed.push({ id, args })
+    return handlers.get(id)?.(...args)
   },
 }
 
 export const tasks = {
-  executeTask: async (task: Task): Promise<void> => {
+  executeTask: async (task: Task): Promise<{ task: Task }> => {
     calls.tasks.push(task)
+    return { task }
   },
+  onDidStartTaskProcess: (listener: (event: { execution: { task: Task } }) => void) => {
+    listeners.taskStart.push(listener)
+    return disposable
+  },
+  onDidEndTaskProcess: (
+    listener: (event: { execution: { task: Task }; exitCode?: number }) => unknown,
+  ) => {
+    listeners.taskEnd.push(listener)
+    return disposable
+  },
+  onDidEndTask: () => disposable,
+}
+
+const watcher = (pattern: string) => {
+  calls.watchers.push(pattern)
+  return {
+    onDidCreate: () => disposable,
+    onDidChange: () => disposable,
+    onDidDelete: () => disposable,
+    dispose: () => undefined,
+  }
 }
 
 export const env = {
@@ -261,6 +398,24 @@ export const workspace = {
     listeners.save.push(listener)
     return disposable
   },
+  onDidChangeWorkspaceFolders: () => disposable,
+  onDidChangeConfiguration: () => disposable,
+  createFileSystemWatcher: watcher,
+  openTextDocument: async (uri: Uri): Promise<EditableDocument> => {
+    const found = state.documents.get(uri.fsPath)
+    if (!found) {
+      throw new Error(`no document ${uri.fsPath}`)
+    }
+    return found
+  },
+  applyEdit: async (edit: WorkspaceEdit): Promise<boolean> => {
+    calls.edits.push(edit)
+    // From the end, so the earlier ranges stay where they were.
+    for (const { uri, range, text } of [...edit.replacements].reverse()) {
+      state.documents.get(uri.fsPath)?.apply(range, text)
+    }
+    return true
+  },
 }
 
 export const languages = {
@@ -277,7 +432,13 @@ const makeStatusItem = () => ({
   name: '',
   command: '' as string | undefined,
   backgroundColor: undefined as ThemeColor | undefined,
-  show: () => undefined,
+  visible: false,
+  show() {
+    this.visible = true
+  },
+  hide() {
+    this.visible = false
+  },
   dispose: () => undefined,
 })
 
@@ -292,11 +453,26 @@ export const window = {
     appendLine: () => undefined,
     dispose: () => undefined,
   }),
-  createTreeView: (id: string) => {
+  createTreeView: (id: string, options: { treeDataProvider: unknown }) => {
     calls.treeViews.push(id)
-    return { onDidChangeVisibility: () => disposable, dispose: () => undefined }
+    calls.devicesProviders.push(options.treeDataProvider)
+    return {
+      visible: state.treeVisible,
+      onDidChangeVisibility: () => disposable,
+      onDidChangeCheckboxState: (
+        listener: (event: { items: [unknown, TreeItemCheckboxState][] }) => unknown,
+      ) => {
+        listeners.checkbox.push(listener)
+        return disposable
+      },
+      dispose: () => undefined,
+    }
   },
-  createStatusBarItem: makeStatusItem,
+  createStatusBarItem: () => {
+    const item = makeStatusItem()
+    calls.statusItems.push(item)
+    return item
+  },
   createWebviewPanel: (viewType: string, title: string, showOptions: unknown, options: unknown) => {
     calls.panels.push({ viewType, title, showOptions, options })
     return {
@@ -310,9 +486,36 @@ export const window = {
     calls.quickPicks.push(items)
     return state.quickPickAnswer
   },
-  showErrorMessage: async () => undefined,
+  showErrorMessage: async (message: string) => {
+    calls.errors.push(message)
+    return undefined
+  },
+  showOpenDialog: async (): Promise<Uri[] | undefined> => state.openDialogAnswer,
+  createTerminal: (options: { name: string; cwd: string }) => {
+    const terminal = { options, sent: [] as string[], shown: false }
+    calls.terminals.push(terminal)
+    return {
+      show: () => {
+        terminal.shown = true
+      },
+      sendText: (text: string) => {
+        terminal.sent.push(text)
+      },
+    }
+  },
+  showInputBox: async (options?: {
+    validateInput?: (value: string) => string | undefined
+  }): Promise<string | undefined> => {
+    const answer = state.inputBoxAnswer
+    return answer !== undefined && options?.validateInput?.(answer) === undefined
+      ? answer
+      : undefined
+  },
   showWarningMessage: async () => undefined,
-  showInformationMessage: async () => undefined,
+  showInformationMessage: async (message: string) => {
+    calls.information.push(message)
+    return state.informationAnswer
+  },
   setStatusBarMessage: (message: string) => {
     calls.statusMessages.push(message)
     return disposable

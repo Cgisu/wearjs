@@ -36,10 +36,17 @@
   "activationEvents": [
     "workspaceContains:**/wear.config.json"
   ],
+  "extensionKind": [
+    "workspace"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
       "description": "The extension runs the wear command installed in the project, which executes code from the workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "The extension runs the wear command on the project files, which needs them on a disk."
     }
   },
   "contributes": {
@@ -47,7 +54,8 @@
       {
         "command": "wear.sync",
         "title": "Sync",
-        "category": "wear.js"
+        "category": "wear.js",
+        "icon": "$(sync)"
       },
       {
         "command": "wear.run",
@@ -82,7 +90,8 @@
       {
         "command": "wear.addPlatform",
         "title": "Add Platform",
-        "category": "wear.js"
+        "category": "wear.js",
+        "icon": "$(add)"
       },
       {
         "command": "wear.refreshDevices",
@@ -104,6 +113,21 @@
       {
         "command": "wear.stopPreview",
         "title": "Stop Preview",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.createApp",
+        "title": "Create App",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.installCli",
+        "title": "Install @wearjs/cli",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.toggleCapability",
+        "title": "Turn Capability On or Off",
         "category": "wear.js"
       }
     ],
@@ -127,7 +151,7 @@
         "properties": {
           "command": {
             "type": "string",
-            "description": "The wear command that the task runs, for example sync or run watchos."
+            "description": "What the task runs, for example sync, run watchos or install @wearjs/cli."
           }
         }
       }
@@ -137,7 +161,14 @@
         {
           "id": "wear.devices",
           "name": "Wear Devices",
-          "when": "wear.active"
+          "when": "wear.active",
+          "icon": "$(watch)"
+        },
+        {
+          "id": "wear.project",
+          "name": "Wear Project",
+          "when": "wear.active",
+          "icon": "$(project)"
         }
       ]
     },
@@ -159,6 +190,36 @@
           "command": "wear.selectTarget",
           "when": "view == wear.devices && viewItem == wearDevice",
           "group": "navigation"
+        },
+        {
+          "command": "wear.sync",
+          "when": "view == wear.project && viewItem == wearPlatforms",
+          "group": "inline"
+        },
+        {
+          "command": "wear.sync",
+          "when": "view == wear.project && viewItem == wearPlatforms",
+          "group": "navigation"
+        },
+        {
+          "command": "wear.addPlatform",
+          "when": "view == wear.project && viewItem == wearPlatformMissing",
+          "group": "inline"
+        },
+        {
+          "command": "wear.addPlatform",
+          "when": "view == wear.project && viewItem == wearPlatformMissing",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "wear.installCli",
+          "when": "wear.state == ready || wear.state == noCli"
+        },
+        {
+          "command": "wear.toggleCapability",
+          "when": "wear.state == ready"
         }
       ]
     },
@@ -176,6 +237,97 @@
       {
         "language": "typescript",
         "path": "./dist/snippets/wear.json"
+      }
+    ],
+    "viewsWelcome": [
+      {
+        "view": "wear.devices",
+        "contents": "Watches, simulators and emulators show here in a folder with a wear.config.json. You can [create a wear.js app](command:wear.createApp) in a new folder, or read the [getting started guide](https://github.com/cgisu/wearjs/blob/main/docs/guide/getting-started.md) first.",
+        "when": "wear.state == noProject"
+      },
+      {
+        "view": "wear.devices",
+        "contents": "The wear command did not start in this project. [Install @wearjs/cli](command:wear.installCli) with the package manager the project uses, or change the [CLI command setting](command:workbench.action.openSettings?%5B%22wearjs.cliCommand%22%5D). The [requirements](https://github.com/cgisu/wearjs/blob/main/packages/vscode-extension/README.md#requirements) list what the extension needs.",
+        "when": "wear.state == noCli"
+      },
+      {
+        "view": "wear.project",
+        "contents": "Platforms and capabilities show here in a folder with a wear.config.json. You can [create a wear.js app](command:wear.createApp) in a new folder, or read the [getting started guide](https://github.com/cgisu/wearjs/blob/main/docs/guide/getting-started.md) first.",
+        "when": "wear.state == noProject"
+      },
+      {
+        "view": "wear.project",
+        "contents": "The wear command did not start in this project. [Install @wearjs/cli](command:wear.installCli) with the package manager the project uses, or change the [CLI command setting](command:workbench.action.openSettings?%5B%22wearjs.cliCommand%22%5D). The [requirements](https://github.com/cgisu/wearjs/blob/main/packages/vscode-extension/README.md#requirements) list what the extension needs.",
+        "when": "wear.state == noCli"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "wear.start",
+        "title": "Get Started with wear.js",
+        "description": "Build, preview, inspect and run a watch app for Apple Watch and Wear OS.",
+        "steps": [
+          {
+            "id": "create",
+            "title": "Create an app",
+            "description": "Make a new folder with a ``wear.config.json``, a starter app and its ``package.json``. It runs ``npm create wear@latest`` in a task.\n[Create an App](command:wear.createApp)",
+            "media": {
+              "svg": "media/walkthrough/create.svg",
+              "altText": "A new app folder holding wear.config.json, package.json and the app directory."
+            },
+            "completionEvents": [
+              "onCommand:wear.createApp",
+              "onContext:wear.state == ready"
+            ]
+          },
+          {
+            "id": "preview",
+            "title": "Open the preview",
+            "description": "See the app in a watch frame beside the code. The preview runs ``wear dev`` and reloads when you save.\n[Open the Preview](command:wear.openPreview)",
+            "media": {
+              "svg": "media/walkthrough/preview.svg",
+              "altText": "The code editor on the left and a round watch preview on the right."
+            },
+            "completionEvents": [
+              "onCommand:wear.openPreview"
+            ]
+          },
+          {
+            "id": "inspect",
+            "title": "Inspect a screen",
+            "description": "The preview panel holds the inspector. Select a node in its Tree tab to see the props it was drawn with; the State and Bridge tabs show the stores and the plugin calls.\n[Open the Inspector](command:wear.openPreview)",
+            "media": {
+              "svg": "media/walkthrough/inspect.svg",
+              "altText": "The inspector next to the watch preview, with a tree of screen nodes and the props of the selected one."
+            }
+          },
+          {
+            "id": "run",
+            "title": "Run on a watch",
+            "description": "Select a watch, simulator or emulator in the Wear Devices view, then run. ``wear run`` syncs, builds and installs the app.\n[Run the App](command:wear.run)",
+            "media": {
+              "svg": "media/walkthrough/run.svg",
+              "altText": "An arrow from the project to a watch, a simulator and an emulator."
+            },
+            "completionEvents": [
+              "onCommand:wear.run",
+              "onCommand:wear.runWatch",
+              "onCommand:wear.runSimulator"
+            ]
+          },
+          {
+            "id": "capability",
+            "title": "Turn on a capability",
+            "description": "Capabilities such as health or location add the native handler and the permissions a build needs. Turning one on edits ``wear.config.json`` and runs ``wear sync``; the Wear Project view lists them all.\n[Turn On a Capability](command:wear.toggleCapability)",
+            "media": {
+              "svg": "media/walkthrough/capability.svg",
+              "altText": "A list of capabilities with checkboxes, two of them on."
+            },
+            "completionEvents": [
+              "onCommand:wear.toggleCapability"
+            ]
+          }
+        ]
       }
     ]
   },

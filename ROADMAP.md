@@ -380,8 +380,9 @@ of the following hold.
   beside the preview), and the Chrome extension, which still needs a check
   in a browser's own DevTools and a store listing, and the VS Code
   extension (commands, devices view, preview panel, configuration schema,
-  snippets, diagnostics from `wear doctor` and `wear sync --check`), which
-  still needs a run in the editor and a Marketplace listing. Device
+  snippets, diagnostics from `wear doctor` and `wear sync --check`, a
+  project view with capability toggles, welcome text, and a walkthrough),
+  which still needs a run in the editor and a Marketplace listing. Device
   sessions are half in place: the dev server relays a device's events and
   commands, and the page mirrors a device and points the inspector at it,
   and the watchOS shell connects in development

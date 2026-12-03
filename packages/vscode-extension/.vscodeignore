@@ -1,4 +1,4 @@
-# Only dist, the manifest, the README and the LICENSE belong in a package.
+# Only dist, media (the walkthrough images), the manifest, the README and the LICENSE belong in a package.
 .vscode/**
 node_modules/**
 scripts/**

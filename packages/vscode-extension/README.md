@@ -26,6 +26,16 @@ confirmed.
   `WText`, `WMetric`, and so on), generated from the UI package's node specs, with a
   tab stop for each prop in the documented order.
 - Diagnostics in the Problems panel, from the CLI (see below).
+- A `Wear Project` view under `Wear Devices`: the platforms and what can be told about
+  their sync state, and the capabilities of `wear.config.json` as checkboxes (see
+  below).
+- A second status bar item for `wear sync`: a spinner while a sync task runs, then
+  `wear: synced`, `wear: needs sync` or `wear: sync failed`. A click runs `wear sync`.
+- Welcome text in both views when the workspace has no `wear.config.json` (links to
+  create an app and to the guide) or when the CLI does not start in the project (a
+  link that installs it).
+- A walkthrough, `Get Started with wear.js`, of five steps: create an app, open the
+  preview, inspect a screen, run on a watch, turn on a capability.
 
 ## Requirements
 
@@ -38,6 +48,10 @@ confirmed.
 - Visual Studio Code 1.93 or later.
 - A trusted workspace: the extension runs the project's `wear` command, which executes
   code from the workspace, so it is disabled in restricted mode.
+- Files on a disk: virtual workspaces (a repository opened from the web without a
+  checkout) are not supported. In a remote window (SSH, a container, WSL) the
+  extension runs on the remote side, where the project and its CLI are
+  (`extensionKind` is `workspace`).
 
 ## Commands
 
@@ -56,6 +70,13 @@ All commands are in the category `wear.js`.
 | Refresh Devices              | `wear devices --json`, shown in the view                      |
 | Select Target                | picks the target for Run and Build                            |
 | Open Preview, Stop Preview   | `wear dev --port 0 --embed` in a panel                        |
+| Create App                   | `npm create wear@latest <name>` in a folder you pick          |
+| Install @wearjs/cli          | the project's package manager adds the CLI (see below)        |
+| Turn Capability On or Off    | edits `capabilities` in `wear.config.json`, then `wear sync`  |
+
+Create App can run in any window. Install @wearjs/cli shows in the command palette in a
+folder with a `wear.config.json`, and Turn Capability On or Off once the CLI starts
+there.
 
 With several workspace folders, or a `wear.config.json` in a subfolder, the project is
 the nearest folder with a `wear.config.json` above the active file, else the first
@@ -64,6 +85,76 @@ message shows which project a command acts on.
 
 `wear run` has no option to choose one simulator, so a simulator target selects the
 platform; a physical watch is passed by name.
+
+## Getting a project ready
+
+The views are shown once the extension is active: in a workspace with a
+`wear.config.json`, or after one of its commands ran. When they have nothing to show,
+they say why:
+
+- **No `wear.config.json`.** Links to `Create App` and to the getting started guide.
+  Create App asks for a parent folder and a folder name (a new or empty folder, as
+  create-wear requires; letters, digits, dots, dashes and underscores), runs
+  `npm create wear@latest <name>` there as a task, and offers to open the new folder
+  when it ends without an error. In a window without a folder, where a task has no
+  scope to run in, the command runs in a terminal instead and the offer is not made.
+- **The CLI does not start.** On activation, and again when the `wearjs.cliCommand`
+  setting or a `package.json` changes, the extension runs `wear --version` in the
+  project. When the command cannot be started or exits with an error (with the
+  default `npx --no -- wear`, npx exits with 1 when the CLI is not installed), both
+  views offer `Install @wearjs/cli`. It runs the project's package manager as a task:
+  the `packageManager` field of the nearest `package.json`, else the nearest
+  lockfile (`pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`,
+  `package-lock.json`), looked for from the project folder up to the workspace
+  folder, else npm. pnpm gets `--workspace-root` when the project folder holds
+  `pnpm-workspace.yaml`. The check runs again when the install ends.
+
+## Wear Project view
+
+| Item         | Shows                                                    | Actions      |
+| ------------ | -------------------------------------------------------- | ------------ |
+| Platforms    | watchOS and Wear OS                                      | Sync         |
+| a platform   | its state (below)                                        | Add Platform |
+| Capabilities | how many are on                                          |              |
+| a capability | a checkbox; `default` when the file does not set the key |              |
+
+Add Platform shows only on a platform that is not added. The list of capabilities,
+their descriptions (the tooltip) and their defaults come from the CLI's schema that
+ships with the extension, so a capability the CLI adds appears with the next build.
+The view refreshes when a `wear.config.json` or a `platforms/*/.wear/generated.json`
+changes and when a sync, run or build task ends.
+
+A checkbox, or `wear.js: Turn Capability On or Off`, sets `capabilities.<name>` in
+`wear.config.json` through an edit of the open document: only that value changes, or
+the key is added at the end of `capabilities` (which is created when missing) with the
+indentation, line endings and comments of the file kept. The file is saved, and
+`wear sync` runs when the project has a platform. A file with other unsaved changes is
+edited and left unsaved; a file that is not a JSON object is not changed.
+
+`wear sync` rewrites a generated file only when its content changes, so the age of the
+files cannot prove that a sync is missing. The extension records, per project and
+platform, the `wear.config.json` that each successful task it saw synced: `wear sync`
+for every platform, `wear run <platform>` and `wear build <platform>` for theirs. A
+platform shows:
+
+| State        | When                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `not added`  | there is no `platforms/<name>`                                                                                                          |
+| `not synced` | `platforms/<name>` has no `.wear/generated.json`                                                                                        |
+| `needs sync` | the list was written by another CLI version than `wear --version` reports, or `wear.config.json` changed after a sync the extension ran |
+| `synced`     | a sync the extension ran saw the current `wear.config.json`, or a generated file is newer than it                                       |
+| `added`      | none of these can be told, for example after a sync in a terminal that changed no file                                                  |
+
+The status bar item follows the same states, and shows the result of the last sync
+task the extension saw (from a command, the view, or `tasks.json`).
+
+## Walkthrough
+
+`Get Started with wear.js` in the editor's Welcome page has five steps, each with one
+action: Create an App, Open the Preview, Open the Inspector, Run the App, Turn On a
+Capability. A step is checked off when its command runs; the first one also when the
+workspace has a project whose CLI starts. The images are SVG drawn with the theme's
+colours.
 
 ## Diagnostics
 
@@ -142,23 +233,30 @@ extension started. A request without it is refused as before.
 
 ## Layout
 
-| Path                 | Role                                                              |
-| -------------------- | ----------------------------------------------------------------- |
-| `src/extension.ts`   | Activation and wiring of commands, views, preview and diagnostics |
-| `src/cli.ts`         | Command lines, from the setting and the target                    |
-| `src/devices.ts`     | Device parsing, grouping, status text                             |
-| `src/devserver.ts`   | Parser for the two lines `wear dev --embed` prints                |
-| `src/diagnostics.ts` | Diagnostics: events, runs and the `wear` collection               |
-| `src/findings.ts`    | `wear doctor --json`: parsing and placing configuration findings  |
-| `src/jsonpath.ts`    | Where a key path is in the text of `wear.config.json`             |
-| `src/bundlecheck.ts` | `wear sync --check --json`: parsing and placing bundle problems   |
-| `src/runqueue.ts`    | Debounced runs, one at a time, with stale results dropped         |
-| `src/output.ts`      | Reading the JSON a CLI command printed, at any exit code          |
-| `src/preview.ts`     | One preview per project: process, panel, failure reporting        |
-| `src/webview.ts`     | The panel's HTML and policy                                       |
-| `src/tree.ts`        | The Wear Devices view                                             |
-| `src/build/`         | Build: bundle, schema copy, snippets, icon                        |
-| `test/vscode.ts`     | Stand-in for the `vscode` module in tests                         |
+| Path                   | Role                                                              |
+| ---------------------- | ----------------------------------------------------------------- |
+| `src/extension.ts`     | Activation and wiring of commands, views, preview and diagnostics |
+| `src/cli.ts`           | Command lines, from the setting and the target                    |
+| `src/devices.ts`       | Device parsing, grouping, status text                             |
+| `src/devserver.ts`     | Parser for the two lines `wear dev --embed` prints                |
+| `src/diagnostics.ts`   | Diagnostics: events, runs and the `wear` collection               |
+| `src/findings.ts`      | `wear doctor --json`: parsing and placing configuration findings  |
+| `src/jsonpath.ts`      | Where a key path is in the text of `wear.config.json`             |
+| `src/bundlecheck.ts`   | `wear sync --check --json`: parsing and placing bundle problems   |
+| `src/runqueue.ts`      | Debounced runs, one at a time, with stale results dropped         |
+| `src/output.ts`        | Reading the JSON a CLI command printed, at any exit code          |
+| `src/preview.ts`       | One preview per project: process, panel, failure reporting        |
+| `src/webview.ts`       | The panel's HTML and policy                                       |
+| `src/tree.ts`          | The Wear Devices view                                             |
+| `src/projecttree.ts`   | The Wear Project view                                             |
+| `src/platformstate.ts` | What the files of `platforms/<name>` say about a platform         |
+| `src/capabilities.ts`  | Capabilities from the bundled schema, and their state in a file   |
+| `src/jsonedit.ts`      | One value of `wear.config.json` changed as text, comments kept    |
+| `src/setup.ts`         | Create App, Install @wearjs/cli, the CLI check, the view states   |
+| `src/syncstatus.ts`    | The sync item of the status bar                                   |
+| `media/walkthrough/`   | The walkthrough images                                            |
+| `src/build/`           | Build: bundle, schema copy, snippets, icon                        |
+| `test/vscode.ts`       | Stand-in for the `vscode` module in tests                         |
 
 ## License
 

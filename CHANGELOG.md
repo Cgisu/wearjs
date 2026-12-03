@@ -39,6 +39,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The VS Code extension has a `Wear Project` view under `Wear Devices`: the
+  platforms with what the files tell about their sync state (`not added`,
+  `not synced`, `needs sync`, `synced`, `added`), with Sync and Add Platform,
+  and the capabilities of `wear.config.json` as checkboxes. Names,
+  descriptions and defaults come from the bundled CLI schema. A checkbox, or
+  `wear.js: Turn Capability On or Off`, changes only that value in the file,
+  keeping its formatting and comments, saves it and runs `wear sync` when a
+  platform is added. A second status bar item shows a spinner while a
+  `wear sync` task runs and the result after it.
+- Welcome text in both views of the extension: without a `wear.config.json`,
+  links to `wear.js: Create App` (`npm create wear@latest <name>` in a folder
+  you pick, as a task) and to the guide; when the CLI does not start in the
+  project (`wear --version` fails), a link to `wear.js: Install @wearjs/cli`,
+  which runs the package manager of the project's lockfile or
+  `packageManager` field. A walkthrough, `Get Started with wear.js`, of five
+  steps with theme-coloured images.
+- The extension declares that it does not support virtual workspaces and
+  runs on the workspace side of a remote window (`extensionKind`).
 - Diagnostics in the VS Code extension, in a collection named `wear`: the
   configuration findings of `wear doctor --json` on `wear.config.json` when
   it is opened or saved, placed at the key they are about, and the errors and

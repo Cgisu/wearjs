@@ -1,25 +1,25 @@
 import * as vscode from 'vscode'
 import { deviceDescription, groupDevices, isReady } from './devices'
 import type { DeviceGroup } from './devices'
-import type { Platform, Target } from './cli'
+import type { Target } from './cli'
+import { PLATFORM_TITLE } from './platformstate'
 
 export const DEVICES_VIEW_ID = 'wear.devices'
 /** The `viewItem` the menus in package.json match to offer Select Target. */
 export const DEVICE_CONTEXT = 'wearDevice'
 
 /** What the view shows: a list, a failure message, or nothing yet. */
+/** `none` shows no items, so the view's welcome text (no project, no CLI) appears instead. */
 export type DevicesState =
-  { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'devices'; devices: Target[] }
+  | { kind: 'none' }
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'devices'; devices: Target[] }
 
 export type TreeNode =
   | { kind: 'group'; group: DeviceGroup }
   | { kind: 'device'; device: Target }
   | { kind: 'message'; text: string; error: boolean }
-
-const PLATFORM_TITLE: Record<Platform, string> = {
-  watchos: 'Apple watchOS',
-  wearos: 'Google Wear OS',
-}
 
 export const isDeviceNode = (value: unknown): value is Extract<TreeNode, { kind: 'device' }> =>
   typeof value === 'object' && value !== null && (value as TreeNode).kind === 'device'
@@ -44,6 +44,8 @@ export class DeviceTreeProvider implements vscode.TreeDataProvider<TreeNode> {
   getChildren(element?: TreeNode): TreeNode[] {
     if (!element) {
       switch (this.state.kind) {
+        case 'none':
+          return []
         case 'loading':
           return [{ kind: 'message', text: 'Looking for devices...', error: false }]
         case 'error':

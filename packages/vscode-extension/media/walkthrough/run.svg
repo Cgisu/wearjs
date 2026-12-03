@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" role="img" aria-label="An arrow from the project to a watch, a simulator and an emulator">
+  <style>
+    .box { stroke: var(--vscode-foreground); stroke-width: 1.5; fill: none; }
+    .face { stroke: var(--vscode-foreground); stroke-width: 2; fill: none; }
+    .arrow { stroke: var(--vscode-textLink-foreground); stroke-width: 2; fill: none; }
+    .head { fill: var(--vscode-textLink-foreground); }
+    .text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 14px; }
+    .muted { fill: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; }
+  </style>
+  <rect class="box" x="20" y="90" width="120" height="80" rx="6"/>
+  <text class="text" x="36" y="124">Project</text>
+  <text class="muted" x="36" y="148">wear run</text>
+  <path class="arrow" d="M140 130 C 180 130, 190 60, 236 60"/>
+  <path class="arrow" d="M140 130 H 236"/>
+  <path class="arrow" d="M140 130 C 180 130, 190 200, 236 200"/>
+  <path class="head" d="M236 54 l10 6 l-10 6 z M236 124 l10 6 l-10 6 z M236 194 l10 6 l-10 6 z"/>
+  <rect class="face" x="256" y="38" width="36" height="44" rx="10"/>
+  <text class="text" x="304" y="66">Watch</text>
+  <rect class="face" x="256" y="108" width="36" height="44" rx="10" stroke-dasharray="4 3"/>
+  <text class="text" x="304" y="136">Simulator</text>
+  <circle class="face" cx="274" cy="200" r="20" stroke-dasharray="4 3"/>
+  <text class="text" x="304" y="206">Emulator</text>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" role="img" aria-label="The inspector next to the watch preview, with a tree of screen nodes and the props of the selected one">
+  <style>
+    .box { stroke: var(--vscode-foreground); stroke-width: 1.5; fill: none; }
+    .face { stroke: var(--vscode-foreground); stroke-width: 2; fill: none; }
+    .mono { fill: var(--vscode-foreground); font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; }
+    .muted { fill: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; }
+    .selected { fill: var(--vscode-textLink-foreground); opacity: 0.18; }
+    .mark { stroke: var(--vscode-textLink-foreground); stroke-width: 2; fill: none; }
+  </style>
+  <circle class="face" cx="86" cy="130" r="62"/>
+  <rect class="mark" x="50" y="112" width="72" height="34" rx="4"/>
+  <rect class="box" x="170" y="30" width="210" height="200" rx="6"/>
+  <text class="mono" x="186" y="60">screen Run</text>
+  <rect class="selected" x="176" y="70" width="198" height="22" rx="3"/>
+  <text class="mono" x="202" y="86">metric Pace</text>
+  <text class="mono" x="202" y="110">button Lap</text>
+  <path class="box" d="M176 124 h198"/>
+  <text class="muted" x="186" y="150">label</text>
+  <text class="mono" x="250" y="150">Pace</text>
+  <text class="muted" x="186" y="174">value</text>
+  <text class="mono" x="250" y="174">5:42</text>
+  <text class="muted" x="186" y="198">unit</text>
+  <text class="mono" x="250" y="198">/km</text>
+</svg>

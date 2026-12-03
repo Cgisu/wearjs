@@ -169,7 +169,18 @@ pnpm install
 pnpm build
 ```
 
-Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+
+### Project view, welcome text, and walkthrough
+
+The Explorer has a second view, Wear Project, under Wear Devices:
+
+- **Platforms.** watchOS and Wear OS, each `not added`, `not synced`, `needs sync`, `synced`, or `added`. Sync is on the Platforms row and Add Platform on a platform that is not added. Because `wear sync` rewrites a file only when its content changes, `needs sync` is shown only when it is certain: the generated files' list was written by another CLI version, or `wear.config.json` changed after a sync the extension ran. A status bar item next to the target shows a spinner while a `wear sync` task runs and the result after it.
+- **Capabilities.** One checkbox per capability of `wear.config.json`, from the CLI's schema that ships with the extension, with its description as the tooltip and `default` when the file does not set it. A change edits only that value of the file (or adds the key at the end of `capabilities`), keeps its formatting and comments, saves it, and runs `wear sync` when a platform is added. `wear.js: Turn Capability On or Off` does the same from the command palette.
+
+When a view has nothing to show it says why. Without a `wear.config.json` it links to `wear.js: Create App`, which runs `npm create wear@latest <name>` in a folder you pick, and to [Getting started](getting-started.md). When the CLI command does not start in the project (the extension runs `wear --version` to find out), it links to `wear.js: Install @wearjs/cli`, which adds the CLI with the package manager the project uses, read from the `packageManager` field or the lockfile.
+
+The walkthrough `Get Started with wear.js` on the editor's Welcome page has five steps: create an app, open the preview, inspect a screen, run on a watch, and turn on a capability.
 
 ### Diagnostics in the editor
 

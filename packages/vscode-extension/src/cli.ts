@@ -80,6 +80,8 @@ const words = (label: string, ...rest: Arg[]): Subcommand => ({
 })
 
 export const syncCommand = (): Subcommand => words('sync')
+/** `wear --version`: starts no tooling, so it shows whether the CLI command starts at all. */
+export const versionCommand = (): Subcommand => words('--version')
 export const doctorCommand = (): Subcommand => words('doctor')
 /** `wear doctor --json`: the configuration findings shown on `wear.config.json`. */
 export const doctorJsonCommand = (): Subcommand => words('doctor', plain('--json'))
