@@ -1,6 +1,6 @@
 # @wearjs/plugin-location
 
-The watch's position with one shape on every watch:
+The watch's position:
 [Core Location](https://developer.apple.com/documentation/corelocation) on
 watchOS and the
 [fused location provider](https://developer.android.com/training/wearables/apps/location-detection)
@@ -56,7 +56,7 @@ Optional fields are left out when the fix has no valid value.
 
 ## Native handler contract
 
-Both shells register a `Location` handler. A call made while the capability
+Each shell registers a `Location` handler. A call made while the capability
 is off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.location`.
 
 | Method               | Args                                      | Result                                                         |

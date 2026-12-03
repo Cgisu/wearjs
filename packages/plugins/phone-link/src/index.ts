@@ -11,7 +11,7 @@ import {
 
 /**
  * A message is a JSON-serializable map exchanged with the paired phone.
- * The same shape crosses the wire on both platforms; keep values to JSON
+ * The same shape crosses the wire on each platform; keep values to JSON
  * primitives so WatchConnectivity and the Data Layer can both carry them.
  */
 export type PhoneMessage = Record<string, unknown>
@@ -64,10 +64,10 @@ export const checkPayload = (
 }
 
 /**
- * One phone-connectivity API for every watch. Two native transports sit
- * behind it — WatchConnectivity (WCSession) on watchOS and the Wear OS Data
- * Layer (MessageClient / DataClient / NodeClient) — normalized to the same
- * JSON message shape here so app code never branches per platform.
+ * Messages to and from the companion phone app, over WatchConnectivity
+ * (WCSession) on watchOS and the Wear OS Data Layer (MessageClient /
+ * DataClient / NodeClient), normalized to the same JSON message shape so app
+ * code does not branch per platform.
  */
 export interface PhoneLinkPlugin {
   /**
@@ -111,7 +111,7 @@ interface QueuedMessage {
 type MessageListener = (data: PhoneMessage) => void
 
 /**
- * Watch implementation: bridge calls and events handled by the shell natively.
+ * Watch implementation: bridge calls and events handled by the shell.
  *
  * Queued messages from the phone wait in the shell's inbox. They are pulled
  * with `takeQueued` once a `message` listener exists and whenever the shell

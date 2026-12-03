@@ -49,11 +49,11 @@ Every plugin call can fail: the capability is off in a build, the watch lacks th
 - `SignIn.getAvailability()` decides which sign-in buttons are shown. A failed sign-in is read against `SIGN_IN_MESSAGES`: a closed sheet shows nothing, Sign in with Apple that is not set up and an unreachable phone each show a line.
 - A call to a plugin whose capability is off fails with `<Plugin> is disabled: …`. `app/errors.ts` recognizes it, and the app hides that feature.
 
-A test in the repository bundles the app for both shells, runs each bundle on an engine without `Proxy`, and drives a run twice: once with every plugin answering, once with every plugin turned off.
+A test in the repository bundles the app for each shell, runs each bundle on an engine without `Proxy`, and drives a run twice: once with every plugin answering, once with every plugin turned off.
 
 ## Run it
 
-The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository, `npx jest --selectProjects examples` runs the unit tests, `npx jest --selectProjects docs` bundles the app for both shells and drives it, and `pnpm typecheck` checks its types. In a project that has the packages installed:
+The packages are not on npm yet, so `npm install` in this folder cannot resolve them. Inside the repository, `npx jest --selectProjects examples` runs the unit tests, `npx jest --selectProjects docs` bundles the app for each shell and drives it, and `pnpm typecheck` checks its types. In a project that has the packages installed:
 
 ```sh
 npx wear dev

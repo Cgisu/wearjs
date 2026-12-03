@@ -15,7 +15,7 @@ body:
       label: Proposed API or behavior
       description: >
         Sketch the config, CLI command, DSL node, or plugin API. New DSL
-        nodes need a story for BOTH renderers (SwiftUI and Compose).
+        nodes need a story for each renderer (SwiftUI and Compose).
   - type: textarea
     id: platforms
     attributes:

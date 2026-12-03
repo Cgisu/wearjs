@@ -45,7 +45,7 @@ describe('the all-capabilities fixture of CI', () => {
     expect(config.network?.allow?.length).toBeGreaterThan(0)
   })
 
-  it('generates both shells, with a google-services.json for the app id and no real key', () => {
+  it('generates each shell, with a google-services.json for the app id and no real key', () => {
     const config = loadConfig(FIXTURE)
     expect(text(generate('watchos', config, FIXTURE), 'WearRuntime.swift')).toContain(
       'registerAttestationPlugin()',
@@ -200,7 +200,7 @@ describe('the Wear OS runtime lifetime', () => {
 })
 
 describe('bundled images', () => {
-  it('log a failure in debug builds only, on both platforms', () => {
+  it('log a failure in debug builds only, on each platform', () => {
     const swiftLog = renderTreeViewSwift.indexOf('print("[wear] image')
     expect(renderTreeViewSwift.lastIndexOf('#if DEBUG', swiftLog)).toBeGreaterThan(
       renderTreeViewSwift.lastIndexOf('#endif', swiftLog),
@@ -212,7 +212,7 @@ describe('bundled images', () => {
 })
 
 describe('native permission checks', () => {
-  it('reads the motion permission without asking, on both platforms', () => {
+  it('reads the motion permission without asking, on each platform', () => {
     expect(wearMotionSwift).toContain(
       'case "checkPermissions":\n        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)',
     )

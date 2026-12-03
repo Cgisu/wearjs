@@ -7,14 +7,14 @@ A wear.js app does not run in a browser or in Node.js. The watchOS shell runs th
 `wear sync` turns the app into one script per platform in three stages.
 
 1. **Bundle.** esbuild bundles `<appDir>/app.js` (or `<appDir>/app.ts`, whose types it removes without checking them) and everything it imports, including `@wearjs/ui`, into one script (an IIFE) with the target set to ES2017. It resolves a package's ES module build where the package offers one (the `module` export condition, or the `module` field before `main`), which the wear.js packages do, so code the app does not use is left out. It defines `__WEAR_DEV__` as `false`, so the code that only development builds take is removed, the developer-tools hook among it.
-2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to both shells; QuickJS runs it identically.
+2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to every shell; QuickJS runs it identically.
 3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
 
 The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. Before it is copied, the lowered script is checked against what the engines of the added platforms lack ([Checked at build time](#checked-at-build-time)). `wear sync --check` runs the same stages and writes nothing: it prints the errors and the warnings that esbuild and that check report, with their file, line, and column where they are known (`--json` for editors). An esbuild warning, such as a BigInt literal that the ES2017 target cannot express, does not stop `wear sync`, which does not print it. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
 
 ## Syntax
 
-Write modern JavaScript. Arrow functions, classes, default and destructured parameters, spread, optional chaining (`?.`), nullish coalescing (`??`), template literals, `async` and `await`, and generators are rewritten by stage 1 or 2, so they work on both engines. The starter app uses `??` (`params.workout ?? '-'`), and the tutorial app uses array spread and an `async` function.
+Write modern JavaScript. Arrow functions, classes, default and destructured parameters, spread, optional chaining (`?.`), nullish coalescing (`??`), template literals, `async` and `await`, and generators are rewritten by stage 1 or 2, so they work on each engine. The starter app uses `??` (`params.workout ?? '-'`), and the tutorial app uses array spread and an `async` function.
 
 The pipeline rewrites syntax only. It adds no library functions, so what the engines provide at run time is what the script can call.
 
@@ -29,7 +29,7 @@ The pipeline rewrites syntax only. It adds no library functions, so what the eng
 
 ## Checked at build time
 
-`wear sync` parses the lowered script and compares it with the list above, for the engines of the platforms the project has added. A project with both platforms is checked for both, even when one platform is synced: the same script goes to both. Only Rhino has measured gaps so far.
+`wear sync` parses the lowered script and compares it with the list above, for the engines of the platforms the project has added. A project with several platforms is checked for each of them, even when one platform is synced: the same script goes to all of them. Only Rhino has measured gaps so far.
 
 | What the script contains                                                                       | Result                                                                                                                               |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -51,7 +51,7 @@ A watch engine cannot parse the bundle; nothing was written.
 
 ## Globals the shells define
 
-`bootstrap.js` runs before the app in both shells and defines these on the global object.
+`bootstrap.js` runs before the app in each shell and defines these on the global object.
 
 | Global                                                         | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,12 +86,12 @@ defineApp({
 
 - **Time.** An evaluation that runs longer than 10 seconds is aborted and the runtime stays usable. The error is `script exceeded the 10 second execution limit`. The limit is per evaluation, not per app lifetime: the script's startup is one, and each call the shell makes into the script after that is another.
 - **Memory.** The watchOS engine heap is capped at 64 MB. An evaluation that runs out of memory reports `script failed: out of memory or uncatchable error`.
-- **Recursion.** Too deep a recursion of script functions fails as an error the script can catch on both platforms, and the runtime stays usable. On watchOS QuickJS reports `InternalError: stack overflow`; it runs on a thread with a 4 MiB stack and stops at 3 MiB. On Wear OS a script may nest 10,000 calls before Rhino reports `Exceeded maximum stack depth`.
+- **Recursion.** Too deep a recursion of script functions fails as an error the script can catch on each platform, and the runtime stays usable. On watchOS QuickJS reports `InternalError: stack overflow`; it runs on a thread with a 4 MiB stack and stops at 3 MiB. On Wear OS a script may nest 10,000 calls before Rhino reports `Exceeded maximum stack depth`.
 - **Nested data.** On watchOS, `JSON.parse` of too deeply nested text throws a `SyntaxError` (`stack overflow`), and `JSON.stringify` of too deeply nested values an `InternalError`; the script can catch both. On Wear OS, recursion inside the engine's own code, such as `JSON.parse` of deeply nested text, runs out of the thread's stack before the script's `catch` is reached: the shell ends that call, logs `script exceeded the stack: recursion or nesting is too deep` in debug builds, and the app keeps working.
 - **Response size.** `fetch` reads at most 8 MB of a response body; a larger body rejects the promise with `response body exceeds the 8 MB fetch limit`.
 - **Logs.** A failed evaluation is logged with its message in debug builds only; a release build logs that it failed and in which file, and no `console` output.
-- **Threads.** Scripts run on one thread on both platforms, so callbacks never run in parallel. A long synchronous loop delays every timer and every tap.
-- **Network.** Requests are subject to the network policy. A request fails after 30 seconds without an answer or data on both platforms (on Wear OS, 30 second connect and read timeouts), and follows at most five redirects.
+- **Threads.** Scripts run on one thread on each platform, so callbacks never run in parallel. A long synchronous loop delays every timer and every tap.
+- **Network.** Requests are subject to the network policy. A request fails after 30 seconds without an answer or data on each platform (on Wear OS, 30 second connect and read timeouts), and follows at most five redirects.
 - **Code.** The watchOS shell executes only the JavaScript bundled with the app. There is no path for downloading code.
 
 The shells' and the CLI's code is the source for these limits; the vendor documentation for the platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).

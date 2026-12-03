@@ -2,11 +2,11 @@ import type { GeneratedFile, PlatformName } from './types'
 
 /**
  * What a development bundle starts with and a production bundle never does
- * (bundleIdLine in commands/sync.ts). The release checks of both shells read it.
+ * (bundleIdLine in commands/sync.ts). The release check of each shell reads it.
  */
 export const DEV_BUNDLE_MARKER = 'var __WEAR_BUNDLE_ID__'
 
-/** The message both release checks give for a development bundle. */
+/** The message each release check gives for a development bundle. */
 export const devBundleMessage = (file: string, platform: PlatformName): string =>
   `${file} is a development bundle (from "wear sync --dev" or "wear dev"), which a release build must not ship. ` +
   `Run "wear sync ${platform}" or "wear build ${platform} --release" first.`

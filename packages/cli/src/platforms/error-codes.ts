@@ -8,7 +8,7 @@
  * give the message its code in one place, the bridge's answer:
  *
  * - A handler that knows the cause marks the message with a code
- *   (`WearError.message(code, text)` in both shells): an error that comes from
+ *   (`WearError.message(code, text)` in each shell): an error that comes from
  *   the operating system, a refusal the bridge itself makes. The marker is
  *   removed before the message reaches the script.
  * - An unmarked message of a built-in plugin is classified by the rules
@@ -17,7 +17,7 @@
  * - An unmarked message of an app plugin (`AppPlugins.swift`, `AppPlugins.kt`)
  *   is `NATIVE_ERROR`.
  *
- * The rules are generated into both shells from this table, so the two
+ * The rules are generated into every shell from this table, so the shells
  * cannot differ; `error-codes.spec.ts` checks every message the templates
  * contain against a reviewed table.
  */
@@ -107,7 +107,7 @@ export function classifyErrorMessage(message: string): BridgeErrorCode {
   return 'NATIVE_ERROR'
 }
 
-/** The code and the text the script sees, as both shells compute them. */
+/** The code and the text the script sees, as each shell computes them. */
 export function resolveError(
   error: string,
   classify: boolean,

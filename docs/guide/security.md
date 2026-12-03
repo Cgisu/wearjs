@@ -11,16 +11,16 @@ This page is for the author of a watch app. It lists what the runtime enforces, 
 ## What the engines prevent
 
 - **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), which leaves out `java`, `Packages` and `getClass`, and every engine context has a class shutter that hides all Java classes from scripts. Without the shutter, Rhino hands a caught error the Java exception behind it (`e.javaException`, `e.rhinoException`), a Java object a script could call methods on. The watchOS engine is QuickJS with the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
-- **Execution time.** An evaluation that runs longer than 10 seconds is aborted on both platforms and the runtime stays usable.
+- **Execution time.** An evaluation that runs longer than 10 seconds is aborted on each platform and the runtime stays usable.
 - **Memory.** The watchOS engine heap is capped at 64 MB.
-- **Recursion.** Deep recursion of script functions fails as an error the script can catch on both platforms instead of ending the process. The watchOS engine runs on its own thread with a 4 MiB stack and stops at 3 MiB; the Wear OS engine allows 10,000 nested calls.
-- **Nested data.** `JSON.parse` of deeply nested data from the network does not end the process on either platform. On watchOS it throws a `SyntaxError` the script can catch. On Wear OS it runs out of the thread's stack inside the engine's parser, as other recursion inside the engine's own code can: the shell ends that call before the script's `catch` is reached, logs the failure in debug builds, and the app keeps working.
+- **Recursion.** Deep recursion of script functions fails as an error the script can catch on each platform instead of ending the process. The watchOS engine runs on its own thread with a 4 MiB stack and stops at 3 MiB; the Wear OS engine allows 10,000 nested calls.
+- **Nested data.** `JSON.parse` of deeply nested data from the network does not end the process on any platform. On watchOS it throws a `SyntaxError` the script can catch. On Wear OS it runs out of the thread's stack inside the engine's parser, as other recursion inside the engine's own code can: the shell ends that call before the script's `catch` is reached, logs the failure in debug builds, and the app keeps working.
 
 The limits are listed with their messages in [Engines](engines.md#execution-limits).
 
 ## Network policy
 
-`fetch` is checked natively before a request is sent. Release builds reach HTTPS URLs only, and the check is applied to every redirect hop. A request follows at most five redirects, stops sending the `Authorization` and `Cookie` headers the script set once a redirect leaves the host before it, and fails after 30 seconds without data. Debug builds also allow plain HTTP to loopback hosts. With `network.allow` set, only the listed hosts can be reached; without it, any HTTPS host can be.
+`fetch` is checked by the shell before a request is sent. Release builds reach HTTPS URLs only, and the check is applied to every redirect hop. A request follows at most five redirects, stops sending the `Authorization` and `Cookie` headers the script set once a redirect leaves the host before it, and fails after 30 seconds without data. Debug builds also allow plain HTTP to loopback hosts. With `network.allow` set, only the listed hosts can be reached; without it, any HTTPS host can be.
 
 ```json wear.config.json fragment
 { "network": { "allow": ["api.example.com", "*.example.org"] } }

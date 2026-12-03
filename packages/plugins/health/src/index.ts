@@ -174,10 +174,9 @@ class PermissionMemo {
 }
 
 /**
- * One heart-rate and workout API for every watch. Two native sources sit
- * behind it — HealthKit (`HKAnchoredObjectQuery` / `HKWorkoutSession`) on
- * watchOS and Health Services (`MeasureClient` / `ExerciseClient`) on
- * Wear OS — normalized to the same sample shape and units here.
+ * Heart rate and workouts, from HealthKit (`HKAnchoredObjectQuery` /
+ * `HKWorkoutSession`) on watchOS and Health Services (`MeasureClient` /
+ * `ExerciseClient`) on Wear OS, normalized to the same sample shape and units.
  */
 export interface HealthPlugin {
   /**
@@ -236,7 +235,7 @@ export interface HealthPlugin {
   ): Promise<PluginListenerHandle>
 }
 
-/** Watch implementation: bridge calls and events handled by the shell natively. */
+/** Watch implementation: bridge calls and events handled by the shell. */
 class BridgeHealth implements HealthPlugin {
   private native = createBridgePlugin('Health')
   private permissions = new PermissionMemo()

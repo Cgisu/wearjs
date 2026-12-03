@@ -1,23 +1,20 @@
 # wear.js
 
-**One JavaScript codebase. Every smartwatch.**
+A JavaScript runtime for smartwatch apps.
 
 <p align="center">
-  <img src=".github/assets/wearjs-demos.png" alt="The same wear.js app running on the watchOS simulator and a Wear OS emulator side by side — each shows a Workouts screen with a live heart-rate metric and a daily-goal progress ring, rendered with native SwiftUI and Compose." width="100%">
+  <img src=".github/assets/wearjs-demos.png" alt="A wear.js app on the watchOS simulator and on a Wear OS emulator, side by side. Each shows a Workouts screen with a heart-rate metric and a daily-goal progress ring, drawn with SwiftUI and with Compose." width="100%">
 </p>
 
-<p align="center"><em>One <code>app.js</code>, rendered natively — SwiftUI on Apple watchOS (left), Compose on Wear OS (right).</em></p>
+<p align="center"><em>The same <code>app.js</code> drawn with SwiftUI on Apple watchOS (left) and with Compose on Wear OS (right).</em></p>
 
-wear.js is an open-source cross-platform runtime for watch apps — what
-Capacitor is for mobile and what a WebView would be for watches if watches
-had one. They don't: **watchOS has no WKWebView and no JavaScriptCore, and
-Wear OS has no WebView.** So wear.js ships what the web runtime would have
-provided:
-
-- a **bundled JS engine** per platform (QuickJS on watchOS, Rhino on Wear OS)
-- a **Glance UI DSL** rendered natively (SwiftUI on Apple Watch, Compose on
-  Wear OS) from one declarative render tree
-- a **plugin bridge** for device APIs with one protocol on every platform
+An app is written in JavaScript or TypeScript, as logic plus a declarative
+UI (Glance). A shell per platform runs it in an embedded JavaScript engine
+and draws the UI with the platform's native toolkit. watchOS and Wear OS
+provide no web view or system JavaScript engine to apps, so each shell
+bundles one. Device APIs are reached through plugins over the native bridge.
+[Platform support](#platform-support) lists the engine and the UI toolkit of
+each platform.
 
 ```sh
 npm create wear@latest my-app        # a new project, TypeScript starter; add -- --javascript for JavaScript
@@ -31,7 +28,7 @@ npm install @wearjs/core @wearjs/ui @wearjs/wearx
 npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
 npx wear dev                  # preview in a browser, reloads on save
-npx wear sync                 # bundles your app into both shells
+npx wear sync                 # bundles your app into the added platforms
 npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
@@ -64,8 +61,8 @@ The app's store metadata also lives in `wear.config.json`:
 { "version": "1.2.0", "build": 7, "icon": "assets/icon.png" }
 ```
 
-`version` and `build` become the marketing version and build number on both
-platforms. `icon` is a 1024×1024 PNG without transparency; it becomes the
+`version` and `build` become the marketing version and build number on each
+platform. `icon` is a 1024×1024 PNG without transparency; it becomes the
 watchOS app icon and the Wear OS launcher and splash icon. Without it a
 default icon is generated. The generated projects are managed by the CLI —
 change the configuration and run `wear sync` rather than editing them.
@@ -114,9 +111,9 @@ const app = defineApp({
 app.start()
 ```
 
-State changes re-render a small JSON tree that each shell paints with real
-native widgets — platform back gestures, type scales, and haptics stay
-native. Custom native screens and APIs drop down through the plugin bridge.
+State changes re-render a small JSON tree that each shell draws with the
+platform's own widgets, so back gestures, type scales, and haptics are the
+platform's. Custom native screens and APIs go through the plugin bridge.
 
 ## Packages
 
@@ -152,7 +149,7 @@ native. Custom native screens and APIs drop down through the plugin bridge.
 | Wear OS 3+ (incl. Galaxy Watch 4+) | Rhino                                    | Compose for Wear OS | ✅ v0.1     |
 | Huawei Lite Wearable               | JS-native (HML)                          | —                   | 🗺 after 1.0 |
 
-Tizen Galaxy Watches are EOL and intentionally unsupported.
+Tizen Galaxy Watches are EOL and not supported.
 
 ## Development
 

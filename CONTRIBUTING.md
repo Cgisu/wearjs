@@ -15,9 +15,9 @@ Node 20+ and pnpm 10+ required. `wear doctor` (from
 ## Repository layout
 
 - `packages/core` — runtime (platform detection, plugin registry, bridge)
-- `packages/ui` — Glance DSL; `src/schema/` is the render-tree contract both
+- `packages/ui` — Glance DSL; `src/schema/` is the render-tree contract the
   native renderers implement. Schema changes require: schema + DSL builder +
-  golden fixture + BOTH shell renderers + docs, in one commit.
+  golden fixture + every shell renderer + docs, in one commit.
 - `packages/cli` — the `wear` command and shell generators
   (`src/platforms/`); the shells' Swift, Kotlin, C and JavaScript sources are
   real files under `native/` (see its README); QuickJS is vendored under

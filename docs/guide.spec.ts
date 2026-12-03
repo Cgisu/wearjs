@@ -720,7 +720,7 @@ describe('the example through "wear sync"', () => {
 })
 
 /* ------------------------------------------------------------------ */
-/* The complete example on both platforms                              */
+/* The complete example on each platform                               */
 /* ------------------------------------------------------------------ */
 
 const RUN_COACH = path.join(ROOT, 'examples', 'run-coach')
@@ -839,7 +839,7 @@ describe('examples/run-coach through "wear sync"', () => {
     fs.rmSync(project, { recursive: true, force: true })
   })
 
-  it('lowers the TypeScript app to ES5 for both shells', () => {
+  it('lowers the TypeScript app to ES5 for each shell', () => {
     for (const bundle of Object.values(bundles)) {
       expect(bundle).not.toMatch(/=>/)
       expect(bundle).not.toContain('__WEAR_DEV__')

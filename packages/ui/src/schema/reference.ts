@@ -106,7 +106,7 @@ export function renderReference(): string {
       ]),
     ),
     '### Image sources',
-    `The ${code('src')} of an ${code('image')} node is a file of the app directory, written ${code('assets/<path>.png')}, ${code('.jpg')} or ${code('.jpeg')}. The path must match this regular expression, written without flags, in every layer (validator, ${code('wear sync')}, dev server, preview and both shells):`,
+    `The ${code('src')} of an ${code('image')} node is a file of the app directory, written ${code('assets/<path>.png')}, ${code('.jpg')} or ${code('.jpeg')}. The path must match this regular expression, written without flags, in every layer (validator, ${code('wear sync')}, dev server, preview and each shell):`,
     ['```text', IMAGE_SRC_PATTERN, '```'].join('\n'),
     '### Payload envelope',
     'Sent to the renderer on every render.',

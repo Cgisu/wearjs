@@ -118,8 +118,8 @@ export function registerPlugin<T extends object>(
     })
   }
 
-  // On every watch, and wherever Proxy is missing, the platform
-  // implementation is resolved eagerly, so both watches behave the same. The
+  // On a watch, and wherever Proxy is missing, the platform
+  // implementation is resolved eagerly, so every watch behaves the same. The
   // watch factories are synchronous (`() => new BridgeX()`).
   const candidate = pick()
   if (candidate === undefined) {

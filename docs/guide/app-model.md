@@ -110,7 +110,7 @@ app.start()
 // expect: Pick
 ```
 
-The shells mirror the stack natively. Each payload carries `depth`, the number of screens below the current one; the system back button and the edge swipe on watchOS, and system back and swipe-to-dismiss on Wear OS, send the reserved action `__back`, which pops the stack. Covered screens keep their scroll position.
+The shells mirror the stack. Each payload carries `depth`, the number of screens below the current one; the system back button and the edge swipe on watchOS, and system back and swipe-to-dismiss on Wear OS, send the reserved action `__back`, which pops the stack. Covered screens keep their scroll position.
 
 ## Typed routes
 

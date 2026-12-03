@@ -1,6 +1,6 @@
 # @wearjs/plugin-speech
 
-Spoken text and short cue sounds with one API on every watch:
+Spoken text and short cue sounds:
 [AVSpeechSynthesizer](https://developer.apple.com/documentation/avfaudio/avspeechsynthesizer)
 and tones played through `AVAudioEngine` on watchOS,
 [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech)
@@ -64,7 +64,7 @@ sound ends.
 
 ## Native handler contract
 
-Both shells register a `Speech` handler. A call made while the capability
+Each shell registers a `Speech` handler. A call made while the capability
 is off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.speech`.
 
 | Method            | Args                               | Result                     |
@@ -75,7 +75,7 @@ is off fails with the "disabled" message (`code` `DISABLED`) that names `capabil
 | `playTones`       | `{ "tones": [{ "hz", "ms" }, …] }` | — (after the tones played) |
 
 `playTones` is what `playCue` sends: at most 16 tones, each 20 to 2000 ms,
-`hz` 0 (a rest) or 100 to 4000. Both shells check these limits again and
+`hz` 0 (a rest) or 100 to 4000. Each shell checks these limits again and
 reject anything else with
 `Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz`.
 Each tone is a sine wave that fades in and out over 5 ms.

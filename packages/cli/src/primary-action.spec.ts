@@ -3,7 +3,7 @@ import { mainActivityKt, renderModelKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
- * The button's primaryAction prop in both native shells: Double Tap on
+ * The button's primaryAction prop in the native shells: Double Tap on
  * watchOS 11 and later, the first multifunction button on Wear OS. The
  * generated text is asserted here; the platform verification steps compile it.
  */

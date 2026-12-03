@@ -122,7 +122,7 @@ export function invalidArgument(message: string, source?: WearErrorSource): neve
 
 /**
  * The code a shell's failure message tells, for shells older than bridge
- * version 1 that send a message without a code (internal to the runtime). The shells word the common reasons the same way on both
+ * version 1 that send a message without a code (internal to the runtime). The shells word the common reasons the same way on every
  * platforms; anything else stays `NATIVE_ERROR`.
  */
 export function codeOfMessage(message: string): WearErrorCode {

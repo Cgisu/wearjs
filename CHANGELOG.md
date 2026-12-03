@@ -201,6 +201,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   access. On Wear OS, `activeEnergy` is the platform's total calories, which
   include the basal rate, and `steps` and `activeEnergy` exist during a
   workout only.
+- Package descriptions, the CLI description and the documentation no longer
+  state the number of supported platforms; rules that hold for every shell
+  are written per shell.
 
 ### Added
 

@@ -29,7 +29,7 @@ class BridgeLocation implements LocationPlugin {
 }
 ```
 
-Watch implementation: bridge calls and events handled by the shell natively.
+Watch implementation: bridge calls and events handled by the shell.
 
 ### `DevLocation`
 
@@ -163,7 +163,7 @@ interface LocationPlugin {
 }
 ```
 
-The watch's position with one shape on every watch: Core Location on
+The watch's position: Core Location on
 watchOS and the fused location provider on Wear OS (which uses the phone's
 location when that costs less). Only while the app is in front: the shell
 pauses updates when the app leaves the front and resumes them when it

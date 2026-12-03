@@ -1,7 +1,7 @@
 {
   "name": "@wearjs/plugin-storage",
   "version": "0.1.0-alpha.1",
-  "description": "wear.js storage plugin: one key-value storage API for watchOS and Wear OS",
+  "description": "wear.js storage plugin: key-value storage on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
   "homepage": "https://github.com/cgisu/wearjs#readme",

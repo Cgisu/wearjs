@@ -1,11 +1,11 @@
 # @wearjs/wearx
 
 Explicit, selector-based global state for wear.js apps. A screen's own `set`
-covers that screen; **wearx** holds state that outlives or crosses screens —
+covers that screen; wearx holds state that outlives or crosses screens —
 the current workout, auth, cached data — and drives re-renders when it
 changes.
 
-No magic: state is a plain object, `setState` merges and notifies, and
+State is a plain object, `setState` merges and notifies, and
 `select` reads a slice. Computed values are lazy getters and there is no
 `Proxy` anywhere, so wearx runs on every engine wear.js targets.
 
@@ -63,8 +63,8 @@ outside any screen handler.
 
 ## Why explicit
 
-wearx is deliberately un-magical: predictable, debuggable, and portable to
-the most constrained engine wear.js targets. An app's own state, the
+wearx uses no `Proxy`, so it runs on the most constrained engine wear.js
+targets. An app's own state, the
 one `defineApp` holds and screens change with `set`, is already shared by
 all of its screens; reach for wearx when state should live outside the app
 definition, be derived, or be driven by something other than a screen.

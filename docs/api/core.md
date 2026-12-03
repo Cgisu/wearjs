@@ -504,7 +504,7 @@ interface BridgeTransport {
 }
 ```
 
-Transport-level view of a host shell. Both shells take JSON strings.
+Transport-level view of a host shell. The shells take JSON strings.
 
 ### `PlatformGlobals`
 

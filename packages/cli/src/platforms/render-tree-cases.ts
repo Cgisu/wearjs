@@ -1,8 +1,8 @@
 /**
- * Render-tree payloads that both shell decoders are tested with. The Wear OS
+ * Render-tree payloads that the shell decoders are tested with. The Wear OS
  * parser tests (RenderTreeParseTest, wearos-kotlin-tests.ts) and the watchOS
  * decoder tests (RenderTreeDecodeTests, watchos-swift-tests.ts) embed the same
- * text from here, so a case added here reaches both shells. Each payload is
+ * text from here, so a case added here reaches every shell. Each payload is
  * written without leading indentation; the generators indent it to fit.
  */
 export const RENDER_TREE_CASES = {

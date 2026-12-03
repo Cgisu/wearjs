@@ -20,7 +20,7 @@ const text = (files: Files, suffix: string): string => {
 const SRC = 'app/src/main/java/wearjs/shell/'
 const TESTS = 'app/src/test/java/wearjs/shell/'
 
-/** What follows "Attestation.<method> failed: " in the rejections both shells send. */
+/** What follows "Attestation.<method> failed: " in the rejections each shell sends. */
 const SHARED = [
   'not supported on this watch',
   'the attestation service is not reachable, try again',

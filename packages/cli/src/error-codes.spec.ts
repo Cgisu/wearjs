@@ -307,7 +307,7 @@ describe('error codes of rejected bridge calls', () => {
     })
   })
 
-  it('generates the same rules into both shells, with tests', () => {
+  it('generates the same rules into each shell, with tests', () => {
     for (const rule of ERROR_CODE_RULES) {
       for (const phrase of rule.phrases) {
         expect(wearPolicySwift).toContain(JSON.stringify(phrase))
@@ -348,7 +348,7 @@ describe('error codes of rejected bridge calls', () => {
     expect(kotlin).toContain('builtInPlugins.remove(name)')
   })
 
-  it('sets the bridge version before the app runs, in both shells', () => {
+  it('sets the bridge version before the app runs, in each shell', () => {
     for (const platform of ['watchos', 'wearos'] as const) {
       expect(makeBootstrapJs(platform)).toContain(`global.__wearBridgeVersion = ${BRIDGE_VERSION}`)
     }

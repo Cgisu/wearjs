@@ -29,7 +29,7 @@ class BridgeMotion implements MotionPlugin {
 }
 ```
 
-Watch implementation: bridge calls and events handled by the shell natively.
+Watch implementation: bridge calls and events handled by the shell.
 
 ### `DevMotion`
 
@@ -176,7 +176,7 @@ interface MotionPlugin {
 }
 ```
 
-Motion sensors with one shape on every watch: Core Motion on watchOS
+Motion sensors: Core Motion on watchOS
 (CMMotionManager, CMPedometer, CMAltimeter) and SensorManager on Wear OS.
 Updates run while the app is in front; the shell pauses them when the app
 leaves the front and resumes them when it returns.

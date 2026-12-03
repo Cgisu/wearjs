@@ -10,7 +10,7 @@ export const MAX_RENDER_PASSES = 10
 export type Defer = (job: () => void) => void
 
 /**
- * Queues a promise job. Both watch engines run the pending jobs when an
+ * Queues a promise job. The watch engines run the pending jobs when an
  * evaluation of the shell returns: QuickJS (watchOS) after every
  * evaluation, Rhino (Wear OS) when a script completes. Browsers and Node run
  * them after each task. An engine without promises gets a timer, and one

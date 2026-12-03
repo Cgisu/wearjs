@@ -1,6 +1,6 @@
 import type { WearPluginDescriptor } from '../descriptor'
 
-/** Its handler is inline in both runtimes until the registration step moves it. */
+/** Its handler is inline in each runtime until the registration step moves it. */
 export const STORAGE = {
   descriptor: 1,
   name: 'Storage',

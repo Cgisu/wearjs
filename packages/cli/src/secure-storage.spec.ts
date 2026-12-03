@@ -72,7 +72,7 @@ describe('secureStorage capability', () => {
       expect(kotlin).not.toContain('KeystoreCipher')
     })
 
-    it('fails a call with the setting to enable, on both shells', () => {
+    it('fails a call with the setting to enable, in each shell', () => {
       expect(text(generate('watchos'), SWIFT)).toContain('"SecureStorage": "secureStorage"')
       expect(text(generate('wearos'), KOTLIN)).toContain('"SecureStorage" to "secureStorage"')
       expect(text(generate('watchos'), SWIFT)).toContain(

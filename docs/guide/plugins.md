@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin is a JavaScript API for something the watch provides: vibration, storage, heart rate, the paired phone. Each plugin has one API for every platform, an implementation per platform that talks to the shell through the bridge, and a development fallback that runs anywhere JavaScript runs. `wear dev` and tests use the fallback.
+A plugin is a JavaScript API for something the watch provides: vibration, storage, heart rate, the paired phone. Each plugin has one API, an implementation per platform that talks to the shell through the bridge, and a development fallback that runs anywhere JavaScript runs. `wear dev` and tests use the fallback.
 
 ## The bridge
 
@@ -38,7 +38,7 @@ defineApp({
 // expect: Greeter
 ```
 
-Keep the `watchos` and `wearos` factories synchronous. On both watches the implementation is resolved when the plugin is registered (the Wear OS engine has no `Proxy`, and watchOS does the same so that both behave alike); a factory that returns a promise is rejected with `Plugin "<name>" needs a synchronous implementation on <platform>`. In development (`dev`), the implementation is resolved on the first call and a factory may be asynchronous, so asynchronous factories belong on `dev`. Every method of a registered plugin returns a promise, a method that throws synchronously rejects instead, and the plugin object can be awaited or returned from an async function. With no implementation for the platform, registration throws `"<name>" has no implementation for platform "<platform>"` on a watch (code `NOT_IMPLEMENTED`), and in development the first call rejects with it. A watch never runs the `dev` entry, because a simulated sensor or store would answer with invented data: a plugin that has only a `dev` entry stops the app at registration with `"<name>" has no implementation for platform "<platform>"; it only has a development implementation, which does not run on a watch. Add a "<platform>" entry, or pass { fallback } to run JavaScript there on purpose.` The third argument of `registerPlugin`, `{ fallback }`, is the implementation a platform without its own entry uses, on a watch as well; in development the `dev` entry comes first. A method the implementation does not have is `undefined` on a watch, so calling it throws a `TypeError`; in development the call rejects.
+Keep the `watchos` and `wearos` factories synchronous. On a watch the implementation is resolved when the plugin is registered (the Wear OS engine has no `Proxy`, and watchOS does the same so that the platforms behave alike); a factory that returns a promise is rejected with `Plugin "<name>" needs a synchronous implementation on <platform>`. In development (`dev`), the implementation is resolved on the first call and a factory may be asynchronous, so asynchronous factories belong on `dev`. Every method of a registered plugin returns a promise, a method that throws synchronously rejects instead, and the plugin object can be awaited or returned from an async function. With no implementation for the platform, registration throws `"<name>" has no implementation for platform "<platform>"` on a watch (code `NOT_IMPLEMENTED`), and in development the first call rejects with it. A watch never runs the `dev` entry, because a simulated sensor or store would answer with invented data: a plugin that has only a `dev` entry stops the app at registration with `"<name>" has no implementation for platform "<platform>"; it only has a development implementation, which does not run on a watch. Add a "<platform>" entry, or pass { fallback } to run JavaScript there on purpose.` The third argument of `registerPlugin`, `{ fallback }`, is the implementation a platform without its own entry uses, on a watch as well; in development the `dev` entry comes first. A method the implementation does not have is `undefined` on a watch, so calling it throws a `TypeError`; in development the call rejects.
 
 A call on the bridge can be given a timeout (`getBridge().call(plugin, method, args, { timeoutMs })`); it then rejects with a `WearError` whose code is `TIMEOUT` when the host never answers. Without one, a handler that never completes leaves the promise pending.
 
@@ -94,7 +94,7 @@ defineApp({
 // expect: Sync
 ```
 
-The development fallbacks reject with the same codes as a watch. A shell answers a failed call with a message and, from bridge version 1, an optional code (`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`); a known code is kept, and a failure without one gets the code its message tells (the shells word the common reasons the same way on both platforms), else `NATIVE_ERROR`. The plugins still export the messages they produce (`SIGN_IN_MESSAGES`, `SPEECH_MESSAGES`, `ATTESTATION_MESSAGES`, `UNREACHABLE_MESSAGE`, `PENDING_LIMIT_MESSAGE`) for the reasons one code covers, for example which of the speech engine's failures happened.
+The development fallbacks reject with the same codes as a watch. A shell answers a failed call with a message and, from bridge version 1, an optional code (`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`); a known code is kept, and a failure without one gets the code its message tells (the shells word the common reasons the same way on every platform), else `NATIVE_ERROR`. The plugins still export the messages they produce (`SIGN_IN_MESSAGES`, `SPEECH_MESSAGES`, `ATTESTATION_MESSAGES`, `UNREACHABLE_MESSAGE`, `PENDING_LIMIT_MESSAGE`) for the reasons one code covers, for example which of the speech engine's failures happened.
 
 ## Events and permissions
 
@@ -104,7 +104,7 @@ Plugins with permissions (Health, Motion, Location, Notifications) have `checkPe
 
 ## Haptics
 
-`@wearjs/plugin-haptics`: `Haptics.play({ type })` with `success`, `warning`, `failure`, `click`, `start`, or `stop`. Natively these map to `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS. The handler is in both shells when `capabilities.haptics` is on (the default), and on Wear OS that capability adds the `VIBRATE` permission. The development fallback records the types it was asked to play.
+`@wearjs/plugin-haptics`: `Haptics.play({ type })` with `success`, `warning`, `failure`, `click`, `start`, or `stop`. These map to `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS. The handler is in each shell when `capabilities.haptics` is on (the default), and on Wear OS that capability adds the `VIBRATE` permission. The development fallback records the types it was asked to play.
 
 ```js
 // run
@@ -131,7 +131,7 @@ defineApp({
 
 ## Storage
 
-`@wearjs/plugin-storage` keeps string values under string keys: UserDefaults on watchOS, SharedPreferences on Wear OS, and memory in development. The handler is in both shells when `capabilities.storage` is on (the default); with it on, the generated watchOS project also carries the privacy manifest entry that declares the UserDefaults use.
+`@wearjs/plugin-storage` keeps string values under string keys: UserDefaults on watchOS, SharedPreferences on Wear OS, and memory in development. The handler is in each shell when `capabilities.storage` is on (the default); with it on, the generated watchOS project also carries the privacy manifest entry that declares the UserDefaults use.
 
 | Call                  | Result                                        |
 | --------------------- | --------------------------------------------- |
@@ -230,7 +230,7 @@ defineApp({
 
 `@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `checkPermissions()` and `requestPermissions({ read, daily })` (resolve `granted`, `denied` or `prompt` for each metric, `heartRate`, `steps`, `activeEnergy`, and each daily total, `dailySteps`, `dailyDistance`, `dailyEnergy`; a request does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
 
-Status: with `capabilities.health` set to `true`, both shells read the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the two platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
+Status: with `capabilities.health` set to `true`, each shell reads the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
 
 With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected.
 
@@ -281,7 +281,7 @@ In development this program grants the permission and starts a stream that emits
 
 `@wearjs/plugin-phone-link` exchanges messages and shared state with a companion phone app: `send({ message })` (delivered now, rejects when no phone is reachable), `transfer({ message })` (queued, every message arrives in order when the system can deliver it), `updateContext({ context })` (the latest state, delivered when the phone can take it), `isReachable()`, and the events `message`, `context`, and `reachabilityChange`. A message and a context are JSON objects of at most 65536 bytes as UTF-8 JSON; anything else is rejected before it leaves the watch.
 
-Status: with `capabilities.phoneLink` set to `true`, both shells carry the link and the project gains a phone app:
+Status: with `capabilities.phoneLink` set to `true`, each shell carries the link and the project gains a phone app:
 
 - On watchOS the iOS container becomes a companion iPhone app that embeds the watch app, and the watch app talks to it through WatchConnectivity. The watch app keeps running without the iPhone app installed. `Companion/WearPhoneLink.swift` is the iPhone side of the link for any iPhone app; `Companion/CompanionApp.swift` is a sample screen that you own and replace.
 - On Wear OS a `phone` module joins the Gradle project with the same application id and the same signing as the watch app, which the Data Layer requires. Its `WearPhoneLink.kt` is the phone side of the link; `MainActivity.kt` is a sample screen that you own and replace.
@@ -291,7 +291,7 @@ Status: with `capabilities.phoneLink` set to `true`, both shells carry the link 
 Things the app should know:
 
 - `send` resolves once the phone has the message. On watchOS a message from the watch starts the iPhone app in the background when it is not running, and on Wear OS the phone app's listener service receives it while the app is closed.
-- A `send` from the phone reaches the watch only while the watch app is in front with the screen on, on both platforms; when the screen goes dark the watch is not reachable. What must arrive anyway goes through `transfer` or `updateContext`.
+- A `send` from the phone reaches the watch only while the watch app is in front with the screen on, on each platform; when the screen goes dark the watch is not reachable. What must arrive anyway goes through `transfer` or `updateContext`.
 - `transfer` messages may be held for minutes to save power, and the system may start a closed app in the background to take them. On the watch they wait in the shell and reach the app's `message` listeners, in order, when the app next runs.
 - For something the person must see at once while the watch app is closed, send a notification from the phone; the platform shows the phone's notifications on the watch.
 - `updateContext` keeps only the latest state on each side, and a context published while the other app was closed arrives when it opens.
@@ -326,7 +326,7 @@ if ((await Notifications.requestPermissions()).display === 'granted') {
 }
 ```
 
-Status: with `capabilities.notifications` set to `true`, both shells carry the handler: UserNotifications on watchOS, and `NotificationManager` with alarms on Wear OS.
+Status: with `capabilities.notifications` set to `true`, each shell carries the handler: UserNotifications on watchOS, and `NotificationManager` with alarms on Wear OS.
 
 Things the app should know:
 
@@ -595,7 +595,7 @@ The sample shows the calls in the order of the steps; an app runs step 2 on watc
 
 Things the app should know:
 
-- `challenge` has 16 to 512 characters, `clientData` 1 to 4096, `keyId` 1 to 256, and `cloudProjectNumber` is a string of 1 to 20 digits. The challenge and the client data are hashed with SHA-256 over their UTF-8 bytes on both platforms, so the server runs the same hash and differs only in the verifier. It hashes the string exactly as it arrived: JSON that is parsed and written again can have other bytes.
+- `challenge` has 16 to 512 characters, `clientData` 1 to 4096, `keyId` 1 to 256, and `cloudProjectNumber` is a string of 1 to 20 digits. The challenge and the client data are hashed with SHA-256 over their UTF-8 bytes on each platform, so the server runs the same hash and differs only in the verifier. It hashes the string exactly as it arrived: JSON that is parsed and written again can have other bytes.
 - `assert` needs `keyId` on watchOS (`Attestation.assert needs keyId on watchOS`), and `prepare` needs `cloudProjectNumber` on Wear OS. On Wear OS, `assert` without a prepared provider rejects:
 
 ```text message
@@ -744,7 +744,7 @@ complete(nil, WearError.message(.invalidArgument, "Greeter.greet needs a name"))
 complete(null, WearError.message(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name"))
 ```
 
-The codes are `CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT` and `NATIVE_ERROR` (`.cancelled`, `.permissionDenied`, and so on in Swift). `WearError.code(for: error)` in Swift and `WearError.code(error)` in Kotlin give the code of a system error: a cancelled or timed-out request, or a missing permission (`SecurityException`). The built-in plugins mark the errors that come from the system and give their own messages a code by their wording. Both shells set `globalThis.__wearBridgeVersion` to `1` before the app runs.
+The codes are `CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT` and `NATIVE_ERROR` (`.cancelled`, `.permissionDenied`, and so on in Swift). `WearError.code(for: error)` in Swift and `WearError.code(error)` in Kotlin give the code of a system error: a cancelled or timed-out request, or a missing permission (`SecurityException`). The built-in plugins mark the errors that come from the system and give their own messages a code by their wording. Each shell sets `globalThis.__wearBridgeVersion` to `1` before the app runs.
 
 A call to a plugin name that has no handler fails with `<plugin>.<method> is not implemented on watchos` (or `wearos`) and the code `NOT_IMPLEMENTED`; a call to a built-in plugin whose capability is off fails with `DISABLED`. Native code sends an event to a plugin's JavaScript listeners with `runtime.emitPluginEvent`, which takes the plugin name, the event name, and the data as a JSON object in text, and may be called from any thread: `runtime.emitPluginEvent("Greeter", "greeted", dataJson: "{}")` in Swift, `runtime.emitPluginEvent("Greeter", "greeted", "{}")` in Kotlin. It calls the script's `__wearNativeEvent(plugin, event, dataJson)`.
 

@@ -1,7 +1,7 @@
 # @wearjs/plugin-attestation
 
 Evidence for the app's own server that a request comes from the genuine app
-on a genuine device, with one API:
+on a genuine device:
 [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity)
 and [DeviceCheck](https://developer.apple.com/documentation/devicecheck/dcdevice)
 on watchOS, the
@@ -43,7 +43,7 @@ async function registerKey(): Promise<string> {
   return keyId
 }
 
-// Each protected request, on both platforms.
+// Each protected request, on each platform.
 async function protectedPost(path: string, payload: object) {
   const { challenge } = await post('/attest/challenge', {})
   const clientData = JSON.stringify({ challenge, payload })
@@ -73,7 +73,7 @@ async function protectedPost(path: string, payload: object) {
    key and no attestation step.
 
 The challenge and the client data are hashed with SHA-256 over their UTF-8
-bytes on both platforms, so a server differs only in the verifier it runs.
+bytes on each platform, so a server differs only in the verifier it runs.
 The server hashes the exact string it received: parsing the JSON and writing
 it again can change the bytes.
 
@@ -171,7 +171,7 @@ it. Plan a test setup for that.
 
 ## Native handler contract
 
-Both shells register an `Attestation` handler. A call made while the
+Each shell registers an `Attestation` handler. A call made while the
 capability is off fails with the "disabled" message (`code` `DISABLED`) that names
 `capabilities.attestation`.
 

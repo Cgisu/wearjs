@@ -24,7 +24,7 @@ class BridgeSecureStorage implements SecureStoragePlugin {
 }
 ```
 
-Watch implementation: bridge calls handled by the shell natively.
+Watch implementation: bridge calls handled by the shell.
 
 ### `DevSecureStorage`
 

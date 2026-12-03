@@ -3,7 +3,7 @@ import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
- * The slider, stepper and chip nodes in both native shells. The generated text is
+ * The slider, stepper and chip nodes in the native shells. The generated text is
  * asserted because neither shell can be built here; the Swift sources are
  * type-checked and the Kotlin ones compiled by the platform verification steps.
  */
@@ -155,12 +155,12 @@ describe('Wear OS controls', () => {
 })
 
 describe('accessibility of the static nodes', () => {
-  it('marks section headers as headings on both platforms', () => {
+  it('marks section headers as headings on each platform', () => {
     expect(swiftView).toContain('.accessibilityAddTraits(.isHeader)')
     expect(kotlinView).toContain('.padding(top = 10.dp, bottom = 2.dp).semantics { heading() }')
   })
 
-  it('reads a metric as one item on both platforms', () => {
+  it('reads a metric as one item on each platform', () => {
     expect(swiftView).toContain('.accessibilityElement(children: .combine)')
     expect(kotlinView).toContain('.semantics(mergeDescendants = true) {}')
   })

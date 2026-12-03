@@ -20,7 +20,7 @@ package. The CLI needs Node.js 20 or later.
 npx wear init "My Watch App" com.example.mywatchapp
 npx wear add watchos && npx wear add wearos
 npx wear dev                  # preview in a browser, reloads on save
-npx wear sync                 # bundles your app into both shells
+npx wear sync                 # bundles your app into the added platforms
 npx wear run watchos          # build, boot a simulator, install, launch
 npx wear open wearos          # Android Studio
 ```
@@ -48,7 +48,7 @@ tests. Settings for the native projects go in files the CLI never writes:
 
 <!-- commands:start -->
 
-Build smartwatch apps for Apple watchOS and Google Wear OS from one JavaScript codebase.
+Create, build and run wear.js smartwatch apps.
 
 ### `wear init <appName> <appId>`
 
@@ -192,7 +192,7 @@ Check platform toolchains and review the project configuration.
 | `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                             |
 | `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                         |
 | `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.               |
-| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated.         |
+| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on each platform. Without it a default icon is generated.          |
 | `watchos`      | object, see `watchos` below      |           | Apple watchOS settings.                                                                                                                                             |
 | `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                            |
 | `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                                      |

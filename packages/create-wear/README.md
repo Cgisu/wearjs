@@ -1,7 +1,7 @@
 # create-wear
 
-Creates a [wear.js](https://github.com/cgisu/wearjs) smartwatch app: one JavaScript or TypeScript
-codebase for Apple watchOS and Google Wear OS.
+Creates a [wear.js](https://github.com/cgisu/wearjs) smartwatch app in JavaScript or TypeScript,
+for Apple watchOS and Google Wear OS.
 
 ```sh
 npm create wear@latest my-app

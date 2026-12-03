@@ -25,7 +25,7 @@ The finished tutorial app is [`examples/workouts`](../examples/workouts/README.m
 
 The references are generated from the code, so the guide links to them instead of repeating them.
 
-- [Render-tree reference](../packages/ui/README.md#render-tree-reference): every node, prop, color, and role, generated from the schema both native renderers implement.
+- [Render-tree reference](../packages/ui/README.md#render-tree-reference): every node, prop, color, and role, generated from the schema the native renderers implement.
 - [CLI reference](../packages/cli/README.md#commands): every command and option, and [every `wear.config.json` key](../packages/cli/README.md#wearconfigjson).
 - JavaScript API reference: what the entry point of each package exports, with its signature and its comment, generated from the TypeScript sources: [`@wearjs/core`](api/core.md), [`@wearjs/ui`](api/ui.md), [`@wearjs/wearx`](api/wearx.md), [`@wearjs/plugin-attestation`](api/plugin-attestation.md), [`@wearjs/plugin-buttons`](api/plugin-buttons.md), [`@wearjs/plugin-haptics`](api/plugin-haptics.md), [`@wearjs/plugin-health`](api/plugin-health.md), [`@wearjs/plugin-location`](api/plugin-location.md), [`@wearjs/plugin-motion`](api/plugin-motion.md), [`@wearjs/plugin-notifications`](api/plugin-notifications.md), [`@wearjs/plugin-phone-link`](api/plugin-phone-link.md), [`@wearjs/plugin-secure-storage`](api/plugin-secure-storage.md), [`@wearjs/plugin-sessions`](api/plugin-sessions.md), [`@wearjs/plugin-sign-in`](api/plugin-sign-in.md), [`@wearjs/plugin-speech`](api/plugin-speech.md), and [`@wearjs/plugin-storage`](api/plugin-storage.md).
 
@@ -40,7 +40,7 @@ The guide is plain Markdown, and a test reads it. `npx jest --selectProjects doc
 - runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
 - runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;
 - bundles `examples/workouts` with the CLI's own `syncProject` (bundle, lower to ES5, minify) and runs the result in a `vm` context without `Proxy`;
-- bundles `examples/run-coach` for both shells the same way and drives a run on each bundle twice: with every plugin answering, and with every plugin turned off;
+- bundles `examples/run-coach` for each shell the same way and drives a run on each bundle twice: with every plugin answering, and with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 
 The unit tests beside the sources of `examples/run-coach` run in a jest project of their own, `npx jest --selectProjects examples`, and `pnpm typecheck` checks its types.

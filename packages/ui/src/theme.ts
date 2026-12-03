@@ -2,7 +2,7 @@ import type { GlanceTheme } from './schema/nodes'
 import { notifyAll } from './store'
 
 /**
- * The app theme, sent with every render so both renderers resolve semantic
+ * The app theme, sent with every render so the renderers resolve semantic
  * colors to the app's palette. Set once at startup (or change at runtime to
  * re-theme). Unset colors fall back to each renderer's brand defaults.
  */

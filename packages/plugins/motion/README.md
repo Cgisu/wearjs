@@ -1,6 +1,6 @@
 # @wearjs/plugin-motion
 
-Motion sensors with one shape on every watch:
+Motion sensors:
 [Core Motion](https://developer.apple.com/documentation/coremotion) on watchOS
 (`CMMotionManager`, `CMPedometer`, `CMAltimeter`) and
 [`SensorManager`](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion)
@@ -29,7 +29,7 @@ if (available.accelerometer) {
 | `altitude`      | `{ relativeAltitude, pressure, t }` | meters since the first reading; kPa |
 
 `t` is epoch milliseconds. watchOS reports acceleration in g; the plugin
-multiplies by standard gravity so both platforms read m/s². Axis readings
+multiplies by standard gravity so every platform reads m/s². Axis readings
 arrive in batches (about ten a second) so a fast rate does not flood the
 bridge. `hz` (default 10, at most 50) is a request; the platform decides the
 real rate, and each sample carries its own time.
@@ -46,7 +46,7 @@ real rate, and each sample carries its own time.
 
 ## Native handler contract
 
-Both shells register a `Motion` handler and send each sensor's readings as
+Each shell registers a `Motion` handler and sends each sensor's readings as
 the event of the same name. A call made while the capability is off fails
 with the "disabled" message (`code` `DISABLED`) that names `capabilities.motion`.
 

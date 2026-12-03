@@ -9,7 +9,7 @@ import { renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
- * Both shell decoders are held to one contract: every Wear OS parser test has
+ * The shell decoders are held to one contract: every Wear OS parser test has
  * a watchOS decoder test, and both embed the same payloads from
  * render-tree-cases.ts. On a Mac with Xcode the Swift tests are also built
  * for macOS and run here; elsewhere that step is skipped.

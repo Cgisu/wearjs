@@ -13,8 +13,8 @@ const PLATFORMS: readonly Pick<PlatformSupport, 'platform' | 'title'>[] = [
 ]
 
 /**
- * The schema carries no per-platform flags: it is the single contract both
- * native renderers implement, so every schema type is supported on both and
+ * The schema carries no per-platform flags: it is the single contract the
+ * native renderers implement, so every schema type is supported on each and
  * anything else is not. A renderer that drops out of parity changes this
  * function, not the callers.
  */

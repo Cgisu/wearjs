@@ -1,7 +1,7 @@
 import { createBridgePlugin, registerPlugin } from '@wearjs/core'
 
 /**
- * Key-value storage backed natively: UserDefaults on watchOS,
+ * Key-value storage: UserDefaults on watchOS,
  * SharedPreferences on Wear OS, in-memory in dev.
  */
 export interface StoragePlugin {
@@ -11,7 +11,7 @@ export interface StoragePlugin {
   clear(): Promise<void>
 }
 
-/** Watch implementation: bridge calls handled by the shell natively. */
+/** Watch implementation: bridge calls handled by the shell. */
 class BridgeStorage implements StoragePlugin {
   private native = createBridgePlugin('Storage')
 

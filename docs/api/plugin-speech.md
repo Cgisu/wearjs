@@ -35,7 +35,7 @@ class BridgeSpeech implements SpeechPlugin {
 }
 ```
 
-Watch implementation: bridge calls handled by the shell natively.
+Watch implementation: bridge calls handled by the shell.
 
 ### `DevSpeech`
 
@@ -101,7 +101,7 @@ const MAX_TONE_MS = 2000
 const MAX_TONES = 16
 ```
 
-Limits of the native `playTones` call, which both shells check as well.
+Limits of the native `playTones` call, which each shell checks as well.
 
 ### `MIN_RATE`
 

@@ -135,7 +135,7 @@ describe('configured icon', () => {
     return dir
   }
 
-  it('is copied into both platforms', () => {
+  it('is copied into each platform', () => {
     const custom = encodePng(1024, 1024, Buffer.alloc(1024 * 1024 * 3, 0x20))
     const dir = withIcon(custom)
     const watch = generate(dir, 'watchos').find(f => f.path.endsWith('AppIcon.appiconset/icon.png'))

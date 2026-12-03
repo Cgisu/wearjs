@@ -1,11 +1,11 @@
 # @wearjs/plugin-health
 
-One heart-rate and workout API for every watch. Two native sources sit
-behind it — [HealthKit](https://developer.apple.com/documentation/healthkit)
+Heart rate and workouts, from
+[HealthKit](https://developer.apple.com/documentation/healthkit)
 (`HKAnchoredObjectQuery` / `HKWorkoutSession`) on watchOS and
 [Health Services](https://developer.android.com/health-and-fitness/guides/health-services)
-(`MeasureClient` / `ExerciseClient`) on Wear OS — normalized to the same
-sample shape and units here so app code never branches per platform.
+(`MeasureClient` / `ExerciseClient`) on Wear OS, normalized to the same
+sample shape and units so app code does not branch per platform.
 
 ```ts
 import { Health } from '@wearjs/plugin-health'
@@ -41,7 +41,7 @@ has one decimal. `timestamp` is epoch milliseconds.
 its start; outside a workout (watchOS only) they count from the call to
 `startUpdates`. Differences between the platforms:
 
-- Wear OS reports **total** calories (`CALORIES_TOTAL` includes the basal
+- Wear OS reports total calories (`CALORIES_TOTAL` includes the basal
   rate), so `activeEnergy` there is larger than the active energy HealthKit
   reports on watchOS.
 - On Wear OS, `steps` and `activeEnergy` exist only during a workout, because
@@ -60,7 +60,7 @@ gracefully:
 - **Wear OS** reports exactly what the user granted.
 - **watchOS** cannot: HealthKit never tells an app whether _read_ access was
   refused. The requested metrics come back `granted` once the prompt has been
-  answered without an error; a refused metric simply delivers no samples. The
+  answered without an error; a refused metric delivers no samples. The
   request always includes permission to save workouts, which `startWorkout`
   needs.
 
@@ -141,7 +141,7 @@ It records the `save` option of `endWorkout` in `lastWorkoutSaved`.
 
 ## Native handler contract
 
-Both shells register a `Health` handler for these methods and send the
+Each shell registers a `Health` handler for these methods and sends the
 events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
 calls the script's `__wearNativeEvent`. A call made while the capability is
 off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.health`.
@@ -209,7 +209,7 @@ is built with Kotlin 2.1. The generated project compiles with Kotlin 2.1.
 
 ## Opt-in
 
-Health is **not** registered in the generated shells by default: it needs
+Health is not registered in the generated shells by default: it needs
 platform capabilities, permissions and user consent. Setting
 `"capabilities": { "health": true }` in `wear.config.json` generates the
 native source described above, together with the two usage descriptions

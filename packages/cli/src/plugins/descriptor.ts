@@ -1,7 +1,7 @@
 /**
  * The plugin descriptor: what a plugin adds to a generated project, as data.
  * The CLI renders the project files (manifest, Gradle scripts, `project.yml`,
- * entitlements, privacy manifest) and the file lists of both shells from it,
+ * entitlements, privacy manifest) and the file lists of each shell from it,
  * and derives the capability tables from it. Every field is data; there is no
  * expression language and no verbatim project-file text.
  *

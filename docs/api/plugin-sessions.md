@@ -28,7 +28,7 @@ class BridgeSessions implements SessionsPlugin {
 }
 ```
 
-Watch implementation: bridge calls and events handled by the shell natively.
+Watch implementation: bridge calls and events handled by the shell.
 
 ### `DevSessions`
 
@@ -110,7 +110,7 @@ interface SessionsPlugin {
 }
 ```
 
-One API for a long-running task of the user — a timer, a breathing
+A long-running task of the user — a timer, a breathing
 exercise — that keeps running with the wrist down: an extended runtime
 session on watchOS (`WKExtendedRuntimeSession`, of the type
 `watchos.sessionType` names) and a foreground service with an ongoing

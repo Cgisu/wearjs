@@ -6,7 +6,7 @@ Only the latest minor release line receives security fixes.
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue for security problems. Use GitHub's
+Please do not open a public issue for security problems. Use GitHub's
 private vulnerability reporting on this repository
 (Security → Report a vulnerability). You will receive an acknowledgment
 within 72 hours and a status update within 14 days.
@@ -37,11 +37,11 @@ Notes for researchers:
 - Scripts have no access to host-language APIs: the Wear OS engine runs in
   a safe scope with a class shutter that hides every Java class, including
   the Java exception Rhino otherwise attaches to a caught error.
-  Evaluations are time-limited on both platforms, deep recursion of script
-  functions fails as an error the script can catch on both, `JSON.parse` of
+  Evaluations are time-limited on each platform, deep recursion of script
+  functions fails as an error the script can catch, `JSON.parse` of
   deeply nested data does not end the process (on Wear OS the shell ends
   that call instead), and the watchOS engine heap is capped.
-- `fetch` is subject to a network policy enforced natively: HTTPS only in
+- `fetch` is subject to a network policy enforced by the shell: HTTPS only in
   release builds, with an optional host allow list (`network.allow` in
   `wear.config.json`), applied to every redirect hop and to the
   authorization URL of a web sign-in. A response body is read up to 8 MB.
@@ -85,10 +85,10 @@ Notes for researchers:
   vendoring a patched release. The generated Wear OS project pins the Gradle
   distribution's SHA-256 checksum, and the repository's workflows pin their
   actions to commit SHAs.
-- `fetch` follows at most five redirects on both platforms, and stops
+- `fetch` follows at most five redirects on each platform, and stops
   sending the `Authorization` and `Cookie` headers the script set once a
   redirect leaves the host of the hop before it. Requests time out after 30
-  seconds without data on both platforms.
+  seconds without data on each platform.
 - The path of a bundled image that fails to load reaches the system log in
   debug builds only.
 - Known gaps: Gradle dependency verification metadata is not generated.

@@ -3,7 +3,7 @@
  * Rhino on Wear OS) before app code. Provides the small web-standard
  * surface @wearjs packages expect, all multiplexed through the single
  * native funnel `__wearHost(op, payload)`. One file
- * (`native/shared/bootstrap.js`), both shells — only the platform name, the
+ * (`native/shared/bootstrap.js`) for every shell — only the platform name, the
  * bridge version and the bridge global differ.
  */
 import { BRIDGE_VERSION } from './error-codes'

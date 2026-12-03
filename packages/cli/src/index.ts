@@ -113,9 +113,7 @@ export function buildProgram(cwd = process.cwd()): Command {
   const program = new Command()
   program
     .name('wear')
-    .description(
-      'Build smartwatch apps for Apple watchOS and Google Wear OS from one JavaScript codebase',
-    )
+    .description('Create, build and run wear.js smartwatch apps')
     .version(cliVersion())
 
   program

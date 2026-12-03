@@ -32,7 +32,7 @@ Language: English.
 ## Detailed description
 
 ```text
-wear.js runs one JavaScript codebase as a native smartwatch app on Apple watchOS and Google Wear OS. During development, the app also runs in a browser page served by the wear dev command, and its runtime reports what it does to the developer tools.
+wear.js is a JavaScript runtime for smartwatch apps. It runs on Apple watchOS and Google Wear OS. During development, the app also runs in a browser page served by the wear dev command, and its runtime reports what it does to the developer tools.
 
 This extension adds a wear.js panel to Chrome DevTools. It shows the same inspector as the wear dev page, for the tab whose DevTools is open. On a page without a wear.js app, the panel says so and links to the guide.
 

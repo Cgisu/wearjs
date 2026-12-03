@@ -269,7 +269,7 @@ describe('wear sync copies the images as managed files', () => {
     expect(copied(WATCHOS_ASSETS)).toEqual([])
   })
 
-  it('copies each image next to the bundle of both platforms, byte for byte', () => {
+  it('copies each image next to the bundle of each platform, byte for byte', () => {
     const route = png(8, 6)
     const photo = jpeg(64)
     put(dir, 'route.png', route)
@@ -456,7 +456,7 @@ describe('the generated shells check the source before touching files', () => {
     expect(tests).toContain('"type": "image"')
   })
 
-  it('both shells decode the image node and need no image-loading library', () => {
+  it('each shell decodes the image node and needs no image-loading library', () => {
     expect(renderModelKt('x')).toContain('"image" -> BodyNode.Image(')
   })
 })

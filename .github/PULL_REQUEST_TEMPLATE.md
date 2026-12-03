@@ -13,7 +13,7 @@
 ## Render-tree schema
 
 - [ ] No schema change
-- [ ] Schema change — includes builder, golden fixture, BOTH renderers, and docs
+- [ ] Schema change — includes builder, golden fixture, every renderer, and docs
 
 ## Verification
 

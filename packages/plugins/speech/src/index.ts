@@ -44,7 +44,7 @@ export const MAX_TEXT_LENGTH = 500
 export const MIN_RATE = 0.5
 export const MAX_RATE = 2
 
-/** Limits of the native `playTones` call, which both shells check as well. */
+/** Limits of the native `playTones` call, which each shell checks as well. */
 export const MAX_TONES = 16
 export const MIN_TONE_MS = 20
 export const MAX_TONE_MS = 2000
@@ -142,7 +142,7 @@ export interface SpeechPlugin {
   playCue(options: { cue: SpeechCue }): Promise<void>
 }
 
-/** Watch implementation: bridge calls handled by the shell natively. */
+/** Watch implementation: bridge calls handled by the shell. */
 class BridgeSpeech implements SpeechPlugin {
   private native = createBridgePlugin('Speech')
 

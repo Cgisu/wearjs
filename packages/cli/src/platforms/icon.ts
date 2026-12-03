@@ -6,7 +6,7 @@ import type { PlatformContext } from './types'
 import { readNativeFile } from './native-files'
 
 /**
- * App icon source shared by both shells. watchOS takes a single 1024x1024
+ * App icon source shared by the shells. watchOS takes a single 1024x1024
  * opaque image (developer.apple.com/documentation/xcode/configuring-your-app-icon);
  * Wear OS wraps the same image in an adaptive icon
  * (developer.android.com/develop/ui/views/launch/icon_design_adaptive).
@@ -132,7 +132,7 @@ export const defaultIconPng = (): Buffer => {
 }
 
 /**
- * The PNG both shells use: the configured `icon` (validated) or the default.
+ * The PNG the shells use: the configured `icon` (validated) or the default.
  * `configured` tells the Wear OS shell whether to wrap a bitmap or use the
  * default vector foreground.
  */

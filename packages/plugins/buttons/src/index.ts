@@ -55,7 +55,7 @@ const checkEvent = (event: unknown): ButtonsEvent => {
   return event as ButtonsEvent
 }
 
-/** Watch implementation: bridge calls and events handled by the shell natively. */
+/** Watch implementation: bridge calls and events handled by the shell. */
 class BridgeButtons implements ButtonsPlugin {
   private native = createBridgePlugin('Buttons')
   private listeners = 0

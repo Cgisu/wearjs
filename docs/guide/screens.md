@@ -15,7 +15,7 @@ defineApp({
 // expect: Components
 ```
 
-The full property tables, the allowed values of roles and colors, and the payload envelope are in the [render-tree reference](../../packages/ui/README.md#render-tree-reference), which is generated from the schema that both native renderers implement. This page shows one example per node and describes what each component does with its arguments.
+The full property tables, the allowed values of roles and colors, and the payload envelope are in the [render-tree reference](../../packages/ui/README.md#render-tree-reference), which is generated from the schema that the native renderers implement. This page shows one example per node and describes what each component does with its arguments.
 
 Colors are names, never values: `default`, `accent`, `positive`, `warning`, `critical`, `muted`. Each renderer maps a name to its own palette, and an app theme can override every name except `default` (see [Themes](#themes)). Text roles are `title`, `body`, and `caption`; button roles are `primary` and `destructive`.
 

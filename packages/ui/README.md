@@ -1,7 +1,7 @@
 # @wearjs/ui
 
 The Glance UI layer of wear.js: a small declarative DSL for watch screens, plus the app shell
-(`defineApp`) that handles state, navigation and rendering. One description is drawn natively as
+(`defineApp`) that handles state, navigation and rendering. A screen description is drawn as
 SwiftUI on watchOS and as Compose on Wear OS.
 
 ```sh
@@ -329,7 +329,7 @@ The glyphs of `icon` nodes and of the `icon` prop of buttons and list items, in 
 
 ### Image sources
 
-The `src` of an `image` node is a file of the app directory, written `assets/<path>.png`, `.jpg` or `.jpeg`. The path must match this regular expression, written without flags, in every layer (validator, `wear sync`, dev server, preview and both shells):
+The `src` of an `image` node is a file of the app directory, written `assets/<path>.png`, `.jpg` or `.jpeg`. The path must match this regular expression, written without flags, in every layer (validator, `wear sync`, dev server, preview and each shell):
 
 ```text
 ^assets(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+\.(?:[pP][nN][gG]|[jJ][pP][eE]?[gG])$

@@ -290,7 +290,7 @@ const checkEvent = (event: unknown): SignInEvent => {
 /** Calls that carry credentials stay out of developer-tools events. */
 const SECRET = { redact: true }
 
-/** Watch implementation: bridge calls and events handled by the shell natively. */
+/** Watch implementation: bridge calls and events handled by the shell. */
 class BridgeSignIn implements SignInPlugin {
   private native = createBridgePlugin('SignIn')
 

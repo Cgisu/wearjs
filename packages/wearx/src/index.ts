@@ -1,7 +1,7 @@
 /**
  * wearx — explicit, selector-based global state for wear.js apps.
  *
- * No Proxy, no magic: state is a plain object, `setState` merges and
+ * No Proxy: state is a plain object, `setState` merges and
  * notifies, `select` reads a slice (and registers the store with the active
  * render so the screen re-renders when that store changes). Computed values
  * are lazy ES5 getters, so everything runs on the most constrained engine

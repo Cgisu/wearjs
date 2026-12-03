@@ -1,6 +1,6 @@
 # @wearjs/plugin-notifications
 
-One local-notification API for every watch:
+Local notifications:
 [UserNotifications](https://developer.apple.com/documentation/usernotifications)
 on watchOS and
 [`NotificationManager`](https://developer.android.com/develop/ui/views/notifications)
@@ -74,7 +74,7 @@ notifications are on for the app.
 
 `addListener('action', listener)` receives `{ id, actionId, data }`. A tap on
 the notification itself is `actionId: 'tap'`. Choosing any action opens the
-app, so the script receives it the same way on both platforms; a tap that
+app, so the script receives it the same way on each platform; a tap that
 launched the app is held until the first `action` listener is added. On
 watchOS, a notification shown while the app is in front is not reported when
 its banner is tapped: the app is already open.
@@ -138,7 +138,7 @@ on a debug build read it with
 
 ## Native handler contract
 
-Both shells register a `Notifications` handler for these methods. The
+Each shell registers a `Notifications` handler for these methods. The
 arguments always carry the complete shape that `normalizeNotification`
 produces (`body` `""`, `at` `0` for now, `priority`, `actions` `[]`, `data`
 `{}` when not given). A call made while the capability is off fails with the
@@ -208,7 +208,7 @@ chosen actions (at most 20, oldest dropped) and emits the event `actions`
 
 ## Opt-in
 
-Notifications are **not** registered in the generated shells by default.
+Notifications are not registered in the generated shells by default.
 Setting `"capabilities": { "notifications": true }` in `wear.config.json`
 generates the native source, entitlement and manifest entries described
 above. Run `wear sync` after changing it. Off a watch, the JS API and its dev

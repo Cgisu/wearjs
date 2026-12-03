@@ -26,7 +26,7 @@ class BridgeAttestation implements AttestationPlugin {
 }
 ```
 
-Watch implementation: bridge calls handled by the shell natively.
+Watch implementation: bridge calls handled by the shell.
 
 ### `DevAttestation`
 
@@ -138,7 +138,7 @@ interface AssertOptions {
 ```
 
 - `clientData`: What the request is bound to, with a fresh server challenge in it. Its
-  UTF-8 bytes are hashed with SHA-256 on both platforms, so the server
+  UTF-8 bytes are hashed with SHA-256 on each platform, so the server
   hashes the same string it received.
 - `keyId`: The attested key id; required on watchOS, unused on Wear OS.
 

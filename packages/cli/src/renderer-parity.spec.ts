@@ -5,7 +5,7 @@ import { renderModelKt } from './platforms/wearos-kotlin'
 
 /**
  * Renderer parity: every node and prop in the schema specs must be decoded by
- * both native renderers, and the renderers must not handle node types the specs
+ * every native renderer, and the renderers must not handle node types the specs
  * do not know. The checks read the generated Swift decoder and Kotlin parser
  * as text, so adding a node or prop to the specs without renderer support
  * fails here.
@@ -14,7 +14,7 @@ import { renderModelKt } from './platforms/wearos-kotlin'
 /**
  * Specs that a renderer is known not to decode yet, as `'<type>.<prop>'` (or
  * `'<type>'` for a whole node). Each entry needs a comment naming the file and
- * what is missing. Empty means both renderers cover the full schema.
+ * what is missing. Empty means every renderer covers the full schema.
  */
 const KNOWN_GAPS: { swift: string[]; kotlin: string[] } = {
   swift: [],

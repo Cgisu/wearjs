@@ -172,7 +172,7 @@ platforms/<name> already exists. Remove it first to regenerate.
 "<command>" was not found on your PATH. Install it: <hint> See <url>
 ```
 
-`wear doctor` lists the tools for both platforms. The commands are `xcodebuild`, `xcodegen`, `gradle`, and `adb`. `wear run` checks a tool before it lists devices with it, so a missing `adb` or `xcrun` gives this message rather than a failed start.
+`wear doctor` lists the tools for each platform. The commands are `xcodebuild`, `xcodegen`, `gradle`, and `adb`. `wear run` checks a tool before it lists devices with it, so a missing `adb` or `xcrun` gives this message rather than a failed start.
 
 ### watchOS commands on Windows or Linux
 

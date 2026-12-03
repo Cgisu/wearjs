@@ -1,6 +1,6 @@
 # @wearjs/plugin-sessions
 
-One API for a long-running task of the user — a timer, a breathing exercise —
+A long-running task of the user — a timer, a breathing exercise —
 that keeps running with the wrist down: an
 [extended runtime session](https://developer.apple.com/documentation/watchkit/using-extended-runtime-sessions)
 on watchOS and a foreground service with an
@@ -69,7 +69,7 @@ absent and `expiring` does not fire.
 
 ## Native handler contract
 
-Both shells register a `Sessions` handler and send `expiring` and `ended` with
+Each shell registers a `Sessions` handler and sends `expiring` and `ended` with
 `runtime.emitPluginEvent("Sessions", …)`. The session's state lives outside
 the script's runtime (it outlives the script on Wear OS, and a watchOS session
 is owned by the app). A call made while the capability is off fails with the

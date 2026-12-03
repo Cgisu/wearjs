@@ -87,7 +87,7 @@ The development fallback enforces the same limits.
 - A device that is compromised or attached to a debugger: code running as the
   app can ask the keystore to decrypt, and on watchOS any code in the app can
   read the items.
-- Another app on the device. Both platforms isolate the values to the app, so
+- Another app on the device. Each platform isolates the values to the app, so
   this is not a concern the plugin has to address.
 - The development tools. In a debug build with the developer tools attached,
   the inspector shows bridge requests and responses; the arguments of `set`

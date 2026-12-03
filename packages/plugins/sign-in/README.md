@@ -1,6 +1,6 @@
 # @wearjs/plugin-sign-in
 
-Sign-in on the watch with one API:
+Sign-in on the watch:
 [Sign in with Apple](https://developer.apple.com/documentation/authenticationservices/asauthorizationappleidprovider)
 and OAuth in an
 [ASWebAuthenticationSession](https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession)
@@ -152,7 +152,7 @@ await SignIn.addListener('revoked', () => SecureStorage.remove({ key: 'session' 
 
 ## Native handler contract
 
-Both shells register a `SignIn` handler. A call made while the capability is
+Each shell registers a `SignIn` handler. A call made while the capability is
 off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.signIn`.
 
 | Method               | Args                                                              | Result                                                                         |

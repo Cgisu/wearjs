@@ -21,7 +21,7 @@ export const MIN_PACE_DISTANCE = 10
 
 /**
  * Distance estimated from the step count and the stride length. The watch
- * reports steps during a workout on both platforms; the stride is a setting.
+ * reports steps during a workout on each platform; the stride is a setting.
  */
 export const distanceFromSteps = (steps: number, strideMeters: number): number =>
   Math.max(0, steps) * Math.max(0, strideMeters)

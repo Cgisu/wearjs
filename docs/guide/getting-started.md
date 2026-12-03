@@ -1,6 +1,6 @@
 # Getting started
 
-wear.js is a runtime for smartwatch apps. One JavaScript codebase holds the app's logic and a declarative screen description (the Glance UI); a shell for each platform runs that code in an embedded engine and draws the screens with native widgets, SwiftUI on Apple watchOS and Compose on Google Wear OS. Neither platform has a web view or a general-purpose JavaScript engine for apps, so the shells bundle QuickJS (watchOS) and Rhino (Wear OS).
+wear.js is a JavaScript runtime for smartwatch apps. An app's logic and a declarative screen description (the Glance UI) are written in JavaScript; a shell for each platform runs that code in an embedded engine and draws the screens with the platform's native toolkit, SwiftUI on Apple watchOS and Compose on Google Wear OS. These platforms provide no web view or general-purpose JavaScript engine to apps, so the shells bundle QuickJS (watchOS) and Rhino (Wear OS).
 
 The packages are not published to npm yet. The commands below show how a project uses them once they are; inside this repository, build the workspace (`pnpm install`, then `pnpm build`) and run the CLI from `packages/cli/bin/wear.js`. See [ROADMAP.md](../../ROADMAP.md) for what has to be true before the first release.
 
@@ -18,7 +18,7 @@ The packages are not published to npm yet. The commands below show how a project
 | Running            | A watchOS simulator runtime, or a Wear OS emulator or watch that `adb devices` lists                           | Xcode: Settings > Components. Android Studio: Device Manager                                     |
 | Running on a watch | Xcode 15 or later for `devicectl`, a paired Apple Watch with Developer Mode on, and an Apple Developer team id | See [Running on an Apple Watch](#running-on-an-apple-watch)                                      |
 
-The generated projects target watchOS 9 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for the two platforms is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
+The generated projects target watchOS 9 or later and Wear OS 3 or later (API level 30). Native builds stop before they start when less than 4 GB of disk is free, and on a Mac with 8 GB of memory or less the Xcode build uses two parallel jobs. The vendor documentation for watchOS and Wear OS is at [developer.apple.com/documentation/watchos-apps](https://developer.apple.com/documentation/watchos-apps) and [developer.android.com/training/wearables](https://developer.android.com/training/wearables/get-started/creating).
 
 ## Create a project
 

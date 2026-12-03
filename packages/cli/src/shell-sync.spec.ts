@@ -56,7 +56,7 @@ describe('wear sync keeps the shell current', () => {
     expect(walk(path.join(dir, 'platforms'))).toEqual(before)
   })
 
-  it('applies a capability enabled after add to both platforms', () => {
+  it('applies a capability enabled after add to each platform', () => {
     const dir = makeProject()
     addPlatform(dir, 'watchos')
     addPlatform(dir, 'wearos')

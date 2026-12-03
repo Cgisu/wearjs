@@ -1,7 +1,7 @@
 {
   "name": "@wearjs/plugin-health",
   "version": "0.1.0-alpha.1",
-  "description": "wear.js health plugin: one heart-rate and workout API for watchOS and Wear OS",
+  "description": "wear.js health plugin: heart rate and workouts on watchOS and Wear OS",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
   "homepage": "https://github.com/cgisu/wearjs#readme",

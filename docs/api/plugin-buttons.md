@@ -25,7 +25,7 @@ class BridgeButtons implements ButtonsPlugin {
 }
 ```
 
-Watch implementation: bridge calls and events handled by the shell natively.
+Watch implementation: bridge calls and events handled by the shell.
 
 ### `DevButtons`
 

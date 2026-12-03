@@ -167,7 +167,7 @@ describe('watchos template', () => {
     expect(view).toContain('.buttonStyle(.bordered)')
   })
 
-  it('lets app-owned native code send plugin events on both shells', () => {
+  it('lets app-owned native code send plugin events in each shell', () => {
     const swift = getPlatformDefinition('watchos')
       .generate(ctx())
       .find(f => f.path === 'Sources/WearRuntime.swift')!.content as string
@@ -269,7 +269,7 @@ describe('wearos template', () => {
     expect(interaction).toContain('performClick')
   })
 
-  it('both shells share one bootstrap contract', () => {
+  it('the shells share one bootstrap contract', () => {
     const watchosBootstrap = getPlatformDefinition('watchos')
       .generate({ ...ctx(), platformDir: '/project/platforms/watchos' })
       .find(f => f.path === 'Resources/bootstrap.js')!.content as string
@@ -962,7 +962,7 @@ describe('deploying to a real watch', () => {
     expect(parseAdbDevices(adb)[1].model).toBe('SM_R960')
   })
 
-  it('lists targets on both platforms and skips a platform whose tool is missing', async () => {
+  it('lists targets on each platform and skips a platform whose tool is missing', async () => {
     const listed = await listDevices({
       capture: async command => {
         if (command === 'adb') throw new Error('spawn adb ENOENT')

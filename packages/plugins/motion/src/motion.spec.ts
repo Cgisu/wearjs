@@ -48,7 +48,7 @@ describe('BridgeMotion', () => {
     expect(calls).toEqual([{ method: 'getAvailability', args: {} }])
   })
 
-  it('checks the permission natively on both watches, without asking', async () => {
+  it('checks the permission in the shell on a watch, without asking', async () => {
     for (const platform of ['watchos', 'wearos'] as const) {
       const calls = fakeShell(platform, { checkPermissions: { display: 'denied' } })
       await expect(new BridgeMotion().checkPermissions()).resolves.toEqual({ motion: 'denied' })

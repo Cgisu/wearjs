@@ -13,7 +13,7 @@ import { renderModelKt, renderTreeScreenKt, renderWearIconsKt } from './platform
 import { renderTreeParseTestKt, wearIconsTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
- * The icon set in both native shells. The schema table is the source; the CLI
+ * The icon set in the native shells. The schema table is the source; the CLI
  * keeps a copy (it does not depend on @wearjs/ui) and every generated shell
  * must map every name of the table, so a name added to the schema without a
  * native mapping fails here.

@@ -25,7 +25,7 @@ if (buttons.length > 0) {
 
 ## Native handler contract
 
-Both shells register a `Buttons` handler. A call made while the capability
+Each shell registers a `Buttons` handler. A call made while the capability
 is off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.buttons`.
 
 | Method       | Args            | Result                                |

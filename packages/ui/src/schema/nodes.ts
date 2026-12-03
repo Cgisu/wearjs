@@ -4,7 +4,7 @@
  *
  * RULES OF CHANGE
  * - This file is the single source of truth. New node types or props start
- *   here, then the DSL builder, the golden fixtures, BOTH shell renderers,
+ *   here, then the DSL builder, the golden fixtures, every shell renderer,
  *   and the docs table land in the same commit.
  * - Renderers must ignore unknown props and render a placeholder for
  *   unknown node types (forward compatibility), and `version` bumps on any
@@ -260,7 +260,7 @@ export interface ScreenNode {
  * App-level overrides for the semantic palette, as hex strings. Each maps a
  * {@link GlanceColor} name to a concrete color; renderers fall back to their
  * built-in brand defaults for any name left unset. Optional and additive —
- * a renderer without theme support simply ignores it.
+ * a renderer without theme support ignores it.
  */
 export interface GlanceTheme {
   accent?: string

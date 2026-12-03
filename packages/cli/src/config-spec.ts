@@ -126,7 +126,7 @@ export const CONFIG_SPEC = {
   icon: {
     type: 'string',
     description:
-      'Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on both platforms. Without it a default icon is generated.',
+      'Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on each platform. Without it a default icon is generated.',
     pattern: NON_BLANK,
     example: 'assets/icon.png',
   },

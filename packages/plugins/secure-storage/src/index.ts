@@ -66,7 +66,7 @@ function options(raw: unknown, method: string): { key?: unknown; value?: unknown
 
 const sortKeys = (keys: string[]): string[] => keys.slice().sort()
 
-/** Watch implementation: bridge calls handled by the shell natively. */
+/** Watch implementation: bridge calls handled by the shell. */
 class BridgeSecureStorage implements SecureStoragePlugin {
   /**
    * `secret` keeps the arguments and the result out of developer-tools

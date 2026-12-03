@@ -343,7 +343,7 @@ describe('host matching rule', () => {
 describe('generated allow list', () => {
   const network = { allow: ['api.example.com', '*.Example.org'] }
 
-  it('appears in both shells', () => {
+  it('appears in each shell', () => {
     const swift = fileContent(generate('watchos', network), 'WearRuntime.swift')
     const kotlin = fileContent(generate('wearos', network), 'WearRuntime.kt')
     expect(swift).toContain('wearNetworkAllow: [String] = ["api.example.com","*.example.org"]')
@@ -490,7 +490,7 @@ describe('capability-gated bridge', () => {
     expect(runtime('wearos')).toContain('is not implemented on wearos')
   })
 
-  it('exposes registerPlugin to app-owned code in both shells', () => {
+  it('exposes registerPlugin to app-owned code in each shell', () => {
     expect(runtime('watchos')).toMatch(/\n {2}func registerPlugin\(/)
     expect(runtime('wearos')).toMatch(/\n {2}fun registerPlugin\(/)
     expect(runtime('wearos')).toMatch(/\ntypealias WearPluginHandler/)

@@ -113,7 +113,7 @@ const readme = (result: Pick<CreateResult, 'appName' | 'typescript'>): string =>
   [
     `# ${result.appName}`,
     '',
-    'A smartwatch app built with wear.js: one codebase for Apple watchOS and Google Wear OS.',
+    'A smartwatch app built with wear.js.',
     '',
     '```sh',
     'npm install',

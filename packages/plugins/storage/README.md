@@ -1,8 +1,8 @@
 # @wearjs/plugin-storage
 
-One key-value storage API for every watch: UserDefaults on watchOS,
-SharedPreferences on Wear OS, in-memory in dev. Both shells register the
-native handler out of the box.
+Key-value storage: UserDefaults on watchOS, SharedPreferences on Wear OS,
+in-memory in dev. Each shell registers the native handler by default
+(`capabilities.storage`).
 
 ```ts
 import { Storage } from '@wearjs/plugin-storage'

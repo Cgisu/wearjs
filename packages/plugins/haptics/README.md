@@ -1,7 +1,7 @@
 # @wearjs/plugin-haptics
 
-One haptic feedback API for every watch. Both shells register the native
-handler out of the box.
+Haptic feedback on the watch. Each shell registers the native handler by
+default (`capabilities.haptics`).
 
 ```ts
 import { Haptics } from '@wearjs/plugin-haptics'

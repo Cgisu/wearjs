@@ -1,8 +1,8 @@
 # Roadmap
 
-wear.js is a runtime for smartwatch apps: one JavaScript codebase — logic
-plus a declarative Glance UI — rendered natively on Apple watchOS (SwiftUI)
-and Google Wear OS (Compose). The state and reactivity model is explicit by
+wear.js is a JavaScript runtime for smartwatch apps: app logic plus a
+declarative Glance UI, drawn with SwiftUI on Apple watchOS and Compose on
+Google Wear OS. The state and reactivity model is explicit by
 design, so it runs on the most constrained engine we target.
 
 ## v0.1 — foundation (tagged `0.1.0-alpha.1`)
@@ -19,9 +19,9 @@ registry yet. The first published version will be the v0.2 alpha.
 
 ## v0.2 — maturing the authoring surface (current)
 
-The foundation (dual native rendering, engines, bridge, CLI loop, plugins)
-is done. v0.2 grows the surface developers actually write against, and lands
-before going public — a thin surface shouldn't ship wide.
+The foundation (native rendering, engines, bridge, CLI loop, plugins)
+is done. v0.2 grows the surface developers write against, and lands
+before going public.
 
 A component is a **Glance** — a reusable unit, not a stateful instance. Its
 API is **props** (typed inputs), **events** (`onX` callback props that
@@ -33,13 +33,13 @@ at app and screen level (below).
 ### Landed (unreleased)
 
 - **Theming + wearx** ✅ — `defineTheme` flows the semantic palette (accent,
-  positive, warning, critical, muted) to both renderers; **wearx** is the
+  positive, warning, critical, muted) to the renderers; wearx is the
   explicit, selector-based global store with computed values and
   `whenever(selector, cb)` for side effects on state change. A type scale is
   not part of the theme yet.
 - **Glance components** ✅ — `defineGlance({ props, render })` plus the
   built-in **`W*`** layer (`WScreen`, `WMetric`, `WList`, `WCard` with
-  recursive children, …) as the blessed authoring surface. Components are
+  recursive children, …) as the authoring surface. Components are
   stateless (props in, tree out); views are plain builder calls, not markup.
 - **wear-router** ✅ — stack params (`navigate(id, params)` → `ctx.params`,
   restored per frame on back), screen lifecycle
@@ -47,7 +47,7 @@ at app and screen level (below).
   compile-checks navigation; omit the map to stay untyped), and guards
   (`canEnter` allows, blocks, or redirects with a type-checked target).
 - **Schema v2, first wave** ✅ — `toggle`, `sectionHeader`, `divider`, `card`
-  landed schema → DSL → both renderers, joining the v1 seven.
+  landed schema → DSL → renderers, joining the v1 seven.
 - **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
   simulator when needed, installs, and launches; on Wear OS it installs and
   launches on a connected device or emulator. With `--device` it builds
@@ -67,9 +67,9 @@ at app and screen level (below).
   app-owned files for the native projects' settings (a Gradle script and a
   manifest on Wear OS, an XcodeGen spec on watchOS).
 - **Machine-readable schema** ✅ — one descriptor per node drives a
-  payload validator, golden fixtures for every node, a parity test over both
+  payload validator, golden fixtures for every node, a parity test over the
   renderers, and the generated node reference in the `@wearjs/ui` README.
-- **Native back** ✅ — the shells mirror the JS stack natively: the system
+- **Native back** ✅ — the shells mirror the JS stack: the system
   back button and edge swipe on watchOS, system back and swipe-to-dismiss on
   Wear OS, with scroll position kept for covered screens. Covered by an
   on-device UI test on watchOS; the Wear OS side still needs an on-device
@@ -80,13 +80,13 @@ at app and screen level (below).
 - **Plugin APIs: phone-link and health** ✅ — one JS API each, with dev
   fallbacks and live event streams. The opt-in `capabilities.health` flag
   wires the permission and usage-description plumbing plus a _synthetic_
-  heart-rate source into both shells; real sensors replaced it (item 6
+  heart-rate source into the shells; real sensors replaced it (item 6
   below).
-- **One brand design system** ✅ shared by both renderers.
+- **One brand design system** ✅ shared by the renderers.
 
 ### Remaining — the path to publishing
 
-The authoring surface is no longer thin. What stands between here and going
+What remains before going
 public is the correctness of what exists, then the developer experience
 around it. In order:
 
@@ -120,7 +120,7 @@ around it. In order:
      each store, which need a store account and an app record; code
      shrinking on Wear OS stays off until keep rules for the script engine
      are verified.
-   - _Verified on real hardware._ Both shells run on physical watches, not
+   - _Verified on real hardware._ Each shell runs on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the
      watch's own network, timers with the wrist down, and a long-running
@@ -177,9 +177,9 @@ around it. In order:
    from the network is not. `slider`, `stepper`, and `chip` are in place
    with the platforms' own controls; numbers travel as decimal text on a
    step grid, so a handler never sees floating-point drift. Each node
-   landed schema → DSL → both renderers → docs in one commit.
+   landed schema → DSL → renderers → docs in one commit.
    `slider` and `stepper` need numeric action values (actions carry strings
-   today). `input` is **deferred to v0.3**: text entry on a watch means
+   today). `input` is deferred to v0.3: text entry on a watch means
    dictation / scribble on watchOS and `RemoteInput` on Wear OS — a
    per-platform effort the publishable surface doesn't need.
 4. **App lifecycle** — in place: `onPause` / `onResume` on `defineApp` for
@@ -246,7 +246,7 @@ around it. In order:
   Plugin.
 - **`input` node** — text entry via dictation/scribble on watchOS and
   `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
-  system's own input on both platforms. The node is not for credentials: no
+  system's own input on each platform. The node is not for credentials: no
   password is typed on the watch.
 - **Per-node animation hints** in the schema.
 - **Always-on display states** — the runtime tells the script and the
@@ -264,7 +264,7 @@ around it. In order:
 ### Capability plugins
 
 A capability is a plugin, `@wearjs/plugin-<name>`: one JS API, a development
-fallback, and a native handler on both platforms. Each one is opt-in through
+fallback, and a native handler on each platform. Each one is opt-in through
 `capabilities.<name>` in `wear.config.json`, and the CLI adds the
 entitlement, usage strings, permissions and service declarations only to an
 app that asks for them. A script runs only while the app's process runs, so
@@ -379,13 +379,13 @@ Versions before 1.0 ship as 0.x releases. `v1.0.0` is tagged only when all
 of the following hold.
 
 - **Framework** — core, ui, wearx, the CLI, and the plugins cover the
-  documented surface: the planned schema nodes on both renderers, app
+  documented surface: the planned schema nodes on every renderer, app
   lifecycle with state restoration, always-on display states, real health
   sensors, phone-link with a companion contract, and the capabilities
   listed for 0.x (sessions, notifications, push notifications, health
   beyond workouts, motion, location, gesture and button input, speech and
   cues, sign-in, app attestation).
-- **Platforms** — watchOS and Wear OS both pass on physical watches and meet
+- **Platforms** — watchOS and Wear OS pass on physical watches and meet
   the store requirements current at release time.
 - **Developer tools** — one inspector, built once and embedded in three
   hosts:
@@ -489,9 +489,9 @@ engine sandbox in release hardening.
   events to a native listener that hands them to the script when it next
   runs.
 - **Calendar and reminders, payments, and voice and system actions** — as
-  each has a counterpart on both platforms.
+  each has a counterpart on every supported platform.
 
-## Known architectural debts (tracked, not hidden)
+## Known architectural debts
 
 - **Render diffing**: writes in one turn are drawn by one render, and a
   payload identical to the one on screen is not sent again. A changed screen
@@ -503,7 +503,7 @@ engine sandbox in release hardening.
   screen did not change, but its function still runs. Compare the selected
   values before rendering once a busy store (a sensor stream) sits beside UI
   state.
-- **Native-side testing** (largely paid down): both shells ship on-device
+- **Native-side testing** (largely paid down): the shells ship on-device
   interaction tests that drive a real tap through the bridge to JS and back —
   a Compose test on Wear OS (`connectedDebugAndroidTest`) and an XCUITest on
   watchOS (`xcodebuild test`), plus decoder unit tests on both: JVM parser
@@ -511,7 +511,7 @@ engine sandbox in release hardening.
   same payloads (the Swift ones also run on macOS without a simulator). CI
   lanes exist for all of them; the interaction lanes are awaiting their
   first hosted run (the watchOS one also runs the decoder tests).
-- **Renderer visual parity**: mostly paid — both renderers now share one
+- **Renderer visual parity**: mostly paid — the renderers now share one
   brand design system (green accent, metric stat tile with large value +
   unit, progress ring with a centered label, consistent spacing and type).
   Remaining: the prop-level gaps listed under release hardening, richer node

@@ -6,7 +6,7 @@ import type { GeneratedFile, PlatformContext } from './platforms/types'
 /**
  * Images bundled with an app: the files under `<appDir>/assets/` that `image`
  * nodes name. `wear sync` copies them into each platform project, the dev
- * server serves them to the preview, and both shells open them by the same
+ * server serves them to the preview, and each shell opens them by the same
  * relative path, so one rule decides what a path may look like.
  */
 

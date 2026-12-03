@@ -1,7 +1,7 @@
 {
   "name": "wearjs",
   "private": true,
-  "description": "Cross-platform runtime for smartwatch apps. One JavaScript codebase, rendered natively on Apple watchOS and Google Wear OS.",
+  "description": "A JavaScript runtime for smartwatch apps.",
   "license": "MIT",
   "author": "Isaias Mehari Ghebrehiwet",
   "homepage": "https://github.com/cgisu/wearjs#readme",

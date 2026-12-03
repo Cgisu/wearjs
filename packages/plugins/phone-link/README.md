@@ -1,9 +1,9 @@
 # @wearjs/plugin-phone-link
 
-One message API for the companion phone app. Two native transports sit
-behind it — WatchConnectivity (`WCSession`) on watchOS and the Wear OS Data
-Layer (`MessageClient`, `DataClient`, `CapabilityClient`) on Wear OS — with
-the same JSON payloads on both, so app code never branches per platform.
+Messages to and from the companion phone app, over WatchConnectivity
+(`WCSession`) on watchOS and the Wear OS Data Layer (`MessageClient`,
+`DataClient`, `CapabilityClient`) on Wear OS, with the same JSON payloads on
+each, so app code does not branch per platform.
 Turn it on with `"capabilities": { "phoneLink": true }` in `wear.config.json`.
 
 ```ts
@@ -73,7 +73,7 @@ as on a watch with no phone nearby.
 
 ## Wire format
 
-Both platforms carry a payload as the UTF-8 bytes of its JSON, so nulls and
+Each platform carries a payload as the UTF-8 bytes of its JSON, so nulls and
 nesting survive unchanged.
 
 | Payload                    | watchOS (`WCSession`)                                   | Wear OS (Data Layer)                                                                            |
@@ -86,7 +86,7 @@ nesting survive unchanged.
 
 ## Native handler contract
 
-With the capability on, both shells register a `PhoneLink` handler and send
+With the capability on, each shell registers a `PhoneLink` handler and sends
 the events above with `emitPluginEvent("PhoneLink", <event>, <json>)`.
 
 | Method          | Args                   | Result                                                   |

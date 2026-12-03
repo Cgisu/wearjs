@@ -5,7 +5,7 @@
  * kept here so the browser bundle needs nothing from the runtime barrel; a test
  * runs both on the same table. Values are `anchor + k * step`, rounded to the
  * decimals of anchor and step (at most 9) and written as plain decimal text,
- * the way both native shells send them.
+ * the way the native shells send them.
  */
 
 const TOLERANCE = 1e-9

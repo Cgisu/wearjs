@@ -1,6 +1,6 @@
 # State with wearx
 
-The `state` object of `defineApp`, with the `set` in each screen's context, is the app's own state, shared by all its screens. `@wearjs/wearx` is for state with a life of its own: the current workout, a signed-in user, cached data. A store is a plain object with a few functions around it. There is no `Proxy` anywhere, so wearx runs on both watch engines.
+The `state` object of `defineApp`, with the `set` in each screen's context, is the app's own state, shared by all its screens. `@wearjs/wearx` is for state with a life of its own: the current workout, a signed-in user, cached data. A store is a plain object with a few functions around it. There is no `Proxy` anywhere, so wearx runs on every watch engine.
 
 ## Creating a store
 

@@ -213,7 +213,7 @@ const checkEvent = (event: unknown): NotificationsEvent => {
 }
 
 /**
- * One local-notification API for every watch: UserNotifications on watchOS
+ * Local notifications: UserNotifications on watchOS
  * and NotificationManager with alarms on Wear OS. The system draws the
  * notification; the script supplies its content and receives the action the
  * user chose, while the app runs or when it opens for that action.

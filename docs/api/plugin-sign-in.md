@@ -30,7 +30,7 @@ class BridgeSignIn implements SignInPlugin {
 }
 ```
 
-Watch implementation: bridge calls and events handled by the shell natively.
+Watch implementation: bridge calls and events handled by the shell.
 
 ### `DevSignIn`
 

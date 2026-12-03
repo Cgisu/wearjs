@@ -12,7 +12,7 @@ import { renderNativeFile } from './native-files'
 /** Decoded bundled images each renderer keeps; the least recently drawn goes first. */
 export const IMAGE_CACHE_CAPACITY = 16
 
-/** The largest response body `fetch` reads, on both shells; the same bound as a development script. */
+/** The largest response body `fetch` reads, in every shell; the same bound as a development script. */
 export const MAX_FETCH_BODY_BYTES = 8 * 1024 * 1024
 
 /** Stack of the thread that runs JavaScript on watchOS. */
