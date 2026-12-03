@@ -19,7 +19,7 @@ This guide takes a reader who has not seen the project to a working watch app, a
 
 The finished tutorial app is [`examples/workouts`](../examples/workouts/README.md).
 
-[`examples/run-coach`](../examples/run-coach/README.md) is a complete app in TypeScript: typed routes, guards, screen lifecycle, a theme, wearx stores with computed values, and the health, speech, haptics, storage, sign-in, and secure-storage plugins behind their capabilities, with a guest mode and a fallback for every feature a watch can lack.
+[`examples/tempo`](../examples/tempo/README.md), the showcase app, is a complete app in TypeScript: typed routes, guards, screen lifecycle, a theme the user changes while the app runs, wearx stores with computed values, node keys, and the health, speech, haptics, sessions, storage, sign-in, and secure-storage plugins behind their capabilities, with a guest mode and a fallback for every feature a watch can lack.
 
 ## References
 
@@ -40,9 +40,9 @@ The guide is plain Markdown, and a test reads it. `npx jest --selectProjects doc
 - runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
 - runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;
 - bundles `examples/workouts` with the CLI's own `syncProject` (bundle, lower to ES5, minify) and runs the result in a `vm` context without `Proxy`;
-- bundles `examples/run-coach` for each shell the same way and drives a run on each bundle twice: with every plugin answering, and with every plugin turned off;
+- bundles `examples/tempo` for each shell the same way and drives each bundle through a coached run, a breathing session and an accent change with every plugin answering, and through the same screens with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 
-The unit tests beside the sources of `examples/run-coach` run in a jest project of their own, `npx jest --selectProjects examples`, and `pnpm typecheck` checks its types.
+The unit tests beside the sources of `examples/tempo` run in a jest project of their own, `npx jest --selectProjects examples`, and `pnpm typecheck` checks its types.
 
 Code fences carry these markers in their info string: `// run` on the first line of a runnable block, `file=<path>` for a tutorial file, `wear.config.json` (with `fragment` for a partial one) for a configuration block, `payload` for a render payload, and `message` (with `external` for another tool's text) for a quoted message.

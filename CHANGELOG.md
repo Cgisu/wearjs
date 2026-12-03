@@ -310,7 +310,7 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   limits.
 - `pnpm store:screenshots` makes the listing images with the browser-check
   harness: 1280 x 800 screenshots of the extension panel and the `wear dev`
-  page on `examples/run-coach`, light and dark, the 440 x 280 promo tile and
+  page on `examples/tempo`, light and dark, the 440 x 280 promo tile and
   the icons, in `e2e/.store/`.
 - `wear doctor --json`: a finding whose fix is mechanical carries `edits`,
   the changes to `wear.config.json` that make it (`{ path, value }` sets a
@@ -407,17 +407,27 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   failed rule is about one key, `config-invalid`. `ConfigError` has the same
   optional `path`, and `unknownConfigKeys` returns each path as `keys` as
   well as dotted.
-- `examples/run-coach`, a complete example app in TypeScript: plans with
-  timed steps, spoken steps and laps, distance and pace from the step
-  count, heart rate during a running workout, a history kept in storage,
-  and an optional account with a guest mode. It uses typed routes, guards,
-  screen lifecycle, `onResume`, a theme, and wearx stores with computed
-  values, and the health, speech, haptics, storage, sign-in and
-  secure-storage plugins behind their capabilities; each feature checks
-  availability and falls back when a watch lacks it. A jest project
+- `examples/tempo`, the showcase app, a complete example in TypeScript
+  (it began as `examples/run-coach`): Today with a week goal and the latest
+  heart rate; plans with timed and measured steps, a step clock, spoken
+  steps and laps, a Lap button, distance and pace from the step count, heart
+  rate during a running workout, and a summary; a breathing exercise whose
+  ring follows the breath, with a session of the sessions plugin, a
+  vibration and an optional spoken word at each phase; settings with an
+  accent applied at run time and kept in storage, spoken cues, haptics and
+  voice speed; a history kept in storage; and an optional account with a
+  guest mode. It uses typed routes, guards, screen lifecycle, `onResume`,
+  `defineTheme`, wearx stores with computed values, node keys and
+  `error.code`, and the health, speech, haptics, sessions, storage, sign-in
+  and secure-storage plugins behind their capabilities; each feature checks
+  availability and shows a note when a watch lacks it. A jest project
   `examples` runs its unit tests, `pnpm typecheck` checks its types, and the
-  `docs` project bundles it for both shells and drives a run with every
-  plugin answering and with every plugin turned off.
+  `docs` project bundles it for each shell and drives a run, a breathing
+  session and an accent change with every plugin answering, and the same
+  screens with every plugin turned off.
+- `pnpm tempo:dev` (`e2e/tempo-dev.mjs`) runs `wear dev` on a temporary
+  copy of `examples/tempo` with the built workspace packages linked, so the
+  app can be tried from a clone before the packages are on npm.
 - A JavaScript API reference generated from the TypeScript sources: one page
   under `docs/api/` for `@wearjs/core`, `@wearjs/ui`, `@wearjs/wearx`, and
   each plugin, with every export of the package's entry point, its signature

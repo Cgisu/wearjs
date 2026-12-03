@@ -1,8 +1,8 @@
 {
-  "name": "wearjs-example-run-coach",
+  "name": "wearjs-example-tempo",
   "version": "0.0.0",
   "private": true,
-  "description": "A run coach for the watch built with wear.js",
+  "description": "Tempo, the wear.js showcase app: coached runs, a breathing exercise and settings",
   "scripts": {
     "dev": "wear dev",
     "sync": "wear sync",
@@ -13,6 +13,7 @@
     "@wearjs/plugin-haptics": "^0.1.0-alpha.1",
     "@wearjs/plugin-health": "^0.1.0-alpha.1",
     "@wearjs/plugin-secure-storage": "^0.1.0-alpha.1",
+    "@wearjs/plugin-sessions": "^0.1.0-alpha.1",
     "@wearjs/plugin-sign-in": "^0.1.0-alpha.1",
     "@wearjs/plugin-speech": "^0.1.0-alpha.1",
     "@wearjs/plugin-storage": "^0.1.0-alpha.1",

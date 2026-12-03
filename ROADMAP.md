@@ -441,10 +441,10 @@ of the following hold.
   7. releases published with provenance, a security guide for app authors,
      and a configuration check in `wear doctor`.
 - **Docs** — a generated reference, guides, one complete example app, and
-  `create-wear`. In place: the complete example app,
-  [`examples/run-coach`](examples/run-coach/README.md), which uses typed
-  routes, guards, stores, and six plugins with a fallback for each, and is
-  bundled for both shells and driven by a test.
+  `create-wear`. In place: the showcase app,
+  [`examples/tempo`](examples/tempo/README.md), which uses typed routes,
+  guards, stores, a theme changed at run time, and seven plugins with a
+  fallback for each, and is bundled for each shell and driven by a test.
 
 Order of work: release hardening; a machine-readable schema (the reference,
 the parity check, the preview renderer, and the inspector all read it);
