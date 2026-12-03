@@ -128,8 +128,23 @@
         "category": "wear.js"
       },
       {
+        "command": "wear.openPreviewOnTarget",
+        "title": "Open Preview on Target",
+        "category": "wear.js"
+      },
+      {
         "command": "wear.stopPreview",
         "title": "Stop Preview",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.previewScreen",
+        "title": "Preview Screen",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.applyFix",
+        "title": "Apply Configuration Fix",
         "category": "wear.js"
       },
       {
@@ -156,6 +171,26 @@
           "default": "npx --no -- wear",
           "scope": "machine-overridable",
           "markdownDescription": "How the wear CLI is started. Arguments are appended, for example `npx --no -- wear` or `pnpm exec wear`. The CLI must be installed in the project. Keep `--no` with npx: the bare name `wear` on npm is an unrelated package, and `--no` stops npx from downloading it."
+        },
+        "wearjs.codeLens.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show a Preview lens above each screen of `defineApp` in the app's source files. It opens the preview and shows that screen."
+        },
+        "wearjs.watchLogs.reveal": {
+          "type": "string",
+          "enum": [
+            "never",
+            "onError",
+            "always"
+          ],
+          "enumDescriptions": [
+            "Never show the output by itself.",
+            "Show it on the first error from a watch.",
+            "Show it on the first line from a watch."
+          ],
+          "default": "onError",
+          "markdownDescription": "When the `wear.js: Watch` output, which holds the log lines of apps in device sessions of the preview, shows itself. It does so once per window at most."
         }
       }
     },
@@ -237,6 +272,18 @@
         {
           "command": "wear.toggleCapability",
           "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.openPreviewOnTarget",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.previewScreen",
+          "when": "false"
+        },
+        {
+          "command": "wear.applyFix",
+          "when": "false"
         }
       ]
     },

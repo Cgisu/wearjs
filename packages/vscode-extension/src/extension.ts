@@ -20,30 +20,55 @@ import {
   isPlatform,
   PLATFORMS,
   previewCommand,
+  previewTargetCommand,
   runSimulatorCommand,
   runTargetCommand,
   runWatchCommand,
   syncCommand,
   versionCommand,
 } from './cli'
-import type { Platform, Subcommand, Target } from './cli'
+import type { Invocation, Platform, Subcommand, Target } from './cli'
 import {
   ACTIVE_CONTEXT,
   COMMAND_IDS,
   SETTING_CLI_COMMAND,
+  SETTING_CODE_LENS,
   SETTING_SECTION,
+  SETTING_WATCH_LOGS_REVEAL,
   SYNCED_CONFIG_STATE_KEY,
   TARGET_STATE_KEY,
+  WATCH_CHANNEL_NAME,
 } from './commands'
 import type { CommandId } from './commands'
+import { isAppSource, readAppDir } from './bundlecheck'
 import { loadDevices, reconcileTarget, statusText } from './devices'
 import type { Runner } from './devices'
 import { WearDiagnostics } from './diagnostics'
+import {
+  ConfigFixProvider,
+  findingKey,
+  isFixArgument,
+  isScreenArgument,
+  LENS_LANGUAGES,
+  ScreenLensProvider,
+} from './providers'
+import { changesCapabilities, fixEdit, quickFixes } from './quickfix'
+import { parseParams } from './screens'
+import {
+  COMMAND_ROUTE,
+  httpTransport,
+  readRevealPolicy,
+  routeUrl,
+  shouldReveal,
+  WatchLogClient,
+} from './watchlogs'
+import type { DevTools, LogSink, Transport } from './watchlogs'
 import { GENERATED_LIST, listedFiles, parseVersion, platformState } from './platformstate'
 import type { PlatformFacts, PlatformState } from './platformstate'
 import { runCapture, spawnServer, stopProcessTree } from './process'
 import { PreviewManager } from './preview'
-import { CONFIG_FILE, findProject } from './project'
+import type { ChildLike } from './preview'
+import { CONFIG_FILE, findProject, nearestProject } from './project'
 import type { Project } from './project'
 import {
   isCapabilityNode,
@@ -76,10 +101,25 @@ const asFolder = (folder: vscode.WorkspaceFolder): Folder => ({
 
 let preview: PreviewManager | undefined
 let diagnostics: WearDiagnostics | undefined
+/** The watch-log readers of the running previews, by project directory. */
+const watchClients = new Map<string, WatchLogClient>()
 
-/** What `activate` uses from outside the editor; tests replace the process runner. */
+/** How long the Preview lens waits for a preview it started to report its routes. */
+const TOOLS_WAIT_MS = 60_000
+
+/** What `activate` uses from outside the editor; tests replace the process runner and the HTTP transport. */
 export interface ActivationDeps {
   run: Runner
+  transport: Transport
+  /** Starts the preview's dev server. */
+  spawn: (cwd: string, invocation: Invocation) => ChildLike
+}
+
+const stopWatchClients = (): void => {
+  for (const client of watchClients.values()) {
+    client.stop()
+  }
+  watchClients.clear()
 }
 
 const hashText = (text: string): string => createHash('sha256').update(text).digest('hex')
@@ -135,7 +175,36 @@ export function activate(
   deps: Partial<ActivationDeps> = {},
 ): void {
   const run = deps.run ?? runCapture()
+  const transport = deps.transport ?? httpTransport
   const output = vscode.window.createOutputChannel('wear.js')
+  // The watch logs get their own channel, made with its first line; it shows
+  // itself at most once per editor session, as `wearjs.watchLogs.reveal` says.
+  let watchChannel: vscode.OutputChannel | undefined
+  let watchRevealed = false
+  const watchSink: LogSink = {
+    write(lines, kind) {
+      watchChannel ??= vscode.window.createOutputChannel(WATCH_CHANNEL_NAME)
+      for (const line of lines) {
+        watchChannel.appendLine(line)
+      }
+      const policy = readRevealPolicy(
+        vscode.workspace.getConfiguration(SETTING_SECTION).get(SETTING_WATCH_LOGS_REVEAL),
+      )
+      if (shouldReveal(policy, kind, watchRevealed)) {
+        watchRevealed = true
+        watchChannel.show(true)
+      }
+    },
+  }
+  const followWatch = (dir: string, tools: DevTools | undefined): void => {
+    watchClients.get(dir)?.stop()
+    watchClients.delete(dir)
+    if (tools) {
+      const client = new WatchLogClient(tools, transport, watchSink)
+      watchClients.set(dir, client)
+      client.start()
+    }
+  }
   const provider = new DeviceTreeProvider()
   const treeView = vscode.window.createTreeView(DEVICES_VIEW_ID, { treeDataProvider: provider })
   const projectTree = new ProjectTreeProvider()
@@ -318,8 +387,100 @@ export function activate(
     preview.start(project.dir, project.name, invocation)
   }
 
+  /** The preview with a development build on the selected target, as a device session. */
+  const openPreviewOnTarget = async (): Promise<void> => {
+    const project = await requireProject()
+    if (!project || !preview) {
+      return
+    }
+    const chosen = target ?? (await selectTarget())
+    if (!chosen) {
+      return
+    }
+    const invocation = buildInvocation(cliSetting(), previewTargetCommand(chosen))
+    output.appendLine(`[wear.js] preview for ${project.name} on ${chosen.name}`)
+    preview.start(project.dir, project.name, invocation, { restart: true })
+  }
+
+  const folderList = (): Folder[] => (vscode.workspace.workspaceFolders ?? []).map(asFolder)
+  const hasConfig = (dir: string): boolean => fs.existsSync(path.join(dir, CONFIG_FILE))
+  const readText = (file: string): string | undefined => {
+    try {
+      return fs.readFileSync(file, 'utf8')
+    } catch {
+      return undefined
+    }
+  }
+  const isAppFile = (file: string): boolean => {
+    const project = nearestProject(folderList(), file, hasConfig)
+    return (
+      project !== undefined &&
+      isAppSource(file, project.dir, readAppDir(readText(path.join(project.dir, CONFIG_FILE))))
+    )
+  }
+
+  /** Params typed for a screen, by file and screen, offered again the next time. */
+  const lastParams = new Map<string, string>()
+  const previewScreen = async (argument: unknown): Promise<void> => {
+    if (!isScreenArgument(argument) || !preview) {
+      return
+    }
+    const project = nearestProject(folderList(), argument.file, hasConfig)
+    if (!project) {
+      return
+    }
+    let params: Record<string, unknown> | undefined
+    if (argument.needsParams) {
+      const key = `${argument.file}\0${argument.screenId}`
+      const input = await vscode.window.showInputBox({
+        title: `Preview ${argument.screenId}`,
+        prompt: 'Route params as a JSON object; leave empty to open the screen without params',
+        placeHolder: '{"id": "run"}',
+        value: lastParams.get(key) ?? '',
+        validateInput: value => {
+          const parsed = parseParams(value)
+          return parsed.ok ? undefined : parsed.reason
+        },
+      })
+      if (input === undefined) {
+        return
+      }
+      const parsed = parseParams(input)
+      if (!parsed.ok) {
+        return
+      }
+      lastParams.set(key, input)
+      params = parsed.params
+    }
+    if (!preview.isRunning(project.dir)) {
+      output.appendLine(`[wear.js] preview for ${project.name}`)
+    }
+    preview.start(project.dir, project.name, buildInvocation(cliSetting(), previewCommand()))
+    const tools = await preview.whenTools(project.dir, TOOLS_WAIT_MS)
+    if (!tools) {
+      const line = preview.isRunning(project.dir)
+        ? 'the preview did not print its tools line; @wearjs/cli in the project may be older than the extension.'
+        : 'the preview is not running.'
+      output.appendLine(`[wear.js] Preview ${argument.screenId}: ${line}`)
+      vscode.window.setStatusBarMessage(`wear.js: could not show ${argument.screenId}`, 5000)
+      return
+    }
+    try {
+      await transport.postJson(routeUrl(tools, COMMAND_ROUTE), {
+        type: 'navigate',
+        screenId: argument.screenId,
+        ...(params === undefined ? {} : { params }),
+      })
+    } catch (error) {
+      output.appendLine(
+        `[wear.js] Preview ${argument.screenId}: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      vscode.window.setStatusBarMessage(`wear.js: could not show ${argument.screenId}`, 5000)
+    }
+  }
+
   preview = new PreviewManager({
-    spawn: (cwd, invocation) => spawnServer(invocation, cwd),
+    spawn: deps.spawn ?? ((cwd, invocation) => spawnServer(invocation, cwd)),
     stop: stopProcessTree,
     createPanel: () =>
       vscode.window.createWebviewPanel(
@@ -339,6 +500,8 @@ export function activate(
     externalUri: async url =>
       (await vscode.env.asExternalUri(vscode.Uri.parse(url))).toString(true),
     output,
+    // The watch logs follow the device sessions of the preview's server while it runs.
+    onTools: followWatch,
   })
 
   diagnostics = new WearDiagnostics({
@@ -562,6 +725,61 @@ export function activate(
     }
   }
 
+  /**
+   * A quick fix: the finding's edits, made on the text as it is now with the
+   * minimal JSON edit, then the file saved, which runs `wear doctor` again.
+   * A file with other unsaved changes is left unsaved, as a capability toggle
+   * leaves it. A fix that changes a capability runs a sync, as the toggle does.
+   */
+  const applyFix = async (argument: unknown): Promise<void> => {
+    if (!isFixArgument(argument)) {
+      return
+    }
+    const finding = diagnostics
+      ?.findingsFor(argument.file)
+      ?.find(item => item.id === argument.findingId && findingKey(item) === argument.path)
+    if (!finding?.edits) {
+      return
+    }
+    const uri = vscode.Uri.file(argument.file)
+    const document = await vscode.workspace.openTextDocument(uri)
+    const text = document.getText()
+    const [fix] = quickFixes([finding], text)
+    const result = fixEdit(text, finding.edits)
+    if (!result.ok) {
+      void vscode.window.showErrorMessage(`wear.js: ${result.reason}`)
+      return
+    }
+    if (!result.edit || !fix) {
+      return
+    }
+    const wasDirty = document.isDirty
+    const edit = new vscode.WorkspaceEdit()
+    edit.replace(
+      uri,
+      new vscode.Range(
+        document.positionAt(result.edit.offset),
+        document.positionAt(result.edit.offset + result.edit.length),
+      ),
+      result.edit.text,
+    )
+    if (!(await vscode.workspace.applyEdit(edit))) {
+      return
+    }
+    if (wasDirty) {
+      vscode.window.setStatusBarMessage(
+        `wear.js: ${fix.title}. Save ${CONFIG_FILE} to check it again.`,
+        8000,
+      )
+      return
+    }
+    await document.save()
+    await refreshProject()
+    if (changesCapabilities(fix) && platformStates.some(state => state !== 'not-added')) {
+      await runSync()
+    }
+  }
+
   const createApp = async (): Promise<void> => {
     const picked = await vscode.window.showOpenDialog({
       canSelectFiles: false,
@@ -716,6 +934,9 @@ export function activate(
       await selectTarget(argument)
     },
     'wear.openPreview': () => openPreview(),
+    'wear.openPreviewOnTarget': () => openPreviewOnTarget(),
+    'wear.previewScreen': argument => previewScreen(argument),
+    'wear.applyFix': argument => applyFix(argument),
     'wear.stopPreview': async () => {
       const project = await resolveProject()
       if (!project || !preview?.stop(project.dir)) {
@@ -741,6 +962,13 @@ export function activate(
       void probeCli(projectDir)
     }
   }
+  const lenses = new ScreenLensProvider({
+    enabled: () =>
+      vscode.workspace.getConfiguration(SETTING_SECTION).get<boolean>(SETTING_CODE_LENS, true) !==
+      false,
+    isAppFile,
+  })
+  const fixes = new ConfigFixProvider(file => diagnostics?.findingsFor(file))
 
   context.subscriptions.push(
     output,
@@ -763,7 +991,22 @@ export function activate(
       if (event.affectsConfiguration(`${SETTING_SECTION}.${SETTING_CLI_COMMAND}`)) {
         reprobe()
       }
+      if (event.affectsConfiguration(`${SETTING_SECTION}.${SETTING_CODE_LENS}`)) {
+        lenses.refresh()
+      }
     }),
+    lenses,
+    vscode.languages.registerCodeLensProvider(
+      LENS_LANGUAGES.map(language => ({ scheme: 'file', language })),
+      lenses,
+    ),
+    vscode.languages.registerCodeActionsProvider(
+      { scheme: 'file', pattern: `**/${CONFIG_FILE}` },
+      fixes,
+      ConfigFixProvider.metadata,
+    ),
+    { dispose: () => watchChannel?.dispose() },
+    { dispose: stopWatchClients },
     projectView.onDidChangeCheckboxState(async event => {
       for (const [node, state] of event.items) {
         if (isCapabilityNode(node)) {
@@ -812,6 +1055,7 @@ export function activate(
 export function deactivate(): void {
   preview?.stopAll()
   preview = undefined
+  stopWatchClients()
   diagnostics?.dispose()
   diagnostics = undefined
 }

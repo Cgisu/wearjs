@@ -6,7 +6,7 @@ import * as net from 'net'
 import * as os from 'os'
 import * as path from 'path'
 import { initProject } from './commands/init'
-import { startDevServer } from './commands/dev'
+import { parsePageCommand, startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
@@ -192,6 +192,8 @@ describe('wear dev', () => {
     expect(client.body).toContain('createPageHookAdapter')
     expect(client.body).toContain('onPreviewSelect')
     expect(client.body).toContain('"none"')
+    // The page's second stream only watches the sessions; page commands go to its first one.
+    expect(client.body).toContain('&client=observer')
   })
 
   it('serves JavaScript for the client and the app, with a source map and the dev flag', async () => {
@@ -626,9 +628,145 @@ describe('wear dev --embed', () => {
       })
       expect(post.status).toBe(403)
       expect((await request(server, `/__wear/events?embed=${embed}`)).status).toBe(403)
+      expect(
+        (
+          await request(server, `/__wear/command?token=${embed}`, {
+            method: 'POST',
+            headers: { Origin: `http://127.0.0.1:${server.port}` },
+            body: '{"type":"back"}',
+          })
+        ).status,
+      ).toBe(403)
     },
     WAIT,
   )
+
+  it(
+    'prints the tools line after the embed URL, with the token of the page routes',
+    async () => {
+      const server = await start(true)
+      const at = lines.indexOf(`embed: ${server.embedUrl}`)
+      const token = tokenOf((await request(server, '/')).body)
+      expect(lines[at + 1]).toBe(`tools: http://127.0.0.1:${server.port} ${token}`)
+      expect(token).not.toBe(embedToken(server))
+      expect(token).not.toBe(server.deviceToken)
+    },
+    WAIT,
+  )
+
+  it(
+    'prints no tools line without the flag',
+    async () => {
+      await start(false)
+      expect(lines.some(line => line.startsWith('tools:'))).toBe(false)
+    },
+    WAIT,
+  )
+
+  it(
+    'passes a navigate or back command to the connected pages, not to editor streams',
+    async () => {
+      const server = await start(true)
+      const token = tokenOf((await request(server, '/')).body)
+      const origin = { Origin: `http://127.0.0.1:${server.port}` }
+      const post = (body: string, headers: Record<string, string> = origin) =>
+        request(server, `/__wear/command?token=${token}`, { method: 'POST', headers, body })
+      const page = openEvents(server, token)
+      const editor = openStream(server, `/__wear/events?token=${token}&client=observer`)
+      await page.waitFor('sessions')
+      await editor.until(() => editor.data().length >= 2)
+      const command = { type: 'navigate', screenId: 'detail', params: { id: 'run' } }
+      expect((await post(JSON.stringify(command))).status).toBe(204)
+      expect((await page.waitFor('command')).command).toEqual(command)
+      const from = page.messages.length
+      expect((await post('{"type":"back"}')).status).toBe(204)
+      expect((await page.waitFor('command', from)).command).toEqual({ type: 'back' })
+      expect(editor.data().some(message => (message as { type: string }).type === 'command')).toBe(
+        false,
+      )
+      // Refused: another command, a malformed one, no Origin, a wrong token.
+      for (const body of [
+        '{"type":"setState","partial":{}}',
+        '{"type":"navigate","screenId":""}',
+        '{"type":"navigate","screenId":"x","params":[1]}',
+        'not json',
+      ]) {
+        expect((await post(body)).status).toBe(400)
+      }
+      expect((await post('{"type":"back"}', {})).status).toBe(403)
+      const wrong = await request(server, `/__wear/command?token=${'0'.repeat(48)}`, {
+        method: 'POST',
+        headers: origin,
+        body: '{"type":"back"}',
+      })
+      expect(wrong.status).toBe(403)
+      page.close()
+      editor.close()
+    },
+    WAIT,
+  )
+
+  it(
+    'holds a command for the next page while no page is connected',
+    async () => {
+      const server = await start(true)
+      const token = tokenOf((await request(server, '/')).body)
+      const editor = openStream(server, `/__wear/events?token=${token}&client=observer`)
+      await editor.until(() => editor.data().length >= 2)
+      const held = await request(server, `/__wear/command?token=${token}`, {
+        method: 'POST',
+        headers: { Origin: `http://127.0.0.1:${server.port}` },
+        body: '{"type":"navigate","screenId":"settings"}',
+      })
+      expect(held.status).toBe(202)
+      const first = openEvents(server, token)
+      expect((await first.waitFor('command')).command).toEqual({
+        type: 'navigate',
+        screenId: 'settings',
+      })
+      // Delivered once: the next page does not get it again.
+      const second = openEvents(server, token)
+      await second.waitFor('sessions')
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(second.messages.some(message => message.type === 'command')).toBe(false)
+      first.close()
+      second.close()
+      editor.close()
+    },
+    WAIT,
+  )
+})
+
+describe('parsePageCommand', () => {
+  it('keeps navigate with a screen id and optional object params, and back', () => {
+    expect(parsePageCommand({ type: 'back', extra: 1 })).toEqual({ type: 'back' })
+    expect(parsePageCommand({ type: 'navigate', screenId: 'home' })).toEqual({
+      type: 'navigate',
+      screenId: 'home',
+    })
+    expect(parsePageCommand({ type: 'navigate', screenId: 'a', params: { x: [1] } })).toEqual({
+      type: 'navigate',
+      screenId: 'a',
+      params: { x: [1] },
+    })
+  })
+
+  it('refuses every other shape', () => {
+    for (const value of [
+      null,
+      [],
+      'back',
+      { type: 'dispatchAction', handlerId: 'h' },
+      { type: 'navigate' },
+      { type: 'navigate', screenId: '' },
+      { type: 'navigate', screenId: 'x'.repeat(201) },
+      { type: 'navigate', screenId: 3 },
+      { type: 'navigate', screenId: 'a', params: null },
+      { type: 'navigate', screenId: 'a', params: 'x' },
+    ]) {
+      expect(parsePageCommand(value)).toBeUndefined()
+    }
+  })
 })
 
 interface Frame {

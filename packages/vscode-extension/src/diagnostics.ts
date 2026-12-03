@@ -4,7 +4,7 @@ import { readAppDir, isAppSource, bundleDiagnostics, parseBundleCheck } from './
 import { buildInvocation, doctorJsonCommand, syncCheckCommand } from './cli'
 import type { Runner } from './devices'
 import { configDiagnostics, parseDoctor } from './findings'
-import type { DiagnosticSpec } from './findings'
+import type { ConfigFinding, DiagnosticSpec } from './findings'
 import { CONFIG_FILE, nearestProject, projectOfConfigFile } from './project'
 import { RunQueue } from './runqueue'
 import type { RunContext, Timers } from './runqueue'
@@ -60,6 +60,8 @@ export class WearDiagnostics implements vscode.Disposable {
   private readonly sourceFiles = new Map<string, Set<string>>()
   /** The last failure logged for a run, so a CLI that keeps failing is logged once. */
   private readonly lastFailure = new Map<string, string>()
+  /** The findings of the last doctor run, by `wear.config.json` path, for the quick fixes. */
+  private readonly findings = new Map<string, ConfigFinding[]>()
 
   constructor(private readonly deps: DiagnosticsDeps) {
     this.collection = vscode.languages.createDiagnosticCollection(DIAGNOSTICS_NAME)
@@ -75,6 +77,11 @@ export class WearDiagnostics implements vscode.Disposable {
     for (const document of vscode.workspace.textDocuments) {
       this.opened(document)
     }
+  }
+
+  /** The findings of the last `wear doctor --json` for a `wear.config.json`, when it succeeded. */
+  findingsFor(configFile: string): readonly ConfigFinding[] | undefined {
+    return this.findings.get(configFile)
   }
 
   /** Resolves when no run waits or runs; for tests. */
@@ -168,9 +175,11 @@ export class WearDiagnostics implements vscode.Disposable {
     if (!output.ok) {
       this.failed(`doctor:${dir}`, output.message)
       this.collection.delete(uri)
+      this.findings.delete(file)
       return
     }
     this.lastFailure.delete(`doctor:${dir}`)
+    this.findings.set(file, output.findings)
     this.collection.set(
       uri,
       configDiagnostics(output.findings, this.textOf(file)).map(toDiagnostic),

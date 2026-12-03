@@ -36,6 +36,12 @@ until the publisher id is chosen.
   link that installs it).
 - A walkthrough, `Get Started with wear.js`, of five steps: create an app, open the
   preview, inspect a screen, run on a watch, turn on a capability.
+- Quick fixes on `wear.config.json` for the findings whose fix the CLI can make
+  itself (see Diagnostics).
+- A `Preview` lens above each screen of `defineApp` that shows that screen in the
+  preview (see below).
+- A `wear.js: Watch` output with the log lines of apps in device sessions of the
+  preview (see below).
 
 ## Requirements
 
@@ -70,13 +76,16 @@ All commands are in the category `wear.js`.
 | Refresh Devices              | `wear devices --json`, shown in the view                      |
 | Select Target                | picks the target for Run and Build                            |
 | Open Preview, Stop Preview   | `wear dev --port 0 --embed` in a panel                        |
+| Open Preview on Target       | the same with `--target <platform>` (and `--device=<name>`)   |
 | Create App                   | `npm create wear@latest <name>` in a folder you pick          |
 | Install @wearjs/cli          | the project's package manager adds the CLI (see below)        |
 | Turn Capability On or Off    | edits `capabilities` in `wear.config.json`, then `wear sync`  |
 
 Create App can run in any window. Install @wearjs/cli shows in the command palette in a
-folder with a `wear.config.json`, and Turn Capability On or Off once the CLI starts
-there.
+folder with a `wear.config.json`, and Turn Capability On or Off and Open Preview on
+Target once the CLI starts there. Two more commands, `wear.previewScreen` and
+`wear.applyFix`, belong to the Preview lens and the quick fixes and are not in the
+palette.
 
 With several workspace folders, or a `wear.config.json` in a subfolder, the project is
 the nearest folder with a `wear.config.json` above the active file, else the first
@@ -188,11 +197,85 @@ When the CLI is missing, is too old to know `--check`, or prints something other
 the expected JSON, the extension shows no message: it writes one line to the
 `wear.js` output channel and shows no diagnostics for that run.
 
-## Setting
+### Quick fixes
 
-| Setting             | Default            | Description                                                                   |
-| ------------------- | ------------------ | ----------------------------------------------------------------------------- |
-| `wearjs.cliCommand` | `npx --no -- wear` | How the CLI is started; arguments are appended. For example `pnpm exec wear`. |
+A finding of `wear doctor --json` that carries `edits` gets a quick fix (the light
+bulb, or Ctrl+. / Cmd+.) at its key, titled with the finding's fix. The CLI decides
+what a fix changes; the extension only makes its edits:
+
+| Finding                                      | Edits                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `plugin-without-capability-<name>`           | sets `capabilities.<name>` to `true`                                                      |
+| `watchos-usage-description-missing`          | adds `watchos.motionUsageDescription` or `locationUsageDescription` with placeholder text |
+| `config-invalid`, health descriptions        | adds the missing `watchos.health…UsageDescription` keys with placeholder text             |
+| `config-invalid`, push without notifications | removes `"notifications": false` from `capabilities`                                      |
+
+Placeholder text starts with `TODO:`, and the CLI refuses a usage description that
+still starts with it, so it never reaches a build: the fix puts the key in place and
+the next diagnostic points at the text to replace. A finding whose fix has
+alternatives (`capability-without-plugin-<name>`: add the plugin or turn the
+capability off) or needs a command has no quick fix.
+
+The edits are made on the text as it is, each with the same minimal edit as a
+capability checkbox (comments, key order and indentation kept), then the file is
+saved, which runs `wear doctor` again; a fix that changes a capability runs
+`wear sync` when a platform is added. A file with other unsaved changes is edited and
+left unsaved.
+
+## Preview lens
+
+Above each screen of `defineApp({ screens: { … } })` in a JavaScript or TypeScript
+file under the app directory, a `Preview` lens opens the preview (starting it when
+needed) and shows that screen: the extension sends the developer-tools protocol's
+`navigate` to the dev server, which passes it to the app the page shows, the web
+preview or the device session on show. A screen sent before the page has loaded is
+shown once it has.
+
+A screen that expects route params shows `Preview (needs params)` and asks for them
+as a JSON object (empty for none). The extension knows which screens expect params
+from the routes type of `defineApp<State, Routes>` when that type is declared in the
+same file (a route typed `undefined`, or optional, takes none), and otherwise from
+whether the screen's code reads `params`.
+
+The screens are found by a small scanner, not by the TypeScript compiler: it never
+looks inside strings, template literals, comments or regular expressions, and shows
+no lens for `screens` given as a variable, a spread or a computed key.
+`wearjs.codeLens.enabled` turns the lens off. The lens needs a CLI that prints the
+`tools:` line with `wear dev --embed`; with an older one the click writes a line to
+the `wear.js` output channel.
+
+## Watch logs
+
+While a preview runs, the extension follows its device sessions, the way the
+inspector in the page does, and writes the `log` and `error` events of each app to
+the `wear.js: Watch` output, one line per entry:
+
+```text
+09:05:07.042 [Series 10] info: workout started
+09:05:09.310 [Series 10] error (handler): TypeError: x is not a function
+    at onTap (app/app.js:12:5)
+```
+
+An error's stack frames are mapped by the dev server, through the source map of the
+script the session runs, where it can; a frame it cannot map keeps the text the
+engine printed. Device sessions exist when the app runs a development build connected
+to the server: `wear.js: Open Preview on Target` starts the preview with
+`--target <platform>` on the selected target (`--device=<name>` for a watch), which
+builds, installs and launches that build. The output is made with its first line and
+shows itself at most once per window, as `wearjs.watchLogs.reveal` says: `onError`
+(the default) on the first error, `always` on the first line, `never` not at all.
+
+The extension reads the server with the token of the page's routes, which
+`wear dev --embed` prints on its `tools:` line to the process that started it; the
+same token is in the page that the embed URL serves.
+
+## Settings
+
+| Setting                   | Default            | Description                                                                   |
+| ------------------------- | ------------------ | ----------------------------------------------------------------------------- |
+| `wearjs.cliCommand`       | `npx --no -- wear` | How the CLI is started; arguments are appended. For example `pnpm exec wear`. |
+| `wearjs.codeLens.enabled` | `true`             | The Preview lens above each screen.                                           |
+| `wearjs.watchLogs.reveal` | `onError`          | When the `wear.js: Watch` output shows itself: `never`, `onError`, `always`.  |
 
 Each token of the setting is passed to the shell as data: no expansion or shell syntax
 in it is interpreted. Quote a token that contains spaces.
@@ -243,7 +326,11 @@ extension started. A request without it is refused as before.
 | `src/extension.ts`     | Activation and wiring of commands, views, preview and diagnostics |
 | `src/cli.ts`           | Command lines, from the setting and the target                    |
 | `src/devices.ts`       | Device parsing, grouping, status text                             |
-| `src/devserver.ts`     | Parser for the two lines `wear dev --embed` prints                |
+| `src/devserver.ts`     | Parser for the lines `wear dev --embed` prints                    |
+| `src/quickfix.ts`      | Quick fixes from the edits of the findings                        |
+| `src/screens.ts`       | The screens of `defineApp` in a source file                       |
+| `src/providers.ts`     | The quick fix and Preview lens providers                          |
+| `src/watchlogs.ts`     | The device sessions' log lines, read from the dev server          |
 | `src/diagnostics.ts`   | Diagnostics: events, runs and the `wear` collection               |
 | `src/findings.ts`      | `wear doctor --json`: parsing and placing configuration findings  |
 | `src/jsonpath.ts`      | Where a key path is in the text of `wear.config.json`             |

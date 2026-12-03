@@ -278,7 +278,7 @@ const insertProperty = (
 export const setValueEdits = (
   text: string,
   path: readonly string[],
-  value: boolean | number | string | null,
+  value: unknown,
 ): EditResult => {
   const root = parseJsonc(text)
   if (!root) {
@@ -292,7 +292,10 @@ export const setValueEdits = (
   }
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const unit = indentUnit(text, root)
-  const literal = JSON.stringify(value)
+  const literal = jsonLiteral(value)
+  if (literal === undefined) {
+    return { ok: false, reason: 'The value is not JSON.' }
+  }
   let object: Extract<JsonNode, { kind: 'object' }> = root
   for (let depth = 0; depth < path.length; depth++) {
     const key = path[depth]
@@ -329,6 +332,105 @@ export const setValueEdits = (
     object = property.value
   }
   return { ok: false, reason: 'No key to set.' }
+}
+
+/** A value as one line of JSON; undefined for what JSON cannot hold (a function, `undefined`, a cycle). */
+const jsonLiteral = (value: unknown): string | undefined => {
+  try {
+    return typeof value === 'number' && !Number.isFinite(value) ? undefined : JSON.stringify(value)
+  } catch {
+    return undefined
+  }
+}
+
+/** The offset of the comma that follows `offset` past whitespace and comments, if there is one. */
+const commaAfter = (text: string, offset: number): number | undefined => {
+  let at = offset
+  for (;;) {
+    while (at < text.length && ' \t\n\r'.includes(text[at])) at++
+    if (text.startsWith('//', at)) {
+      while (at < text.length && text[at] !== '\n' && text[at] !== '\r') at++
+    } else if (text.startsWith('/*', at)) {
+      const close = text.indexOf('*/', at + 2)
+      if (close < 0) return undefined
+      at = close + 2
+    } else {
+      return text[at] === ',' ? at : undefined
+    }
+  }
+}
+
+/** Where the line of `offset` starts when only whitespace precedes it there; otherwise `offset`. */
+const lineStartIfAlone = (text: string, offset: number): number =>
+  indentBefore(text, offset) === undefined ? offset : lineStart(text, offset)
+
+/**
+ * The edits that delete the property at `path` (object keys from the top),
+ * with its comma, and its line when it has one of its own; the rest of the
+ * file stays as it was. A key that is not there needs no edit.
+ */
+export const removeValueEdits = (text: string, path: readonly string[]): EditResult => {
+  const root = parseJsonc(text)
+  if (!root) {
+    return { ok: false, reason: 'wear.config.json is not valid JSON.' }
+  }
+  if (root.kind !== 'object') {
+    return { ok: false, reason: 'wear.config.json does not hold a JSON object.' }
+  }
+  if (path.length === 0) {
+    return { ok: false, reason: 'No key to remove.' }
+  }
+  let object: Extract<JsonNode, { kind: 'object' }> = root
+  for (let depth = 0; depth < path.length - 1; depth++) {
+    const property = propertyOf(object, path[depth])
+    if (!property) {
+      return { ok: true, edits: [] }
+    }
+    if (property.value.kind !== 'object') {
+      return {
+        ok: false,
+        reason: `"${path.slice(0, depth + 1).join('.')}" in wear.config.json is not an object.`,
+      }
+    }
+    object = property.value
+  }
+  const key = path[path.length - 1]
+  const indexes = object.properties
+    .map((property, index) => (property.key === key ? index : -1))
+    .filter(index => index >= 0)
+  if (indexes.length === 0) {
+    return { ok: true, edits: [] }
+  }
+  if (indexes.length > 1) {
+    return { ok: false, reason: `"${path.join('.')}" appears more than once in wear.config.json.` }
+  }
+  const index = indexes[0]
+  const property = object.properties[index]
+  const next = object.properties[index + 1]
+  const start = lineStartIfAlone(text, property.keySpan.start)
+  if (next) {
+    // Up to the next key: the comma and the comments of this property's line go with it.
+    return {
+      ok: true,
+      edits: [
+        { offset: start, length: lineStartIfAlone(text, next.keySpan.start) - start, text: '' },
+      ],
+    }
+  }
+  // The last property: its comma, its own line with the line break before it,
+  // and the comma of the property before it.
+  const end = object.trailingComma !== undefined ? object.trailingComma + 1 : property.value.end
+  const from =
+    start !== property.keySpan.start && start > 0
+      ? start - (text[start - 2] === '\r' ? 2 : 1)
+      : start
+  const edits: TextEdit[] = [{ offset: from, length: end - from, text: '' }]
+  const previous = object.properties[index - 1]
+  const comma = previous ? commaAfter(text, previous.value.end) : undefined
+  if (comma !== undefined) {
+    edits.unshift({ offset: comma, length: 1, text: '' })
+  }
+  return { ok: true, edits }
 }
 
 /** Apply edits to a text. They must not overlap; inserts at one offset land in the given order. */

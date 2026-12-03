@@ -15,6 +15,31 @@ export class EventEmitter<T> {
       listener(value)
     }
   }
+  dispose(): void {
+    this.listeners = []
+  }
+}
+
+export class CodeActionKind {
+  static readonly QuickFix = new CodeActionKind('quickfix')
+  constructor(public readonly value: string) {}
+}
+
+export class CodeAction {
+  diagnostics?: Diagnostic[]
+  isPreferred?: boolean
+  command?: { command: string; title: string; arguments?: unknown[] }
+  constructor(
+    public title: string,
+    public kind?: CodeActionKind,
+  ) {}
+}
+
+export class CodeLens {
+  constructor(
+    public range: Range,
+    public command?: { title: string; command: string; tooltip?: string; arguments?: unknown[] },
+  ) {}
 }
 
 export enum TreeItemCollapsibleState {
@@ -253,6 +278,11 @@ export const calls = {
   terminals: [] as { options: { name: string; cwd: string }; sent: string[]; shown: boolean }[],
   /** The data provider of each tree view, in the order of `treeViews`. */
   devicesProviders: [] as unknown[],
+  lensProviders: [] as { selector: unknown; provider: unknown }[],
+  actionProviders: [] as { selector: unknown; provider: unknown; metadata?: unknown }[],
+  /** Output channels by name, with their lines and how often each was shown. */
+  channels: [] as { name: string; lines: string[]; shown: number }[],
+  inputBoxes: [] as unknown[],
 }
 
 export const settings: Record<string, unknown> = {}
@@ -300,6 +330,10 @@ export const reset = (): void => {
   calls.statusItems.length = 0
   calls.information.length = 0
   calls.terminals.length = 0
+  calls.lensProviders.length = 0
+  calls.actionProviders.length = 0
+  calls.channels.length = 0
+  calls.inputBoxes.length = 0
   state.informationAnswer = undefined
   state.treeVisible = false
   calls.devicesProviders.length = 0
@@ -424,6 +458,14 @@ export const languages = {
     calls.collections.push(collection)
     return collection
   },
+  registerCodeLensProvider: (selector: unknown, provider: unknown) => {
+    calls.lensProviders.push({ selector, provider })
+    return disposable
+  },
+  registerCodeActionsProvider: (selector: unknown, provider: unknown, metadata?: unknown) => {
+    calls.actionProviders.push({ selector, provider, metadata })
+    return disposable
+  },
 }
 
 const makeStatusItem = () => ({
@@ -448,11 +490,18 @@ export const window = {
       ? { document: { uri: Uri.parse(`file://${state.activeFile}`) } }
       : undefined
   },
-  createOutputChannel: () => ({
-    append: () => undefined,
-    appendLine: () => undefined,
-    dispose: () => undefined,
-  }),
+  createOutputChannel: (name: string) => {
+    const channel = { name, lines: [] as string[], shown: 0 }
+    calls.channels.push(channel)
+    return {
+      append: (text: string) => void channel.lines.push(text),
+      appendLine: (line: string) => void channel.lines.push(line),
+      show: () => {
+        channel.shown++
+      },
+      dispose: () => undefined,
+    }
+  },
   createTreeView: (id: string, options: { treeDataProvider: unknown }) => {
     calls.treeViews.push(id)
     calls.devicesProviders.push(options.treeDataProvider)
@@ -506,6 +555,7 @@ export const window = {
   showInputBox: async (options?: {
     validateInput?: (value: string) => string | undefined
   }): Promise<string | undefined> => {
+    calls.inputBoxes.push(options)
     const answer = state.inputBoxAnswer
     return answer !== undefined && options?.validateInput?.(answer) === undefined
       ? answer

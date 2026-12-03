@@ -64,6 +64,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   harness: 1280 x 800 screenshots of the extension panel and the `wear dev`
   page on `examples/run-coach`, light and dark, the 440 x 280 promo tile and
   the icons, in `e2e/.store/`.
+- `wear doctor --json`: a finding whose fix is mechanical carries `edits`,
+  the changes to `wear.config.json` that make it (`{ path, value }` sets a
+  key, `{ path, remove: true }` deletes one): `plugin-without-capability-*`,
+  the health usage descriptions and push with `notifications: false` in
+  `config-invalid`, and the new `watchos-usage-description-missing` (a
+  problem: motion or location on for watchOS without its usage description).
+  A usage description added this way holds placeholder text starting with
+  `TODO:`, which the configuration refuses until it is replaced.
+- `wear dev --embed` prints a `tools: <base url> <token>` line, and the dev
+  server has a token-checked `POST /__wear/command` that passes `navigate`
+  or `back` to the page, which gives it to the app on show; with no page
+  connected the latest command waits 30 seconds for one.
+- The VS Code extension offers the `edits` of a finding as a quick fix on
+  `wear.config.json`, applied with the same minimal edit as the capability
+  checkboxes, then saved. A `Preview` lens above each screen of `defineApp`
+  shows that screen in the preview (`Preview (needs params)` asks for the
+  route params); `wearjs.codeLens.enabled` turns it off. A `wear.js: Watch`
+  output holds the log lines of apps in device sessions of the preview, with
+  error frames mapped by the dev server; `wear.js: Open Preview on Target`
+  starts the preview with `--target`, and `wearjs.watchLogs.reveal` sets when
+  the output shows itself.
 - The VS Code extension has a `Wear Project` view under `Wear Devices`: the
   platforms with what the files tell about their sync state (`not added`,
   `not synced`, `needs sync`, `synced`, `added`), with Sync and Add Platform,

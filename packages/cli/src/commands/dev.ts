@@ -148,6 +148,50 @@ const ROUTE = {
   log: '/__wear/log',
   resolve: '/__wear/resolve',
   open: '/__wear/open',
+  command: '/__wear/command',
+}
+/**
+ * The query (`client=observer`) of an events stream that only watches: the
+ * page's own second stream, which follows the session list, and an editor's.
+ * It receives the same messages but never a page command, so each page has
+ * one stream that does.
+ */
+export const OBSERVER_PARAM = 'client'
+export const OBSERVER_VALUE = 'observer'
+/** How long a page command waits for a page to connect when none is. */
+const COMMAND_HOLD_MS = 30_000
+const MAX_COMMAND_BODY = 64 * 1024
+const MAX_SCREEN_ID = 200
+
+/** A command for the app in the page, from an editor: the protocol's `navigate` and `back`. */
+export type PageCommand =
+  { type: 'navigate'; screenId: string; params?: Record<string, unknown> } | { type: 'back' }
+
+/** The command in a body posted to the command route; undefined for anything else. */
+export const parsePageCommand = (value: unknown): PageCommand | undefined => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const body = value as Record<string, unknown>
+  if (body.type === 'back') {
+    return { type: 'back' }
+  }
+  if (
+    body.type !== 'navigate' ||
+    typeof body.screenId !== 'string' ||
+    body.screenId === '' ||
+    body.screenId.length > MAX_SCREEN_ID
+  ) {
+    return undefined
+  }
+  const { params } = body
+  if (params === undefined) {
+    return { type: 'navigate', screenId: body.screenId }
+  }
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+    return undefined
+  }
+  return { type: 'navigate', screenId: body.screenId, params: params as Record<string, unknown> }
 }
 /**
  * Prefix of the image route. A request path is `/__wear/` plus an image
@@ -187,6 +231,13 @@ export const DEV_URL_PREFIX = 'wear dev: '
 export const EMBED_URL_PREFIX = 'embed: '
 /** The line printed with `--devices`: `device: <base url> <token>`; clients parse it. */
 export const DEVICE_LINE_PREFIX = 'device: '
+/**
+ * The line printed with `--embed`: `tools: <base url> <token>`, the token of
+ * the page's own routes (events, resolve, sessions, commands). An editor that
+ * frames the page reads it to follow device sessions and to send the page a
+ * command; anyone holding the embed URL can read the same token from the page.
+ */
+export const TOOLS_LINE_PREFIX = 'tools: '
 
 interface DevtoolsAssets {
   script: string
@@ -313,9 +364,11 @@ if (tools && typeof tools.mountDevtools === 'function') {
   // session's buffer and keeps its id, so the page's target does not change.
   // The session list carries the time of the last hello: when it moves for
   // the session on show, the inspector (and the mirror it feeds) starts over.
+  // This stream only watches (${OBSERVER_PARAM}=${OBSERVER_VALUE}): an editor's command goes
+  // to the page's own stream, never here.
   try {
     const connectedAt = {}
-    const follow = new EventSource(config.session.eventsUrl)
+    const follow = new EventSource(config.session.eventsUrl + '&${OBSERVER_PARAM}=${OBSERVER_VALUE}')
     follow.onmessage = message => {
       try {
         const data = JSON.parse(message.data)
@@ -401,6 +454,9 @@ export async function startDevServer(
   const embedBuffer = embedToken === undefined ? undefined : Buffer.from(embedToken)
   const deviceToken = randomBytes(24).toString('hex')
   const clients = new Set<http.ServerResponse>()
+  // The streams of pages, which take page commands; editors' streams are not here.
+  const pageClients = new Set<http.ServerResponse>()
+  let heldCommand: { frame: string; until: number } | undefined
   let buildCount = 0
   let state: BuildState = { id: '0' }
   let lastGoodCode: string | undefined
@@ -610,6 +666,8 @@ export async function startDevServer(
       client.end()
     }
     clients.clear()
+    pageClients.clear()
+    heldCommand = undefined
     await ctx?.dispose()
     ctx = undefined
   }
@@ -907,7 +965,34 @@ export async function startDevServer(
       })
     }
 
-    const handleEvents = (res: http.ServerResponse): void => {
+    // A command for the app in the page (an editor's "show this screen"). It
+    // goes to every page that is connected; while none is (the editor has
+    // just opened its panel), the latest one waits for the next page for a
+    // short time. The page passes it to the app it shows.
+    const handleCommand = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_COMMAND_BODY, parsed => {
+        const command = parsePageCommand(parsed)
+        if (!command) {
+          deny(res, 400, 'Expected a navigate or back command')
+          return
+        }
+        const frame = `data: ${JSON.stringify({ type: 'command', command })}\n\n`
+        if (pageClients.size === 0) {
+          heldCommand = { frame, until: Date.now() + COMMAND_HOLD_MS }
+          res.writeHead(202, securityHeaders)
+          res.end()
+          return
+        }
+        heldCommand = undefined
+        for (const client of pageClients) {
+          client.write(frame)
+        }
+        res.writeHead(204, securityHeaders)
+        res.end()
+      })
+    }
+
+    const handleEvents = (res: http.ServerResponse, editor: boolean): void => {
       res.writeHead(200, {
         ...securityHeaders,
         'Content-Type': 'text/event-stream',
@@ -925,7 +1010,17 @@ export async function startDevServer(
         `data: ${JSON.stringify({ type: 'sessions', sessions: relay.registry.list() })}\n\n`,
       )
       clients.add(res)
-      res.on('close', () => clients.delete(res))
+      if (!editor) {
+        pageClients.add(res)
+        if (heldCommand && heldCommand.until >= Date.now()) {
+          res.write(heldCommand.frame)
+        }
+        heldCommand = undefined
+      }
+      res.on('close', () => {
+        clients.delete(res)
+        pageClients.delete(res)
+      })
     }
 
     server = http.createServer((req, res) => {
@@ -994,6 +1089,7 @@ export async function startDevServer(
         route === ROUTE.log ||
         route === ROUTE.resolve ||
         route === ROUTE.open ||
+        route === ROUTE.command ||
         tool
       if (guarded && !tokenMatches(tokenBuffer, url.searchParams.get('token'))) {
         deny(res, 403, 'Forbidden')
@@ -1004,6 +1100,7 @@ export async function startDevServer(
           route !== ROUTE.log &&
           route !== ROUTE.resolve &&
           route !== ROUTE.open &&
+          route !== ROUTE.command &&
           route !== TOOL_ROUTE.commands
         ) {
           deny(res, 404, 'Not found')
@@ -1022,6 +1119,8 @@ export async function startDevServer(
           handleResolve(req, res)
         } else if (route === ROUTE.open) {
           handleOpen(req, res)
+        } else if (route === ROUTE.command) {
+          handleCommand(req, res)
         } else {
           handleLog(req, res)
         }
@@ -1085,7 +1184,7 @@ export async function startDevServer(
           )
           return
         case ROUTE.events:
-          handleEvents(res)
+          handleEvents(res, url.searchParams.get(OBSERVER_PARAM) === OBSERVER_VALUE)
           return
         default:
           deny(res, 404, 'Not found')
@@ -1119,6 +1218,7 @@ export async function startDevServer(
     const embedUrl = embedToken === undefined ? undefined : `${url}?embed=${embedToken}`
     if (embedUrl !== undefined) {
       out(`${EMBED_URL_PREFIX}${embedUrl}`)
+      out(`${TOOLS_LINE_PREFIX}http://127.0.0.1:${port} ${token}`)
     }
     if (options.devices) {
       out(`${DEVICE_LINE_PREFIX}http://127.0.0.1:${port} ${deviceToken}`)

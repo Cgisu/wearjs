@@ -120,16 +120,61 @@ export const CONFIG_FILE = 'wear.config.json'
 /** A key, or an array index, on the way from the top of `wear.config.json` to a value. */
 export type ConfigKeyPath = readonly (string | number)[]
 
+/**
+ * A change to `wear.config.json` that carries out a fix, for an editor to
+ * offer: `value` sets the key (adding it, and the objects on the way, when it
+ * is missing); `remove` deletes it.
+ */
+export type ConfigEdit =
+  { path: ConfigKeyPath; value: unknown } | { path: ConfigKeyPath; remove: true }
+
 export class ConfigError extends Error {
   /** The key the error is about, when there is one, e.g. `['watchos', 'teamId']`. */
   readonly path?: ConfigKeyPath
+  /** What to do, one sentence, when the error knows more than "correct the file". */
+  readonly fix?: string
+  /** The edits that carry out `fix`, when they are mechanical. */
+  readonly edits?: readonly ConfigEdit[]
 
-  constructor(message: string, path?: ConfigKeyPath) {
+  constructor(
+    message: string,
+    path?: ConfigKeyPath,
+    remedy: { fix?: string; edits?: readonly ConfigEdit[] } = {},
+  ) {
     super(message)
     this.name = 'ConfigError'
     if (path !== undefined) this.path = path
+    if (remedy.fix !== undefined) this.fix = remedy.fix
+    if (remedy.edits !== undefined) this.edits = remedy.edits
   }
 }
+
+/**
+ * The start of the text a quick fix writes into a usage description that the
+ * developer has to word. Text that starts with it is refused, so it never
+ * reaches a build.
+ */
+export const USAGE_PLACEHOLDER_MARK = 'TODO:'
+
+/** The placeholder of each usage description, for the edits that add a missing one. */
+export const USAGE_PLACEHOLDERS = {
+  healthShareUsageDescription: `${USAGE_PLACEHOLDER_MARK} say which health data the app reads and why`,
+  healthUpdateUsageDescription: `${USAGE_PLACEHOLDER_MARK} say which workouts the app saves to Health and why`,
+  motionUsageDescription: `${USAGE_PLACEHOLDER_MARK} say what the app reads from the motion sensors and why`,
+  locationUsageDescription: `${USAGE_PLACEHOLDER_MARK} say why the app reads the watch's position`,
+} as const
+
+export type UsageDescriptionKey = keyof typeof USAGE_PLACEHOLDERS
+
+export const isUsagePlaceholder = (text: string): boolean =>
+  text.trim().startsWith(USAGE_PLACEHOLDER_MARK)
+
+const placeholderError = (key: UsageDescriptionKey): ConfigError =>
+  new ConfigError(
+    `watchos.${key} still holds placeholder text: the permission prompt on the watch shows it.`,
+    ['watchos', key],
+    { fix: `Replace the text of "${key}" under "watchos" in ${CONFIG_FILE} with your own words.` },
+  )
 
 /** The patterns come from the spec so the JSON Schema and the validator cannot differ. */
 const TEAM_ID_PATTERN = new RegExp(CONFIG_SPEC.watchos.fields.teamId.pattern)
@@ -155,14 +200,26 @@ export const HEALTH_USAGE_KEYS = [
  * text comes from the developer; the CLI does not make one up.
  */
 export function requireHealthUsageDescriptions(config: Partial<WearConfig>): void {
-  for (const key of HEALTH_USAGE_KEYS) {
+  const missing = HEALTH_USAGE_KEYS.filter(key => {
     const text = config.watchos?.[key]
-    if (typeof text !== 'string' || text.trim() === '') {
-      throw new ConfigError(
-        `capabilities.health is true, so watchos.${key} is required: the permission prompt on the watch shows this text and App Review rejects an app without it. ` +
-          `Add "${key}" under "watchos" in ${CONFIG_FILE}, saying what the app reads or saves and why.`,
-        ['watchos', key],
-      )
+    return typeof text !== 'string' || text.trim() === ''
+  })
+  const [key] = missing
+  if (key !== undefined) {
+    throw new ConfigError(
+      `capabilities.health is true, so watchos.${key} is required: the permission prompt on the watch shows this text and App Review rejects an app without it. ` +
+        `Add "${key}" under "watchos" in ${CONFIG_FILE}, saying what the app reads or saves and why.`,
+      ['watchos', key],
+      {
+        fix: `Add ${missing.map(name => `"${name}"`).join(' and ')} under "watchos" in ${CONFIG_FILE}, saying what the app reads or saves and why.`,
+        edits: missing.map(name => ({ path: ['watchos', name], value: USAGE_PLACEHOLDERS[name] })),
+      },
+    )
+  }
+  for (const name of HEALTH_USAGE_KEYS) {
+    const text = config.watchos?.[name]
+    if (typeof text === 'string' && isUsagePlaceholder(text)) {
+      throw placeholderError(name)
     }
   }
 }
@@ -322,6 +379,10 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       'capabilities.push needs capabilities.notifications: remove "notifications": false from wear.config.json',
       ['capabilities', 'push'],
+      {
+        fix: `Remove "notifications": false from "capabilities" in ${CONFIG_FILE}.`,
+        edits: [{ path: ['capabilities', 'notifications'], remove: true }],
+      },
     )
   }
   const apnsKeyId = config.push?.apnsKeyId as unknown
@@ -369,6 +430,9 @@ export function validateConfig(raw: unknown): WearConfig {
       'motionUsageDescription',
     ])
   }
+  if (typeof motionText === 'string' && isUsagePlaceholder(motionText)) {
+    throw placeholderError('motionUsageDescription')
+  }
   const locationText = config.watchos?.locationUsageDescription as unknown
   if (
     locationText !== undefined &&
@@ -378,6 +442,9 @@ export function validateConfig(raw: unknown): WearConfig {
       'watchos',
       'locationUsageDescription',
     ])
+  }
+  if (typeof locationText === 'string' && isUsagePlaceholder(locationText)) {
+    throw placeholderError('locationUsageDescription')
   }
   const sessionDescription = config.wearos?.sessionDescription as unknown
   if (

@@ -31,6 +31,7 @@ import {
   mirrorOptions,
   normalizePageOptions,
   cutStack,
+  pageCommandRoute,
   parseSessionMessage,
   parseStackLocations,
   selectTarget,
@@ -45,6 +46,7 @@ import type {
   ConsoleEntry,
   DeviceStackLocation,
   DeviceTarget,
+  PageCommand,
   PageTarget,
   PreviewPageOptions,
   StackLocation,
@@ -146,6 +148,7 @@ const QUEUE_LIMIT = 100
 interface Hook {
   subscribe(listener: (event: unknown) => void): () => void
   buffered(): unknown[]
+  send?(command: unknown): void
 }
 
 const asLocation = (value: unknown): SourceLocation | null => {
@@ -628,6 +631,38 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   attachHook()
   win.addEventListener('load', attachHook)
 
+  // A command an editor sent through the dev server, for the app on show:
+  // the app in this page through its hook, or the device session on show
+  // through the relay. The hook exists once the app script has run; until
+  // then the latest command waits for it.
+  let waitingCommand: PageCommand | undefined
+  const sendWaitingCommand = (): void => {
+    const hook = (globalThis as { __WEAR_DEVTOOLS__?: Hook }).__WEAR_DEVTOOLS__
+    if (waitingCommand && hook && typeof hook.send === 'function') {
+      const command = waitingCommand
+      waitingCommand = undefined
+      hook.send(command)
+    }
+  }
+  const sendPageCommand = (command: PageCommand): void => {
+    const route = pageCommandRoute(currentTarget(targets), config.session?.relay)
+    if (route.kind === 'hook') {
+      waitingCommand = command
+      sendWaitingCommand()
+      return
+    }
+    if (typeof win.fetch === 'function') {
+      win
+        .fetch(route.url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(command),
+        })
+        .catch(() => undefined)
+    }
+  }
+  win.addEventListener('load', sendWaitingCommand)
+
   // Inspect: arm the preview's picker for one pick and report the path.
   const pickListeners = new Set<(path: string) => void>()
   let pick = completePick()
@@ -873,6 +908,8 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         setStatus('build failed', 'error')
       } else if (parsed.type === 'sessions') {
         setTargets(parsed.sessions)
+      } else if (parsed.type === 'command') {
+        sendPageCommand(parsed.command)
       } else {
         clearBuildError()
         setStatus('connected', 'ok')
@@ -936,6 +973,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       win.removeEventListener('error', onError)
       win.removeEventListener('unhandledrejection', onRejection)
       win.removeEventListener('load', attachHook)
+      win.removeEventListener('load', sendWaitingCommand)
       win.removeEventListener('message', onHostMessage)
       darkMedia?.removeEventListener?.('change', applyScheme)
       contrastMedia?.removeEventListener?.('change', applyScheme)

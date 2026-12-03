@@ -38,6 +38,7 @@ const setup = (options: { externalUri?: (url: string) => Promise<string> } = {})
   const spawned: [string, unknown][] = []
   const stopped: ChildLike[] = []
   const output: string[] = []
+  const toolsSeen: [string, unknown][] = []
   const manager = new PreviewManager({
     spawn: (cwd, inv) => {
       spawned.push([cwd, inv])
@@ -59,8 +60,15 @@ const setup = (options: { externalUri?: (url: string) => Promise<string> } = {})
       append: text => output.push(text),
       appendLine: line => output.push(`${line}\n`),
     },
+    onTools: (dir, tools) => toolsSeen.push([dir, tools]),
   })
-  return { manager, children, panels, spawned, stopped, output }
+  return { manager, children, panels, spawned, stopped, output, toolsSeen }
+}
+
+const TOKEN = 'd4'.repeat(24)
+const TOOLS = { base: 'http://127.0.0.1:5798', token: TOKEN }
+const printTools = (child: FakeChild): void => {
+  child.stdout.emit('data', `tools: http://127.0.0.1:5798 ${TOKEN}\n`)
 }
 
 const print = (child: FakeChild): void => {
@@ -197,6 +205,51 @@ describe('PreviewManager', () => {
     print(children[0])
     await flush()
     expect(panels[0].webview.html).toBe(before)
+  })
+
+  it('reports the routes of the server while it runs, and their end', async () => {
+    const { manager, children, toolsSeen } = setup()
+    manager.start('/p', 'p', invocation)
+    const waiting = manager.whenTools('/p', 1000)
+    print(children[0])
+    printTools(children[0])
+    expect(await waiting).toEqual(TOOLS)
+    expect(manager.tools('/p')).toEqual(TOOLS)
+    expect(await manager.whenTools('/p', 1000)).toEqual(TOOLS)
+    expect(toolsSeen).toEqual([['/p', TOOLS]])
+    children[0].emit('close', 0, null)
+    expect(manager.tools('/p')).toBeUndefined()
+    expect(toolsSeen).toEqual([
+      ['/p', TOOLS],
+      ['/p', undefined],
+    ])
+  })
+
+  it('answers undefined for the routes when no server runs, it ends first, or time runs out', async () => {
+    const { manager, children } = setup()
+    expect(await manager.whenTools('/p', 1000)).toBeUndefined()
+    manager.start('/p', 'p', invocation)
+    const ended = manager.whenTools('/p', 1000)
+    children[0].emit('close', 1, null)
+    expect(await ended).toBeUndefined()
+    manager.start('/p', 'p', invocation)
+    expect(await manager.whenTools('/p', 5)).toBeUndefined()
+  })
+
+  it('starts another invocation in the same panel on restart', () => {
+    const { manager, children, panels, stopped, toolsSeen } = setup()
+    manager.start('/p', 'p', invocation)
+    printTools(children[0])
+    const target = buildInvocation('npx wear', {
+      label: 'dev --target watchos',
+      args: [{ value: 'dev', strong: false }],
+    })
+    expect(manager.start('/p', 'p', target, { restart: true })).toBe('started')
+    expect(stopped).toEqual([children[0]])
+    expect(children).toHaveLength(2)
+    expect(panels).toHaveLength(1)
+    expect(toolsSeen[toolsSeen.length - 1]).toEqual(['/p', undefined])
+    expect(manager.isRunning('/p')).toBe(true)
   })
 
   it('shows a failure when the address cannot be forwarded', async () => {

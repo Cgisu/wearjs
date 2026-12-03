@@ -8,6 +8,7 @@ import {
   doctorCommand,
   doctorJsonCommand,
   previewCommand,
+  previewTargetCommand,
   runSimulatorCommand,
   runTargetCommand,
   runWatchCommand,
@@ -109,6 +110,26 @@ describe('command lines', () => {
       'run',
       'watchos',
     ])
+  })
+
+  it('starts the preview with a development build on the selected target', () => {
+    expect(all(previewTargetCommand(watch({ kind: 'simulator', platform: 'wearos' })))).toEqual([
+      'wear',
+      'dev',
+      '--port',
+      '0',
+      '--embed',
+      '--target',
+      'wearos',
+    ])
+    const invocation = buildInvocation('npx wear', previewTargetCommand(watch()))
+    expect(invocation.args.map(arg => arg.value).slice(-3)).toEqual([
+      '--target',
+      'watchos',
+      '--device=Series 10',
+    ])
+    expect(invocation.args[invocation.args.length - 1].strong).toBe(true)
+    expect(previewTargetCommand(watch()).label).toBe('dev --target watchos')
   })
 
   it('keeps a name that starts with a dash from becoming an option', () => {

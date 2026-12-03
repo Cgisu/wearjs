@@ -107,6 +107,22 @@ export async function startDev(project, args = []) {
       'wear dev to print its URL',
       { timeout: 30000 },
     )
+    // The other lines follow the URL line, possibly in a later chunk: wait for
+    // the ones the options ask for, so a test never reads them too early.
+    const wanted = [
+      ['--embed', 'embed: (http://\\S+)'],
+      ['--devices', 'device: (http://\\S+) (\\S+)'],
+    ].filter(([flag]) => args.includes(flag))
+    for (const [flag, pattern] of wanted) {
+      await waitFor(
+        () => {
+          if (exited) throw new Error(`wear dev exited (${JSON.stringify(exited)}):\n${output}`)
+          return line(pattern)
+        },
+        `wear dev ${flag} to print its line`,
+        { timeout: 15000 },
+      )
+    }
     const embed = line('embed: (http://\\S+)')
     const device = line('device: (http://\\S+) (\\S+)')
     return {

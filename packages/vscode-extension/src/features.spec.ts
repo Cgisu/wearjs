@@ -1,0 +1,252 @@
+import { EventEmitter } from 'events'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import * as vscode from 'vscode'
+import { activate, deactivate } from './extension'
+import type { Runner } from './devices'
+import type { ConfigFixProvider, ScreenLensProvider } from './providers'
+import type { Transport } from './watchlogs'
+import * as stub from '../test/vscode'
+
+/** Quick fixes, the Preview lens and the watch logs, through activation and the editor stub. */
+
+const TOKEN = 'ef'.repeat(24)
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) {
+    await new Promise(resolve => setImmediate(resolve))
+  }
+}
+const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+
+class FakeChild extends EventEmitter {
+  stdout = new EventEmitter()
+  stderr = new EventEmitter()
+}
+
+const fakeTransport = () => {
+  const posts: { url: string; body: unknown }[] = []
+  const streams: { url: string; feed: (text: string) => void; closed: boolean }[] = []
+  const transport: Transport = {
+    stream(url, onChunk) {
+      const entry = { url, feed: onChunk, closed: false }
+      streams.push(entry)
+      return {
+        close: () => {
+          entry.closed = true
+        },
+      }
+    },
+    async postJson(url, body) {
+      posts.push({ url, body })
+      return { frames: [] }
+    },
+  }
+  return { transport, posts, streams }
+}
+
+let root: string
+const setup = (findings: unknown[] = []) => {
+  stub.reset()
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-features-'))
+  fs.writeFileSync(
+    path.join(root, 'wear.config.json'),
+    JSON.stringify({ appId: 'com.example.a', appName: 'A', appDir: 'app' }, null, 2),
+  )
+  fs.mkdirSync(path.join(root, 'app'))
+  stub.state.workspaceFolders = [{ uri: stub.Uri.file(root), name: 'ws', index: 0 }]
+  const run: Runner = async invocation => {
+    const args = invocation.args.map(arg => arg.value)
+    if (args.includes('--version')) {
+      return { code: 0, stdout: '0.1.0-alpha.1\n', stderr: '' }
+    }
+    if (args.includes('doctor')) {
+      return { code: 1, stdout: `${JSON.stringify({ tools: [], config: findings })}\n`, stderr: '' }
+    }
+    return { code: 1, stdout: '', stderr: 'not in this test' }
+  }
+  const children: FakeChild[] = []
+  const fake = fakeTransport()
+  const context = {
+    subscriptions: [] as { dispose(): unknown }[],
+    workspaceState: { get: () => undefined, update: async () => undefined },
+    asAbsolutePath: (relative: string) => path.join(__dirname, '..', relative),
+  }
+  activate(context as unknown as vscode.ExtensionContext, {
+    run,
+    transport: fake.transport,
+    spawn: () => {
+      const child = new FakeChild()
+      children.push(child)
+      return child
+    },
+  })
+  return { children, ...fake }
+}
+
+const printUrls = (child: FakeChild): void => {
+  child.stdout.emit(
+    'data',
+    `wear dev: http://127.0.0.1:5798/\nembed: http://127.0.0.1:5798/?embed=${'a1'.repeat(24)}\ntools: http://127.0.0.1:5798 ${TOKEN}\n`,
+  )
+}
+
+afterEach(() => {
+  deactivate()
+  fs.rmSync(root, { recursive: true, force: true })
+})
+
+describe('quick fixes', () => {
+  const finding = {
+    id: 'plugin-without-capability-health',
+    level: 'problem',
+    message: '@wearjs/plugin-health is a dependency but capabilities.health is off.',
+    fix: 'Set "capabilities.health" to true in wear.config.json and run "wear sync".',
+    path: ['capabilities', 'health'],
+    edits: [{ path: ['capabilities', 'health'], value: true }],
+  }
+
+  it('offers the fix of a finding with edits and applies it with a minimal edit and a save', async () => {
+    setup([finding])
+    const file = path.join(root, 'wear.config.json')
+    const document = new stub.EditableDocument(
+      stub.Uri.file(file),
+      '{\n  "appId": "com.example.a",\n  "capabilities": {\n    "health": false\n  }\n}\n',
+    )
+    stub.state.documents.set(file, document)
+    stub.state.textDocuments = [document]
+    for (const listener of stub.listeners.open) {
+      listener(document)
+    }
+    // The doctor run waits for a quiet moment of 400 ms.
+    await wait(500)
+    await settle()
+    const [registered] = stub.calls.actionProviders
+    expect(registered.selector).toEqual({ scheme: 'file', pattern: '**/wear.config.json' })
+    const provider = registered.provider as ConfigFixProvider
+    const actions = provider.provideCodeActions(
+      document as unknown as vscode.TextDocument,
+      new stub.Range(3, 6, 3, 6) as unknown as vscode.Range,
+      { diagnostics: [] } as unknown as vscode.CodeActionContext,
+    )
+    expect(actions.map(action => action.title)).toEqual([
+      'Set "capabilities.health" to true in wear.config.json and run "wear sync"',
+    ])
+    // Away from the key, nothing is offered.
+    expect(
+      provider.provideCodeActions(
+        document as unknown as vscode.TextDocument,
+        new stub.Range(1, 0, 1, 0) as unknown as vscode.Range,
+        { diagnostics: [] } as unknown as vscode.CodeActionContext,
+      ),
+    ).toEqual([])
+    const command = actions[0].command as vscode.Command
+    expect(command.command).toBe('wear.applyFix')
+    await stub.handlers.get('wear.applyFix')?.(...(command.arguments ?? []))
+    expect(document.text).toBe(
+      '{\n  "appId": "com.example.a",\n  "capabilities": {\n    "health": true\n  }\n}\n',
+    )
+    expect(document.saved).toBe(1)
+    expect(stub.calls.edits[0].replacements).toHaveLength(1)
+  }, 10000)
+})
+
+describe('the Preview lens', () => {
+  const APP = `import { defineApp, screen } from '@wearjs/ui'
+defineApp({
+  state: {},
+  screens: {
+    home: () => screen({ title: 'Home', body: [] }),
+    detail: ({ params }) => screen({ title: params.id, body: [] }),
+  },
+})
+`
+
+  const lensesOf = (file: string, text: string) => {
+    const [registered] = stub.calls.lensProviders
+    const document = new stub.EditableDocument(stub.Uri.file(file), text)
+    return (registered.provider as ScreenLensProvider).provideCodeLenses(
+      document as unknown as vscode.TextDocument,
+    )
+  }
+
+  it('shows a lens above each screen in the app directory, and none elsewhere or when turned off', () => {
+    setup()
+    const file = path.join(root, 'app', 'app.js')
+    fs.writeFileSync(file, APP)
+    const lenses = lensesOf(file, APP)
+    expect(lenses.map(lens => [lens.range.start.line, lens.command?.title])).toEqual([
+      [4, 'Preview'],
+      [5, 'Preview (needs params)'],
+    ])
+    expect(lenses[1].command?.arguments).toEqual([{ file, screenId: 'detail', needsParams: true }])
+    expect(lensesOf(path.join(root, 'scripts', 'tool.js'), APP)).toEqual([])
+    stub.settings['wearjs.codeLens.enabled'] = false
+    expect(lensesOf(file, APP)).toEqual([])
+    const [registered] = stub.calls.lensProviders
+    expect(registered.selector).toEqual(
+      ['javascript', 'typescript', 'javascriptreact', 'typescriptreact'].map(language => ({
+        scheme: 'file',
+        language,
+      })),
+    )
+  })
+
+  it('opens the preview and sends navigate through the dev server once it reports its routes', async () => {
+    const { children, posts } = setup()
+    const file = path.join(root, 'app', 'app.js')
+    const showing = stub.handlers.get('wear.previewScreen')?.({
+      file,
+      screenId: 'home',
+      needsParams: false,
+    })
+    await settle()
+    expect(stub.calls.panels).toHaveLength(1)
+    printUrls(children[0])
+    await showing
+    expect(posts).toEqual([
+      {
+        url: `http://127.0.0.1:5798/__wear/command?token=${TOKEN}`,
+        body: { type: 'navigate', screenId: 'home' },
+      },
+    ])
+    // A screen that needs params asks for them; the panel and server are reused.
+    stub.state.inputBoxAnswer = '{"id": "run"}'
+    await stub.handlers.get('wear.previewScreen')?.({ file, screenId: 'detail', needsParams: true })
+    expect(children).toHaveLength(1)
+    expect(posts[1].body).toEqual({ type: 'navigate', screenId: 'detail', params: { id: 'run' } })
+    // Cancelled input: nothing is sent.
+    stub.state.inputBoxAnswer = undefined
+    await stub.handlers.get('wear.previewScreen')?.({ file, screenId: 'detail', needsParams: true })
+    expect(posts).toHaveLength(2)
+  })
+})
+
+describe('watch logs', () => {
+  const data = (value: unknown): string => `data: ${JSON.stringify(value)}\n\n`
+
+  it('follow the device sessions of the preview into their own channel, shown once on an error', async () => {
+    const { children, streams } = setup()
+    await stub.handlers.get('wear.openPreview')?.()
+    await settle()
+    expect(stub.calls.channels.map(channel => channel.name)).toEqual(['wear.js'])
+    printUrls(children[0])
+    expect(streams[0].url).toBe(
+      `http://127.0.0.1:5798/__wear/events?token=${TOKEN}&client=observer`,
+    )
+    streams[0].feed(data({ type: 'sessions', sessions: [{ id: 's1', name: 'Series 10' }] }))
+    streams[1].feed(data({ type: 'log', at: 1, level: 'info', message: 'started' }))
+    await settle()
+    const watch = stub.calls.channels.find(channel => channel.name === 'wear.js: Watch')
+    expect(watch?.lines).toEqual([expect.stringMatching(/\[Series 10\] info: started$/)])
+    expect(watch?.shown).toBe(0)
+    for (const at of [2, 3]) {
+      streams[1].feed(data({ type: 'error', at, name: 'E', message: `m${at}` }))
+    }
+    await settle()
+    expect(watch?.shown).toBe(1)
+    // The server ends: the streams close.
+    children[0].emit('close', 0, null)
+    expect(streams.every(stream => stream.closed)).toBe(true)
+  })
+})

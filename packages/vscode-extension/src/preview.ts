@@ -1,6 +1,7 @@
 import type { Invocation } from './cli'
 import { DevOutputParser } from './devserver'
 import type { DevUrls } from './devserver'
+import type { DevTools } from './watchlogs'
 import { failureHtml, previewHtml, startingHtml } from './webview'
 
 /** The part of a child process the preview uses. */
@@ -28,6 +29,11 @@ export interface PreviewDeps {
   /** `vscode.env.asExternalUri`: forwards the port in a remote workspace. */
   externalUri(url: string): Promise<string>
   output: { append(text: string): void; appendLine(line: string): void }
+  /**
+   * Called with the base URL and token of the page routes when the dev
+   * server prints them, and with undefined when that server stops.
+   */
+  onTools?(dir: string, tools: DevTools | undefined): void
 }
 
 export type StartResult = 'started' | 'already-running'
@@ -41,6 +47,9 @@ interface Session {
   generation: number
   tail: string[]
   partial: { out: string; err: string }
+  tools?: DevTools
+  /** Calls of `whenTools` waiting for the current server. */
+  waiting: ((tools: DevTools | undefined) => void)[]
 }
 
 /** One preview per project directory: a panel and the dev server behind it. */
@@ -53,17 +62,62 @@ export class PreviewManager {
     return this.sessions.get(dir)?.child !== undefined
   }
 
-  start(dir: string, projectName: string, invocation: Invocation): StartResult {
+  /** The page routes of the running server of a project, once it printed them. */
+  tools(dir: string): DevTools | undefined {
+    return this.sessions.get(dir)?.tools
+  }
+
+  /**
+   * The page routes of the project's server: at once when known, otherwise
+   * when the server prints them; undefined when no server runs, when it ends
+   * first, or after `timeoutMs`.
+   */
+  whenTools(dir: string, timeoutMs: number): Promise<DevTools | undefined> {
+    const session = this.sessions.get(dir)
+    if (!session?.child) {
+      return Promise.resolve(undefined)
+    }
+    if (session.tools) {
+      return Promise.resolve(session.tools)
+    }
+    return new Promise(resolve => {
+      let done = false
+      const finish = (tools: DevTools | undefined): void => {
+        if (!done) {
+          done = true
+          clearTimeout(timer)
+          resolve(tools)
+        }
+      }
+      const timer = setTimeout(() => finish(undefined), timeoutMs)
+      session.waiting.push(finish)
+    })
+  }
+
+  /**
+   * Start the preview of a project, or show it when it runs. With `restart`,
+   * a running server is stopped and the new invocation starts in the same panel.
+   */
+  start(
+    dir: string,
+    projectName: string,
+    invocation: Invocation,
+    options: { restart?: boolean } = {},
+  ): StartResult {
     const existing = this.sessions.get(dir)
-    if (existing?.child) {
+    if (existing?.child && !options.restart) {
       existing.panel.reveal()
       return 'already-running'
+    }
+    if (existing?.child) {
+      this.halt(dir, existing)
     }
     const session: Session = existing ?? {
       panel: this.deps.createPanel(),
       generation: 0,
       tail: [],
       partial: { out: '', err: '' },
+      waiting: [],
     }
     if (!existing) {
       this.sessions.set(dir, session)
@@ -72,7 +126,7 @@ export class PreviewManager {
         if (this.sessions.get(dir) === session) {
           this.sessions.delete(dir)
         }
-        this.halt(session)
+        this.halt(dir, session)
       })
     } else {
       session.panel.reveal()
@@ -88,7 +142,7 @@ export class PreviewManager {
       return false
     }
     this.sessions.delete(dir)
-    this.halt(session)
+    this.halt(dir, session)
     session.panel.dispose()
     return true
   }
@@ -100,12 +154,23 @@ export class PreviewManager {
   }
 
   /** Detach from the current child and stop it. */
-  private halt(session: Session): void {
+  private halt(dir: string, session: Session): void {
     session.generation += 1
     const child = session.child
     session.child = undefined
+    this.serverEnded(dir, session)
     if (child) {
       this.deps.stop(child)
+    }
+  }
+
+  /** The server of a session is gone: its routes too. */
+  private serverEnded(dir: string, session: Session): void {
+    const had = session.tools !== undefined
+    session.tools = undefined
+    session.waiting.splice(0).forEach(resolve => resolve(undefined))
+    if (had) {
+      this.deps.onTools?.(dir, undefined)
     }
   }
 
@@ -121,6 +186,7 @@ export class PreviewManager {
     let printed = false
     const fail = (detail: string): void => {
       session.child = undefined
+      this.serverEnded(dir, session)
       session.panel.webview.html = failureHtml(detail, session.tail)
     }
 
@@ -148,6 +214,12 @@ export class PreviewManager {
         if (urls) {
           printed = true
           void this.show(session, generation, urls)
+        }
+        if (parser.tools && session.tools === undefined) {
+          const tools = parser.tools
+          session.tools = tools
+          session.waiting.splice(0).forEach(resolve => resolve(tools))
+          deps.onTools?.(dir, tools)
         }
       }
     }

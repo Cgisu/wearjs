@@ -8,17 +8,17 @@ Four tools show what a running app does: the `wear dev` page, the same inspector
 npx wear dev
 ```
 
-| Option                | Effect                                                                 |
-| --------------------- | ---------------------------------------------------------------------- |
-| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.             |
-| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                   |
-| `--size <id>`         | Initial device size.                                                   |
-| `--open`              | Opens the page in the default browser.                                 |
-| `--embed`             | Prints a second URL with a token that lets an editor frame the page.   |
-| `--devices`           | Prints the address and token a device-side client uses.                |
-| `--editor <command>`  | The editor that a click on a stack frame opens; see below.             |
-| `--target <platform>` | Also builds and launches a development build on a device target.       |
-| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator. |
+| Option                | Effect                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.                                               |
+| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                                                     |
+| `--size <id>`         | Initial device size.                                                                                     |
+| `--open`              | Opens the page in the default browser.                                                                   |
+| `--embed`             | Prints a second URL with a token that lets an editor frame the page, and a `tools:` line for the editor. |
+| `--devices`           | Prints the address and token a device-side client uses.                                                  |
+| `--editor <command>`  | The editor that a click on a stack frame opens; see below.                                               |
+| `--target <platform>` | Also builds and launches a development build on a device target.                                         |
+| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator.                                   |
 
 The terminal prints the page address as a line that starts with "wear dev:" and the address, then one line per rebuild, render, action, and navigation, and the app's `console` output and errors. The server listens on the loopback interface only, accepts loopback `Host` headers, refuses requests a browser marks as cross-site, and requires a per-start token on its event and log routes and a matching `Origin` on `POST`.
 
@@ -240,3 +240,27 @@ The extension runs two CLI commands in the background, one at a time, 400 ms aft
 `wear sync --check` builds the bundle that `wear sync` would write, through the same stages, and writes nothing, so it needs no platform project. Its JSON is `{ "errors": [...], "warnings": [...] }`; each entry has a `message` and, when the bundler names a place, a `file` relative to the project, a 1-based `line` and `column` (the column counted in UTF-16 code units, as editors count), and a `length`. An error stops `wear sync` and makes the check exit with 1; a warning, for example a BigInt literal that the ES2017 stage cannot express, does not. `--json` without `--check` is refused, and so is a platform with `--check`.
 
 Two findings of `wear doctor` are not shown: `unknown-config-key`, because the bundled schema marks a key it does not describe, and `config-invalid` when the file is not JSON, because the editor marks the syntax error. When the CLI is missing or prints something else, the extension writes one line to its `wear.js` output channel and shows nothing else.
+
+### Quick fixes
+
+A finding that carries `edits` in `wear doctor --json` ([The configuration review in wear doctor](security.md#the-configuration-review-in-wear-doctor)) gets a quick fix at its key, titled with the finding's fix: turning on the capability a plugin dependency needs, adding a missing usage description, or removing `"notifications": false` when `capabilities.push` is on. The extension makes the CLI's edits on the text as it is, each with the minimal edit a capability checkbox makes (comments, key order, and indentation kept), and saves the file, which runs `wear doctor` again. A fix that changes a capability runs `wear sync` when a platform is added. A file with other unsaved changes is edited and left unsaved. A usage description is added with placeholder text that starts with `TODO:`; the CLI refuses that text, so the next diagnostic points at it until it is replaced.
+
+### Preview lens
+
+Above each screen of `defineApp({ screens: { … } })` in a JavaScript or TypeScript file under `appDir`, a `Preview` lens opens the preview, starting `wear dev` when it does not run, and shows that screen. A screen that expects route params shows `Preview (needs params)` and asks for them as a JSON object; leaving the box empty opens the screen without params. Which screens expect params comes from the routes type of `defineApp<State, Routes>` when `Routes` is declared in the same file (a route typed `undefined`, or optional, takes none), and otherwise from whether the screen's code reads `params`. The screens are found by a scanner that never looks inside strings, template literals, comments, or regular expressions, and that shows no lens for `screens` given as a variable, a spread, or a computed key. `wearjs.codeLens.enabled` turns the lens off.
+
+The lens sends the protocol's `navigate` command to the dev server, which passes it to the page; the page gives it to the app it shows, the app in the page or the device session on show. While no page is connected, the server keeps the latest command for 30 seconds and gives it to the next page, so a screen requested while the panel opens is shown once the app has started.
+
+`wear dev --embed` prints a third line for this, `tools: <base url> <token>`, with the token of the page's own routes; the page that the embed URL serves holds the same token. The command route is `POST /__wear/command?token=<token>` with a matching `Origin` and a body of `{ "type": "navigate", "screenId", "params"? }` or `{ "type": "back" }`. It answers 204 when a page took the command, 202 when it waits for one, and 400 for any other command. An events stream opened with `client=observer` receives the session list and never a command.
+
+### Watch logs
+
+While a preview runs, the extension follows its device sessions the way the inspector does and writes each app's `log` and `error` events to the `wear.js: Watch` output, one line per entry with the time, the device name, and the level:
+
+```text
+09:05:07.042 [Series 10] info: workout started
+09:05:09.310 [Series 10] error (handler): TypeError: x is not a function
+    at onTap (app/app.js:12:5)
+```
+
+The dev server maps an error's frames through the source map of the script the session runs ([Source positions on a device](#source-positions-on-a-device)); a frame it cannot map keeps the text the engine printed. A device session needs a development build connected to the preview's server: `wear.js: Open Preview on Target` starts the preview with `--target <platform>` on the target selected in the status bar, with `--device=<name>` for a watch. The output is created with its first line and shows itself at most once per window, as `wearjs.watchLogs.reveal` says: `onError` (the default) on the first error, `always` on the first line, `never` not at all.

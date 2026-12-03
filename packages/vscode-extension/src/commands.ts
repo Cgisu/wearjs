@@ -11,7 +11,10 @@ export const COMMAND_IDS = [
   'wear.refreshDevices',
   'wear.selectTarget',
   'wear.openPreview',
+  'wear.openPreviewOnTarget',
   'wear.stopPreview',
+  'wear.previewScreen',
+  'wear.applyFix',
   'wear.createApp',
   'wear.installCli',
   'wear.toggleCapability',
@@ -21,6 +24,12 @@ export type CommandId = (typeof COMMAND_IDS)[number]
 
 export const SETTING_SECTION = 'wearjs'
 export const SETTING_CLI_COMMAND = 'cliCommand'
+/** `wearjs.codeLens.enabled`: the Preview lens above each screen. */
+export const SETTING_CODE_LENS = 'codeLens.enabled'
+/** `wearjs.watchLogs.reveal`: when the "wear.js: Watch" output shows itself. */
+export const SETTING_WATCH_LOGS_REVEAL = 'watchLogs.reveal'
+/** The output channel of the watch logs. */
+export const WATCH_CHANNEL_NAME = 'wear.js: Watch'
 export const TARGET_STATE_KEY = 'wear.target'
 /** Set once the extension is active: the views are shown from then on. */
 export const ACTIVE_CONTEXT = 'wear.active'

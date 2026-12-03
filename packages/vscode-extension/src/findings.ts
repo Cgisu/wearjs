@@ -14,6 +14,12 @@ export interface DiagnosticSpec {
 
 export type FindingLevel = 'problem' | 'warning' | 'note'
 
+/**
+ * One change to `wear.config.json` that a finding proposes: `value` sets the
+ * key, `remove` deletes it.
+ */
+export type FindingEdit = { path: KeyPath; value: unknown } | { path: KeyPath; remove: true }
+
 /** One entry of `config` in the output of `wear doctor --json`. */
 export interface ConfigFinding {
   id: string
@@ -21,6 +27,8 @@ export interface ConfigFinding {
   message: string
   fix: string
   path?: KeyPath
+  /** The edits that carry out `fix`, in order; only on findings whose fix is mechanical. */
+  edits?: FindingEdit[]
 }
 
 export type DoctorOutput = { ok: true; findings: ConfigFinding[] } | { ok: false; message: string }
@@ -71,8 +79,47 @@ export const parseDoctor = (result: RunResult): DoctorOutput => {
   if (!config.every(hasFindingShape)) {
     return { ok: false, message: `${DOCTOR_LABEL} printed findings in an unexpected shape.` }
   }
-  return { ok: true, findings: config.filter(finding => LEVELS.includes(finding.level)) }
+  return {
+    ok: true,
+    findings: config
+      .filter(finding => LEVELS.includes(finding.level))
+      .map(finding => {
+        const { edits, ...rest } = finding as ConfigFinding & { edits?: unknown }
+        const parsed = parseEdits(edits)
+        return parsed ? { ...rest, edits: parsed } : rest
+      }),
+  }
 }
+
+const isEditShape = (value: unknown): value is FindingEdit => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const edit = value as Record<string, unknown>
+  // An edit of another file (a newer CLI) is not one this extension applies.
+  if (edit.file !== undefined || !isKeyPath(edit.path) || edit.path.length === 0) {
+    return false
+  }
+  // Keys only: an array index is not an edit this extension makes.
+  if (!edit.path.every(segment => typeof segment === 'string')) {
+    return false
+  }
+  return edit.remove === true ? !('value' in edit) : 'value' in edit && !('remove' in edit)
+}
+
+/**
+ * The edits of a finding, when every one of them has a shape this extension
+ * applies; otherwise none, since part of a fix is not the fix. They never
+ * make the finding itself unreadable.
+ */
+const parseEdits = (value: unknown): FindingEdit[] | undefined =>
+  Array.isArray(value) && value.length > 0 && value.every(isEditShape)
+    ? value.map(edit =>
+        'remove' in edit
+          ? { path: [...edit.path], remove: true as const }
+          : { path: [...edit.path], value: edit.value },
+      )
+    : undefined
 
 const SEVERITY: Record<FindingLevel, DiagnosticSpec['severity']> = {
   problem: 'error',

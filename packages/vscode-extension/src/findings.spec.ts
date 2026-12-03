@@ -77,6 +77,35 @@ describe('parseDoctor', () => {
     })
   })
 
+  it('reads the edits of a finding', () => {
+    const fixable = finding({
+      id: 'config-invalid',
+      edits: [
+        { path: ['watchos', 'motionUsageDescription'], value: 'TODO: x' },
+        { path: ['capabilities', 'notifications'], remove: true },
+      ],
+    })
+    expect(parseDoctor(output([fixable]))).toEqual({ ok: true, findings: [fixable] })
+  })
+
+  it('drops edits it cannot apply, and keeps the finding', () => {
+    for (const edits of [
+      'set',
+      [],
+      [{ path: [], value: 1 }],
+      [{ path: ['network', 'allow', 0], value: 'x' }],
+      [{ path: ['a'] }],
+      [{ path: ['a'], remove: true, value: 1 }],
+      [{ path: ['a'], remove: false }],
+      [{ file: 'package.json', path: ['dependencies', 'x'], value: '^1.0.0' }],
+      // Part of a fix is not the fix: one unknown edit drops them all.
+      [{ path: ['a'], value: 1 }, { path: 'b' }],
+    ]) {
+      const result = parseDoctor(output([{ ...finding(), edits }]))
+      expect(result).toEqual({ ok: true, findings: [finding()] })
+    }
+  })
+
   it('reports another shape as one message', () => {
     expect(parseDoctor({ code: 0, stdout: '[]', stderr: '' })).toEqual({
       ok: false,

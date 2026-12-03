@@ -218,6 +218,44 @@ describe('manifest', () => {
     expect(setting.default).toBe('npx --no -- wear')
   })
 
+  it('declares every setting with a default and a description', () => {
+    const properties: Record<string, Record<string, unknown>> = manifest.contributes.configuration
+      .properties
+    for (const setting of Object.values(properties)) {
+      expect(setting.default).toBeDefined()
+      expect(String(setting.markdownDescription ?? setting.description)).toMatch(/\S/)
+    }
+    expect(properties['wearjs.codeLens.enabled']).toMatchObject({ type: 'boolean', default: true })
+    expect(properties['wearjs.watchLogs.reveal']).toMatchObject({
+      type: 'string',
+      enum: ['never', 'onError', 'always'],
+      default: 'onError',
+    })
+    expect(properties['wearjs.watchLogs.reveal'].enumDescriptions).toHaveLength(3)
+  })
+
+  it('keeps the commands of the lens and the quick fixes out of the palette', () => {
+    const palette: { command: string; when: string }[] = manifest.contributes.menus.commandPalette
+    for (const id of ['wear.previewScreen', 'wear.applyFix']) {
+      expect(palette.find(entry => entry.command === id)?.when).toBe('false')
+    }
+    expect(palette.find(entry => entry.command === 'wear.openPreviewOnTarget')?.when).toBe(
+      'wear.state == ready',
+    )
+  })
+
+  it('registers the lens and the quick fixes on activation', () => {
+    stub.reset()
+    activateWith()
+    expect(stub.calls.lensProviders).toHaveLength(1)
+    expect(stub.calls.actionProviders.map(entry => entry.metadata)).toEqual([
+      { providedCodeActionKinds: [stub.CodeActionKind.QuickFix] },
+    ])
+    // The watch output is made with its first line, not on activation.
+    expect(stub.calls.channels.map(channel => channel.name)).toEqual(['wear.js'])
+    deactivate()
+  })
+
   it('declares the identity the packaging tool needs', () => {
     expect(manifest.name).toBe('wearjs-vscode')
     expect(manifest.displayName).toBe('wear.js')
@@ -268,7 +306,8 @@ describe('manifest', () => {
       // The bundle leaves `vscode` to the editor.
       const bundle = fs.readFileSync(path.join(root, 'dist', 'extension.js'), 'utf8')
       expect(bundle).toContain('require("vscode")')
-      expect(bundle).not.toContain('typescript')
+      // No TypeScript compiler: the language ids of the Preview lens name it, nothing else may.
+      expect(bundle).not.toMatch(/require\("typescript"\)|createSourceFile|ScriptTarget/)
       const snippets = JSON.parse(
         fs.readFileSync(path.join(root, 'dist', 'snippets', 'wear.json'), 'utf8'),
       )

@@ -49,6 +49,49 @@ await runSuite('embed mode', async suite => {
     if (new URL(dev.url).search !== '') throw new Error('the page URL carries a query')
   })
 
+  // First, while no page is connected: an editor's command waits for the next page.
+  await suite.step(
+    'an editor shows a screen through the command route, also one sent before the page loads',
+    async () => {
+      const tools = /^tools: (http:\/\/\S+) ([0-9a-f]+)$/m.exec(dev.output)
+      if (!tools) throw new Error(`wear dev --embed printed no tools line:\n${dev.output}`)
+      const [, base, token] = tools
+      const send = (command, headers = { origin: base }) =>
+        fetch(`${base}/__wear/command?token=${token}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify(command),
+        })
+      const held = await send({ type: 'navigate', screenId: 'detail', params: { workout: 'swim' } })
+      if (held.status !== 202) throw new Error(`a command without a page answered ${held.status}`)
+      const frame = await frameOf('/with-token', dev.embedUrl)
+      await frame.waitFor(
+        async () => (await previewTitle(frame)) === 'Pool Swim',
+        'the framed page to show the screen sent before it loaded',
+      )
+      const back = await send({ type: 'back' })
+      if (back.status !== 204) throw new Error(`back to a connected page answered ${back.status}`)
+      await frame.waitFor(
+        async () => (await previewTitle(frame)) === 'Workouts',
+        'the framed page to go back',
+      )
+      const shown = await send({
+        type: 'navigate',
+        screenId: 'detail',
+        params: { workout: 'yoga' },
+      })
+      if (shown.status !== 204) throw new Error(`navigate answered ${shown.status}`)
+      await frame.waitFor(
+        async () => (await previewTitle(frame)) === 'Yoga',
+        'the framed page to show the screen sent to it',
+      )
+      const refused = await send({ type: 'back' }, {})
+      if (refused.status !== 403)
+        throw new Error(`a command without Origin answered ${refused.status}`)
+      await frame.detach()
+    },
+  )
+
   await suite.step(
     'the page loads in a frame on another origin through the embed URL',
     async () => {

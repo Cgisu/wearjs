@@ -105,11 +105,50 @@ export interface NormalizedPageOptions {
   panel: PanelMode
 }
 
+/**
+ * A command an editor sends the page through the dev server, for the app on
+ * show: the developer-tools protocol's `navigate` and `back`.
+ */
+export type PageCommand =
+  { type: 'navigate'; screenId: string; params?: Record<string, unknown> } | { type: 'back' }
+
 export type SessionMessage =
   | { type: 'reload'; id?: string }
   | { type: 'build-ok'; id?: string }
   | { type: 'build-error'; text: string }
   | { type: 'sessions'; sessions: DeviceTarget[] }
+  | { type: 'command'; command: PageCommand }
+
+/** The command of a `command` message; null for anything else. */
+export const pageCommandOf = (value: unknown): PageCommand | null => {
+  if (!isRecord(value)) {
+    return null
+  }
+  if (value.type === 'back') {
+    return { type: 'back' }
+  }
+  if (value.type !== 'navigate' || typeof value.screenId !== 'string' || value.screenId === '') {
+    return null
+  }
+  if (value.params === undefined) {
+    return { type: 'navigate', screenId: value.screenId }
+  }
+  return isRecord(value.params) && !Array.isArray(value.params)
+    ? { type: 'navigate', screenId: value.screenId, params: value.params }
+    : null
+}
+
+/**
+ * Where a page command goes: to the app in the page through its hook, or to
+ * the device session on show through the relay's commands URL.
+ */
+export const pageCommandRoute = (
+  target: PageTarget,
+  relay: PageSession['relay'],
+): { kind: 'hook' } | { kind: 'relay'; url: string } =>
+  target.kind === 'device' && relay
+    ? { kind: 'relay', url: sessionUrl(relay.commandsUrl, target.session.id) }
+    : { kind: 'hook' }
 
 export const DEFAULT_MAX_ENTRIES = 200
 export const MAX_ENTRY_TEXT = 400
@@ -363,6 +402,10 @@ export const parseSessionMessage = (data: unknown): SessionMessage | null => {
       return { type: 'build-error', text: str(value.text, 'Build failed') }
     case 'sessions':
       return { type: 'sessions', sessions: parseTargets(value.sessions) }
+    case 'command': {
+      const command = pageCommandOf(value.command)
+      return command ? { type: 'command', command } : null
+    }
     default:
       return null
   }

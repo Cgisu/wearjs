@@ -168,6 +168,29 @@ await runSuite('device sessions', async suite => {
   })
 
   await suite.step(
+    'an editor command reaches the device on show as the protocol command',
+    async () => {
+      // The page's own token, which `--embed` prints on its tools line.
+      const html = await (await fetch(dev.url)).text()
+      const token = /events\?token=([0-9a-f]+)/.exec(html)?.[1]
+      if (!token) throw new Error('no page token in the page')
+      const origin = new URL(dev.url).origin
+      const response = await fetch(`${origin}/__wear/command?token=${token}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin },
+        body: JSON.stringify({ type: 'navigate', screenId: 'e2e-screen', params: { n: 1 } }),
+      })
+      if (response.status !== 204) throw new Error(`the command route answered ${response.status}`)
+      const command = await device.waitForCommand(
+        c => c.type === 'navigate',
+        'a navigate command at the device',
+      )
+      if (command.screenId !== 'e2e-screen' || command.params?.n !== 1)
+        throw new Error(`unexpected command ${JSON.stringify(command)}`)
+    },
+  )
+
+  await suite.step(
     'an error the device reports shows its source file and line in the Console panel and the terminal',
     async () => {
       const sourceLine =

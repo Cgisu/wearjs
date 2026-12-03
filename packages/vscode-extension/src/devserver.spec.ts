@@ -1,4 +1,15 @@
-import { DevOutputParser } from './devserver'
+import * as fs from 'fs'
+import * as path from 'path'
+import { DevOutputParser, EMBED_URL_PREFIX, parseToolsLine, TOOLS_LINE_PREFIX } from './devserver'
+
+/** A string constant of the CLI's dev server, read from its source. */
+const cliConstant = (name: string): string | undefined => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '..', '..', 'cli', 'src', 'commands', 'dev.ts'),
+    'utf8',
+  )
+  return new RegExp(`export const ${name} = '([^']*)'`).exec(source)?.[1]
+}
 
 const URL_LINE = 'wear dev: http://127.0.0.1:5798/\n'
 const EMBED_LINE = `embed: http://127.0.0.1:5798/?embed=${'a1'.repeat(24)}\n`
@@ -56,6 +67,32 @@ describe('DevOutputParser', () => {
       parser.feed('wear dev: https://127.0.0.1:1/\nembed: http://example.com/?embed=x\n'),
     ).toBeUndefined()
     expect(parser.feed('wear dev: not a url\n')).toBeUndefined()
+  })
+
+  it('reads the tools line, which a CLI may also leave out', () => {
+    const token = 'c3'.repeat(24)
+    const parser = new DevOutputParser()
+    expect(parser.feed(URL_LINE + EMBED_LINE)).toEqual(URLS)
+    expect(parser.tools).toBeUndefined()
+    parser.feed(`tools: http://127.0.0.1:5798 ${token}\n`)
+    expect(parser.tools).toEqual({ base: 'http://127.0.0.1:5798', token })
+  })
+
+  it('refuses a tools line that is not a loopback address and a hex token', () => {
+    for (const text of [
+      'http://example.com:1 abcdef0123456789',
+      'http://127.0.0.1:1',
+      'http://127.0.0.1:1 not-hex-token-xyz',
+      'http://127.0.0.1:1 abcd',
+      'http://127.0.0.1:1 abcdef0123456789 extra',
+    ]) {
+      expect(parseToolsLine(text)).toBeUndefined()
+    }
+  })
+
+  it('uses the prefixes the CLI prints', () => {
+    expect(TOOLS_LINE_PREFIX).toBe(cliConstant('TOOLS_LINE_PREFIX'))
+    expect(EMBED_URL_PREFIX).toBe(cliConstant('EMBED_URL_PREFIX'))
   })
 
   it('gives nothing when the server ends before printing them', () => {

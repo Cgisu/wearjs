@@ -125,5 +125,20 @@ export const previewCommand = (): Subcommand => ({
   args: [plain('dev'), plain('--port'), plain('0'), plain('--embed')],
 })
 
+/**
+ * The dev server with a development build on the selected target, which
+ * joins as a device session: a physical watch carries its name, a simulator
+ * or emulator only the platform (the CLI picks one).
+ */
+export const previewTargetCommand = (target: Target): Subcommand => ({
+  label: `dev --target ${target.platform}`,
+  args: [
+    ...previewCommand().args,
+    plain('--target'),
+    plain(target.platform),
+    ...(target.kind === 'physical' ? deviceFlag(target.name) : []),
+  ],
+})
+
 export const isPlatform = (value: string): value is Platform =>
   (PLATFORMS as readonly string[]).includes(value)

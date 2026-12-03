@@ -1,4 +1,4 @@
-import { applyEdits, parseJsonc, setValueEdits, valueOf } from './jsonedit'
+import { applyEdits, parseJsonc, removeValueEdits, setValueEdits, valueOf } from './jsonedit'
 
 /** Apply the edits of `setValueEdits`, failing the test when it refuses. */
 const set = (text: string, path: string[], value: boolean): string => {
@@ -183,6 +183,64 @@ describe('setValueEdits', () => {
         expect(JSON.parse(output).capabilities.health).toBe(value)
       }
     }
+  })
+})
+
+describe('setValueEdits with other values', () => {
+  it('writes strings, numbers, null and objects as JSON, and refuses what JSON cannot hold', () => {
+    const text = '{\n  "watchos": {}\n}\n'
+    const result = setValueEdits(text, ['watchos', 'motionUsageDescription'], 'Says "why".')
+    expect(result.ok && applyEdits(text, result.edits)).toBe(
+      '{\n  "watchos": {\n    "motionUsageDescription": "Says \\"why\\"."\n  }\n}\n',
+    )
+    const object = setValueEdits('{}', ['a'], { b: [1, null] })
+    expect(object.ok && parsed(applyEdits('{}', object.edits))).toEqual({ a: { b: [1, null] } })
+    for (const value of [undefined, () => 1, Number.NaN]) {
+      expect(setValueEdits('{}', ['a'], value).ok).toBe(false)
+    }
+  })
+})
+
+describe('removeValueEdits', () => {
+  const remove = (text: string, path: string[]): string => {
+    const result = removeValueEdits(text, path)
+    if (!result.ok) {
+      throw new Error(result.reason)
+    }
+    return applyEdits(text, result.edits)
+  }
+
+  it('removes a property and its line, keeping the others as they were', () => {
+    const text =
+      '{\n  "capabilities": {\n    "push": true,\n    "notifications": false, // off\n    "health": true\n  }\n}\n'
+    expect(remove(text, ['capabilities', 'notifications'])).toBe(
+      '{\n  "capabilities": {\n    "push": true,\n    "health": true\n  }\n}\n',
+    )
+  })
+
+  it('removes the last property with the comma before it, keeping that comment', () => {
+    const text = '{\n  "a": 1, // one\n  "b": 2\n}\n'
+    expect(remove(text, ['b'])).toBe('{\n  "a": 1 // one\n}\n')
+    expect(remove('{\n  "a": 1,\n  "b": 2,\n}\n', ['b'])).toBe('{\n  "a": 1\n}\n')
+  })
+
+  it('removes the only property, and works on one line and with CRLF', () => {
+    expect(remove('{\n  "a": 1\n}\n', ['a'])).toBe('{\n}\n')
+    expect(remove('{"a": 1, "b": 2, "c": 3}', ['b'])).toBe('{"a": 1, "c": 3}')
+    expect(parsed(remove('{"a": 1, "b": 2}', ['b']))).toEqual({ a: 1 })
+    expect(remove('{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n', ['b'])).toBe('{\r\n  "a": 1\r\n}\r\n')
+  })
+
+  it('needs no edit for a key that is not there', () => {
+    expect(removeValueEdits('{"a": {}}', ['a', 'b'])).toEqual({ ok: true, edits: [] })
+    expect(removeValueEdits('{"a": {}}', ['x', 'b'])).toEqual({ ok: true, edits: [] })
+  })
+
+  it('refuses a path through a value that is not an object, a repeated key, and text that is not JSON', () => {
+    expect(removeValueEdits('{"a": 1}', ['a', 'b']).ok).toBe(false)
+    expect(removeValueEdits('{"a": 1, "a": 2}', ['a']).ok).toBe(false)
+    expect(removeValueEdits('{', ['a']).ok).toBe(false)
+    expect(removeValueEdits('[]', ['a']).ok).toBe(false)
   })
 })
 

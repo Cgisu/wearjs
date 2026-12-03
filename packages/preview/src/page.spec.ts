@@ -28,6 +28,8 @@ import {
   eventToEntry,
   formatArgs,
   normalizePageOptions,
+  pageCommandOf,
+  pageCommandRoute,
   parseSessionMessage,
   truncate,
 } from './page-model'
@@ -133,6 +135,43 @@ describe('parseSessionMessage', () => {
       type: 'build-error',
       text: 'nope',
     })
+  })
+  it('parses a navigate or back command for the app on show', () => {
+    expect(
+      parseSessionMessage(
+        '{"type":"command","command":{"type":"navigate","screenId":"plan","params":{"planId":"easy"}}}',
+      ),
+    ).toEqual({
+      type: 'command',
+      command: { type: 'navigate', screenId: 'plan', params: { planId: 'easy' } },
+    })
+    expect(parseSessionMessage('{"type":"command","command":{"type":"back"}}')).toEqual({
+      type: 'command',
+      command: { type: 'back' },
+    })
+    for (const command of [
+      '{"type":"setState","partial":{}}',
+      '{"type":"navigate"}',
+      '{"type":"navigate","screenId":""}',
+      '{"type":"navigate","screenId":"a","params":[1]}',
+      'null',
+    ]) {
+      expect(parseSessionMessage(`{"type":"command","command":${command}}`)).toBeNull()
+    }
+    expect(pageCommandOf({ type: 'navigate', screenId: 'home' })).toEqual({
+      type: 'navigate',
+      screenId: 'home',
+    })
+  })
+  it('routes a command to the hook for the web preview and to the relay for a device', () => {
+    const relay = { eventsUrl: '/e?token=t', commandsUrl: '/c?token=t' }
+    const session: DeviceTarget = { id: 's 1', platform: 'watchos', status: 'connected' }
+    expect(pageCommandRoute({ kind: 'web' }, relay)).toEqual({ kind: 'hook' })
+    expect(pageCommandRoute({ kind: 'device', session }, relay)).toEqual({
+      kind: 'relay',
+      url: '/c?token=t&session=s%201',
+    })
+    expect(pageCommandRoute({ kind: 'device', session }, undefined)).toEqual({ kind: 'hook' })
   })
   it('rejects malformed and unknown messages', () => {
     expect(parseSessionMessage('{')).toBeNull()

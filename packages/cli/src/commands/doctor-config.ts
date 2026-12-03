@@ -2,8 +2,8 @@ import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
 import pc from 'picocolors'
-import { CONFIG_FILE, ConfigError, loadConfig, WearConfig } from '../config'
-import type { ConfigKeyPath } from '../config'
+import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } from '../config'
+import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities, ShellCapabilities } from '../platforms/capabilities'
@@ -33,7 +33,15 @@ export interface Finding {
    * out when the subject is not a key (a dependency, a tracked file).
    */
   path?: ConfigKeyPath
+  /**
+   * The changes to `wear.config.json` that carry out `fix`, in order, when the
+   * fix is mechanical and has one possible outcome. Left out otherwise (a fix
+   * with alternatives, or one that needs the developer's words or a command).
+   */
+  edits?: ConfigEdit[]
 }
+
+export type { ConfigEdit }
 
 /** An unknown key with its path, for a finding that can point at it. */
 export interface UnknownKeyInput {
@@ -130,8 +138,16 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     message: string,
     fix: string,
     path?: ConfigKeyPath,
+    edits?: ConfigEdit[],
   ): void => {
-    findings.push({ id, level, message, fix, ...(path !== undefined ? { path } : {}) })
+    findings.push({
+      id,
+      level,
+      message,
+      fix,
+      ...(path !== undefined ? { path } : {}),
+      ...(edits !== undefined ? { edits } : {}),
+    })
   }
 
   // Network policy.
@@ -181,6 +197,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
           `${pkg} is a dependency but capabilities.${capability} is off, so its calls fail at run time.`,
           `Set "capabilities.${capability}" to true in wear.config.json and run "wear sync".`,
           ['capabilities', capability],
+          [{ path: ['capabilities', capability], value: true }],
         )
       }
     }
@@ -223,6 +240,27 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'If the app is already on the App Store as a watch-only app, adding an iPhone app is not a plain update and existing users may not receive it; try the transition with TestFlight before releasing.',
       ['capabilities', 'phoneLink'],
     )
+  }
+
+  // The watchOS project is generated only with the text of each permission prompt.
+  if (platforms.watchos) {
+    const prompts = [
+      { capability: 'motion', key: 'motionUsageDescription', what: 'the motion sensors' },
+      { capability: 'location', key: 'locationUsageDescription', what: "the watch's position" },
+    ] as const
+    for (const { capability, key, what } of prompts) {
+      const text = config.watchos?.[key]
+      if (resolved[capability] && (typeof text !== 'string' || text.trim() === '')) {
+        add(
+          'watchos-usage-description-missing',
+          'problem',
+          `capabilities.${capability} is on and watchos.${key} is not set, so "wear sync" fails for watchOS: the permission prompt on the watch shows this text.`,
+          `Add "${key}" under "watchos" in wear.config.json, saying why the app reads ${what}.`,
+          ['watchos', key],
+          [{ path: ['watchos', key], value: USAGE_PLACEHOLDERS[key] }],
+        )
+      }
+    }
   }
 
   // Sign in with Apple: an entitlement the App ID has to allow, and a review rule.
@@ -364,8 +402,9 @@ export function reviewProject(
           id: 'config-invalid',
           level: 'problem',
           message: error.message,
-          fix: `Correct ${CONFIG_FILE}; every wear command reads it.`,
+          fix: error.fix ?? `Correct ${CONFIG_FILE}; every wear command reads it.`,
           ...(error.path !== undefined ? { path: error.path } : {}),
+          ...(error.edits !== undefined ? { edits: [...error.edits] } : {}),
         },
       ],
     }

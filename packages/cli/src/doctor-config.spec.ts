@@ -3,7 +3,8 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { buildProgram } from './index'
-import type { WearConfig } from './config'
+import { USAGE_PLACEHOLDERS } from './config'
+import type { ConfigEdit, WearConfig } from './config'
 import {
   ENCRYPTION_DOCS_URL,
   Finding,
@@ -407,6 +408,128 @@ describe('reviewConfig', () => {
   })
 })
 
+/** `edits` carried out on a plain object, the way an editor changes the file. */
+const applyConfigEdits = (config: object, edits: readonly ConfigEdit[]): object => {
+  const copy = JSON.parse(JSON.stringify(config)) as Record<string, unknown>
+  for (const edit of edits) {
+    let node: Record<string, unknown> = copy
+    for (const key of edit.path.slice(0, -1)) {
+      node[String(key)] ??= {}
+      node = node[String(key)] as Record<string, unknown>
+    }
+    const last = String(edit.path[edit.path.length - 1])
+    if ('remove' in edit) {
+      delete node[last]
+    } else {
+      node[last] = edit.value
+    }
+  }
+  return copy
+}
+
+describe('edits', () => {
+  it('turns on the capability a dependency needs', () => {
+    const finding = find(
+      review({ dependencies: ['@wearjs/plugin-health'] }),
+      'plugin-without-capability-health',
+    )
+    expect(finding.edits).toEqual([{ path: ['capabilities', 'health'], value: true }])
+  })
+
+  it('adds a missing motion or location usage description as placeholder text', () => {
+    const findings = review({
+      config: { capabilities: { motion: true, location: true } },
+      platforms: { watchos: true, wearos: false },
+    }).filter(finding => finding.id === 'watchos-usage-description-missing')
+    expect(findings.map(finding => [finding.path, finding.edits])).toEqual([
+      [
+        ['watchos', 'motionUsageDescription'],
+        [
+          {
+            path: ['watchos', 'motionUsageDescription'],
+            value: USAGE_PLACEHOLDERS.motionUsageDescription,
+          },
+        ],
+      ],
+      [
+        ['watchos', 'locationUsageDescription'],
+        [
+          {
+            path: ['watchos', 'locationUsageDescription'],
+            value: USAGE_PLACEHOLDERS.locationUsageDescription,
+          },
+        ],
+      ],
+    ])
+    expect(findings.every(finding => finding.level === 'problem')).toBe(true)
+    // Only for the watchOS project, and not once the text is there.
+    expect(ids(review({ config: { capabilities: { motion: true } } }))).not.toContain(
+      'watchos-usage-description-missing',
+    )
+    expect(
+      ids(
+        review({
+          config: {
+            capabilities: { motion: true },
+            watchos: { motionUsageDescription: 'Counts your steps.' },
+          },
+          platforms: { watchos: true, wearos: false },
+        }),
+      ),
+    ).not.toContain('watchos-usage-description-missing')
+  })
+
+  it('leaves them out where the fix has alternatives or needs a command', () => {
+    const findings = review({
+      config: {
+        capabilities: { health: true, storage: true },
+        watchos: {
+          signInWithApple: true,
+          healthShareUsageDescription: 'x',
+          healthUpdateUsageDescription: 'y',
+        },
+      },
+      dependencies: ['@wearjs/plugin-storage'],
+      platforms: { watchos: true, wearos: false },
+      trackedFiles: ['platforms/wearos/release.jks'],
+      unknownKeys: [{ message: 'x', path: ['watchos', 'teamID'] }],
+    })
+    for (const id of [
+      'capability-without-plugin-health',
+      'sign-in-with-apple-unused',
+      'storage-not-encrypted',
+      'signing-material-tracked',
+      'unknown-config-key',
+      'health-needs-team',
+    ]) {
+      expect(find(findings, id).edits).toBeUndefined()
+    }
+  })
+
+  it('removes the finding they belong to once applied', () => {
+    const cases: { config: Partial<WearConfig>; dependencies?: string[] }[] = [
+      { config: {}, dependencies: ['@wearjs/plugin-motion'] },
+      { config: { capabilities: { location: true } } },
+    ]
+    for (const { config, dependencies = [] } of cases) {
+      const input = {
+        config,
+        dependencies,
+        platforms: { watchos: true, wearos: false },
+      }
+      const before = review(input).filter(finding => finding.edits)
+      expect(before).not.toEqual([])
+      for (const finding of before) {
+        const fixed = applyConfigEdits({ ...COMPLETE, ...config }, finding.edits ?? [])
+        const after = review({ ...input, config: fixed as Partial<WearConfig> })
+        const same = (other: Finding): boolean =>
+          other.id === finding.id && JSON.stringify(other.path) === JSON.stringify(finding.path)
+        expect(after.filter(same)).toEqual([])
+      }
+    }
+  })
+})
+
 describe('wear doctor', () => {
   let dir: string
   beforeEach(() => {
@@ -505,6 +628,63 @@ describe('wear doctor', () => {
     const [notJson] = JSON.parse(run({ json: true }).lines[0]).config
     expect(notJson.id).toBe('config-invalid')
     expect('path' in notJson).toBe(false)
+  })
+
+  it('gives an invalid configuration edits when the correction is mechanical', () => {
+    const invalid = (config: object): Finding[] => {
+      writeProject(config)
+      return JSON.parse(run({ json: true }).lines[0]).config
+    }
+    const [health] = invalid({ ...COMPLETE, capabilities: { health: true } })
+    expect(health).toMatchObject({
+      id: 'config-invalid',
+      path: ['watchos', 'healthShareUsageDescription'],
+      fix: 'Add "healthShareUsageDescription" and "healthUpdateUsageDescription" under "watchos" in wear.config.json, saying what the app reads or saves and why.',
+      edits: [
+        {
+          path: ['watchos', 'healthShareUsageDescription'],
+          value: USAGE_PLACEHOLDERS.healthShareUsageDescription,
+        },
+        {
+          path: ['watchos', 'healthUpdateUsageDescription'],
+          value: USAGE_PLACEHOLDERS.healthUpdateUsageDescription,
+        },
+      ],
+    })
+    // Applied, the placeholder is refused until it is replaced, at its key.
+    const fixed = applyConfigEdits(
+      { ...COMPLETE, capabilities: { health: true } },
+      health.edits ?? [],
+    )
+    const placeholder = invalid(fixed)[0]
+    expect(placeholder).toMatchObject({
+      id: 'config-invalid',
+      path: ['watchos', 'healthShareUsageDescription'],
+      fix: 'Replace the text of "healthShareUsageDescription" under "watchos" in wear.config.json with your own words.',
+    })
+    expect(placeholder.edits).toBeUndefined()
+    const push = invalid({ ...COMPLETE, capabilities: { push: true, notifications: false } })[0]
+    expect(push.edits).toEqual([{ path: ['capabilities', 'notifications'], remove: true }])
+    expect(push.fix).toBe('Remove "notifications": false from "capabilities" in wear.config.json.')
+    const team = invalid({ ...COMPLETE, watchos: { teamId: 'x' } })[0]
+    expect(team.fix).toBe('Correct wear.config.json; every wear command reads it.')
+    expect('edits' in team).toBe(false)
+  })
+
+  it('refuses placeholder text in each usage description', () => {
+    for (const key of Object.keys(USAGE_PLACEHOLDERS) as (keyof typeof USAGE_PLACEHOLDERS)[]) {
+      writeProject({
+        ...COMPLETE,
+        watchos: {
+          healthShareUsageDescription: 'Reads your heart rate.',
+          healthUpdateUsageDescription: 'Saves your runs.',
+          [key]: `  ${USAGE_PLACEHOLDERS[key]} (edited)`,
+        },
+        capabilities: { health: true },
+      })
+      const [finding] = JSON.parse(run({ json: true }).lines[0]).config
+      expect(finding).toMatchObject({ id: 'config-invalid', path: ['watchos', key] })
+    }
   })
 
   it('gives an unknown key its path in the JSON output', () => {
