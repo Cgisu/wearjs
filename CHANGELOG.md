@@ -706,6 +706,9 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- Wear OS: each entry of a list at the top of a screen is its own item of
+  the scrolling list, as each is its own row on watchOS, so the list scales
+  and scrolls entries one by one and the saved scroll position counts them.
 - Wear OS: a button is a full-width chip, Wear's control for an action with
   a text label, like the full-width button on watchOS; it was the round
   icon button, sized to its label. A long button label wraps to two lines

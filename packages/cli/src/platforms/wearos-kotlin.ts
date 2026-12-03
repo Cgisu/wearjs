@@ -1745,9 +1745,13 @@ fun RenderTreeScreen(model: RenderModel) {
   }
 }
 
-/** The items a screen's list has: its title and one per run of the body. */
+/**
+ * The items a screen's list has: its title, one per entry of a list node at
+ * the top of the body, and one per other run.
+ */
 private fun listItemCount(payload: RenderPayload): Int =
-  (if (payload.title != null) 1 else 0) + chipRuns(payload.body).size
+  (if (payload.title != null) 1 else 0) +
+    chipRuns(payload.body).sumOf { run -> (run.first() as? BodyNode.ListView)?.items?.size ?: 1 }
 
 /** One screen's scrollable list; the Back button is only for the no-depth fallback. */
 @Composable
@@ -1782,7 +1786,15 @@ private fun RenderScreenList(
         }
       }
       chipRuns(payload.body).forEach { run ->
-        item { RenderRun(run, model, theme, renderId) }
+        val node = run.first()
+        if (node is BodyNode.ListView) {
+          // One lazy item per entry, as watchOS has one row per entry: the
+          // list scales and scrolls each entry on its own, and rotary input
+          // and the saved scroll position count entries.
+          node.items.forEach { entry -> item { ListEntryChip(node, entry, model, renderId) } }
+        } else {
+          item { RenderRun(run, model, theme, renderId) }
+        }
       }
       if (showBackButton && payload.canGoBack) {
         item {
@@ -1812,6 +1824,27 @@ private fun chipRuns(body: List<BodyNode>): List<List<BodyNode>> {
     }
   }
   return runs
+}
+
+/** One entry of a list node: a full-width chip with an optional detail line. */
+@Composable
+private fun ListEntryChip(
+  node: BodyNode.ListView,
+  entry: ListEntry,
+  model: RenderModel,
+  renderId: Int?,
+) {
+  Chip(
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    colors = ChipDefaults.secondaryChipColors(),
+    // A name this shell does not know leaves the row without a glyph.
+    icon = iconVector(entry.icon)?.let { vector ->
+      { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
+    },
+    label = { Text(entry.label) },
+    secondaryLabel = entry.detail?.let { { Text(it) } },
+    onClick = { node.onSelect?.let { model.send(it, entry.id, renderId) } },
+  )
 }
 
 @Composable
@@ -1972,19 +2005,7 @@ private fun RenderNodeContent(
     )
     is BodyNode.Metric -> MetricTile(node, theme)
     is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
-      node.items.forEach { entry ->
-        Chip(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-          colors = ChipDefaults.secondaryChipColors(),
-          // A name this shell does not know leaves the row without a glyph.
-          icon = iconVector(entry.icon)?.let { vector ->
-            { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
-          },
-          label = { Text(entry.label) },
-          secondaryLabel = entry.detail?.let { { Text(it) } },
-          onClick = { node.onSelect?.let { model.send(it, entry.id, renderId) } },
-        )
-      }
+      node.items.forEach { entry -> ListEntryChip(node, entry, model, renderId) }
     }
     // A full-width chip, Wear's control for an action with a text label, and
     // the counterpart of the full-width watchOS button; Button is the round

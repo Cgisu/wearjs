@@ -175,3 +175,14 @@ describe('accessibility of the static nodes', () => {
     expect(swiftView).toContain('ProgressView')
   })
 })
+
+describe('Wear OS list layout', () => {
+  it('gives each entry of a top-level list its own lazy item, counted for scroll restore', () => {
+    expect(kotlinView).toContain(
+      'node.items.forEach { entry -> item { ListEntryChip(node, entry, model, renderId) } }',
+    )
+    expect(kotlinView).toContain(
+      'chipRuns(payload.body).sumOf { run -> (run.first() as? BodyNode.ListView)?.items?.size ?: 1 }',
+    )
+  })
+})
