@@ -503,6 +503,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   replaced script through `runtime.onScriptReset` and, on Wear OS, reads
   `runtime.activity` and stops with it through `runtime.onShutdown`; the
   calls, events and failures are unchanged.
+- The native half of the Location plugin is its own file in each shell,
+  `WearLocationPlugin.swift` and `WearLocationPlugin.kt`. On Wear OS it asks
+  for the location permissions through `runtime.requestPermissions` and
+  follows the activity through `runtime.onPhase` and `runtime.onShutdown`;
+  the calls, events and failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

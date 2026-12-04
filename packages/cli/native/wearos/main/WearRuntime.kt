@@ -134,9 +134,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if sessions
     registerSessionsPlugin()
 //#wear end
-//#wear if location
-    registerLocationPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -318,28 +315,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 //#wear end
-//#wear if location
-  // ---- built-in Location plugin (@wearjs/plugin-location), opt-in ----
-
-  private lateinit var locationSource: WearLocationSource
-
-  /**
-   * The calls go to WearLocationSource (WearLocation.kt), which owns the fused
-   * location client. Updates run while the activity is in front, which
-   * reportPhase tells it; positions leave through emitPluginEvent.
-   */
-  private fun registerLocationPlugin() {
-    val source = WearLocationSource(
-      appContext,
-      { event, dataJson -> emitPluginEvent("Location", event, dataJson) },
-      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
-      { message -> android.util.Log.w("wear", message) },
-    )
-    locationSource = source
-    registerPlugin("Location") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: WearCompletion) {
     val saved = try {
@@ -398,9 +373,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if sessions
     sessionsSource.onPhase(phase)
-//#wear end
-//#wear if location
-    locationSource.onPhase(phase)
 //#wear end
     for (hook in phaseHooks) hook(phase)
     // The phase is one of three names of the shell, so the JSON text needs no quoting.
@@ -502,9 +474,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if phoneLink
     phoneLinkSource.detach()
-//#wear end
-//#wear if location
-    locationSource.detach()
 //#wear end
 //#wear if sessions
     sessionsSource.detach()

@@ -191,7 +191,10 @@ describe('the built-in plugins with a registration file', () => {
         appName: 'A',
         appDir: 'app',
         capabilities,
-        watchos: { motionUsageDescription: 'Counts steps.' },
+        watchos: {
+          motionUsageDescription: 'Counts steps.',
+          locationUsageDescription: 'Shows where you are.',
+        },
       },
     })
   const read = (files: ReturnType<typeof generate>, base: string): string =>

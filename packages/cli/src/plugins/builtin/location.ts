@@ -33,7 +33,11 @@ export const LOCATION = {
   ],
   js: { api: 'Location', dev: 'DevLocation' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearLocation.swift' }],
+    plugin: 'WearLocationPlugin',
+    sources: [
+      { from: 'native/watchos/WearLocationPlugin.swift' },
+      { from: 'native/watchos/WearLocation.swift' },
+    ],
     infoPlist: [
       {
         key: 'NSLocationWhenInUseUsageDescription',
@@ -42,7 +46,9 @@ export const LOCATION = {
     ],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearLocationPlugin',
     sources: [
+      { from: 'native/wearos/WearLocationPlugin.kt' },
       { from: 'native/wearos/WearLocationModel.kt' },
       { from: 'native/wearos/WearLocationSource.kt' },
     ],

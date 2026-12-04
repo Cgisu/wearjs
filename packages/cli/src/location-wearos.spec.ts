@@ -99,14 +99,21 @@ describe('location capability on, Wear OS', () => {
     expect(text(files, GRADLE)).not.toContain('kotlinx-coroutines-play-services')
   })
 
-  it('registers the handler, tells it the phase and detaches it', () => {
+  it('registers the handler from its own file, tells it the phase and detaches it', () => {
+    const plugin = text(files, `${SRC}WearLocationPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearLocationPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('runtime.registerPlugin("Location")')
+    expect(plugin).toContain('runtime.onPhase(source::onPhase)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    // The prompt goes through the activity's launcher; without an activity the call fails.
+    expect(plugin).toContain('runtime::requestPermissions')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerLocationPlugin()')
-    expect(runtime).toContain('registerPlugin("Location")')
-    expect(runtime).toContain('locationSource.onPhase(phase)')
-    expect(runtime).toContain('locationSource.detach()')
+    expect(runtime).not.toContain('WearLocation')
+    expect(runtime).not.toContain('locationSource')
+    expect(runtime).not.toContain('registerPlugin("Location")')
     expect(text(files, 'WearGenerated.kt')).not.toContain('"Location"')
-    expect(runtime).toContain('internal var permissionPrompt')
   })
 
   it('uses the fused provider with the documented priorities and request', () => {
@@ -180,9 +187,9 @@ describe('location with the other capabilities, Wear OS', () => {
     const files = generate({ location: true, motion: true, health: true, notifications: true })
     expect(find(files, `${SRC}WearLocationSource.kt`)).toBeDefined()
     expect(find(files, `${SRC}WearMotion.kt`)).toBeDefined()
-    const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerLocationPlugin()')
-    expect(text(files, 'WearPlugins.kt')).toContain('WearMotionPlugin.register(runtime)')
+    const registry = text(files, 'WearPlugins.kt')
+    expect(registry).toContain('WearLocationPlugin.register(runtime)')
+    expect(registry).toContain('WearMotionPlugin.register(runtime)')
     expect(count(text(files, MANIFEST), 'android.permission.ACCESS_FINE_LOCATION')).toBe(1)
   })
 })

@@ -190,9 +190,6 @@ final class WearRuntime {
 //#wear if sessions
     registerSessionsPlugin()
 //#wear end
-//#wear if location
-    registerLocationPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -758,23 +755,6 @@ final class WearRuntime {
       self?.emitPluginEvent("Sessions", event, dataJson: WearSessions.json(data))
     }
     registerPlugin("Sessions") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if location
-  // MARK: - built-in Location plugin (@wearjs/plugin-location), opt-in
-
-  /// The calls go to WearLocation (WearLocation.swift), which owns Core
-  /// Location. Answers go through `complete`; positions and availability
-  /// leave through emitPluginEvent.
-  private func registerLocationPlugin() {
-    let source = WearLocation.shared
-    source.attach { [weak self] event, data in
-      self?.emitPluginEvent("Location", event, dataJson: WearLocation.json(data))
-    }
-    registerPlugin("Location") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

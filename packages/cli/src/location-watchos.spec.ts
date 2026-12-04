@@ -67,11 +67,12 @@ describe('location capability on, watchOS', () => {
   const files = generate(locationOn)
   const source = text(files, 'Sources/WearLocation.swift')
 
-  it('registers the handler in the runtime, which does not disable it', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('registerLocationPlugin()')
-    expect(runtime).toContain('registerPlugin("Location")')
-    expect(runtime).toContain('emitPluginEvent("Location", event')
+  it('registers the handler from its own file, and the runtime does not disable it', () => {
+    const plugin = text(files, 'Sources/WearLocationPlugin.swift')
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearLocationPlugin.register(runtime)\n')
+    expect(plugin).toContain('runtime.registerPlugin("Location")')
+    expect(plugin).toContain('runtime?.emitPluginEvent("Location", event')
+    expect(text(files, 'WearRuntime.swift')).not.toContain('Location')
     expect(text(files, 'WearGenerated.swift')).not.toContain('"Location"')
   })
 
@@ -118,9 +119,9 @@ describe('location capability on, watchOS', () => {
         healthUpdateUsageDescription: 'Write.',
       },
     })
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('registerLocationPlugin()')
-    expect(text(files, 'WearPlugins.swift')).toContain('WearMotionPlugin.register(runtime)')
+    const registry = text(files, 'WearPlugins.swift')
+    expect(registry).toContain('WearLocationPlugin.register(runtime)')
+    expect(registry).toContain('WearMotionPlugin.register(runtime)')
     expect(find(files, 'WearLocation.swift')).toBeDefined()
     expect(find(files, 'WearMotion.swift')).toBeDefined()
   })
