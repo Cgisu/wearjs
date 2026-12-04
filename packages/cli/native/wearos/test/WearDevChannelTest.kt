@@ -7,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mozilla.javascript.Context as RhinoContext
+import org.mozilla.javascript.ScriptableObject
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -384,5 +386,51 @@ class WearDevChannelTest {
     val hellos = seen.withIndex().filter { it.value.contains("/hello") }.map { it.index }
     assertTrue(hellos.size >= 2)
     assertTrue(seen.indexOfFirst { it.endsWith(" [2]") } > hellos[1])
+  }
+
+  /** Records each event the shell hands it; defined by the script itself, as the app bundle defines its handler. */
+  private val recordingScript =
+    "var told = []; function __wearNativeEvent(plugin, event, data) { told.push(plugin + ' ' + event + ' ' + data) }"
+
+  @Test
+  fun aReloadedScriptIsToldTheLastPhaseOnceItHasLoaded() {
+    val factory = WearContextFactory()
+    val cx = factory.enterContext()
+    try {
+      // The new script's scope, as a reload makes one. The phase reaches the
+      // handler the new script defines, so it is told after the script ran.
+      for (phase in listOf("active", "inactive", "background")) {
+        val scope = cx.initSafeStandardObjects()
+        val error = loadReloadedScript(phase, { wearEvaluate(factory, scope, recordingScript, "app.js") }) {
+          assertNull(wearCall(factory, scope, "__wearNativeEvent", wearLifecycleEvent(it)))
+        }
+        assertNull(error)
+        assertEquals(
+          "Ui lifecycle {\"phase\":\"$phase\"}",
+          RhinoContext.toString(ScriptableObject.getProperty(scope, "told")),
+        )
+      }
+    } finally {
+      RhinoContext.exit()
+    }
+  }
+
+  @Test
+  fun aScriptThatDidNotLoadOrAShellWithoutAPhaseTellsNothing() {
+    val factory = WearContextFactory()
+    val cx = factory.enterContext()
+    try {
+      val told = mutableListOf<String>()
+      val scope = cx.initSafeStandardObjects()
+      val error = loadReloadedScript(
+        "active",
+        { wearEvaluate(factory, scope, recordingScript + "\nthrow new Error('the new build is broken')", "app.js") },
+      ) { told.add(it) }
+      assertTrue(error, error!!.contains("the new build is broken"))
+      assertNull(loadReloadedScript(null, { null }) { told.add(it) })
+      assertEquals(emptyList<String>(), told)
+    } finally {
+      RhinoContext.exit()
+    }
   }
 }

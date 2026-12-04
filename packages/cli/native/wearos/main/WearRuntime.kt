@@ -27,6 +27,13 @@ internal fun wearAllowListViolation(host: String): String? =
   if (wearHostAllowed(host, WearGenerated.NETWORK_ALLOW)) null else "host ${host.lowercase()} is not in network.allow"
 
 /**
+ * The arguments of `__wearNativeEvent` that tell the script its phase. The
+ * phase is one of three names of the shell, so the JSON text needs no quoting.
+ */
+internal fun wearLifecycleEvent(phase: String): List<WearArg> =
+  listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str("{\"phase\":\"$phase\"}"))
+
+/**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
  * dedicated thread (Rhino contexts are thread-bound); host operations are
  * multiplexed through the single __wearHost(op, payloads…) funnel that
@@ -263,12 +270,22 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    */
   fun reportPhase(phase: String) {
     for (hook in phaseHooks) hook(phase)
-    // The phase is one of three names of the shell, so the JSON text needs no quoting.
-    val data = "{\"phase\":\"$phase\"}"
     jsHandler.post {
-      callOnJsThread("__wearNativeEvent", listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str(data)))
+      tellPhase(phase)
       if (phase == "active") snapshots.remove()
     }
+  }
+
+  /**
+   * Engine thread only: the phase the script was told last. A development
+   * reload tells the new script the same phase, as a launch tells it one.
+   */
+  internal var lastPhase: String? = null
+
+  /** Engine thread only. Hands [phase] to the script as a Ui lifecycle event and remembers it. */
+  internal fun tellPhase(phase: String) {
+    lastPhase = phase
+    callOnJsThread("__wearNativeEvent", wearLifecycleEvent(phase))
   }
 
   /** Main thread only: whether this process has drawn a render yet. */

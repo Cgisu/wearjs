@@ -606,7 +606,9 @@ class WearDevChannel internal constructor(
  * - the render model forgets the old screens;
  * - bootstrap.js, the transport script and then [source] are evaluated;
  * - a snapshot saved for a relaunch is discarded, and none is offered: the
- *   new script starts fresh.
+ *   new script starts fresh;
+ * - once [source] has loaded, it is told the phase the app is in, as a
+ *   launch tells it (see [loadReloadedScript]).
  *
  * What stays: registered plugins and their native state, and the channel,
  * except the per-script state each plugin resets through scriptResetHooks
@@ -632,13 +634,32 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
     newScope()
     evaluateAsset("bootstrap.js")
     if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
-    val error = evaluateOnJsThread(source, "app.js")
+    val error = loadReloadedScript(lastPhase, { evaluateOnJsThread(source, "app.js") }) { tellPhase(it) }
     if (error != null) {
       channel?.postError("reload of build " + build, error)
       val failure = RenderPayload.parse(RELOAD_FAILED)
       if (failure != null) mainHandler.post { model.update(failure) }
     }
   }
+}
+
+/**
+ * The last step of a reload, on the engine thread: [evaluate] runs the new
+ * script, and once it has loaded, [tellPhase] hands it [lastPhase], the phase
+ * the shell reported last, as a launch reports one. The script ignores the
+ * first phase it is told, so without this its first move away from the front
+ * would run no onPause and save no snapshot. A script that failed to load, or
+ * a shell that has reported no phase yet, tells nothing. Returns the error of
+ * the script, or null.
+ */
+internal fun loadReloadedScript(
+  lastPhase: String?,
+  evaluate: () -> String?,
+  tellPhase: (String) -> Unit,
+): String? {
+  val error = evaluate()
+  if (error == null && lastPhase != null) tellPhase(lastPhase)
+  return error
 }
 
 private val RELOAD_FAILED =

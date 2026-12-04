@@ -160,6 +160,9 @@ final class WearRuntime {
   /// Set when the script reported that it speaks another protocol version than
   /// this shell; every later bridge request of that script is dropped (jsQueue only).
   private var incompatible = false
+  /// The phase the script was told last (jsQueue only). A development reload
+  /// tells the new script the same phase, as a launch tells it one.
+  private var lastPhase: String?
   private var generation: Int {
     generationLock.lock()
     defer { generationLock.unlock() }
@@ -250,7 +253,11 @@ final class WearRuntime {
   /// - the render model forgets the old screens;
   /// - bootstrap.js, the transport script and then `source` are evaluated;
   /// - a snapshot saved for a relaunch is discarded, and none is offered: the
-  ///   new script starts fresh.
+  ///   new script starts fresh;
+  /// - once `source` has loaded, it is told the phase the app is in, as a
+  ///   launch tells it. The script ignores the first phase it is told, so
+  ///   without this its first move away from the front would run no onPause
+  ///   and save no snapshot.
   ///
   /// What stays: registered plugins and their native state (storage values,
   /// a running health stream, which the new script subscribes to again) and
@@ -282,6 +289,8 @@ final class WearRuntime {
       }
       if let error = evaluateScript(source, filename: "app.js") {
         reportReloadFailure(build: build, message: error)
+      } else if let phase = lastPhase {
+        tellPhase(phase)
       }
     }
   }
@@ -355,8 +364,7 @@ final class WearRuntime {
     for hook in phaseHooks { hook(phase) }
     jsQueue.async { [weak self] in
       guard let self = self else { return }
-      // `phase` is one of the shell's three constants.
-      self.callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\"phase\":\"\(phase)\"}")])
+      self.tellPhase(phase)
       if phase == "active" { self.snapshots.remove() }
     }
     if phase != "active" {
@@ -364,6 +372,14 @@ final class WearRuntime {
         if !expired { self?.jsQueue.sync {} }
       }
     }
+  }
+
+  /// Must be called on jsQueue. Hands `phase` to the script as a Ui lifecycle
+  /// event and remembers it for a development reload.
+  private func tellPhase(_ phase: String) {
+    lastPhase = phase
+    // `phase` is one of the shell's three constants.
+    callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\"phase\":\"\(phase)\"}")])
   }
 
   /// Must be called on jsQueue.

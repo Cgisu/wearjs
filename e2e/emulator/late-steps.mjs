@@ -230,12 +230,18 @@ export const LATE_STEPS = [
     },
   },
   {
-    name: '5 wear dev --target wearos: channel, reload, mapped error',
+    name: '5 wear dev --target wearos: channel, reload, mapped error, place kept after a reload',
     needs: ['1 starter app: wear run wearos'],
     run: async context => {
       const { device, runner } = context
       const project = projects.starter
       const original = fs.readFileSync(project.appFile, 'utf8')
+      // The starter with a snapshot for a relaunch, written before `wear dev`
+      // builds, so that the installed bundle restores what a reloaded script saved.
+      const restoring = original.replace('const app = defineApp({\n', '$&  restore: true,\n')
+      if (restoring === original) throw new Error('the starter app has no defineApp({ line')
+      runner.cleanup(() => fs.writeFileSync(project.appFile, original))
+      fs.writeFileSync(project.appFile, restoring)
       const dev = await startDevTarget(project)
       runner.cleanup(() => dev.stop())
       try {
@@ -253,14 +259,14 @@ export const LATE_STEPS = [
         const pid = device.pid(project.applicationId)
         fs.writeFileSync(
           project.appFile,
-          original.replace("title: 'Workouts'", "title: 'Workouts Live'"),
+          restoring.replace("title: 'Workouts'", "title: 'Workouts Live'"),
         )
         await device.waitForText(/Workouts Live/, 'the edited title without a rebuild', 30_000)
         if (device.pid(project.applicationId) !== pid)
           throw new Error('the process changed on reload')
         fs.writeFileSync(
           project.appFile,
-          original
+          restoring
             .replace("title: 'Workouts'", "title: 'Workouts Throw'")
             .replace(
               "onSelect: id => navigate('detail', { workout: id }),",
@@ -274,15 +280,44 @@ export const LATE_STEPS = [
           'the thrown error in the dev server output',
           20_000,
         )
-        await dev.stop()
-        if (!dev.exited) throw new Error('wear dev did not stop')
         if (!/app\/app\.js:\d+/.test(mapped[0]))
           throw new Error(`not mapped to source: ${mapped[0]}`)
+        // A reloaded script keeps the app's place: leaving the front after a
+        // reload saves the snapshot, and a launch without the channel, from the
+        // installed bundle, opens on the screen that was left.
+        fs.writeFileSync(
+          project.appFile,
+          restoring.replace("title: 'Workouts'", "title: 'Workouts Again'"),
+        )
+        await device.waitForText(/Workouts Again/, 'the third reload', 30_000)
+        await device.tapText('Outdoor Run')
+        await device.waitForText(/Workout \| .*run/i, 'the detail screen of the reloaded script')
+        const reloadedPid = device.pid(project.applicationId)
+        device.key('KEYCODE_HOME')
+        await sleep(2000)
+        await dev.stop()
+        if (!dev.exited) throw new Error('wear dev did not stop')
+        device.shell(`am kill ${project.applicationId}`)
+        await context.waitFor(
+          () => device.pid(project.applicationId) !== reloadedPid,
+          'the process to end',
+          { timeout: 10_000 },
+        )
+        launch(device, project.applicationId)
+        const restored = await device.waitForText(
+          /Workout \| .*run/i,
+          'the detail screen restored at the launch after am kill',
+          20_000,
+        )
+        const relaunchedPid = device.pid(project.applicationId)
+        if (!relaunchedPid || relaunchedPid === reloadedPid)
+          throw new Error('no new process after am kill')
         return [
           'channel file read and deleted (not in no_backup)',
           'reload: title changed, same process',
           `terminal: ${mapped[0].trim()}`,
           'server stopped',
+          `after a reload, home and am kill: a launch restored "${restored[0]}"`,
         ]
       } finally {
         fs.writeFileSync(project.appFile, original)

@@ -43,13 +43,30 @@ describe('watchOS lifecycle', () => {
 
   it('delivers a phase as a Ui lifecycle event in one job on the JS queue', () => {
     const runtime = wearRuntimeSwift()
-    const report = between(runtime, 'func reportPhase(', '/// Must be called on jsQueue.')
+    const report = between(runtime, 'func reportPhase(', '/// Must be called on jsQueue. Hands')
     expect(report).toContain('jsQueue.async { [weak self] in')
     expect(report).toContain(
-      'self.callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\\"phase\\":\\"\\(phase)\\"}")])',
+      'self.tellPhase(phase)\n      if phase == "active" { self.snapshots.remove() }',
     )
-    expect(report).toContain('if phase == "active" { self.snapshots.remove() }')
     expect(report).toContain('performExpiringActivity')
+    const tell = between(runtime, 'private func tellPhase(', '/// Must be called on jsQueue.\n')
+    expect(tell).toContain('lastPhase = phase\n')
+    expect(tell).toContain(
+      'callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\\"phase\\":\\"\\(phase)\\"}")])',
+    )
+  })
+
+  it('tells a reloaded script the phase it told last, once the script has loaded', () => {
+    const runtime = wearRuntimeSwift()
+    const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+    expect(restart).toContain(
+      'if let error = evaluateScript(source, filename: "app.js") {\n' +
+        '        reportReloadFailure(build: build, message: error)\n' +
+        '      } else if let phase = lastPhase {\n' +
+        '        tellPhase(phase)\n',
+    )
+    // Only the delivery of a phase writes it.
+    expect(runtime.match(/lastPhase = /g)).toHaveLength(1)
   })
 
   it('saves, seeds and offers a snapshot through the Ui plugin', () => {
@@ -135,10 +152,29 @@ describe('Wear OS lifecycle', () => {
 
   it('delivers a phase as a Ui lifecycle event in one job on the engine thread', () => {
     const report = between(runtime, 'fun reportPhase(', 'The application id')
-    expect(report).toContain('val data = "{\\"phase\\":\\"$phase\\"}"')
     expect(report).toContain(
-      'jsHandler.post {\n      callOnJsThread("__wearNativeEvent", listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str(data)))\n      if (phase == "active") snapshots.remove()',
+      'jsHandler.post {\n      tellPhase(phase)\n      if (phase == "active") snapshots.remove()',
     )
+    expect(between(runtime, 'internal fun tellPhase(', 'The application id')).toContain(
+      'lastPhase = phase\n    callOnJsThread("__wearNativeEvent", wearLifecycleEvent(phase))',
+    )
+    expect(runtime).toContain(
+      'listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str("{\\"phase\\":\\"$phase\\"}"))',
+    )
+  })
+
+  it('tells a reloaded script the phase it told last, once the script has loaded', () => {
+    const channel = wearDevChannelDebugKt('com.example.a')
+    const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
+    expect(restart).toContain(
+      'val error = loadReloadedScript(lastPhase, { evaluateOnJsThread(source, "app.js") }) { tellPhase(it) }',
+    )
+    const load = between(channel, 'internal fun loadReloadedScript(', 'RELOAD_FAILED =')
+    expect(load).toContain(
+      'val error = evaluate()\n  if (error == null && lastPhase != null) tellPhase(lastPhase)',
+    )
+    // Only the delivery of a phase writes it.
+    expect(runtime.match(/lastPhase = /g)).toHaveLength(1)
   })
 
   it('keeps the file where backups and transfers do not reach it', () => {

@@ -1623,6 +1623,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: after a development reload, the first time the app left the
+  front ran no `onPause` and saved no snapshot for a relaunch, and the return
+  to the front that followed ran no `onResume`. The script ignores the first
+  phase it is told, and neither shell told the new script a phase after a
+  reload. Each shell now remembers the phase it reported last and tells it to
+  the new script once that script has loaded, as a launch does.
 - watchOS Health: the pause control of the system's workout display, and a
   press of the two side buttons, did nothing during a workout. Both arrive
   as a request to pause or resume, which the plugin did not answer; it now
