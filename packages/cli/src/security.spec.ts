@@ -719,13 +719,11 @@ describe('sign-in credentials', () => {
     ]
     for (const source of sources) expect(source).not.toMatch(LOGGING)
     // The registrations hand the sources no logger either.
-    const swift = text(watchos, 'WearRuntime.swift')
-    const swiftBlock = swift.slice(swift.indexOf('private func registerSignInPlugin'))
-    expect(swiftBlock.slice(0, swiftBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
-    const kotlin = text(wearos, 'WearRuntime.kt')
-    expect(kotlin).toContain('WearSignInSource(appContext) { activity }')
-    const kotlinBlock = kotlin.slice(kotlin.indexOf('private fun registerSignInPlugin'))
-    expect(kotlinBlock.slice(0, kotlinBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
+    expect(text(watchos, 'Sources/WearSignInPlugin.swift')).not.toMatch(LOGGING)
+    const kotlin = text(wearos, 'WearSignInPlugin.kt')
+    expect(kotlin).toContain('WearSignInSource(runtime.context) { runtime.activity }')
+    expect(kotlin).not.toMatch(LOGGING)
+    expect(kotlin).not.toContain('runtime::log')
   })
 
   it('puts no exception text or response URL into an error message', () => {

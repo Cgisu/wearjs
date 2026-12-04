@@ -137,9 +137,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if signIn
-    registerSignInPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -318,26 +315,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     )
     sessionsSource = source
     registerPlugin("Sessions") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
-//#wear if signIn
-  // ---- built-in SignIn plugin (@wearjs/plugin-sign-in), opt-in ----
-
-  private lateinit var signInSource: WearSignInSource
-
-  /**
-   * The calls go to WearSignInSource (WearSignInSource.kt): Credential Manager
-   * and RemoteAuthClient. Its results carry credentials and are never logged.
-   * Credential Manager shows its sheet from the activity, and the sign-in
-   * calls run in the activity's lifecycle scope.
-   */
-  private fun registerSignInPlugin() {
-    val source = WearSignInSource(appContext) { activity }
-    signInSource = source
-    // A sign-in the old script started is dropped when a reload replaces it.
-    scriptResetHooks.add { source.reset() }
-    registerPlugin("SignIn") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 
 //#wear end
@@ -528,9 +505,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if location
     locationSource.detach()
-//#wear end
-//#wear if signIn
-    signInSource.detach()
 //#wear end
 //#wear if sessions
     sessionsSource.detach()

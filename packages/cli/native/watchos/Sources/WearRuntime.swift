@@ -193,9 +193,6 @@ final class WearRuntime {
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if signIn
-    registerSignInPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -778,25 +775,6 @@ final class WearRuntime {
       self?.emitPluginEvent("Location", event, dataJson: WearLocation.json(data))
     }
     registerPlugin("Location") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if signIn
-  // MARK: - built-in SignIn plugin (@wearjs/plugin-sign-in), opt-in
-
-  /// The calls go to WearSignIn (WearSignIn.swift), which owns the Apple ID
-  /// requests and the web session. Its results carry credentials and are
-  /// never printed. `revoked` leaves through emitPluginEvent.
-  private func registerSignInPlugin() {
-    let source = WearSignIn.shared
-    source.attach { [weak self] in
-      self?.emitPluginEvent("SignIn", "revoked", dataJson: "{}")
-    }
-    // A sign-in the old script started is dropped when a reload replaces it.
-    scriptResetHooks.append { source.reset() }
-    registerPlugin("SignIn") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

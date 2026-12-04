@@ -497,6 +497,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   a replaced script through `runtime.onScriptReset` and, on Wear OS, shuts
   the engine down through `runtime.onShutdown`; the calls and failures are
   unchanged.
+- The native half of the SignIn plugin is its own file in each shell,
+  `WearSignInPlugin.swift` and `WearSignInPlugin.kt`. It sends `revoked`
+  through `runtime.emitPluginEvent` on watchOS, drops a sign-in of a
+  replaced script through `runtime.onScriptReset` and, on Wear OS, reads
+  `runtime.activity` and stops with it through `runtime.onShutdown`; the
+  calls, events and failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

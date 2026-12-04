@@ -35,7 +35,11 @@ export const SIGN_IN = {
   ],
   js: { api: 'SignIn', dev: 'DevSignIn' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearSignIn.swift' }],
+    plugin: 'WearSignInPlugin',
+    sources: [
+      { from: 'native/watchos/WearSignInPlugin.swift' },
+      { from: 'native/watchos/WearSignIn.swift' },
+    ],
     // Only when asked for: a build for a real watch fails unless the App ID
     // has the capability, and web sign-in does not need it.
     entitlements: [
@@ -47,7 +51,9 @@ export const SIGN_IN = {
     ],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearSignInPlugin',
     sources: [
+      { from: 'native/wearos/WearSignInPlugin.kt' },
       { from: 'native/wearos/WearSignInModel.kt' },
       { from: 'native/wearos/WearSignInSource.kt' },
     ],

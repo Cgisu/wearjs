@@ -54,13 +54,16 @@ describe('signIn capability off', () => {
     expect(gradle).not.toContain('androidx.credentials')
     expect(gradle).not.toContain('wear-phone-interactions')
     const runtime = text(wearos, 'WearRuntime.kt')
-    expect(runtime).not.toContain('registerSignInPlugin')
+    expect(runtime).not.toContain('SignIn')
+    expect(text(wearos, 'WearPlugins.kt')).not.toContain('SignIn')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(wearos, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'SignIn', 'signIn'))
     expect(runtime).not.toContain('WearSignInSource')
     const watchos = generate('watchos', caps, { signInWithApple: true })
     expect(watchos.filter(f => /WearSignIn/.test(f.path))).toEqual([])
     expect(text(watchos, 'WearRuntime.swift')).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(watchos, 'WearRuntime.swift')).not.toContain('SignIn')
+    expect(text(watchos, 'WearPlugins.swift')).not.toContain('SignIn')
     expect(text(watchos, 'WearGenerated.swift')).toContain(
       disabledEntry('watchos', 'SignIn', 'signIn'),
     )
@@ -91,13 +94,15 @@ describe('signIn capability on, watchOS', () => {
     )
   })
 
-  it('registers the handler, the revoked event and the reset on reload', () => {
-    const runtime = text(web, 'WearRuntime.swift')
-    expect(runtime).toContain('\n    registerSignInPlugin()\n')
-    expect(runtime).toContain('self?.emitPluginEvent("SignIn", "revoked", dataJson: "{}")')
-    expect(runtime).toContain('scriptResetHooks.append { source.reset() }')
-    expect(runtime).toContain(
-      'registerPlugin("SignIn") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
+  it('registers the handler, the revoked event and the reset on reload from its own file', () => {
+    expect(text(web, 'WearPlugins.swift')).toContain('  WearSignInPlugin.register(runtime)\n')
+    expect(text(web, 'WearRuntime.swift')).not.toContain('SignIn')
+    const plugin = text(web, 'Sources/WearSignInPlugin.swift')
+    expect(plugin).toContain('source.attach { [weak runtime] in')
+    expect(plugin).toContain('runtime?.emitPluginEvent("SignIn", "revoked", dataJson: "{}")')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain(
+      'runtime.registerPlugin("SignIn") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
     )
     expect(source).toContain(
       'forName: ASAuthorizationAppleIDProvider.credentialRevokedNotification, object: nil',
@@ -179,11 +184,16 @@ describe('signIn capability on, Wear OS', () => {
     expect(text(files, 'MainActivity.kt')).toContain(
       '    runtime = WearRuntime(applicationContext, model)\n    runtime.activity = this\n',
     )
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      '  wearjs.shell.WearSignInPlugin.register(runtime)\n',
+    )
+    const plugin = text(files, 'WearSignInPlugin.kt')
+    expect(plugin).toContain('WearSignInSource(runtime.context) { runtime.activity }')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('    registerSignInPlugin()\n')
-    expect(runtime).toContain('WearSignInSource(appContext) { activity }')
-    expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
-    expect(runtime).toContain('    signInSource.detach()\n')
+    expect(runtime).not.toContain('SignIn')
+    expect(runtime).not.toContain('signInSource')
     expect(runtime).toContain('    activity = null\n')
     expect(source).toContain('host.lifecycleScope.launch {')
     expect(source).toContain('credentialJob?.cancel()')
