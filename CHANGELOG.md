@@ -478,6 +478,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `WearStoragePlugin.swift` and `WearStoragePlugin.kt`; `WearRuntime` no
   longer holds the handler. The stored values, the calls and the failures
   are unchanged.
+- The native half of the SecureStorage plugin is its own file in each
+  shell, `WearSecureStoragePlugin.swift` and `WearSecureStoragePlugin.kt`;
+  the watchOS runtime no longer imports Security. The Keychain items, the
+  sealed values, the backup exclusion and the failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

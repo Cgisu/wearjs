@@ -32,6 +32,8 @@ const text = (files: Files, suffix: string): string => {
 
 const SWIFT = 'Sources/WearRuntime.swift'
 const KOTLIN = 'wearjs/shell/WearRuntime.kt'
+const SWIFT_PLUGIN = 'Sources/WearSecureStoragePlugin.swift'
+const KOTLIN_PLUGIN = 'wearjs/shell/WearSecureStoragePlugin.kt'
 const MANIFEST = 'AndroidManifest.xml'
 
 const permissions = (manifest: string): string[] =>
@@ -75,14 +77,18 @@ describe('secureStorage capability', () => {
 
   describe('off', () => {
     it.each([[undefined], [false]])('generates no handler for %p', flag => {
-      const swift = text(generate('watchos', flag), SWIFT)
-      const kotlin = text(generate('wearos', flag), KOTLIN)
-      expect(swift).not.toMatch(/registerSecureStoragePlugin\(\)\s*$/m)
-      expect(swift).toContain('// secureStorage capability off')
+      const watchos = generate('watchos', flag)
+      const wearos = generate('wearos', flag)
+      const swift = text(watchos, SWIFT)
+      const kotlin = text(wearos, KOTLIN)
+      expect(find(watchos, SWIFT_PLUGIN)).toBeUndefined()
+      expect(text(watchos, 'WearPlugins.swift')).not.toContain('SecureStorage')
+      expect(swift).not.toContain('SecureStorage')
       expect(swift).not.toContain('kSecClassGenericPassword')
       expect(swift).not.toContain('import Security')
-      expect(kotlin).not.toMatch(/registerSecureStoragePlugin\(\)\s*$/m)
-      expect(kotlin).toContain('// secureStorage capability off')
+      expect(find(wearos, KOTLIN_PLUGIN)).toBeUndefined()
+      expect(text(wearos, 'WearPlugins.kt')).not.toContain('SecureStorage')
+      expect(kotlin).not.toContain('SecureStorage')
       expect(kotlin).not.toContain('KeystoreCipher')
     })
 
@@ -123,18 +129,24 @@ describe('secureStorage capability', () => {
   })
 
   describe('on', () => {
-    const swift = text(generate('watchos', true), SWIFT)
-    const kotlin = text(generate('wearos', true), KOTLIN)
+    const swift = text(generate('watchos', true), SWIFT_PLUGIN)
+    const kotlin = text(generate('wearos', true), KOTLIN_PLUGIN)
 
-    it('registers the handler and no longer lists it as disabled', () => {
-      expect(swift).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
-      expect(swift).toContain('private func registerSecureStoragePlugin()')
-      expect(swift).toContain('registerPlugin("SecureStorage")')
+    it('registers the handler from its own file and no longer lists it as disabled', () => {
+      expect(text(generate('watchos', true), 'WearPlugins.swift')).toContain(
+        '  WearSecureStoragePlugin.register(runtime)\n',
+      )
+      expect(swift).toContain('runtime.registerPlugin("SecureStorage")')
+      expect(text(generate('watchos', true), SWIFT)).not.toContain('SecureStorage')
+      expect(text(generate('watchos', true), SWIFT)).not.toContain('import Security')
       expect(text(generate('watchos', true), 'WearGenerated.swift')).not.toContain(
         '"SecureStorage"',
       )
-      expect(kotlin).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
-      expect(kotlin).toContain('registerPlugin("SecureStorage")')
+      expect(text(generate('wearos', true), 'WearPlugins.kt')).toContain(
+        '  wearjs.shell.WearSecureStoragePlugin.register(runtime)\n',
+      )
+      expect(kotlin).toContain('runtime.registerPlugin("SecureStorage")')
+      expect(text(generate('wearos', true), KOTLIN)).not.toContain('SecureStorage')
       expect(text(generate('wearos', true), 'WearGenerated.kt')).not.toContain('"SecureStorage"')
     })
 
@@ -199,7 +211,7 @@ describe('secureStorage capability', () => {
       expect(extraction).not.toContain('<include')
       expect(legacy).not.toContain('<include')
       // The excluded file is the one the handler writes.
-      expect(text(files, 'WearRuntime.kt')).toContain('"wear_secure_storage"')
+      expect(text(files, KOTLIN_PLUGIN)).toContain('"wear_secure_storage"')
     })
 
     it('generates the JVM envelope tests', () => {
@@ -240,7 +252,7 @@ describe('secureStorage capability', () => {
       )
       expect(
         on.watchos.filter(f => !off.watchos.some(o => o.path === f.path)).map(f => f.path),
-      ).toEqual([])
+      ).toEqual(['Sources/WearSecureStoragePlugin.swift'])
     })
 
     it('adds exactly the documented Android files', () => {
@@ -251,6 +263,7 @@ describe('secureStorage capability', () => {
       expect(added).toEqual([
         'app/src/main/java/wearjs/shell/KeystoreCipher.kt',
         'app/src/main/java/wearjs/shell/SecureEnvelope.kt',
+        'app/src/main/java/wearjs/shell/WearSecureStoragePlugin.kt',
         'app/src/main/res/xml/wear_backup_rules.xml',
         'app/src/main/res/xml/wear_data_extraction_rules.xml',
         'app/src/test/java/wearjs/shell/SecureEnvelopeTest.kt',
@@ -284,8 +297,11 @@ describe('secureStorage capability', () => {
       expect(fs.existsSync(path.join(dir, rules))).toBe(true)
       expect(fs.existsSync(path.join(dir, envelope))).toBe(true)
       expect(
-        fs.readFileSync(path.join(dir, 'platforms/watchos/Sources/WearRuntime.swift'), 'utf8'),
-      ).toContain('registerPlugin("SecureStorage")')
+        fs.readFileSync(
+          path.join(dir, 'platforms/watchos/Sources/WearSecureStoragePlugin.swift'),
+          'utf8',
+        ),
+      ).toContain('runtime.registerPlugin("SecureStorage")')
       // The second sync finds nothing to rewrite.
       expect(syncProject(dir).map(r => r.refreshed)).toEqual([[], []])
 

@@ -1,6 +1,5 @@
 import type { WearPluginDescriptor } from '../descriptor'
 
-/** Its watchOS handler (Keychain Services) is inline in the runtime until the registration step. */
 export const SECURE_STORAGE = {
   descriptor: 1,
   name: 'SecureStorage',
@@ -12,8 +11,14 @@ export const SECURE_STORAGE = {
     },
   ],
   js: { api: 'SecureStorage', dev: 'DevSecureStorage' },
+  watchos: {
+    plugin: 'WearSecureStoragePlugin',
+    sources: [{ from: 'native/watchos/WearSecureStoragePlugin.swift' }],
+  },
   wearos: {
+    plugin: 'wearjs.shell.WearSecureStoragePlugin',
     sources: [
+      { from: 'native/wearos/WearSecureStoragePlugin.kt' },
       { from: 'native/wearos/SecureEnvelope.kt' },
       { from: 'native/wearos/KeystoreCipher.kt' },
     ],

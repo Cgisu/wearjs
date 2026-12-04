@@ -44,6 +44,7 @@ export const LIST_ORDER = {
   watchosFiles: [
     'haptics',
     'storage',
+    'secureStorage',
     'health',
     'sessions',
     'motion',
