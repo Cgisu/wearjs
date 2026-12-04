@@ -368,6 +368,12 @@ export interface Session {
   /** Feed several events and notify once. */
   pushAll(events: readonly unknown[]): void
   subscribe(listener: (snapshot: SessionSnapshot) => void): () => void
+  /**
+   * The protocol events the session holds, oldest first, as they arrived: each
+   * kind bounded like its list in the snapshot, the latest `hello` always kept,
+   * and what `reset` and `clear` forget left out. A saved session is made of them.
+   */
+  events(): readonly Readonly<Record<string, unknown>>[]
   /** Forget everything, as after a page reload. */
   reset(): void
   clear(section: SessionSection): void

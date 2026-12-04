@@ -3,8 +3,9 @@ export type { DevtoolsHandle, MountOptions } from './mount'
 export { defaultPanels } from './panels'
 export type { PanelDefinition } from './panels'
 export { useDevtools } from './context'
-export type { DevtoolsContext } from './context'
+export type { DevtoolsContext, SessionFiles } from './context'
 export {
+  createBrowserFiles,
   createPageHookAdapter,
   createPlaybackAdapter,
   createRelayAdapter,
@@ -12,6 +13,7 @@ export {
 } from '../host'
 export type {
   Connection,
+  FileDocument,
   HostAdapter,
   HostStorage,
   EventSourceLike,
@@ -21,6 +23,15 @@ export type {
   RelayFetchInit,
   RelayOptions,
   RelayProblem,
+  SavedFile,
 } from '../host'
-export { createSession } from '../model'
-export type { ColorScheme, Session, SessionSnapshot } from '../model'
+export { createSession, parseSessionFile, readSessionFile } from '../model'
+export type {
+  ColorScheme,
+  SaveOptions,
+  Session,
+  SessionFile,
+  SessionFileInfo,
+  SessionFileResult,
+  SessionSnapshot,
+} from '../model'

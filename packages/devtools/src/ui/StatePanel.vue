@@ -13,7 +13,8 @@ import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
 
-const { snapshot, send } = useDevtools()
+// A session file is read-only: no value can be edited or restored.
+const { snapshot, send, file } = useDevtools()
 
 interface ScopeTab {
   id: string
@@ -151,11 +152,13 @@ const STATUS_MARK = { added: '+', removed: '−', changed: '~' } as const
           :value="current.scope.state"
           :changed="current.scope.changedKeys"
           :label="`${current.title} value`"
-          editable
+          :editable="!file"
           @edit="edit"
         />
         <p v-if="!shownChange" class="wd-note">
-          Dots mark keys changed by the latest change. Select a value and press Enter to edit it.
+          Dots mark keys changed by the latest change.{{
+            file ? '' : ' Select a value and press Enter to edit it.'
+          }}
         </p>
 
         <template v-if="shownChange && diff">
@@ -181,7 +184,7 @@ const STATUS_MARK = { added: '+', removed: '−', changed: '~' } as const
               }}</span>
             </li>
           </ul>
-          <div v-if="restore" class="restore">
+          <div v-if="restore && !file" class="restore">
             <button type="button" class="wd-btn wd-btn-primary" @click="doRestore">
               Restore this snapshot
             </button>

@@ -12,7 +12,8 @@ import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
 
-const { snapshot, send } = useDevtools()
+// A session file is read-only: it can neither go back nor navigate.
+const { snapshot, send, file } = useDevtools()
 
 const stack = computed(() => snapshot.value.navigation.stack)
 const lines = computed(() => navigationLines(snapshot.value.navigation.history).reverse())
@@ -58,6 +59,7 @@ watch(
       <h3 class="wd-heading head">
         <span>Stack ({{ stack.length }})</span>
         <button
+          v-if="!file"
           type="button"
           class="wd-btn"
           :disabled="!canGoBack(stack)"
@@ -92,8 +94,8 @@ watch(
         </li>
       </ol>
 
-      <h3 class="wd-heading">Navigate</h3>
-      <form class="form" novalidate @submit.prevent="navigate">
+      <h3 v-if="!file" class="wd-heading">Navigate</h3>
+      <form v-if="!file" class="form" novalidate @submit.prevent="navigate">
         <label class="field">
           <span>Screen id</span>
           <input

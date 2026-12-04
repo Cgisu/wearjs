@@ -15,6 +15,7 @@ import * as vm from 'vm'
 import * as ts from 'typescript'
 import { fakeHost, type HostRequest } from '../test-support/fake-host'
 import { ICON_NAMES, NODE_SPECS, validatePayload } from '@wearjs/ui/schema'
+import { readSessionFile } from '@wearjs/devtools/model'
 import {
   BRIDGE_ERROR_CODES,
   BRIDGE_FAILURES,
@@ -1444,6 +1445,7 @@ describe('guide hygiene', () => {
         fence =>
           !fence.info.includes('wear.config.json') &&
           !fence.info.includes('payload') &&
+          !fence.info.includes('session') &&
           !fence.info.some(word => word.startsWith('file=')),
       )
       .map(fenceId)
@@ -1466,6 +1468,27 @@ describe('payload blocks', () => {
 
   test.each(payloadBlocks.map(fence => [fenceId(fence), fence] as const))('%s', (_id, fence) => {
     expect(validatePayload(JSON.parse(fence.code))).toEqual([])
+  })
+})
+
+const sessionBlocks = allFences.filter(
+  fence => fence.lang === 'json' && fence.info.includes('session'),
+)
+
+describe('session file blocks', () => {
+  it('finds session files to check', () => {
+    expect(sessionBlocks.length).toBeGreaterThan(0)
+  })
+
+  test.each(sessionBlocks.map(fence => [fenceId(fence), fence] as const))('%s', (_id, fence) => {
+    const written = JSON.parse(fence.code) as { events: unknown[]; frames: unknown[] }
+    const result = readSessionFile(written)
+    expect(result.ok ? 'ok' : result.message).toBe('ok')
+    // Nothing of the example is left out as malformed.
+    expect(result.ok && [result.file.events.length, result.file.frames.length]).toEqual([
+      written.events.length,
+      written.frames.length,
+    ])
   })
 })
 

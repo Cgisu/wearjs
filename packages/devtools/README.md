@@ -32,7 +32,8 @@ The model needs neither Vue nor a DOM and runs in Node.
 </script>
 ```
 
-`mountDevtools(root, adapter, options?)` returns `{ unmount(), session }`. The
+`mountDevtools(root, adapter, options?)` returns `{ unmount(), session, save,
+open, close, file, onFileChange }` (see [Session files](#session-files)). The
 root element needs a height; the inspector fills it. The layout works from a
 380 px side panel to a wide window. Its colours follow the host's scheme
 (`adapter.colorScheme`, then `adapter.onColorSchemeChange`) or, without one,
@@ -57,6 +58,8 @@ interface HostAdapter {
   onPreviewSelect?(listener: (path: string) => void): () => void
   colorScheme?: 'light' | 'dark' | 'high-contrast' | 'high-contrast-light'
   onColorSchemeChange?(listener: (scheme: ColorScheme) => void): () => void
+  saveFile?(file: { name: string; text: string }): void | Promise<{ message?: string } | void>
+  openFile?(): Promise<{ name: string; text: string } | undefined>
 }
 ```
 
@@ -69,7 +72,13 @@ not use `this`.
   on a short bounded timer, replays the buffered events once, then follows the
   stream.
 - `createPlaybackAdapter(events, options?)` feeds a recorded list of events and
-  records the commands, highlights and editor opens it receives.
+  records the commands, highlights and editor opens it receives. With
+  `frames` (a session file's table) it answers `resolveFrames` from it, and
+  with `openInEditor` it passes editor opens on to the host.
+- `createBrowserFiles(document?)` gives `saveFile` (a download of the file)
+  and `openFile` (the browser's file chooser). The page-hook and relay
+  adapters use them in a page unless the host passes its own or
+  `files: false`.
 - `createRelayAdapter({ eventsUrl, commandsUrl, ...features })` follows an app on
   a device through the `wear dev` session relay: protocol events arrive on a
   server-sent events stream (the buffered ones first), and each command is one
@@ -108,6 +117,9 @@ immutable snapshots through `subscribe`. Protocol semantics live only there.
 `reset()` forgets everything (a page reload); `clear(section)` empties one
 section. Limits are options (`renders`, `console`, `actions`, `navigation`,
 `state`, `bridge`). Unknown event types are counted and ignored.
+`events()` returns the protocol events the session holds, as they arrived:
+each kind bounded like its list, the latest `hello` kept, and what `reset`
+and `clear` forgot left out.
 
 The outline (`render.tree`) lists nodes as `{ path, type, label, props,
 children, action? }`. Handler props come from the schema (`NODE_SPECS`), and
@@ -183,6 +195,40 @@ The presets are typed against the event types of the plugins with native
 events (`@wearjs/plugin-health` and the others, development dependencies used
 for types only), so a change to an event name or payload fails the type check
 here.
+
+## Session files
+
+Save in the bar (with a host `saveFile`) writes `createSessionFile(session,
+{ name, includeAppData })` as JSON through the host; Open (with a host
+`openFile`) reads one with `parseSessionFile(text)` and shows it in place of
+the session, read-only, until Close file. The file:
+
+| Field     | Content                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| `format`  | `wearjs-session`                                                                                |
+| `version` | `1` (`SESSION_FILE_VERSION`); a file of another version is refused with a sentence that says so |
+| `name`    | The name given when saving; `<app id> on <platform>` by default                                 |
+| `savedAt` | ISO 8601 time                                                                                   |
+| `appData` | `removed` or `included`                                                                         |
+| `events`  | `session.events()`, without app data unless it was included (`withoutAppData`)                  |
+| `frames`  | `{ file, line, column?, resolved }` for each stack position the host answered (`frameTable`)    |
+
+`withoutAppData` replaces the app's data by its shape (`shapeOf`: strings
+`[removed]`, numbers 0, booleans false, keys and lengths kept): the state and
+store values, the text and control values of screens (node keys and list row
+ids get stand-ins), navigation params, action values, and the arguments and
+data of plugin calls and events. `pluginAnswers` events (the answers the
+tools give to plugin calls) are left out; `hello`, `log`, `error` and
+`failureTables` events stay, and so do a bridge response's failure message,
+`code` and `simulated`. Every field of every protocol event has a rule in
+`EVENT_FIELD_RULES`; a field without one is left out, and
+`session-file.spec.ts` reads `protocol.ts` and fails while a field has no
+rule. An event of an unknown type keeps only `type` and `at`. Its comment and
+`session-file.spec.ts` list every rule. An opened file is played back through
+`createPlaybackAdapter` with its `frames`, so its errors show the mapped
+frames without a server. `mountDevtools(root, adapter, { file })` shows a file
+and nothing else (the adapter is not connected), for a host that only opens
+files.
 
 ## Demo
 

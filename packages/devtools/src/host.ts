@@ -1,5 +1,6 @@
 import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs/core/devtools'
-import type { ColorScheme, FramePosition, ResolvedFrame } from './model'
+import type { ColorScheme, FramePosition, ResolvedFrame, SessionFrame } from './model'
+import { frameAnswers } from './model/frames'
 
 export type { ColorScheme } from './model'
 
@@ -40,9 +41,12 @@ export interface HostAdapter {
    * Find the developer's source behind positions in a served script. One item
    * per position, `null` for a position that has no source. The console asks
    * after an entry has been drawn and shows the answer when it arrives; the
-   * promise may reject, which counts as no answer.
+   * promise may reject, which counts as `null` for every position. `undefined`
+   * for a position the host has no answer for leaves that frame as printed.
    */
-  resolveFrames?(positions: readonly FramePosition[]): Promise<readonly (ResolvedFrame | null)[]>
+  resolveFrames?(
+    positions: readonly FramePosition[],
+  ): Promise<readonly (ResolvedFrame | null | undefined)[]>
   /** Outline the element for a payload path in the preview; `null` clears it. */
   highlight?(path: string | null): void
   /** Called when the user picks an element in the preview. Returns an unsubscribe. */
@@ -59,6 +63,25 @@ export interface HostAdapter {
    * method that relies on `this`: hosts copy adapters with spread.
    */
   onColorSchemeChange?(listener: (scheme: ColorScheme) => void): () => void
+  /**
+   * Write a session file where the developer chooses, with the host's own
+   * save dialog or download. The inspector offers Save when present. A host
+   * that cannot write may resolve to a `message`, which the inspector shows.
+   */
+  saveFile?(file: SavedFile): void | Promise<{ message?: string } | void>
+  /**
+   * Let the developer choose a session file with the host's own file picker,
+   * and resolve with its name and text, or with nothing when the choice was
+   * cancelled. The inspector offers Open when present; a rejection is shown
+   * as a file that could not be read.
+   */
+  openFile?(): Promise<SavedFile | undefined>
+}
+
+/** A file the inspector writes or reads: a session file's name and text. */
+export interface SavedFile {
+  name: string
+  text: string
 }
 
 /** The adapter features a host passes through unchanged. */
@@ -69,6 +92,82 @@ type SharedFeatures =
   | 'onPreviewSelect'
   | 'colorScheme'
   | 'onColorSchemeChange'
+  | 'saveFile'
+  | 'openFile'
+
+/** The part of `document` the browser's file features use. */
+export interface FileDocument {
+  createElement(tag: 'a'): HTMLAnchorElement
+  createElement(tag: 'input'): HTMLInputElement
+  body: Pick<HTMLElement, 'appendChild'>
+}
+
+/**
+ * Session files through the browser: Save downloads the file (the browser
+ * asks where, or puts it in its downloads folder, as it is set up), and Open
+ * shows the browser's file chooser. Both need a page with a `document`; the
+ * page-hook and relay adapters use them unless the host passes its own or
+ * `files: false`.
+ */
+export function createBrowserFiles(
+  doc: FileDocument = globalThis.document,
+): Required<Pick<HostAdapter, 'saveFile' | 'openFile'>> {
+  return {
+    saveFile({ name, text }) {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+      const link = doc.createElement('a')
+      link.href = url
+      link.download = name
+      link.hidden = true
+      doc.body.appendChild(link)
+      link.click()
+      link.remove()
+      // The download has started from the URL by now; keep it a little longer anyway.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    },
+    openFile() {
+      return new Promise<SavedFile | undefined>((resolve, reject) => {
+        const input = doc.createElement('input')
+        input.type = 'file'
+        input.accept = '.json,application/json'
+        input.hidden = true
+        let settled = false
+        const settle = (finish: () => void): void => {
+          if (!settled) {
+            settled = true
+            input.remove()
+            finish()
+          }
+        }
+        input.addEventListener('change', () => {
+          const chosen = input.files?.[0]
+          if (!chosen) {
+            settle(() => resolve(undefined))
+            return
+          }
+          chosen.text().then(
+            text => settle(() => resolve({ name: chosen.name, text })),
+            (error: unknown) => settle(() => reject(error)),
+          )
+        })
+        input.addEventListener('cancel', () => settle(() => resolve(undefined)))
+        doc.body.appendChild(input)
+        input.click()
+      })
+    },
+  }
+}
+
+/** The browser's file features, when there is a page to use them in and the host wants them. */
+const browserFiles = (
+  files: false | undefined,
+  given: Pick<HostAdapter, 'saveFile' | 'openFile'>,
+): Pick<HostAdapter, 'saveFile' | 'openFile'> => {
+  if (given.saveFile || given.openFile) {
+    return { saveFile: given.saveFile, openFile: given.openFile }
+  }
+  return files === false || typeof globalThis.document === 'undefined' ? {} : createBrowserFiles()
+}
 
 type HookHost = { __WEAR_DEVTOOLS__?: DevtoolsGlobalHook }
 
@@ -79,6 +178,8 @@ export interface PageHookOptions extends Pick<HostAdapter, SharedFeatures> {
   maxAttempts?: number
   /** Prefix of the keys the adapter writes to `localStorage`. Default `wear-devtools:`. */
   storagePrefix?: string
+  /** `false`: no Save and Open in the inspector. Default: the browser's (`createBrowserFiles`). */
+  files?: false
 }
 
 /** `localStorage` behind try/catch, with a per-instance memory fallback. */
@@ -113,9 +214,10 @@ export function createStorage(prefix = 'wear-devtools:'): HostStorage {
  * once found, the buffered events are replayed and then the stream follows.
  */
 export function createPageHookAdapter(options: PageHookOptions = {}): HostAdapter {
-  const { retryDelayMs = 250, maxAttempts = 40, storagePrefix, ...features } = options
+  const { retryDelayMs = 250, maxAttempts = 40, storagePrefix, files, ...features } = options
   return {
     ...features,
+    ...browserFiles(files, features),
     storage: createStorage(storagePrefix),
     connect(onEvent) {
       let hook: DevtoolsGlobalHook | undefined
@@ -199,6 +301,8 @@ export interface RelayOptions extends Pick<HostAdapter, SharedFeatures> {
   onProblem?: (problem: RelayProblem) => void
   /** Prefix of the keys the adapter writes to `localStorage`. Default `wear-devtools:`. */
   storagePrefix?: string
+  /** `false`: no Save and Open in the inspector. Default: the browser's (`createBrowserFiles`). */
+  files?: false
 }
 
 const isEventLike = (value: unknown): value is DevtoolsEvent =>
@@ -231,6 +335,7 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
     resolveFrames: options.resolveFrames,
     highlight: options.highlight,
     onPreviewSelect: options.onPreviewSelect,
+    ...browserFiles(options.files, options),
     storage: createStorage(storagePrefix),
     connect(onEvent) {
       const Source =
@@ -303,6 +408,14 @@ export interface PlaybackOptions {
   /** Answer a command with events delivered right after it (a stand-in for the app). */
   respond?: (command: DevtoolsCommand) => DevtoolsEvent[] | void
   colorScheme?: ColorScheme
+  /**
+   * The source positions a saved session had found (`SessionFile.frames`):
+   * the adapter answers `resolveFrames` from them, and leaves a position it
+   * has no answer for as printed. Without them it has no `resolveFrames`.
+   */
+  frames?: readonly SessionFrame[]
+  /** Also open a source location through the host, after recording the call. */
+  openInEditor?: HostAdapter['openInEditor']
 }
 
 export interface PlaybackAdapter extends HostAdapter {
@@ -320,7 +433,7 @@ export interface PlaybackAdapter extends HostAdapter {
 
 /**
  * Feed a recorded list of events to the inspector and record what it sends
- * back. Used by tests and by the static demo page.
+ * back. Used by tests, by the static demo page, and for an opened session file.
  */
 export function createPlaybackAdapter(
   events: readonly DevtoolsEvent[],
@@ -333,12 +446,14 @@ export function createPlaybackAdapter(
   const schemeListeners = new Set<(scheme: ColorScheme) => void>()
   const memory = new Map<string, string>()
   let deliver: ((event: DevtoolsEvent) => void) | undefined
+  const answer = options.frames && frameAnswers(options.frames)
 
   return {
     commands,
     highlights,
     opened,
     colorScheme: options.colorScheme,
+    ...(answer ? { resolveFrames: positions => Promise.resolve(answer(positions)) } : {}),
     storage: {
       get: key => memory.get(key) ?? null,
       set: (key, value) => {
@@ -364,6 +479,7 @@ export function createPlaybackAdapter(
     },
     openInEditor(file, line, column) {
       opened.push(column === undefined ? { file, line } : { file, line, column })
+      return options.openInEditor?.(file, line, column)
     },
     highlight(path) {
       highlights.push(path)

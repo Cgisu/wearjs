@@ -1,3 +1,4 @@
+import type { SessionFrame } from './session-file'
 import type { ResolvedFrame, StackFrame } from './types'
 
 /** A position in a script the host is asked about. */
@@ -131,4 +132,20 @@ export function openTarget(frame: StackFrame): ResolvedFrame | undefined {
     ...(frame.column === undefined ? {} : { column: frame.column }),
     inProject: true,
   }
+}
+
+/** One key per position: file, line and column (empty for none). */
+export const positionKey = (position: FramePosition): string =>
+  `${position.file}\n${position.line}\n${position.column ?? ''}`
+
+/**
+ * Answers for positions from a saved session's table, one per position: the
+ * saved answer, or `undefined` for a position the session never had an answer
+ * for, which then stays as the engine printed it.
+ */
+export function frameAnswers(
+  frames: readonly SessionFrame[],
+): (positions: readonly FramePosition[]) => (ResolvedFrame | null | undefined)[] {
+  const byPosition = new Map(frames.map(frame => [positionKey(frame), frame.resolved]))
+  return positions => positions.map(position => byPosition.get(positionKey(position)))
 }

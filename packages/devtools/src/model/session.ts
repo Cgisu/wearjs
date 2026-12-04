@@ -12,6 +12,7 @@ import type {
 } from '@wearjs/core/devtools'
 import { DEVTOOLS_PROTOCOL_VERSION } from '@wearjs/core/devtools'
 import { SCHEMA_VERSION } from '@wearjs/ui'
+import { createEventLog } from './event-log'
 import { parseStack } from './format'
 import { buildTree, countNodes } from './tree'
 import { readAnswers, readFailureTables } from './answers'
@@ -138,6 +139,8 @@ export function createSession(options: SessionOptions = {}): Session {
   let totalDuration = 0
   let latestAt = 0
   let performance = EMPTY_PERFORMANCE
+  // The events as they arrived, for a saved session.
+  const log = createEventLog(limits)
 
   const publish = (): void => {
     if (batching > 0) {
@@ -408,6 +411,7 @@ export function createSession(options: SessionOptions = {}): Session {
   }
 
   const apply = (event: unknown): void => {
+    log.add(event)
     const known = isEventShape(event)
     // A session that speaks another developer-tools protocol is read up to
     // its hello only: what follows cannot be trusted to mean what it says.
@@ -495,7 +499,11 @@ export function createSession(options: SessionOptions = {}): Session {
         listeners.delete(listener)
       }
     },
+    events() {
+      return log.events()
+    },
     reset() {
+      log.reset()
       renderTimes = []
       totalBytes = 0
       totalDuration = 0
@@ -520,6 +528,7 @@ export function createSession(options: SessionOptions = {}): Session {
       update({ console: { ...snapshot.console, entries: next } })
     },
     clear(section: SessionSection) {
+      log.clear(section)
       switch (section) {
         case 'renders':
           update({ renders: [] })

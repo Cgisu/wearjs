@@ -1,11 +1,12 @@
 import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs/core/devtools'
 import {
+  createBrowserFiles,
   createPageHookAdapter,
   createRelayAdapter,
   createPlaybackAdapter,
   createStorage,
 } from './host'
-import type { EventSourceLike, RelayProblem } from './host'
+import type { EventSourceLike, FileDocument, RelayProblem } from './host'
 
 const g = globalThis as { __WEAR_DEVTOOLS__?: DevtoolsGlobalHook }
 
@@ -447,5 +448,157 @@ describe('relay adapter', () => {
       'EventSource is not available',
       'fetch is not available',
     ])
+  })
+})
+
+describe('session files in the host adapters', () => {
+  /** A document with the two elements the browser's file features create. */
+  const fakeDocument = () => {
+    const appended: Record<string, unknown>[] = []
+    const listeners = new Map<string, () => void>()
+    const make = (): Record<string, unknown> => {
+      const element: Record<string, unknown> = {
+        hidden: false,
+        removed: false,
+        clicks: 0,
+        click() {
+          element.clicks = (element.clicks as number) + 1
+        },
+        remove() {
+          element.removed = true
+        },
+        addEventListener(type: string, listener: () => void) {
+          listeners.set(type, listener)
+        },
+      }
+      return element
+    }
+    return {
+      appended,
+      fire: (type: string) => listeners.get(type)?.(),
+      doc: {
+        createElement: () => make(),
+        body: {
+          appendChild(element: Record<string, unknown>) {
+            appended.push(element)
+            return element
+          },
+        },
+      } as unknown as FileDocument,
+    }
+  }
+
+  it('saves by a download of the text under the given name', async () => {
+    jest.useFakeTimers()
+    const page = fakeDocument()
+    const created: Blob[] = []
+    const revoked: string[] = []
+    const create = jest.spyOn(URL, 'createObjectURL').mockImplementation(blob => {
+      created.push(blob as Blob)
+      return 'blob:session'
+    })
+    const revoke = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(url => {
+      revoked.push(url)
+    })
+    try {
+      void createBrowserFiles(page.doc).saveFile({
+        name: 'run.wear-session.json',
+        text: '{"a":1}',
+      })
+      expect(page.appended[0]).toMatchObject({
+        href: 'blob:session',
+        download: 'run.wear-session.json',
+        clicks: 1,
+        removed: true,
+      })
+      expect(created[0].type).toBe('application/json')
+      await expect(created[0].text()).resolves.toBe('{"a":1}')
+      jest.advanceTimersByTime(10_000)
+      expect(revoked).toEqual(['blob:session'])
+    } finally {
+      create.mockRestore()
+      revoke.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  it('opens through the file chooser, and resolves with nothing when it is cancelled', async () => {
+    const page = fakeDocument()
+    const files = createBrowserFiles(page.doc)
+    const chosen = files.openFile()
+    const input = page.appended[0]
+    expect(input).toMatchObject({ type: 'file', accept: '.json,application/json', clicks: 1 })
+    input.files = [{ name: 'a.json', text: () => Promise.resolve('{"x":1}') }]
+    page.fire('change')
+    await expect(chosen).resolves.toEqual({ name: 'a.json', text: '{"x":1}' })
+    expect(input.removed).toBe(true)
+
+    const cancelled = files.openFile()
+    page.fire('cancel')
+    await expect(cancelled).resolves.toBeUndefined()
+
+    const unreadable = files.openFile()
+    page.appended[2].files = [{ name: 'b.json', text: () => Promise.reject(new Error('gone')) }]
+    page.fire('change')
+    await expect(unreadable).rejects.toThrow('gone')
+  })
+
+  it('gives the page adapters no file features without a document, and passes a host’s own', () => {
+    expect(createPageHookAdapter().saveFile).toBeUndefined()
+    expect(createRelayAdapter({ eventsUrl: 'e', commandsUrl: 'c' }).openFile).toBeUndefined()
+    const saveFile = jest.fn()
+    const openFile = jest.fn()
+    const adapter = createPageHookAdapter({ saveFile, openFile })
+    expect(adapter.saveFile).toBe(saveFile)
+    expect(adapter.openFile).toBe(openFile)
+    const relay = createRelayAdapter({ eventsUrl: 'e', commandsUrl: 'c', saveFile })
+    expect(relay.saveFile).toBe(saveFile)
+    expect(relay.openFile).toBeUndefined()
+  })
+
+  it('uses the browser’s file features in a page unless the host turns them off', () => {
+    const page = fakeDocument()
+    const scope = globalThis as { document?: unknown }
+    scope.document = page.doc
+    try {
+      expect(typeof createPageHookAdapter().saveFile).toBe('function')
+      expect(typeof createRelayAdapter({ eventsUrl: 'e', commandsUrl: 'c' }).openFile).toBe(
+        'function',
+      )
+      expect(createPageHookAdapter({ files: false }).saveFile).toBeUndefined()
+      expect(
+        createRelayAdapter({ eventsUrl: 'e', commandsUrl: 'c', files: false }).openFile,
+      ).toBeUndefined()
+    } finally {
+      delete scope.document
+    }
+  })
+
+  it('answers frames from a saved table in playback, and leaves unknown positions as printed', async () => {
+    const mapped = { file: 'app/app.js', line: 3, column: 1, inProject: true }
+    const adapter = createPlaybackAdapter([], {
+      frames: [
+        { file: 'http://h/__wear/app.js', line: 10, column: 2, resolved: mapped },
+        { file: 'app.js', line: 4, resolved: null },
+      ],
+    })
+    await expect(
+      adapter.resolveFrames?.([
+        { file: 'http://h/__wear/app.js', line: 10, column: 2 },
+        { file: 'app.js', line: 4 },
+        { file: 'app.js', line: 5 },
+      ]),
+    ).resolves.toEqual([mapped, null, undefined])
+    expect(createPlaybackAdapter([]).resolveFrames).toBeUndefined()
+  })
+
+  it('records an editor open in playback and passes it to the host', async () => {
+    const openInEditor = jest.fn().mockResolvedValue({ message: 'opened' })
+    const adapter = createPlaybackAdapter([], { openInEditor })
+    await expect(adapter.openInEditor?.('app/app.js', 3, 1)).resolves.toEqual({
+      message: 'opened',
+    })
+    expect(openInEditor).toHaveBeenCalledWith('app/app.js', 3, 1)
+    expect(adapter.opened).toEqual([{ file: 'app/app.js', line: 3, column: 1 }])
   })
 })

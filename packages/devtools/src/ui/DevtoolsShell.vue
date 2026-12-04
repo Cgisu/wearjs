@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { commandsAllowed, resolveColorScheme, themeAttributes } from '../model'
+import {
+  APP_DATA_INCLUDED_NOTE,
+  APP_DATA_REMOVED_NOTE,
+  commandsAllowed,
+  defaultSessionName,
+  resolveColorScheme,
+  savedAtText,
+  themeAttributes,
+} from '../model'
 import type { ColorScheme } from '../model'
 import { useDevtools } from './context'
 import type { PanelDefinition } from './panels'
 
 const props = defineProps<{ panels: readonly PanelDefinition[] }>()
 
-const { adapter, snapshot, send, thresholds } = useDevtools()
+const { adapter, snapshot, send, thresholds, files, file } = useDevtools()
 
 const TAB_KEY = 'tab'
 const stored = adapter.storage.get(TAB_KEY)
@@ -73,7 +81,60 @@ const mismatch = computed(() => {
   const compatibility = status.value.compatibility
   return compatibility.ok ? undefined : compatibility.message
 })
-const canSend = computed(() => commandsAllowed(snapshot.value))
+const canSend = computed(() => !file && commandsAllowed(snapshot.value))
+
+// Session files: Save asks for a name and whether to include app data; Open
+// and Save report one line (where the file went, or why it was refused).
+const saving = ref(false)
+const saveName = ref('')
+const includeAppData = ref(false)
+const message = ref('')
+const messageIsProblem = ref(false)
+const busy = ref(false)
+const nameInput = ref<HTMLInputElement | null>(null)
+
+function startSave(): void {
+  if (saving.value) {
+    saving.value = false
+    return
+  }
+  saveName.value = defaultSessionName(snapshot.value)
+  includeAppData.value = false
+  saving.value = true
+  void Promise.resolve().then(() => nameInput.value?.select())
+}
+
+async function save(): Promise<void> {
+  if (!files.save || busy.value) {
+    return
+  }
+  busy.value = true
+  try {
+    const line = await files.save({ name: saveName.value, includeAppData: includeAppData.value })
+    saving.value = false
+    message.value = line ?? ''
+    messageIsProblem.value = false
+  } catch {
+    message.value = 'The session could not be saved.'
+    messageIsProblem.value = true
+  } finally {
+    busy.value = false
+  }
+}
+
+async function open(): Promise<void> {
+  if (!files.open || busy.value) {
+    return
+  }
+  busy.value = true
+  try {
+    const line = await files.open()
+    message.value = line ?? ''
+    messageIsProblem.value = line !== undefined
+  } finally {
+    busy.value = false
+  }
+}
 
 // A tool opened after the app started may have missed `hello` (the hook only
 // buffers recent events), so ask for a snapshot when none arrives.
@@ -103,7 +164,12 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 <template>
   <div class="wd-root" :data-scheme="theme.scheme" :data-contrast="theme.contrast">
     <header class="wd-bar">
+      <span v-if="file" class="wd-status wd-status-file" role="status">
+        <span class="wd-dot" aria-hidden="true"></span>
+        Session file
+      </span>
       <span
+        v-else
         class="wd-status"
         :class="status.status === 'connected' ? 'wd-status-on' : 'wd-status-off'"
         role="status"
@@ -130,6 +196,7 @@ function badgeOf(panel: PanelDefinition): string | undefined {
         </span>
       </span>
       <button
+        v-if="!file"
         type="button"
         class="wd-btn"
         title="Ask the app for its current state"
@@ -138,7 +205,76 @@ function badgeOf(panel: PanelDefinition): string | undefined {
       >
         Refresh
       </button>
+      <button
+        v-if="files.save"
+        type="button"
+        class="wd-btn"
+        title="Save this session to a file"
+        :aria-expanded="saving"
+        aria-controls="wd-save-form"
+        @click="startSave"
+      >
+        Save
+      </button>
+      <button
+        v-if="files.open"
+        type="button"
+        class="wd-btn"
+        title="Open a saved session file"
+        :disabled="busy"
+        @click="open"
+      >
+        Open
+      </button>
+      <button
+        v-if="files.close"
+        type="button"
+        class="wd-btn"
+        title="Close the file and show the app again"
+        @click="files.close()"
+      >
+        Close file
+      </button>
     </header>
+
+    <form
+      v-if="saving && files.save"
+      id="wd-save-form"
+      class="wd-save"
+      aria-label="Save session"
+      @submit.prevent="save"
+    >
+      <label class="wd-save-name">
+        <span>Name</span>
+        <input ref="nameInput" v-model="saveName" class="wd-input" type="text" spellcheck="false" />
+      </label>
+      <label class="wd-save-check">
+        <input v-model="includeAppData" type="checkbox" />
+        Include app data
+      </label>
+      <p class="wd-note wd-save-note">
+        {{ includeAppData ? APP_DATA_INCLUDED_NOTE : APP_DATA_REMOVED_NOTE }}
+      </p>
+      <div class="wd-save-actions">
+        <button type="submit" class="wd-btn wd-btn-primary" :disabled="busy">Save</button>
+        <button type="button" class="wd-btn" @click="saving = false">Cancel</button>
+      </div>
+    </form>
+
+    <p
+      v-if="message"
+      class="wd-message"
+      :class="{ 'wd-message-problem': messageIsProblem }"
+      :role="messageIsProblem ? 'alert' : 'status'"
+    >
+      <span>{{ message }}</span>
+      <button type="button" class="wd-btn" @click="message = ''">Dismiss</button>
+    </p>
+
+    <p v-if="file" class="wd-banner wd-banner-file" role="status">
+      Session file "{{ file.name }}", saved {{ savedAtText(file.savedAt) }}. Read-only: no command
+      is sent to an app.{{ file.appData === 'removed' ? ' App data was left out.' : '' }}
+    </p>
 
     <p v-if="mismatch" class="wd-banner" role="alert">{{ mismatch }}</p>
 
@@ -189,6 +325,67 @@ function badgeOf(panel: PanelDefinition): string | undefined {
   border-bottom: 1px solid var(--wd-border);
   background: var(--wd-warn-bg);
   color: var(--wd-warn);
+}
+
+.wd-root .wd-banner-file {
+  background: var(--wd-accent-bg);
+  color: var(--wd-fg);
+}
+
+.wd-root .wd-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-bg-alt);
+}
+
+.wd-root .wd-save-name {
+  display: inline-flex;
+  flex: 1 1 14em;
+  align-items: center;
+  gap: 6px;
+}
+
+.wd-root .wd-save-name .wd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wd-root .wd-save-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wd-root .wd-save-note {
+  flex: 1 1 100%;
+  padding: 0;
+}
+
+.wd-root .wd-save-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.wd-root .wd-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.wd-root .wd-message > span {
+  flex: 1 1 auto;
+}
+
+.wd-root .wd-message-problem {
+  background: var(--wd-error-bg);
+  color: var(--wd-error);
 }
 .wd-root {
   --wd-bg: #ffffff;
@@ -410,6 +607,11 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 
 .wd-status-on .wd-dot {
   background: var(--wd-brand);
+}
+
+.wd-status-file .wd-dot {
+  border-radius: 1px;
+  background: var(--wd-accent);
 }
 
 .wd-counts {

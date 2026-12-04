@@ -160,6 +160,66 @@ A plugin offers its table to the tools with `registerFailures(table)` from `@wea
 
 Selecting a node in the Tree panel outlines it in the preview. The Inspect button in the toolbar works the other way: it arms the preview for one pick, the next click on a rendered node selects it in the tree instead of activating it, and the button turns off. Escape or a second click on the button cancels. Highlighting and picking need a preview made with `@wearjs/preview`, which `wear dev` and a documentation page can provide.
 
+### Session files
+
+Save in the inspector's bar writes what the inspector holds to a file: the session's events as they arrived, each kind kept as far back as its panel keeps it (by default 50 renders, 500 log and error entries, 200 actions, 100 navigation changes, 100 changes per state scope, 200 plugin calls and 200 plugin events), the latest `hello`, and the source positions found for the frames of its errors. What a panel's Clear removed is not saved. Save asks for a name (the app id and platform by default) and whether to include app data, and suggests the file name `<name>-<time>.wear-session.json`. Open reads a saved file and shows it in the inspector in place of the app: the bar says `Session file`, and a line under it gives the name, the time it was saved, and whether app data was left out. Nothing is executed and no command is sent: Refresh is gone, the State panel neither edits nor restores, the Navigation panel neither goes back nor navigates, and the other controls that send a command (a node's action, a sensor preset) do nothing. Close file returns to the app, which went on in the meantime.
+
+Without Include app data, the file holds the app data's shape and not its values:
+
+| Event                                    | Replaced                                                                                                                                                                                                                  | Kept                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state`                                  | The value of the app state and of each store.                                                                                                                                                                             | The store name and the changed keys.                                                                                                              |
+| `render`                                 | Every text on the screen (`[removed]`), a control's value (the lowest it allows; a toggle's becomes off), node keys and list row ids (stand-ins `key-1`, `row-1`, the same for the same value, also inside a handler id). | Node types, handler ids, roles, colours, icon names, image asset paths, bounds, steps, sizes, other on/off props, the screen id and the timings.  |
+| `navigation`                             | The params of each screen on the stack.                                                                                                                                                                                   | The screen ids and the reason.                                                                                                                    |
+| `action`                                 | The value, or the stand-in of the row it names.                                                                                                                                                                           | The handler id (its keys replaced as on the screen) and the outcome.                                                                              |
+| `bridge`                                 | The arguments of a call, and the data of a result or a plugin event.                                                                                                                                                      | The plugin, method, event name, callback id, phase, timings, the failure message and code, and whether the tools answered the call (`simulated`). |
+| `pluginAnswers`                          | Left out: the answers the tools give to plugin calls, with the values typed for their messages.                                                                                                                           | Nothing.                                                                                                                                          |
+| `hello`, `log`, `error`, `failureTables` | Nothing.                                                                                                                                                                                                                  | Everything, as the app reported it.                                                                                                               |
+| another type                             | Every field.                                                                                                                                                                                                              | `type` and `at`.                                                                                                                                  |
+
+A shape keeps the structure: an object keeps its keys, an array its length, every string becomes `[removed]`, every number 0 and every boolean false, so object keys stay. Log lines, error messages and the failure messages of plugin calls are kept as the app wrote them: they are your own diagnostics, so keep user data out of them, or do not share the file. Every field of every event type has a rule in the inspector (`EVENT_FIELD_RULES`), and a field without one is left out, so a field that a later version of the protocol adds reaches a file only once it has a rule. A node or prop that the inspector's schema does not know becomes its shape, apart from nested node types and handler ids. With Include app data the events are saved as they arrived.
+
+The file is JSON:
+
+```json session
+{
+  "format": "wearjs-session",
+  "version": 1,
+  "name": "com.example.workouts on watchos",
+  "savedAt": "2026-12-05T10:15:30.000Z",
+  "appData": "removed",
+  "events": [
+    {
+      "type": "hello",
+      "platform": "watchos",
+      "protocolVersion": 1,
+      "schemaVersion": 1,
+      "at": 1764929730000
+    }
+  ],
+  "frames": [
+    {
+      "file": "app.js",
+      "line": 12,
+      "column": 5,
+      "resolved": { "file": "app/app.js", "line": 40, "column": 9, "inProject": true }
+    }
+  ]
+}
+```
+
+`events` are developer-tools protocol events; `frames` holds each position of an error's stack that the dev server answered for, with the source position (`resolved`, or `null` when it had none), so an opened file shows the same mapped frames without a server. A mapped frame opens the editor when the host can: the `wear dev` page asks the dev server. These tools open version 1. A file that is not JSON, not a session file, or of another version is refused with one of:
+
+```text message
+This file is not a wear.js session file. It is not JSON.
+```
+
+```text message
+This session file has version <n>; these tools open version <m>. Open it with the wear.js tools that saved it.
+```
+
+Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser).
+
 ## Device sessions
 
 A device session connects the dev page to an app that runs on a simulator, an emulator, or a watch. A device-side client, built with the developer-tools hook (`--dev`), says hello to the dev server, posts the app's events in batches, and fetches commands by long poll over plain HTTP. The client is the app itself, except for a physical Apple Watch, where the CLI speaks for the app (see the table below). Requests carry a per-start device token that is never part of the page; `wear dev --devices` prints it as `device: <base url> <token>`. An Android emulator reaches the host as `10.0.2.2` ([Android: emulator networking](https://developer.android.com/studio/run/emulator-networking)), and the server accepts that alias on the device routes only.

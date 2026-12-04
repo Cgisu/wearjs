@@ -456,6 +456,28 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Sessions are saved to a file and opened again. Save in the inspector's
+  bar writes the events the inspector holds, with the source positions found
+  for the frames of their errors, to a JSON file (format `wearjs-session`,
+  version 1). App data is replaced by its shape unless Include app data is
+  checked: state and store values, the text and control values of screens
+  (node keys and list row ids get stand-ins), navigation params, action
+  values, and the arguments and data of plugin calls and events; the answers
+  the tools give to plugin calls (`pluginAnswers`) are left out. Hello, log,
+  error and `failureTables` events stay as they are, and so do the failure
+  message, code and `simulated` mark of a bridge response. Every field of
+  every protocol event has a rule (`EVENT_FIELD_RULES`); a field without one
+  is left out, and a spec fails while a field of the protocol has none. Open shows a file
+  read-only through the playback adapter, with its name and the time it was
+  saved, until Close file, and its errors keep their mapped frames; a file
+  of another version is refused with the reason. The `wear dev` page offers
+  both through the browser's download and file chooser. `@wearjs/devtools`
+  adds `Session.events()`, `createSessionFile`, `parseSessionFile`,
+  `readSessionFile`, `withoutAppData`, `shapeOf`, `createBrowserFiles`, the
+  optional adapter features `saveFile` and `openFile`, the `frames` and
+  `openInEditor` options of `createPlaybackAdapter`, and
+  `mountDevtools(root, adapter, { file })`; an answer of `resolveFrames` may
+  leave a position as printed with `undefined`.
 - The developer-tools guide says how to debug an app in the browser preview
   with the browser's developer tools: where the project's files appear,
   breakpoints, stepping, the console, and what a fault that shows only on a

@@ -31,6 +31,7 @@ export {
 export { describeOutcome, formatBytes, formatTime, formatValue, parseStack } from './format'
 export {
   describeFrame,
+  frameAnswers,
   framePositions,
   groupFrames,
   isDeviceScript,
@@ -40,6 +41,7 @@ export {
   isUnmappedFrame,
   openTarget,
   pendingFrames,
+  positionKey,
   summaryFrame,
   UNMAPPED_DEVICE_FRAME_MESSAGE,
   UNMAPPED_FRAME_MESSAGE,
@@ -124,3 +126,34 @@ export type {
 } from './performance'
 export { PANEL_META } from './panels'
 export type { PanelId, PanelMeta } from './panels'
+export { createEventLog, UNKNOWN_EVENT_LIMIT } from './event-log'
+export type { EventLog } from './event-log'
+export {
+  APP_DATA_INCLUDED_NOTE,
+  APP_DATA_REMOVED_NOTE,
+  createSessionFile,
+  defaultSessionName,
+  EVENT_FIELD_RULES,
+  frameTable,
+  LEFT_OUT_EVENT_TYPES,
+  parseSessionFile,
+  readSessionFile,
+  REMOVED_TEXT,
+  savedAtText,
+  serializeSessionFile,
+  SESSION_FILE_FORMAT,
+  SESSION_FILE_SUFFIX,
+  SESSION_FILE_VERSION,
+  sessionFileInfo,
+  sessionFileName,
+  shapeOf,
+  withoutAppData,
+} from './session-file'
+export type {
+  FieldRule,
+  SaveOptions,
+  SessionFile,
+  SessionFileInfo,
+  SessionFileResult,
+  SessionFrame,
+} from './session-file'
