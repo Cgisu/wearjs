@@ -238,7 +238,13 @@ around it. In order:
 - **Engine adapters** — swap the Wear OS engine when measurements justify it;
   shared engine benchmarks in CI. The current choice is a pragmatic default,
   not a measured one, and swapping it lifts the ES5 bundle constraint and
-  drops the lowering stage from `wear sync`.
+  drops the lowering stage from `wear sync`. The aim is one engine and one
+  language level on every platform. The conformance set shows what the
+  present pair costs an app: the lowering stage changes how a class that
+  extends `Error` and a getter read through `super` behave, and the library
+  floor differs per engine. The decision is taken on the conformance
+  results and on start time, action round trips, memory and download size
+  measured on watches.
 - **Wear OS renderer on Material 3** — the Compose for Wear OS Material
   (2.5) library the shell uses is
   [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose);
@@ -248,6 +254,20 @@ around it. In order:
   `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
   system's own input on each platform. The node is not for credentials: no
   password is typed on the watch.
+- **`picker` node** — one value chosen from a list or a range by turning
+  the crown or the bezel, drawn by the system's own picker on each
+  platform.
+- **Layout nodes** — a row and a stack that place nodes side by side or in a
+  group, with alignment and spacing given as named tokens. No pixel values
+  and no free styling: the renderers keep the platform's type scale,
+  spacing and scrolling.
+- **JSX as a second syntax** — a screen written in JSX produces the same
+  tree as the `W*` builders, with the same types and the same explicit
+  state. Nothing else changes: there is no second component model.
+- **App testing kit** — scenarios that start an app, tap, answer plugin
+  calls with data or with one of the plugin's failures, advance time and
+  relaunch, and assert on what is rendered. They run on Node without a
+  watch, and the same file runs on each engine and on a device session.
 - **Per-node animation hints** in the schema.
 - **Always-on display states** — the runtime tells the script and the
   renderers when the display is dimmed with the app still in front, so a
@@ -386,7 +406,9 @@ of the following hold.
   beyond workouts, motion, location, gesture and button input, speech and
   cues, sign-in, app attestation).
 - **Platforms** — watchOS and Wear OS pass on physical watches and meet
-  the store requirements current at release time.
+  the store requirements current at release time. A release build of the
+  example app has been accepted by each store's own validation: an upload
+  to App Store Connect and to an internal testing track on Google Play.
 - **Developer tools** — one inspector, built once and embedded in three
   hosts:
   - **Web** — served by `wear dev` next to a browser preview of the app
@@ -409,20 +431,44 @@ of the following hold.
   extension (commands, devices view, preview panel, configuration schema,
   snippets, diagnostics from `wear doctor` and `wear sync --check`, a
   project view with capability toggles, welcome text, and a walkthrough),
-  which still needs a run in the editor and a Marketplace listing. Device
-  sessions are half in place: the dev server relays a device's events and
-  commands, and the page mirrors a device and points the inspector at it,
-  and the watchOS shell connects in development
-  builds (`wear dev --target watchos`, with `--device` for a paired watch
-  through the `devicectl` tunnel, since a physical Apple Watch cannot be
-  assumed to reach the development machine over the network), and so
-  does the Wear OS shell in debug builds (`wear dev --target wearos`).
-  A changed bundle reloads on the device without a rebuild, and errors are
-  mapped to source with open-in-editor, in the browser preview and on a
-  device. The Wear OS path has run on an emulator (the channel file, a
-  reload without a rebuild, an error mapped to source in the terminal).
-  Remaining: the Wear OS path run on a watch, and the watchOS simulator path
-  run on a simulator.
+  which still needs a run in the editor, a packaged extension file with a
+  publisher, and a Marketplace listing. The dev server relays a device's
+  events and commands, and the page mirrors a device and points the
+  inspector at it. The watchOS shell connects in development builds
+  (`wear dev --target watchos`, with `--device` for a paired watch through
+  the `devicectl` tunnel, since a physical Apple Watch cannot be assumed to
+  reach the development machine over the network), and so does the Wear OS
+  shell in debug builds (`wear dev --target wearos`). A changed bundle
+  reloads on the device without a rebuild, and errors are mapped to source
+  with open-in-editor, in the browser preview and on a device. The loop has
+  run on a paired Apple Watch, where a saved edit reaches the watch within
+  a few seconds, on a watchOS simulator and on a Wear OS emulator.
+  Remaining: the Wear OS path run on a watch, and the watchOS paths as
+  tracked checks.
+
+  The inspector observes an app and sends it a fixed set of commands. It is
+  not a debugger yet. Before 1.0:
+  - **Breakpoints and stepping.** In the browser preview the script runs in
+    the page with its source map, so the browser's debugger applies; this
+    is documented and covered by a check. For a fault that shows only on a
+    watch, a session is recorded on the device (its inputs, the plugin
+    answers and the timers) and replayed on the development machine under
+    the standard JavaScript debugger. A debugger attached to the engine on
+    the watch is not planned.
+  - **A reload that keeps the app's place.** A development reload restores
+    the navigation stack and the state through the snapshot the runtime
+    already takes for a relaunch, instead of starting at the first screen.
+  - **Failures in the tools.** A bridge trace carries the failure code, and
+    the tools can answer a plugin call with one of the plugin's failures or
+    a denied permission, in the preview and on a device.
+  - **Requests.** A view of `fetch` calls with status, timing and refusals
+    by the network policy; the preview applies `network.allow` as a shell
+    does.
+  - **Sessions as files.** A session can be saved and opened again, with
+    app data left out unless the developer includes it.
+  - **The same inspector in every host.** The Chrome panel maps stack
+    frames, opens the editor and attaches to a device session, as the dev
+    page does.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):
