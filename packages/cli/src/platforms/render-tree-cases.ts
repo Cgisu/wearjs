@@ -7,6 +7,15 @@
  * Every payload carries renderId and depth, which the decoders require,
  * except the cases named "without...", which must not decode, and the
  * payloads that test another schema version or text that is not a payload.
+ * `rowPlans` is not a payload: it is the table of the row layout rule
+ * (`rowPlan` in each renderer), the natural widths of a row's children and
+ * where each child goes, or null for a row drawn top to bottom. The cases
+ * named after a watch hold the widths of the guide's layout screens there:
+ * text widths from the platform's fonts at its type sizes (SF Compact at the
+ * 46 mm and 42 mm default sizes, Roboto at the Wear Material sizes), rounded
+ * to half units, and the row widths of the screens (a 192 pt list row on the
+ * 46 mm watch, 168 pt inside a card; a 207 dp and a 172 dp list row on 227 dp
+ * and 192 dp round screens, 183 dp and 148 dp inside a card).
  */
 /**
  * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
@@ -142,6 +151,147 @@ export const RENDER_TREE_CASES = {
     {"type": "text", "value": "66 UTF-16 units", "key": "${RUNNER.repeat(33)}"}
   ]}
 }`,
+  stackNodes: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"body": [
+    {"type": "stack", "key": "group", "gap": "small", "align": "start", "body": [
+      {"type": "text", "value": "Title", "role": "title"},
+      {"type": "chip", "label": "A", "onTap": "h1"},
+      {"type": "chip", "key": "b", "label": "B", "onTap": "h2"},
+      {"type": "button", "label": "Go", "onTap": "h3", "primaryAction": true},
+      {"type": "card", "body": []},
+      {"type": "stack", "body": []},
+      {"type": "list", "items": []}
+    ]},
+    {"type": "stack", "body": [{"type": "text", "value": "plain"}]}
+  ]}
+}`,
+  rowNodes: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"body": [
+    {"type": "row", "key": "controls", "gap": "large", "align": "top", "arrange": "start", "body": [
+      {"type": "button", "key": "pause", "label": "Pause", "icon": "pause", "iconOnly": true, "onTap": "k:controls/pause#onTap"},
+      {"type": "spacer"},
+      {"type": "button", "key": "end", "label": "End", "icon": "stop", "role": "destructive", "iconOnly": true, "primaryAction": true, "onTap": "k:controls/end#onTap"}
+    ]},
+    {"type": "row", "body": [
+      {"type": "metric", "label": "Pace", "value": "5:26"},
+      {"type": "toggle", "label": "T", "value": true, "onChange": "h1"},
+      {"type": "image", "src": "assets/a.png"}
+    ]},
+    {"type": "row", "body": [
+      {"type": "text", "value": "a"},
+      {"type": "spacer"},
+      {"type": "text", "value": "b"},
+      {"type": "text", "value": "c"},
+      {"type": "text", "value": "d"},
+      {"type": "spacer"},
+      {"type": "text", "value": "e"}
+    ]},
+    {"type": "row", "body": [
+      {"type": "button", "label": "A", "icon": "play", "iconOnly": true, "onTap": "h2"},
+      {"type": "button", "label": "B", "icon": "pause", "onTap": "h3"},
+      {"type": "button", "label": "C", "icon": "stop", "iconOnly": true, "onTap": "h4"}
+    ]},
+    {"type": "row", "body": [
+      {"type": "stack", "body": [
+        {"type": "text", "value": "a"},
+        {"type": "button", "label": "B", "onTap": "h5"},
+        {"type": "image", "src": "assets/b.png", "height": 24}
+      ]},
+      {"type": "image", "src": "assets/c.png", "height": 32}
+    ]}
+  ]}
+}`,
+  layoutScreens: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"title": "Layout", "body": [
+    {"type": "row", "body": [
+      {"type": "metric", "label": "Pace", "value": "5:26", "unit": "/km", "color": "accent"},
+      {"type": "metric", "label": "Heart", "value": "148", "unit": "bpm", "color": "critical"}
+    ]},
+    {"type": "progressRing", "value": 0.4, "label": "12:30", "color": "accent"},
+    {"type": "row", "key": "controls", "body": [
+      {"type": "button", "key": "pause", "label": "Pause", "icon": "pause", "iconOnly": true, "onTap": "k:controls/pause#onTap"},
+      {"type": "button", "key": "end", "label": "End", "icon": "stop", "iconOnly": true, "role": "destructive", "onTap": "k:controls/end#onTap"}
+    ]},
+    {"type": "stack", "gap": "small", "body": [
+      {"type": "text", "value": "Night Drive", "role": "title"},
+      {"type": "text", "value": "The Lanterns", "role": "caption", "color": "muted"}
+    ]},
+    {"type": "row", "key": "transport", "body": [
+      {"type": "button", "key": "prev", "label": "Previous", "icon": "chevron-left", "iconOnly": true, "onTap": "k:transport/prev#onTap"},
+      {"type": "button", "key": "play", "label": "Play", "icon": "play", "iconOnly": true, "role": "primary", "primaryAction": true, "onTap": "k:transport/play#onTap"},
+      {"type": "button", "key": "next", "label": "Next", "icon": "chevron-right", "iconOnly": true, "onTap": "k:transport/next#onTap"}
+    ]},
+    {"type": "row", "arrange": "start", "body": [
+      {"type": "text", "value": "Distance", "color": "muted"},
+      {"type": "spacer"},
+      {"type": "text", "value": "5.2 km"}
+    ]},
+    {"type": "row", "arrange": "start", "gap": "large", "body": [
+      {"type": "progressRing", "value": 0.65, "color": "positive"},
+      {"type": "stack", "align": "start", "gap": "none", "body": [
+        {"type": "text", "value": "Move", "role": "caption", "color": "muted"},
+        {"type": "text", "value": "420 / 650", "role": "title"},
+        {"type": "text", "value": "kcal", "role": "caption", "color": "muted"}
+      ]}
+    ]},
+    {"type": "card", "body": [
+      {"type": "row", "arrange": "start", "gap": "small", "body": [
+        {"type": "icon", "name": "timer", "size": "small", "color": "accent"},
+        {"type": "text", "value": "Interval 3 of 8"},
+        {"type": "spacer"},
+        {"type": "text", "value": "1:30", "color": "muted"}
+      ]},
+      {"type": "progressRing", "value": 0.4}
+    ]}
+  ]}
+}`,
+  rowPlans: `[
+  {"name": "equal: the widest child fits one share", "width": 100, "gap": 4, "arrange": "equal", "children": [{"width": 30}, {"width": 48}], "slots": [[0, 48], [52, 48]]},
+  {"name": "equal: the widest child one unit too wide", "width": 100, "gap": 4, "arrange": "equal", "children": [{"width": 30}, {"width": 49}], "slots": null},
+  {"name": "equal: three shares", "width": 100, "gap": 2, "arrange": "equal", "children": [{"width": 10}, {"width": 32}, {"width": 5}], "slots": [[0, 32], [34, 32], [68, 32]]},
+  {"name": "equal: a spacer takes a share", "width": 104, "gap": 4, "arrange": "equal", "children": [{"width": 20}, {"spacer": true}, {"width": 20}], "slots": [[0, 32], [36, 32], [72, 32]]},
+  {"name": "equal: no gap", "width": 90, "gap": 0, "arrange": "equal", "children": [{"width": 30}, {"width": 30}, {"width": 30}], "slots": [[0, 30], [30, 30], [60, 30]]},
+  {"name": "an unknown arrangement is equal", "width": 100, "gap": 4, "arrange": "diagonal", "children": [{"width": 30}, {"width": 48}], "slots": [[0, 48], [52, 48]]},
+  {"name": "start", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 30}, {"width": 20}], "slots": [[0, 30], [34, 20]]},
+  {"name": "center", "width": 100, "gap": 4, "arrange": "center", "children": [{"width": 30}, {"width": 20}], "slots": [[23, 30], [57, 20]]},
+  {"name": "end", "width": 100, "gap": 4, "arrange": "end", "children": [{"width": 30}, {"width": 20}], "slots": [[46, 30], [80, 20]]},
+  {"name": "start: a spacer takes the free width and adds no gap of its own", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 20}, {"spacer": true}, {"width": 30}], "slots": [[0, 20], [20, 46], [70, 30]]},
+  {"name": "end: a spacer takes the free width", "width": 100, "gap": 4, "arrange": "end", "children": [{"width": 20}, {"spacer": true}, {"width": 30}], "slots": [[0, 20], [20, 46], [70, 30]]},
+  {"name": "start: spacers share the free width", "width": 100, "gap": 0, "arrange": "start", "children": [{"spacer": true}, {"width": 20}, {"spacer": true}], "slots": [[0, 40], [40, 20], [60, 40]]},
+  {"name": "start: the children and gaps fill the width", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 50}, {"width": 46}], "slots": [[0, 50], [54, 46]]},
+  {"name": "start: one unit too wide", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 50}, {"width": 47}], "slots": null},
+  {"name": "start: half a unit too wide still fits", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 50}, {"width": 46.5}], "slots": [[0, 50], [54, 46.5]]},
+  {"name": "equal: half a unit too wide still fits", "width": 100, "gap": 4, "arrange": "equal", "children": [{"width": 48.5}, {"width": 30}], "slots": [[0, 48], [52, 48]]},
+  {"name": "equal: no room for the gaps", "width": 4, "gap": 8, "arrange": "equal", "children": [{"spacer": true}, {"spacer": true}], "slots": null},
+  {"name": "center: half a unit too wide sits at the start", "width": 100, "gap": 4, "arrange": "center", "children": [{"width": 50}, {"width": 46.5}], "slots": [[0, 50], [54, 46.5]]},
+  {"name": "start: a spacer takes no width in a row that fits by half a unit", "width": 100, "gap": 4, "arrange": "start", "children": [{"width": 46}, {"spacer": true}, {"width": 50.5}], "slots": [[0, 46], [46, 0], [50, 50.5]]},
+  {"name": "watchOS 46 mm: two metrics at title2 fit the 192 pt row", "width": 192, "gap": 8, "arrange": "equal", "children": [{"width": 89}, {"width": 82}], "slots": [[0, 92], [100, 92]]},
+  {"name": "watchOS 46 mm: two metrics at title (38 pt) do not fit the 192 pt row", "width": 192, "gap": 8, "arrange": "equal", "children": [{"width": 104.5}, {"width": 94.5}], "slots": null},
+  {"name": "watchOS 42 mm: two metrics at title2 (28 pt) do not fit a 171 pt row", "width": 171, "gap": 8, "arrange": "equal", "children": [{"width": 83}, {"width": 77}], "slots": null},
+  {"name": "watchOS 46 mm: icon, text, spacer and time fit the 168 pt inside of a card", "width": 168, "gap": 4, "arrange": "start", "children": [{"width": 18}, {"width": 106}, {"spacer": true}, {"width": 33}], "slots": [[0, 18], [22, 106], [128, 3], [135, 33]]},
+  {"name": "Wear OS 227 dp round: two metrics at title1 fit the 207 dp row", "width": 207, "gap": 8, "arrange": "equal", "children": [{"width": 77.5}, {"width": 74}], "slots": [[0, 99.5], [107.5, 99.5]]},
+  {"name": "Wear OS 192 dp round: two metrics at title1 fit the 172 dp row", "width": 172, "gap": 8, "arrange": "equal", "children": [{"width": 77.5}, {"width": 74}], "slots": [[0, 82], [90, 82]]},
+  {"name": "Wear OS 192 dp round: two metrics at display3 do not fit the 172 dp row", "width": 172, "gap": 8, "arrange": "equal", "children": [{"width": 91.5}, {"width": 86}], "slots": null},
+  {"name": "Wear OS 192 dp round: three 48 dp round buttons fit the 172 dp row", "width": 172, "gap": 8, "arrange": "equal", "children": [{"width": 48}, {"width": 48}, {"width": 48}], "slots": [[0, 52], [60, 52], [120, 52]]},
+  {"name": "Wear OS 192 dp round: a summary line fits the 172 dp row", "width": 172, "gap": 8, "arrange": "start", "children": [{"width": 36.5}, {"spacer": true}, {"width": 65}], "slots": [[0, 36.5], [36.5, 62.5], [107, 65]]},
+  {"name": "Wear OS 192 dp round: the ring and its figures fit the 172 dp row", "width": 172, "gap": 12, "arrange": "start", "children": [{"width": 74}, {"width": 70.5}], "slots": [[0, 74], [86, 70.5]]},
+  {"name": "Wear OS 227 dp round: the interval line fits the 183 dp inside of a card", "width": 183, "gap": 4, "arrange": "start", "children": [{"width": 16}, {"width": 100}, {"spacer": true}, {"width": 31.5}], "slots": [[0, 16], [20, 100], [120, 27.5], [151.5, 31.5]]},
+  {"name": "Wear OS 192 dp round: the interval line does not fit the 148 dp inside of a card", "width": 148, "gap": 4, "arrange": "start", "children": [{"width": 16}, {"width": 100}, {"spacer": true}, {"width": 31.5}], "slots": null},
+  {"name": "an empty row", "width": 100, "gap": 8, "arrange": "equal", "children": [], "slots": []},
+  {"name": "a row of one spacer", "width": 100, "gap": 8, "arrange": "start", "children": [{"spacer": true}], "slots": [[0, 100]]}
+]`,
   minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
   withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,
   withoutDepth: `{"version": 1, "canGoBack": false, "renderId": 7, "screen": {"body": []}}`,
