@@ -53,6 +53,19 @@ The editor is the first of these that is set: the `--editor` option, the `WEAR_E
 
 Limits: this section covers the browser preview, that is the bundle `wear dev` serves; [device sessions](#source-positions-on-a-device) are mapped through the device bundle. A `console.log` or `console.error` call carries no stack, so only errors and rejections have frames. Positions are resolved against the build the page loaded; after a rebuild the page reloads, and an older tab is not mapped against the new bundle. The check runs in headless Chrome; the stack formats of other browsers are parsed but have not been run.
 
+### The browser's debugger
+
+The preview runs the app as a script of the page, `/__wear/app.js`. It is the development bundle, not lowered to ES5 and not minified, and it ends with an inline source map that holds the text of every source file. The browser's developer tools read that map, so the app is debugged in its own files:
+
+- **Where the source appears.** The map's paths are relative to the script, so a project file appears under the page's address in the `__wear` folder, at its path in the project: `app/app.js` as `__wear/app/app.js` in Chrome's Sources panel.
+- **Breakpoints.** A breakpoint on a line of a project file stops the page the next time that line runs. The browser sets it on the position of `/__wear/app.js` that the map gives for the line.
+- **Stepping and scope.** A step over stops at the next statement of the source file, and the Scope section lists the paused function's variables under the names in the source.
+- **The Console.** While the page is stopped, an expression is evaluated in the paused frame, with its variables. Otherwise it is evaluated in the page's global scope, where the app's variables do not exist (the bundle is one function); the developer-tools hook is there as `__WEAR_DEVTOOLS__`.
+
+A save rebuilds the bundle and reloads the page, which starts the app again. `pnpm test:e2e breakpoints` checks this in headless Chrome: it reads the map of `/__wear/app.js`, finds the file and its text in it, sets a breakpoint on a line of `app/app.js` through the map, taps a list row in the preview, and expects the pause at that file and line, the screen function's variables evaluated in the paused frame, a step to the next statement of the file, the app going on after resume, and a global scope without the app's variables. Other browsers have not been tried.
+
+What it does not cover: the preview's script is not the one a watch runs. A watch runs the bundle lowered to ES5 in its shell's engine, with the plugins' native handlers; the preview runs the unlowered bundle in the browser's engine, with the development fallbacks. A fault that shows only on a watch, in an engine, in the lowering, in a native handler's answer or in a device's timing, does not happen in the preview. On a device an error is mapped to source ([Source positions on a device](#source-positions-on-a-device)), and no debugger attaches to the engines of the shells. Recording a session on a device and replaying it on the development machine under the standard debugger is planned ([ROADMAP.md](../../ROADMAP.md)).
+
 ### Skins and sizes
 
 | Skin      | Sizes (logical, width x height)                                              | Default        |

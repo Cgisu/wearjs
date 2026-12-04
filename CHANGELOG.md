@@ -456,6 +456,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The developer-tools guide says how to debug an app in the browser preview
+  with the browser's developer tools: where the project's files appear,
+  breakpoints, stepping, the console, and what a fault that shows only on a
+  watch needs instead. A browser check (`pnpm test:e2e breakpoints`) sets a
+  breakpoint on a line of the app's own source through the preview's inline
+  source map and expects the pause at that file and line, the variables of
+  the paused function, a step to the next statement, and the app going on
+  after resume.
 - The developer tools answer a plugin call with a failure, in the browser
   preview and in a device session. Under "Answer calls" the Bridge panel
   picks a plugin, a method, and a failure of the plugin's failure table or a
