@@ -538,6 +538,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   imports WatchConnectivity. On Wear OS it follows the activity through
   `runtime.onPhase` and `runtime.onShutdown`. The calls, events, failures,
   the companion app and the phone module are unchanged.
+- `WearApp.swift`, `WearRuntime.swift`, `WearRuntime.kt` and
+  `MainActivity.kt` hold no plugin code and no capability directive; every
+  built-in plugin registers through the generated registry, and a spec
+  checks that these files stay free of directives.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

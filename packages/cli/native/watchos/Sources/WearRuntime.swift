@@ -176,7 +176,7 @@ final class WearRuntime {
     wear_set_host(wearHostTrampoline)
 
     registerUiPlugin()
-    // The plugins with a registration file of their own (Sources/WearPlugins.swift).
+    // The enabled plugins, from the generated registry (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)

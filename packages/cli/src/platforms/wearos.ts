@@ -1113,11 +1113,11 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         },
         {
           path: `${sourceDir}/MainActivity.kt`,
-          content: mainActivityKt(SHELL_PACKAGE, context.capabilities),
+          content: mainActivityKt(SHELL_PACKAGE),
         },
         {
           path: `${sourceDir}/WearRuntime.kt`,
-          content: wearRuntimeKt(SHELL_PACKAGE, context.capabilities),
+          content: wearRuntimeKt(SHELL_PACKAGE),
         },
         { path: `${sourceDir}/WearEngine.kt`, content: wearEngineKt() },
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },

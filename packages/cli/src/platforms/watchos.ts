@@ -669,7 +669,7 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'project.yml', content: projectYml(ctx) },
         {
           path: 'Sources/WearApp.swift',
-          content: wearAppSwiftFor(resolveCapabilities(ctx.config)),
+          content: wearAppSwiftFor(),
         },
         { path: 'Sources/RenderTree.swift', content: renderTreeSwift },
         { path: 'Sources/WearPolicy.swift', content: wearPolicySwift },
@@ -690,7 +690,7 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'Sources/RenderModel.swift', content: renderModelSwift },
         {
           path: 'Sources/WearRuntime.swift',
-          content: wearRuntimeSwift(resolveCapabilities(ctx.config)),
+          content: wearRuntimeSwift(),
         },
         { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
         // The enabled plugins' sources, and the files of the host features they

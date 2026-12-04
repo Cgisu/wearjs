@@ -1,3 +1,5 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import { BUILTIN_PLUGINS } from '../plugins/builtin'
 import type { WearConfig } from '../config'
 import { getPlatformDefinition } from './index'
@@ -177,6 +179,22 @@ describe('the registration API of the shells', () => {
   })
 })
 
+describe('the shell sources every project gets', () => {
+  // A plugin reaches the app entry, the runtimes and the activity only through
+  // its own files, the registry and the hooks of the runtime, so no line of
+  // them depends on a capability.
+  it.each([
+    'watchos/Sources/WearApp.swift',
+    'watchos/Sources/WearRuntime.swift',
+    'wearos/main/WearRuntime.kt',
+    'wearos/main/MainActivity.kt',
+  ])('%s holds no capability directive', file => {
+    const source = fs.readFileSync(path.join(__dirname, '..', '..', 'native', file), 'utf8')
+    expect(source).toContain('class ')
+    expect(source).not.toMatch(/^\s*\/\/#wear /m)
+  })
+})
+
 describe('the built-in plugins with a registration file', () => {
   const moved = BUILTIN_PLUGINS.filter(
     plugin =>
@@ -206,8 +224,17 @@ describe('the built-in plugins with a registration file', () => {
   const has = (files: ReturnType<typeof generate>, base: string): boolean =>
     files.some(file => file.path.split('/').pop() === base)
 
-  it('lists at least one plugin', () => {
-    expect(moved.length).toBeGreaterThan(0)
+  it('covers every built-in plugin on each platform', () => {
+    const missing = BUILTIN_PLUGINS.flatMap(plugin =>
+      (['watchos', 'wearos'] as const)
+        .filter(
+          platform =>
+            (plugin.descriptor[platform] as { plugin?: string } | undefined)?.plugin === undefined,
+        )
+        .map(platform => `${plugin.descriptor.name} on ${platform}`),
+    )
+    expect(missing).toEqual([])
+    expect(moved).toHaveLength(BUILTIN_PLUGINS.length)
   })
 
   it.each(moved.map(plugin => [plugin.descriptor.name, plugin] as const))(

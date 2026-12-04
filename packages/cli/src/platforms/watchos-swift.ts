@@ -4,7 +4,6 @@
  * SwiftUI renderer.
  */
 
-import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { readNativeFile, renderNativeFile } from './native-files'
 
@@ -12,8 +11,7 @@ import { readNativeFile, renderNativeFile } from './native-files'
  * The app entry, with the app delegate, which every app has, and the hooks it
  * passes what the system hands the app outside the views to (WearAppEvents).
  */
-export const wearAppSwiftFor = (capabilities: ShellCapabilities = DEFAULT_CAPABILITIES): string =>
-  renderNativeFile('watchos/Sources/WearApp.swift', { flags: capabilityFlags(capabilities) })
+export const wearAppSwiftFor = (): string => renderNativeFile('watchos/Sources/WearApp.swift')
 
 /**
  * The render-tree types the shell decodes, with the pure rules that go with
@@ -30,14 +28,12 @@ export const renderModelSwift = readNativeFile('watchos/Sources/RenderModel.swif
 export const appPluginsSwift = readNativeFile('watchos/Native/AppPlugins.swift')
 
 /**
- * The runtime. Its only project-dependent text is which built-in plugins it
- * registers; the network allow list, the disabled plugins and the protocol
- * versions come from the generated constants (shell-constants.ts).
+ * The runtime, the same in every project: the network allow list, the
+ * disabled plugins and the protocol versions come from the generated
+ * constants (shell-constants.ts), and the plugins register through the
+ * generated registry (shell-registry.ts).
  */
-export const wearRuntimeSwift = (capabilities: ShellCapabilities = DEFAULT_CAPABILITIES): string =>
-  renderNativeFile('watchos/Sources/WearRuntime.swift', {
-    flags: capabilityFlags(capabilities),
-  })
+export const wearRuntimeSwift = (): string => renderNativeFile('watchos/Sources/WearRuntime.swift')
 
 /// The decisions about a snapshot the JS app saved for a relaunch, and the
 /// file it lives in. Foundation only, so the decisions can be compiled and run

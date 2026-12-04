@@ -5,7 +5,6 @@
  * bytecode generation, and glance-sized apps do not need a JIT.
  */
 
-import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { pathIconProperty, pathIcons } from './icon-table'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
@@ -31,28 +30,17 @@ export const APP_PACKAGE = 'wearjs.app'
 
 export const appPluginsKt = readNativeFile('wearos/app/AppPlugins.kt')
 
-export const mainActivityKt = (
-  packageName: string = SHELL_PACKAGE,
-  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
-): string =>
-  withKotlinPackage(
-    renderNativeFile('wearos/main/MainActivity.kt', { flags: capabilityFlags(capabilities) }),
-    packageName,
-  )
+export const mainActivityKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(renderNativeFile('wearos/main/MainActivity.kt'), packageName)
 
 /**
- * The runtime. The project's values it reads (the network allow list, the
- * plugins that are off) are in the generated constants file
- * (`shell-constants.ts`), so this file depends on the capabilities only.
+ * The runtime, the same in every project: the project's values it reads (the
+ * network allow list, the plugins that are off) are in the generated
+ * constants file (`shell-constants.ts`), and the plugins register through the
+ * generated registry (`shell-registry.ts`).
  */
-export const wearRuntimeKt = (
-  packageName: string = SHELL_PACKAGE,
-  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
-): string =>
-  withKotlinPackage(
-    renderNativeFile('wearos/main/WearRuntime.kt', { flags: capabilityFlags(capabilities) }),
-    packageName,
-  )
+export const wearRuntimeKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(renderNativeFile('wearos/main/WearRuntime.kt'), packageName)
 
 /**
  * The Rhino engine entry points: the context factory with the sandbox and

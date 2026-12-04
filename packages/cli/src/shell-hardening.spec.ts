@@ -16,7 +16,6 @@ import { mainActivityKt, wearEngineKt, wearRuntimeKt } from './platforms/wearos-
 import { wearMotionKt } from './platforms/wearos-motion'
 import { wearSessionsKt } from './platforms/wearos-sessions'
 import { bundleIdLine } from './commands/sync'
-import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
 import { STORAGE_FAILURES } from '../../plugins/storage/src/failures'
 
 type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
@@ -60,7 +59,7 @@ describe('the all-capabilities fixture of CI', () => {
 })
 
 describe('fetch on watchOS', () => {
-  const swift = wearRuntimeSwift(DEFAULT_CAPABILITIES)
+  const swift = wearRuntimeSwift()
 
   it('rejects a URL that Foundation cannot parse instead of leaving the promise open', () => {
     expect(swift).toContain(
@@ -176,10 +175,8 @@ describe('app-owned include points', () => {
 })
 
 describe('the Wear OS runtime lifetime', () => {
-  const all = Object.fromEntries(Object.keys(ALL).map(key => [key, true])) as never
-
   it('gives the runtime the application context, never the activity', () => {
-    const activity = mainActivityKt(undefined, all)
+    const activity = mainActivityKt()
     expect(activity).toContain('runtime = WearRuntime(applicationContext, model)')
     expect(activity).not.toContain('WearRuntime(this, model)')
   })
@@ -193,7 +190,7 @@ describe('the Wear OS runtime lifetime', () => {
   })
 
   it('clears every process-wide hook the runtime set when it shuts down', () => {
-    const runtime = wearRuntimeKt(undefined, all)
+    const runtime = wearRuntimeKt()
     const shutdown = runtime.slice(runtime.indexOf('  fun shutdown('))
     // A plugin with a file of its own clears its hooks in a shutdown hook.
     const plugins = generate('wearos', loadConfig(FIXTURE), FIXTURE)

@@ -5,9 +5,8 @@
  * app-owned `registerAppPlugins`, so neither the runtime, the app entry nor
  * the activity names a plugin.
  *
- * A plugin takes part once its descriptor names its native type
- * (`watchos.plugin`, `wearos.plugin`); a plugin whose handler is still part
- * of the runtime has none and is left out.
+ * A plugin takes part on a platform when its descriptor names its native
+ * type there (`watchos.plugin`, `wearos.plugin`).
  */
 import type { BuiltinPlugin } from '../plugins/builtin'
 import type { WearPluginDescriptor } from '../plugins/descriptor'

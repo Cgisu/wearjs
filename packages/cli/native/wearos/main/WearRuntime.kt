@@ -120,7 +120,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
-    // The plugins with a registration file of their own (WearPlugins.kt).
+    // The enabled plugins, from the generated registry (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
@@ -211,7 +211,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   internal fun deliverIntent(activity: androidx.activity.ComponentActivity, intent: Intent, fresh: Boolean) {
     for (hook in intentHooks) hook(activity, intent, fresh)
   }
-
 
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: WearCompletion) {

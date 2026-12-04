@@ -135,7 +135,7 @@ plugin API, the same one the app-owned `AppPlugins` files use:
 `networkViolation`; on Wear OS also `onShutdown`, `onKeyDown`, `onIntent`,
 `requestPermissions`, `context`, `activity` and `log`. On watchOS, hooks for
 the app delegate go to `WearAppEvents` in `launch()`. `WearRuntime`, the app
-entry and the activity hold no code of a plugin that has such a file.
+entry and the activity hold no plugin code and no capability directive.
 
 ## Changing a file
 
