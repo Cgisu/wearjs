@@ -219,6 +219,18 @@ describe('shell bootstrap console', () => {
     },
   )
 
+  it.each(['watchos', 'wearos'] as const)(
+    'defines each console method the developer tools give a level, with that level (%s)',
+    platform => {
+      const lines = run(
+        platform,
+        "console.debug('d', 1); console.log('l'); console.info('i'); console.warn('w'); console.error('e')",
+      )
+      // The levels of the inspector's log events: debug, info, info, warn, error.
+      expect(lines).toEqual(['debug: d 1', 'l', 'i', 'warn: w', 'error: e'])
+    },
+  )
+
   it('prints an Error without a stack as just name and message, next to other args', () => {
     const [line] = run(
       'watchos',

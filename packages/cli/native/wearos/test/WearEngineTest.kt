@@ -145,4 +145,20 @@ class WearEngineTest {
     assertEquals(listOf("console", "timer.set", "fetch", "bridge", "echo"), ops)
     assertEquals("text", value("echoed"))
   }
+
+  @Test
+  fun theBootstrapDefinesEachConsoleMethodWithItsLevel() {
+    val bootstrap = File("src/main/assets/bootstrap.js").readText()
+    assertNull(run(bootstrap))
+    assertNull(
+      run(
+        """
+        var lines = [];
+        __wearHost = function (op, text) { if (op === 'console') lines.push(text) };
+        console.debug('d', 1); console.log('l'); console.info('i'); console.warn('w'); console.error('e');
+        """.trimIndent(),
+      ),
+    )
+    assertEquals("debug: d 1|l|i|warn: w|error: e", value("lines.join('|')"))
+  }
 }

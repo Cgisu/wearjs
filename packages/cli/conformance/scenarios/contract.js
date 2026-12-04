@@ -87,6 +87,11 @@
       function (t) {
         t.note('errorsAfterMissingFunctions', t.errors().length)
       },
+      run('consoleLevels'),
+      function (t) {
+        // The shell's console lines carry the level, info's excepted.
+        t.note('consoleLevels', t.console().slice(-4))
+      },
       function (t) {
         // An answer the bridge cannot parse.
         t.event('Contract', 'run', { case: 'malformed' })

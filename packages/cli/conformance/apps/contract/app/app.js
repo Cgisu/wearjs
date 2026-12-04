@@ -159,6 +159,13 @@ const cases = {
     bridge.call('Contract', 'textArgs', { text: TEXT }).catch(() => undefined)
     console.log(TEXT)
   },
+  // Each console method the developer tools give a level.
+  consoleLevels: () => {
+    console.debug('level', 'debug')
+    console.info('level info')
+    console.warn('level warn')
+    console.error('level error')
+  },
   // Text through a call's answer, an event and a fetch body.
   text: () => {
     bridge.call('Contract', 'text').then(data => {

@@ -53,7 +53,12 @@
     }
     return parts.join(' ')
   }
+  // Each line carries the level the developer tools give the method, except
+  // `info`, the level of `log` and `info`, which carries none.
   global.console = {
+    debug: function () {
+      __wearHost('console', 'debug: ' + joinArgs(arguments))
+    },
     log: function () {
       __wearHost('console', joinArgs(arguments))
     },

@@ -1623,6 +1623,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: `console.debug` was not defined on a watch, so a call threw
+  a `TypeError` there while it worked in the preview. The shells'
+  `bootstrap.js` defines it, and its lines start with `debug: `, as `warn`
+  and `error` lines start with theirs: the level the developer tools give
+  each method.
 - Wear OS: a script that filled the Java heap ended the app. The engine
   stopped an entry at its time limit but caught no `OutOfMemoryError`, and a
   chain of promises in which each one waits for the next can fill the heap

@@ -87,6 +87,11 @@
   { "textArgs": { "same": true, "length": 41 } },
   { "textConsole": true },
   { "errorsAfterMissingFunctions": 0 },
+  { "console": "warn: level warn" },
+  { "console": "error: level error" },
+  {
+    "consoleLevels": ["debug: level debug", "level info", "warn: level warn", "error: level error"]
+  },
   { "call": "Contract.malformed" },
   {
     "malformed": {

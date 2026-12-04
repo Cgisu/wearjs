@@ -238,6 +238,10 @@ const settle = promise =>
   )
 
 async function cases() {
+  console.debug('level debug', 1)
+  console.info('level info')
+  console.warn('level warn')
+  console.error('level error')
   report('bridgeInfo', getBridgeInfo())
 
   const storage = []
@@ -679,6 +683,15 @@ describe('watchos runtime executed on the host', () => {
   // a job the thread lets go of late, before anything else runs.
   runIt(named("sync has let go of the caller's block when it returns"), () => {
     expect(host.lines).toContain('[host sync] 3')
+  })
+
+  runIt(named('prints each console method with the level the developer tools give it'), () => {
+    expect(host.lines.filter(line => /^\[wear js\] (\w+: )?level /.test(line))).toEqual([
+      '[wear js] debug: level debug 1',
+      '[wear js] level info',
+      '[wear js] warn: level warn',
+      '[wear js] error: level error',
+    ])
   })
 
   runIt(named('reports the bridge versions of the script and of the shell'), () => {
