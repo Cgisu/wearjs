@@ -1431,6 +1431,8 @@ describe('wear dev device sessions', () => {
       expect(client.body).toContain('createRelayAdapter')
       expect(client.body).toContain('withMirror')
       expect(client.body).not.toContain(server.deviceToken)
+      // The browser's DevTools panel reads the listed sessions and their routes in the page.
+      expect(client.body).toContain('__WEAR_DEV_SESSIONS__')
     },
     WAIT,
   )

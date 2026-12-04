@@ -456,6 +456,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The `wear dev` page lists its device sessions and their relay routes for
+  the browser's DevTools panel (`globalThis.__WEAR_DEV_SESSIONS__`); the
+  routes and their token stay in the page.
 - The Chrome panel saves and opens session files through the browser's
   download and file chooser; Open a session file is also on the panel's
   page while the tab has no app.

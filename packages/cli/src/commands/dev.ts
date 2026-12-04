@@ -395,6 +395,19 @@ if (tools && typeof tools.mountDevtools === 'function') {
   // the session on show, the inspector (and the mirror it feeds) starts over.
   // This stream only watches (${OBSERVER_PARAM}=${OBSERVER_VALUE}): an editor's command goes
   // to the page's own stream, never here.
+  //
+  // The browser's DevTools panel follows a device session the way this page
+  // does: it reads the sessions listed here and opens the relay routes of
+  // one. The routes carry this page's token, which stays in the page.
+  let listed = []
+  const relayRoutes = config.session && config.session.relay
+  if (relayRoutes) {
+    globalThis.__WEAR_DEV_SESSIONS__ = {
+      list: () => listed.slice(),
+      eventsUrl: id => sessionUrl(relayRoutes.eventsUrl, id),
+      commandsUrl: id => sessionUrl(relayRoutes.commandsUrl, id),
+    }
+  }
   try {
     const connectedAt = {}
     const follow = new EventSource(config.session.eventsUrl + '&${OBSERVER_PARAM}=${OBSERVER_VALUE}')
@@ -402,6 +415,7 @@ if (tools && typeof tools.mountDevtools === 'function') {
       try {
         const data = JSON.parse(message.data)
         if (data.type !== 'sessions') return
+        listed = Array.isArray(data.sessions) ? data.sessions : []
         for (const item of data.sessions) {
           const before = connectedAt[item.id]
           connectedAt[item.id] = item.connectedAt
