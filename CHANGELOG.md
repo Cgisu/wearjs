@@ -482,6 +482,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   shell, `WearSecureStoragePlugin.swift` and `WearSecureStoragePlugin.kt`;
   the watchOS runtime no longer imports Security. The Keychain items, the
   sealed values, the backup exclusion and the failures are unchanged.
+- The native half of the Buttons plugin is its own file in each shell,
+  `WearButtonsPlugin.swift` and `WearButtonsPlugin.kt`. On Wear OS it takes
+  key presses through `runtime.onKeyDown`, stops capturing through
+  `runtime.onScriptReset` and `runtime.onShutdown`; the calls, events and
+  failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

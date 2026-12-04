@@ -3,7 +3,6 @@ import type { WearPluginDescriptor } from '../descriptor'
 /** Button information of the Buttons plugin (WearableButtons). */
 export const WEAR_INPUT_VERSION = '1.2.0'
 
-/** Its watchOS handler is inline in the runtime until the registration step moves it. */
 export const BUTTONS = {
   descriptor: 1,
   name: 'Buttons',
@@ -15,8 +14,14 @@ export const BUTTONS = {
     },
   ],
   js: { api: 'Buttons', dev: 'DevButtons' },
+  watchos: {
+    plugin: 'WearButtonsPlugin',
+    sources: [{ from: 'native/watchos/WearButtonsPlugin.swift' }],
+  },
   wearos: {
+    plugin: 'wearjs.shell.WearButtonsPlugin',
     sources: [
+      { from: 'native/wearos/WearButtonsPlugin.kt' },
       { from: 'native/wearos/WearButtonsModel.kt' },
       { from: 'native/wearos/WearButtonsSource.kt' },
     ],

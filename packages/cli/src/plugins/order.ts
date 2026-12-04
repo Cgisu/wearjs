@@ -49,6 +49,7 @@ export const LIST_ORDER = {
     'sessions',
     'motion',
     'location',
+    'buttons',
     'speech',
     'signIn',
     'attestation',

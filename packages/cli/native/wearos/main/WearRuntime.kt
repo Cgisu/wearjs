@@ -137,9 +137,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if buttons
-    registerButtonsPlugin()
-//#wear end
 //#wear if speech
     registerSpeechPlugin()
 //#wear end
@@ -327,28 +324,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     )
     sessionsSource = source
     registerPlugin("Sessions") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
-//#wear if buttons
-  // ---- built-in Buttons plugin (@wearjs/plugin-buttons), opt-in ----
-
-  private lateinit var buttonsSource: WearButtonsSource
-
-  /**
-   * The calls go to WearButtonsSource (WearButtonsSource.kt). Presses come from
-   * the activity's key presses (onKeyDown) and leave through emitPluginEvent.
-   */
-  private fun registerButtonsPlugin() {
-    val source = WearButtonsSource(appContext) { event, dataJson ->
-      emitPluginEvent("Buttons", event, dataJson)
-    }
-    buttonsSource = source
-    // A reloaded script captures the buttons only once it listens again.
-    scriptResetHooks.add { source.detach() }
-    // While the script listens, the multifunction buttons are its own.
-    onKeyDown { keyCode, event -> source.onKey(keyCode, event) }
-    registerPlugin("Buttons") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 
 //#wear end
@@ -597,9 +572,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if location
     locationSource.detach()
-//#wear end
-//#wear if buttons
-    buttonsSource.detach()
 //#wear end
 //#wear if speech
     speechSource.shutdown()

@@ -193,9 +193,6 @@ final class WearRuntime {
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if buttons
-    registerButtonsPlugin()
-//#wear end
 //#wear if speech
     registerSpeechPlugin()
 //#wear end
@@ -788,23 +785,6 @@ final class WearRuntime {
     }
     registerPlugin("Location") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if buttons
-  // MARK: - built-in Buttons plugin (@wearjs/plugin-buttons), opt-in
-
-  /// watchOS gives apps no hardware buttons: the list is empty and capture
-  /// has nothing to capture. Double Tap reaches a button through its
-  /// primaryAction prop instead.
-  private func registerButtonsPlugin() {
-    registerPlugin("Buttons") { method, _, complete in
-      switch method {
-      case "getButtons": complete(.json("{\"buttons\":[]}"))
-      case "setCapture": complete(.ok)
-      default: complete(.fail(.notImplemented, "Buttons.\(method) is not supported"))
-      }
     }
   }
 

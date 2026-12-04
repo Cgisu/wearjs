@@ -41,7 +41,8 @@ describe('buttons capability off', () => {
     expect(wearos.filter(f => /WearButtons/.test(f.path))).toEqual([])
     expect(text(wearos, 'app/build.gradle')).not.toContain('wear-input')
     const runtime = text(wearos, 'WearRuntime.kt')
-    expect(runtime).not.toContain('registerButtonsPlugin')
+    expect(runtime).not.toContain('Buttons')
+    expect(text(wearos, 'WearPlugins.kt')).not.toContain('Buttons')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(wearos, 'WearGenerated.kt')).toContain(
       disabledEntry('wearos', 'Buttons', 'buttons'),
@@ -50,9 +51,10 @@ describe('buttons capability off', () => {
     expect(runtime).not.toContain('source.onKey(')
     // The primary action keeps the first multifunction button without the plugin.
     expect(activity).toContain('KeyEvent.KEYCODE_STEM_1')
-    expect(text(generate('watchos', caps), 'WearRuntime.swift')).not.toContain(
-      'registerButtonsPlugin',
-    )
+    const watchos = generate('watchos', caps)
+    expect(watchos.filter(f => /WearButtons/.test(f.path))).toEqual([])
+    expect(text(watchos, 'WearRuntime.swift')).not.toContain('Buttons')
+    expect(text(watchos, 'WearPlugins.swift')).not.toContain('Buttons')
   })
 })
 
@@ -60,7 +62,7 @@ describe('buttons capability on, Wear OS', () => {
   const files = generate('wearos', { buttons: true })
 
   it('adds the sources, the JVM test and wear-input', () => {
-    for (const name of ['WearButtonsModel.kt', 'WearButtonsSource.kt']) {
+    for (const name of ['WearButtonsPlugin.kt', 'WearButtonsModel.kt', 'WearButtonsSource.kt']) {
       expect(files.some(f => f.path === SRC + name)).toBe(true)
     }
     expect(files.some(f => f.path === `${TESTS}WearButtonsModelTest.kt`)).toBe(true)
@@ -70,25 +72,32 @@ describe('buttons capability on, Wear OS', () => {
     expect(WEAR_INPUT_VERSION).toBe('1.2.0')
   })
 
-  it('registers the handler and detaches it with the script', () => {
-    const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('    registerButtonsPlugin()\n')
-    expect(runtime).toContain(
-      'registerPlugin("Buttons") { method, argsJson, complete -> source.handle(method, argsJson, complete) }',
+  it('registers the handler from its own file and detaches it with the activity', () => {
+    const plugin = text(files, `${SRC}WearButtonsPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      '  wearjs.shell.WearButtonsPlugin.register(runtime)\n',
     )
-    expect(runtime).toContain('emitPluginEvent("Buttons", event, dataJson)')
-    expect(runtime).toContain('    buttonsSource.detach()\n')
+    expect(plugin).toContain(
+      'runtime.registerPlugin("Buttons") { method, argsJson, complete -> source.handle(method, argsJson, complete) }',
+    )
+    expect(plugin).toContain('runtime.emitPluginEvent("Buttons", event, dataJson)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).not.toContain('Buttons')
+    expect(runtime).not.toContain('buttonsSource')
   })
 
   it('stops capturing when a development reload replaces the script', () => {
-    expect(text(files, 'WearRuntime.kt')).toContain('scriptResetHooks.add { source.detach() }')
+    expect(text(files, `${SRC}WearButtonsPlugin.kt`)).toContain(
+      'runtime.onScriptReset { source.detach() }',
+    )
     expect(text(files, 'WearDevChannel.kt')).toContain('scriptResetHooks.forEach { it() }')
   })
 
   it('asks the plugin first, then the primary action, then the system', () => {
     const activity = text(files, 'MainActivity.kt')
-    expect(text(files, 'WearRuntime.kt')).toContain(
-      'onKeyDown { keyCode, event -> source.onKey(keyCode, event) }',
+    expect(text(files, `${SRC}WearButtonsPlugin.kt`)).toContain(
+      'runtime.onKeyDown { keyCode, event -> source.onKey(keyCode, event) }',
     )
     const plugin = activity.indexOf('if (runtime.keyDown(keyCode, event)) return true')
     const primary = activity.indexOf('KeyEvent.KEYCODE_STEM_1 && event.repeatCount == 0')
@@ -111,10 +120,13 @@ describe('buttons capability on, Wear OS', () => {
 })
 
 describe('buttons capability on, watchOS', () => {
-  it('answers with no buttons and accepts capture', () => {
-    const runtime = text(generate('watchos', { buttons: true }), 'WearRuntime.swift')
-    expect(runtime).toContain('registerButtonsPlugin()')
-    expect(runtime).toContain('case "getButtons": complete(.json("{\\"buttons\\":[]}"))')
-    expect(runtime).toContain('case "setCapture": complete(.ok)')
+  it('answers with no buttons and accepts capture, from its own file', () => {
+    const files = generate('watchos', { buttons: true })
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearButtonsPlugin.register(runtime)\n')
+    expect(text(files, 'WearRuntime.swift')).not.toContain('Buttons')
+    const plugin = text(files, 'Sources/WearButtonsPlugin.swift')
+    expect(plugin).toContain('runtime.registerPlugin("Buttons")')
+    expect(plugin).toContain('case "getButtons": complete(.json("{\\"buttons\\":[]}"))')
+    expect(plugin).toContain('case "setCapture": complete(.ok)')
   })
 })
