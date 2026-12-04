@@ -241,8 +241,8 @@ around it. In order:
   drops the lowering stage from `wear sync`. The aim is one engine and one
   language level on every platform. The conformance set shows what the
   present pair costs an app: the lowering stage needs a class transform and
-  cannot keep a subclass of `Map`, `Set` or `Promise`, and the library floor
-  differs per engine. The decision is taken on the conformance
+  cannot keep a subclass of `Date`, and the library floor differs per
+  engine. The decision is taken on the conformance
   results and on start time, action round trips, memory and download size
   measured on watches.
 - **Wear OS renderer on Material 3** — the Compose for Wear OS Material

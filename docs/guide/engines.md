@@ -23,6 +23,7 @@ The pipeline rewrites syntax. Apart from the four small helpers of the class tra
 The ES5 lowering turns a class into a function. Without help, a subclass constructor calls its parent as a function, and a `super` property becomes a property of the parent's prototype. The transform of stage 2 gives these classes the behaviour they have in the source:
 
 - A class that extends `Error`, an error type such as `TypeError`, `Array` or `RegExp`: its instances are `instanceof` the class and its parents, have its methods, and keep their `name`, `message` and `stack`. A subclass of `Array` is an array (`Array.isArray`), and its statics such as `from` and `of` make instances of the subclass. `map`, `filter` and `slice` of such an array make instances of the subclass on watchOS; on Wear OS they return plain arrays, because Rhino 1.7.15.1 does not use `Symbol.species`. One difference remains: `Object.getPrototypeOf(TheClass)` is a function placed between the class and the built-in, not the built-in itself.
+- A class that extends `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, a typed array, `ArrayBuffer` or `DataView`: these built-ins refuse a call without `new`, so the transform constructs them with `new`. The instances are `instanceof` the class and have its methods; `then` of a `Promise` subclass, its statics such as `resolve` and `all`, and `await` keep the subclass.
 - A getter or a setter reached through `super` (`super.label`, `super.value = next`, `super.count += 1`) runs with the instance as `this`, also inside an arrow function, a generator, an `async` method or an async generator. A setter reached through `super` writes on the instance, not on the parent's prototype.
 - A class keeps its name, also a class expression assigned to a variable (`const Named = class extends Base {}`), which is named after the variable as the engine names it. One case differs: an anonymous class expression that reads or writes a `super` property and is not assigned to a variable, such as a class returned from a function or passed as an argument, is named `__wearClass<n>`, where the source gives it no name (`''`).
 
@@ -54,24 +55,18 @@ defineApp({
 // expect: Errors
 ```
 
-Some classes cannot be lowered to ES5: the lowered constructor calls its parent without `new`, which some built-ins refuse and others answer with a primitive value, and `Reflect.construct`, which could call them with it, is missing on Rhino. `wear sync` and `wear sync --check` report each one as a warning, with its file, line and column, and `wear sync` writes the bundle:
+Some classes cannot be lowered to ES5. `wear sync` and `wear sync --check` report each one as a warning, with its file, line and column, and `wear sync` writes the bundle:
 
-- A class that extends `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, a typed array, `ArrayBuffer` or `DataView` fails when it is constructed. Keep the built-in in a field of the class instead.
-
-  ```text message
-  A class that extends <name> cannot be lowered to ES5: constructing it fails on the watch engines. Keep a <name> in a field instead of extending it.
-  ```
-
-- A class that extends `Date`, `String`, `Number` or `Boolean` makes plain objects, on which the methods of the built-in fail. Keep the value in a field of the class instead.
+- A class that extends `Date`, `String`, `Number` or `Boolean` makes plain objects, on which the methods of the built-in fail: the lowered constructor calls the built-in without `new`, and these answer with a primitive value. Keep the value in a field of the class instead.
 
   ```text message
   A class that extends <name> cannot be lowered to ES5: its instances are not <name> objects on the watch engines, so the methods of <name> fail on them. Keep a <name> in a field instead of extending it.
   ```
 
-- A class whose parent is `Error`, `Array` or `RegExp` under another name (`const Failure = Error`, `globalThis.Error`) is not changed by the transform: its instances lose its methods and `instanceof`. Write the built-in's own name after `extends`.
+- A class whose parent is a built-in under another name (`const Failure = Error`, `globalThis.Map`) is not changed by the transform: its instances lose its methods and `instanceof`, or constructing it fails. Write the built-in's own name after `extends`.
 
   ```text message
-  A class that extends <alias>, another name for <name>, loses its methods and instanceof after the lowering to ES5. Extend <name> by its own name.
+  A class that extends <alias>, another name for <name>, does not work after the lowering to ES5. Extend <name> by its own name.
   ```
 
 - A logical assignment to a `super` property (`super.x ||= y`, `&&=`, `??=`) is rewritten by stage 1 into a form that fails when it runs.

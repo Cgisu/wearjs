@@ -13,8 +13,9 @@ import { declaredNames } from './engine-facts'
  *   the parent's prototype: `instanceof` the subclass is false and the
  *   subclass's methods are missing. `Map`, `Set`, `WeakMap`, `WeakSet`,
  *   `Promise`, the typed arrays, `ArrayBuffer` and `DataView` refuse a call
- *   without `new`. `Date`, `String`, `Number` and `Boolean` return a
- *   primitive, so the instance is a plain object that their methods refuse.
+ *   without `new`, so constructing the subclass throws. `Date`, `String`,
+ *   `Number` and `Boolean` return a primitive, so the instance is a plain
+ *   object that their methods refuse.
  * - A `super` property that is read or written (not called) becomes a
  *   property of the parent's prototype: a getter runs with `this` set to that
  *   prototype, and a setter writes on it, for every instance.
@@ -22,14 +23,15 @@ import { declaredNames } from './engine-facts'
  * `classLowering` is a transformer that runs before the compiler's own
  * (`transformers.before`), on esbuild's ES2017 output: a class that extends
  * `Error`, an error subtype, `Array` or `RegExp` by its name extends
- * `__wearBuiltin(<name>)` instead, and a `super` property read or write goes
+ * `__wearBuiltin(<name>)` instead, one that extends a built-in that needs
+ * `new` extends `__wearBuiltin(<name>, true)`, and a `super` property read
+ * or write goes
  * through `__wearSuperGet` / `__wearSuperSet` with the instance. The helpers
  * are ES5 text that the bundler places in front of the bundle
  * (`WEAR_LOWERING_HELPERS`), so the maps of a development bundle count them.
  * What the transform cannot lower is reported, as a warning: a class that
- * extends one of the other built-ins above (Rhino has no
- * `Reflect.construct`), and a class whose parent is a built-in reached
- * through another name.
+ * extends `Date`, `String`, `Number` or `Boolean`, and a class whose parent
+ * is a built-in reached through another name.
  */
 
 /** Built-ins whose subclasses `__wearBuiltin` lowers: called as a function, each returns a new object. */
@@ -46,8 +48,12 @@ export const WRAPPED_BUILTINS: readonly string[] = [
   'RegExp',
 ]
 
-/** Built-ins that throw when called without `new`, so a lowered subclass cannot construct them. */
-export const UNLOWERABLE_BUILTINS: readonly string[] = [
+/**
+ * Built-ins that throw when called without `new`: `__wearBuiltin(<name>, true)`
+ * constructs them with `new` through a bound function, which ES5 has (Rhino
+ * has no `Reflect.construct`).
+ */
+export const CONSTRUCTED_BUILTINS: readonly string[] = [
   'Map',
   'Set',
   'WeakMap',
@@ -84,9 +90,10 @@ const HELPER = {
  * `Object.getOwnPropertyDescriptor` and `Object.defineProperty`, which each
  * engine has.
  *
- * - `__wearBuiltin(Base)`: a function whose `prototype` is `Base.prototype`
- *   and whose own prototype is `Base` (the statics and `Symbol.species` are
- *   inherited). It calls `Base` and gives the result the prototype of the
+ * - `__wearBuiltin(Base, construct)`: a function whose `prototype` is
+ *   `Base.prototype` and whose own prototype is `Base` (the statics and
+ *   `Symbol.species` are inherited). It calls `Base`, with `new` when
+ *   `construct` is true, and gives the result the prototype of the
  *   object under construction, which is the prototype of the class that
  *   `new` named, at every depth of subclassing. An error's `stack` is made
  *   a plain value first: Rhino computes it when it is read and fails with a
@@ -102,10 +109,17 @@ const HELPER = {
  *   `__wearSuperSet`, the target of a destructuring assignment.
  */
 export const WEAR_LOWERING_HELPERS = [
-  `var ${HELPER.builtin} = function (Base) {`,
+  `var ${HELPER.builtin} = function (Base, construct) {`,
   '  var setProto = Object.setPrototypeOf || function (o, p) { o.__proto__ = p; return o; };',
   '  function Wrapped() {',
-  '    var made = Base.apply(this, arguments);',
+  '    var made;',
+  '    if (construct) {',
+  '      var bound = [null];',
+  '      for (var i = 0; i < arguments.length; i++) bound.push(arguments[i]);',
+  '      made = new (Function.prototype.bind.apply(Base, bound))();',
+  '    } else {',
+  '      made = Base.apply(this, arguments);',
+  '    }',
   '    var stack = Object.getOwnPropertyDescriptor(made, "stack");',
   '    if (stack && stack.configurable && !stack.get && !stack.set) {',
   '      Object.defineProperty(made, "stack", { value: made.stack, writable: true, enumerable: stack.enumerable, configurable: true });',
@@ -151,17 +165,13 @@ export interface UnloweredClass {
   end: number
 }
 
-/** The warning for a class that extends a built-in that refuses a call without `new`. */
-export const unlowerableMessage = (name: string): string =>
-  `A class that extends ${name} cannot be lowered to ES5: constructing it fails on the watch engines. Keep a ${name} in a field instead of extending it.`
-
 /** The warning for a class that extends a built-in that returns a primitive when called without `new`. */
 export const primitiveParentMessage = (name: string): string =>
   `A class that extends ${name} cannot be lowered to ES5: its instances are not ${name} objects on the watch engines, so the methods of ${name} fail on them. Keep a ${name} in a field instead of extending it.`
 
 /** The warning for a class whose parent is a lowered built-in reached through another name. */
 export const aliasedParentMessage = (written: string, name: string): string =>
-  `A class that extends ${written}, another name for ${name}, loses its methods and instanceof after the lowering to ES5. Extend ${name} by its own name.`
+  `A class that extends ${written}, another name for ${name}, does not work after the lowering to ES5. Extend ${name} by its own name.`
 
 /**
  * The warning for a logical assignment to a `super` property, which esbuild
@@ -244,7 +254,7 @@ export function classLowering(unlowered: UnloweredClass[]): ts.TransformerFactor
     const declared = declaredNames(source)
     const aliases = aliasesOf(source)
     const wrapped = new Set(WRAPPED_BUILTINS.filter(name => !declared.has(name)))
-    const unlowerable = new Set(UNLOWERABLE_BUILTINS.filter(name => !declared.has(name)))
+    const constructed = new Set(CONSTRUCTED_BUILTINS.filter(name => !declared.has(name)))
     const primitive = new Set(PRIMITIVE_BUILTINS.filter(name => !declared.has(name)))
 
     /** The built-in that `expression` names through a variable or `globalThis`, if it does. */
@@ -278,9 +288,15 @@ export function classLowering(unlowered: UnloweredClass[]): ts.TransformerFactor
 
     /** The parent expression of a class, wrapped or reported. */
     const lowerHeritage = (expression: ts.Expression): ts.Expression => {
-      if (ts.isIdentifier(expression) && wrapped.has(expression.text)) {
+      if (
+        ts.isIdentifier(expression) &&
+        (wrapped.has(expression.text) || constructed.has(expression.text))
+      ) {
+        const args: ts.Expression[] = constructed.has(expression.text)
+          ? [expression, f.createTrue()]
+          : [expression]
         return ts.setTextRange(
-          f.createCallExpression(f.createIdentifier(HELPER.builtin), undefined, [expression]),
+          f.createCallExpression(f.createIdentifier(HELPER.builtin), undefined, args),
           expression,
         )
       }
@@ -288,11 +304,9 @@ export function classLowering(unlowered: UnloweredClass[]): ts.TransformerFactor
         ts.isIdentifier(expression) && !declared.has(expression.text)
           ? (aliasTarget(expression) ?? expression.text)
           : aliasTarget(expression)
-      if (target !== undefined && unlowerable.has(target)) {
-        report(unlowerableMessage(target), expression)
-      } else if (target !== undefined && primitive.has(target)) {
+      if (target !== undefined && primitive.has(target)) {
         report(primitiveParentMessage(target), expression)
-      } else if (target !== undefined && wrapped.has(target)) {
+      } else if (target !== undefined && (wrapped.has(target) || constructed.has(target))) {
         report(aliasedParentMessage(expression.getText(source), target), expression)
       }
       return expression

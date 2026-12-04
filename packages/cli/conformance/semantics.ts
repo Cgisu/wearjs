@@ -144,6 +144,92 @@ results.regexpSubclass = measured(() => {
   }
 })
 
+class Bag extends Map<string, number> {
+  total(): number {
+    let sum = 0
+    this.forEach(value => {
+      sum += value
+    })
+    return sum
+  }
+}
+
+class Tags extends Set<string> {
+  list(): string {
+    const out: string[] = []
+    this.forEach(value => out.push(value))
+    return out.join()
+  }
+}
+
+class Notes extends WeakMap<object, string> {}
+class Seen extends WeakSet<object> {}
+
+results.collectionSubclass = {
+  map: measured(() => {
+    const bag = new Bag([
+      ['a', 1],
+      ['b', 2],
+    ])
+    bag.set('c', 3)
+    return [bag instanceof Bag, bag instanceof Map, bag.size, bag.total(), bag.get('a')]
+  }),
+  set: measured(() => {
+    const tags = new Tags(['x', 'y', 'x'])
+    return [tags instanceof Tags, tags instanceof Set, tags.size, tags.list()]
+  }),
+  weak: measured(() => {
+    const key = {}
+    const notes = new Notes([[key, 'note']])
+    const seen = new Seen([key])
+    return [notes instanceof Notes, notes.get(key), seen instanceof Seen, seen.has(key)]
+  }),
+}
+
+class Bytes extends Uint8Array {
+  first(): number {
+    return this[0]
+  }
+}
+
+class Buffer extends ArrayBuffer {}
+class View extends DataView {}
+
+results.binarySubclass = {
+  typedArray: measured(() => {
+    const bytes = new Bytes(3)
+    bytes[0] = 300
+    return [bytes instanceof Bytes, bytes instanceof Uint8Array, bytes.length, bytes.first()]
+  }),
+  buffer: measured(() => {
+    const buffer = new Buffer(4)
+    const view = new View(buffer)
+    view.setUint8(1, 7)
+    return [
+      buffer instanceof Buffer,
+      buffer.byteLength,
+      view instanceof View,
+      new Uint8Array(buffer)[1],
+    ]
+  }),
+}
+
+class Task<T> extends Promise<T> {
+  label(): string {
+    return 'task'
+  }
+}
+
+const task = measured(() => new Task<number>(resolve => resolve(2)))
+results.promiseSubclass = measured(() => {
+  const made = task as Task<number>
+  return {
+    instance: [made instanceof Task, made instanceof Promise, made.label()],
+    then: measured(() => made.then(value => value) instanceof Task),
+    resolve: measured(() => Task.resolve(1) instanceof Task),
+  }
+})
+
 class Counter {
   protected stored = 0
   get value(): number {
@@ -343,6 +429,15 @@ async function steps(): Promise<string[]> {
   order.push(all.join('+'))
   const settled = await Promise.allSettled([Promise.resolve('ok'), Promise.reject(new Error('no'))])
   results.allSettled = settled.map(entry => entry.status)
+  results.promiseSubclassAsync = await (async () => {
+    try {
+      const doubled = await (task as Task<number>).then(value => value * 2)
+      const all = await Task.all([1, Task.resolve(2)])
+      return { doubled, all }
+    } catch (error) {
+      return `throws ${(error as Error).name}: ${(error as Error).message}`
+    }
+  })()
   results.superInAsync = await doubling.later().then(
     value => value,
     (error: Error) => `throws ${error.name}: ${error.message}`,

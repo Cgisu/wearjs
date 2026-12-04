@@ -246,6 +246,13 @@
         "match": ["1", "22"],
         "exec": "b"
       },
+      "collectionSubclass": {
+        "map": [true, true, 3, 6, 1],
+        "set": [true, true, 2, "x,y"],
+        "weak": [true, "note", true, true]
+      },
+      "binarySubclass": { "typedArray": [true, true, 3, 44], "buffer": [true, 4, true, 7] },
+      "promiseSubclass": { "instance": [true, true, "task"], "then": true, "resolve": true },
       "superAccessors": { "setter": [6, 0], "onParentPrototype": false, "compound": 7, "arrow": 7 },
       "iteration": ["a=1", "b=2", "x", "y", "0", "1", "2", "p", "q"],
       "spreadAndDestructuring": {
@@ -309,6 +316,7 @@
         "parse": { "a": [1, { "b": null }] }
       },
       "allSettled": ["fulfilled", "rejected"],
+      "promiseSubclassAsync": { "doubled": 4, "all": [1, 2] },
       "superInAsync": 7,
       "async": ["start", "resolved", "caught E_REJ true", "1+2+3", "settled"],
       "jobOrder": ["sync", "job 1", "job 2"]

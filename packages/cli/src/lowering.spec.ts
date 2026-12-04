@@ -10,7 +10,6 @@ import {
   aliasedParentMessage,
   logicalSuperMessage,
   primitiveParentMessage,
-  unlowerableMessage,
   WEAR_LOWERING_HELPERS,
 } from './lowering'
 import { parseSourceMap } from './source-map'
@@ -142,6 +141,79 @@ describe('the class transform of the ES5 lowering', () => {
     `)
     expect(result.instance).toEqual([true, true, true])
     expect(result.species).toEqual([true, 12, true, 5])
+  })
+
+  it('constructs a subclass of Map, Set, WeakMap and WeakSet with new', async () => {
+    const result = await sameAsNative(`
+      class Bag extends Map {
+        total() { let sum = 0; this.forEach(value => { sum += value }); return sum }
+      }
+      class Tags extends Set {
+        list() { return [...this].join() }
+      }
+      class Notes extends WeakMap {}
+      class Seen extends WeakSet {}
+      const bag = new Bag([['a', 1], ['b', 2]])
+      bag.set('c', 3)
+      const key = {}
+      const notes = new Notes([[key, 'note']])
+      const seen = new Seen([key])
+      globalThis.result = {
+        map: [bag instanceof Bag, bag instanceof Map, bag.size, bag.total(), bag.get('a')],
+        set: [new Tags(['x', 'y', 'x']) instanceof Tags, new Tags(['x', 'y', 'x']).list()],
+        weak: [notes instanceof Notes, notes.get(key), seen instanceof Seen, seen.has(key)],
+      }
+    `)
+    expect(result.map).toEqual([true, true, 3, 6, 1])
+  })
+
+  it('constructs a subclass of Promise whose then, statics and await keep the subclass', async () => {
+    const result = await sameAsNative(`
+      class Task extends Promise {
+        label() { return 'task' }
+      }
+      const task = new Task(resolve => resolve(2))
+      const next = task.then(value => value * 2)
+      const result = {
+        instance: [task instanceof Task, task instanceof Promise, task.label()],
+        species: [next instanceof Task, Task.resolve(1) instanceof Task],
+      }
+      ;(async () => {
+        result.value = await next
+        result.all = await Task.all([1, Task.resolve(2)])
+        globalThis.result = result
+      })()
+    `)
+    expect(result).toEqual({
+      instance: [true, true, 'task'],
+      species: [true, true],
+      value: 4,
+      all: [1, 2],
+    })
+  })
+
+  it('constructs a subclass of a typed array, ArrayBuffer and DataView with new', async () => {
+    await sameAsNative(`
+      class Bytes extends Uint8Array {
+        first() { return this[0] }
+      }
+      class Buffer extends ArrayBuffer {}
+      class View extends DataView {}
+      const bytes = new Bytes(3)
+      bytes[0] = 300
+      const buffer = new Buffer(4)
+      const view = new View(buffer)
+      view.setUint8(1, 7)
+      globalThis.result = [
+        bytes instanceof Bytes,
+        bytes.length,
+        bytes.first(),
+        buffer instanceof Buffer,
+        buffer.byteLength,
+        view instanceof View,
+        new Uint8Array(buffer)[1],
+      ]
+    `)
   })
 
   it('keeps a subclass of RegExp: instanceof, methods and the string methods that take it', async () => {
@@ -387,15 +459,6 @@ describe('what the class transform cannot lower', () => {
     }))
   }
 
-  it.each(['Map', 'Set', 'WeakMap', 'WeakSet', 'Promise', 'Uint8Array'])(
-    'reports a class that extends %s',
-    name => {
-      expect(found(`class Mine extends ${name} {}\nglobalThis.result = new Mine()`)).toEqual([
-        { message: unlowerableMessage(name), text: name },
-      ])
-    },
-  )
-
   it.each(['Date', 'String', 'Number', 'Boolean'])('reports a class that extends %s', name => {
     expect(found(`class Mine extends ${name} {}\nglobalThis.result = new Mine()`)).toEqual([
       { message: primitiveParentMessage(name), text: name },
@@ -411,15 +474,6 @@ describe('what the class transform cannot lower', () => {
     expect(await run(lower(source).outputText, { lowered: true })).toBe('TypeError')
   })
 
-  it('fails when such a class is constructed after the lowering', async () => {
-    const source = `
-      class Bag extends Map {}
-      try { new Bag(); globalThis.result = 'constructed' } catch (error) { globalThis.result = error.name }
-    `
-    expect(await run(bundle(source, 'esnext'), { lowered: false })).toBe('constructed')
-    expect(await run(lower(source).outputText, { lowered: true })).toBe('TypeError')
-  })
-
   it('reports a parent reached through another name', () => {
     expect(
       found(`
@@ -432,7 +486,7 @@ describe('what the class transform cannot lower', () => {
     ).toEqual([
       { message: aliasedParentMessage('Failure', 'Error'), text: 'Failure' },
       { message: aliasedParentMessage('globalThis.Error', 'Error'), text: 'globalThis.Error' },
-      { message: unlowerableMessage('Set'), text: 'globalThis.Set' },
+      { message: aliasedParentMessage('globalThis.Set', 'Set'), text: 'globalThis.Set' },
     ])
   })
 
@@ -479,21 +533,21 @@ describe('the warnings of wear sync for what the transform cannot lower', () => 
     fs.mkdirSync(path.join(dir, 'app'))
     fs.writeFileSync(
       path.join(dir, 'app', 'app.js'),
-      "import { Bag } from './bag'\nconsole.log('first line')\nconsole.log(new Bag())\n",
+      "import { Day } from './day'\nconsole.log('first line')\nconsole.log(new Day())\n",
     )
     fs.writeFileSync(
-      path.join(dir, 'app', 'bag.js'),
-      '// A bag of values.\nexport class Bag extends Map {}\n',
+      path.join(dir, 'app', 'day.js'),
+      '// A day of the calendar.\nexport class Day extends Date {}\n',
     )
   })
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
   const problem = {
-    message: unlowerableMessage('Map'),
-    file: 'app/bag.js',
+    message: primitiveParentMessage('Date'),
+    file: 'app/day.js',
     line: 2,
     column: 26,
-    length: 3,
+    length: 4,
   }
   const expected = { level: 'warning', ...problem }
 

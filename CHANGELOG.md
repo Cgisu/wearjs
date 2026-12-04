@@ -1558,12 +1558,16 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   behaviour of the source, with four ES5 helpers in the bundle's banner; on
   Wear OS, `map`, `filter` and `slice` of an `Array` subclass still return
   plain arrays, because Rhino does not use `Symbol.species`.
+- `@wearjs/cli`: a class that extends `Map`, `Set`, `WeakMap`, `WeakSet`,
+  `Promise`, a typed array, `ArrayBuffer` or `DataView` threw when it was
+  constructed in the ES5 bundle of `wear sync`. The lowering now constructs
+  these built-ins with `new` through a bound function; the instances have
+  the subclass's methods, and `then`, `resolve` and `all` of a `Promise`
+  subclass keep the subclass.
 - `@wearjs/cli`: `wear sync` reported nothing about the classes that the ES5
-  lowering cannot keep. A class that extends `Map`, `Set`, `WeakMap`,
-  `WeakSet`, `Promise`, a typed array, `ArrayBuffer`, `DataView`, `Date`,
-  `String`, `Number` or `Boolean`, a parent `Error`, `Array` or `RegExp`
-  reached through another name, and a logical assignment to a `super`
-  property are now warnings of `wear sync` and findings of
+  lowering cannot keep. A class that extends `Date`, `String`, `Number` or
+  `Boolean`, a parent built-in reached through another name, and a logical
+  assignment to a `super` property are now warnings of `wear sync` and findings of
   `wear sync --check`, with their file, line and column.
 - watchOS Health: a workout could be left running with no way to stop it
   from the app. A workout session outlives the app's process, and the system
