@@ -509,6 +509,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   as text; `--no-color` and `NO_COLOR` turn colour off.
 - The logo, as SVG files for light and dark backgrounds, in
   `docs/assets/logo/`.
+- Inspector: a Layout warning marks a node that its row or stack cannot
+  hold, and a row of more than three nodes besides spacers or of three
+  buttons when one shows its label, with the rule and what the renderers
+  draw instead. The outline's warning filter includes them.
 - `@wearjs/ui`: the `row` node (`WRow`) places nodes side by side. `gap`,
   `align` (`top`, `center`, `bottom`) and `arrange` (`equal`, `start`,
   `center`, `end`) are names; a `WSpacer` in a row takes the width its

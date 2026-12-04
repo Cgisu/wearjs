@@ -1,3 +1,4 @@
+import type { ContainmentProblem } from '@wearjs/ui/schema'
 import { nodeReference, platformSupport } from './reference'
 import type { NodeWarning, PlatformSupport, TreeNode } from './types'
 
@@ -10,6 +11,28 @@ const joinNames = (names: readonly string[]): string =>
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 
 const blank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
+
+/**
+ * A broken containment rule as a warning: the rule's sentence and what the
+ * renderers draw instead. A problem of a child is shown on the child, one of
+ * the body as a whole on its container.
+ */
+export function structureWarning(problem: ContainmentProblem): NodeWarning {
+  const sentence = problem.message.charAt(0).toUpperCase() + problem.message.slice(1)
+  const drawn =
+    problem.prop === 'height'
+      ? 'An image in a row needs a height; the renderers draw it as unsupported.'
+      : problem.prop === 'type'
+        ? `${sentence}; the renderers draw it as unsupported.`
+        : problem.message.indexOf('buttons') >= 0
+          ? `${sentence}; the renderers draw the buttons after the second as unsupported.`
+          : `${sentence}; the renderers draw the first three and one unsupported placeholder for the rest.`
+  return {
+    kind: 'structure',
+    ...(problem.prop === 'body' ? {} : { prop: problem.prop }),
+    message: drawn,
+  }
+}
 
 /**
  * What a node's renderers will not draw as authored, and controls without an
@@ -71,7 +94,7 @@ export function nodeWarnings(node: TreeNode): NodeWarning[] {
       }.`,
     })
   }
-  return warnings
+  return [...warnings, ...(node.structure ?? [])]
 }
 
 /** The warnings of every node that has any, by path. */

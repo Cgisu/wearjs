@@ -1,4 +1,4 @@
-import { NODE_KEY_MAX_LENGTH, NODE_SPECS } from '@wearjs/ui/schema'
+import { NODE_KEY_MAX_LENGTH, NODE_SPECS, containmentProblems } from '@wearjs/ui/schema'
 import type { NodeSpec, NodeTypeName } from '@wearjs/ui/schema'
 import {
   LIST_ITEM_TYPE,
@@ -9,8 +9,15 @@ import {
 } from './reference'
 import type { DispatchActionCommand } from '@wearjs/core/devtools'
 import type { ParseResult } from './input'
-import { nodeWarnings } from './warnings'
-import type { NodeAction, NodeDetails, NumberInput, PropDetail, TreeNode } from './types'
+import { nodeWarnings, structureWarning } from './warnings'
+import type {
+  NodeAction,
+  NodeDetails,
+  NodeWarning,
+  NumberInput,
+  PropDetail,
+  TreeNode,
+} from './types'
 
 const SPECS: Readonly<Record<string, NodeSpec>> = NODE_SPECS
 const LABEL_LIMIT = 80
@@ -204,7 +211,17 @@ export function bodySegments(nodes: readonly unknown[]): string[] {
   })
 }
 
-function build(value: unknown, path: string, renderId: number | undefined): TreeNode {
+/**
+ * One node of the outline. `inRow` is true below a row, and `structure` holds
+ * the containment rules the node breaks where it sits.
+ */
+function build(
+  value: unknown,
+  path: string,
+  renderId: number | undefined,
+  inRow = false,
+  structure: readonly NodeWarning[] = [],
+): TreeNode {
   const raw = isRecord(value) ? value : {}
   const type = typeof raw.type === 'string' ? raw.type : 'unknown'
   const spec = isKnownNodeType(type) ? SPECS[type] : undefined
@@ -216,14 +233,25 @@ function build(value: unknown, path: string, renderId: number | undefined): Tree
     }
   }
   let rowsCarryAction = false
+  const own: NodeWarning[] = []
   if (spec) {
     for (const name of Object.keys(spec.props)) {
       const kind = spec.props[name].kind
       const list = raw[name]
       if (kind === 'nodes' && Array.isArray(list)) {
         const segments = bodySegments(list)
+        const problems = containmentProblems(type, list, inRow)
+        own.push(...problems.filter(p => p.index === undefined).map(structureWarning))
         list.forEach((child, i) =>
-          children.push(build(child, childPath(path, name, segments[i]), renderId)),
+          children.push(
+            build(
+              child,
+              childPath(path, name, segments[i]),
+              renderId,
+              inRow || type === 'row',
+              problems.filter(p => p.index === i).map(structureWarning),
+            ),
+          ),
         )
       } else if (kind === 'items' && Array.isArray(list)) {
         rowsCarryAction = true
@@ -243,6 +271,7 @@ function build(value: unknown, path: string, renderId: number | undefined): Tree
     }
   }
   const action = rowsCarryAction ? undefined : actionFor(type, raw, renderId)
+  const broken = [...structure, ...own]
   return {
     path,
     type,
@@ -250,6 +279,7 @@ function build(value: unknown, path: string, renderId: number | undefined): Tree
     props,
     children,
     ...(action ? { action } : {}),
+    ...(broken.length > 0 ? { structure: broken } : {}),
   }
 }
 

@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { describeOutcome, formatValue, numberCommand } from '../model'
-import type { NodeDetails } from '../model'
+import type { NodeDetails, NodeWarningKind } from '../model'
 import { useDevtools } from './context'
 
 const props = defineProps<{ details: NodeDetails }>()
+
+/** The heading of each kind of warning. */
+const WARNING_KINDS: Record<NodeWarningKind, string> = {
+  platform: 'Platforms',
+  accessibility: 'Accessibility',
+  structure: 'Layout',
+}
 
 const { snapshot, send } = useDevtools()
 
@@ -94,7 +101,7 @@ const outcomeTone = computed(() =>
         <li v-for="(warning, index) in details.warnings" :key="index" class="warning" role="note">
           <span class="glyph" aria-hidden="true">▲</span>
           <span>
-            <strong>{{ warning.kind === 'accessibility' ? 'Accessibility' : 'Platforms' }}:</strong>
+            <strong>{{ WARNING_KINDS[warning.kind] }}:</strong>
             {{ warning.message }}
           </span>
         </li>

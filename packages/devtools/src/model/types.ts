@@ -23,6 +23,11 @@ export interface TreeNode {
   readonly children: readonly TreeNode[]
   /** The handler this node carries, with the command that triggers it. */
   readonly action?: NodeAction
+  /**
+   * The containment rules this node breaks where it sits (a toggle in a row),
+   * or that its body breaks (a row of four nodes); see `layout.ts` of the schema.
+   */
+  readonly structure?: readonly NodeWarning[]
 }
 
 /** What the Change control of a slider or stepper accepts. */
@@ -116,7 +121,7 @@ export interface NodeDetails {
  * know, so it ignores it or draws a placeholder. `accessibility`: a control
  * that VoiceOver and TalkBack cannot name.
  */
-export type NodeWarningKind = 'platform' | 'accessibility'
+export type NodeWarningKind = 'platform' | 'accessibility' | 'structure'
 
 export interface NodeWarning {
   readonly kind: NodeWarningKind

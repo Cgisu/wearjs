@@ -98,10 +98,11 @@ The box above the outline filters it: a node is kept when its type, its label, o
 
 A node gets a warning mark when the renderers will not draw it as written, or when assistive technology cannot name it. Each mark has a tooltip, and its text is part of the row for screen readers; the details pane lists the reasons under Warnings. A button with the warning count shows only the marked nodes.
 
-| Warning       | When                                                                                                                                                                                                                  |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Platforms     | The node type is not in the render-tree schema, so neither renderer draws it; a prop is not in the schema, so the renderers ignore it; or a value is not in the prop's list, such as an icon name the icon set lacks. |
-| Accessibility | An interactive node whose type has a `label` (button, chip, toggle, slider, stepper, and list rows) has no label or a blank one, so VoiceOver and TalkBack have no name to read.                                      |
+| Warning       | When                                                                                                                                                                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Platforms     | The node type is not in the render-tree schema, so neither renderer draws it; a prop is not in the schema, so the renderers ignore it; or a value is not in the prop's list, such as an icon name the icon set lacks.                                                                                |
+| Accessibility | An interactive node whose type has a `label` (button, chip, toggle, slider, stepper, and list rows) has no label or a blank one, so VoiceOver and TalkBack have no name to read.                                                                                                                     |
+| Layout        | A row or a stack holds a node it cannot hold, which the renderers draw as unsupported (the mark is on that node), or a row holds more than three nodes besides spacers, or three buttons when one shows its label (the mark is on the row); see [row](screens.md#row) and [stack](screens.md#stack). |
 
 The checks come from the schema only. An image without `alt` is not marked, because the schema defines it as decorative, and an icon has no label prop to check.
 

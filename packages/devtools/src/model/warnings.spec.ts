@@ -122,3 +122,92 @@ describe('node warnings', () => {
     expect(describeNode(tree).warnings).toEqual([])
   })
 })
+
+describe('layout warnings', () => {
+  const tap = { onTap: 'h1' }
+
+  it('finds none in the fixtures of every node type and of the layout screens', () => {
+    const layouts = JSON.parse(
+      fs.readFileSync(
+        path.join(__dirname, '..', '..', '..', 'ui', 'src', 'fixtures', 'layouts.json'),
+        'utf8',
+      ),
+    ) as unknown
+    for (const payload of [allNodes, layouts]) {
+      const found = treeWarnings(buildTree(payload))
+      for (const list of found.values()) {
+        expect(list.filter(warning => warning.kind === 'structure')).toEqual([])
+      }
+    }
+  })
+
+  it('marks a node that its container cannot hold with the rule and what is drawn', () => {
+    const tree = treeOf([
+      { type: 'row', body: [{ type: 'toggle', label: 'T', value: true, onChange: 'h1' }] },
+      { type: 'row', body: [{ type: 'image', src: 'assets/a.png' }] },
+      { type: 'stack', body: [{ type: 'card', body: [] }] },
+      {
+        type: 'row',
+        body: [{ type: 'stack', body: [{ type: 'button', label: 'B', ...tap }] }],
+      },
+    ])
+    expect(warningsAt(tree, 'body.0.body.0')).toEqual([
+      {
+        kind: 'structure',
+        prop: 'type',
+        message: 'A row cannot hold "toggle"; the renderers draw it as unsupported.',
+      },
+    ])
+    expect(warningsAt(tree, 'body.1.body.0')).toEqual([
+      {
+        kind: 'structure',
+        prop: 'height',
+        message: 'An image in a row needs a height; the renderers draw it as unsupported.',
+      },
+    ])
+    expect(warningsAt(tree, 'body.2.body.0')[0].message).toBe(
+      'A stack cannot hold "card"; the renderers draw it as unsupported.',
+    )
+    expect(warningsAt(tree, 'body.3.body.0.body.0')[0].message).toBe(
+      'A stack inside a row cannot hold "button"; the renderers draw it as unsupported.',
+    )
+    expect(warningsAt(tree, 'body.0')).toEqual([])
+  })
+
+  it('marks a row whose body breaks a rule on the row', () => {
+    const text = (value: string) => ({ type: 'text', value })
+    const tree = treeOf([
+      { type: 'row', body: [text('a'), { type: 'spacer' }, text('b'), text('c'), text('d')] },
+      {
+        type: 'row',
+        body: [
+          { type: 'button', label: 'A', icon: 'play', iconOnly: true, ...tap },
+          { type: 'button', label: 'B', icon: 'pause', ...tap },
+          { type: 'button', label: 'C', icon: 'stop', iconOnly: true, ...tap },
+        ],
+      },
+    ])
+    expect(warningsAt(tree, 'body.0')).toEqual([
+      {
+        kind: 'structure',
+        message:
+          'A row holds at most 3 nodes besides spacers, got 4; the renderers draw the first three and one unsupported placeholder for the rest.',
+      },
+    ])
+    expect(warningsAt(tree, 'body.1')).toEqual([
+      {
+        kind: 'structure',
+        message:
+          'A row holds at most 2 buttons when one shows its label, got 3; the renderers draw the buttons after the second as unsupported.',
+      },
+    ])
+    expect(treeWarnings(tree).has('body.0.body.4')).toBe(false)
+  })
+
+  it('is part of the details of a node', () => {
+    const tree = treeOf([{ type: 'stack', body: [{ type: 'list', items: [] }] }])
+    expect(describeNode(findNode(tree, 'body.0.body.0')!).warnings.map(w => w.kind)).toEqual([
+      'structure',
+    ])
+  })
+})
