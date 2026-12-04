@@ -135,4 +135,43 @@ describe('motion capability on, watchOS', () => {
     expect(source).toContain('WKApplication.didBecomeActiveNotification')
     expect(source).toContain('if inFront { startSensor(sensor) }')
   })
+
+  // A call to the pedometer or the altimeter, also one that stops updates,
+  // makes watchOS ask for motion access. The plugin is attached at every
+  // start and stops its sensors then, so it must not stop one it never started.
+  it('stops only the sensors it started', () => {
+    expect(source).toContain('private var running: Set<String> = []')
+    expect(source).toContain(
+      '    let hz = wanted[sensor] ?? Self.defaultHz\n    running.insert(sensor)\n    switch sensor {',
+    )
+    const stop = source.slice(
+      source.indexOf('private func stopSensor('),
+      source.indexOf('// MARK: - batching'),
+    )
+    const guarded = stop.slice(
+      stop.indexOf('if running.remove(sensor) != nil {'),
+      stop.indexOf('lock.lock()'),
+    )
+    expect(guarded.startsWith('if running.remove(sensor) != nil {')).toBe(true)
+    for (const call of [
+      'manager.stopAccelerometerUpdates()',
+      'manager.stopGyroUpdates()',
+      'manager.stopDeviceMotionUpdates()',
+      'pedometer.stopUpdates()',
+      'altimeter.stopRelativeAltitudeUpdates()',
+    ]) {
+      expect(guarded).toContain(call)
+      // Nowhere else in the plugin.
+      expect(source.split(call)).toHaveLength(2)
+    }
+    // The pedometer and the altimeter are otherwise used only to ask for
+    // access and to start updates the app asked for.
+    expect(source.match(/\b(pedometer|altimeter)\.\w+/g)?.sort()).toEqual([
+      'altimeter.startRelativeAltitudeUpdates',
+      'altimeter.stopRelativeAltitudeUpdates',
+      'pedometer.queryPedometerData',
+      'pedometer.startUpdates',
+      'pedometer.stopUpdates',
+    ])
+  })
 })

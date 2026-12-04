@@ -1296,6 +1296,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS Motion: an app with `capabilities.motion` showed the system's
+  motion and fitness prompt at its first launch, before the script asked for
+  anything. The plugin stopped every sensor when it was attached and when the
+  app left the front, and a call to the pedometer or the altimeter, also one
+  that stops updates, makes watchOS ask for access. It now stops only the
+  sensors it started, so the prompt appears when the app calls
+  `Motion.requestPermissions()`.
 - `@wearjs/cli`: `wear run watchos` and `wear dev --target watchos` stopped
   on a simulator with Xcode 27, where the step `open -a Simulator` finds no
   such app. The step now opens the app the selected Xcode has for showing a

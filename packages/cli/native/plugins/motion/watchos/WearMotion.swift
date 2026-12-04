@@ -30,6 +30,11 @@ final class WearMotion {
 
   /// Sensor -> requested rate (0 for steps and altitude).
   private var wanted: [String: Double] = [:]
+  /// The sensors whose updates were started and not stopped since. Only these
+  /// are stopped: a call to the pedometer or the altimeter, also one that
+  /// stops updates, makes watchOS ask for motion access, and the app asks for
+  /// it only through requestPermissions.
+  private var running: Set<String> = []
   private var inFront = true
   private var flushTimer: DispatchSourceTimer?
   private var stepsFrom = Date()
@@ -185,6 +190,7 @@ final class WearMotion {
 
   private func startSensor(_ sensor: String) {
     let hz = wanted[sensor] ?? Self.defaultHz
+    running.insert(sensor)
     switch sensor {
     case "accelerometer":
       manager.accelerometerUpdateInterval = 1 / hz
@@ -245,14 +251,16 @@ final class WearMotion {
   }
 
   private func stopSensor(_ sensor: String) {
-    switch sensor {
-    case "accelerometer": manager.stopAccelerometerUpdates()
-    case "gyroscope":
-      manager.stopGyroUpdates()
-      manager.stopDeviceMotionUpdates()
-    case "steps": pedometer.stopUpdates()
-    case "altitude": altimeter.stopRelativeAltitudeUpdates()
-    default: break
+    if running.remove(sensor) != nil {
+      switch sensor {
+      case "accelerometer": manager.stopAccelerometerUpdates()
+      case "gyroscope":
+        manager.stopGyroUpdates()
+        manager.stopDeviceMotionUpdates()
+      case "steps": pedometer.stopUpdates()
+      case "altitude": altimeter.stopRelativeAltitudeUpdates()
+      default: break
+      }
     }
     lock.lock()
     buffers[sensor] = nil
