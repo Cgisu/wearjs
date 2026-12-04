@@ -144,9 +144,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if sessions
     registerSessionsPlugin()
 //#wear end
-//#wear if motion
-    registerMotionPlugin()
-//#wear end
 //#wear if location
     registerLocationPlugin()
 //#wear end
@@ -553,28 +550,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 //#wear end
-//#wear if motion
-  // ---- built-in Motion plugin (@wearjs/plugin-motion), opt-in ----
-
-  private lateinit var motionSource: WearMotionSource
-
-  /**
-   * The calls go to WearMotionSource (WearMotion.kt), which owns the sensor
-   * listeners. They run while the activity is in front, which reportPhase
-   * tells it; readings leave through emitPluginEvent.
-   */
-  private fun registerMotionPlugin() {
-    val source = WearMotionSource(
-      appContext,
-      { event, dataJson -> emitPluginEvent("Motion", event, dataJson) },
-      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
-      { message -> android.util.Log.w("wear", message) },
-    )
-    motionSource = source
-    registerPlugin("Motion") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
 //#wear if location
   // ---- built-in Location plugin (@wearjs/plugin-location), opt-in ----
 
@@ -655,9 +630,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if sessions
     sessionsSource.onPhase(phase)
-//#wear end
-//#wear if motion
-    motionSource.onPhase(phase)
 //#wear end
 //#wear if location
     locationSource.onPhase(phase)
@@ -762,9 +734,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if phoneLink
     phoneLinkSource.detach()
-//#wear end
-//#wear if motion
-    motionSource.detach()
 //#wear end
 //#wear if location
     locationSource.detach()

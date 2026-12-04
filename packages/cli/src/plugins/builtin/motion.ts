@@ -26,7 +26,11 @@ export const MOTION = {
   ],
   js: { api: 'Motion', dev: 'DevMotion' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearMotion.swift' }],
+    plugin: 'WearMotionPlugin',
+    sources: [
+      { from: 'native/watchos/WearMotionPlugin.swift' },
+      { from: 'native/watchos/WearMotion.swift' },
+    ],
     infoPlist: [
       { key: 'NSMotionUsageDescription', value: { config: 'watchos.motionUsageDescription' } },
     ],
@@ -35,7 +39,9 @@ export const MOTION = {
     privacy: [{ category: 'NSPrivacyAccessedAPICategorySystemBootTime', reasons: ['8FFB.1'] }],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearMotionPlugin',
     sources: [
+      { from: 'native/wearos/WearMotionPlugin.kt' },
       { from: 'native/wearos/WearMotionModel.kt' },
       { from: 'native/wearos/WearMotion.kt' },
     ],

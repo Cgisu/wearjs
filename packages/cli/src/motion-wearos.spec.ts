@@ -82,14 +82,20 @@ describe('motion capability on, Wear OS', () => {
     expect(count(text(both, MANIFEST), 'android.permission.ACTIVITY_RECOGNITION')).toBe(1)
   })
 
-  it('registers the handler, tells it the phase and detaches it', () => {
+  it('registers the handler from its own file, tells it the phase and detaches it', () => {
+    const plugin = text(files, `${SRC}WearMotionPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearMotionPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('runtime.registerPlugin("Motion")')
+    expect(plugin).toContain('runtime.onPhase(source::onPhase)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    // The prompt goes through the activity's launcher; without an activity the call fails.
+    expect(plugin).toContain('runtime::requestPermissions')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerMotionPlugin()')
-    expect(runtime).toContain('registerPlugin("Motion")')
-    expect(runtime).toContain('motionSource.onPhase(phase)')
-    expect(runtime).toContain('motionSource.detach()')
+    expect(runtime).not.toContain('Motion')
+    expect(runtime).not.toContain('motionSource')
     expect(text(files, 'WearGenerated.kt')).not.toContain('"Motion"')
-    expect(runtime).toContain('internal var permissionPrompt')
   })
 
   it('emits the sensor events and registers the platform sensors', () => {
@@ -159,9 +165,10 @@ describe('motion with the other capabilities, Wear OS', () => {
     const files = generate({ motion: true, health: true, sessions: true, notifications: true })
     expect(find(files, `${SRC}WearMotion.kt`)).toBeDefined()
     expect(find(files, `${SRC}WearHealth.kt`)).toBeDefined()
-    const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerMotionPlugin()')
-    expect(runtime).toContain('registerSessionsPlugin()')
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearMotionPlugin.register(runtime)',
+    )
+    expect(text(files, 'WearRuntime.kt')).toContain('registerSessionsPlugin()')
     expect(count(text(files, MANIFEST), 'android.permission.ACTIVITY_RECOGNITION')).toBe(1)
   })
 })

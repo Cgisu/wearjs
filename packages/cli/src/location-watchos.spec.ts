@@ -120,7 +120,7 @@ describe('location capability on, watchOS', () => {
     })
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).toContain('registerLocationPlugin()')
-    expect(runtime).toContain('registerMotionPlugin()')
+    expect(text(files, 'WearPlugins.swift')).toContain('WearMotionPlugin.register(runtime)')
     expect(find(files, 'WearLocation.swift')).toBeDefined()
     expect(find(files, 'WearMotion.swift')).toBeDefined()
   })

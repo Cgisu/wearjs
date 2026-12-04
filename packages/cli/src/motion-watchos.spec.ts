@@ -64,11 +64,12 @@ describe('motion capability on, watchOS', () => {
   const files = generate(motionOn)
   const source = text(files, 'Sources/WearMotion.swift')
 
-  it('registers the handler in the runtime, which does not disable it', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('registerMotionPlugin()')
-    expect(runtime).toContain('registerPlugin("Motion")')
-    expect(runtime).toContain('emitPluginEvent("Motion", event')
+  it('registers the handler from its own file, and the runtime does not disable it', () => {
+    const plugin = text(files, 'Sources/WearMotionPlugin.swift')
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearMotionPlugin.register(runtime)\n')
+    expect(plugin).toContain('runtime.registerPlugin("Motion")')
+    expect(plugin).toContain('runtime?.emitPluginEvent("Motion", event')
+    expect(text(files, 'WearRuntime.swift')).not.toContain('Motion')
     expect(text(files, 'WearGenerated.swift')).not.toContain('"Motion"')
   })
 

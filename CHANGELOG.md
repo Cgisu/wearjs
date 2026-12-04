@@ -469,6 +469,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   registry calls; `WearRuntime` no longer holds the handler. The handler and
   its answers are unchanged, and app-owned code that registers `Haptics`
   still replaces it.
+- The native half of the Motion plugin is its own file in each shell,
+  `WearMotionPlugin.swift` and `WearMotionPlugin.kt`. On Wear OS it asks for
+  the activity-recognition permission through `runtime.requestPermissions`
+  and follows the activity through `runtime.onPhase` and
+  `runtime.onShutdown`; the calls, events and failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

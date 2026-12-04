@@ -203,9 +203,6 @@ final class WearRuntime {
 //#wear if sessions
     registerSessionsPlugin()
 //#wear end
-//#wear if motion
-    registerMotionPlugin()
-//#wear end
 //#wear if location
     registerLocationPlugin()
 //#wear end
@@ -952,22 +949,6 @@ final class WearRuntime {
       self?.emitPluginEvent("Sessions", event, dataJson: WearSessions.json(data))
     }
     registerPlugin("Sessions") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if motion
-  // MARK: - built-in Motion plugin (@wearjs/plugin-motion), opt-in
-
-  /// The calls go to WearMotion (WearMotion.swift), which owns Core Motion.
-  /// Answers go through `complete`; the readings leave through emitPluginEvent.
-  private func registerMotionPlugin() {
-    let source = WearMotion.shared
-    source.attach { [weak self] event, data in
-      self?.emitPluginEvent("Motion", event, dataJson: WearMotion.json(data))
-    }
-    registerPlugin("Motion") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

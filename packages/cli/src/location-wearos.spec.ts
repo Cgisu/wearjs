@@ -182,7 +182,7 @@ describe('location with the other capabilities, Wear OS', () => {
     expect(find(files, `${SRC}WearMotion.kt`)).toBeDefined()
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).toContain('registerLocationPlugin()')
-    expect(runtime).toContain('registerMotionPlugin()')
+    expect(text(files, 'WearPlugins.kt')).toContain('WearMotionPlugin.register(runtime)')
     expect(count(text(files, MANIFEST), 'android.permission.ACCESS_FINE_LOCATION')).toBe(1)
   })
 })
