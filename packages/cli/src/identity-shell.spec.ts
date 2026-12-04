@@ -90,7 +90,11 @@ describe('node identity in the watchOS view', () => {
 
   it('identifies chips, card children and list items in a card the same way', () => {
     expect(swiftView).toContain('ForEach(chips, id: \\.identity) { chip in')
-    expect(swiftView).toContain('ForEach(nodeRuns(identified(children)), id: \\.identity) { run in')
+    expect(swiftView).toContain('ForEach(nodeRuns(nodes), id: \\.identity) { run in')
+    // A card draws its body through the one function every container uses.
+    expect(swiftView).toContain(
+      'BodyNodes(nodes: identified(children), model: model, renderId: renderId)',
+    )
     expect(swiftView).toContain('ForEach(identifiedItems(items), id: \\.identity) { entry in')
   })
 
@@ -122,6 +126,7 @@ describe('node identity in the Wear OS screen', () => {
     expect(kotlinScreen).toContain(
       'key(run.first().identity) { RenderRun(run, model, theme, renderId) }',
     )
+    expect(kotlinScreen).toContain('RenderNodes(identified(node.body), model, theme, renderId)')
     expect(kotlinScreen).toContain(
       'key(identities[index]) { ListEntryChip(node, entry, model, renderId) }',
     )

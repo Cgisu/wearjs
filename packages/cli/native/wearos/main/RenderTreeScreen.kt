@@ -512,6 +512,23 @@ private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int
   }
 }
 
+/**
+ * The nodes of a container's body, in order: consecutive chips as one run,
+ * every other node on its own, each run composed under the identity of its
+ * first node. The container lays the runs out.
+ */
+@Composable
+private fun RenderNodes(
+  nodes: List<IdentifiedNode>,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  chipRuns(nodes).forEach { run ->
+    key(run.first().identity) { RenderRun(run, model, theme, renderId) }
+  }
+}
+
 /** Renders one node's content (no lazy-list item wrapper), so cards can nest. */
 @Composable
 private fun RenderNodeContent(
@@ -595,10 +612,7 @@ private fun RenderNodeContent(
         .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
         .padding(12.dp),
     ) {
-      // Each run is composed under the identity of its first node.
-      chipRuns(identified(node.body)).forEach { run ->
-        key(run.first().identity) { RenderRun(run, model, theme, renderId) }
-      }
+      RenderNodes(identified(node.body), model, theme, renderId)
     }
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),

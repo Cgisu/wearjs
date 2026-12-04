@@ -667,6 +667,25 @@ private struct ChipRow: View {
   }
 }
 
+/// The nodes of a container's body, in order: consecutive chips as one row,
+/// every other node on its own, each run identified by its first node. The
+/// container lays the runs out.
+private struct BodyNodes: View {
+  let nodes: [IdentifiedNode]
+  let model: RenderModel
+  let renderId: Int
+
+  var body: some View {
+    ForEach(nodeRuns(nodes), id: \.identity) { run in
+      if isChip(run.first) {
+        ChipRow(chips: run.nodes, model: model, renderId: renderId)
+      } else {
+        NodeView(node: run.first, model: model, renderId: renderId)
+      }
+    }
+  }
+}
+
 /// Renders one node. A struct (not a some-View function) so it can recurse
 /// into itself for container nodes like a card.
 private struct NodeView: View {
@@ -742,13 +761,7 @@ private struct NodeView: View {
       Spacer(minLength: 12)
     case let .card(children):
       VStack(alignment: .center, spacing: 8) {
-        ForEach(nodeRuns(identified(children)), id: \.identity) { run in
-          if isChip(run.first) {
-            ChipRow(chips: run.nodes, model: model, renderId: renderId)
-          } else {
-            NodeView(node: run.first, model: model, renderId: renderId)
-          }
-        }
+        BodyNodes(nodes: identified(children), model: model, renderId: renderId)
       }
       .frame(maxWidth: .infinity)
       .padding(12)
