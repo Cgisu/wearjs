@@ -27,7 +27,9 @@ Define a wear.js app. Call `.start()` from your entry file.
 ### `defineGlance`
 
 ```ts
-function defineGlance<P extends object, R>(options: GlanceOptions<P, R>): (props: P) => R
+function defineGlance<P extends object, R>(
+  options: GlanceOptions<P, R>,
+): (props: P & { key?: string }) => R
 ```
 
 Define a reusable component — a Glance. Props in, render tree out; compose
@@ -35,12 +37,17 @@ by nesting. A Glance is a typed function, not a stateful instance: it holds
 no local state (keep state in wearx or the screen), which is what lets it
 stay Proxy-free and need no reconciler.
 
+A `key` given to the call names the node the Glance returns among its
+siblings, and replaces a key the render gave that node. `render` receives
+it among the props. A render that returns a screen or an array is left as
+it is.
+
 ```ts
 const WorkoutStat = defineGlance({
   render: ({ title, value }: { title: string; value: number }) =>
     WMetric({ label: title, value, unit: 'bpm', color: 'accent' }),
 })
-WScreen({ body: [WorkoutStat({ title: 'Heart rate', value: hr })] })
+WScreen({ body: [WorkoutStat({ key: 'hr', title: 'Heart rate', value: hr })] })
 ```
 
 ### `defineTheme`

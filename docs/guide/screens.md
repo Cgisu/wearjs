@@ -536,6 +536,7 @@ duplicate key "<key>" in <screen>
 key <key> in <screen> is not a string of 1 to 64 characters
 ```
 
+- A component made with `defineGlance` takes a `key` as well and gives it to the node it returns (see [Reusable components with defineGlance](#reusable-components-with-defineglance)).
 - A list row is identified by its `id`, which is unique within its list. `validatePayload` reports a repeated row id and a repeated key with the paths of both nodes.
 - The watchOS and Wear OS renderers identify a node by its key and a list row by its `id`. A keyed row that is inserted, removed or moved is the same row to SwiftUI and Compose: it keeps its transient state, such as a slider being dragged, and the rows around it are not drawn again as new ones. A node without a key, or with a key a sibling already has, is identified by its position. The scroll position saved for a relaunch is a row index, so after a relaunch the list shows the row at that index.
 
@@ -568,6 +569,34 @@ defineApp({
   },
 }).start()
 // expect: Goal
+```
+
+A `key` given to a component names the node it returns among its siblings, as it would on a `W*` component. It replaces a key the render gave that node, because the call is where the siblings are known; `render` receives it among the props. A render that returns a screen or an array keeps its result as it is.
+
+```js
+// run
+import { defineApp, defineGlance, WScreen, WMetric } from '@wearjs/ui'
+
+const Lap = defineGlance({
+  render: ({ number, time }) => WMetric({ label: `Lap ${number}`, value: time }),
+})
+
+defineApp({
+  state: {
+    laps: [
+      { id: 'lap-1', time: '4:58' },
+      { id: 'lap-2', time: '5:02' },
+    ],
+  },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: 'Lap times',
+        body: state.laps.map((lap, i) => Lap({ key: lap.id, number: i + 1, time: lap.time })),
+      }),
+  },
+}).start()
+// expect: Lap times
 ```
 
 ## Themes

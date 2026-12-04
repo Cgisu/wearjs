@@ -8,6 +8,7 @@ import {
   WButton,
   WIcon,
   WImage,
+  WText,
   defineGlance,
 } from './components'
 import { icon, image } from './builders'
@@ -129,5 +130,71 @@ describe('defineGlance', () => {
     expect(listNode.onSelect).toBe('h1')
     registry.dispatch('h1', 'run')
     expect(onSelect).toHaveBeenCalledWith('run')
+  })
+
+  describe('key', () => {
+    const Row = defineGlance({
+      render: ({ label, onTap }: { label: string; onTap: () => void }) => WButton({ label, onTap }),
+    })
+
+    it('gives the key of the call to the node the render returns', () => {
+      const onTap = jest.fn()
+      const registry = new HandlerRegistry()
+      const tree = serializeScreen(
+        WScreen({
+          body: [Row({ key: 'b', label: 'B', onTap }), Row({ key: 'a', label: 'A', onTap })],
+        }),
+        registry,
+      )
+      expect(tree.body).toEqual([
+        { type: 'button', label: 'B', key: 'b', onTap: 'k:b#onTap' },
+        { type: 'button', label: 'A', key: 'a', onTap: 'k:a#onTap' },
+      ])
+      registry.dispatch('k:a#onTap')
+      expect(onTap).toHaveBeenCalledTimes(1)
+    })
+
+    it('passes the key to render among the props', () => {
+      const render = jest.fn(({ label }: { label: string }) => WText(label))
+      defineGlance({ render })({ key: 'x', label: 'X' })
+      expect(render).toHaveBeenCalledWith({ key: 'x', label: 'X' })
+    })
+
+    it('replaces a key the render gave the node: the call names it among its siblings', () => {
+      const Fixed = defineGlance({
+        render: ({ label }: { label: string }) => WText(label, { key: 'line' }),
+      })
+      expect(Fixed({ label: 'A' })).toEqual({ type: 'text', value: 'A', key: 'line' })
+      const registry = new HandlerRegistry()
+      const tree = serializeScreen(
+        WScreen({ body: [Fixed({ key: 'a', label: 'A' }), Fixed({ key: 'b', label: 'B' })] }),
+        registry,
+      )
+      expect(tree.body.map(node => node.key)).toEqual(['a', 'b'])
+    })
+
+    it('writes a key that is not a string as a string, as the builders do', () => {
+      const Line = defineGlance({ render: ({ label }: { label: string }) => WText(label) })
+      const call = Line as unknown as (props: { key: unknown; label: string }) => unknown
+      expect(call({ key: 7, label: 'A' })).toEqual({ type: 'text', value: 'A', key: '7' })
+      expect(call({ key: null, label: 'A' })).toEqual({ type: 'text', value: 'A' })
+    })
+
+    it('copies the node, and returns it unchanged without a key', () => {
+      const shared = WText('Same')
+      const Same = defineGlance({ render: () => shared })
+      expect(Same({})).toBe(shared)
+      expect(Same({ key: 'a' })).toEqual({ type: 'text', value: 'Same', key: 'a' })
+      expect(shared).toEqual({ type: 'text', value: 'Same' })
+    })
+
+    it('leaves a screen, an array and a value that is not a node as they are', () => {
+      const screen = WScreen({ title: 'S', body: [] })
+      const nodes = [WText('a'), WText('b')]
+      expect(defineGlance({ render: () => screen })({ key: 'k' })).toBe(screen)
+      expect(defineGlance({ render: () => nodes })({ key: 'k' })).toBe(nodes)
+      expect(defineGlance({ render: () => 'text' })({ key: 'k' })).toBe('text')
+      expect(defineGlance({ render: () => null })({ key: 'k' })).toBeNull()
+    })
   })
 })

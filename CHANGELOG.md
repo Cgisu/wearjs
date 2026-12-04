@@ -449,6 +449,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/ui`: a component made with `defineGlance` takes a `key` and gives
+  it to the node it returns, as a `W*` component does. The key of the call
+  replaces a key the render gave that node; `render` receives it among the
+  props. A render that returns a screen or an array is left as it is.
 - The native plugin API of each shell's `WearRuntime`, for the built-in
   plugins and for app-owned code (`AppPlugins.swift`, `AppPlugins.kt`):
   `onScriptReset`, `onPhase` and `networkViolation`, and on Wear OS also
