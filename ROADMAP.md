@@ -451,21 +451,34 @@ of the following hold.
   Remaining: the Wear OS path run on a watch, and the watchOS paths as
   tracked checks.
 
-  The inspector observes an app and sends it a fixed set of commands. It is
-  not a debugger yet. Before 1.0:
-  - **Breakpoints and stepping.** In the browser preview the script runs in
-    the page with its source map, so the browser's debugger applies; this
-    is documented and covered by a check. For a fault that shows only on a
-    watch, a session is recorded on the device (its inputs, the plugin
-    answers and the timers) and replayed on the development machine under
-    the standard JavaScript debugger. A debugger attached to the engine on
-    the watch is not planned.
+  Also in place: in the browser preview the script runs in the page with
+  its source map, so the browser's debugger stops at a line of the app's
+  own source, steps and reads its variables; the guide says how, and a
+  browser check sets a breakpoint through the map. A bridge trace carries
+  the failure code. The preview lists every plugin call, answered by the
+  development fallbacks, with the calls that carry credentials redacted as
+  on a watch. The Bridge panel answers a plugin call as a shell would: with
+  a failure of the plugin's table, with the shell's `DISABLED` or
+  `NOT_IMPLEMENTED`, or, for a permission request, with every permission
+  denied, which resolves with the data the shells send for a denial. The
+  answers run in the preview and, through the bridge, in a development
+  build on a watch; the core specs, a development bundle run on a Wear OS
+  host and a browser check cover them, and no device session has run them
+  yet. Remaining: the
+  answers in a device session with a real watch, and the answer form in the
+  Chrome extension's panel inside Chrome's own DevTools and in the VS Code
+  extension.
+
+  The inspector observes an app, sends it commands and answers its plugin
+  calls; it does not stop the script on a watch. Before 1.0:
+  - **Debugging a fault that shows only on a watch.** A session is recorded
+    on the device (its inputs, the plugin answers and the timers) and
+    replayed on the development machine under the standard JavaScript
+    debugger. A debugger attached to the engine on the watch is not
+    planned.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.
-  - **Failures in the tools.** A bridge trace carries the failure code, and
-    the tools can answer a plugin call with one of the plugin's failures or
-    a denied permission, in the preview and on a device.
   - **Requests.** A view of `fetch` calls with status, timing and refusals
     by the network policy; the preview applies `network.allow` as a shell
     does.
