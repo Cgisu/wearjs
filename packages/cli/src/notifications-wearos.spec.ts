@@ -87,13 +87,24 @@ describe('notifications capability on, Wear OS', () => {
     )
   })
 
-  it('registers the handler and announces choices with the internal actions event', () => {
+  it('registers the handler from its own file and announces choices with the internal actions event', () => {
+    const plugin = text(files, `${SRC}WearNotificationsPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearNotificationsPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('runtime.registerPlugin("Notifications")')
+    expect(plugin).toContain('runtime.emitPluginEvent("Notifications", "actions", "{}")')
+    // The intents of the activity reach the buffer; the hook is cleared when the activity ends.
+    expect(plugin).toContain(
+      'runtime.onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }',
+    )
+    expect(plugin).toContain(
+      'runtime.onShutdown { if (WearNotificationActions.onArrive === arrive) WearNotificationActions.onArrive = null }',
+    )
+    expect(plugin).toContain('runtime::requestPermissions')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerNotificationsPlugin()')
-    expect(runtime).toContain('registerPlugin("Notifications")')
-    expect(runtime).toContain('emitPluginEvent("Notifications", "actions", "{}")')
+    expect(runtime).not.toContain('Notification')
     expect(runtime).not.toContain('"Notifications" to "notifications"')
-    expect(runtime).toContain('internal var permissionPrompt')
   })
 
   it('gives every notification, tap and action its own PendingIntent through the activity', () => {
@@ -257,8 +268,8 @@ describe('notifications capability on, Wear OS', () => {
     expect(activity).toMatch(
       /super\.onNewIntent\(intent\)\s+setIntent\(intent\)\s+runtime\.deliverIntent\(this, intent, fresh = true\)/,
     )
-    expect(text(files, 'WearRuntime.kt')).toContain(
-      'onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }',
+    expect(text(files, `${SRC}WearNotificationsPlugin.kt`)).toContain(
+      'runtime.onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }',
     )
   })
 })
@@ -403,6 +414,8 @@ describe('push capability, Wear OS', () => {
     expect(text(pushed, `${SRC}WearNotifications.kt`)).toContain(
       '"registerForPush" -> WearPush.request(once)',
     )
-    expect(text(pushed, 'WearRuntime.kt')).toContain('registerNotificationsPlugin()')
+    expect(text(pushed, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearNotificationsPlugin.register(runtime)',
+    )
   })
 })

@@ -172,10 +172,9 @@ describe('sessions with notifications', () => {
     expect(manifest).toContain('RECEIVE_BOOT_COMPLETED')
     expect(find(files, 'app/src/main/res/drawable/wearjs_session.xml')).toBeDefined()
     expect(find(files, 'app/src/main/res/drawable/wearjs_notification.xml')).toBeDefined()
-    expect(text(files, 'WearRuntime.kt')).toContain('registerNotificationsPlugin()')
-    expect(text(files, 'WearPlugins.kt')).toContain(
-      'wearjs.shell.WearSessionsPlugin.register(runtime)',
-    )
+    const registry = text(files, 'WearPlugins.kt')
+    expect(registry).toContain('wearjs.shell.WearNotificationsPlugin.register(runtime)')
+    expect(registry).toContain('wearjs.shell.WearSessionsPlugin.register(runtime)')
   })
 })
 

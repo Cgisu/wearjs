@@ -36,7 +36,12 @@ export const NOTIFICATIONS = {
   ],
   js: { api: 'Notifications', dev: 'DevNotifications' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearNotifications.swift' }],
+    plugin: 'WearNotificationsPlugin',
+    launch: true,
+    sources: [
+      { from: 'native/watchos/WearNotificationsPlugin.swift' },
+      { from: 'native/watchos/WearNotifications.swift' },
+    ],
     entitlements: [
       { key: 'com.apple.developer.usernotifications.time-sensitive', value: true },
       // Rewritten to production by the export for distribution.
@@ -46,7 +51,9 @@ export const NOTIFICATIONS = {
     privacy: [{ category: 'NSPrivacyAccessedAPICategoryUserDefaults', reasons: ['CA92.1'] }],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearNotificationsPlugin',
     sources: [
+      { from: 'native/wearos/WearNotificationsPlugin.kt' },
       { from: 'native/wearos/WearNotificationsStore.kt' },
       { from: 'native/wearos/WearNotifications.kt' },
       { from: 'native/wearos/WearPushModel.kt', when: PUSH },

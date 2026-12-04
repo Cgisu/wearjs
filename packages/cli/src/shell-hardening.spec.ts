@@ -200,8 +200,8 @@ describe('the Wear OS runtime lifetime', () => {
     expect(text(plugins, 'WearSessionsPlugin.kt')).toContain(
       '    runtime.onShutdown(source::detach)\n',
     )
-    expect(shutdown).toContain(
-      '    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null\n',
+    expect(text(plugins, 'WearNotificationsPlugin.kt')).toContain(
+      '    runtime.onShutdown { if (WearNotificationActions.onArrive === arrive) WearNotificationActions.onArrive = null }\n',
     )
     expect(shutdown).toContain('    for (hook in shutdownHooks) hook()\n')
     expect(shutdown).toContain('    activity = null\n')

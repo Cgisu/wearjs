@@ -148,7 +148,7 @@ internal object WearNotificationSystem {
 /**
  * The bridge between a tapped notification and the script. The buffer is
  * process-wide, so a choice made while the script is not running waits for
- * the handler; `onArrive` is set by the runtime that registered it.
+ * the handler; `onArrive` is set by WearNotificationsPlugin when it registers.
  */
 object WearNotificationActions {
   internal val buffer = NotificationChoiceBuffer()

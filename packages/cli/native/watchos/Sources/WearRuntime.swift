@@ -179,9 +179,6 @@ final class WearRuntime {
 //#wear if phoneLink
     registerPhoneLinkPlugin()
 //#wear end
-//#wear if notifications
-    registerNotificationsPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -696,23 +693,6 @@ final class WearRuntime {
       self?.emitPluginEvent("PhoneLink", event, dataJson: WearPhoneLinkCodec.json(data))
     }
     registerPlugin("PhoneLink") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if notifications
-  // MARK: - built-in Notifications plugin (@wearjs/plugin-notifications), opt-in
-
-  /// The calls go to WearNotifications (WearNotifications.swift), which the app
-  /// owns because it receives a tap before this runtime exists. Answers go
-  /// through `complete`; the event `actions` tells the script to take them.
-  private func registerNotificationsPlugin() {
-    let source = WearNotifications.shared
-    source.attach { [weak self] in
-      self?.emitPluginEvent("Notifications", "actions", dataJson: "{}")
-    }
-    registerPlugin("Notifications") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

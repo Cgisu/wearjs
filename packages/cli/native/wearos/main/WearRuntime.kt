@@ -123,9 +123,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if phoneLink
     registerPhoneLinkPlugin()
 //#wear end
-//#wear if notifications
-    registerNotificationsPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -219,31 +216,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 
-//#wear if notifications
-  // ---- built-in Notifications plugin (@wearjs/plugin-notifications), opt-in ----
-
-  /**
-   * The calls go to WearNotificationsSource (WearNotifications.kt). A tap or
-   * button that opened the app waits in a process-wide buffer; this runtime
-   * announces it to the script with the internal event `actions`.
-   */
-  /** This runtime's hook in WearNotificationActions; shutdown removes it. */
-  private lateinit var notificationsArrive: () -> Unit
-
-  private fun registerNotificationsPlugin() {
-    val source = WearNotificationsSource(
-      appContext,
-      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
-    )
-    notificationsArrive = { emitPluginEvent("Notifications", "actions", "{}") }
-    WearNotificationActions.onArrive = notificationsArrive
-    // A notification's tap or button opened the app, or reached it while it ran:
-    // the choice waits for the script.
-    onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }
-    registerPlugin("Notifications") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
 //#wear if phoneLink
   // ---- built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in ----
 
@@ -415,9 +387,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     devChannel?.stop()
 //#wear if phoneLink
     phoneLinkSource.detach()
-//#wear end
-//#wear if notifications
-    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null
 //#wear end
     for (hook in shutdownHooks) hook()
     activity = null

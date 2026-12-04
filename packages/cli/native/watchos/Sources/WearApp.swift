@@ -11,20 +11,6 @@ struct WearShellApp: App {
   /// WearAppEvents (launchWearPlugins, Sources/WearPlugins.swift).
   init() {
     launchWearPlugins()
-//#wear if notifications
-    // The notification center's delegate is set before anything else runs, so
-    // a tap on a notification that launched the app is received.
-    WearAppEvents.onDidFinishLaunching {
-      WearNotifications.shared.activate()
-//#wear if push
-      WKApplication.shared().registerForRemoteNotifications()
-//#wear end
-    }
-//#wear if push
-    WearAppEvents.onRemoteNotificationToken { WearNotifications.shared.pushRegistered(token: $0) }
-    WearAppEvents.onRemoteNotificationFailure { WearNotifications.shared.pushFailed($0) }
-//#wear end
-//#wear end
 //#wear if phoneLink
     // The phone link is activated at launch, so a message that wakes the app
     // is delivered once the runtime has registered the plugin.

@@ -520,6 +520,16 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   tells the session host the activity's phase through `runtime.onPhase` and
   takes its `ended` callback back through `runtime.onShutdown`; the session,
   its foreground service, the calls, events and failures are unchanged.
+- The native half of the Notifications plugin, push included, is its own
+  file in each shell, `WearNotificationsPlugin.swift` and
+  `WearNotificationsPlugin.kt`. On watchOS its `launch()` adds the hooks to
+  `WearAppEvents` that `WearApp.swift` held: the notification center's
+  delegate when the app has finished launching and, with push, the
+  registration for remote notifications and its device token or failure. On
+  Wear OS it reads the notification intents through `runtime.onIntent`,
+  asks for the permission through `runtime.requestPermissions` and clears
+  its process-wide hook through `runtime.onShutdown`. The calls, events,
+  failures and push token are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,
