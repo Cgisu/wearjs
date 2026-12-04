@@ -449,6 +449,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The logo, as SVG files for light and dark backgrounds, in
+  `docs/assets/logo/`.
 - `@wearjs/ui`: a component made with `defineGlance` takes a `key` and gives
   it to the node it returns, as a `W*` component does. The key of the call
   replaces a key the render gave that node; `render` receives it among the
