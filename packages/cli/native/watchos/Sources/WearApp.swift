@@ -1,8 +1,5 @@
 import SwiftUI
 import WatchKit
-//#wear if phoneLink
-import WatchConnectivity
-//#wear end
 
 @main
 struct WearShellApp: App {
@@ -11,12 +8,6 @@ struct WearShellApp: App {
   /// WearAppEvents (launchWearPlugins, Sources/WearPlugins.swift).
   init() {
     launchWearPlugins()
-//#wear if phoneLink
-    // The phone link is activated at launch, so a message that wakes the app
-    // is delivered once the runtime has registered the plugin.
-    WearPhoneLinkSource.shared.activate()
-    WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)
-//#wear end
   }
 
   /// The system calls this delegate for what it hands the app outside the
@@ -140,34 +131,3 @@ final class WearAppDelegate: NSObject, WKApplicationDelegate {
     WearAppEvents.registrationFailed(error)
   }
 }
-//#wear if phoneLink
-
-/// The background task a queued phone message wakes the app with. It is kept
-/// until the system has no more content pending for the app and the phone
-/// link has written what it received (at most 20 seconds), so queued messages
-/// are in the inbox before the app is suspended again.
-private enum WearPhoneLinkWake {
-  static func take(_ task: WKRefreshBackgroundTask) -> Bool {
-    guard task is WKWatchConnectivityRefreshBackgroundTask else { return false }
-    WearPhoneLinkSource.shared.activate()
-    finish(task, deadline: Date().addingTimeInterval(20))
-    return true
-  }
-
-  private static func finish(_ task: WKRefreshBackgroundTask, deadline: Date) {
-    let pending = WCSession.isSupported() && WCSession.default.hasContentPending
-    if !pending {
-      // Queued behind every write the delegate calls started.
-      WearPhoneLinkSource.shared.afterWrites {
-        DispatchQueue.main.async { task.setTaskCompletedWithSnapshot(false) }
-      }
-    } else if Date() >= deadline {
-      task.setTaskCompletedWithSnapshot(false)
-    } else {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-        finish(task, deadline: deadline)
-      }
-    }
-  }
-}
-//#wear end

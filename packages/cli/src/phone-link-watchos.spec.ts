@@ -63,7 +63,8 @@ describe('phone link capability off, watchOS', () => {
     expect(runtime).not.toContain('registerPhoneLinkPlugin')
     expect(text(files, 'WearGenerated.swift')).toContain(disabledEntry('PhoneLink', 'phoneLink'))
     expect(runtime).toContain(READS_DISABLED)
-    expect(text(files, 'WearApp.swift')).not.toContain('WearPhoneLinkSource')
+    expect(text(files, 'WearApp.swift')).not.toContain('WearPhoneLink')
+    expect(text(files, 'WearPlugins.swift')).not.toContain('WearPhoneLinkPlugin')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('WatchConnectivity')
     }
@@ -122,12 +123,19 @@ describe('phone link capability on, watchOS', () => {
     ])
   })
 
-  it('registers the handler and activates the session at launch', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('registerPhoneLinkPlugin()')
-    expect(runtime).toContain('emitPluginEvent("PhoneLink", event, dataJson:')
+  it('registers the handler from its own file and activates the session at launch', () => {
+    const plugin = text(files, 'Sources/WearPhoneLinkPlugin.swift')
+    const registry = text(files, 'WearPlugins.swift')
+    expect(registry).toContain('  WearPhoneLinkPlugin.register(runtime)\n')
+    expect(registry).toContain('  WearPhoneLinkPlugin.launch()\n')
+    expect(plugin).toContain('runtime.registerPlugin("PhoneLink")')
+    expect(plugin).toContain('runtime?.emitPluginEvent("PhoneLink", event, dataJson:')
+    expect(plugin).toContain(
+      '  static func launch() {\n    // The phone link is activated at launch, so a message that wakes the app\n    // is delivered once the runtime has registered the plugin.\n    WearPhoneLinkSource.shared.activate()\n',
+    )
+    expect(text(files, 'WearRuntime.swift')).not.toContain('PhoneLink')
+    expect(text(files, 'WearApp.swift')).not.toContain('WearPhoneLink')
     expect(text(files, 'WearGenerated.swift')).not.toContain('"PhoneLink":')
-    expect(text(files, 'WearApp.swift')).toContain('WearPhoneLinkSource.shared.activate()')
   })
 
   it('rejects an unreachable phone and an oversized payload on the watch', () => {
@@ -477,10 +485,11 @@ describe('the watchOS app delegate by capability', () => {
     expect(text(project(caps), 'WearPlugins.swift').includes('  WearHealthPlugin.launch()\n')).toBe(
       !!caps.health,
     )
-    expect(swift.includes('WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)')).toBe(
-      !!caps.phoneLink,
-    )
-    expect(swift.includes('import WatchConnectivity')).toBe(!!caps.phoneLink)
+    expect(swift).not.toContain('WearAppEvents.onBackgroundTask(')
+    expect(swift).not.toContain('WatchConnectivity')
+    expect(
+      text(project(caps), 'WearPlugins.swift').includes('  WearPhoneLinkPlugin.launch()\n'),
+    ).toBe(!!caps.phoneLink)
   })
 
   it('completes a task no hook takes: a snapshot task without going back to the first screen', () => {
@@ -494,7 +503,9 @@ describe('the watchOS app delegate by capability', () => {
   })
 
   it('completes every background task, keeping the connectivity task until delivered', () => {
-    const swift = app({ phoneLink: true })
+    const swift = text(project({ phoneLink: true }), 'Sources/WearPhoneLinkPlugin.swift')
+    expect(swift).toContain('    WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)\n')
+    expect(swift).toContain('import WatchConnectivity\nimport WatchKit\n')
     expect(swift).toContain('task is WKWatchConnectivityRefreshBackgroundTask')
     expect(swift).toContain('WearPhoneLinkSource.shared.activate()')
     expect(swift).toContain('WCSession.default.hasContentPending')
@@ -503,7 +514,10 @@ describe('the watchOS app delegate by capability', () => {
     expect(swift).toContain('WearPhoneLinkSource.shared.afterWrites')
     expect(
       swift.match(/task\.setTaskCompletedWithSnapshot\(false\)/g)!.length,
-    ).toBeGreaterThanOrEqual(3)
-    expect(swift).toMatch(/\} else \{\n\s+task\.setTaskCompletedWithSnapshot\(false\)/)
+    ).toBeGreaterThanOrEqual(2)
+    // A task no hook takes is completed by the app delegate.
+    expect(app({ phoneLink: true })).toMatch(
+      /\} else \{\n\s+task\.setTaskCompletedWithSnapshot\(false\)/,
+    )
   })
 })

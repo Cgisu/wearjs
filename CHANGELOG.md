@@ -530,6 +530,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   asks for the permission through `runtime.requestPermissions` and clears
   its process-wide hook through `runtime.onShutdown`. The calls, events,
   failures and push token are unchanged.
+- The native half of the PhoneLink plugin is its own file in each shell,
+  `WearPhoneLinkPlugin.swift` and `WearPhoneLinkPlugin.kt`. On watchOS its
+  `launch()` activates the Watch Connectivity session and adds the
+  background-task hook to `WearAppEvents`, which keeps the task of a queued
+  message until the inbox is written, as before; `WearApp.swift` no longer
+  imports WatchConnectivity. On Wear OS it follows the activity through
+  `runtime.onPhase` and `runtime.onShutdown`. The calls, events, failures,
+  the companion app and the phone module are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

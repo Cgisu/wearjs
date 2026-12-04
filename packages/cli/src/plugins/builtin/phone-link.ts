@@ -16,13 +16,20 @@ export const PHONE_LINK = {
   ],
   js: { api: 'PhoneLink', dev: 'DevPhoneLink' },
   watchos: {
-    // The codec it shares with the iPhone side is embedded in it.
-    sources: [{ from: 'native/watchos/WearPhoneLink.swift' }],
+    plugin: 'WearPhoneLinkPlugin',
+    launch: true,
+    sources: [
+      { from: 'native/watchos/WearPhoneLinkPlugin.swift' },
+      // The codec it shares with the iPhone side is embedded in it.
+      { from: 'native/watchos/WearPhoneLink.swift' },
+    ],
     // The iPhone app that carries the watch app, and its module.
     hostFeatures: ['companionApp'],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearPhoneLinkPlugin',
     sources: [
+      { from: 'native/wearos/WearPhoneLinkPlugin.kt' },
       { from: 'native/wearos/WearPhoneLinkCodec.kt' },
       { from: 'native/wearos/WearPhoneLink.kt' },
     ],

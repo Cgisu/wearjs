@@ -120,9 +120,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
-//#wear if phoneLink
-    registerPhoneLinkPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -216,27 +213,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 
-//#wear if phoneLink
-  // ---- built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in ----
-
-  private lateinit var phoneLinkSource: WearPhoneLinkSource
-
-  /**
-   * The calls go to WearPhoneLinkSource (WearPhoneLink.kt), which owns the
-   * Data Layer clients. Its listeners run while the activity is resumed,
-   * which reportPhase tells it.
-   */
-  private fun registerPhoneLinkPlugin() {
-    val source = WearPhoneLinkSource(
-      appContext,
-      { event, dataJson -> emitPluginEvent("PhoneLink", event, dataJson) },
-      { message -> android.util.Log.w("wear", message) },
-    )
-    phoneLinkSource = source
-    registerPlugin("PhoneLink") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: WearCompletion) {
     val saved = try {
@@ -287,9 +263,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-//#wear if phoneLink
-    phoneLinkSource.onPhase(phase)
-//#wear end
     for (hook in phaseHooks) hook(phase)
     // The phase is one of three names of the shell, so the JSON text needs no quoting.
     val data = "{\"phase\":\"$phase\"}"
@@ -385,9 +358,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    */
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-//#wear if phoneLink
-    phoneLinkSource.detach()
-//#wear end
     for (hook in shutdownHooks) hook()
     activity = null
     permissionPrompt = null

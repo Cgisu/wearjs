@@ -137,14 +137,20 @@ describe('phoneLink capability on, Wear OS watch module', () => {
     expect(text(files, 'WearRuntime.kt')).toContain('android.util.Log.w("wear", message)')
   })
 
-  it('registers the handler and hooks the phases of the activity', () => {
+  it('registers the handler from its own file and hooks the phases of the activity', () => {
+    const plugin = text(files, `${WATCH_SRC}WearPhoneLinkPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearPhoneLinkPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('WearPhoneLinkSource(')
+    expect(plugin).toContain('runtime.emitPluginEvent("PhoneLink", event, dataJson)')
+    expect(plugin).toContain('runtime.registerPlugin("PhoneLink")')
+    expect(plugin).toContain('runtime.onPhase(source::onPhase)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    expect(plugin).toContain('runtime::log')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerPhoneLinkPlugin()')
-    expect(runtime).toContain('WearPhoneLinkSource(')
-    expect(runtime).toContain('emitPluginEvent("PhoneLink", event, dataJson)')
-    expect(runtime).toContain('registerPlugin("PhoneLink")')
-    expect(runtime).toContain('phoneLinkSource.onPhase(phase)')
-    expect(runtime).toContain('phoneLinkSource.detach()')
+    expect(runtime).not.toContain('PhoneLink')
+    expect(runtime).not.toContain('phoneLinkSource')
     expect(text(files, 'WearGenerated.kt')).not.toContain('"PhoneLink" to')
   })
 

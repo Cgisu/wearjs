@@ -176,9 +176,6 @@ final class WearRuntime {
     wear_set_host(wearHostTrampoline)
 
     registerUiPlugin()
-//#wear if phoneLink
-    registerPhoneLinkPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -681,23 +678,6 @@ final class WearRuntime {
     callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)
   }
 
-//#wear if phoneLink
-  // MARK: - built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in
-
-  /// The calls go to WearPhoneLinkSource (WearPhoneLink.swift), which owns the
-  /// WatchConnectivity session. Answers go through `complete`; events leave
-  /// through emitPluginEvent.
-  private func registerPhoneLinkPlugin() {
-    let source = WearPhoneLinkSource.shared
-    source.attach { [weak self] event, data in
-      self?.emitPluginEvent("PhoneLink", event, dataJson: WearPhoneLinkCodec.json(data))
-    }
-    registerPlugin("PhoneLink") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
   // MARK: - built-in Ui plugin (render-tree sink)
 
   private func registerUiPlugin() {
