@@ -145,6 +145,23 @@ DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
   finish(3)
 }
 
+// WearJsThread.sync with a job whose autorelease pool takes a tenth of a
+// second to empty: the thread still holds the job when the caller is woken.
+final class HostSlowToRelease: NSObject {
+  deinit { usleep(100_000) }
+}
+do {
+  let thread = WearJsThread(name: "host-sync")
+  var ran = 0
+  for _ in 0..<3 {
+    thread.sync {
+      _ = Unmanaged.passRetained(HostSlowToRelease()).autorelease()
+      ran += 1
+    }
+  }
+  print("[host sync] \(ran)")
+}
+
 model.startRuntimeIfNeeded()
 model.reportPhase("active")
 dispatchMain()
@@ -571,6 +588,13 @@ describe('watchos runtime executed on the host', () => {
       last: '[host] exit 0',
     })
     expect(renders().map(payload => payload.title)).toEqual(['start', 'tapped', 'timer', 'done'])
+  })
+
+  // A debug build stops the process when a block handed to the JS thread's
+  // `sync` is still held after `sync` has returned. The harness calls it with
+  // a job the thread lets go of late, before anything else runs.
+  runIt(named("sync has let go of the caller's block when it returns"), () => {
+    expect(host.lines).toContain('[host sync] 3')
   })
 
   runIt(named('reports the bridge versions of the script and of the shell'), () => {

@@ -75,6 +75,25 @@ final class WearPolicyTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(stack, WearJsThread.stackSize)
   }
 
+  /// The thread still holds a job while the job's autorelease pool is being
+  /// emptied. Here that takes a tenth of a second, so the caller of `sync` is
+  /// awake long before the job is let go of; `sync` must not hold the caller's
+  /// block through the job by then.
+  func testSyncHasLetGoOfTheBlockWhenTheCallerContinues() {
+    final class SlowToRelease: NSObject {
+      deinit { usleep(100_000) }
+    }
+    let executor = WearJsThread(name: "wear-js-test")
+    var ran = 0
+    for _ in 0..<3 {
+      executor.sync {
+        _ = Unmanaged.passRetained(SlowToRelease()).autorelease()
+        ran += 1
+      }
+    }
+    XCTAssertEqual(ran, 3)
+  }
+
   func testDelayedJobsRunAfterTheirDeadlineAndCancelledOnesDoNot() {
     let executor = WearJsThread(name: "wear-js-test")
     let ran = expectation(description: "delayed job")

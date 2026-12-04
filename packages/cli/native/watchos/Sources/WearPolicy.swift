@@ -135,11 +135,19 @@ final class WearJsThread: @unchecked Sendable {
 
   /// Runs `block` on the thread and returns once it and every job queued
   /// before it have run. Never call it from the thread itself.
+  ///
+  /// The thread lets go of a job only after the job has returned and its
+  /// autorelease pool has been emptied, which can be after the caller has been
+  /// woken. So the job gives up the caller's block before it wakes the caller:
+  /// a block still held when this function returns would be an escaped one,
+  /// which a debug build stops the process for.
   func sync(_ block: () -> Void) {
     withoutActuallyEscaping(block) { body in
       let done = DispatchSemaphore(value: 0)
+      var pending: (() -> Void)? = body
       async {
-        body()
+        pending?()
+        pending = nil
         done.signal()
       }
       done.wait()

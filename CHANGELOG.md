@@ -1506,6 +1506,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS: a debug build of an app could end when the app left the front or
+  was started in the background. Leaving the front waits for the JS thread
+  through a helper that woke its caller while the thread still held the
+  caller's block, and a debug build stops the process when a block outlives
+  the call that lent it. The helper now lets go of the block before it wakes
+  the caller.
 - `@wearjs/cli`: on Wear OS, `Promise.allSettled` gave a rejected entry the
   status `" rejected"`, with a leading space, so a comparison with
   `'rejected'` missed it. The Wear OS shell's `bootstrap.js` wraps the
