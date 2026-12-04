@@ -508,6 +508,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   for the location permissions through `runtime.requestPermissions` and
   follows the activity through `runtime.onPhase` and `runtime.onShutdown`;
   the calls, events and failures are unchanged.
+- The native half of the Health plugin is its own file in each shell,
+  `WearHealthPlugin.swift` and `WearHealthPlugin.kt`. On watchOS its
+  `launch()` adds the workout-recovery hook to `WearAppEvents`, which
+  `WearApp.swift` no longer holds; on Wear OS it asks for the permissions
+  through `runtime.requestPermissions` and follows the activity through
+  `runtime.onPhase` and `runtime.onShutdown`. The calls, events, failures
+  and the recovery of a running workout are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

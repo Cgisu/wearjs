@@ -190,7 +190,8 @@ describe('health capability on, watchOS', () => {
     expect(source).toContain('builder.discardWorkout()')
     expect(source).toContain('import HealthKit')
     const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('WearHealthSource.shared')
+    expect(text(files, 'Sources/WearHealthPlugin.swift')).toContain('WearHealthSource.shared')
+    expect(runtime).not.toContain('Health')
     expect(runtime).not.toContain('streamHeartRate')
     expect(runtime).not.toContain('Demo heart-rate source')
     expect(runtime).not.toContain('Int.random')
@@ -251,19 +252,23 @@ describe('health capability on, watchOS', () => {
     expect(source).toContain('if value { startObservers() } else { stopObservers() }')
   })
 
-  it('hooks the app delegate that recovers a workout', () => {
+  it('recovers a workout through the hook its launch adds to the app delegate', () => {
     const app = text(files, 'WearApp.swift')
     expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
     expect(app).toContain('func handleActiveWorkoutRecovery()')
-    expect(app).toContain(
+    expect(app).not.toContain('WearHealthSource')
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearHealthPlugin.launch()\n')
+    expect(text(files, 'Sources/WearHealthPlugin.swift')).toContain(
       'WearAppEvents.onWorkoutRecovery { WearHealthSource.shared.recoverActiveWorkout() }',
     )
   })
 
-  it('answers through the call and keeps events on the runtime', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('emitPluginEvent("Health", event, dataJson:')
-    expect(runtime).toContain(
+  it('registers from its own file, answers through the call and sends events through the runtime', () => {
+    const plugin = text(files, 'Sources/WearHealthPlugin.swift')
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearHealthPlugin.register(runtime)\n')
+    expect(plugin).toContain('runtime.registerPlugin("Health")')
+    expect(plugin).toContain('runtime?.emitPluginEvent("Health", event, dataJson:')
+    expect(plugin).toContain(
       'source.handle(method: method, argsJson: argsJson, complete: complete)',
     )
   })
@@ -327,7 +332,7 @@ describe('health capability on, Wear OS', () => {
     }
     expect(find(files, 'WearHealth.kt')!.path).toContain(KOTLIN)
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('WearHealthSource(')
+    expect(runtime).not.toContain('WearHealthSource')
     expect(runtime).not.toContain('streamHeartRate')
     expect(runtime).not.toContain('healthStreaming')
     expect(text(files, 'WearGenerated.kt')).not.toContain('"Health"')
@@ -401,7 +406,24 @@ describe('health capability on, Wear OS', () => {
   it('takes a log sink in the source and keeps android.util.Log out of the model', () => {
     expect(text(files, 'WearHealth.kt')).not.toContain('android.util.Log')
     expect(text(files, 'WearHealthModel.kt')).not.toContain('android.util.Log')
+    expect(text(files, 'WearHealthPlugin.kt')).toContain('runtime::log')
     expect(text(files, 'WearRuntime.kt')).toContain('android.util.Log.w("wear", message)')
+  })
+
+  it('registers the handler from its own file, tells it the phase and detaches it', () => {
+    const plugin = text(files, 'WearHealthPlugin.kt')
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearHealthPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('WearHealthSource(')
+    expect(plugin).toContain('runtime.registerPlugin("Health")')
+    expect(plugin).toContain('runtime.onPhase(source::onPhase)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    // The prompt goes through the activity's launcher; without an activity the call fails.
+    expect(plugin).toContain('runtime::requestPermissions')
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).not.toContain('healthSource')
+    expect(runtime).not.toContain('registerPlugin("Health")')
   })
 
   it('asks for runtime permissions from the activity', () => {

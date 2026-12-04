@@ -176,11 +176,6 @@ final class WearRuntime {
     wear_set_host(wearHostTrampoline)
 
     registerUiPlugin()
-//#wear if health
-    registerHealthPlugin()
-//#wear else
-    // health capability off (wear.config.json capabilities.health)
-//#wear end
 //#wear if phoneLink
     registerPhoneLinkPlugin()
 //#wear end
@@ -692,23 +687,6 @@ final class WearRuntime {
     callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)
   }
 
-//#wear if health
-  // MARK: - built-in Health plugin (@wearjs/plugin-health), opt-in
-
-  /// The calls go to WearHealthSource (WearHealth.swift), which owns HealthKit.
-  /// Answers go through `complete`, so the runtime drops one whose script has
-  /// been replaced; events leave through emitPluginEvent.
-  private func registerHealthPlugin() {
-    let source = WearHealthSource.shared
-    source.attach { [weak self] event, data in
-      self?.emitPluginEvent("Health", event, dataJson: WearHealthModel.json(data))
-    }
-    registerPlugin("Health") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
 //#wear if phoneLink
   // MARK: - built-in PhoneLink plugin (@wearjs/plugin-phone-link), opt-in
 

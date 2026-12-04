@@ -120,11 +120,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
-//#wear if health
-    registerHealthPlugin()
-//#wear else
-    // health capability off (wear.config.json capabilities.health)
-//#wear end
 //#wear if phoneLink
     registerPhoneLinkPlugin()
 //#wear end
@@ -227,28 +222,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 
-//#wear if health
-  // ---- built-in Health plugin (@wearjs/plugin-health), opt-in ----
-
-  private lateinit var healthSource: WearHealthSource
-
-  /**
-   * The calls go to WearHealthSource (WearHealth.kt), which owns Health
-   * Services. Its answers go through `complete`, so the runtime drops one
-   * whose script has been replaced; events leave through emitPluginEvent.
-   */
-  private fun registerHealthPlugin() {
-    val source = WearHealthSource(
-      appContext,
-      { event, dataJson -> emitPluginEvent("Health", event, dataJson) },
-      { names, done -> permissionPrompt?.invoke(names, done) ?: false },
-      { message -> android.util.Log.w("wear", message) },
-    )
-    healthSource = source
-    registerPlugin("Health") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
 //#wear if notifications
   // ---- built-in Notifications plugin (@wearjs/plugin-notifications), opt-in ----
 
@@ -365,9 +338,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * before the one removed here, once the app is in front again.
    */
   fun reportPhase(phase: String) {
-//#wear if health
-    healthSource.onPhase(phase)
-//#wear end
 //#wear if phoneLink
     phoneLinkSource.onPhase(phase)
 //#wear end
@@ -469,9 +439,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    */
   fun shutdown(discardSnapshot: Boolean = false) {
     devChannel?.stop()
-//#wear if health
-    healthSource.detach()
-//#wear end
 //#wear if phoneLink
     phoneLinkSource.detach()
 //#wear end

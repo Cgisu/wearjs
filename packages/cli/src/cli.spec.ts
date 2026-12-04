@@ -320,26 +320,30 @@ describe('health capability', () => {
       .find(f => f.path === path)!.content as string
 
   it('is off by default: no handler, permission, or usage string', () => {
-    expect(wearosFile(undefined, 'app/src/main/java/wearjs/shell/WearRuntime.kt')).not.toMatch(
-      /registerHealthPlugin\(\)\s*$/m,
+    expect(wearosFile(undefined, 'app/src/main/java/wearjs/shell/WearPlugins.kt')).not.toContain(
+      'WearHealthPlugin',
     )
     expect(wearosFile(undefined, 'app/src/main/AndroidManifest.xml')).not.toContain('BODY_SENSORS')
     expect(watchosFile(undefined, 'project.yml')).not.toContain('NSHealthShareUsageDescription')
   })
 
   it('wires the wearos handler and BODY_SENSORS permission when enabled', () => {
-    const runtime = wearosFile(true, 'app/src/main/java/wearjs/shell/WearRuntime.kt')
-    expect(runtime).toContain('registerHealthPlugin()')
-    expect(runtime).toContain('WearHealthSource(')
+    expect(wearosFile(true, 'app/src/main/java/wearjs/shell/WearPlugins.kt')).toContain(
+      'wearjs.shell.WearHealthPlugin.register(runtime)',
+    )
+    expect(wearosFile(true, 'app/src/main/java/wearjs/shell/WearHealthPlugin.kt')).toContain(
+      'WearHealthSource(',
+    )
     expect(wearosFile(true, 'app/src/main/AndroidManifest.xml')).toContain(
       'android.permission.BODY_SENSORS',
     )
   })
 
   it('wires the watchos handler and HealthKit usage string when enabled', () => {
-    const runtime = watchosFile(true, 'Sources/WearRuntime.swift')
-    expect(runtime).toContain('registerHealthPlugin()')
-    expect(runtime).toContain('WearHealthSource.shared')
+    expect(watchosFile(true, 'Sources/WearPlugins.swift')).toContain(
+      'WearHealthPlugin.register(runtime)',
+    )
+    expect(watchosFile(true, 'Sources/WearHealthPlugin.swift')).toContain('WearHealthSource.shared')
     expect(watchosFile(true, 'project.yml')).toContain('NSHealthShareUsageDescription')
   })
 

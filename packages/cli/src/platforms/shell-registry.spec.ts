@@ -194,6 +194,8 @@ describe('the built-in plugins with a registration file', () => {
         watchos: {
           motionUsageDescription: 'Counts steps.',
           locationUsageDescription: 'Shows where you are.',
+          healthShareUsageDescription: 'Reads the heart rate.',
+          healthUpdateUsageDescription: 'Saves workouts.',
         },
       },
     })
@@ -219,6 +221,11 @@ describe('the built-in plugins with a registration file', () => {
         const withIt = generate(platform, { haptics: false, storage: false, [key]: true })
         expect(has(withIt, file)).toBe(true)
         expect(read(withIt, registry)).toContain(`  ${type}.register(runtime)\n`)
+        if (platform === 'watchos') {
+          const launch =
+            (plugin.descriptor.watchos as { launch?: boolean } | undefined)?.launch === true
+          expect(read(withIt, registry).includes(`  ${type}.launch()\n`)).toBe(launch)
+        }
         expect(read(withIt, runtime)).not.toContain(`register${name}Plugin`)
         expect(read(withIt, runtime)).not.toContain(`registerPlugin("${name}")`)
         const without = generate(platform, { haptics: false, storage: false, [key]: false })

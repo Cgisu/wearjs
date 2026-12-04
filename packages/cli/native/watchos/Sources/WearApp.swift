@@ -25,9 +25,6 @@ struct WearShellApp: App {
     WearAppEvents.onRemoteNotificationFailure { WearNotifications.shared.pushFailed($0) }
 //#wear end
 //#wear end
-//#wear if health
-    WearAppEvents.onWorkoutRecovery { WearHealthSource.shared.recoverActiveWorkout() }
-//#wear end
 //#wear if phoneLink
     // The phone link is activated at launch, so a message that wakes the app
     // is delivered once the runtime has registered the plugin.

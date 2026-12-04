@@ -167,8 +167,10 @@ describe('app delegate and entitlements by capability', () => {
   it.each(cases)('keeps each behaviour of the app delegate as a hook: $name', c => {
     const files = generate({ ...base, capabilities: c.caps, watchos: health })
     const app = text(files, 'WearApp.swift')
+    const registry = text(files, 'WearPlugins.swift')
     expect(app).toContain('final class WearAppDelegate')
-    expect(app.includes('WearAppEvents.onWorkoutRecovery {')).toBe(c.hasHealth)
+    expect(app).not.toContain('WearAppEvents.onWorkoutRecovery {')
+    expect(registry.includes('  WearHealthPlugin.launch()\n')).toBe(c.hasHealth)
     expect(app.includes('WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)')).toBe(c.hasLink)
     expect(app.includes('WearNotifications.shared.activate()')).toBe(c.hasNote)
     expect(app.includes('import WatchKit')).toBe(true)

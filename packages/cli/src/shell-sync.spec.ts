@@ -61,8 +61,9 @@ describe('wear sync keeps the shell current', () => {
     const dir = makeProject()
     addPlatform(dir, 'watchos')
     addPlatform(dir, 'wearos')
-    const swift = 'platforms/watchos/Sources/WearRuntime.swift'
-    const kotlin = 'platforms/wearos/app/src/main/java/wearjs/shell/WearRuntime.kt'
+    // The plugin registries list the plugin once its capability is on.
+    const swift = 'platforms/watchos/Sources/WearPlugins.swift'
+    const kotlin = 'platforms/wearos/app/src/main/java/wearjs/shell/WearPlugins.kt'
     const manifest = 'platforms/wearos/app/src/main/AndroidManifest.xml'
     const yml = 'platforms/watchos/project.yml'
     const swiftBefore = read(dir, swift)
@@ -80,7 +81,9 @@ describe('wear sync keeps the shell current', () => {
     const results = syncProject(dir)
 
     expect(read(dir, swift)).not.toBe(swiftBefore)
+    expect(read(dir, swift)).toContain('WearHealthPlugin.register(runtime)')
     expect(read(dir, kotlin)).not.toBe(kotlinBefore)
+    expect(read(dir, kotlin)).toContain('wearjs.shell.WearHealthPlugin.register(runtime)')
     expect(read(dir, manifest)).toContain('android.permission.BODY_SENSORS')
     expect(read(dir, yml)).toContain('NSHealthShareUsageDescription')
     for (const result of results) {

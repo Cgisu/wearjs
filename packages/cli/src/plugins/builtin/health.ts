@@ -46,7 +46,10 @@ export const HEALTH = {
   ],
   js: { api: 'Health', dev: 'DevHealth' },
   watchos: {
+    plugin: 'WearHealthPlugin',
+    launch: true,
     sources: [
+      { from: 'native/watchos/WearHealthPlugin.swift' },
       { from: 'native/watchos/WearHealthModel.swift' },
       { from: 'native/watchos/WearHealth.swift' },
     ],
@@ -70,7 +73,9 @@ export const HEALTH = {
     ],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearHealthPlugin',
     sources: [
+      { from: 'native/wearos/WearHealthPlugin.kt' },
       { from: 'native/wearos/WearHealthModel.kt' },
       { from: 'native/wearos/WearHealth.kt' },
     ],

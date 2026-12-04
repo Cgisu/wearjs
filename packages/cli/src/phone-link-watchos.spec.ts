@@ -441,18 +441,16 @@ describe('phone link through add and sync, watchOS', () => {
 })
 
 describe('the watchOS app delegate by capability', () => {
-  const app = (capabilities: object) =>
-    text(
-      generate({
-        ...base,
-        capabilities,
-        watchos: {
-          healthShareUsageDescription: 'Reads data',
-          healthUpdateUsageDescription: 'Saves data',
-        },
-      }),
-      'WearApp.swift',
-    )
+  const project = (capabilities: object) =>
+    generate({
+      ...base,
+      capabilities,
+      watchos: {
+        healthShareUsageDescription: 'Reads data',
+        healthUpdateUsageDescription: 'Saves data',
+      },
+    })
+  const app = (capabilities: object) => text(project(capabilities), 'WearApp.swift')
   const combos: Array<[string, { health?: boolean; phoneLink?: boolean }]> = [
     ['off', {}],
     ['health only', { health: true }],
@@ -475,7 +473,10 @@ describe('the watchOS app delegate by capability', () => {
     expect(swift).toContain('import WatchKit')
     expect(swift).toContain('func handleActiveWorkoutRecovery()')
     expect(swift).toContain('func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>)')
-    expect(swift.includes('WearAppEvents.onWorkoutRecovery {')).toBe(!!caps.health)
+    expect(swift).not.toContain('WearAppEvents.onWorkoutRecovery {')
+    expect(text(project(caps), 'WearPlugins.swift').includes('  WearHealthPlugin.launch()\n')).toBe(
+      !!caps.health,
+    )
     expect(swift.includes('WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)')).toBe(
       !!caps.phoneLink,
     )
