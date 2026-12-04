@@ -52,6 +52,29 @@ await runSuite('dev page and inspector', async suite => {
   const waitTitle = (expected, description = `the preview to show the "${expected}" screen`) =>
     page.waitFor(async () => (await title()) === expected, description)
 
+  // A change of the source is followed, in order, by the server's rebuild, a
+  // reload of the page and the first render of the new bundle. Each is awaited
+  // as its own event, with its own bound, so the step after it starts from the
+  // new render.
+  const rebuilds = () => (dev.output.match(/rebuilt in \d+ ms/g) ?? []).length
+  const LOADED = { timeout: 60000 }
+  async function changeAndRender(change, renderIncludes) {
+    const before = rebuilds()
+    await page.evaluate('window.__e2eBeforeChange = true')
+    change()
+    await page.waitFor(() => rebuilds() > before, 'wear dev to rebuild after the change', LOADED)
+    await page.waitForExpression(
+      'window.__e2eBeforeChange !== true',
+      'the page to reload with the new bundle',
+      LOADED,
+    )
+    await page.waitForExpression(
+      `(globalThis.__WEAR_DEVTOOLS__?.buffered() ?? []).some(e => e.type === 'render' && JSON.stringify(e.payload).includes(${JSON.stringify(renderIncludes)}))`,
+      'the first render of the new bundle',
+      LOADED,
+    )
+  }
+
   await suite.step('the app renders in the preview', async () => {
     await waitTitle('Workouts')
     const text = await previewText(page)
@@ -436,13 +459,17 @@ await runSuite('dev page and inspector', async suite => {
   await suite.step(
     'the tree filter narrows the outline and a control without a label is marked',
     async () => {
-      project.edit(source =>
-        source
-          .replace('  WButton,\n} from', '  WButton,\n  WSlider,\n} from')
-          .replace(
-            '            WToggle({',
-            '            WSlider({ value: 0.5, onChange: () => undefined }),\n            WToggle({',
+      await changeAndRender(
+        () =>
+          project.edit(source =>
+            source
+              .replace('  WButton,\n} from', '  WButton,\n  WSlider,\n} from')
+              .replace(
+                '            WToggle({',
+                '            WSlider({ value: 0.5, onChange: () => undefined }),\n            WToggle({',
+              ),
           ),
+        '"type":"slider"',
       )
       await clickTab(page, 'Tree')
       await page.waitFor(
@@ -493,7 +520,7 @@ await runSuite('dev page and inspector', async suite => {
         return /slider/.test(text) && !/toggle/.test(text)
       }, 'the warnings toggle to keep only the marked node')
       await clickByText(page, '.wd-panel button', '1 warning')
-      project.restore()
+      await changeAndRender(() => project.restore(), '"type":"toggle"')
       await page.waitFor(
         async () => !/slider/.test(await treeText(page)),
         'the slider to be gone after the reload',
