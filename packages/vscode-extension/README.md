@@ -42,6 +42,8 @@ until the publisher id is chosen.
   preview (see below).
 - A `wear.js: Watch` output with the log lines of apps in device sessions of the
   preview (see below).
+- `wear.js: Open Session File` shows a saved session file in the inspector,
+  read-only, in a panel of its own (see below).
 
 ## Requirements
 
@@ -77,6 +79,7 @@ All commands are in the category `wear.js`.
 | Select Target                | picks the target for Run and Build                            |
 | Open Preview, Stop Preview   | `wear dev --port 0 --embed` in a panel                        |
 | Open Preview on Target       | the same with `--target <platform>` (and `--device=<name>`)   |
+| Open Session File            | a saved session file in the inspector, read-only              |
 | Create App                   | `npm create wear@latest <name>` in a folder you pick          |
 | Install @wearjs/cli          | the project's package manager adds the CLI (see below)        |
 | Turn Capability On or Off    | edits `capabilities` in `wear.config.json`, then `wear sync`  |
@@ -94,6 +97,22 @@ message shows which project a command acts on.
 
 `wear run` has no option to choose one simulator, so a simulator target selects the
 platform; a physical watch is passed by name.
+
+## Session files
+
+`wear.js: Open Session File` asks for a file with the editor's open dialog
+(or takes the file it is run on), reads it, and opens a panel beside the
+editor whose page checks it with the inspector's `parseSessionFile`. A file
+that is not a session file, or of another version, closes the panel and shows
+the reason as an error notification. Otherwise the panel, titled
+`wear.js Session: <name>`, shows the inspector over the file: read-only, with
+the session's name and the time it was saved, and no running preview needed.
+The inspector's script and stylesheet ship with the extension
+(`dist/inspector/`, copied from `@wearjs/devtools` by the build); the panel's
+policy allows those files, one inline script by its nonce, and inline styles.
+The panel follows the editor's theme kind. A source frame that the session had
+mapped opens its file at that line and column, when the path lies inside the
+project; any other path is not opened.
 
 ## Getting a project ready
 

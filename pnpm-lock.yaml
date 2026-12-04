@@ -242,6 +242,9 @@ importers:
       '@wearjs/cli':
         specifier: workspace:^
         version: link:../cli
+      '@wearjs/devtools':
+        specifier: workspace:^
+        version: link:../devtools
       '@wearjs/ui':
         specifier: workspace:^
         version: link:../ui

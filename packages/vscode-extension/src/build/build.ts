@@ -14,6 +14,9 @@ export interface BuildOptions {
   schemaPath?: string
   /** The UI package's builders (`builders.ts` or `builders.d.ts`); defaults to `@wearjs/ui`'s. */
   buildersPath?: string
+  /** The inspector's script and stylesheet; default `@wearjs/devtools/devtools.js` and `.css`. */
+  inspectorScript?: string
+  inspectorStyle?: string
 }
 
 export interface BuildResult {
@@ -66,7 +69,14 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
       ),
       'builders.d.ts',
     )
-  for (const file of [schemaPath, buildersPath]) {
+  const inspectorHint = 'Build the inspector first: pnpm --filter @wearjs/devtools build'
+  const inspectorScript =
+    options.inspectorScript ??
+    resolveFrom(packageDir, '@wearjs/devtools/devtools.js', inspectorHint)
+  const inspectorStyle =
+    options.inspectorStyle ??
+    resolveFrom(packageDir, '@wearjs/devtools/devtools.css', inspectorHint)
+  for (const file of [schemaPath, buildersPath, inspectorScript, inspectorStyle]) {
     if (!fs.existsSync(file)) {
       throw new Error(`${file} does not exist. Build the workspace first: pnpm build`)
     }
@@ -75,6 +85,7 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
   fs.rmSync(outDir, { recursive: true, force: true })
   fs.mkdirSync(path.join(outDir, 'schemas'), { recursive: true })
   fs.mkdirSync(path.join(outDir, 'snippets'), { recursive: true })
+  fs.mkdirSync(path.join(outDir, 'inspector'), { recursive: true })
 
   // `vscode` is provided by the editor at run time, never bundled
   // (code.visualstudio.com/api/working-with-extensions/bundling-extension).
@@ -102,6 +113,9 @@ export const buildExtension = async (options: BuildOptions): Promise<BuildResult
     `${JSON.stringify(snippets, null, 2)}\n`,
   )
   fs.writeFileSync(path.join(outDir, 'icon.png'), renderIcon(ICON_SIZE))
+  // The inspector of the session file panel, the same script the dev page serves.
+  fs.copyFileSync(inspectorScript, path.join(outDir, 'inspector', 'devtools.js'))
+  fs.copyFileSync(inspectorStyle, path.join(outDir, 'inspector', 'devtools.css'))
 
   return { files: listFiles(outDir) }
 }

@@ -12,6 +12,7 @@ export const COMMAND_IDS = [
   'wear.selectTarget',
   'wear.openPreview',
   'wear.openPreviewOnTarget',
+  'wear.openSessionFile',
   'wear.stopPreview',
   'wear.previewScreen',
   'wear.applyFix',

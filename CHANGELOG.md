@@ -456,6 +456,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear.js: Open Session File` in the Visual Studio Code extension shows a
+  saved session file in the inspector, read-only, in a panel of its own
+  beside the editor, without a running preview. The panel's page checks the
+  file with the inspector and closes with the reason when it refuses it; a
+  mapped frame opens its project file at its line and column, and a path
+  outside the project is not opened. The extension ships the inspector's
+  script and stylesheet (`dist/inspector/`).
 - Sessions are saved to a file and opened again. Save in the inspector's
   bar writes the events the inspector holds, with the source positions found
   for the frames of their errors, to a JSON file (format `wearjs-session`,

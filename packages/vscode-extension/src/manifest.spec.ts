@@ -278,18 +278,30 @@ describe('manifest', () => {
   it('refers to files that a build writes', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-vscode-'))
     try {
+      // Stand-ins for the inspector's built script and stylesheet.
+      const inspectorScript = path.join(root, 'devtools.js')
+      const inspectorStyle = path.join(root, 'devtools.css')
+      fs.writeFileSync(inspectorScript, 'var WearDevtools = {}\n')
+      fs.writeFileSync(inspectorStyle, '.wd-root {}\n')
       const result = await buildExtension({
         packageDir,
         outDir: path.join(root, 'dist'),
         schemaPath: sibling('cli', 'schema', 'wear.config.schema.json'),
         buildersPath: sibling('ui', 'src', 'builders.ts'),
+        inspectorScript,
+        inspectorStyle,
       })
       expect(result.files).toEqual([
         'extension.js',
         'icon.png',
+        'inspector/devtools.css',
+        'inspector/devtools.js',
         'schemas/wear.config.schema.json',
         'snippets/wear.json',
       ])
+      expect(fs.readFileSync(path.join(root, 'dist', 'inspector', 'devtools.js'), 'utf8')).toBe(
+        'var WearDevtools = {}\n',
+      )
       const referenced = [
         manifest.main,
         manifest.icon,
@@ -420,6 +432,94 @@ describe('commands', () => {
       showOptions: { viewColumn: vscode.ViewColumn.Beside },
     })
     deactivate()
+  })
+
+  describe('session files', () => {
+    const SESSION = {
+      format: 'wearjs-session',
+      version: 1,
+      name: 'Run crash',
+      savedAt: '2026-12-05T10:15:30.000Z',
+      appData: 'removed',
+      events: [{ type: 'log', level: 'info', message: 'hello', at: 1 }],
+      frames: [],
+    }
+    const writeTemp = (name: string, text: string): string => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-session-'))
+      const file = path.join(dir, name)
+      fs.writeFileSync(file, text)
+      return file
+    }
+
+    it('opens a chosen session file in an inspector panel of its own', async () => {
+      const handlers = await setup()
+      const file = writeTemp('run.wear-session.json', JSON.stringify(SESSION))
+      stub.state.openDialogAnswer = [stub.Uri.file(file)]
+      await handlers.get('wear.openSessionFile')?.()
+      expect(stub.calls.panels).toHaveLength(1)
+      const [panel] = stub.calls.panels
+      expect(panel).toMatchObject({
+        viewType: 'wear.session',
+        title: 'wear.js Session: run.wear-session.json',
+        options: { enableScripts: true },
+      })
+      // The page carries the file's text and checks it with the inspector.
+      expect(panel.webview.html).toContain('Run crash')
+      expect(panel.webview.html).toContain('vscode-webview://fake')
+      expect(panel.webview.html).toMatch(/dist\/inspector\/devtools\.js/)
+      // It reports the session's name, which becomes the title.
+      await panel.webview.post({ type: 'opened', name: 'Run crash' })
+      expect(panel.panel.title).toBe('wear.js Session: Run crash')
+      deactivate()
+    })
+
+    it('opens the file given from the Explorer without asking', async () => {
+      const handlers = await setup()
+      const file = writeTemp('given.json', JSON.stringify(SESSION))
+      await handlers.get('wear.openSessionFile')?.(stub.Uri.file(file))
+      expect(stub.calls.panels).toHaveLength(1)
+      deactivate()
+    })
+
+    it('closes the panel of a refused file and shows the reason, and reads nothing when cancelled', async () => {
+      const handlers = await setup()
+      stub.state.openDialogAnswer = [
+        stub.Uri.file(writeTemp('new.json', JSON.stringify({ ...SESSION, version: 2 }))),
+      ]
+      await handlers.get('wear.openSessionFile')?.()
+      const reason =
+        'This session file has version 2; these tools open version 1. Open it with the wear.js tools that saved it.'
+      await stub.calls.panels[0].webview.post({ type: 'refused', message: reason })
+      expect(stub.calls.panels[0].panel.disposed).toBe(true)
+      stub.state.openDialogAnswer = [stub.Uri.file(path.join(os.tmpdir(), 'wear-missing.json'))]
+      await handlers.get('wear.openSessionFile')?.()
+      stub.state.openDialogAnswer = undefined
+      await handlers.get('wear.openSessionFile')?.()
+      expect(stub.calls.panels).toHaveLength(1)
+      expect(stub.calls.errors[0]).toBe(`wear.js: ${reason}`)
+      expect(stub.calls.errors[1]).toMatch(/^wear\.js: wear-missing\.json could not be read \(/)
+      expect(stub.calls.errors).toHaveLength(2)
+      deactivate()
+    })
+
+    it('opens a project file of a frame at its position, and nothing outside the project', async () => {
+      const handlers = await setup()
+      stub.state.openDialogAnswer = [stub.Uri.file(writeTemp('a.json', JSON.stringify(SESSION)))]
+      await handlers.get('wear.openSessionFile')?.()
+      const { webview } = stub.calls.panels[0]
+      await webview.post({ type: 'open', file: 'app/app.js', line: 12, column: 5 })
+      expect(stub.calls.shownDocuments).toHaveLength(1)
+      const shown = stub.calls.shownDocuments[0]
+      expect(shown.uri.fsPath).toBe(path.join(path.resolve('/ws/app'), 'app', 'app.js'))
+      const selection = (shown.options as { selection: vscode.Range }).selection
+      expect([selection.start.line, selection.start.character]).toEqual([11, 4])
+      await webview.post({ type: 'open', file: '../outside.js', line: 1 })
+      expect(stub.calls.shownDocuments).toHaveLength(1)
+      expect(stub.calls.information).toContain(
+        'wear.js: ../outside.js is not a file of the project.',
+      )
+      deactivate()
+    })
   })
 
   it('adds the platform of a node in the Wear Project view without asking', async () => {

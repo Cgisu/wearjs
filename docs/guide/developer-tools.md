@@ -208,7 +208,7 @@ The file is JSON:
 }
 ```
 
-`events` are developer-tools protocol events; `frames` holds each position of an error's stack that the dev server answered for, with the source position (`resolved`, or `null` when it had none), so an opened file shows the same mapped frames without a server. A mapped frame opens the editor when the host can: the `wear dev` page asks the dev server. These tools open version 1. A file that is not JSON, not a session file, or of another version is refused with one of:
+`events` are developer-tools protocol events; `frames` holds each position of an error's stack that the dev server answered for, with the source position (`resolved`, or `null` when it had none), so an opened file shows the same mapped frames without a server. A mapped frame opens the editor when the host can: the `wear dev` page asks the dev server, the Visual Studio Code panel opens the project file. These tools open version 1. A file that is not JSON, not a session file, or of another version is refused with one of:
 
 ```text message
 This file is not a wear.js session file. It is not JSON.
@@ -218,7 +218,7 @@ This file is not a wear.js session file. It is not JSON.
 This session file has version <n>; these tools open version <m>. Open it with the wear.js tools that saved it.
 ```
 
-Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser).
+Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser) and Visual Studio Code (`wear.js: Open Session File`, below).
 
 ## Device sessions
 
@@ -315,6 +315,8 @@ pnpm build
 ```
 
 Then open `packages/vscode-extension` in the editor and start the `Run Extension` launch configuration (F5). In the window that opens, open a folder that holds a `wear.config.json` and run `wear.js: Open Preview` from the command palette. The extension needs the CLI installed in the project, because its default command is `npx --no -- wear`, which never downloads a package; the `wearjs.cliCommand` setting changes how the CLI is started, for example to `pnpm exec wear`. It is disabled in untrusted workspaces and in virtual workspaces, and in a remote window it runs on the remote side, where the project is. The preview panel follows the editor's colour theme, light, dark, or high contrast, also when it changes while the panel is open: a script in the panel posts the theme kind to the framed page. Opening a node's source from the inspector and choosing a specific simulator are not available yet; the [package README](../../packages/vscode-extension/README.md) lists them.
+
+`wear.js: Open Session File` asks for a saved session file ([Session files](#session-files)) and shows it in the inspector, read-only, in a panel of its own beside the editor; it needs no running preview. The panel follows the editor's theme, and a mapped frame opens its file in the editor at its line and column when the file is inside the project. A file that cannot be opened is refused with the reason as an error notification.
 
 ### Project view, welcome text, and walkthrough
 

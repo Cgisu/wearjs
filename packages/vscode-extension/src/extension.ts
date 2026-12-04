@@ -67,6 +67,18 @@ import type { DevTools, LogSink, Transport } from './watchlogs'
 import { GENERATED_LIST, listedFiles, parseVersion, platformState } from './platformstate'
 import type { PlatformFacts, PlatformState } from './platformstate'
 import { runCapture, spawnServer, stopProcessTree } from './process'
+import {
+  editorTarget,
+  fileMessage,
+  INSPECTOR_DIR,
+  INSPECTOR_SCRIPT,
+  INSPECTOR_STYLE,
+  SESSION_FILE_FILTERS,
+  SESSION_VIEW_TYPE,
+  sessionPanelHtml,
+  sessionPanelTitle,
+} from './sessionfile'
+import { createNonce } from './webview'
 import { PreviewManager } from './preview'
 import type { ChildLike } from './preview'
 import { CONFIG_FILE, findProject, nearestProject } from './project'
@@ -386,6 +398,92 @@ export function activate(
     const invocation = buildInvocation(cliSetting(), previewCommand())
     output.appendLine(`[wear.js] preview for ${project.name}`)
     preview.start(project.dir, project.name, invocation)
+  }
+
+  /**
+   * Show a saved session file in the inspector, read-only, in a panel of its
+   * own: the file given (from the Explorer), or one chosen in the open dialog.
+   * A source frame opens its file when it is a file of the project.
+   */
+  const openSessionFile = async (argument?: unknown): Promise<void> => {
+    let uri = argument instanceof vscode.Uri ? argument : undefined
+    if (!uri) {
+      const [chosen] =
+        (await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: SESSION_FILE_FILTERS,
+          openLabel: 'Open Session',
+          title: 'Open a wear.js session file',
+        })) ?? []
+      uri = chosen
+    }
+    if (!uri) {
+      return
+    }
+    let text: string
+    try {
+      text = await fs.promises.readFile(uri.fsPath, 'utf8')
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `wear.js: ${path.basename(uri.fsPath)} could not be read (${error instanceof Error ? error.message : String(error)}).`,
+      )
+      return
+    }
+    // The page checks the file with the inspector and reports its name, or
+    // why it refused it: then the panel closes and the reason is shown.
+    const inspector = vscode.Uri.file(context.asAbsolutePath(INSPECTOR_DIR))
+    const panel = vscode.window.createWebviewPanel(
+      SESSION_VIEW_TYPE,
+      sessionPanelTitle(path.basename(uri.fsPath)),
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false },
+      { enableScripts: true, localResourceRoots: [inspector] },
+    )
+    const webview = panel.webview
+    const resource = (name: string): string =>
+      webview
+        .asWebviewUri(vscode.Uri.file(path.join(context.asAbsolutePath(INSPECTOR_DIR), name)))
+        .toString()
+    webview.html = sessionPanelHtml({
+      text,
+      scriptUri: resource(INSPECTOR_SCRIPT),
+      styleUri: resource(INSPECTOR_STYLE),
+      cspSource: webview.cspSource,
+      nonce: createNonce(),
+    })
+    const opening = webview.onDidReceiveMessage(async message => {
+      const report = fileMessage(message)
+      if (report?.type === 'opened') {
+        panel.title = sessionPanelTitle(report.name)
+        return
+      }
+      if (report?.type === 'refused') {
+        void vscode.window.showErrorMessage(`wear.js: ${report.message}`)
+        panel.dispose()
+        return
+      }
+      const project = await resolveProject()
+      const place = project ? editorTarget(project.dir, message) : undefined
+      if (!place) {
+        if (typeof (message as { file?: unknown })?.file === 'string') {
+          void vscode.window.showInformationMessage(
+            `wear.js: ${String((message as { file: string }).file)} is not a file of the project.`,
+          )
+        }
+        return
+      }
+      const at = new vscode.Position(place.line, place.column)
+      try {
+        await vscode.window.showTextDocument(vscode.Uri.file(place.file), {
+          selection: new vscode.Range(at, at),
+          viewColumn: vscode.ViewColumn.One,
+        })
+      } catch (error) {
+        void vscode.window.showErrorMessage(
+          `wear.js: ${path.basename(place.file)} could not be opened (${error instanceof Error ? error.message : String(error)}).`,
+        )
+      }
+    })
+    panel.onDidDispose(() => opening.dispose())
   }
 
   /** The preview with a development build on the selected target, as a device session. */
@@ -967,6 +1065,7 @@ export function activate(
     },
     'wear.openPreview': () => openPreview(),
     'wear.openPreviewOnTarget': () => openPreviewOnTarget(),
+    'wear.openSessionFile': argument => openSessionFile(argument),
     'wear.previewScreen': argument => previewScreen(argument),
     'wear.applyFix': argument => applyFix(argument),
     'wear.stopPreview': async () => {

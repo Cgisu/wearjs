@@ -133,6 +133,11 @@
         "category": "wear.js"
       },
       {
+        "command": "wear.openSessionFile",
+        "title": "Open Session File",
+        "category": "wear.js"
+      },
+      {
         "command": "wear.stopPreview",
         "title": "Stop Preview",
         "category": "wear.js"
@@ -403,6 +408,7 @@
   "devDependencies": {
     "@types/vscode": "~1.93.0",
     "@wearjs/cli": "workspace:^",
+    "@wearjs/devtools": "workspace:^",
     "@wearjs/ui": "workspace:^",
     "esbuild": "^0.28.2"
   }

@@ -265,7 +265,16 @@ export const calls = {
   tasks: [] as Task[],
   contexts: [] as [string, unknown][],
   statusMessages: [] as string[],
-  panels: [] as { viewType: string; title: string; options: unknown; showOptions: unknown }[],
+  panels: [] as {
+    viewType: string
+    title: string
+    options: unknown
+    showOptions: unknown
+    webview: FakeWebview
+    panel: { title: string; disposed: boolean }
+  }[],
+  /** Documents shown with `window.showTextDocument`. */
+  shownDocuments: [] as { uri: Uri; options: unknown }[],
   treeViews: [] as string[],
   quickPicks: [] as unknown[],
   collections: [] as DiagnosticCollection[],
@@ -283,6 +292,32 @@ export const calls = {
   /** Output channels by name, with their lines and how often each was shown. */
   channels: [] as { name: string; lines: string[]; shown: number }[],
   inputBoxes: [] as unknown[],
+}
+
+/** A webview: its page, and the messages its page posts, which a test can send. */
+export interface FakeWebview {
+  html: string
+  cspSource: string
+  asWebviewUri(uri: Uri): Uri
+  onDidReceiveMessage(listener: (message: unknown) => unknown): { dispose(): unknown }
+  /** Deliver a message as the page would post it; resolves when the listeners have run. */
+  post(message: unknown): Promise<void>
+}
+
+const makeWebview = (): FakeWebview => {
+  const listeners: ((message: unknown) => unknown)[] = []
+  return {
+    html: '',
+    cspSource: 'vscode-webview://fake',
+    asWebviewUri: (uri: Uri) => Uri.parse(`vscode-webview://fake${uri.fsPath}`),
+    onDidReceiveMessage: listener => {
+      listeners.push(listener)
+      return { dispose: () => void listeners.splice(listeners.indexOf(listener), 1) }
+    },
+    post: async message => {
+      await Promise.all(listeners.map(listener => listener(message)))
+    },
+  }
 }
 
 export const settings: Record<string, unknown> = {}
@@ -334,6 +369,7 @@ export const reset = (): void => {
   calls.actionProviders.length = 0
   calls.channels.length = 0
   calls.inputBoxes.length = 0
+  calls.shownDocuments.length = 0
   state.informationAnswer = undefined
   state.treeVisible = false
   calls.devicesProviders.length = 0
@@ -523,12 +559,22 @@ export const window = {
     return item
   },
   createWebviewPanel: (viewType: string, title: string, showOptions: unknown, options: unknown) => {
-    calls.panels.push({ viewType, title, showOptions, options })
+    const webview = makeWebview()
+    const panel = { title, disposed: false }
+    calls.panels.push({ viewType, title, showOptions, options, webview, panel })
     return {
-      webview: { html: '' },
+      webview,
+      get title() {
+        return panel.title
+      },
+      set title(value: string) {
+        panel.title = value
+      },
       onDidDispose: () => disposable,
       reveal: () => undefined,
-      dispose: () => undefined,
+      dispose: () => {
+        panel.disposed = true
+      },
     }
   },
   showQuickPick: async (items: unknown[]): Promise<unknown> => {
@@ -562,6 +608,10 @@ export const window = {
       : undefined
   },
   showWarningMessage: async () => undefined,
+  showTextDocument: async (uri: Uri, options?: unknown) => {
+    calls.shownDocuments.push({ uri, options })
+    return {}
+  },
   showInformationMessage: async (message: string) => {
     calls.information.push(message)
     return state.informationAnswer
