@@ -28,10 +28,16 @@ import {
   wearRuntimeSwift,
   wearSnapshotSwift,
 } from './watchos-swift'
-import { renderInteractionUITestsSwift, renderTreeDecodeTestsSwift } from './watchos-swift-tests'
+import {
+  renderInteractionUITestsSwift,
+  renderTreeCasesSwift,
+  renderTreeDecodeTestsSwift,
+} from './watchos-swift-tests'
+import { wearIconTableSwift } from './icon-table'
 import { wearBridgeTypesSwift, wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
 import { shellConstants, wearGeneratedSwift } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
+import { wearPluginsSwift } from './shell-registry'
 import {
   companionAppSwift,
   companionPhoneLinkSwift,
@@ -45,6 +51,7 @@ import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
 import {
   configText,
   contributions,
+  enabledPlugins,
   entries,
   hasWatchosFeature,
   inListOrder,
@@ -668,6 +675,10 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'Sources/WearPolicy.swift', content: wearPolicySwift },
         { path: 'Sources/WearBridgeTypes.swift', content: wearBridgeTypesSwift },
         {
+          path: 'Sources/WearPlugins.swift',
+          content: wearPluginsSwift(enabledPlugins(resolveCapabilities(ctx.config))),
+        },
+        {
           path: 'Sources/WearGenerated.swift',
           content: wearGeneratedSwift(
             shellConstants(resolveCapabilities(ctx.config), {
@@ -687,6 +698,7 @@ export const watchosPlatform: PlatformDefinition = {
         ...pluginFiles(ctx),
         { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
         { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
+        { path: 'Sources/WearIconTable.swift', content: wearIconTableSwift() },
         { path: 'Sources/WearShim.h', content: wearShimH },
         { path: 'Sources/WearShim.c', content: wearShimC },
         { path: 'Sources/WearBridging.h', content: bridgingHeader },
@@ -718,6 +730,7 @@ export const watchosPlatform: PlatformDefinition = {
           scaffold: true,
         },
         { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
+        { path: 'UnitTests/RenderTreeCases.swift', content: renderTreeCasesSwift() },
         { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
         ...quickjsFiles(),
         ...assetFiles(ctx, 'app'),

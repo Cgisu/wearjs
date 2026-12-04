@@ -6,17 +6,6 @@ import WatchKit
 // The single green accent shared with the wear.js site and the Wear OS shell.
 private let brandGreen = Color(red: 77 / 255, green: 240 / 255, blue: 140 / 255)
 
-/// SF Symbol for a semantic icon name; nil for a name this shell does not know
-/// (a newer app on an older shell), which the caller shows as unsupported.
-/// Every symbol dates from SF Symbols 1 or 2, so it exists on watchOS 9
-/// (developer.apple.com/design/human-interface-guidelines/sf-symbols).
-private func symbolName(for icon: String) -> String? {
-  switch icon {
-__WEAR_TOKEN_ICON_CASES__
-  default: return nil
-  }
-}
-
 /// Point size of the three icon steps, matching the dp sizes of the Wear OS shell.
 private func iconPointSize(_ size: String?) -> CGFloat {
   switch size {

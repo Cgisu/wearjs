@@ -34,6 +34,22 @@ writes them whole:
   (`WEAR_VERSIONS`), the normalised `network.allow` list, the plugins the
   project could enable and has not, and values of the enabled plugins. No
   other shell source holds a protocol number or one of these values.
+- The plugin registry, `Sources/WearPlugins.swift` and
+  `app/src/main/java/wearjs/shell/WearPlugins.kt`
+  (`src/platforms/shell-registry.ts`): `registerWearPlugins(runtime)` calls
+  `register` of every enabled plugin whose descriptor names its native type
+  (`watchos.plugin`, `wearos.plugin`), in the order of the built-in table,
+  and on watchOS `launchWearPlugins()` calls `launch()` of those that set
+  `watchos.launch`. The runtime calls the registry before the app-owned
+  `registerAppPlugins`; the app entry calls `launchWearPlugins()` when the
+  process starts.
+- The icon tables, `Sources/WearIconTable.swift` and
+  `app/src/main/java/wearjs/shell/WearIconTable.kt`
+  (`src/platforms/icon-table.ts`), which the renderers draw from, and the
+  render-tree test payloads, `UnitTests/RenderTreeCases.swift` and
+  `app/src/test/java/wearjs/shell/RenderTreeCases.kt`
+  (`src/platforms/render-tree-cases.ts`), which the decoder and parser tests
+  read.
 - The shell fingerprint, `Sources/WearShellFingerprint.swift` (inside
   `#if DEBUG`) and `app/src/debug/java/wearjs/shell/WearShellFingerprint.kt`
   (debug source set only), written by `src/platforms/shell-fingerprint.ts`:
@@ -99,12 +115,27 @@ a generated project:
 
 - **Named tokens** `__WEAR_TOKEN_<NAME>__` are replaced with text computed in
   TypeScript: values the CLI also uses (routes, limits, environment names,
-  the bridge version in `bootstrap.js`), text generated from tables (icons,
-  render-tree test cases), and values of the configuration (the application
-  id). A token without a value is an error.
+  the bridge version in `bootstrap.js`) and text generated from tables (the
+  vectors of the Wear OS path icons). A token without a value is an error.
 
 A Kotlin file declares `package wearjs.shell` (or `wearjs.app`,
-`wearjs.phone`) on its first line; the generators keep it.
+`wearjs.phone`) on its first line; the generators keep it. The watch app's
+Android namespace is `wearjs.app`, whatever its application id, so a source
+that uses a resource imports `wearjs.app.R`, and one that needs the
+application id reads `context.packageName`.
+
+## Plugins and the runtime
+
+A plugin's native half is a file `Wear<Name>Plugin.swift` /
+`Wear<Name>Plugin.kt` with `register(runtime)` (and on watchOS, where it
+needs what the system hands the app outside the views, `launch()`), listed
+in its descriptor's `sources` and named by `plugin`. It uses the runtime's
+plugin API, the same one the app-owned `AppPlugins` files use:
+`registerPlugin`, `emitPluginEvent`, `onScriptReset`, `onPhase`,
+`networkViolation`; on Wear OS also `onShutdown`, `onKeyDown`, `onIntent`,
+`requestPermissions`, `context`, `activity` and `log`. On watchOS, hooks for
+the app delegate go to `WearAppEvents` in `launch()`. `WearRuntime`, the app
+entry and the activity hold no code of a plugin that has such a file.
 
 ## Changing a file
 

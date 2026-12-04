@@ -30,15 +30,10 @@ export const wearNotificationsStoreTestKt = (packageName: string = SHELL_PACKAGE
  * The handler, the helpers that post and arm, the two receivers and the
  * bridge between a tapped notification and the script.
  */
-export const wearNotificationsKt = (
-  applicationId: string,
-  packageName: string = SHELL_PACKAGE,
-  push = false,
-): string =>
+export const wearNotificationsKt = (packageName: string = SHELL_PACKAGE, push = false): string =>
   withKotlinPackage(
     renderNativeFile('plugins/notifications/wearos/WearNotifications.kt', {
       flags: { push: Boolean(push) },
-      tokens: { APPLICATION_ID: String(applicationId) },
     }),
     packageName,
   )

@@ -57,7 +57,7 @@ describe('signIn capability off', () => {
     expect(runtime).not.toContain('registerSignInPlugin')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(wearos, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'SignIn', 'signIn'))
-    expect(text(wearos, 'MainActivity.kt')).not.toContain('signInActivity')
+    expect(runtime).not.toContain('WearSignInSource')
     const watchos = generate('watchos', caps, { signInWithApple: true })
     expect(watchos.filter(f => /WearSignIn/.test(f.path))).toEqual([])
     expect(text(watchos, 'WearRuntime.swift')).toContain(DISABLED_LOOKUP.watchos)
@@ -177,15 +177,14 @@ describe('signIn capability on, Wear OS', () => {
 
   it('reaches the activity, resets on reload and detaches with the activity', () => {
     expect(text(files, 'MainActivity.kt')).toContain(
-      '    runtime = WearRuntime(applicationContext, model)\n    // Credential Manager shows its sheet from this activity, and the sign-in\n    // calls run in its lifecycle scope.\n    runtime.signInActivity = this\n',
+      '    runtime = WearRuntime(applicationContext, model)\n    runtime.activity = this\n',
     )
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).toContain('    registerSignInPlugin()\n')
-    expect(runtime).toContain(
-      '@Volatile internal var signInActivity: androidx.activity.ComponentActivity? = null',
-    )
+    expect(runtime).toContain('WearSignInSource(appContext) { activity }')
     expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
-    expect(runtime).toContain('    signInSource.detach()\n    signInActivity = null\n')
+    expect(runtime).toContain('    signInSource.detach()\n')
+    expect(runtime).toContain('    activity = null\n')
     expect(source).toContain('host.lifecycleScope.launch {')
     expect(source).toContain('credentialJob?.cancel()')
     expect(source).toContain('webClient?.close()')

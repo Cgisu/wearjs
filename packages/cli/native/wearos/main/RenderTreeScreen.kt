@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
-__WEAR_TOKEN_ICON_IMPORTS__
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -87,18 +86,6 @@ private fun themeColor(theme: Map<String, String>, name: String): Color? =
   theme[name]?.let { hex ->
     try { Color(android.graphics.Color.parseColor(hex)) } catch (e: Exception) { null }
   }
-
-/**
- * Vector for a semantic icon name (a Material icon, or a path drawn for this project in WearIcons); null for a name this shell does not
- * know (a newer app on an older shell), which the caller shows as unsupported.
- * Every icon comes from androidx.compose.material:material-icons-core, which the
- * project declares itself: compose-material publishes it as a runtime-only
- * dependency (developer.android.com/jetpack/androidx/releases/compose-material).
- */
-private fun iconVector(name: String?): ImageVector? = when (name) {
-__WEAR_TOKEN_ICON_CASES__
-  else -> null
-}
 
 /** Size of the three icon steps, matching the point sizes of the watchOS shell. */
 private fun iconSize(size: String?): Dp = when (size) {

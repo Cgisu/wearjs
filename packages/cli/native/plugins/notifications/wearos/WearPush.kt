@@ -64,7 +64,7 @@ internal object WearPush {
   fun registered(context: Context, value: String) {
     if (value.isEmpty()) return
     try {
-      WearPushToken.write(tokenFile(context), value, "__WEAR_TOKEN_APPLICATION_ID__", System.currentTimeMillis())
+      WearPushToken.write(tokenFile(context), value, context.packageName, System.currentTimeMillis())
     } catch (error: Exception) {
       Log.w("wear", "push token file: " + error.message)
     }

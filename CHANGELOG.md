@@ -222,6 +222,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - `@wearjs/cli`: `ReviewInput` has the required fields `installed` and
   `cliVersion`. Migration: pass the installed `@wearjs` versions and the
   CLI version to `reviewConfig`.
+- Wear OS: the watch app's Android namespace is `wearjs.app` instead of its
+  application id; the application id is unchanged. The generated `R` class
+  is `wearjs.app.R`.
+  Migration: in app-owned Kotlin (`AppPlugins.kt` and sources added through
+  `app.gradle`), import `wearjs.app.R` instead of `<application id>.R`, and
+  read the application id from `context.packageName`.
+- Wear OS: `WearRuntime` no longer has `signInActivity` or `buttonKey`.
+  Migration: app-owned code reads `runtime.activity` and adds a key hook with
+  `runtime.onKeyDown`.
 
 ### Changed
 
@@ -435,6 +444,26 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The native plugin API of each shell's `WearRuntime`, for the built-in
+  plugins and for app-owned code (`AppPlugins.swift`, `AppPlugins.kt`):
+  `onScriptReset`, `onPhase` and `networkViolation`, and on Wear OS also
+  `onShutdown`, `onKeyDown`, `onIntent`, `requestPermissions`, `context`,
+  `activity` and `log`, beside `registerPlugin` and `emitPluginEvent`.
+  `runtime.requestPermissions(names, done)` asks through the activity's
+  permission launcher, which every Wear OS app now has; before, app-owned
+  code could ask only when a built-in plugin with permissions was on.
+- watchOS: every app has the app delegate, which passes what the system
+  hands the app outside the views to hooks in `WearAppEvents`
+  (`onDidFinishLaunching`, `onWorkoutRecovery`, `onBackgroundTask`,
+  `onRemoteNotificationToken`, `onRemoteNotificationFailure`). A background
+  task no hook takes is completed at once: a snapshot task as an app that
+  has not gone back to its first screen and asks for no next snapshot, any
+  other task without a new snapshot.
+- Each shell has a generated plugin registry (`Sources/WearPlugins.swift`,
+  `wearjs/shell/WearPlugins.kt`) that the runtime calls before
+  `registerAppPlugins`, generated icon tables (`WearIconTable.swift`,
+  `WearIconTable.kt`) and generated render-tree test payloads
+  (`RenderTreeCases.swift`, `RenderTreeCases.kt`).
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

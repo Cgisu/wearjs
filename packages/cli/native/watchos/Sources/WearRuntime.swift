@@ -154,6 +154,9 @@ final class WearRuntime {
   /// would otherwise go on for a script that is gone. Appended to while the
   /// plugins register, run on the JS queue.
   private var scriptResetHooks: [() -> Void] = []
+  /// What the plugins run when the app reports its phase (onPhase); appended
+  /// to while the plugins register.
+  private var phaseHooks: [(String) -> Void] = []
   /// Whether an entry into the engine is running, and the entries that arrived
   /// while it ran, in arrival order (jsQueue only; see enter).
   private var entering = false
@@ -224,6 +227,8 @@ final class WearRuntime {
 //#wear if attestation
     registerAttestationPlugin()
 //#wear end
+    // The plugins with a registration file of their own (Sources/WearPlugins.swift).
+    registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -354,6 +359,8 @@ final class WearRuntime {
   }
 #endif
 
+  // MARK: - the API of native plugins (built-in ones and Native/AppPlugins.swift)
+
   /// Register a native plugin so JS calls through @wearjs/core reach it. A
   /// handler registered here after the built-in ones (registerAppPlugins)
   /// replaces a built-in one of the same name.
@@ -367,6 +374,27 @@ final class WearRuntime {
     callGlobal("__wearNativeEvent", [.string(plugin), .string(event), .string(dataJson)])
   }
 
+  /// Runs `hook` on the JS queue each time a development reload replaces the
+  /// script, before the new one starts: a plugin drops there what belongs to
+  /// the old script (a call it waits on, a sound that plays). Call it while
+  /// registering.
+  func onScriptReset(_ hook: @escaping () -> Void) {
+    scriptResetHooks.append(hook)
+  }
+
+  /// Runs `hook` with the app's phase ("active", "inactive" or "background")
+  /// each time the app reports one, on the thread that reports it. A plugin
+  /// may also observe the app's notifications itself. Call it while registering.
+  func onPhase(_ hook: @escaping (String) -> Void) {
+    phaseHooks.append(hook)
+  }
+
+  /// Why `url`'s host is outside a non-empty network.allow, or nil. A plugin
+  /// that opens a connection of its own checks its URL with it.
+  func networkViolation(_ url: URL) -> String? {
+    wearAllowListViolation(url)
+  }
+
   /// Tell the JS app its phase: "active", "inactive" or "background". May be
   /// called from any thread. The report is handled in one job on the JS queue,
   /// so a snapshot saved while handling an earlier pause is in place before the
@@ -375,6 +403,7 @@ final class WearRuntime {
   /// the process running until the JS queue has handled the report (the app's
   /// onPause and its save).
   func reportPhase(_ phase: String) {
+    for hook in phaseHooks { hook(phase) }
     jsQueue.async { [weak self] in
       guard let self = self else { return }
       // `phase` is one of the shell's three constants.

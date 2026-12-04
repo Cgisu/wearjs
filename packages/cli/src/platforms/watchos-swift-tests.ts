@@ -1,6 +1,6 @@
 import { IMAGE_SRC_CASES } from '../assets'
 import { RENDER_TREE_CASES, type RenderTreeCaseId } from './render-tree-cases'
-import { readNativeFile, renderNativeFile } from './native-files'
+import { readNativeFile } from './native-files'
 
 /**
  * On-device UI test for the watchOS shell — the counterpart to the Wear OS
@@ -61,34 +61,31 @@ const swiftJson = (id: RenderTreeCaseId, indent: number): string => {
  * payload that does not decode throws instead of returning null, and an
  * absent chip `selected` stays nil instead of reading as false.
  */
-export const renderTreeDecodeTestsSwift = renderNativeFile(
+export const renderTreeDecodeTestsSwift = readNativeFile(
   'watchos/UnitTests/RenderTreeDecodeTests.swift',
-  {
-    tokens: {
-      CASE_EVERY_NODE_TYPE: swiftJson('everyNodeType', 6),
-      CASE_CONTROL_DEFAULTS: swiftJson('controlDefaults', 6),
-      CASE_PRIMARY_ACTION_IN_CARD: swiftJson('primaryActionInCard', 6),
-      CASE_NO_PRIMARY_ACTION: swiftJson('noPrimaryAction', 6),
-      CASE_ICON_DEFAULTS: swiftJson('iconDefaults', 6),
-      CASE_IMAGE_DEFAULTS: swiftJson('imageDefaults', 6),
-      CASE_NESTED_CARD: swiftJson('nestedCard', 6),
-      CASE_THEME_OVERRIDES: swiftJson('themeOverrides', 6),
-      CASE_UNKNOWN_NODE_TYPE: swiftJson('unknownNodeType', 6),
-      CASE_KEYED_NODES: swiftJson('keyedNodes', 6),
-      CASE_MINIMAL: swiftJson('minimal', 6),
-      CASE_WITH_RENDER_ID_AND_DEPTH: swiftJson('withRenderIdAndDepth', 6),
-      CASE_WITHOUT_DEPTH: swiftJson('withoutDepth', 6),
-      CASE_WITHOUT_RENDER_ID: swiftJson('withoutRenderId', 6),
-      CASE_WITHOUT_RENDER_ID_OR_DEPTH: swiftJson('withoutRenderIdOrDepth', 6),
-      CASE_NEWER_VERSION_RESHAPED: swiftJson('newerVersionReshaped', 6),
-      CASE_NOT_JSON: swiftJson('notJson', 6),
-      CASE_EMPTY_OBJECT: swiftJson('emptyObject', 6),
-      IMAGE_SRC_ACCEPTED: IMAGE_SRC_CASES.accepted
-        .map(src => `      ${swiftLiteral(src)},`)
-        .join('\n'),
-      IMAGE_SRC_REJECTED: IMAGE_SRC_CASES.rejected
-        .map(src => `      ${swiftLiteral(src)},`)
-        .join('\n'),
-    },
-  },
 )
+
+/**
+ * The payloads the decoder tests read, `UnitTests/RenderTreeCases.swift`:
+ * every case of render-tree-cases.ts as a constant, and the image sources the
+ * rule accepts and rejects. The Wear OS parser tests read the same values
+ * from `RenderTreeCases.kt`.
+ */
+export const renderTreeCasesSwift = (): string =>
+  `import Foundation
+
+/// The render-tree payloads the decoder tests read; the Wear OS parser tests
+/// read the same ones.
+enum RenderTreeCases {
+${(Object.keys(RENDER_TREE_CASES) as RenderTreeCaseId[])
+  .map(id => `  static let ${id} = ${swiftJson(id, 4)}\n`)
+  .join('')}
+  /// Image sources the bundled-image rule accepts.
+  static let imageSrcAccepted: [String] = [
+${IMAGE_SRC_CASES.accepted.map(src => `    ${swiftLiteral(src)},\n`).join('')}  ]
+
+  /// Image sources the bundled-image rule rejects.
+  static let imageSrcRejected: [String] = [
+${IMAGE_SRC_CASES.rejected.map(src => `    ${swiftLiteral(src)},\n`).join('')}  ]
+}
+`

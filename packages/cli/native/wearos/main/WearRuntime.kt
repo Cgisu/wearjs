@@ -71,6 +71,13 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * these hooks clear what would otherwise act for a script that is gone.
    */
   internal val scriptResetHooks = mutableListOf<() -> Unit>()
+  // The other hooks of the plugins. They are declared before the init block:
+  // a plugin adds its hooks while it registers there, and a property written
+  // after that block is not yet initialised when the block runs.
+  private val phaseHooks = mutableListOf<(String) -> Unit>()
+  private val shutdownHooks = mutableListOf<() -> Unit>()
+  private val keyHooks = mutableListOf<(Int, android.view.KeyEvent) -> Boolean>()
+  private val intentHooks = mutableListOf<(androidx.activity.ComponentActivity, Intent, Boolean) -> Unit>()
   /** The snapshot a JS app saved for a relaunch; in the directory that is not backed up. */
   internal val snapshots = WearSnapshotFile(
     java.io.File(appContext.noBackupFilesDir, "wear/snapshot.json"),
@@ -160,8 +167,96 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if attestation
     registerAttestationPlugin()
 //#wear end
+    // The plugins with a registration file of their own (WearPlugins.kt).
+    registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
+  }
+
+  // ---- the API of native plugins (built-in ones and wearjs/app/AppPlugins.kt) ----
+
+  /** The application context; a plugin keeps this one, never the activity. */
+  val context: Context get() = appContext
+
+  /**
+   * The activity while it exists, set by MainActivity and cleared in
+   * [shutdown]. A plugin reads it at the moment it needs it (a sheet to show,
+   * a lifecycle scope) and does not keep it.
+   */
+  @Volatile var activity: androidx.activity.ComponentActivity? = null
+
+  /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
+  @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
+
+  /**
+   * Asks the user for the runtime permissions [names] through the activity's
+   * launcher; [done] runs once the user has answered. False, and [done] never
+   * runs, when there is no activity to ask on.
+   */
+  fun requestPermissions(names: Array<String>, done: () -> Unit): Boolean =
+    permissionPrompt?.invoke(names, done) ?: false
+
+  /**
+   * Runs [hook] on the engine thread each time a development reload replaces
+   * the script, before the new one starts: a plugin drops there what belongs
+   * to the old script. Call it while registering.
+   */
+  fun onScriptReset(hook: () -> Unit) {
+    scriptResetHooks.add(hook)
+  }
+
+  /**
+   * Runs [hook] with the activity's phase ("active", "inactive" or
+   * "background") each time it changes, on the main thread: a plugin runs its
+   * listeners while the activity is in front. Call it while registering.
+   */
+  fun onPhase(hook: (String) -> Unit) {
+    phaseHooks.add(hook)
+  }
+
+  /**
+   * Runs [hook] on the main thread when the activity is destroyed: a plugin
+   * stops its listeners and clears every process-wide hook it set, so nothing
+   * outside keeps the runtime alive. Call it while registering.
+   */
+  fun onShutdown(hook: () -> Unit) {
+    shutdownHooks.add(hook)
+  }
+
+  /**
+   * Runs [hook] for each key press the activity receives, before the shell's
+   * own handling; a hook that returns true takes the press. Call it while
+   * registering.
+   */
+  fun onKeyDown(hook: (Int, android.view.KeyEvent) -> Boolean) {
+    keyHooks.add(hook)
+  }
+
+  /**
+   * Runs [hook] with each intent the activity receives: the one that started
+   * it, and each later one. `fresh` is false for the intent of an activity the
+   * system restored or brought back from recents, which was handled before.
+   * Call it while registering.
+   */
+  fun onIntent(hook: (activity: androidx.activity.ComponentActivity, intent: Intent, fresh: Boolean) -> Unit) {
+    intentHooks.add(hook)
+  }
+
+  /** Why [host] is outside a non-empty network.allow, or null; a plugin checks its own connections with it. */
+  fun networkViolation(host: String): String? = wearAllowListViolation(host)
+
+  /** A warning in the log, under the shell's tag. */
+  fun log(message: String) {
+    android.util.Log.w("wear", message)
+  }
+
+  /** From MainActivity: a key press; true when a plugin took it. */
+  internal fun keyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
+    keyHooks.any { it(keyCode, event) }
+
+  /** From MainActivity: an intent the activity received. */
+  internal fun deliverIntent(activity: androidx.activity.ComponentActivity, intent: Intent, fresh: Boolean) {
+    for (hook in intentHooks) hook(activity, intent, fresh)
   }
 
 
@@ -349,12 +444,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 //#wear end
-//#wear if health || notifications || motion || location
-
-  /** Set by MainActivity: asks for runtime permissions and calls back when the user has answered. */
-  @Volatile internal var permissionPrompt: ((Array<String>, () -> Unit) -> Boolean)? = null
-//#wear end
-
 //#wear if notifications
   // ---- built-in Notifications plugin (@wearjs/plugin-notifications), opt-in ----
 
@@ -373,6 +462,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     )
     notificationsArrive = { emitPluginEvent("Notifications", "actions", "{}") }
     WearNotificationActions.onArrive = notificationsArrive
+    // A notification's tap or button opened the app, or reached it while it ran:
+    // the choice waits for the script.
+    onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }
     registerPlugin("Notifications") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 
@@ -425,7 +517,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
   /**
    * The calls go to WearButtonsSource (WearButtonsSource.kt). Presses come from
-   * the activity's onKeyDown through buttonKey and leave through emitPluginEvent.
+   * the activity's key presses (onKeyDown) and leave through emitPluginEvent.
    */
   private fun registerButtonsPlugin() {
     val source = WearButtonsSource(appContext) { event, dataJson ->
@@ -434,11 +526,10 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     buttonsSource = source
     // A reloaded script captures the buttons only once it listens again.
     scriptResetHooks.add { source.detach() }
+    // While the script listens, the multifunction buttons are its own.
+    onKeyDown { keyCode, event -> source.onKey(keyCode, event) }
     registerPlugin("Buttons") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
-
-  /** A key press from the activity; true when the script captures that button. */
-  fun buttonKey(keyCode: Int, event: android.view.KeyEvent): Boolean = buttonsSource.onKey(keyCode, event)
 
 //#wear end
 //#wear if speech
@@ -462,20 +553,16 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if signIn
   // ---- built-in SignIn plugin (@wearjs/plugin-sign-in), opt-in ----
 
-  /**
-   * Set by MainActivity: Credential Manager shows its sheet from the activity,
-   * and the sign-in calls run in the activity's lifecycle scope.
-   */
-  @Volatile internal var signInActivity: androidx.activity.ComponentActivity? = null
-
   private lateinit var signInSource: WearSignInSource
 
   /**
    * The calls go to WearSignInSource (WearSignInSource.kt): Credential Manager
    * and RemoteAuthClient. Its results carry credentials and are never logged.
+   * Credential Manager shows its sheet from the activity, and the sign-in
+   * calls run in the activity's lifecycle scope.
    */
   private fun registerSignInPlugin() {
-    val source = WearSignInSource(appContext) { signInActivity }
+    val source = WearSignInSource(appContext) { activity }
     signInSource = source
     // A sign-in the old script started is dropped when a reload replaces it.
     scriptResetHooks.add { source.reset() }
@@ -612,6 +699,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if location
     locationSource.onPhase(phase)
 //#wear end
+    for (hook in phaseHooks) hook(phase)
     // The phase is one of three names of the shell, so the JSON text needs no quoting.
     val data = "{\"phase\":\"$phase\"}"
     jsHandler.post {
@@ -726,7 +814,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if signIn
     signInSource.detach()
-    signInActivity = null
 //#wear end
 //#wear if attestation
     attestationSource.detach()
@@ -737,9 +824,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if notifications
     if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null
 //#wear end
-//#wear if health || notifications || motion || location
+    for (hook in shutdownHooks) hook()
+    activity = null
     permissionPrompt = null
-//#wear end
 
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()

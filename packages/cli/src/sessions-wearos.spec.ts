@@ -134,7 +134,7 @@ describe('sessions capability on, Wear OS', () => {
     expect(source).toContain('FOREGROUND_SERVICE_TYPE_SPECIAL_USE')
     expect(source).toContain('Status.StopwatchPart')
     expect(source).toContain('Status.TimerPart')
-    expect(source).toContain('import com.example.a.R')
+    expect(source).toContain('import wearjs.app.R')
   })
 
   it('rejects with the messages of the contract', () => {

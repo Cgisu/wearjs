@@ -51,7 +51,7 @@ describe('notifications capability off, Wear OS', () => {
     expect(runtime).toContain(READS_DISABLED)
     const activity = text(files, 'MainActivity.kt')
     expect(activity).not.toContain('WearNotificationActions')
-    expect(activity).not.toContain('onNewIntent')
+    expect(runtime).not.toContain('WearNotificationActions')
   })
 })
 
@@ -243,17 +243,22 @@ describe('notifications capability on, Wear OS', () => {
       activity.indexOf('override fun onStart'),
     )
     expect(create).toContain(
-      'if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {',
+      'val fresh = savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0',
     )
-    expect(create).toContain('WearNotificationActions.record(this, intent)')
     // After the runtime exists, so the announcement reaches it, and before the dev channel starts.
-    expect(create.indexOf('runtime = WearRuntime(this, model)')).toBeLessThan(
-      create.indexOf('WearNotificationActions.record'),
+    expect(create.indexOf('runtime = WearRuntime(applicationContext, model)')).toBeGreaterThan(0)
+    expect(create.indexOf('runtime = WearRuntime(applicationContext, model)')).toBeLessThan(
+      create.indexOf('runtime.deliverIntent(this, intent, fresh)'),
     )
-    expect(create).toContain('runtime.start()')
+    expect(create.indexOf('runtime.deliverIntent(this, intent, fresh)')).toBeLessThan(
+      create.indexOf('runtime.start()'),
+    )
     expect(activity).toContain('override fun onNewIntent(intent: Intent) {')
     expect(activity).toMatch(
-      /super\.onNewIntent\(intent\)\s+setIntent\(intent\)\s+WearNotificationActions\.record\(this, intent\)/,
+      /super\.onNewIntent\(intent\)\s+setIntent\(intent\)\s+runtime\.deliverIntent\(this, intent, fresh = true\)/,
+    )
+    expect(text(files, 'WearRuntime.kt')).toContain(
+      'onIntent { activity, intent, fresh -> if (fresh) WearNotificationActions.record(activity, intent) }',
     )
   })
 })
@@ -266,7 +271,7 @@ describe('permission launcher of the activity', () => {
     [{ health: true }, true],
     [{ notifications: true }, true],
     [{ health: true, notifications: true }, true],
-    [{}, false],
+    [{}, true],
   ])('for %p: %p', (caps, expected) => {
     const activity = launcher(caps)
     for (const part of [
@@ -392,7 +397,7 @@ describe('push capability, Wear OS', () => {
       '"Notifications.registerForPush failed: no answer from the push service within $TIMEOUT_SECONDS seconds"',
     )
     expect(service).toContain('File(context.filesDir, "wearjs/push-token.json")')
-    expect(service).toContain('WearPushToken.write(tokenFile(context), value, "com.example.a"')
+    expect(service).toContain('WearPushToken.write(tokenFile(context), value, context.packageName')
     expect(text(pushed, `${SRC}WearPushModel.kt`)).not.toContain('import android')
     expect(text(pushed, 'WearPushModelTest.kt')).toContain('readsTheNotificationOfAPushMessage')
     expect(text(pushed, `${SRC}WearNotifications.kt`)).toContain(

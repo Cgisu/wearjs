@@ -8,7 +8,7 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testParsesEveryNodeType() throws {
-    let payload = try decode(__WEAR_TOKEN_CASE_EVERY_NODE_TYPE__)
+    let payload = try decode(RenderTreeCases.everyNodeType)
 
     XCTAssertEqual(payload.version, 1)
     XCTAssertTrue(payload.canGoBack)
@@ -84,7 +84,7 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testControlPropsAreOptionalAndAMissingBoundStaysNull() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_CONTROL_DEFAULTS__).screen.body.map { $0.node }
+    let body = try decode(RenderTreeCases.controlDefaults).screen.body.map { $0.node }
 
     guard case let .slider(_, min, max, step, label, color, _) = body[0] else { return XCTFail("slider") }
     XCTAssertNil(min)
@@ -195,16 +195,16 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testThePrimaryActionIsFoundAlsoInsideACard() throws {
-    let payload = try decode(__WEAR_TOKEN_CASE_PRIMARY_ACTION_IN_CARD__)
+    let payload = try decode(RenderTreeCases.primaryActionInCard)
     guard case let .button(_, _, _, _, plain) = payload.screen.body[0].node else { return XCTFail("button") }
     XCTAssertFalse(plain)
     XCTAssertEqual(primaryAction(in: payload.screen.body), "h2")
-    let none = try decode(__WEAR_TOKEN_CASE_NO_PRIMARY_ACTION__)
+    let none = try decode(RenderTreeCases.noPrimaryAction)
     XCTAssertNil(primaryAction(in: none.screen.body))
   }
 
   func testIconPropsAreOptionalAndAnUnknownNameStillParses() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_ICON_DEFAULTS__).screen.body.map { $0.node }
+    let body = try decode(RenderTreeCases.iconDefaults).screen.body.map { $0.node }
 
     guard case let .icon(_, color, size) = body[0] else { return XCTFail("icon") }
     XCTAssertNil(color)
@@ -225,7 +225,7 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testImagePropsAreOptionalAndItsSourceIsNotCheckedByTheParser() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_IMAGE_DEFAULTS__).screen.body.map { $0.node }
+    let body = try decode(RenderTreeCases.imageDefaults).screen.body.map { $0.node }
 
     guard case let .image(src, alt, height, fit, radius) = body[0] else { return XCTFail("image") }
     XCTAssertEqual(src, "assets/a.jpg")
@@ -243,18 +243,14 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testImageSourceRuleAcceptsOnlyBundledPaths() {
-    let accepted = [
-__WEAR_TOKEN_IMAGE_SRC_ACCEPTED__
-    ]
-    let rejected = [
-__WEAR_TOKEN_IMAGE_SRC_REJECTED__
-    ]
+    let accepted = RenderTreeCases.imageSrcAccepted
+    let rejected = RenderTreeCases.imageSrcRejected
     for src in accepted { XCTAssertTrue(isBundledImageSource(src), "accepted: " + src) }
     for src in rejected { XCTAssertFalse(isBundledImageSource(src), "rejected: " + src) }
   }
 
   func testParsesNestedCardChildrenRecursively() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_NESTED_CARD__).screen.body
+    let body = try decode(RenderTreeCases.nestedCard).screen.body
 
     guard case let .card(cardBody) = body[0].node else { return XCTFail("card") }
     XCTAssertEqual(cardBody.count, 2)
@@ -265,22 +261,22 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   }
 
   func testParsesThemeOverrides() throws {
-    let payload = try decode(__WEAR_TOKEN_CASE_THEME_OVERRIDES__)
+    let payload = try decode(RenderTreeCases.themeOverrides)
     XCTAssertEqual(payload.theme?["accent"], "#ff8c42")
     XCTAssertEqual(payload.theme?["critical"], "#f0645a")
   }
 
   func testUnknownNodeTypeBecomesUnknownForForwardCompatibility() throws {
-    let payload = try decode(__WEAR_TOKEN_CASE_UNKNOWN_NODE_TYPE__)
+    let payload = try decode(RenderTreeCases.unknownNodeType)
     guard case let .unknown(type) = payload.screen.body[0].node else { return XCTFail("unknown") }
     XCTAssertEqual(type, "somethingNew")
   }
 
   func testParsesRenderIdAndDepth() throws {
-    let minimal = try decode(__WEAR_TOKEN_CASE_MINIMAL__)
+    let minimal = try decode(RenderTreeCases.minimal)
     XCTAssertEqual(minimal.renderId, 1)
     XCTAssertEqual(minimal.depth, 0)
-    let both = try decode(__WEAR_TOKEN_CASE_WITH_RENDER_ID_AND_DEPTH__)
+    let both = try decode(RenderTreeCases.withRenderIdAndDepth)
     XCTAssertEqual(both.renderId, 3)
     XCTAssertEqual(both.depth, 1)
   }
@@ -288,9 +284,9 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   /// Every payload of the current schema carries both; there is no drawing
   /// path for a payload without a stack depth.
   func testAPayloadWithoutRenderIdOrDepthDoesNotDecode() {
-    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_RENDER_ID_OR_DEPTH__))
-    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_DEPTH__))
-    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_RENDER_ID__))
+    XCTAssertThrowsError(try decode(RenderTreeCases.withoutRenderIdOrDepth))
+    XCTAssertThrowsError(try decode(RenderTreeCases.withoutDepth))
+    XCTAssertThrowsError(try decode(RenderTreeCases.withoutRenderId))
   }
 
   func testCacheLevelsKeepsOnePayloadPerDepth() {
@@ -323,7 +319,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   }
 
   func testNewerVersionThatCannotBeParsedStillReportsItsVersion() throws {
-    let payload = try decode(__WEAR_TOKEN_CASE_NEWER_VERSION_RESHAPED__)
+    let payload = try decode(RenderTreeCases.newerVersionReshaped)
     XCTAssertEqual(payload.version, 2)
     XCTAssertFalse(payload.matchesSchema)
     XCTAssertTrue(payload.screen.body.isEmpty)
@@ -333,7 +329,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   /// as well, whether or not the payload decodes.
   func testOnlyTheShellsSchemaVersionMatches() throws {
     let current = WearGenerated.schemaVersion
-    XCTAssertTrue(try decode(__WEAR_TOKEN_CASE_MINIMAL__).matchesSchema)
+    XCTAssertTrue(try decode(RenderTreeCases.minimal).matchesSchema)
     let older = try decode(
       #"{"version": \#(current - 1), "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}"#)
     XCTAssertFalse(older.matchesSchema)
@@ -360,7 +356,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
     let longest = String(repeating: "b", count: 64)
     // 32 characters of two UTF-16 units each: 64 units, the longest key.
     let runners = String(repeating: "\u{1F3C3}", count: 32)
-    let body = try decode(__WEAR_TOKEN_CASE_KEYED_NODES__).screen.body
+    let body = try decode(RenderTreeCases.keyedNodes).screen.body
 
     XCTAssertEqual(
       body.map { $0.key },
@@ -398,7 +394,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   /// The Kotlin parser returns null here; the Swift decoder throws, and the
   /// shell answers the render call with "invalid render payload".
   func testMalformedJsonThrows() {
-    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_NOT_JSON__))
-    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_EMPTY_OBJECT__))
+    XCTAssertThrowsError(try decode(RenderTreeCases.notJson))
+    XCTAssertThrowsError(try decode(RenderTreeCases.emptyObject))
   }
 }

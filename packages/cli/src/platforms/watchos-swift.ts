@@ -6,29 +6,14 @@
 
 import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
-import { swiftSymbolCases } from './icon-table'
 import { readNativeFile, renderNativeFile } from './native-files'
 
-/** What the app delegate is for, in the doc comment of its adaptor: one phrase per capability. */
-const delegateDuties = (capabilities: ShellCapabilities): string =>
-  [
-    capabilities.health ? 'the recovery of an interrupted workout' : '',
-    capabilities.phoneLink ? 'the background task a queued phone message wakes the app with' : '',
-    capabilities.notifications ? 'the launch that gives the notification center its delegate' : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
-    .replace(/, ([^,]*)$/, ' and $1')
-
 /**
- * The app entry. The app delegate, which carries what the system hands the
- * app outside the views, exists with health, phoneLink or notifications on.
+ * The app entry, with the app delegate, which every app has, and the hooks it
+ * passes what the system hands the app outside the views to (WearAppEvents).
  */
 export const wearAppSwiftFor = (capabilities: ShellCapabilities = DEFAULT_CAPABILITIES): string =>
-  renderNativeFile('watchos/Sources/WearApp.swift', {
-    flags: capabilityFlags(capabilities),
-    tokens: { DELEGATE_DUTIES: delegateDuties(capabilities) },
-  })
+  renderNativeFile('watchos/Sources/WearApp.swift', { flags: capabilityFlags(capabilities) })
 
 /**
  * The render-tree types the shell decodes, with the pure rules that go with
@@ -59,6 +44,5 @@ export const wearRuntimeSwift = (capabilities: ShellCapabilities = DEFAULT_CAPAB
 /// without the engine or a UI.
 export const wearSnapshotSwift = readNativeFile('watchos/Sources/WearSnapshot.swift')
 
-export const renderTreeViewSwift = renderNativeFile('watchos/Sources/RenderTreeView.swift', {
-  tokens: { ICON_CASES: swiftSymbolCases },
-})
+/** The renderer; the SF Symbol of each icon name is in the generated WearIconTable.swift. */
+export const renderTreeViewSwift = readNativeFile('watchos/Sources/RenderTreeView.swift')

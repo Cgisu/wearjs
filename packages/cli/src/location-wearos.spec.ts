@@ -59,7 +59,6 @@ describe('location capability off, Wear OS', () => {
     expect(text(files, 'WearGenerated.kt')).toContain(
       disabledEntry('wearos', 'Location', 'location'),
     )
-    expect(text(files, 'MainActivity.kt')).not.toContain('permissionLauncher')
   })
 })
 

@@ -6,7 +6,7 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
+import { readNativeFile, withKotlinPackage } from './native-files'
 
 /** The Gradle plugin that reads google-services.json (maven.google.com, com.google.gms:google-services). */
 export const GOOGLE_SERVICES_PLUGIN_VERSION = '4.6.0'
@@ -32,10 +32,5 @@ export const wearPushModelTestKt = (packageName: string = SHELL_PACKAGE): string
  * kept for this process; a call of registerForPush that arrives before it
  * waits, and every call completes once.
  */
-export const wearPushKt = (applicationId: string, packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(
-    renderNativeFile('plugins/notifications/wearos/WearPush.kt', {
-      tokens: { APPLICATION_ID: String(applicationId) },
-    }),
-    packageName,
-  )
+export const wearPushKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('plugins/notifications/wearos/WearPush.kt'), packageName)

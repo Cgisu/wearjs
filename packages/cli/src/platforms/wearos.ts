@@ -17,6 +17,7 @@ import { makeBootstrapJs } from './shell-bootstrap'
 import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
 import { capabilityFlags, DEFAULT_CAPABILITIES, resolveCapabilities } from './capabilities'
 import {
+  APP_PACKAGE,
   appPluginsKt,
   mainActivityKt,
   renderModelKt,
@@ -30,14 +31,17 @@ import {
 } from './wearos-kotlin'
 import { shellConstants, wearGeneratedKt } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
+import { wearPluginsKt } from './shell-registry'
 import {
   devChannelTestKt,
   devChannelTestPath,
   renderInteractionTestKt,
+  renderTreeCasesKt,
   renderTreeParseTestKt,
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
+import { wearIconTableKt } from './icon-table'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
@@ -78,6 +82,7 @@ import { HEALTH } from '../plugins/builtin/health'
 import {
   configText,
   contributions,
+  enabledPlugins,
   entries,
   hasWearosFeature,
   holds,
@@ -670,7 +675,9 @@ ${hasWearosFeature(context, 'googleServices') ? "  id 'com.google.gms.google-ser
 ${SIGNING_PREAMBLE}
 
 android {
-  namespace '${applicationId}'
+  // The package of the generated R class, which the plugin sources import as
+  // wearjs.app.R; the application id below is the app's identity.
+  namespace '${APP_PACKAGE}'
   compileSdk ${targetSdk}
 
   defaultConfig {
@@ -988,10 +995,7 @@ const pluginFiles = (
 ): GeneratedFile[] => {
   const context = whenContext(ctx)
   const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
-  const options = {
-    flags: capabilityFlags(context.capabilities),
-    tokens: { APPLICATION_ID: applicationIdFor(ctx) },
-  }
+  const options = { flags: capabilityFlags(context.capabilities) }
   const copied =
     (folder: string) =>
     (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
@@ -1118,6 +1122,10 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${sourceDir}/WearEngine.kt`, content: wearEngineKt() },
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
         {
+          path: `${sourceDir}/WearPlugins.kt`,
+          content: wearPluginsKt(enabledPlugins(context.capabilities)),
+        },
+        {
           path: `${sourceDir}/WearGenerated.kt`,
           content: wearGeneratedKt(
             shellConstants(context.capabilities, {
@@ -1131,7 +1139,9 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
         { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
         { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
+        { path: `${sourceDir}/WearIconTable.kt`, content: wearIconTableKt(SHELL_PACKAGE) },
         { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
+        { path: `${testDir}/RenderTreeCases.kt`, content: renderTreeCasesKt() },
         { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
         { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },

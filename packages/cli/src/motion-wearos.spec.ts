@@ -52,7 +52,6 @@ describe('motion capability off, Wear OS', () => {
     expect(runtime).not.toContain('motionSource')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(files, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'Motion', 'motion'))
-    expect(text(files, 'MainActivity.kt')).not.toContain('permissionLauncher')
   })
 })
 
@@ -148,10 +147,10 @@ describe('permission launcher, Wear OS', () => {
     expect(activity({ notifications: true })).toContain('permissionLauncher')
   })
 
-  it('is absent with none of them', () => {
+  it('is there with none of them, for the plugins of the app', () => {
     const kt = activity({})
-    expect(kt).not.toContain('permissionLauncher')
-    expect(kt).not.toContain('permissionPrompt')
+    expect(count(kt, 'registerForActivityResult')).toBe(1)
+    expect(kt).toContain('runtime.permissionPrompt')
   })
 })
 

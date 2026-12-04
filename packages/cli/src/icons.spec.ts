@@ -6,11 +6,17 @@ import {
   pathIcons,
   materialAccessor,
   materialImport,
+  wearIconTableKt,
+  wearIconTableSwift,
 } from './platforms/icon-table'
 import { getPlatformDefinition } from './platforms'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt, renderWearIconsKt } from './platforms/wearos-kotlin'
-import { renderTreeParseTestKt, wearIconsTestKt } from './platforms/wearos-kotlin-tests'
+import {
+  renderTreeCasesKt,
+  renderTreeParseTestKt,
+  wearIconsTestKt,
+} from './platforms/wearos-kotlin-tests'
 
 /**
  * The icon set in the native shells. The schema table is the source; the CLI
@@ -21,6 +27,9 @@ import { renderTreeParseTestKt, wearIconsTestKt } from './platforms/wearos-kotli
 
 const swift = renderTreeViewSwift
 const kotlin = renderTreeScreenKt('com.example.app')
+/** The generated icon tables the renderers draw from. */
+const swiftTable = wearIconTableSwift()
+const kotlinTable = wearIconTableKt('com.example.app')
 
 describe('native icon table', () => {
   it('is the schema table, name for name and glyph for glyph', () => {
@@ -41,11 +50,11 @@ describe('native icon table', () => {
 
 describe('watchOS icon renderer', () => {
   it.each(ICON_NAMES)('maps %s to its SF Symbol', name => {
-    expect(swift).toContain(`case "${name}": return "${ICONS[name].sf}"`)
+    expect(swiftTable).toContain(`case "${name}": return "${ICONS[name].sf}"`)
   })
 
   it('maps no name outside the table', () => {
-    const names = [...swift.matchAll(/^ {4}case "([a-z-]+)": return "[a-z0-9.]+"$/gm)].map(
+    const names = [...swiftTable.matchAll(/^ {4}case "([a-z-]+)": return "[a-z0-9.]+"$/gm)].map(
       m => m[1],
     )
     expect(names).toEqual([...ICON_NAMES])
@@ -88,22 +97,24 @@ describe('Wear OS icon renderer', () => {
 
   it.each(materialNames)('maps %s to its Material icon and imports it', name => {
     const { material } = ICONS[name] as { material: string }
-    expect(kotlin).toContain(`"${name}" -> Icons.${materialAccessor(material)}\n`)
-    expect(kotlin).toContain(`import ${materialImport(material)}\n`)
+    expect(kotlinTable).toContain(`"${name}" -> Icons.${materialAccessor(material)}\n`)
+    expect(kotlinTable).toContain(`import ${materialImport(material)}\n`)
   })
 
   it.each(pathNames)('maps %s to its own vector', name => {
-    expect(kotlin).toContain(`"${name}" -> WearIcons.${pathIconProperty(name)}\n`)
+    expect(kotlinTable).toContain(`"${name}" -> WearIcons.${pathIconProperty(name)}\n`)
   })
 
   it('maps no name outside the table', () => {
-    const names = [...kotlin.matchAll(/^ {4}"([a-z-]+)" -> (?:Icons|WearIcons)\./gm)].map(m => m[1])
+    const names = [...kotlinTable.matchAll(/^ {4}"([a-z-]+)" -> (?:Icons|WearIcons)\./gm)].map(
+      m => m[1],
+    )
     expect(names).toEqual([...ICON_NAMES])
     expect(kotlinIconImports).toContain('import androidx.compose.material.icons.Icons\n')
   })
 
   it('imports only core icons: no extended-set package and no Icons.Default', () => {
-    expect(kotlin).not.toMatch(/icons\.extended|Icons\.Default/)
+    expect(kotlinTable).not.toMatch(/icons\.extended|Icons\.Default/)
     const groups = new Set(
       materialNames.map(name =>
         (ICONS[name] as { material: string }).material.replace(/\.[A-Za-z]+$/, ''),
@@ -114,11 +125,13 @@ describe('Wear OS icon renderer', () => {
 
   it('imports no simple name twice, aliasing icons that share one', () => {
     const imported = [
-      ...kotlin.matchAll(/^import androidx\.compose\.material\.icons\.\S+?(?: as (\w+))?$/gm),
+      ...kotlinTable.matchAll(/^import androidx\.compose\.material\.icons\.\S+?(?: as (\w+))?$/gm),
     ].map(m => m[0].split(/\.| as /).pop() as string)
     expect(new Set(imported).size).toBe(imported.length)
-    expect(kotlin).toContain('import androidx.compose.material.icons.outlined.Star as OutlinedStar')
-    expect(kotlin).toContain('"star-outline" -> Icons.Outlined.OutlinedStar')
+    expect(kotlinTable).toContain(
+      'import androidx.compose.material.icons.outlined.Star as OutlinedStar',
+    )
+    expect(kotlinTable).toContain('"star-outline" -> Icons.Outlined.OutlinedStar')
   })
 
   it('parses the icon node and the icon prop of buttons and rows', () => {
@@ -155,7 +168,7 @@ describe('Wear OS icon renderer', () => {
   })
 
   it('generates JVM parser tests for the node and both props', () => {
-    const tests = renderTreeParseTestKt('com.example.app')
+    const tests = renderTreeParseTestKt('com.example.app') + renderTreeCasesKt('com.example.app')
     expect(tests).toContain(
       '{"type": "icon", "name": "heart", "color": "critical", "size": "large"}',
     )
@@ -221,9 +234,9 @@ describe('generated projects', () => {
       .generate(ctx(platform))
       .find(f => f.path === path)!.content as string
 
-  it('ships every name in the generated Swift and Kotlin renderers', () => {
-    const view = file('watchos', 'Sources/RenderTreeView.swift')
-    const screen = file('wearos', 'app/src/main/java/wearjs/shell/RenderTreeScreen.kt')
+  it('ships every name in the generated Swift and Kotlin icon tables', () => {
+    const view = file('watchos', 'Sources/WearIconTable.swift')
+    const screen = file('wearos', 'app/src/main/java/wearjs/shell/WearIconTable.kt')
     for (const name of ICON_NAMES) {
       expect(view).toContain(`case "${name}": return "${ICONS[name].sf}"`)
       const glyph = ICONS[name]

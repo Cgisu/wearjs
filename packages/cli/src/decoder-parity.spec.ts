@@ -7,13 +7,14 @@ import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
 import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
 import { shellConstants, wearGeneratedSwift } from './platforms/shell-constants'
 import { renderTreeSwift } from './platforms/watchos-swift'
-import { renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
-import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { renderTreeCasesSwift, renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
+import { renderTreeCasesKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
  * The shell decoders are held to one contract: every Wear OS parser test has
- * a watchOS decoder test, and both embed the same payloads from
- * render-tree-cases.ts. On a Mac with Xcode the Swift tests are also built
+ * a watchOS decoder test, and both read the same payloads from
+ * render-tree-cases.ts, which each shell gets as a generated file of its own
+ * (RenderTreeCases.swift, RenderTreeCases.kt). On a Mac with Xcode the Swift tests are also built
  * for macOS and run here; elsewhere that step is skipped.
  */
 
@@ -25,6 +26,8 @@ const RENAMED: Record<string, string> = {
 
 const kotlin = renderTreeParseTestKt('com.example.app')
 const swift = renderTreeDecodeTestsSwift
+const kotlinCases = renderTreeCasesKt('com.example.app')
+const swiftCases = renderTreeCasesSwift()
 const kotlinTests = [...kotlin.matchAll(/@Test\n {2}fun (\w+)\(/g)].map(match => match[1])
 const swiftTests = [...swift.matchAll(/^ {2}func (test\w+)\(/gm)].map(match => match[1])
 const swiftName = (kotlinName: string): string => {
@@ -39,17 +42,26 @@ describe('decoder parity between the watchOS and Wear OS shells', () => {
     expect(swiftTests).toEqual(kotlinTests.map(swiftName))
   })
 
-  it('embeds every shared payload in both test files', () => {
+  it('embeds every shared payload in both case files, under the same name', () => {
     for (const [id, json] of Object.entries(RENDER_TREE_CASES)) {
-      expect({ id, inKotlin: withoutSpace(kotlin).includes(withoutSpace(json)) }).toEqual({
+      expect({ id, inKotlin: withoutSpace(kotlinCases).includes(withoutSpace(json)) }).toEqual({
         id,
         inKotlin: true,
       })
-      expect({ id, inSwift: withoutSpace(swift).includes(withoutSpace(json)) }).toEqual({
+      expect({ id, inSwift: withoutSpace(swiftCases).includes(withoutSpace(json)) }).toEqual({
         id,
         inSwift: true,
       })
+      expect(kotlinCases).toContain(`  const val ${id} = `)
+      expect(swiftCases).toContain(`  static let ${id} = `)
     }
+  })
+
+  it('reads the same payloads from the case files in both test files', () => {
+    const used = (text: string): string[] =>
+      [...new Set([...text.matchAll(/RenderTreeCases\.(\w+)/g)].map(match => match[1]))].sort()
+    expect(used(swift)).toEqual(used(kotlin))
+    expect(used(swift).length).toBeGreaterThan(15)
   })
 
   it('keeps the decoder free of watch-only frameworks', () => {
@@ -109,6 +121,7 @@ describe('the Swift decoder tests on the host', () => {
           wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES)),
         )
         fs.writeFileSync(path.join(dir, 'RenderTreeDecodeTests.swift'), swift)
+        fs.writeFileSync(path.join(dir, 'RenderTreeCases.swift'), swiftCases)
         const bundle = path.join(dir, 'Decoder.xctest')
         fs.mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true })
         fs.writeFileSync(
@@ -155,6 +168,7 @@ describe('the Swift decoder tests on the host', () => {
             path.join(dir, 'RenderTree.swift'),
             path.join(dir, 'WearGenerated.swift'),
             path.join(dir, 'RenderTreeDecodeTests.swift'),
+            path.join(dir, 'RenderTreeCases.swift'),
             '-o',
             path.join(bundle, 'Contents', 'MacOS', 'Decoder'),
           ],

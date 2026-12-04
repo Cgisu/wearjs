@@ -6,7 +6,7 @@
  */
 import { IMAGE_SRC_CASES } from '../assets'
 import { pathIcons } from './icon-table'
-import { continuedLines, RENDER_TREE_CASES } from './render-tree-cases'
+import { continuedLines, RENDER_TREE_CASES, type RenderTreeCaseId } from './render-tree-cases'
 import { SHELL_PACKAGE } from './wearos-kotlin'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
@@ -15,6 +15,9 @@ const kotlinLiteral = (text: string): string =>
   JSON.stringify(text)
     .replace(/\$/g, '\\$')
     .replace(/[\u0080-\uffff]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+
+/** A case as a Kotlin raw string; a multi-line case keeps its lines, each after the first indented. */
+const kotlinRaw = (id: RenderTreeCaseId): string => `"""${continuedLines(id, 4)}"""`
 
 /**
  * Builds every custom icon vector on the JVM, so a path that Compose's parser
@@ -29,37 +32,31 @@ export const wearIconsTestKt = (packageName: string = SHELL_PACKAGE): string =>
   )
 
 export const renderTreeParseTestKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(
-    renderNativeFile('wearos/test/RenderTreeParseTest.kt', {
-      tokens: {
-        CASE_EVERY_NODE_TYPE: continuedLines('everyNodeType', 4),
-        CASE_CONTROL_DEFAULTS: continuedLines('controlDefaults', 4),
-        CASE_PRIMARY_ACTION_IN_CARD: continuedLines('primaryActionInCard', 4),
-        CASE_NO_PRIMARY_ACTION: continuedLines('noPrimaryAction', 4),
-        CASE_ICON_DEFAULTS: continuedLines('iconDefaults', 4),
-        CASE_IMAGE_DEFAULTS: continuedLines('imageDefaults', 4),
-        CASE_NESTED_CARD: continuedLines('nestedCard', 4),
-        CASE_THEME_OVERRIDES: continuedLines('themeOverrides', 4),
-        CASE_UNKNOWN_NODE_TYPE: continuedLines('unknownNodeType', 4),
-        CASE_KEYED_NODES: continuedLines('keyedNodes', 4),
-        RAW_CASE_MINIMAL: RENDER_TREE_CASES.minimal,
-        RAW_CASE_WITH_RENDER_ID_AND_DEPTH: RENDER_TREE_CASES.withRenderIdAndDepth,
-        RAW_CASE_WITHOUT_DEPTH: RENDER_TREE_CASES.withoutDepth,
-        RAW_CASE_WITHOUT_RENDER_ID: RENDER_TREE_CASES.withoutRenderId,
-        RAW_CASE_WITHOUT_RENDER_ID_OR_DEPTH: RENDER_TREE_CASES.withoutRenderIdOrDepth,
-        RAW_CASE_NEWER_VERSION_RESHAPED: RENDER_TREE_CASES.newerVersionReshaped,
-        RAW_CASE_NOT_JSON: RENDER_TREE_CASES.notJson,
-        RAW_CASE_EMPTY_OBJECT: RENDER_TREE_CASES.emptyObject,
-        IMAGE_SRC_ACCEPTED: IMAGE_SRC_CASES.accepted
-          .map(src => `      ${kotlinLiteral(src)},`)
-          .join('\n'),
-        IMAGE_SRC_REJECTED: IMAGE_SRC_CASES.rejected
-          .map(src => `      ${kotlinLiteral(src)},`)
-          .join('\n'),
-      },
-    }),
-    packageName,
-  )
+  withKotlinPackage(readNativeFile('wearos/test/RenderTreeParseTest.kt'), packageName)
+
+/**
+ * The payloads the parser tests read, `RenderTreeCases.kt` in the unit-test
+ * source set: every case of render-tree-cases.ts as a constant, and the image
+ * sources the rule accepts and rejects. The watchOS decoder tests read the
+ * same values from `RenderTreeCases.swift`.
+ */
+export const renderTreeCasesKt = (packageName: string = SHELL_PACKAGE): string =>
+  `package ${packageName}
+
+/** The render-tree payloads the parser tests read; the watchOS decoder tests read the same ones. */
+internal object RenderTreeCases {
+${(Object.keys(RENDER_TREE_CASES) as RenderTreeCaseId[])
+  .map(id => `  const val ${id} = ${kotlinRaw(id)}\n`)
+  .join('')}
+  /** Image sources the bundled-image rule accepts. */
+  val imageSrcAccepted = listOf(
+${IMAGE_SRC_CASES.accepted.map(src => `    ${kotlinLiteral(src)},\n`).join('')}  )
+
+  /** Image sources the bundled-image rule rejects. */
+  val imageSrcRejected = listOf(
+${IMAGE_SRC_CASES.rejected.map(src => `    ${kotlinLiteral(src)},\n`).join('')}  )
+}
+`
 
 /**
  * On-device interaction test — the one that catches "taps never reach JS."

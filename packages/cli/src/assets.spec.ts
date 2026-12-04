@@ -26,7 +26,7 @@ import { encodePng } from './platforms/icon'
 import { SHELL_FINGERPRINT_PATH } from './platforms/shell-fingerprint'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
-import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { renderTreeCasesKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 15000
@@ -449,7 +449,7 @@ describe('the generated shells check the source before touching files', () => {
   })
 
   it('the generated JVM tests run the same accepted and rejected table', () => {
-    const tests = renderTreeParseTestKt('com.example.app')
+    const tests = renderTreeParseTestKt('com.example.app') + renderTreeCasesKt('com.example.app')
     expect(tests).toContain('fun imageSourceRuleAcceptsOnlyBundledPaths()')
     expect(tests).toContain('ImageSource.isValid(src)')
     expect(tests).toContain('"assets/a.png",')

@@ -6,7 +6,7 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
+import { readNativeFile, withKotlinPackage } from './native-files'
 
 /** The session state, its JSON shapes, the clock conversions and the state file; org.json and java.io only. */
 export const wearSessionModelKt = (packageName: string = SHELL_PACKAGE): string =>
@@ -24,13 +24,5 @@ export const wearSessionModelTestKt = (packageName: string = SHELL_PACKAGE): str
  * state lives in the host, outside the script's runtime; the runtime only
  * sets the callback that carries events to the script.
  */
-export const wearSessionsKt = (
-  applicationId: string,
-  packageName: string = SHELL_PACKAGE,
-): string =>
-  withKotlinPackage(
-    renderNativeFile('plugins/sessions/wearos/WearSessions.kt', {
-      tokens: { APPLICATION_ID: String(applicationId) },
-    }),
-    packageName,
-  )
+export const wearSessionsKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('plugins/sessions/wearos/WearSessions.kt'), packageName)

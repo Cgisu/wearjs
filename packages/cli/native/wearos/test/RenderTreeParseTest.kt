@@ -17,7 +17,7 @@ class RenderTreeParseTest {
 
   @Test
   fun parsesEveryNodeType() {
-    val json = """__WEAR_TOKEN_CASE_EVERY_NODE_TYPE__"""
+    val json = RenderTreeCases.everyNodeType
     val payload = parse(json)
 
     assertEquals(1, payload.version)
@@ -90,7 +90,7 @@ class RenderTreeParseTest {
 
   @Test
   fun controlPropsAreOptionalAndAMissingBoundStaysNull() {
-    val json = """__WEAR_TOKEN_CASE_CONTROL_DEFAULTS__"""
+    val json = RenderTreeCases.controlDefaults
     val payload = parse(json)
 
     val slider = payload.nodes[0] as BodyNode.Slider
@@ -186,16 +186,16 @@ class RenderTreeParseTest {
 
   @Test
   fun thePrimaryActionIsFoundAlsoInsideACard() {
-    val json = """__WEAR_TOKEN_CASE_PRIMARY_ACTION_IN_CARD__"""
+    val json = RenderTreeCases.primaryActionInCard
     val payload = parse(json)
     assertEquals("h2", RenderModel.primaryActionOf(payload.body)?.onTap)
-    val none = parse("""__WEAR_TOKEN_CASE_NO_PRIMARY_ACTION__""")
+    val none = parse(RenderTreeCases.noPrimaryAction)
     assertNull(RenderModel.primaryActionOf(none.body))
   }
 
   @Test
   fun iconPropsAreOptionalAndAnUnknownNameStillParses() {
-    val json = """__WEAR_TOKEN_CASE_ICON_DEFAULTS__"""
+    val json = RenderTreeCases.iconDefaults
     val payload = parse(json)
 
     val plain = payload.nodes[0] as BodyNode.Icon
@@ -215,7 +215,7 @@ class RenderTreeParseTest {
 
   @Test
   fun imagePropsAreOptionalAndItsSourceIsNotCheckedByTheParser() {
-    val json = """__WEAR_TOKEN_CASE_IMAGE_DEFAULTS__"""
+    val json = RenderTreeCases.imageDefaults
     val payload = parse(json)
 
     val plain = payload.nodes[0] as BodyNode.Image
@@ -233,19 +233,15 @@ class RenderTreeParseTest {
 
   @Test
   fun imageSourceRuleAcceptsOnlyBundledPaths() {
-    val accepted = listOf(
-__WEAR_TOKEN_IMAGE_SRC_ACCEPTED__
-    )
-    val rejected = listOf(
-__WEAR_TOKEN_IMAGE_SRC_REJECTED__
-    )
+    val accepted = RenderTreeCases.imageSrcAccepted
+    val rejected = RenderTreeCases.imageSrcRejected
     for (src in accepted) assertTrue("accepted: " + src, ImageSource.isValid(src))
     for (src in rejected) assertTrue("rejected: " + src, !ImageSource.isValid(src))
   }
 
   @Test
   fun parsesNestedCardChildrenRecursively() {
-    val json = """__WEAR_TOKEN_CASE_NESTED_CARD__"""
+    val json = RenderTreeCases.nestedCard
     val payload = parse(json)
 
     val card = payload.nodes[0] as BodyNode.Card
@@ -258,7 +254,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   @Test
   fun parsesThemeOverrides() {
-    val json = """__WEAR_TOKEN_CASE_THEME_OVERRIDES__"""
+    val json = RenderTreeCases.themeOverrides
     val payload = parse(json)
     assertEquals("#ff8c42", payload.theme["accent"])
     assertEquals("#f0645a", payload.theme["critical"])
@@ -266,7 +262,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   @Test
   fun unknownNodeTypeBecomesUnknownForForwardCompatibility() {
-    val json = """__WEAR_TOKEN_CASE_UNKNOWN_NODE_TYPE__"""
+    val json = RenderTreeCases.unknownNodeType
     val payload = parse(json)
     assertTrue(payload.nodes[0] is BodyNode.Unknown)
     assertEquals("somethingNew", (payload.nodes[0] as BodyNode.Unknown).type)
@@ -274,10 +270,10 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   @Test
   fun parsesRenderIdAndDepth() {
-    val minimal = parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__""")
+    val minimal = parse(RenderTreeCases.minimal)
     assertEquals(1, minimal.renderId)
     assertEquals(0, minimal.depth)
-    val both = parse("""__WEAR_TOKEN_RAW_CASE_WITH_RENDER_ID_AND_DEPTH__""")
+    val both = parse(RenderTreeCases.withRenderIdAndDepth)
     assertEquals(3, both.renderId)
     assertEquals(1, both.depth)
   }
@@ -285,9 +281,9 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   /** Every payload of the current schema carries both; there is no drawing path without a stack depth. */
   @Test
   fun aPayloadWithoutRenderIdOrDepthDoesNotDecode() {
-    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_RENDER_ID_OR_DEPTH__"""))
-    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_DEPTH__"""))
-    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_RENDER_ID__"""))
+    assertNull(RenderPayload.parse(RenderTreeCases.withoutRenderIdOrDepth))
+    assertNull(RenderPayload.parse(RenderTreeCases.withoutDepth))
+    assertNull(RenderPayload.parse(RenderTreeCases.withoutRenderId))
   }
 
   @Test
@@ -318,7 +314,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   @Test
   fun newerVersionThatCannotBeParsedStillReportsItsVersion() {
-    val payload = parse("""__WEAR_TOKEN_RAW_CASE_NEWER_VERSION_RESHAPED__""")
+    val payload = parse(RenderTreeCases.newerVersionReshaped)
     assertEquals(2, payload.version)
     assertFalse(payload.matchesSchema)
     assertTrue(payload.body.isEmpty())
@@ -328,7 +324,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   @Test
   fun onlyTheShellsSchemaVersionMatches() {
     val current = WearGenerated.SCHEMA_VERSION
-    assertTrue(parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__""").matchesSchema)
+    assertTrue(parse(RenderTreeCases.minimal).matchesSchema)
     val older = RenderPayload.parse(
       """{"version": ${current - 1}, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}"""
     )!!
@@ -349,7 +345,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
       WearLogPolicy.mismatch("schema", (current - 1).toString(), current),
       model.incompatibleLine,
     )
-    model.update(parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__"""))
+    model.update(parse(RenderTreeCases.minimal))
     assertNull(model.payload.value)
     assertTrue(model.levels.value.isEmpty())
   }
@@ -374,7 +370,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
    */
   @Test
   fun decodesNodeKeys() {
-    val json = """__WEAR_TOKEN_CASE_KEYED_NODES__"""
+    val json = RenderTreeCases.keyedNodes
     val payload = parse(json)
     val longest = "b".repeat(64)
     // 32 characters of two UTF-16 units each: 64 units, the longest key.
@@ -444,7 +440,7 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   @Test
   fun malformedJsonParsesToNull() {
-    assertNull(RenderPayload.parse("__WEAR_TOKEN_RAW_CASE_NOT_JSON__"))
-    assertNull(RenderPayload.parse("__WEAR_TOKEN_RAW_CASE_EMPTY_OBJECT__"))
+    assertNull(RenderPayload.parse(RenderTreeCases.notJson))
+    assertNull(RenderPayload.parse(RenderTreeCases.emptyObject))
   }
 }

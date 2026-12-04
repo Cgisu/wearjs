@@ -47,7 +47,7 @@ describe('buttons capability off', () => {
       disabledEntry('wearos', 'Buttons', 'buttons'),
     )
     const activity = text(wearos, 'MainActivity.kt')
-    expect(activity).not.toContain('runtime.buttonKey')
+    expect(runtime).not.toContain('source.onKey(')
     // The primary action keeps the first multifunction button without the plugin.
     expect(activity).toContain('KeyEvent.KEYCODE_STEM_1')
     expect(text(generate('watchos', caps), 'WearRuntime.swift')).not.toContain(
@@ -87,7 +87,10 @@ describe('buttons capability on, Wear OS', () => {
 
   it('asks the plugin first, then the primary action, then the system', () => {
     const activity = text(files, 'MainActivity.kt')
-    const plugin = activity.indexOf('if (runtime.buttonKey(keyCode, event)) return true')
+    expect(text(files, 'WearRuntime.kt')).toContain(
+      'onKeyDown { keyCode, event -> source.onKey(keyCode, event) }',
+    )
+    const plugin = activity.indexOf('if (runtime.keyDown(keyCode, event)) return true')
     const primary = activity.indexOf('KeyEvent.KEYCODE_STEM_1 && event.repeatCount == 0')
     const system = activity.indexOf('return super.onKeyDown(keyCode, event)')
     expect(plugin).toBeGreaterThan(0)

@@ -1,6 +1,6 @@
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
-import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { renderTreeCasesKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 /**
  * The slider, stepper and chip nodes in the native shells. The generated text is
@@ -12,7 +12,8 @@ const swiftModel = renderTreeSwift
 const swiftView = renderTreeViewSwift
 const kotlinModel = renderModelKt('com.example.app')
 const kotlinView = renderTreeScreenKt('com.example.app')
-const kotlinTests = renderTreeParseTestKt('com.example.app')
+/** The parser tests with the payloads they read. */
+const kotlinTests = renderTreeParseTestKt('com.example.app') + renderTreeCasesKt('com.example.app')
 
 describe('watchOS controls', () => {
   it('decodes the three nodes with every prop', () => {

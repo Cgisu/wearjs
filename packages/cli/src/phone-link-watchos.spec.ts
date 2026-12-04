@@ -460,24 +460,36 @@ describe('the watchOS app delegate by capability', () => {
     ['both', { health: true, phoneLink: true }],
   ]
 
-  it('has no delegate code with both flags off', () => {
+  it('has a delegate without plugin hooks with both flags off', () => {
     const swift = app({})
-    expect(swift).not.toContain('WearAppDelegate')
-    expect(swift).not.toContain('WKApplicationDelegateAdaptor')
-    expect(swift).not.toContain('WatchKit')
-    expect(swift).not.toContain('handle(_ backgroundTasks:')
+    expect(swift).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
+    expect(swift).not.toContain('WearAppEvents.onWorkoutRecovery {')
+    expect(swift).not.toContain('WearAppEvents.onBackgroundTask(')
+    expect(swift).not.toContain('WatchConnectivity')
   })
 
-  it.each(combos.slice(1))('generates the delegate with %s', (_name, caps) => {
+  it.each(combos)('generates the delegate and the hooks with %s', (_name, caps) => {
     const swift = app(caps)
     expect(swift).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
     expect(swift).toContain('final class WearAppDelegate: NSObject, WKApplicationDelegate')
     expect(swift).toContain('import WatchKit')
-    expect(swift.includes('handleActiveWorkoutRecovery')).toBe(!!caps.health)
-    expect(swift.includes('handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>)')).toBe(
+    expect(swift).toContain('func handleActiveWorkoutRecovery()')
+    expect(swift).toContain('func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>)')
+    expect(swift.includes('WearAppEvents.onWorkoutRecovery {')).toBe(!!caps.health)
+    expect(swift.includes('WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)')).toBe(
       !!caps.phoneLink,
     )
     expect(swift.includes('import WatchConnectivity')).toBe(!!caps.phoneLink)
+  })
+
+  it('completes a task no hook takes: a snapshot task without going back to the first screen', () => {
+    const swift = app({})
+    expect(swift).toContain('for task in backgroundTasks where !WearAppEvents.take(task) {')
+    expect(swift).toContain('if let snapshot = task as? WKSnapshotRefreshBackgroundTask {')
+    expect(swift).toContain(
+      'restoredDefaultState: false, estimatedSnapshotExpiration: .distantFuture, userInfo: nil)',
+    )
+    expect(swift).toMatch(/\} else \{\n\s+task\.setTaskCompletedWithSnapshot\(false\)/)
   })
 
   it('completes every background task, keeping the connectivity task until delivered', () => {

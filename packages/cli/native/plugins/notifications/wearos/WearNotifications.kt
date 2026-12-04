@@ -19,7 +19,7 @@ import androidx.core.app.NotificationManagerCompat
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import __WEAR_TOKEN_APPLICATION_ID__.R
+import wearjs.app.R
 
 /** Posting, arming and cancelling; shared by the handler and the receivers. */
 internal object WearNotificationSystem {

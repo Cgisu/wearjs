@@ -48,7 +48,7 @@ describe('notifications capability off, watchOS', () => {
     expect(runtime).toContain(READS_DISABLED)
     const app = text(files, 'WearApp.swift')
     expect(app).not.toContain('WearNotifications')
-    expect(app).not.toContain('WKApplicationDelegateAdaptor')
+    expect(app).not.toContain('WearAppEvents.onDidFinishLaunching {')
     expect(text(files, 'project.yml')).not.toContain('usernotifications')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('UserNotifications')
@@ -119,15 +119,16 @@ describe('notifications capability on, watchOS', () => {
     expect(source).toContain('static let pendingLimit = 64')
   })
 
-  it('sets the notification center delegate in the app delegate', () => {
+  it('sets the notification center delegate when the app has finished launching', () => {
     const app = text(files, 'WearApp.swift')
-    expect(app).toContain('import UserNotifications')
     expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
     expect(app).toContain('func applicationDidFinishLaunching()')
-    expect(app).toContain('WearNotifications.shared.activate()')
+    expect(app).toContain(
+      '    WearAppEvents.onDidFinishLaunching {\n      WearNotifications.shared.activate()\n',
+    )
     expect(source).toContain('center.delegate = self')
-    expect(app).not.toContain('handleActiveWorkoutRecovery')
-    expect(app).not.toContain('handle(_ backgroundTasks')
+    expect(app).not.toContain('WearAppEvents.onWorkoutRecovery {')
+    expect(app).not.toContain('WearAppEvents.onBackgroundTask(')
   })
 })
 
@@ -163,31 +164,35 @@ describe('app delegate and entitlements by capability', () => {
     },
   ]
 
-  it.each(cases)('keeps each behaviour of the app delegate: $name', c => {
+  it.each(cases)('keeps each behaviour of the app delegate as a hook: $name', c => {
     const files = generate({ ...base, capabilities: c.caps, watchos: health })
     const app = text(files, 'WearApp.swift')
     expect(app).toContain('final class WearAppDelegate')
-    expect(app.includes('handleActiveWorkoutRecovery')).toBe(c.hasHealth)
-    expect(app.includes('handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>)')).toBe(c.hasLink)
+    expect(app.includes('WearAppEvents.onWorkoutRecovery {')).toBe(c.hasHealth)
+    expect(app.includes('WearAppEvents.onBackgroundTask(WearPhoneLinkWake.take)')).toBe(c.hasLink)
     expect(app.includes('WearNotifications.shared.activate()')).toBe(c.hasNote)
     expect(app.includes('import WatchKit')).toBe(true)
     expect(app.includes('import WatchConnectivity')).toBe(c.hasLink)
-    expect(app.includes('import UserNotifications')).toBe(c.hasNote)
     expect(app.match(/@WKApplicationDelegateAdaptor/g)).toHaveLength(1)
   })
 
-  it('lists what the delegate is for', () => {
-    const app = text(
-      generate({
-        ...base,
-        capabilities: { health: true, phoneLink: true, notifications: true },
-        watchos: health,
-      }),
-      'WearApp.swift',
-    )
+  it('has an app delegate in every app, which passes each call on to WearAppEvents', () => {
+    const app = text(generate(base), 'WearApp.swift')
+    expect(app).toContain('    launchWearPlugins()\n  }\n')
     expect(app).toContain(
-      'the recovery of an interrupted workout, the background task a queued phone message wakes the app with and the launch that gives the notification center its delegate.',
+      '@WKApplicationDelegateAdaptor(WearAppDelegate.self) private var appDelegate',
     )
+    expect(app).toContain('final class WearAppDelegate: NSObject, WKApplicationDelegate {')
+    for (const forwarded of [
+      'WearAppEvents.finishedLaunching()',
+      'WearAppEvents.recoverWorkout()',
+      'for task in backgroundTasks where !WearAppEvents.take(task) {',
+      'WearAppEvents.registered(deviceToken)',
+      'WearAppEvents.registrationFailed(error)',
+    ]) {
+      expect(app).toContain(forwarded)
+    }
+    expect(app).not.toMatch(/WearNotifications|WearHealthSource|WearPhoneLink/)
   })
 
   const entitlements = [
@@ -243,9 +248,13 @@ describe('push capability, watchOS', () => {
     expect(app).toContain(
       'func didRegisterForRemoteNotifications(withDeviceToken deviceToken: Data)',
     )
-    expect(app).toContain('WearNotifications.shared.pushRegistered(token: deviceToken)')
+    expect(app).toContain(
+      'WearAppEvents.onRemoteNotificationToken { WearNotifications.shared.pushRegistered(token: $0) }',
+    )
     expect(app).toContain('func didFailToRegisterForRemoteNotificationsWithError(_ error: Error)')
-    expect(app).toContain('WearNotifications.shared.pushFailed(error)')
+    expect(app).toContain(
+      'WearAppEvents.onRemoteNotificationFailure { WearNotifications.shared.pushFailed($0) }',
+    )
   })
 
   it('hex encodes the token, keeps it and writes the token file', () => {

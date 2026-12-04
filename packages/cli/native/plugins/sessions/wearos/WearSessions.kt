@@ -19,7 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
-import __WEAR_TOKEN_APPLICATION_ID__.R
+import wearjs.app.R
 import java.io.File
 import org.json.JSONObject
 

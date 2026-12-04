@@ -317,9 +317,16 @@ const stagePackage = (project: string, name: string, from: string): void => {
   )
 }
 
-/** The generated watchOS sources the harness is built from. */
+/**
+ * The generated watchOS sources the harness is built from, with the plugin
+ * registry and the registration file of each plugin it lists
+ * (`Wear<Name>Plugin.swift`).
+ */
+const isPluginFile = (name: string): boolean => /^Wear[A-Za-z0-9]+Plugin\.swift$/.test(name)
+
 const SWIFT_SOURCES = [
   'WearRuntime.swift',
+  'WearPlugins.swift',
   'RenderModel.swift',
   'RenderTree.swift',
   'WearPolicy.swift',
@@ -368,10 +375,14 @@ describe('watchos runtime executed on the host', () => {
       config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
     })
     let bootstrap = ''
+    const swiftSources = [...SWIFT_SOURCES]
     for (const file of files) {
       const name = path.basename(file.path)
       if (file.path.startsWith('Vendor/quickjs/')) {
         fs.writeFileSync(path.join(quickjs, name), file.content)
+      } else if (isPluginFile(name)) {
+        fs.writeFileSync(path.join(src, name), file.content)
+        swiftSources.push(name)
       } else if (
         SWIFT_SOURCES.includes(name) ||
         ['WearShim.c', 'WearShim.h', 'WearBridging.h'].includes(name)
@@ -465,7 +476,7 @@ describe('watchos runtime executed on the host', () => {
         src,
         '-I',
         stub,
-        ...[...SWIFT_SOURCES, 'HostShims.swift', 'main.swift'].map(name => path.join(src, name)),
+        ...[...swiftSources, 'HostShims.swift', 'main.swift'].map(name => path.join(src, name)),
         '-o',
         swiftObject,
       ],

@@ -197,7 +197,8 @@ describe('the Wear OS runtime lifetime', () => {
     expect(shutdown).toContain(
       '    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null\n',
     )
-    expect(shutdown).toContain('    signInActivity = null\n')
+    expect(shutdown).toContain('    for (hook in shutdownHooks) hook()\n')
+    expect(shutdown).toContain('    activity = null\n')
     expect(shutdown).toContain('    permissionPrompt = null\n')
     expect(wearSessionsKt()).toContain(
       'if (WearSessionHost.emit === emit) WearSessionHost.emit = null',

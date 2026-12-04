@@ -218,3 +218,42 @@ export const kotlinIconCases = NATIVE_ICONS.map(({ name, material }) =>
     ? `    "${name}" -> WearIcons.${pathIconProperty(name)}`
     : `    "${name}" -> Icons.${materialAccessor(material)}`,
 ).join('\n')
+
+/**
+ * `Sources/WearIconTable.swift`: the SF Symbol of each icon name of the table,
+ * which the renderer (RenderTreeView.swift) draws.
+ */
+export const wearIconTableSwift =
+  (): string => `/// SF Symbol for a semantic icon name; nil for a name this shell does not know
+/// (a newer app on an older shell), which the caller shows as unsupported.
+/// Every symbol dates from SF Symbols 1 or 2, so it exists on watchOS 9
+/// (developer.apple.com/design/human-interface-guidelines/sf-symbols).
+func symbolName(for icon: String) -> String? {
+  switch icon {
+${swiftSymbolCases}
+  default: return nil
+  }
+}
+`
+
+/**
+ * `wearjs/shell/WearIconTable.kt`: the vector of each icon name of the table,
+ * which the renderer (RenderTreeScreen.kt) draws.
+ */
+export const wearIconTableKt = (packageName: string): string => `package ${packageName}
+
+${kotlinIconImports}
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/**
+ * Vector for a semantic icon name (a Material icon, or a path drawn for this project in WearIcons); null for a name this shell does not
+ * know (a newer app on an older shell), which the caller shows as unsupported.
+ * Every icon comes from androidx.compose.material:material-icons-core, which the
+ * project declares itself: compose-material publishes it as a runtime-only
+ * dependency (developer.android.com/jetpack/androidx/releases/compose-material).
+ */
+internal fun iconVector(name: String?): ImageVector? = when (name) {
+${kotlinIconCases}
+  else -> null
+}
+`

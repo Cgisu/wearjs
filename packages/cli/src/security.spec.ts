@@ -714,7 +714,7 @@ describe('sign-in credentials', () => {
     const swiftBlock = swift.slice(swift.indexOf('private func registerSignInPlugin'))
     expect(swiftBlock.slice(0, swiftBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
     const kotlin = text(wearos, 'WearRuntime.kt')
-    expect(kotlin).toContain('WearSignInSource(appContext) { signInActivity }')
+    expect(kotlin).toContain('WearSignInSource(appContext) { activity }')
     const kotlinBlock = kotlin.slice(kotlin.indexOf('private fun registerSignInPlugin'))
     expect(kotlinBlock.slice(0, kotlinBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
   })

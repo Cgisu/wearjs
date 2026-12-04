@@ -7,7 +7,7 @@
 
 import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
-import { kotlinIconCases, kotlinIconImports, pathIconProperty, pathIcons } from './icon-table'
+import { pathIconProperty, pathIcons } from './icon-table'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
 /** Package of every generated Wear OS source; independent of the application id. */
@@ -110,13 +110,9 @@ export const renderWearIconsKt = (packageName: string = SHELL_PACKAGE): string =
     packageName,
   )
 
+/** The renderer; the vector of each icon name is in the generated WearIconTable.kt. */
 export const renderTreeScreenKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(
-    renderNativeFile('wearos/main/RenderTreeScreen.kt', {
-      tokens: { ICON_IMPORTS: kotlinIconImports, ICON_CASES: kotlinIconCases },
-    }),
-    packageName,
-  )
+  withKotlinPackage(readNativeFile('wearos/main/RenderTreeScreen.kt'), packageName)
 
 /**
  * Envelope format and the cipher interface behind it, with no Android

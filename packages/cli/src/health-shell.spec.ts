@@ -118,8 +118,8 @@ describe('health capability off', () => {
     expect(find(watch, 'WearHealth.swift')).toBeUndefined()
     expect(find(watch, 'WearHealthModel.swift')).toBeUndefined()
     const app = text(watch, 'WearApp.swift')
-    expect(app).not.toContain('WKApplicationDelegateAdaptor')
-    expect(app).not.toContain('handleActiveWorkoutRecovery')
+    expect(app).not.toContain('WearAppEvents.onWorkoutRecovery {')
+    expect(app).not.toContain('WearHealthSource')
     for (const file of watch.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('HealthKit')
     }
@@ -142,7 +142,6 @@ describe('health capability off', () => {
     expect(find(wear, 'WearHealth.kt')).toBeUndefined()
     expect(find(wear, 'WearHealthModel.kt')).toBeUndefined()
     expect(find(wear, 'WearHealthModelTest.kt')).toBeUndefined()
-    expect(text(wear, 'MainActivity.kt')).not.toContain('permissionLauncher')
     expect(text(wear, 'WearRuntime.kt')).not.toContain('WearHealthSource')
   })
 
@@ -256,7 +255,9 @@ describe('health capability on, watchOS', () => {
     const app = text(files, 'WearApp.swift')
     expect(app).toContain('@WKApplicationDelegateAdaptor(WearAppDelegate.self)')
     expect(app).toContain('func handleActiveWorkoutRecovery()')
-    expect(app).toContain('WearHealthSource.shared.recoverActiveWorkout()')
+    expect(app).toContain(
+      'WearAppEvents.onWorkoutRecovery { WearHealthSource.shared.recoverActiveWorkout() }',
+    )
   })
 
   it('answers through the call and keeps events on the runtime', () => {
