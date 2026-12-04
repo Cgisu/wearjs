@@ -22,6 +22,8 @@ import { cliVersion } from './version'
 export * from './config'
 export * from './config-spec'
 export * from './platforms'
+export * from './banner'
+export * from './prompts'
 export {
   initProject,
   packageNameFrom,
