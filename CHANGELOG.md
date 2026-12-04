@@ -456,6 +456,22 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `npm create wear@latest` asks for what its flags do not give, in a
+  terminal: the folder, the app name, the app id, the language, the watches,
+  the plugins, and whether to install the dependencies. It then writes the
+  files, installs with the package manager that runs it, generates the
+  project of each chosen watch, checks the toolchains those watches need,
+  and prints the commands to run next. Every question has a flag: `--name`,
+  `--id`, `--javascript`, `--platforms`, `--plugins`, `--install` and
+  `--no-install`, and `--yes` for every default; `--app-name` and `--app-id`
+  keep working. In a script, a pipe or a CI job nothing is asked, and the
+  defaults install the dependencies and generate the project of every
+  watch. Ctrl+C stops it and names the files already written. A chosen
+  plugin becomes a dependency and its capability is turned on; health,
+  motion, location and sessions stay off, because their texts are the
+  developer's to write: the closing lines name the keys of
+  `wear.config.json` they need, and `wear doctor` reports the plugin until
+  they are set.
 - A banner for `npm create wear` and `wear init`: the logo in terminal
   pixels, the name, the version and the one-line description, with the
   name as text in a narrow terminal. The other commands start with a name

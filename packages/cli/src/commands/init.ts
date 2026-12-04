@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_FILE, WearConfig, validateConfig, writeConfig } from '../config'
+import type { CapabilityKey } from '../plugins/builtin'
 import { CONFIG_SCHEMA_PATH } from '../config-spec'
 import { writeFileEnsuring } from '../fsutil'
 import { cliVersion } from '../version'
@@ -20,6 +21,10 @@ export interface InitOptions {
   packageJson?: boolean
   /** The `name` of the written `package.json`; derived from the app name by default. */
   packageName?: string
+  /** Plugin packages the written `package.json` depends on, besides the runtime packages. */
+  plugins?: readonly string[]
+  /** Capability flags written into `wear.config.json`. */
+  capabilities?: Partial<Record<CapabilityKey, boolean>>
 }
 
 export interface InitResult {
@@ -175,6 +180,7 @@ export function packageJsonFor(options: {
   name: string
   appName: string
   typescript: boolean
+  plugins?: readonly string[]
 }): string {
   const range = firstPartyRange()
   const scripts: Record<string, string> = { dev: 'wear dev', sync: 'wear sync' }
@@ -190,7 +196,9 @@ export function packageJsonFor(options: {
       private: true,
       description: options.appName,
       scripts,
-      dependencies: Object.fromEntries(PROJECT_DEPENDENCIES.map(name => [name, range])),
+      dependencies: Object.fromEntries(
+        [...PROJECT_DEPENDENCIES, ...(options.plugins ?? [])].map(name => [name, range]),
+      ),
       devDependencies,
     },
     null,
@@ -215,6 +223,9 @@ export function initProject(options: InitOptions): InitResult {
     appId: options.appId,
     appName: options.appName,
     appDir: options.appDir ?? 'app',
+    ...(options.capabilities && Object.keys(options.capabilities).length > 0
+      ? { capabilities: options.capabilities }
+      : {}),
   })
   const files: string[] = []
   const notes: string[] = []
@@ -252,6 +263,7 @@ export function initProject(options: InitOptions): InitResult {
           name: options.packageName ?? packageNameFrom(config.appName),
           appName: config.appName,
           typescript,
+          plugins: options.plugins,
         }),
       )
     }

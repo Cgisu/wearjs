@@ -25,28 +25,47 @@ The generated projects target watchOS 9 or later and Wear OS 3 or later (API lev
 ```sh
 npm create wear@latest my-app
 cd my-app
-npm install
+npm run dev
 ```
 
-`create-wear` makes the directory `my-app` (a new one, or an empty one that exists) and writes a complete TypeScript project in it. It needs the directory name and nothing else. The app name and the app id are derived from the name, and each can be set: `--app-name <name>` and `--app-id <id>`. npm passes flags to the initializer after `--`:
+`create-wear` makes the directory `my-app` (a new one, or an empty one that exists). In a terminal it asks, in this order, for the folder, the app name, the app id, the language, the watches, the plugins, and whether to install the dependencies; Enter takes the answer it shows. It then writes the project files, installs the dependencies, generates the project of each chosen watch under `platforms/`, checks the toolchains those watches need, and prints the commands to run next. Ctrl+C stops it; it says which files it had already written.
+
+Every question has a flag, and a question its flag answers is not asked. npm passes flags to the initializer after `--`:
 
 ```sh
-npm create wear@latest my-app -- --app-name "My Watch App" --app-id com.example.mywatchapp
-npm create wear@latest my-app -- --javascript
+npm create wear@latest my-app -- --name "My Watch App" --id com.example.mywatchapp
+npm create wear@latest my-app -- --javascript --platforms wearos --plugins haptics,health
+npm create wear@latest my-app -- --yes --no-install
 ```
 
-`--javascript` writes `app/app.js` and leaves out TypeScript. `create-wear` stops with a message when the directory is not empty, when the id is not reverse-DNS, or when the directory argument is missing, and it creates nothing in those cases.
+| Flag                 | Answers                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--name <name>`      | The app name. Default: the directory name, as words. `--app-name` is the same flag.                                             |
+| `--id <id>`          | A reverse-DNS id. Default: `com.example.` and the directory name. `--app-id` is the same flag.                                  |
+| `--javascript`       | Write `app/app.js` and leave out TypeScript. Default: TypeScript.                                                               |
+| `--platforms <list>` | `watchos`, `wearos`, or `none`, separated by commas. Default: `watchos,wearos`.                                                 |
+| `--plugins <list>`   | Plugin names, such as `haptics`, `health`, or `sign-in`, or `none`. Default: `haptics,storage`.                                 |
+| `--install`          | Install the dependencies with the package manager that runs the initializer. This is the default; `--no-install` leaves it out. |
+| `--yes`              | Take the default answer of every question that no flag answers.                                                                 |
 
-| File               | Content                                                                                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `package.json`     | The `@wearjs/core`, `@wearjs/ui`, and `@wearjs/wearx` dependencies, `@wearjs/cli` and `typescript` as development dependencies, and the scripts `dev`, `sync`, and `typecheck`. |
-| `wear.config.json` | The app name and id, and the app directory (see [Configuration](configuration.md)).                                                                                             |
-| `app/app.ts`       | The starter app with [typed routes](app-model.md#typed-routes).                                                                                                                 |
-| `tsconfig.json`    | The configuration `npm run typecheck` uses.                                                                                                                                     |
-| `.gitignore`       | `node_modules/`, `.DS_Store`, and `*.log`.                                                                                                                                      |
-| `README.md`        | The commands of the project.                                                                                                                                                    |
+When the output is not a terminal, or `CI` is set, `create-wear` asks nothing and takes the default of every answer a flag does not give: it installs the dependencies and generates the projects of `watchos` and `wearos`. The directory argument is then required. `--no-install` leaves the install out, and `--platforms` names the watches, or `none`:
 
-A project made with `--javascript` has no `tsconfig.json`, no `typecheck` script, and no `typescript` dependency. The next steps are the ones in the sections below: `npm run dev` for the browser preview, `npx wear add watchos` or `npx wear add wearos`, and `npm run sync`.
+```sh
+npm create wear@latest my-app -- --no-install --platforms none
+```
+
+A chosen plugin becomes a dependency in `package.json` and its capability is turned on in `wear.config.json`. The health, motion, location, and sessions plugins need texts that only you can write (the permission prompts of watchOS, the session texts): `create-wear` adds the package, leaves the capability off, and its closing lines name the keys of `wear.config.json` to set before you set the capability to `true`. Until then `wear doctor` reports the plugin (see [Plugins](plugins.md)). `create-wear` stops with a message when the directory is not empty or the id is not reverse-DNS, and it creates nothing in those cases.
+
+| File               | Content                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `package.json`     | The `@wearjs/core`, `@wearjs/ui`, and `@wearjs/wearx` dependencies and the chosen plugins, `@wearjs/cli` and `typescript` as development dependencies, and the scripts `dev`, `sync`, and `typecheck`. |
+| `wear.config.json` | The app name and id, and the app directory (see [Configuration](configuration.md)).                                                                                                                    |
+| `app/app.ts`       | The starter app with [typed routes](app-model.md#typed-routes).                                                                                                                                        |
+| `tsconfig.json`    | The configuration `npm run typecheck` uses.                                                                                                                                                            |
+| `.gitignore`       | `node_modules/`, `.DS_Store`, and `*.log`.                                                                                                                                                             |
+| `README.md`        | The commands of the project.                                                                                                                                                                           |
+
+A project made with `--javascript` has no `tsconfig.json`, no `typecheck` script, and no `typescript` dependency. The next steps are the ones in the sections below: `npm run dev` for the browser preview, `npm run sync` to bundle the app into the watch projects, and `npx wear add watchos` or `npx wear add wearos` for a watch that was not chosen.
 
 ## Install
 

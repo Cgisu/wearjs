@@ -1265,6 +1265,17 @@ describe('npm create wear', () => {
     entry.flags.forEach(flag => expect([...CREATE_WEAR_FLAGS, '--help']).toContain(flag))
   })
 
+  it('documents every flag of the initializer, among them the ones that change its defaults', () => {
+    const shown = new Set(
+      commandSegments().flatMap(({ text }) => text.match(/--[a-z][a-z-]*/g) ?? []),
+    )
+    const missing = CREATE_WEAR_FLAGS.filter(flag => flag !== '--help' && !shown.has(flag))
+    expect(missing).toEqual([])
+    for (const flag of ['--no-install', '--platforms', '--yes']) {
+      expect(created.some(entry => entry.flags.includes(flag))).toBe(true)
+    }
+  })
+
   it('puts the flags after "--", where npm hands them to the initializer', () => {
     const lines = commandSegments().filter(
       ({ text }) => /create wear@/.test(text) && /--[a-z]/.test(text),

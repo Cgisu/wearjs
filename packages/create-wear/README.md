@@ -6,28 +6,39 @@ for Apple watchOS and Google Wear OS.
 ```sh
 npm create wear@latest my-app
 cd my-app
-npm install
 npm run dev
 ```
 
 `npm create wear@latest` runs this package. It needs Node.js 20 or later, and it makes the
-directory `my-app` (a new one, or an existing empty one). npm hands flags to the initializer after
-`--`:
+directory `my-app` (a new one, or an existing empty one). In a terminal it asks for the folder,
+the app name, the app id, the language, the watches, the plugins, and whether to install the
+dependencies; then it writes the files, installs, generates the project of each chosen watch, and
+checks their toolchains. Every question has a flag. npm hands flags to the initializer after `--`:
 
 ```sh
-npm create wear@latest my-app -- --app-name "My Watch App" --app-id com.example.mywatchapp
-npm create wear@latest my-app -- --javascript
+npm create wear@latest my-app -- --name "My Watch App" --id com.example.mywatchapp
+npm create wear@latest my-app -- --javascript --platforms wearos --plugins haptics,health
+npm create wear@latest my-app -- --yes --no-install
 ```
 
-| Flag                | Meaning                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `--app-name <name>` | The app name. Default: the directory name, as words.                                   |
-| `--app-id <id>`     | A reverse-DNS id, for example `com.example.mywatchapp`. Default: `com.example.<name>`. |
-| `--javascript`      | Write `app/app.js` and no TypeScript files.                                            |
-| `-h, --help`        | Print the usage.                                                                       |
+| Flag                 | Meaning                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `--name <name>`      | The app name. Default: the directory name, as words. Also `--app-name`.                |
+| `--id <id>`          | A reverse-DNS id, for example `com.example.mywatchapp`. Default: `com.example.<name>`. |
+| `--javascript`       | Write `app/app.js` and no TypeScript files.                                            |
+| `--platforms <list>` | `watchos`, `wearos`, or `none`. Default: `watchos,wearos`.                             |
+| `--plugins <list>`   | Plugin names, or `none`. Default: `haptics,storage`.                                   |
+| `--install`          | Install the dependencies (the default). `--no-install` leaves them out.                |
+| `-y, --yes`          | Take the default answer of every question no flag answers.                             |
+| `--no-banner`        | Print the name as text instead of the banner (also `WEAR_NO_BANNER=1`).                |
+| `--no-color`         | Print without colour (also `NO_COLOR`).                                                |
+| `-h, --help`         | Print the usage.                                                                       |
 
-There are no prompts. The command stops, and creates nothing, when the directory argument is
-missing, when the directory is not empty, or when the id is not reverse-DNS.
+`--app-id` is the same flag as `--id`. In a script or a CI job, or when the output is not a
+terminal, nothing is asked: the directory argument is required and the other answers take their
+defaults. The command stops, and creates nothing, when the directory argument is missing there,
+when the directory is not empty, or when the id is not reverse-DNS. Ctrl+C stops it and says
+which files were already written.
 
 ## What it writes
 

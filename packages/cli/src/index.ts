@@ -24,6 +24,9 @@ export * from './platforms'
 export * from './banner'
 export * from './prompts'
 export { leadLines, printLead, printCreateLead, TILE_COMMANDS } from './lead'
+export { BUILTIN_PLUGINS, pluginCapability, pluginSlug } from './plugins/builtin'
+export { commandExists, spawnPlan } from './exec'
+export { cliVersion } from './version'
 export { failureLines, formatLine, reportFailure } from './log'
 export {
   initProject,
