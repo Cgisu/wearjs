@@ -120,11 +120,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
-//#wear if haptics
-    registerHapticsPlugin()
-//#wear else
-    // haptics capability off (wear.config.json capabilities.haptics)
-//#wear end
 //#wear if storage
     registerStoragePlugin()
 //#wear else
@@ -260,38 +255,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 
-//#wear if haptics
-  // ---- built-in Haptics plugin (@wearjs/plugin-haptics) ----
-
-  private fun registerHapticsPlugin() {
-    registerPlugin("Haptics") { method, argsJson, complete ->
-      if (method != "play") {
-        complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Haptics.$method is not supported"))
-        return@registerPlugin
-      }
-      val type = try { JSONObject(argsJson).optString("type", "click") } catch (e: Exception) { "click" }
-      val vibrator = appContext.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-      val effect = when (type) {
-        "success", "start" -> android.os.VibrationEffect.createPredefined(
-          android.os.VibrationEffect.EFFECT_CLICK
-        )
-        "warning", "failure" -> android.os.VibrationEffect.createPredefined(
-          android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
-        )
-        "stop" -> android.os.VibrationEffect.createPredefined(
-          android.os.VibrationEffect.EFFECT_HEAVY_CLICK
-        )
-        else -> android.os.VibrationEffect.createPredefined(
-          android.os.VibrationEffect.EFFECT_TICK
-        )
-      }
-      vibrator.vibrate(effect)
-      complete(WearResult.ok)
-    }
-  }
-
-
-//#wear end
 //#wear if storage
   // ---- built-in Storage plugin (@wearjs/plugin-storage) ----
 

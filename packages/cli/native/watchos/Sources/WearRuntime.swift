@@ -2,7 +2,6 @@ import Foundation
 //#wear if secureStorage
 import Security
 //#wear end
-import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
 /// Each payload arrives with its length, so text that holds NUL is kept whole.
@@ -180,11 +179,6 @@ final class WearRuntime {
     wear_set_host(wearHostTrampoline)
 
     registerUiPlugin()
-//#wear if haptics
-    registerHapticsPlugin()
-//#wear else
-    // haptics capability off (wear.config.json capabilities.haptics)
-//#wear end
 //#wear if storage
     registerStoragePlugin()
 //#wear else
@@ -729,35 +723,6 @@ final class WearRuntime {
     callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)
   }
 
-//#wear if haptics
-  // MARK: - built-in Haptics plugin (@wearjs/plugin-haptics)
-
-  private func registerHapticsPlugin() {
-    registerPlugin("Haptics") { method, argsJson, complete in
-      guard method == "play" else {
-        complete(.fail(.notImplemented, "Haptics.\(method) is not supported"))
-        return
-      }
-      let type = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any])
-        .flatMap { $0["type"] as? String } ?? "click"
-      let haptic: WKHapticType
-      switch type {
-      case "success": haptic = .success
-      case "warning": haptic = .retry
-      case "failure": haptic = .failure
-      case "start": haptic = .start
-      case "stop": haptic = .stop
-      default: haptic = .click
-      }
-      DispatchQueue.main.async {
-        WKInterfaceDevice.current().play(haptic)
-        complete(.ok)
-      }
-    }
-  }
-
-
-//#wear end
 //#wear if storage
   // MARK: - built-in Storage plugin (@wearjs/plugin-storage)
 

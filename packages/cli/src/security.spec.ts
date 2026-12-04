@@ -511,12 +511,19 @@ describe('capability-gated bridge', () => {
   const manifest = (caps?: Record<string, boolean>) =>
     fileContent(generate('wearos', undefined, caps), 'AndroidManifest.xml')
 
+  /** The generated plugin registry of a shell. */
+  const registry = (platform: 'watchos' | 'wearos', caps?: Record<string, boolean>) =>
+    fileContent(
+      generate(platform, undefined, caps),
+      platform === 'watchos' ? 'WearPlugins.swift' : 'WearPlugins.kt',
+    )
+
   it('generates haptics and storage handlers by default, health only on request', () => {
     for (const platform of ['watchos', 'wearos'] as const) {
       const source = runtime(platform)
-      expect(source).toContain('registerHapticsPlugin()')
+      expect(registry(platform)).toMatch(/(wearjs\.shell\.)?WearHapticsPlugin\.register\(runtime\)/)
+      expect(source).not.toContain('Haptics')
       expect(source).toContain('registerStoragePlugin()')
-      expect(source).toMatch(/private fun(c)? registerHapticsPlugin\(\)/)
       expect(source).toMatch(/private fun(c)? registerStoragePlugin\(\)/)
       expect(source).not.toContain('registerHealthPlugin()')
     }
@@ -526,7 +533,8 @@ describe('capability-gated bridge', () => {
   it('omits a handler, and the VIBRATE permission, when its capability is off', () => {
     for (const platform of ['watchos', 'wearos'] as const) {
       const source = runtime(platform, { haptics: false, storage: false })
-      expect(source).not.toMatch(/registerHapticsPlugin\(\)|registerStoragePlugin\(\)/)
+      expect(source).not.toMatch(/registerStoragePlugin\(\)/)
+      expect(registry(platform, { haptics: false, storage: false })).not.toContain('Haptics')
       expect(source).not.toContain('Haptics.')
       expect(source).not.toContain('UserDefaults')
       expect(source).not.toContain('getSharedPreferences')
@@ -539,7 +547,7 @@ describe('capability-gated bridge', () => {
 
   it('keeps one handler when only the other is off', () => {
     const swift = runtime('watchos', { storage: false })
-    expect(swift).toContain('registerHapticsPlugin()')
+    expect(registry('watchos', { storage: false })).toContain('WearHapticsPlugin.register(runtime)')
     expect(swift).not.toMatch(/registerStoragePlugin\(\)/)
   })
 

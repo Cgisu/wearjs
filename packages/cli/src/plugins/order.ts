@@ -42,6 +42,7 @@ export const LIST_ORDER = {
   privacy: ['motion', 'storage', 'notifications'],
   /** Plugin sources of the watchOS project (and the files of their host features). */
   watchosFiles: [
+    'haptics',
     'health',
     'sessions',
     'motion',
@@ -54,6 +55,7 @@ export const LIST_ORDER = {
   ],
   /** Plugin sources, tests and resources of the Wear OS project (and the files of their host features). */
   wearosFiles: [
+    'haptics',
     'secureStorage',
     'health',
     'motion',

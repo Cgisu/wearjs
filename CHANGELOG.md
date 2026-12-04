@@ -464,6 +464,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `registerAppPlugins`, generated icon tables (`WearIconTable.swift`,
   `WearIconTable.kt`) and generated render-tree test payloads
   (`RenderTreeCases.swift`, `RenderTreeCases.kt`).
+- The native half of the Haptics plugin is its own file in each shell,
+  `WearHapticsPlugin.swift` and `WearHapticsPlugin.kt`, which the plugin
+  registry calls; `WearRuntime` no longer holds the handler. The handler and
+  its answers are unchanged, and app-owned code that registers `Haptics`
+  still replaces it.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

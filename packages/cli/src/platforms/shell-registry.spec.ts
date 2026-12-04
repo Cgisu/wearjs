@@ -176,3 +176,52 @@ describe('the registration API of the shells', () => {
     }
   })
 })
+
+describe('the built-in plugins with a registration file', () => {
+  const moved = BUILTIN_PLUGINS.filter(
+    plugin =>
+      'plugin' in (plugin.descriptor.watchos ?? {}) || 'plugin' in (plugin.descriptor.wearos ?? {}),
+  )
+  const generate = (platform: 'watchos' | 'wearos', capabilities: Record<string, boolean>) =>
+    getPlatformDefinition(platform).generate({
+      projectDir: '/p',
+      platformDir: `/p/platforms/${platform}`,
+      config: {
+        appId: 'com.example.a',
+        appName: 'A',
+        appDir: 'app',
+        capabilities,
+        watchos: { motionUsageDescription: 'Counts steps.' },
+      },
+    })
+  const read = (files: ReturnType<typeof generate>, base: string): string =>
+    String(files.find(file => file.path.split('/').pop() === base)?.content ?? '')
+  const has = (files: ReturnType<typeof generate>, base: string): boolean =>
+    files.some(file => file.path.split('/').pop() === base)
+
+  it('lists at least one plugin', () => {
+    expect(moved.length).toBeGreaterThan(0)
+  })
+
+  it.each(moved.map(plugin => [plugin.descriptor.name, plugin] as const))(
+    '%s: registered from its own file when on, absent when off',
+    (name, plugin) => {
+      const key = plugin.descriptor.capabilities[0].key
+      for (const platform of ['watchos', 'wearos'] as const) {
+        const type = (plugin.descriptor[platform] as { plugin?: string } | undefined)?.plugin
+        if (type === undefined) continue
+        const file = `${type.split('.').pop()}.${platform === 'watchos' ? 'swift' : 'kt'}`
+        const registry = platform === 'watchos' ? 'WearPlugins.swift' : 'WearPlugins.kt'
+        const runtime = platform === 'watchos' ? 'WearRuntime.swift' : 'WearRuntime.kt'
+        const withIt = generate(platform, { haptics: false, storage: false, [key]: true })
+        expect(has(withIt, file)).toBe(true)
+        expect(read(withIt, registry)).toContain(`  ${type}.register(runtime)\n`)
+        expect(read(withIt, runtime)).not.toContain(`register${name}Plugin`)
+        expect(read(withIt, runtime)).not.toContain(`registerPlugin("${name}")`)
+        const without = generate(platform, { haptics: false, storage: false, [key]: false })
+        expect(has(without, file)).toBe(false)
+        expect(read(without, registry)).not.toContain(type)
+      }
+    },
+  )
+})
