@@ -2,7 +2,7 @@ import type { DevtoolsCommand, DevtoolsEvent, DevtoolsGlobalHook } from '@wearjs
 import {
   createPageHookAdapter,
   createRelayAdapter,
-  createReplayAdapter,
+  createPlaybackAdapter,
   createStorage,
 } from './host'
 import type { EventSourceLike, RelayProblem } from './host'
@@ -186,9 +186,9 @@ describe('storage', () => {
   })
 })
 
-describe('replay adapter', () => {
+describe('playback adapter', () => {
   it('feeds the recorded events on connect and records commands', () => {
-    const adapter = createReplayAdapter([event(1), event(2)])
+    const adapter = createPlaybackAdapter([event(1), event(2)])
     const received: number[] = []
     const connection = adapter.connect(e => received.push(e.at))
     expect(received).toEqual([1, 2])
@@ -199,7 +199,7 @@ describe('replay adapter', () => {
   })
 
   it('delivers the events a responder returns and stops after disconnect', () => {
-    const adapter = createReplayAdapter([], { respond: () => [event(9)] })
+    const adapter = createPlaybackAdapter([], { respond: () => [event(9)] })
     const received: number[] = []
     const connection = adapter.connect(e => received.push(e.at))
     connection.send({ type: 'back' })
@@ -211,7 +211,7 @@ describe('replay adapter', () => {
   })
 
   it('records editor opens and highlights, and simulates a preview pick', () => {
-    const adapter = createReplayAdapter([])
+    const adapter = createPlaybackAdapter([])
     adapter.openInEditor?.('app.js', 3)
     adapter.openInEditor?.('app.js', 4, 7)
     adapter.highlight?.('body.1')

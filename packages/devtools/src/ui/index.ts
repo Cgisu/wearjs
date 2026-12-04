@@ -6,8 +6,8 @@ export { useDevtools } from './context'
 export type { DevtoolsContext } from './context'
 export {
   createPageHookAdapter,
+  createPlaybackAdapter,
   createRelayAdapter,
-  createReplayAdapter,
   createStorage,
 } from '../host'
 export type {
@@ -16,11 +16,11 @@ export type {
   HostStorage,
   EventSourceLike,
   PageHookOptions,
+  PlaybackAdapter,
+  PlaybackOptions,
   RelayFetchInit,
   RelayOptions,
   RelayProblem,
-  ReplayAdapter,
-  ReplayOptions,
 } from '../host'
 export { createSession } from '../model'
 export type { ColorScheme, Session, SessionSnapshot } from '../model'

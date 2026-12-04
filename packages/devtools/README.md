@@ -68,7 +68,7 @@ not use `this`.
   in the same page. The hook may appear after the tools load, so it looks for it
   on a short bounded timer, replays the buffered events once, then follows the
   stream.
-- `createReplayAdapter(events, options?)` feeds a recorded list of events and
+- `createPlaybackAdapter(events, options?)` feeds a recorded list of events and
   records the commands, highlights and editor opens it receives.
 - `createRelayAdapter({ eventsUrl, commandsUrl, ...features })` follows an app on
   a device through the `wear dev` session relay: protocol events arrive on a

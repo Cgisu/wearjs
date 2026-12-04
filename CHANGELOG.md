@@ -234,6 +234,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `@wearjs/devtools`: `createReplayAdapter` is renamed
+  `createPlaybackAdapter`, with its types `PlaybackAdapter` and
+  `PlaybackOptions` (also on the self-contained script as
+  `WearDevtools.createPlaybackAdapter`). The package has not been
+  published, so the old name is not kept.
 - `ENGINE_FACTS` lists `queueMicrotask`, `structuredClone`, `Intl`,
   `TextEncoder` and `URL` as missing in QuickJS as well, as the probes of
   the conformance set measured; `wear sync` now reports them for a

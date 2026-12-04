@@ -299,13 +299,13 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
   }
 }
 
-export interface ReplayOptions {
+export interface PlaybackOptions {
   /** Answer a command with events delivered right after it (a stand-in for the app). */
   respond?: (command: DevtoolsCommand) => DevtoolsEvent[] | void
   colorScheme?: ColorScheme
 }
 
-export interface ReplayAdapter extends HostAdapter {
+export interface PlaybackAdapter extends HostAdapter {
   /** Commands sent through the connection, oldest first. */
   readonly commands: DevtoolsCommand[]
   /** Paths passed to `highlight`, oldest first. */
@@ -322,10 +322,10 @@ export interface ReplayAdapter extends HostAdapter {
  * Feed a recorded list of events to the inspector and record what it sends
  * back. Used by tests and by the static demo page.
  */
-export function createReplayAdapter(
+export function createPlaybackAdapter(
   events: readonly DevtoolsEvent[],
-  options: ReplayOptions = {},
-): ReplayAdapter {
+  options: PlaybackOptions = {},
+): PlaybackAdapter {
   const commands: DevtoolsCommand[] = []
   const highlights: (string | null)[] = []
   const opened: { file: string; line: number; column?: number }[] = []

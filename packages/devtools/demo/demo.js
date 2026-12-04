@@ -114,7 +114,7 @@
     }
   }
 
-  var adapter = WearDevtools.createReplayAdapter(recorded, {
+  var adapter = WearDevtools.createPlaybackAdapter(recorded, {
     colorScheme: scheme === 'dark' || scheme === 'light' ? scheme : undefined,
     respond: respond,
   })
