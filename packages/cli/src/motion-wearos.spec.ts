@@ -168,7 +168,9 @@ describe('motion with the other capabilities, Wear OS', () => {
     expect(text(files, 'WearPlugins.kt')).toContain(
       'wearjs.shell.WearMotionPlugin.register(runtime)',
     )
-    expect(text(files, 'WearRuntime.kt')).toContain('registerSessionsPlugin()')
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearSessionsPlugin.register(runtime)',
+    )
     expect(count(text(files, MANIFEST), 'android.permission.ACTIVITY_RECOGNITION')).toBe(1)
   })
 })

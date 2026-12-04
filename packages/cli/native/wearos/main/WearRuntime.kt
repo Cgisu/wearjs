@@ -126,9 +126,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if notifications
     registerNotificationsPlugin()
 //#wear end
-//#wear if sessions
-    registerSessionsPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -268,26 +265,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 //#wear end
-//#wear if sessions
-  // ---- built-in Sessions plugin (@wearjs/plugin-sessions), opt-in ----
-
-  private lateinit var sessionsSource: WearSessionsSource
-
-  /**
-   * The calls go to WearSessionsSource (WearSessions.kt). The session lives in
-   * a process-wide host, outside this runtime; the runtime gives it the
-   * callback for `ended` and tells the source the activity's phase.
-   */
-  private fun registerSessionsPlugin() {
-    val source = WearSessionsSource(
-      appContext,
-      { event, dataJson -> emitPluginEvent("Sessions", event, dataJson) },
-    )
-    sessionsSource = source
-    registerPlugin("Sessions") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
   private fun saveSnapshot(argsJson: String, complete: WearCompletion) {
     val saved = try {
@@ -340,9 +317,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   fun reportPhase(phase: String) {
 //#wear if phoneLink
     phoneLinkSource.onPhase(phase)
-//#wear end
-//#wear if sessions
-    sessionsSource.onPhase(phase)
 //#wear end
     for (hook in phaseHooks) hook(phase)
     // The phase is one of three names of the shell, so the JSON text needs no quoting.
@@ -441,9 +415,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     devChannel?.stop()
 //#wear if phoneLink
     phoneLinkSource.detach()
-//#wear end
-//#wear if sessions
-    sessionsSource.detach()
 //#wear end
 //#wear if notifications
     if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null

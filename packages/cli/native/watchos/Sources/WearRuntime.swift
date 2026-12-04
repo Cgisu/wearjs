@@ -182,9 +182,6 @@ final class WearRuntime {
 //#wear if notifications
     registerNotificationsPlugin()
 //#wear end
-//#wear if sessions
-    registerSessionsPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -716,23 +713,6 @@ final class WearRuntime {
       self?.emitPluginEvent("Notifications", "actions", dataJson: "{}")
     }
     registerPlugin("Notifications") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if sessions
-  // MARK: - built-in Sessions plugin (@wearjs/plugin-sessions), opt-in
-
-  /// The calls go to WearSessions (WearSessions.swift), which the app owns
-  /// because the extended runtime session outlives a replaced script. Answers
-  /// go through `complete`; `expiring` and `ended` leave through emitPluginEvent.
-  private func registerSessionsPlugin() {
-    let source = WearSessions.shared
-    source.attach { [weak self] event, data in
-      self?.emitPluginEvent("Sessions", event, dataJson: WearSessions.json(data))
-    }
-    registerPlugin("Sessions") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

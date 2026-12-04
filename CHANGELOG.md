@@ -515,6 +515,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   through `runtime.requestPermissions` and follows the activity through
   `runtime.onPhase` and `runtime.onShutdown`. The calls, events, failures
   and the recovery of a running workout are unchanged.
+- The native half of the Sessions plugin is its own file in each shell,
+  `WearSessionsPlugin.swift` and `WearSessionsPlugin.kt`. On Wear OS it
+  tells the session host the activity's phase through `runtime.onPhase` and
+  takes its `ended` callback back through `runtime.onShutdown`; the session,
+  its foreground service, the calls, events and failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

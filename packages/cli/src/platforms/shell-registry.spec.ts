@@ -196,7 +196,9 @@ describe('the built-in plugins with a registration file', () => {
           locationUsageDescription: 'Shows where you are.',
           healthShareUsageDescription: 'Reads the heart rate.',
           healthUpdateUsageDescription: 'Saves workouts.',
+          sessionType: 'mindfulness',
         },
+        wearos: { sessionDescription: 'Keeps a breathing exercise running.' },
       },
     })
   const read = (files: ReturnType<typeof generate>, base: string): string =>

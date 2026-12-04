@@ -42,11 +42,17 @@ export const SESSIONS = {
   ],
   js: { api: 'Sessions', dev: 'DevSessions' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearSessions.swift' }],
+    plugin: 'WearSessionsPlugin',
+    sources: [
+      { from: 'native/watchos/WearSessionsPlugin.swift' },
+      { from: 'native/watchos/WearSessions.swift' },
+    ],
     backgroundModes: [{ mode: { config: 'watchos.sessionType' } }],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearSessionsPlugin',
     sources: [
+      { from: 'native/wearos/WearSessionsPlugin.kt' },
       { from: 'native/wearos/WearSessionModel.kt' },
       { from: 'native/wearos/WearSessions.kt' },
     ],

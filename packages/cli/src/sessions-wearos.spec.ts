@@ -116,12 +116,18 @@ describe('sessions capability on, Wear OS', () => {
     )
   })
 
-  it('registers the handler and passes the phase on', () => {
+  it('registers the handler from its own file, passes the phase on and detaches it', () => {
+    const plugin = text(files, `${SRC}WearSessionsPlugin.kt`)
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearSessionsPlugin.register(runtime)',
+    )
+    expect(plugin).toContain('runtime.registerPlugin("Sessions")')
+    expect(plugin).toContain('runtime.onPhase(source::onPhase)')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
+    expect(plugin).toContain('runtime.emitPluginEvent("Sessions", event, dataJson)')
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerSessionsPlugin()')
-    expect(runtime).toContain('registerPlugin("Sessions")')
-    expect(runtime).toContain('sessionsSource.onPhase(phase)')
-    expect(runtime).toContain('emitPluginEvent("Sessions", event, dataJson)')
+    expect(runtime).not.toContain('Sessions')
+    expect(runtime).not.toContain('sessionsSource')
   })
 
   it('uses a low-importance channel, the stopwatch and alarm categories and the ongoing activity', () => {
@@ -166,9 +172,10 @@ describe('sessions with notifications', () => {
     expect(manifest).toContain('RECEIVE_BOOT_COMPLETED')
     expect(find(files, 'app/src/main/res/drawable/wearjs_session.xml')).toBeDefined()
     expect(find(files, 'app/src/main/res/drawable/wearjs_notification.xml')).toBeDefined()
-    const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('registerNotificationsPlugin()')
-    expect(runtime).toContain('registerSessionsPlugin()')
+    expect(text(files, 'WearRuntime.kt')).toContain('registerNotificationsPlugin()')
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      'wearjs.shell.WearSessionsPlugin.register(runtime)',
+    )
   })
 })
 

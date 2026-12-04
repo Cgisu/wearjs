@@ -63,11 +63,12 @@ describe('sessions capability on, watchOS', () => {
     expect(source).toContain('static let shared = WearSessions()')
   })
 
-  it('registers the handler in the runtime, which does not disable it', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('registerSessionsPlugin()')
-    expect(runtime).toContain('registerPlugin("Sessions")')
-    expect(runtime).toContain('emitPluginEvent("Sessions", event')
+  it('registers the handler from its own file, and the runtime does not disable it', () => {
+    const plugin = text(files, 'Sources/WearSessionsPlugin.swift')
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearSessionsPlugin.register(runtime)\n')
+    expect(plugin).toContain('runtime.registerPlugin("Sessions")')
+    expect(plugin).toContain('runtime?.emitPluginEvent("Sessions", event')
+    expect(text(files, 'WearRuntime.swift')).not.toContain('Sessions')
     expect(text(files, 'WearGenerated.swift')).not.toContain('"Sessions":')
   })
 

@@ -195,7 +195,11 @@ describe('the Wear OS runtime lifetime', () => {
   it('clears every process-wide hook the runtime set when it shuts down', () => {
     const runtime = wearRuntimeKt(undefined, all)
     const shutdown = runtime.slice(runtime.indexOf('  fun shutdown('))
-    expect(shutdown).toContain('    sessionsSource.detach()\n')
+    // A plugin with a file of its own clears its hooks in a shutdown hook.
+    const plugins = generate('wearos', loadConfig(FIXTURE), FIXTURE)
+    expect(text(plugins, 'WearSessionsPlugin.kt')).toContain(
+      '    runtime.onShutdown(source::detach)\n',
+    )
     expect(shutdown).toContain(
       '    if (WearNotificationActions.onArrive === notificationsArrive) WearNotificationActions.onArrive = null\n',
     )
