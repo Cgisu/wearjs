@@ -20,10 +20,16 @@ export const ATTESTATION = {
   ],
   js: { api: 'Attestation', dev: 'DevAttestation' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearAttestation.swift' }],
+    plugin: 'WearAttestationPlugin',
+    sources: [
+      { from: 'native/watchos/WearAttestationPlugin.swift' },
+      { from: 'native/watchos/WearAttestation.swift' },
+    ],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearAttestationPlugin',
     sources: [
+      { from: 'native/wearos/WearAttestationPlugin.kt' },
       { from: 'native/wearos/WearAttestationModel.kt' },
       { from: 'native/wearos/WearAttestationSource.kt' },
     ],

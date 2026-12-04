@@ -199,9 +199,6 @@ final class WearRuntime {
 //#wear if signIn
     registerSignInPlugin()
 //#wear end
-//#wear if attestation
-    registerAttestationPlugin()
-//#wear end
     // The plugins with a registration file of their own (Sources/WearPlugins.swift).
     registerWearPlugins(self)
     // App-owned handlers (Native/AppPlugins.swift).
@@ -818,22 +815,6 @@ final class WearRuntime {
     // A sign-in the old script started is dropped when a reload replaces it.
     scriptResetHooks.append { source.reset() }
     registerPlugin("SignIn") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if attestation
-  // MARK: - built-in Attestation plugin (@wearjs/plugin-attestation), opt-in
-
-  /// The calls go to WearAttestation (WearAttestation.swift): App Attest and
-  /// DeviceCheck. Its results carry key ids, attestations, assertions and
-  /// tokens and are never printed.
-  private func registerAttestationPlugin() {
-    let source = WearAttestation.shared
-    // Calls the old script waits for are dropped when a reload replaces it.
-    scriptResetHooks.append { source.reset() }
-    registerPlugin("Attestation") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

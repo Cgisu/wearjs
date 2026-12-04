@@ -48,11 +48,11 @@ describe('the all-capabilities fixture of CI', () => {
 
   it('generates each shell, with a google-services.json for the app id and no real key', () => {
     const config = loadConfig(FIXTURE)
-    expect(text(generate('watchos', config, FIXTURE), 'WearRuntime.swift')).toContain(
-      'registerAttestationPlugin()',
+    expect(text(generate('watchos', config, FIXTURE), 'WearPlugins.swift')).toContain(
+      'WearAttestationPlugin.register(runtime)',
     )
     const wearos = generate('wearos', config, FIXTURE)
-    expect(text(wearos, 'WearRuntime.kt')).toContain('registerAttestationPlugin()')
+    expect(text(wearos, 'WearPlugins.kt')).toContain('WearAttestationPlugin.register(runtime)')
     const services = JSON.parse(text(wearos, 'app/google-services.json'))
     expect(services.client[0].client_info.android_client_info.package_name).toBe(config.appId)
     expect(services.client[0].api_key[0].current_key).toMatch(/^fake-/)

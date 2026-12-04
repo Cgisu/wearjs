@@ -487,6 +487,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   key presses through `runtime.onKeyDown`, stops capturing through
   `runtime.onScriptReset` and `runtime.onShutdown`; the calls, events and
   failures are unchanged.
+- The native half of the Attestation plugin is its own file in each shell,
+  `WearAttestationPlugin.swift` and `WearAttestationPlugin.kt`. It drops the
+  calls of a replaced script through `runtime.onScriptReset` and, on Wear
+  OS, stops with the activity through `runtime.onShutdown`; the calls and
+  failures are unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,

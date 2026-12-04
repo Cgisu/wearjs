@@ -757,13 +757,11 @@ describe('attestation tokens', () => {
     ]
     for (const source of sources) expect(source).not.toMatch(LOGGING)
     // The registrations hand the sources no logger either.
-    const swift = text(watchos, 'WearRuntime.swift')
-    const swiftBlock = swift.slice(swift.indexOf('private func registerAttestationPlugin'))
-    expect(swiftBlock.slice(0, swiftBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
-    const kotlin = text(wearos, 'WearRuntime.kt')
-    expect(kotlin).toContain('WearAttestationSource(appContext)\n')
-    const kotlinBlock = kotlin.slice(kotlin.indexOf('private fun registerAttestationPlugin'))
-    expect(kotlinBlock.slice(0, kotlinBlock.indexOf('\n  }\n'))).not.toMatch(LOGGING)
+    expect(text(watchos, 'Sources/WearAttestationPlugin.swift')).not.toMatch(LOGGING)
+    const kotlin = text(wearos, 'WearAttestationPlugin.kt')
+    expect(kotlin).toContain('WearAttestationSource(runtime.context)\n')
+    expect(kotlin).not.toMatch(LOGGING)
+    expect(kotlin).not.toContain('runtime::log')
   })
 
   it('keeps tokens and key ids in memory and in results only', () => {

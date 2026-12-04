@@ -143,9 +143,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if signIn
     registerSignInPlugin()
 //#wear end
-//#wear if attestation
-    registerAttestationPlugin()
-//#wear end
     // The plugins with a registration file of their own (WearPlugins.kt).
     registerWearPlugins(this)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
@@ -365,26 +362,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 //#wear end
-//#wear if attestation
-  // ---- built-in Attestation plugin (@wearjs/plugin-attestation), opt-in ----
-
-  private lateinit var attestationSource: WearAttestationSource
-
-  /**
-   * The calls go to WearAttestationSource (WearAttestationSource.kt): Play
-   * Integrity standard requests. Its results carry integrity tokens and are
-   * never logged.
-   */
-  private fun registerAttestationPlugin() {
-    val source = WearAttestationSource(appContext)
-    attestationSource = source
-    // The token provider and the calls the old script waits for are dropped
-    // when a reload replaces it.
-    scriptResetHooks.add { source.reset() }
-    registerPlugin("Attestation") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
 //#wear if location
   // ---- built-in Location plugin (@wearjs/plugin-location), opt-in ----
 
@@ -578,9 +555,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if signIn
     signInSource.detach()
-//#wear end
-//#wear if attestation
-    attestationSource.detach()
 //#wear end
 //#wear if sessions
     sessionsSource.detach()

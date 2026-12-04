@@ -48,8 +48,9 @@ describe('attestation capability off', () => {
     expect(wearos.filter(f => /WearAttestation/.test(f.path))).toEqual([])
     expect(text(wearos, 'app/build.gradle')).not.toContain('com.google.android.play')
     const runtime = text(wearos, 'WearRuntime.kt')
-    expect(runtime).not.toContain('registerAttestationPlugin')
+    expect(runtime).not.toContain('Attestation')
     expect(runtime).not.toContain('attestationSource')
+    expect(text(wearos, 'WearPlugins.kt')).not.toContain('Attestation')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(wearos, 'WearGenerated.kt')).toContain(
       disabledEntry('wearos', 'Attestation', 'attestation'),
@@ -57,7 +58,8 @@ describe('attestation capability off', () => {
     const watchos = generate('watchos', caps)
     expect(watchos.filter(f => /WearAttestation/.test(f.path))).toEqual([])
     const swift = text(watchos, 'WearRuntime.swift')
-    expect(swift).not.toContain('registerAttestationPlugin')
+    expect(swift).not.toContain('Attestation')
+    expect(text(watchos, 'WearPlugins.swift')).not.toContain('Attestation')
     expect(swift).toContain(DISABLED_LOOKUP.watchos)
     expect(text(watchos, 'WearGenerated.swift')).toContain(
       disabledEntry('watchos', 'Attestation', 'attestation'),
@@ -77,15 +79,16 @@ describe('attestation capability on, watchOS', () => {
     expect(source).toContain('import DeviceCheck')
   })
 
-  it('registers the handler and the reset on reload', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('\n    registerAttestationPlugin()\n')
-    const block = runtime.slice(runtime.indexOf('private func registerAttestationPlugin'))
-    const body = block.slice(0, block.indexOf('\n  }\n'))
-    expect(body).toContain('let source = WearAttestation.shared')
-    expect(body).toContain('scriptResetHooks.append { source.reset() }')
-    expect(body).toContain(
-      'registerPlugin("Attestation") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
+  it('registers the handler and the reset on reload from its own file', () => {
+    expect(text(files, 'WearPlugins.swift')).toContain(
+      '  WearAttestationPlugin.register(runtime)\n',
+    )
+    expect(text(files, 'WearRuntime.swift')).not.toContain('Attestation')
+    const plugin = text(files, 'Sources/WearAttestationPlugin.swift')
+    expect(plugin).toContain('let source = WearAttestation.shared')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain(
+      'runtime.registerPlugin("Attestation") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
     )
   })
 
@@ -194,11 +197,16 @@ describe('attestation capability on, Wear OS', () => {
   })
 
   it('registers the handler, resets on reload and detaches with the activity', () => {
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      '  wearjs.shell.WearAttestationPlugin.register(runtime)\n',
+    )
     const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('    registerAttestationPlugin()\n')
-    expect(runtime).toContain('val source = WearAttestationSource(appContext)')
-    expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
-    expect(runtime).toContain('    attestationSource.detach()\n')
+    expect(runtime).not.toContain('Attestation')
+    expect(runtime).not.toContain('attestationSource')
+    const plugin = text(files, `${SRC}WearAttestationPlugin.kt`)
+    expect(plugin).toContain('val source = WearAttestationSource(runtime.context)')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain('runtime.onShutdown(source::detach)')
     const drop = source.slice(source.indexOf('private fun drop()'))
     const body = drop.slice(0, drop.indexOf('\n  }\n'))
     for (const line of [
