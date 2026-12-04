@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import pc from 'picocolors'
+import { colors } from '../log'
 import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } from '../config'
 import type { UsageDescriptionKey } from '../config'
 import type { ConfigEdit, ConfigKeyPath } from '../config'
@@ -637,9 +637,9 @@ export function reviewProject(
 }
 
 const GROUPS: { level: FindingLevel; title: string; mark: () => string }[] = [
-  { level: 'problem', title: 'Problems', mark: () => pc.red('✖') },
-  { level: 'warning', title: 'Warnings', mark: () => pc.yellow('○') },
-  { level: 'note', title: 'Notes', mark: () => pc.dim('·') },
+  { level: 'problem', title: 'Problems', mark: () => colors().red('✖') },
+  { level: 'warning', title: 'Warnings', mark: () => colors().yellow('▲') },
+  { level: 'note', title: 'Notes', mark: () => colors().blue('●') },
 ]
 
 export const NO_FINDINGS_LINE = 'No configuration findings.'
@@ -676,10 +676,10 @@ export interface DoctorDeps {
   cliVersion?: string
 }
 
-const toolchainLines = (report: DoctorReport): string[] => [
-  `${report.node.ok ? pc.green('✔') : pc.red('✖')} node ${report.node.version} (>= 20 required)`,
+const toolchainLines = (report: DoctorReport, paint = colors()): string[] => [
+  `${report.node.ok ? paint.green('✔') : paint.red('✖')} node ${report.node.version} (>= 20 required)`,
   ...report.checks.map(check => {
-    const mark = check.ok ? pc.green('✔') : pc.yellow('○')
+    const mark = check.ok ? paint.green('✔') : paint.red('✖')
     return `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`
   }),
 ]

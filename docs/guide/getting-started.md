@@ -132,6 +132,12 @@ npx wear run wearos
 
 `--dev` on `sync`, `build`, and `run` produces a development bundle with the developer-tools hook enabled, which is not minified. Release bundles are minified.
 
+## What the commands print
+
+`npm create wear@latest` and `wear init` start with a banner: the logo, the name, the version, and the one-line description. The other commands start with one line that names the command and the version. In a terminal each result line starts with a symbol: ✔ for done, ▲ for something that needs attention, ✖ for a failure. A command that stops says which command stopped, the message, and the fix when there is one.
+
+When the output is not a terminal, or the `CI` environment variable is set, nothing is coloured, the banner is one line, `npm create wear@latest` asks nothing, and each result line starts with a word instead: `ok`, `warn`, `error`, or `step`. `--no-banner`, or `WEAR_NO_BANNER=1`, prints the name as text instead of the banner and the name line, which a screen reader reads as words. `--no-color`, or `NO_COLOR` set to any value, turns colour off. A terminal whose locale is not UTF-8 gets ASCII symbols. `wear --version` prints the version alone, and the `--json` options print JSON alone.
+
 ## Running on an Apple Watch
 
 A real watch needs a one-time setup that the CLI cannot do for you.

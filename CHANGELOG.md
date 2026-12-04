@@ -234,6 +234,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- The result lines of the commands start with a symbol in a terminal (✔,
+  ▲, ✖, ›) and with a status word (`ok`, `warn`, `error`, `step`) in a CI
+  log or a pipe, where nothing is coloured. A command that stops says which
+  command stopped, the message, and the fix when the error carries one.
+  `wear doctor` marks a missing tool with ✖ and a warning with ▲. The
+  `--json` outputs and `wear --version` print nothing else. The CLI no
+  longer depends on `picocolors`.
 - `@wearjs/devtools`: `createReplayAdapter` is renamed
   `createPlaybackAdapter`, with its types `PlaybackAdapter` and
   `PlaybackOptions` (also on the self-contained script as
@@ -449,6 +456,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- A banner for `npm create wear` and `wear init`: the logo in terminal
+  pixels, the name, the version and the one-line description, with the
+  name as text in a narrow terminal. The other commands start with a name
+  tile and the version. `--no-banner` or `WEAR_NO_BANNER=1` prints the name
+  as text; `--no-color` and `NO_COLOR` turn colour off.
 - The logo, as SVG files for light and dark backgrounds, in
   `docs/assets/logo/`.
 - `@wearjs/ui`: a component made with `defineGlance` takes a `key` and gives

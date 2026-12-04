@@ -1,6 +1,5 @@
 import * as readline from 'readline'
 import { Command } from 'commander'
-import pc from 'picocolors'
 import { configWarnings } from './config'
 import { initProject } from './commands/init'
 import { addPlatform } from './commands/add'
@@ -15,7 +14,7 @@ import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand, spawnStream } from './exec'
-import { log } from './log'
+import { colors, log } from './log'
 import { PLATFORM_NAMES } from './platforms'
 import { cliVersion } from './version'
 
@@ -24,6 +23,8 @@ export * from './config-spec'
 export * from './platforms'
 export * from './banner'
 export * from './prompts'
+export { leadLines, printLead, printCreateLead, TILE_COMMANDS } from './lead'
+export { failureLines, formatLine, reportFailure } from './log'
 export {
   initProject,
   packageNameFrom,
@@ -117,6 +118,8 @@ export function buildProgram(cwd = process.cwd()): Command {
     .name('wear')
     .description('Create, build and run wear.js smartwatch apps')
     .version(cliVersion())
+    .option('--no-banner', 'print the name as text instead of the banner or the name tile')
+    .option('--no-color', 'print without colour')
 
   program
     .command('init')
@@ -379,7 +382,8 @@ export function buildProgram(cwd = process.cwd()): Command {
         return
       }
       for (const device of devices) {
-        const mark = device.state === 'ready' ? pc.green('✔') : pc.yellow('○')
+        const paint = colors()
+        const mark = device.state === 'ready' ? paint.green('✔') : paint.yellow('○')
         log.info(
           `${mark} [${device.platform}] ${device.name} — ${device.kind}, ${device.state} (${device.id})`,
         )

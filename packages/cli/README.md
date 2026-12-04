@@ -172,10 +172,12 @@ Check platform toolchains and review the project configuration.
 
 ### Global options
 
-| Option          | Default | Description               |
-| --------------- | ------- | ------------------------- |
-| `-V, --version` |         | output the version number |
-| `-h, --help`    |         | display help for command  |
+| Option          | Default | Description                                                   |
+| --------------- | ------- | ------------------------------------------------------------- |
+| `-V, --version` |         | output the version number                                     |
+| `--no-banner`   |         | print the name as text instead of the banner or the name tile |
+| `--no-color`    |         | print without colour                                          |
+| `-h, --help`    |         | display help for command                                      |
 
 <!-- commands:end -->
 

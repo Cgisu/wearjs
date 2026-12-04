@@ -1180,10 +1180,12 @@ describe('links', () => {
 /* ------------------------------------------------------------------ */
 
 const program = buildProgram(os.tmpdir())
+/** The options of the program itself (`--no-banner`, `--no-color`), which every command takes. */
+const globalFlags = program.options.map(option => option.long as string)
 const commands = new Map(
   program.commands.map(command => [
     command.name(),
-    new Set([...command.options.map(option => option.long as string), '--help']),
+    new Set([...command.options.map(option => option.long as string), '--help', ...globalFlags]),
   ]),
 )
 const everyFlag = new Set(
@@ -1286,7 +1288,7 @@ describe('commands and flags', () => {
     ),
   )('%s', (_name, call) => {
     if (call.command === undefined) {
-      call.flags.forEach(flag => expect(['--help', '--version']).toContain(flag))
+      call.flags.forEach(flag => expect(['--help', ...globalFlags]).toContain(flag))
       return
     }
     expect(Array.from(commands.keys())).toContain(call.command)
