@@ -1,7 +1,7 @@
 // Runs the browser checks one file at a time, so only one browser exists at any
 // moment, and prints a summary. `node e2e/run.mjs [name ...]` runs the named
 // files (`answers`, `breakpoints`, `dev-page`, `device-session`, `embed`,
-// `extension-panel`); with no name it runs all of them.
+// `extension-panel`, `layout`); with no name it runs all of them.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
