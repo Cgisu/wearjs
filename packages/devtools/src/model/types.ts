@@ -290,6 +290,8 @@ export interface BridgeCall {
   readonly code?: string
   /** True when the tools answered the call (`setPluginAnswer`): it never reached the shell or the fallback. */
   readonly simulated?: boolean
+  /** True when the plugin's development fallback answered the call, in the browser preview. */
+  readonly fallback?: boolean
   readonly durationMs?: number
   readonly pending: boolean
   readonly at: number

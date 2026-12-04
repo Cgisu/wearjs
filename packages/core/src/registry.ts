@@ -4,6 +4,7 @@ import type {
   RegisterPluginOptions,
   WearPlatform,
 } from './types'
+import { REDACTED } from './bridge'
 import { notePlugin, takeAnswer } from './devtools/answers'
 import { emitDevtools } from './devtools/hook'
 import { UnimplementedError, WearError } from './errors'
@@ -12,32 +13,65 @@ import { getPlatform } from './platform'
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-let answeredCalls = 0
+let previewCalls = 0
 
 /**
- * In the browser preview, the answer the developer tools set for
- * `plugin.method` (`setPluginAnswer`), traced as the bridge traces a call on
- * a watch: a rejected promise, or `undefined` when there is none. The
- * arguments stay out of the trace, since the preview does not know which
- * calls carry credentials.
+ * A call of the plugin's API in the browser preview, traced as the bridge
+ * traces a call on a watch: a request, then a response with the result, or
+ * the error and its code. The development fallback answers it (`fallback`),
+ * unless the developer tools set an answer for the method
+ * (`setPluginAnswer`), which answers it instead (`simulated`). The arguments
+ * and the result of a method the plugin lists in `redact` are shown as
+ * {@link REDACTED}, as on a watch. The trace is on the returned promise, so a
+ * rejection reaches the caller as it is.
  */
-function answeredInPreview(plugin: string, method: string): Promise<never> | undefined {
+function previewCall(
+  plugin: string,
+  method: string,
+  args: unknown[],
+  redact: boolean,
+  run: () => Promise<unknown>,
+): Promise<unknown> {
+  const callbackId = `${plugin}.${method}.preview-${++previewCalls}`
+  const startedAt = Date.now()
   const answer = takeAnswer(plugin, method)
-  if (answer === undefined) return undefined
-  const callbackId = `${plugin}.${method}.answer-${++answeredCalls}`
-  emitDevtools({ type: 'bridge', phase: 'request', plugin, method, callbackId })
+  const via = answer === undefined ? { fallback: true } : { simulated: true }
+  const shown = args.length === 0 ? undefined : args.length === 1 ? args[0] : args
   emitDevtools({
     type: 'bridge',
-    phase: 'response',
+    phase: 'request',
     plugin,
     method,
     callbackId,
-    error: answer.message,
-    code: answer.code,
-    simulated: true,
-    durationMs: 0,
+    args: redact && shown !== undefined ? REDACTED : shown,
+    ...via,
   })
-  return Promise.reject(answer)
+  const respond = (outcome: { data?: unknown; error?: string; code?: string }): void =>
+    emitDevtools({
+      type: 'bridge',
+      phase: 'response',
+      plugin,
+      method,
+      callbackId,
+      ...outcome,
+      durationMs: Date.now() - startedAt,
+      ...via,
+    })
+  const settled = answer === undefined ? run() : Promise.reject(answer)
+  return settled.then(
+    result => {
+      respond({ data: redact && result !== undefined ? REDACTED : result })
+      return result
+    },
+    (error: unknown) => {
+      const code = (error as { code?: unknown } | null)?.code
+      respond({
+        error: error instanceof Error ? error.message : String(error),
+        code: typeof code === 'string' ? code : undefined,
+      })
+      throw error
+    },
+  )
 }
 
 const resolveImplementation = async <T>(candidate: PluginImplementation<T>): Promise<T> => {
@@ -123,6 +157,7 @@ export function registerPlugin<T extends object>(
   // tests for it, so `wear sync` does not report it for a Wear OS bundle.
   // eslint-disable-next-line no-restricted-globals -- feature test for the lazy path
   if (getPlatform() === 'dev' && typeof Proxy !== 'undefined') {
+    const redacted = options.redact ?? []
     let resolved: Promise<T> | undefined
     const resolve = (): Promise<T> => {
       if (!resolved) {
@@ -144,17 +179,18 @@ export function registerPlugin<T extends object>(
           return undefined
         }
         return (...args: unknown[]) => {
+          const run = (): Promise<unknown> =>
+            resolve().then(impl => {
+              const method = (impl as Record<string, unknown>)[prop]
+              if (typeof method !== 'function') {
+                throw new UnimplementedError(`${name}.${prop}`, getPlatform())
+              }
+              return method.apply(impl, args)
+            })
           if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-            const answered = answeredInPreview(name, prop)
-            if (answered !== undefined) return answered
+            return previewCall(name, prop, args, redacted.indexOf(prop) >= 0, run)
           }
-          return resolve().then(impl => {
-            const method = (impl as Record<string, unknown>)[prop]
-            if (typeof method !== 'function') {
-              throw new UnimplementedError(`${name}.${prop}`, getPlatform())
-            }
-            return method.apply(impl, args)
-          })
+          return run()
         }
       },
     })

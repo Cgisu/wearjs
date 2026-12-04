@@ -410,18 +410,25 @@ export class DevSignIn implements SignInPlugin {
 export { BridgeSignIn }
 
 /** The `SignIn` plugin: {@link BridgeSignIn} on watchOS and Wear OS, {@link DevSignIn} in development. */
-export const SignIn = registerPlugin<SignInPlugin>('SignIn', {
-  watchos: () => new BridgeSignIn(),
-  wearos: () => new BridgeSignIn(),
-  dev: () => {
-    const signIn = new DevSignIn()
-    // Events the developer tools send reach the fallback as native events reach a watch.
-    onDevPluginEvent('SignIn', event => {
-      if (event === 'revoked') signIn.emit('revoked')
-    })
-    return signIn
+export const SignIn = registerPlugin<SignInPlugin>(
+  'SignIn',
+  {
+    watchos: () => new BridgeSignIn(),
+    wearos: () => new BridgeSignIn(),
+    dev: () => {
+      const signIn = new DevSignIn()
+      // Events the developer tools send reach the fallback as native events reach a watch.
+      onDevPluginEvent('SignIn', event => {
+        if (event === 'revoked') signIn.emit('revoked')
+      })
+      return signIn
+    },
   },
-})
+  // Credentials stay out of the developer tools, as `redact` keeps them out on a watch.
+  {
+    redact: ['signInWithPlatform', 'getCredentialState', 'signInWithPassword', 'signInWithWeb'],
+  },
+)
 
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown

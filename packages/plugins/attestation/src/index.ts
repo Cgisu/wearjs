@@ -265,11 +265,16 @@ export class DevAttestation implements AttestationPlugin {
 export { BridgeAttestation }
 
 /** The `Attestation` plugin: {@link BridgeAttestation} on watchOS and Wear OS, {@link DevAttestation} in development. */
-export const Attestation = registerPlugin<AttestationPlugin>('Attestation', {
-  watchos: () => new BridgeAttestation(),
-  wearos: () => new BridgeAttestation(),
-  dev: () => new DevAttestation(),
-})
+export const Attestation = registerPlugin<AttestationPlugin>(
+  'Attestation',
+  {
+    watchos: () => new BridgeAttestation(),
+    wearos: () => new BridgeAttestation(),
+    dev: () => new DevAttestation(),
+  },
+  // Keys, attestations and tokens stay out of the developer tools, as on a watch.
+  { redact: ['createKey', 'attestKey', 'assert', 'getDeviceToken'] },
+)
 
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown

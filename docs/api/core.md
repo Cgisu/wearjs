@@ -766,12 +766,17 @@ Options of `BridgePlugin.pullQueue`.
 ```ts
 interface RegisterPluginOptions<T> {
   fallback?: PluginImplementation<T>
+  redact?: readonly string[]
 }
 ```
 
 - `fallback`: Fallback used when the platform has no entry. It is the explicit way to
   run a JavaScript implementation on a watch; in development the `dev`
   entry comes first.
+- `redact`: Methods whose arguments and results the developer tools never show. On a
+  watch the bridge implementation keeps them out with `redact` on each call;
+  in the browser preview the calls of the plugin's API are traced by method,
+  so the plugin names them here. For calls that carry credentials.
 
 ### `WearErrorSource`
 

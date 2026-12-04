@@ -272,9 +272,9 @@ export interface PresetContext {
   /** Plugins seen in the session's bridge calls and events. */
   readonly seen?: Iterable<string>
   /**
-   * Whether the app reports its plugin calls. Apps on a watch do; the
-   * development fallbacks in a browser preview do not, so there a plugin
-   * that has no calls is not marked as unused.
+   * Whether the app reports its plugin calls. Apps on a watch do, and so do
+   * the development fallbacks in the browser preview; before the first call
+   * no plugin is marked as unused.
    */
   readonly reportsCalls?: boolean
 }
@@ -290,8 +290,7 @@ export interface PresetUsage {
  * the inspector sends does not count as use. What it has seen stays when the
  * calls are cleared, so the marks do not move during a run or after Clear. A
  * call the tools answered (`simulated`) is a use of its plugin, but it does
- * not show that the app reports its calls: the browser preview lists only
- * those.
+ * not show by itself that the app reports its calls.
  */
 export function createPresetUsage(): {
   observe(calls: readonly { readonly plugin: string; readonly simulated?: boolean }[]): PresetUsage

@@ -106,6 +106,10 @@ A node gets a warning mark when the renderers will not draw it as written, or wh
 
 The checks come from the schema only. An image without `alt` is not marked, because the schema defines it as decorative, and an icon has no label prop to check.
 
+### Plugin calls in the preview
+
+In the browser preview the plugins run their development fallbacks, and the Bridge panel lists each call of a plugin's API with its arguments, its result or its failure and code, and its duration, marked "fallback". On a watch the panel lists the bridge calls the plugin makes, which can differ: a method of a plugin's API can make no bridge call or several, and `Health.checkPermissions` on watchOS is answered in JavaScript. The arguments and results of the calls that carry credentials are shown as `[redacted]` in the preview as on a watch: `SecureStorage.get` and `set`, the sign-in and credential calls of `SignIn`, and the key and token calls of `Attestation`. A plugin of the app names its own with the `redact` option of `registerPlugin`.
+
 ### Simulating sensors
 
 The Bridge panel lists ready-made plugin events under "Simulate sensors", grouped by plugin. Send delivers a single event. Run starts a sequence: the first event goes out at once and the rest follow one interval apart, the row shows "Sample n of m", and Stop ends it. One sequence runs per plugin: starting another preset of the same plugin stops the running one. Sequences also stop when the inspector closes or switches to another target. Edit copies the first event of a preset into the form under "Custom event", which sends any plugin, event, and JSON data.
@@ -133,7 +137,7 @@ Every preset event, like a custom one, is the `emitPluginEvent` command. On a wa
 Presets of some plugins are listed last and marked:
 
 - "Capability off": the capability is off in `wear.config.json`. A development build declares its capabilities to the tools (`wear dev` and `wear sync --dev` do), and a watch build without the capability has no native handler for these events. The browser preview still delivers them to the development fallback.
-- "Not used yet": the app reports plugin calls and none of them went to this plugin. Apps on a watch report their calls; the development fallbacks in the browser preview do not, so this mark appears only in a device session.
+- "Not used yet": the app reports plugin calls and none of them went to this plugin. Apps on a watch report their calls, and in the browser preview the development fallbacks report theirs ([Plugin calls in the preview](#plugin-calls-in-the-preview)).
 - "Not on watchOS": watchOS gives apps no hardware buttons, so the Buttons presets carry this mark when the app runs on watchOS.
 
 ### Answering plugin calls
@@ -151,7 +155,7 @@ Set answer sends the `setPluginAnswer` command. The app checks it against its ow
 Where an answer applies:
 
 - In a device session (a simulator, an emulator or a watch), the runtime answers the bridge call of that name before it is sent, so the shell never receives it. The method is the bridge method, which for most calls is the method of the plugin's API. A call that a plugin answers in JavaScript without the bridge, such as `Health.checkPermissions` on watchOS, is not answered.
-- In the browser preview there is no bridge. The runtime answers the call of the plugin's API, such as `Storage.get(...)`, before the development fallback runs, and lists the call without its arguments. The other calls of the development fallbacks are still not listed.
+- In the browser preview there is no bridge. The runtime answers the call of the plugin's API, such as `Storage.get(...)`, before the development fallback runs.
 - Answers belong to the running script: a reload of the page, or of the app on a device, forgets them.
 
 A plugin offers its table to the tools with `registerFailures(table)` from `@wearjs/core`, which the built-in plugins call at load inside a `__WEAR_DEV__` check, so that a release bundle holds neither the table nor the code that answers calls. A plugin without a table can still be answered with a denied permission.

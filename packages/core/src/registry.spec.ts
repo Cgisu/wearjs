@@ -1,6 +1,10 @@
 import { registerPlugin } from './registry'
 import { resetPlatform, setPlatform } from './platform'
-import { UnimplementedError } from './errors'
+import { UnimplementedError, WearError } from './errors'
+import { REDACTED } from './bridge'
+import { resetPluginAnswers } from './devtools/answers'
+import { resetDevtools } from './devtools/hook'
+import type { BridgeEvent, DevtoolsEvent } from './devtools/protocol'
 
 interface EchoPlugin {
   echo(value: string): Promise<string>
@@ -220,5 +224,98 @@ describe('registerPlugin', () => {
         await expect((async () => plugin)()).resolves.toBe(plugin)
       },
     )
+  })
+})
+
+describe('the calls of a plugin in the browser preview', () => {
+  const g = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+  type Hook = { buffered(): DevtoolsEvent[] }
+  const trace = (): BridgeEvent[] =>
+    g.__WEAR_DEVTOOLS__ === undefined
+      ? []
+      : (g.__WEAR_DEVTOOLS__ as Hook)
+          .buffered()
+          .filter((event): event is BridgeEvent => event.type === 'bridge')
+
+  interface Vault {
+    read(options: { key: string }): Promise<{ value: string }>
+    write(options: { key: string; value: string }): Promise<void>
+    fail(): Promise<void>
+    missing(): Promise<void>
+  }
+  const failure = new WearError('Vault.fail failed: locked', 'UNAVAILABLE', {
+    plugin: 'Vault',
+    method: 'fail',
+  })
+  const vault = () =>
+    registerPlugin<Vault>(
+      'Vault',
+      {
+        dev: {
+          read: async () => ({ value: 'v1' }),
+          write: async () => undefined,
+          fail: async () => {
+            throw failure
+          },
+        } as unknown as Vault,
+      },
+      { redact: ['write'] },
+    )
+
+  beforeEach(() => {
+    g.__WEAR_DEV__ = true
+    setPlatform('dev')
+  })
+  afterEach(() => {
+    resetPluginAnswers()
+    resetDevtools()
+    delete g.__WEAR_DEV__
+  })
+
+  it('are traced as the bridge traces a call on a watch, answered by the fallback', async () => {
+    await expect(vault().read({ key: 'goal' })).resolves.toEqual({ value: 'v1' })
+    const [request, response] = trace()
+    expect(request).toMatchObject({
+      phase: 'request',
+      plugin: 'Vault',
+      method: 'read',
+      args: { key: 'goal' },
+      fallback: true,
+    })
+    expect(response).toMatchObject({
+      phase: 'response',
+      callbackId: request.callbackId,
+      data: { value: 'v1' },
+      fallback: true,
+    })
+    expect(typeof response.durationMs).toBe('number')
+    expect(response).not.toHaveProperty('simulated')
+  })
+
+  it('trace a failure with its code and reject with the same error', async () => {
+    const plugin = vault()
+    await expect(plugin.fail()).rejects.toBe(failure)
+    await expect(plugin.missing()).rejects.toBeInstanceOf(UnimplementedError)
+    const responses = trace().filter(event => event.phase === 'response')
+    expect(responses.map(event => [event.method, event.code, event.error])).toEqual([
+      ['fail', 'UNAVAILABLE', 'Vault.fail failed: locked'],
+      ['missing', 'NOT_IMPLEMENTED', '"Vault.missing" has no implementation for platform "dev"'],
+    ])
+  })
+
+  it('keep the arguments and the result of a method the plugin redacts out of the trace', async () => {
+    await vault().write({ key: 'token', value: 'canary-secret' })
+    const events = trace()
+    expect(events.map(event => [event.phase, event.args])).toEqual([
+      ['request', REDACTED],
+      ['response', undefined],
+    ])
+    expect(JSON.stringify(events)).not.toContain('canary-secret')
+  })
+
+  it('are not traced without developer tools', async () => {
+    delete g.__WEAR_DEV__
+    await vault().read({ key: 'goal' })
+    expect(trace()).toEqual([])
   })
 })

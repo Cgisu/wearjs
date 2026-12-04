@@ -438,6 +438,17 @@ describe('bridge', () => {
     expect(c).not.toHaveProperty('code')
   })
 
+  it('marks a call the development fallback answered in the preview', () => {
+    const session = createSession()
+    session.push({ ...request('a', 1), fallback: true } as DevtoolsEvent)
+    expect(session.snapshot.bridge.calls[0]).toMatchObject({ pending: true, fallback: true })
+    session.push(response('a', { data: 1, fallback: true } as Partial<DevtoolsEvent>))
+    expect(session.snapshot.bridge.calls[0]).toMatchObject({ pending: false, fallback: true })
+    session.push(request('b', 2))
+    session.push(response('b', { data: 2 } as Partial<DevtoolsEvent>))
+    expect(session.snapshot.bridge.calls[1]).not.toHaveProperty('fallback')
+  })
+
   it('records a response whose request was not seen', () => {
     const session = createSession()
     session.push(response('z', { data: 3 } as Partial<DevtoolsEvent>))

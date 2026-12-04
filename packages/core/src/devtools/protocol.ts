@@ -105,6 +105,13 @@ export interface BridgeEvent extends EventBase {
    * fallback.
    */
   simulated?: boolean
+  /**
+   * On a request and its response in the browser preview: `true` when the
+   * plugin's development fallback answers the call. The preview traces the
+   * calls of the plugin's API, which can differ from the bridge calls a watch
+   * makes for them.
+   */
+  fallback?: boolean
   durationMs?: number
 }
 

@@ -456,6 +456,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- In the browser preview the Bridge panel lists every call of a plugin's
+  API, as on a watch: its arguments, its result or its failure and code,
+  and its duration, marked "fallback" because the development fallback
+  answers it; the `bridge` events carry `fallback: true`. The calls that
+  carry credentials show `[redacted]` in place of their arguments and
+  results, as on a watch: `registerPlugin` takes a `redact` list of
+  methods, which SecureStorage, SignIn and Attestation set. The "Not used
+  yet" mark of the sensor presets now applies in the preview as well. A
+  session file keeps the `fallback` mark, as it keeps `simulated`.
 - The Chrome panel does what the dev page's inspector does: it maps stack
   frames to source files and opens the editor through the dev server behind
   the page, and follows a device session the page lists, chosen in a Target

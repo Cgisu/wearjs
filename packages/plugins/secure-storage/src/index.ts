@@ -155,11 +155,16 @@ export class DevSecureStorage implements SecureStoragePlugin {
 export { BridgeSecureStorage }
 
 /** The `SecureStorage` plugin: {@link BridgeSecureStorage} on watchOS and Wear OS, {@link DevSecureStorage} in development. */
-export const SecureStorage = registerPlugin<SecureStoragePlugin>('SecureStorage', {
-  watchos: () => new BridgeSecureStorage(),
-  wearos: () => new BridgeSecureStorage(),
-  dev: () => new DevSecureStorage(),
-})
+export const SecureStorage = registerPlugin<SecureStoragePlugin>(
+  'SecureStorage',
+  {
+    watchos: () => new BridgeSecureStorage(),
+    wearos: () => new BridgeSecureStorage(),
+    dev: () => new DevSecureStorage(),
+  },
+  // Stored values stay out of the developer tools, as `redact` keeps them out on a watch.
+  { redact: ['get', 'set'] },
+)
 
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown

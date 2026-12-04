@@ -407,3 +407,41 @@ describe('error codes', () => {
     }
   })
 })
+
+describe('in the browser preview', () => {
+  it('keeps credentials out of the developer-tools events, as on a watch', async () => {
+    const dev = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+    dev.__WEAR_DEV__ = true
+    try {
+      // A copy of the plugin and of the runtime of its own, resolved in the
+      // preview whatever the tests before it resolved the exported one to.
+      let fresh: typeof SignIn | undefined
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        fresh = (require('./index') as { SignIn: typeof SignIn }).SignIn
+      })
+      const preview = fresh as typeof SignIn
+      await preview.getCredentialState({ userId: 'canary-user' })
+      await preview.signInWithPassword()
+      const hook = dev.__WEAR_DEVTOOLS__ as {
+        buffered(): { type: string; fallback?: boolean; [key: string]: unknown }[]
+      }
+      const events = hook.buffered().filter(event => event.type === 'bridge' && event.fallback)
+      expect(events.map(event => [event.phase, event.method])).toEqual([
+        ['request', 'getCredentialState'],
+        ['response', 'getCredentialState'],
+        ['request', 'signInWithPassword'],
+        ['response', 'signInWithPassword'],
+      ])
+      // A value is shown as REDACTED; a call without arguments or a result shows none.
+      const shown = events.map(event => (event.phase === 'request' ? event.args : event.data))
+      expect(shown.filter(value => value !== undefined && value !== REDACTED)).toEqual([])
+      expect(shown).toContain(REDACTED)
+      for (const secret of ['canary-user', 'dev@example.com']) {
+        expect(JSON.stringify(events)).not.toContain(secret)
+      }
+    } finally {
+      delete dev.__WEAR_DEV__
+    }
+  })
+})

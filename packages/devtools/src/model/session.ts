@@ -369,6 +369,7 @@ export function createSession(options: SessionOptions = {}): Session {
         args: event.args,
         pending: true,
         at: event.at,
+        ...(event.fallback === true ? { fallback: true } : {}),
       }
       calls = append(bridge.calls, call, limits.bridge)
     } else if (event.phase === 'response') {
@@ -392,6 +393,7 @@ export function createSession(options: SessionOptions = {}): Session {
         ...(error === undefined ? { result: event.data } : { error }),
         ...(error !== undefined && code !== undefined ? { code } : {}),
         ...(event.simulated === true ? { simulated: true } : {}),
+        ...(event.fallback === true ? { fallback: true } : {}),
       }
       if (index === -1) {
         calls = append(bridge.calls, settled, limits.bridge)

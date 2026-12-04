@@ -101,6 +101,14 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
     )
   })
 
+  await suite.step('the panel lists a call the development fallback answered', async () => {
+    await load('1 ok')
+    await page.waitFor(
+      async () => (await callRows()).some(row => /Storage\.get.*ok.*fallback/.test(row)),
+      'the Storage.get call marked "fallback"',
+    )
+  })
+
   await suite.step("the next call fails with a failure of the plugin's table", async () => {
     if (!(await chooseOption(page, '.wd-panel select[aria-label="Plugin to answer"]', 'Storage')))
       throw new Error('no Storage option')
@@ -131,7 +139,7 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
       async () => (await answerList()).includes('Storage.get: INVALID_ARGUMENT, next call'),
       'the app to report the answer it holds',
     )
-    await load('1 INVALID_ARGUMENT')
+    await load('2 INVALID_ARGUMENT')
     await page.waitFor(
       async () => (await answerList()).length === 0,
       'the answer to be used up by the call',
@@ -144,7 +152,7 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
     if (!rows.some(row => /Storage\.get.*error.*INVALID_ARGUMENT.*answered/.test(row)))
       throw new Error(`no answered Storage.get call with its code in the list: ${rows.join(' | ')}`)
     // The next call reaches the development fallback again.
-    await load('2 ok')
+    await load('3 ok')
   })
 
   await suite.step('a denied permission answers every call until it is cleared', async () => {
@@ -164,12 +172,12 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
         (await answerList()).includes('Storage.get: PERMISSION_DENIED, every call until cleared'),
       'the app to hold the permission-denied answer',
     )
-    await load('3 PERMISSION_DENIED')
     await load('4 PERMISSION_DENIED')
+    await load('5 PERMISSION_DENIED')
     if (!(await clickByText(page, '.wd-panel .answer-list button', '^Clear$')))
       throw new Error('no Clear button beside the answer')
     await page.waitFor(async () => (await answerList()).length === 0, 'the answer to be cleared')
-    await load('5 ok')
+    await load('6 ok')
   })
 
   await suite.step(
@@ -185,7 +193,7 @@ await runSuite('answers to plugin calls from the inspector', async suite => {
         'the refusal in the panel',
       )
       if ((await answerList()).length !== 0) throw new Error('a refused answer is listed')
-      await load('6 ok')
+      await load('7 ok')
     },
   )
 

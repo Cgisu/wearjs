@@ -52,4 +52,11 @@ export interface RegisterPluginOptions<T> {
    * entry comes first.
    */
   fallback?: PluginImplementation<T>
+  /**
+   * Methods whose arguments and results the developer tools never show. On a
+   * watch the bridge implementation keeps them out with `redact` on each call;
+   * in the browser preview the calls of the plugin's API are traced by method,
+   * so the plugin names them here. For calls that carry credentials.
+   */
+  redact?: readonly string[]
 }

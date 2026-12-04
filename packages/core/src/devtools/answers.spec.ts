@@ -306,7 +306,7 @@ describe('the answers of the developer tools', () => {
       const read = jest.fn(async () => ({ value: 1 }))
       const plugin = registerPlugin<{
         read(options: { secret: string }): Promise<{ value: number }>
-      }>('Sensor', { dev: () => ({ read }) })
+      }>('Sensor', { dev: () => ({ read }) }, { redact: ['read'] })
       return { plugin, read }
     }
 
@@ -325,15 +325,29 @@ describe('the answers of the developer tools', () => {
       })
       expect(read).not.toHaveBeenCalled()
       const trace = eventsOf('bridge')
-      expect(trace.map(event => [event.phase, event.plugin, event.method, event.code])).toEqual([
-        ['request', 'Sensor', 'read', undefined],
-        ['response', 'Sensor', 'read', 'PERMISSION_DENIED'],
+      expect(
+        trace.map(event => [
+          event.phase,
+          event.method,
+          event.code,
+          event.simulated,
+          event.fallback,
+        ]),
+      ).toEqual([
+        ['request', 'read', undefined, true, undefined],
+        ['response', 'read', 'PERMISSION_DENIED', true, undefined],
       ])
-      expect(trace[1]).toMatchObject({ simulated: true, callbackId: trace[0].callbackId })
+      expect(trace[1].callbackId).toBe(trace[0].callbackId)
       expect(JSON.stringify(trace)).not.toContain('token')
 
+      // The call after it reaches the fallback, which answers it.
       await expect(plugin.read({ secret: 'token' })).resolves.toEqual({ value: 1 })
       expect(read).toHaveBeenCalledTimes(1)
+      expect(
+        eventsOf('bridge')
+          .slice(2)
+          .map(event => event.fallback),
+      ).toEqual([true, true])
     })
 
     it('take a failure that only the watchOS or only the Wear OS shell raises', async () => {

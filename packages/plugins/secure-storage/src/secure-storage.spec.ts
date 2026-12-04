@@ -13,6 +13,7 @@ import {
   MAX_KEY_LENGTH,
   MAX_VALUE_LENGTH,
   SecureStorageError,
+  SecureStorage,
 } from './index'
 
 afterEach(() => {
@@ -355,5 +356,45 @@ describe('SecureStorageError', () => {
       method: 'get',
     })
     expect(error.name).toBe('SecureStorageError')
+  })
+})
+
+describe('in the browser preview', () => {
+  it('keeps stored values out of the developer-tools events, as on a watch', async () => {
+    const dev = globalThis as { __WEAR_DEV__?: boolean; __WEAR_DEVTOOLS__?: unknown }
+    dev.__WEAR_DEV__ = true
+    try {
+      // A copy of the plugin and of the runtime of its own, resolved in the
+      // preview whatever the tests before it resolved the exported one to.
+      let fresh: typeof SecureStorage | undefined
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        fresh = (require('./index') as { SecureStorage: typeof SecureStorage }).SecureStorage
+      })
+      const preview = fresh as typeof SecureStorage
+      await preview.set({ key: 'token', value: 'canary-preview-value' })
+      await expect(preview.get({ key: 'token' })).resolves.toEqual({
+        value: 'canary-preview-value',
+      })
+      const hook = dev.__WEAR_DEVTOOLS__ as {
+        buffered(): { type: string; fallback?: boolean; [key: string]: unknown }[]
+      }
+      const events = hook.buffered().filter(event => event.type === 'bridge' && event.fallback)
+      expect(events.map(event => [event.phase, event.method])).toEqual([
+        ['request', 'set'],
+        ['response', 'set'],
+        ['request', 'get'],
+        ['response', 'get'],
+      ])
+      // A value is shown as REDACTED; a call without arguments or a result shows none.
+      const shown = events.map(event => (event.phase === 'request' ? event.args : event.data))
+      expect(shown.filter(value => value !== undefined && value !== REDACTED)).toEqual([])
+      expect(shown).toContain(REDACTED)
+      for (const secret of ['canary-preview-value']) {
+        expect(JSON.stringify(events)).not.toContain(secret)
+      }
+    } finally {
+      delete dev.__WEAR_DEV__
+    }
   })
 })

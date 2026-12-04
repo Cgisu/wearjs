@@ -320,6 +320,12 @@ const clearAnswer = (rule?: PluginAnswerRule): void => send(clearAnswerCommand(r
                 >answered</span
               >
               <span
+                v-else-if="call.fallback"
+                class="wd-pill answered"
+                title="The plugin's development fallback answered this call, in the browser preview."
+                >fallback</span
+              >
+              <span
                 v-if="slow(call)"
                 class="slow"
                 :title="`No response after ${seconds(pendingAge(call, latestAt))}; the threshold is ${seconds(thresholds.slowPendingMs)}`"
@@ -353,6 +359,9 @@ const clearAnswer = (rule?: PluginAnswerRule): void => send(clearAnswerCommand(r
             fallback.
           </p>
         </template>
+        <p v-if="selected.fallback" class="wd-note">
+          Answered by the plugin's development fallback, in the browser preview.
+        </p>
         <template v-else-if="!selected.pending">
           <h4 class="sub">Result</h4>
           <ValueTree

@@ -366,6 +366,7 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     error: 'keep',
     code: 'keep',
     simulated: 'keep',
+    fallback: 'keep',
     durationMs: 'keep',
   },
   log: { type: 'keep', at: 'keep', level: 'keep', message: 'keep' },
@@ -463,8 +464,9 @@ function redactEvent(
  *   names; the handler id stays, with its keys replaced; the outcome stays.
  * - `bridge`: the arguments of a call and the data of a result or a native
  *   event become their shape; the plugin, method, event name, timings, the
- *   failure message and code, and the mark of a call the tools answered
- *   (`simulated`) stay.
+ *   failure message and code, and the marks of a call the tools answered
+ *   (`simulated`) and of one the development fallback answered (`fallback`)
+ *   stay.
  * - `pluginAnswers`, the answers the tools give to plugin calls, is left out.
  * - `hello`, `log`, `error` and `failureTables` stay as they are: log text,
  *   error messages and failure messages are the developer's own diagnostics,
