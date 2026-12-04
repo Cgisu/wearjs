@@ -70,6 +70,16 @@ export interface NodeReference {
   readonly container: boolean
   readonly props: readonly PropReference[]
   readonly support: readonly PlatformSupport[]
+  /** How a platform's renderer draws the node differently, from the schema; empty where they draw it alike. */
+  readonly differences: readonly PlatformDifference[]
+}
+
+/** One platform's way of drawing a node that differs from the other's. */
+export interface PlatformDifference {
+  readonly platform: string
+  /** The platform and its renderer, `watchOS (SwiftUI)`. */
+  readonly title: string
+  readonly text: string
 }
 
 export interface PropDetail {

@@ -9,9 +9,10 @@ import {
   WIcon,
   WImage,
   WText,
+  WStack,
   defineGlance,
 } from './components'
-import { icon, image } from './builders'
+import { icon, image, stack } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -43,6 +44,20 @@ describe('WIcon', () => {
       label: 'A',
       icon: 'star',
     })
+  })
+})
+
+describe('WStack', () => {
+  it('is the stack builder, passing its tokens and its key', () => {
+    expect(WStack).toBe(stack)
+    expect(WStack({ body: [WText('A')], gap: 'small', align: 'start', key: 'group' })).toEqual({
+      type: 'stack',
+      body: [{ type: 'text', value: 'A' }],
+      gap: 'small',
+      align: 'start',
+      key: 'group',
+    })
+    expect(WStack({ body: [] })).toEqual({ type: 'stack', body: [] })
   })
 })
 

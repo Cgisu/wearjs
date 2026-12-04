@@ -509,6 +509,24 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   as text; `--no-color` and `NO_COLOR` turn colour off.
 - The logo, as SVG files for light and dark backgrounds, in
   `docs/assets/logo/`.
+- `@wearjs/ui`: the `stack` node (`WStack`) places nodes top to bottom as
+  one group, without the surface of a card. `gap` (`none`, `small`,
+  `medium`, `large`) and `align` (`start`, `center`, `end`) are names that
+  each renderer maps to its own spacing and alignment; `align` also aligns
+  the lines of its texts. A stack at the top of a screen is one row of the
+  screen's list. It holds every node except a stack, a card and a list:
+  `validatePayload` reports such a node, the serializer reports the first
+  one of a screen through the error reporter and sends the payload, and the
+  watchOS, Wear OS and preview renderers draw it as an `unsupported`
+  placeholder. The rules are `containmentProblems` and `STACK_REFUSES` of
+  `@wearjs/ui/schema`. A stack without a control is read by VoiceOver and
+  TalkBack as one element. On watchOS consecutive chips in a stack scroll
+  sideways from the leading edge whatever its `align`. The schema version
+  stays 1.
+- `@wearjs/ui/schema`: a node spec can record how one platform draws the
+  node differently (`differences`, by `Platform`); the generated node
+  reference prints it under the node and the inspector shows it in a node's
+  details.
 - `@wearjs/ui`: a component made with `defineGlance` takes a `key` and gives
   it to the node it returns, as a `W*` component does. The key of the call
   replaces a key the render gave that node; `render` receives it among the

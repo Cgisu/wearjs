@@ -12,6 +12,7 @@ import {
   sectionHeader,
   slider,
   spacer,
+  stack,
   stepper,
   text,
   toggle,
@@ -42,6 +43,12 @@ export const WSpacer = spacer
 export const WToggle = toggle
 /** A rounded group of nodes. */
 export const WCard = card
+/**
+ * Nodes top to bottom as one group, without a card's surface, with a `gap`
+ * and an `align` given by name. It holds every node except a stack, a card
+ * and a list.
+ */
+export const WStack = stack
 /** A heading above a group of rows: the label first, then an optional `{ key }`. */
 export const WSectionHeader = sectionHeader
 /** A thin line between two groups. */

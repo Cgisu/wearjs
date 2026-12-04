@@ -667,6 +667,90 @@ private struct ChipRow: View {
   }
 }
 
+/// Where a node is drawn: at the full width of a list row or a card, or in a
+/// stack that places it across the width by its alignment.
+private struct WearPlace {
+  /// Where the node sits across the width.
+  var align: HorizontalAlignment = .center
+  /// How the lines of a text align; the system's leading default outside a stack.
+  var textAlignment: TextAlignment = .leading
+}
+
+private struct WearPlaceKey: EnvironmentKey {
+  static let defaultValue = WearPlace()
+}
+
+private extension EnvironmentValues {
+  var wearPlace: WearPlace {
+    get { self[WearPlaceKey.self] }
+    set { self[WearPlaceKey.self] = newValue }
+  }
+}
+
+/// The spacing of a gap token, in points; the same numbers in dp on Wear OS.
+/// `medium`, the default, is the spacing between the children of a card.
+private func gapPoints(_ gap: String?) -> CGFloat {
+  switch gap {
+  case "none": return 0
+  case "small": return 4
+  case "large": return 12
+  default: return 8
+  }
+}
+
+/// The horizontal alignment of a stack's `align` token; start and end follow
+/// the layout direction.
+private func stackAlignment(_ align: String?) -> HorizontalAlignment {
+  switch align {
+  case "start": return .leading
+  case "end": return .trailing
+  default: return .center
+  }
+}
+
+private func textAlignment(_ align: String?) -> TextAlignment {
+  switch align {
+  case "start": return .leading
+  case "end": return .trailing
+  default: return .center
+  }
+}
+
+/// True when a node, or a node inside it, sends actions.
+private func sendsActions(_ node: BodyNode) -> Bool {
+  switch node {
+  case .list, .button, .toggle, .slider, .stepper, .chip: return true
+  case let .card(children), let .stack(children, _, _):
+    return children.contains { sendsActions($0.node) }
+  default: return false
+  }
+}
+
+/// A stack: its children top to bottom, `gap` apart, placed across the width
+/// by `align` (the lines of its texts too), as one group without a surface.
+/// A child the stack cannot hold is drawn as unsupported. A stack without a
+/// control is read by VoiceOver as one element; one with a control keeps each
+/// child as its own element.
+private struct StackGroup: View {
+  let children: [KeyedNode]
+  let gap: String?
+  let align: String?
+  let model: RenderModel
+  let renderId: Int
+
+  var body: some View {
+    let alignment = stackAlignment(align)
+    VStack(alignment: alignment, spacing: gapPoints(gap)) {
+      BodyNodes(
+        nodes: layoutChildren("stack", identified(children)), model: model, renderId: renderId)
+    }
+    .environment(
+      \.wearPlace, WearPlace(align: alignment, textAlignment: textAlignment(align)))
+    .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+    .accessibilityElement(children: children.contains { sendsActions($0.node) } ? .contain : .combine)
+  }
+}
+
 /// The nodes of a container's body, in order: consecutive chips as one row,
 /// every other node on its own, each run identified by its first node. The
 /// container lays the runs out.
@@ -693,6 +777,7 @@ private struct NodeView: View {
   let model: RenderModel
   /// The render this node was drawn from; sent back with every action.
   let renderId: Int
+  @Environment(\.wearPlace) private var place
 
   @ViewBuilder
   var body: some View {
@@ -701,8 +786,9 @@ private struct NodeView: View {
       Text(value)
         .font(font(for: role))
         .foregroundStyle(style(for: color))
+        .multilineTextAlignment(place.textAlignment)
     case let .metric(label, value, unit, color):
-      VStack(alignment: .center, spacing: 2) {
+      VStack(alignment: place.align, spacing: 2) {
         Text(label.uppercased())
           .font(.caption2)
           .foregroundStyle(.secondary)
@@ -715,7 +801,7 @@ private struct NodeView: View {
           }
         }
       }
-      .frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity, alignment: Alignment(horizontal: place.align, vertical: .center))
       .padding(.vertical, 2)
       // Label, value and unit are read as one item.
       .accessibilityElement(children: .combine)
@@ -766,6 +852,8 @@ private struct NodeView: View {
       .frame(maxWidth: .infinity)
       .padding(12)
       .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+    case let .stack(children, gap, align):
+      StackGroup(children: children, gap: gap, align: align, model: model, renderId: renderId)
     case let .toggle(label, value, onChange):
       Toggle(
         label,
@@ -788,7 +876,7 @@ private struct NodeView: View {
       if let symbol = symbolName(for: name) {
         IconGlyph(symbol: symbol, name: name, pointSize: iconPointSize(size))
           .foregroundStyle(style(for: color))
-          .frame(maxWidth: .infinity)
+          .frame(maxWidth: .infinity, alignment: Alignment(horizontal: place.align, vertical: .center))
       } else {
         Text("unsupported: icon \(name)").font(.caption2).foregroundStyle(.secondary)
       }

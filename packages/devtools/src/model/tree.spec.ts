@@ -449,4 +449,16 @@ describe('keyed nodes', () => {
     expect(nodeReference('screen')?.props.map(prop => prop.name)).not.toContain('key')
     expect(nodeReference(LIST_ITEM_TYPE)?.props.map(prop => prop.name)).not.toContain('key')
   })
+
+  it('shows what one platform draws differently, from the schema', () => {
+    expect(nodeReference('stack')?.differences).toEqual([
+      {
+        platform: 'watchos',
+        title: 'watchOS (SwiftUI)',
+        text: NODE_SPECS.stack.differences.watchos,
+      },
+    ])
+    expect(nodeReference('text')?.differences).toEqual([])
+    expect(nodeReference(LIST_ITEM_TYPE)?.differences).toEqual([])
+  })
 })

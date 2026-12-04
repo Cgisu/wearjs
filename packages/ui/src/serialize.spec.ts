@@ -15,6 +15,7 @@ import {
   sectionHeader,
   slider,
   spacer,
+  stack,
   stepper,
   text,
   toggle,
@@ -426,6 +427,69 @@ describe('keys', () => {
     expect(ids(tree.body)).toEqual(['h1', 'h2'])
     expect(JSON.stringify(tree)).not.toContain('"key"')
     expect(reported).toEqual([])
+  })
+})
+
+describe('containment', () => {
+  const noop = (): void => undefined
+  let reported: [unknown, string][]
+
+  beforeEach(() => {
+    reported = []
+    setErrorReporter((error, context) => reported.push([error, context]))
+  })
+  afterEach(() => setErrorReporter())
+
+  const messages = (): string[] => reported.map(([error]) => (error as Error).message)
+
+  it('sends a stack that holds a node it cannot hold, and reports the first one of the screen', () => {
+    const refused = card({ body: [button({ label: 'A', onTap: noop })] })
+    const tree = serializeScreen(
+      screen({
+        title: 'Group',
+        body: [
+          stack({ body: [text('T'), refused, list({ items: [] })] }),
+          stack({ body: [stack({ body: [] })] }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toEqual(['in screen "Group", a stack cannot hold "card"'])
+    expect(reported[0][1]).toBe('render')
+    // The refused card is in the payload, with its handler registered.
+    expect((tree.body[0] as { body: BodyNode[] }).body[1]).toEqual({
+      type: 'card',
+      body: [{ type: 'button', label: 'A', onTap: 'h1' }],
+    })
+  })
+
+  it('reports nothing for a stack of nodes it holds, or for a card that holds a stack', () => {
+    serializeScreen(
+      screen({
+        body: [
+          stack({
+            gap: 'none',
+            align: 'start',
+            body: [
+              text('T'),
+              chip({ label: 'C', onTap: noop }),
+              button({ label: 'B', onTap: noop }),
+            ],
+          }),
+          card({ body: [stack({ body: [text('In a card')] })] }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(reported).toEqual([])
+  })
+
+  it('names an untitled screen in the report', () => {
+    serializeScreen(
+      screen({ body: [stack({ body: [list({ items: [] })] })] }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toEqual(['in a screen, a stack cannot hold "list"'])
   })
 })
 

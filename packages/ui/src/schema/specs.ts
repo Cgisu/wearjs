@@ -1,6 +1,14 @@
 import { ICON_NAMES } from './icons'
 import { IMAGE_SRC_PATTERN } from './image'
-import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, IMAGE_FITS, TEXT_ROLES } from './nodes'
+import {
+  BUTTON_ROLES,
+  GAPS,
+  GLANCE_COLORS,
+  ICON_SIZES,
+  IMAGE_FITS,
+  STACK_ALIGNMENTS,
+  TEXT_ROLES,
+} from './nodes'
 
 /**
  * The render-tree schema as data. `nodes.ts` holds the TypeScript interfaces
@@ -47,6 +55,21 @@ export interface NodeSpec {
   /** True when the node holds child nodes. */
   readonly container: boolean
   readonly props: Readonly<Record<string, PropSpec>>
+  /**
+   * How one platform's renderer draws the node differently from the other's,
+   * one sentence per platform; absent where they draw it alike. The generated
+   * reference and the inspector show it.
+   */
+  readonly differences?: Readonly<Partial<Record<Platform, string>>>
+}
+
+/** The platforms whose renderers implement the schema. */
+export type Platform = 'watchos' | 'wearos'
+
+/** The name of each platform, in the order the reference lists them. */
+export const PLATFORM_NAMES: Readonly<Record<Platform, string>> = {
+  watchos: 'watchOS',
+  wearos: 'Wear OS',
 }
 
 export const NODE_SPECS = {
@@ -229,6 +252,37 @@ export const NODE_SPECS = {
     container: true,
     props: {
       body: { kind: 'nodes', required: true, doc: 'Child nodes of the card, in order.' },
+    },
+  },
+  stack: {
+    summary:
+      "Child nodes top to bottom as one group, without a card's surface. At the top of a screen it is one row of the screen's list. It holds every body node except a stack, a card and a list.",
+    builder: 'stack',
+    component: 'WStack',
+    interactive: false,
+    container: true,
+    props: {
+      body: {
+        kind: 'nodes',
+        required: true,
+        doc: 'Child nodes of the stack, top to bottom. A stack, a card or a list among them is reported and drawn as unsupported.',
+      },
+      gap: {
+        kind: 'enum',
+        required: false,
+        values: GAPS,
+        doc: 'Space between the children, a name each renderer maps to its own spacing; medium when omitted.',
+      },
+      align: {
+        kind: 'enum',
+        required: false,
+        values: STACK_ALIGNMENTS,
+        doc: 'Where the children sit across the width, and how the lines of its texts align: start, center or end, with start and end following the layout direction; center when omitted.',
+      },
+    },
+    differences: {
+      watchos:
+        'Consecutive chips in a stack form a row that scrolls sideways from the leading edge, whatever the align of the stack.',
     },
   },
   sectionHeader: {

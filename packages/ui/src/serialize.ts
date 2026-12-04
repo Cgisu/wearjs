@@ -1,6 +1,7 @@
 import { reportError } from '@wearjs/core'
 import type { BodyNode, RenderPayload, ScreenNode } from './schema/nodes'
 import { SCHEMA_VERSION } from './schema/nodes'
+import { containmentProblems } from './schema/layout'
 import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from './builders'
 
 /** A handler stored in the registry; native may pass a string value back. */
@@ -90,6 +91,8 @@ interface Walk {
   which: string
   /** True once a rejected key was reported: one report per screen. */
   reported: boolean
+  /** True once a broken containment rule was reported: one report per screen. */
+  refused: boolean
 }
 
 /** One body: the key path of its enclosing bodies, and the keys taken in it. */
@@ -193,6 +196,7 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
       if (!isContainer(node)) {
         return node
       }
+      reportContainment(node, walk)
       // Recurse so nested children register their handlers too.
       const inner = newScope(
         key !== undefined && scope.path !== null ? `${scope.path}${escapeKey(key)}/` : null,
@@ -206,10 +210,26 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
 type AuthoredContainer = Extract<AuthoredBodyNode, { body: AuthoredBodyNode[] }>
 
 /** The node types that hold a body of child nodes. */
-const CONTAINER_TYPES: readonly string[] = ['card']
+const CONTAINER_TYPES: readonly string[] = ['card', 'stack']
 
 const isContainer = (node: AuthoredBodyNode): node is AuthoredContainer =>
   CONTAINER_TYPES.indexOf(node.type) >= 0
+
+/**
+ * Reports the first broken containment rule of a screen (a stack that holds a
+ * card, for example). The node is sent as it is; each renderer draws the
+ * refused child as its placeholder.
+ */
+const reportContainment = (node: AuthoredContainer, walk: Walk): void => {
+  if (walk.refused) {
+    return
+  }
+  const problems = containmentProblems(node.type, Array.isArray(node.body) ? node.body : [])
+  if (problems.length > 0) {
+    walk.refused = true
+    reportError(new Error(`in ${walk.which}, ${problems[0].message}`), 'render')
+  }
+}
 
 const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
   nodes.reduce(
@@ -230,6 +250,9 @@ const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
  * such key of the screen is reported. A keyed handler node whose enclosing
  * containers are all keyed gets the handler id `k:<container keys>/<key>#<prop>`;
  * every other handler gets the next positional id `h<n>`.
+ *
+ * A container that holds a node it cannot hold (see `schema/layout.ts`) is
+ * sent as it is, and the first such node of the screen is reported.
  */
 export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode {
   const which = authored.title === undefined ? 'a screen' : `screen "${authored.title}"`
@@ -239,7 +262,7 @@ export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegis
       `${which} has ${primaryActions} buttons with primaryAction; a screen has at most one`,
     )
   }
-  const walk: Walk = { registry, which, reported: false }
+  const walk: Walk = { registry, which, reported: false, refused: false }
   const scope = newScope('')
   return {
     type: 'screen',

@@ -62,24 +62,25 @@ repository root to regenerate this section.
 
 ### Nodes
 
-| Node            | Component        | Summary                                                                                                                                     |
-| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                                                         |
-| `text`          | `WText`          | A run of text styled by role and semantic color.                                                                                            |
-| `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                                                                |
-| `list`          | `WList`          | A selectable list of labelled rows.                                                                                                         |
-| `button`        | `WButton`        | A tappable button.                                                                                                                          |
-| `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                                                       |
-| `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                                                         |
-| `toggle`        | `WToggle`        | An on/off switch row.                                                                                                                       |
-| `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                                                             |
-| `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                                                       |
-| `divider`       | `WDivider`       | A hairline separator between items.                                                                                                         |
-| `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and with Material icons or vectors drawn for wear.js on Wear OS. |
-| `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.                                                 |
-| `slider`        | `WSlider`        | Pick a number in a range, drawn as the platform slider with decrease and increase buttons.                                                  |
-| `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                              |
-| `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.   |
+| Node            | Component        | Summary                                                                                                                                                                                  |
+| --------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screen`        | `WScreen`        | The root of every payload: an optional title above a body of nodes.                                                                                                                      |
+| `text`          | `WText`          | A run of text styled by role and semantic color.                                                                                                                                         |
+| `metric`        | `WMetric`        | A labelled value, the workhorse of glanceable watch screens.                                                                                                                             |
+| `list`          | `WList`          | A selectable list of labelled rows.                                                                                                                                                      |
+| `button`        | `WButton`        | A tappable button.                                                                                                                                                                       |
+| `progressRing`  | `WProgressRing`  | A circular progress indicator with an optional label.                                                                                                                                    |
+| `spacer`        | `WSpacer`        | Flexible empty space between nodes.                                                                                                                                                      |
+| `toggle`        | `WToggle`        | An on/off switch row.                                                                                                                                                                    |
+| `card`          | `WCard`          | A grouped container for child nodes, the layout building block.                                                                                                                          |
+| `stack`         | `WStack`         | Child nodes top to bottom as one group, without a card's surface. At the top of a screen it is one row of the screen's list. It holds every body node except a stack, a card and a list. |
+| `sectionHeader` | `WSectionHeader` | A group heading above a run of items.                                                                                                                                                    |
+| `divider`       | `WDivider`       | A hairline separator between items.                                                                                                                                                      |
+| `icon`          | `WIcon`          | A glyph from the cross-platform icon set, drawn with SF Symbols on watchOS and with Material icons or vectors drawn for wear.js on Wear OS.                                              |
+| `image`         | `WImage`         | A picture bundled with the app, drawn with UIImage on watchOS and BitmapFactory on Wear OS.                                                                                              |
+| `slider`        | `WSlider`        | Pick a number in a range, drawn as the platform slider with decrease and increase buttons.                                                                                               |
+| `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                                                                           |
+| `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.                                                |
 
 ### Props of every node
 
@@ -182,6 +183,22 @@ A grouped container for child nodes, the layout building block. Not interactive.
 | Prop   | Kind  | Required | Description                        |
 | ------ | ----- | -------- | ---------------------------------- |
 | `body` | nodes | yes      | Child nodes of the card, in order. |
+
+### `stack`
+
+Child nodes top to bottom as one group, without a card's surface. At the top of a screen it is one row of the screen's list. It holds every body node except a stack, a card and a list. Not interactive. Holds child nodes.
+
+| Prop    | Kind                             | Required | Description                                                                                                                                                                  |
+| ------- | -------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `body`  | nodes                            | yes      | Child nodes of the stack, top to bottom. A stack, a card or a list among them is reported and drawn as unsupported.                                                          |
+| `gap`   | enum: none, small, medium, large | no       | Space between the children, a name each renderer maps to its own spacing; medium when omitted.                                                                               |
+| `align` | enum: start, center, end         | no       | Where the children sit across the width, and how the lines of its texts align: start, center or end, with start and end following the layout direction; center when omitted. |
+
+How the platforms draw it differently:
+
+| Platform | Difference                                                                                                            |
+| -------- | --------------------------------------------------------------------------------------------------------------------- |
+| watchOS  | Consecutive chips in a stack form a row that scrolls sideways from the leading edge, whatever the align of the stack. |
 
 ### `sectionHeader`
 

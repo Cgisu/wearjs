@@ -77,6 +77,15 @@ const outcomeTone = computed(() =>
       </div>
       <p v-if="details.label" class="label">{{ details.label }}</p>
       <p v-if="details.reference" class="summary">{{ details.reference.summary }}</p>
+      <ul
+        v-if="details.reference && details.reference.differences.length > 0"
+        class="differences"
+        aria-label="Differences between the platforms"
+      >
+        <li v-for="difference in details.reference.differences" :key="difference.platform">
+          <strong>{{ difference.title }}:</strong> {{ difference.text }}
+        </li>
+      </ul>
     </header>
 
     <section v-if="details.warnings.length > 0" class="block" aria-label="Warnings">
@@ -185,6 +194,12 @@ const outcomeTone = computed(() =>
 }
 
 .summary {
+  color: var(--wd-muted);
+}
+
+.differences {
+  margin: 4px 0 0;
+  padding-left: 16px;
   color: var(--wd-muted);
 }
 

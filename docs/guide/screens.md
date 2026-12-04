@@ -250,6 +250,40 @@ defineApp({
 // expect: Card
 ```
 
+### stack
+
+Nodes top to bottom as one group, without the surface of a card. `gap` is the space between them (`none`, `small`, `medium` or `large`; `medium` when omitted), and `align` places them across the width (`start`, `center` or `end`; `center` when omitted), the lines of its texts too. `start` and `end` follow the layout direction. Each renderer maps the names to spacings of its own.
+
+On watchOS, consecutive chips in a stack form a row that scrolls sideways from the leading edge, whatever `align` says; on Wear OS they wrap and follow it.
+
+A stack at the top of a screen is one row of the screen's list, with one identity across renders (see [Keys](#keys)). It holds every node except a stack, a card and a list. Such a node is reported once per screen, as a duplicate key is, and the renderers draw it as an `unsupported` placeholder; the rest of the screen is drawn. A card can hold a stack.
+
+```js
+// run
+import { defineApp, WScreen, WStack, WText } from '@wearjs/ui'
+
+defineApp({
+  state: { title: 'Night Drive', artist: 'The Lanterns' },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: 'Stack',
+        body: [
+          WStack({
+            gap: 'small',
+            align: 'start',
+            body: [
+              WText(state.title, { role: 'title' }),
+              WText(state.artist, { role: 'caption', color: 'muted' }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Stack
+```
+
 ### sectionHeader
 
 A group heading; the label is the first argument, and an optional `{ key }` the second (see [Keys](#keys)).

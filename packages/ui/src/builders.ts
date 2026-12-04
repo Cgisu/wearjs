@@ -4,6 +4,7 @@ import type {
   CardNode,
   ChipNode,
   DividerNode,
+  Gap,
   GlanceColor,
   IconName,
   IconNode,
@@ -18,6 +19,8 @@ import type {
   SectionHeaderNode,
   SliderNode,
   SpacerNode,
+  StackAlignment,
+  StackNode,
   StepperNode,
   TextNode,
   TextRole,
@@ -65,6 +68,11 @@ export interface AuthoredCard extends Omit<CardNode, 'body'> {
   body: AuthoredBodyNode[]
 }
 
+/** A stack whose children are authored nodes (serialized recursively). */
+export interface AuthoredStack extends Omit<StackNode, 'body'> {
+  body: AuthoredBodyNode[]
+}
+
 export type AuthoredBodyNode =
   | TextNode
   | MetricNode
@@ -74,6 +82,7 @@ export type AuthoredBodyNode =
   | SpacerNode
   | AuthoredToggle
   | AuthoredCard
+  | AuthoredStack
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -202,6 +211,18 @@ export const toggle = (props: {
 
 export const card = (props: { body: AuthoredBodyNode[]; key?: string }): AuthoredCard =>
   withText<AuthoredCard>({ type: 'card', ...props }, ['key'])
+
+/**
+ * Children top to bottom as one group, without a card's surface. A stack,
+ * a card or a list in its body is reported once per screen and drawn as
+ * unsupported.
+ */
+export const stack = (props: {
+  body: AuthoredBodyNode[]
+  gap?: Gap
+  align?: StackAlignment
+  key?: string
+}): AuthoredStack => withText<AuthoredStack>({ type: 'stack', ...props }, ['key'])
 
 export const sectionHeader = (label: string, props: { key?: string } = {}): SectionHeaderNode => ({
   type: 'sectionHeader',

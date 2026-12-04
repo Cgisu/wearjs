@@ -1,3 +1,4 @@
+import { containmentProblems } from './layout'
 import { COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
 
@@ -158,6 +159,27 @@ function checkNode(node: unknown, path: string, isRoot: boolean, problems: strin
   // The cross-prop rules need every number to be valid on its own first.
   if (problems.length === before && (type === 'slider' || type === 'stepper')) {
     checkRange(type, node, path, problems)
+  }
+  if (Array.isArray(node.body)) {
+    checkContainment(type, node.body, `${path}.body`, problems)
+  }
+}
+
+/**
+ * The rules of what a layout container holds (`layout.ts`). A child of an
+ * unknown type is reported as unknown, not again as refused.
+ */
+function checkContainment(type: string, body: unknown[], path: string, problems: string[]): void {
+  for (const problem of containmentProblems(type, body)) {
+    if (problem.index === undefined) {
+      problems.push(`${path}: ${problem.message}`)
+      continue
+    }
+    const child = body[problem.index]
+    if (problem.prop === 'type' && !(isRecord(child) && hasSpec(String(child.type)))) {
+      continue
+    }
+    problems.push(`${path}[${problem.index}].${problem.prop}: ${problem.message}`)
   }
 }
 

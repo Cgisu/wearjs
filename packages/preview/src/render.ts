@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION, type BodyNode, type ListItem, type RenderPayload } from '@wearjs/ui'
 import { resolveSize, type PreviewOptions } from './devices'
 import { ICON_DRAWINGS } from './icons'
+import { layoutChildren } from './layout'
 import {
   formatNumber,
   indexOfValue,
@@ -20,6 +21,8 @@ const TEXT_ROLES: readonly string[] = ['title', 'body', 'caption']
 const BUTTON_ROLES: readonly string[] = ['primary', 'destructive']
 const ICON_SIZES: readonly string[] = ['small', 'medium', 'large']
 const IMAGE_FITS: readonly string[] = ['contain', 'cover']
+const GAPS: readonly string[] = ['none', 'small', 'medium', 'large']
+const STACK_ALIGNMENTS: readonly string[] = ['start', 'center', 'end']
 
 /**
  * The rule for an image `src`. A copy of `IMAGE_SRC_PATTERN` from the schema,
@@ -254,20 +257,30 @@ export const bodySegments = (nodes: readonly unknown[]): { segment: string; key?
 /**
  * The nodes of a body. Consecutive chips are drawn inside one row element, which
  * scrolls sideways in the watchOS skin and wraps in the Wear OS skin (the shells
- * do the same); each chip keeps its own payload path.
+ * do the same); each chip keeps its own payload path. A child that its
+ * `container` cannot hold is drawn as unsupported, at its own path.
  */
-const renderChildren = (nodes: unknown, path: string, ctx: Context): PreviewNode[] => {
+const renderChildren = (
+  nodes: unknown,
+  path: string,
+  ctx: Context,
+  container = 'body',
+): PreviewNode[] => {
   const out: PreviewNode[] = []
   let row: PreviewNode | undefined
   const list = Array.isArray(nodes) ? nodes : []
   const segments = bodySegments(list)
-  list.forEach((child, i) => {
-    const { segment, key } = segments[i]
-    const rendered = renderBody(child, `${path}.${segment}`, ctx)
+  layoutChildren(container, list).forEach(({ index, node: child, refused }) => {
+    const { segment, key } = segments[index]
+    const childPath = `${path}.${segment}`
+    const rendered =
+      refused === undefined
+        ? renderBody(child, childPath, ctx)
+        : node('div', ['wear-unsupported'], childPath, { text: `unsupported: ${refused}` })
     if (key !== undefined) {
       rendered.attrs['data-wear-key'] = key
     }
-    if (!isChip(child)) {
+    if (refused !== undefined || !isChip(child)) {
       row = undefined
       out.push(rendered)
     } else if (row) {
@@ -461,6 +474,17 @@ const RENDERERS: Renderers = {
   spacer: (_n, path) => node('div', ['wear-spacer'], path),
   card: (n, path, ctx) =>
     node('div', ['wear-card'], path, { children: renderChildren(n.body, `${path}.body`, ctx) }),
+  stack: (n, path, ctx) =>
+    node(
+      'div',
+      [
+        'wear-stack',
+        `wear-gap-${pick(n.gap, GAPS, 'medium')}`,
+        `wear-align-${pick(n.align, STACK_ALIGNMENTS, 'center')}`,
+      ],
+      path,
+      { children: renderChildren(n.body, `${path}.body`, ctx, 'stack') },
+    ),
   toggle: (n, path) =>
     node('button', ['wear-toggle', n.value ? 'wear-on' : 'wear-off'], path, {
       attrs: { type: 'button', role: 'switch', 'aria-checked': n.value ? 'true' : 'false' },

@@ -1,6 +1,6 @@
 import { COMMON_NODE_PROPS, NODE_SPECS } from '@wearjs/ui/schema'
 import type { NodeSpec, PropSpec } from '@wearjs/ui/schema'
-import type { NodeReference, PlatformSupport, PropReference } from './types'
+import type { NodeReference, PlatformDifference, PlatformSupport, PropReference } from './types'
 
 /** The row type the outline uses for an entry of a list's `items`. */
 export const LIST_ITEM_TYPE = 'listItem'
@@ -21,6 +21,15 @@ const PLATFORMS: readonly Pick<PlatformSupport, 'platform' | 'title'>[] = [
 export function platformSupport(type: string): readonly PlatformSupport[] {
   const supported = Object.prototype.hasOwnProperty.call(SPECS, type) || type === LIST_ITEM_TYPE
   return PLATFORMS.map(platform => ({ ...platform, supported }))
+}
+
+/** The differences the schema records for a node type, in the order of the platforms. */
+export function platformDifferences(type: string): readonly PlatformDifference[] {
+  const differences: Readonly<Record<string, string | undefined>> =
+    (Object.prototype.hasOwnProperty.call(SPECS, type) ? SPECS[type].differences : undefined) ?? {}
+  return PLATFORMS.filter(platform => differences[platform.platform] !== undefined).map(
+    platform => ({ ...platform, text: differences[platform.platform] as string }),
+  )
 }
 
 export const isKnownNodeType = (type: string): boolean =>
@@ -56,6 +65,7 @@ export function nodeReference(type: string): NodeReference | undefined {
       container: false,
       props: propReferences(items?.itemProps ?? {}),
       support: platformSupport(type),
+      differences: [],
     }
   }
   if (!isKnownNodeType(type)) {
@@ -74,5 +84,6 @@ export function nodeReference(type: string): NodeReference | undefined {
         ? propReferences(spec.props)
         : [...propReferences(spec.props), ...propReferences(COMMON_NODE_PROPS)],
     support: platformSupport(type),
+    differences: platformDifferences(type),
   }
 }

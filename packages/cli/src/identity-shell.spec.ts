@@ -124,7 +124,7 @@ describe('node identity in the Wear OS screen', () => {
     const chipFlow = between(kotlinScreen, 'private fun ChipFlow(', 'private fun SliderRow(')
     expect(chipFlow).toContain('key(identity) {')
     expect(kotlinScreen).toContain(
-      'key(run.first().identity) { RenderRun(run, model, theme, renderId) }',
+      'key(run.first().identity) { RenderRun(run, model, theme, renderId, place) }',
     )
     expect(kotlinScreen).toContain('RenderNodes(identified(node.body), model, theme, renderId)')
     expect(kotlinScreen).toContain(
@@ -180,7 +180,9 @@ describe('identity rules of the watchOS and Wear OS shells', () => {
 
   it('draw a chip outside a run under the same identity', () => {
     expect(swiftView).toContain('identity: "i:0", node: .chip(')
-    expect(kotlinScreen).toContain('ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId)')
+    expect(kotlinScreen).toContain(
+      'ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)',
+    )
   })
 
   it('give the Wear OS title its own lazy item, counted in the row position', () => {

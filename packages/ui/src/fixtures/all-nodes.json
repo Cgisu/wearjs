@@ -85,7 +85,17 @@
         "onChange": "h4"
       },
       { "type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h5" },
-      { "type": "chip", "label": "Swim", "onTap": "h6" }
+      { "type": "chip", "label": "Swim", "onTap": "h6" },
+      {
+        "type": "stack",
+        "key": "summary",
+        "gap": "small",
+        "align": "start",
+        "body": [
+          { "type": "text", "value": "Grouped", "role": "caption", "color": "muted" },
+          { "type": "metric", "label": "Pace", "value": "5:26", "unit": "/km" }
+        ]
+      }
     ]
   },
   "canGoBack": true,

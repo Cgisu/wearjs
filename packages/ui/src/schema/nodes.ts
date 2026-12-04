@@ -49,6 +49,17 @@ export type { IconName }
 export const IMAGE_FITS = ['contain', 'cover'] as const
 export type ImageFit = (typeof IMAGE_FITS)[number]
 
+/** Space between the children of a stack or a row; each renderer maps a name to a spacing of its own. */
+export const GAPS = ['none', 'small', 'medium', 'large'] as const
+export type Gap = (typeof GAPS)[number]
+
+/**
+ * Where the children of a stack sit across its width, and how the lines of
+ * its texts align. `start` and `end` follow the layout direction.
+ */
+export const STACK_ALIGNMENTS = ['start', 'center', 'end'] as const
+export type StackAlignment = (typeof STACK_ALIGNMENTS)[number]
+
 /** Props every body node may carry. */
 export interface NodeBase {
   /**
@@ -126,6 +137,21 @@ export interface CardNode extends NodeBase {
   type: 'card'
   /** Child nodes (the default slot). */
   body: BodyNode[]
+}
+
+/**
+ * Children top to bottom as one group, without the surface of a card. A stack
+ * at the top of a screen is one row of the screen's list. It holds every body
+ * node except a stack, a card and a list (see `layout.ts`).
+ */
+export interface StackNode extends NodeBase {
+  type: 'stack'
+  /** Child nodes, top to bottom. */
+  body: BodyNode[]
+  /** Space between the children; `medium` when omitted. */
+  gap?: Gap
+  /** Where the children sit across the width; `center` when omitted. */
+  align?: StackAlignment
 }
 
 /** An on/off switch row. */
@@ -247,6 +273,7 @@ export type BodyNode =
   | SpacerNode
   | ToggleNode
   | CardNode
+  | StackNode
   | SectionHeaderNode
   | DividerNode
   | IconNode

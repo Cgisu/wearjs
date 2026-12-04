@@ -6,11 +6,11 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 ## Contents
 
-- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
+- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`SCHEMA_VERSION`](#schema_version), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -278,6 +278,21 @@ function WSpacer(props?: { key?: string }): SpacerNode
 
 Empty space between two nodes.
 
+### `WStack`
+
+```ts
+function WStack(props: {
+  body: AuthoredBodyNode[]
+  gap?: Gap
+  align?: StackAlignment
+  key?: string
+}): AuthoredStack
+```
+
+Nodes top to bottom as one group, without a card's surface, with a `gap`
+and an `align` given by name. It holds every node except a stack, a card
+and a list.
+
 ### `WStepper`
 
 ```ts
@@ -375,6 +390,14 @@ const DEFAULT_RESTORE_SECONDS = 600
 
 The window `restore: true` uses, in seconds.
 
+### `GAPS`
+
+```ts
+const GAPS: readonly ['none', 'small', 'medium', 'large']
+```
+
+Space between the children of a stack or a row; each renderer maps a name to a spacing of its own.
+
 ### `GLANCE_COLORS`
 
 ```ts
@@ -415,6 +438,15 @@ const SCHEMA_VERSION: number
 
 The version of this schema (`WEAR_VERSIONS.schema` of `@wearjs/core`). A
 renderer draws a payload only when its `version` equals this number.
+
+### `STACK_ALIGNMENTS`
+
+```ts
+const STACK_ALIGNMENTS: readonly ['start', 'center', 'end']
+```
+
+Where the children of a stack sit across its width, and how the lines of
+its texts align. `start` and `end` follow the layout direction.
 
 ### `TEXT_ROLES`
 
@@ -530,6 +562,16 @@ interface AuthoredSlider extends Omit<SliderNode, 'onChange'> {
   onChange: NumberChangeHandler
 }
 ```
+
+### `AuthoredStack`
+
+```ts
+interface AuthoredStack extends Omit<StackNode, 'body'> {
+  body: AuthoredBodyNode[]
+}
+```
+
+A stack whose children are authored nodes (serialized recursively).
 
 ### `AuthoredStepper`
 
@@ -886,6 +928,25 @@ interface SpacerNode extends NodeBase {
 }
 ```
 
+### `StackNode`
+
+```ts
+interface StackNode extends NodeBase {
+  type: 'stack'
+  body: BodyNode[]
+  gap?: Gap
+  align?: StackAlignment
+}
+```
+
+Children top to bottom as one group, without the surface of a card. A stack
+at the top of a screen is one row of the screen's list. It holds every body
+node except a stack, a card and a list (see `layout.ts`).
+
+- `body`: Child nodes, top to bottom.
+- `gap`: Space between the children; `medium` when omitted.
+- `align`: Where the children sit across the width; `center` when omitted.
+
 ### `StepperNode`
 
 ```ts
@@ -997,6 +1058,7 @@ type AuthoredBodyNode =
   | SpacerNode
   | AuthoredToggle
   | AuthoredCard
+  | AuthoredStack
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -1018,6 +1080,7 @@ type BodyNode =
   | SpacerNode
   | ToggleNode
   | CardNode
+  | StackNode
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -1046,6 +1109,12 @@ type DefaultRoutes = RoutesBase & Record<string, RouteParams | undefined>
 ```
 
 Default when no routes are declared: any id, untyped params.
+
+### `Gap`
+
+```ts
+type Gap = (typeof GAPS)[number]
+```
 
 ### `GlanceColor`
 
@@ -1141,6 +1210,12 @@ type ScreenFn<S extends object, R = DefaultRoutes, K extends keyof R = keyof R> 
 
 ```ts
 type SelectHandler = (itemId: string) => void
+```
+
+### `StackAlignment`
+
+```ts
+type StackAlignment = (typeof STACK_ALIGNMENTS)[number]
 ```
 
 ### `StateUpdate`

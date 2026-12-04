@@ -160,6 +160,7 @@ enum BodyNode: Codable {
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
   case card(body: [KeyedNode])
+  case stack(body: [KeyedNode], gap: String?, align: String?)
   case sectionHeader(label: String)
   case divider
   case icon(name: String, color: String?, size: String?)
@@ -177,6 +178,7 @@ enum BodyNode: Codable {
     case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body, name, size, icon
     case src, alt, height, fit, radius
     case min, max, step, selected, primaryAction
+    case gap, align
   }
 
   init(from decoder: Decoder) throws {
@@ -225,6 +227,12 @@ enum BodyNode: Codable {
       )
     case "card":
       self = .card(body: try container.decode([KeyedNode].self, forKey: .body))
+    case "stack":
+      self = .stack(
+        body: try container.decode([KeyedNode].self, forKey: .body),
+        gap: try container.decodeIfPresent(String.self, forKey: .gap),
+        align: try container.decodeIfPresent(String.self, forKey: .align)
+      )
     case "sectionHeader":
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
     case "divider":
@@ -277,6 +285,49 @@ enum BodyNode: Codable {
 
   func encode(to encoder: Encoder) throws {
     // The shell only decodes; encoding is unused.
+  }
+
+  /// The node's type as the payload names it.
+  var typeName: String {
+    switch self {
+    case .text: return "text"
+    case .metric: return "metric"
+    case .list: return "list"
+    case .button: return "button"
+    case .progressRing: return "progressRing"
+    case .spacer: return "spacer"
+    case .toggle: return "toggle"
+    case .card: return "card"
+    case .stack: return "stack"
+    case .sectionHeader: return "sectionHeader"
+    case .divider: return "divider"
+    case .icon: return "icon"
+    case .image: return "image"
+    case .slider: return "slider"
+    case .stepper: return "stepper"
+    case .chip: return "chip"
+    case let .unknown(type): return type
+    }
+  }
+}
+
+/// What the layout containers hold, the rules of the render-tree schema
+/// (`layout.ts` of @wearjs/ui). A stack holds every node except the ones it
+/// refuses.
+enum Containment {
+  static let stackRefuses: Set<String> = ["stack", "card", "list"]
+}
+
+/// The children a container draws, in order, under their identities: a child
+/// the container cannot hold becomes an unknown node named "<type> in <container>",
+/// which the view draws as unsupported. A container without rules (a card)
+/// draws every child.
+func layoutChildren(_ container: String, _ body: [IdentifiedNode]) -> [IdentifiedNode] {
+  guard container == "stack" else { return body }
+  return body.map { child in
+    let type = child.node.typeName
+    guard Containment.stackRefuses.contains(type) else { return child }
+    return IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in stack"))
   }
 }
 

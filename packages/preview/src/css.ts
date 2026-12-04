@@ -110,6 +110,21 @@ export const PREVIEW_CSS = `
 .wear-chip-selected { background: var(--wear-accent); color: #04120a; }
 .wear-chip .wear-icon-inline { width: 14px; height: 14px; }
 .wear-unsupported { font-size: 11px; color: var(--wear-muted); }
+.wear-gap-none { gap: 0; }
+.wear-gap-small { gap: 4px; }
+.wear-gap-medium { gap: 8px; }
+.wear-gap-large { gap: 12px; }
+.wear-stack { display: flex; flex-direction: column; width: 100%; }
+.wear-stack.wear-align-start { align-items: flex-start; }
+.wear-stack.wear-align-center { align-items: center; }
+.wear-stack.wear-align-end { align-items: flex-end; }
+.wear-stack.wear-align-start > .wear-text { text-align: start; }
+.wear-stack.wear-align-center > .wear-text { text-align: center; }
+.wear-stack.wear-align-end > .wear-text { text-align: end; }
+.wear-stack.wear-align-start > .wear-metric { align-items: flex-start; }
+.wear-stack.wear-align-end > .wear-metric { align-items: flex-end; }
+.wear-stack > .wear-icon { align-self: auto; }
+.wear-stack:not(.wear-align-center) > .wear-ring { margin-left: 0; margin-right: 0; }
 .wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
 .wear-device .wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }
 

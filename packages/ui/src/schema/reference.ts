@@ -1,8 +1,8 @@
 import { ICONS } from './icons'
 import { IMAGE_SRC_PATTERN } from './image'
 import { BUTTON_ROLES, GLANCE_COLORS, ICON_SIZES, TEXT_ROLES } from './nodes'
-import { ACTION_SPEC, COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC } from './specs'
-import type { EnvelopeProp, PropSpec } from './specs'
+import { ACTION_SPEC, COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC, PLATFORM_NAMES } from './specs'
+import type { EnvelopeProp, NodeSpec, Platform, PropSpec } from './specs'
 
 /**
  * Markdown reference generated from the specs. The tables are emitted already
@@ -81,6 +81,19 @@ export function renderReference(): string {
       if (prop.itemProps) {
         blocks.push(`Each entry of ${code(name)}:`, table(PROP_HEADER, propRows(prop.itemProps)))
       }
+    }
+    const differences = (spec as NodeSpec).differences ?? {}
+    const platforms = (Object.keys(PLATFORM_NAMES) as Platform[]).filter(
+      platform => differences[platform] !== undefined,
+    )
+    if (platforms.length > 0) {
+      blocks.push(
+        'How the platforms draw it differently:',
+        table(
+          ['Platform', 'Difference'],
+          platforms.map(platform => [PLATFORM_NAMES[platform], differences[platform] as string]),
+        ),
+      )
     }
   }
 

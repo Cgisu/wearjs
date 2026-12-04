@@ -25,6 +25,7 @@ export {
   handlerProps,
   isKnownNodeType,
   nodeReference,
+  platformDifferences,
   platformSupport,
 } from './reference'
 export { describeOutcome, formatBytes, formatTime, formatValue, parseStack } from './format'

@@ -14,6 +14,7 @@ import {
   sectionHeader,
   slider,
   spacer,
+  stack,
   stepper,
   text,
   toggle,
@@ -28,9 +29,11 @@ import {
   IMAGE_SRC_PATTERN,
   NODE_SPECS,
   PAYLOAD_SPEC,
+  PLATFORM_NAMES,
+  renderReference,
   validatePayload,
 } from './schema'
-import type { PropSpec } from './schema'
+import type { NodeSpec, Platform, PropSpec } from './schema'
 
 const fixtureDir = path.join(__dirname, 'fixtures')
 const readFixture = (name: string): Record<string, any> =>
@@ -111,6 +114,15 @@ describe('golden fixtures', () => {
           }),
           chip({ label: 'Run', selected: true, icon: 'heart', onTap: noop }),
           chip({ label: 'Swim', onTap: noop }),
+          stack({
+            key: 'summary',
+            gap: 'small',
+            align: 'start',
+            body: [
+              text('Grouped', { role: 'caption', color: 'muted' }),
+              metric({ label: 'Pace', value: '5:26', unit: '/km' }),
+            ],
+          }),
         ],
       }),
       registry,
@@ -248,6 +260,62 @@ describe('validatePayload', () => {
     const payload = valid()
     payload.screen.body = [{ type: 'card', body: [{ type: 'card', body: [{ type: 'text' }] }] }]
     expect(validatePayload(payload)).toEqual(['screen.body[0].body[0].body[0].value: required'])
+  })
+
+  describe('containment', () => {
+    const withBody = (body: unknown[]): Record<string, any> => ({
+      ...valid(),
+      screen: { type: 'screen', body },
+    })
+
+    it('reports a node a stack cannot hold, with the path of its type', () => {
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'text', value: 'T' },
+            { type: 'stack', body: [{ type: 'text', value: 'ok' }] },
+            {
+              type: 'stack',
+              body: [
+                { type: 'card', body: [] },
+                { type: 'stack', body: [] },
+                { type: 'list', items: [] },
+              ],
+            },
+          ]),
+        ),
+      ).toEqual([
+        'screen.body[2].body[0].type: a stack cannot hold "card"',
+        'screen.body[2].body[1].type: a stack cannot hold "stack"',
+        'screen.body[2].body[2].type: a stack cannot hold "list"',
+      ])
+    })
+
+    it('accepts a stack in a card and every other node in a stack', () => {
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'card', body: [{ type: 'stack', body: [{ type: 'divider' }] }] },
+            {
+              type: 'stack',
+              gap: 'none',
+              align: 'end',
+              body: [
+                { type: 'toggle', label: 'T', value: true, onChange: 'h1' },
+                { type: 'chip', label: 'C', onTap: 'h2' },
+                { type: 'image', src: 'assets/a.png' },
+              ],
+            },
+          ]),
+        ),
+      ).toEqual([])
+    })
+
+    it('reports a child of an unknown type once, as unknown', () => {
+      expect(validatePayload(withBody([{ type: 'stack', body: [{ type: 'grid' }] }]))).toEqual([
+        'screen.body[0].body[0].type: unknown node type "grid"',
+      ])
+    })
   })
 
   describe('icons', () => {
@@ -512,6 +580,21 @@ describe('specs', () => {
       expect(index).toContain(`  ${spec.component},`)
       expect(index).not.toContain(`  ${spec.builder},`)
     }
+  })
+})
+
+describe('differences between the platforms', () => {
+  it('name a platform and are printed under the node in the reference', () => {
+    const reference = renderReference()
+    for (const [type, spec] of Object.entries(NODE_SPECS) as [string, NodeSpec][]) {
+      for (const [platform, text] of Object.entries(spec.differences ?? {})) {
+        expect(Object.keys(PLATFORM_NAMES)).toContain(platform)
+        const section = reference.slice(reference.indexOf(`### \`${type}\``))
+        expect(section).toContain(`| ${PLATFORM_NAMES[platform as Platform]} `)
+        expect(section).toContain(text)
+      }
+    }
+    expect(NODE_SPECS.stack.differences.watchos).toContain('chips')
   })
 })
 

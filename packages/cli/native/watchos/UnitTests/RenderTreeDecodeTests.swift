@@ -185,7 +185,7 @@ final class RenderTreeDecodeTests: XCTestCase {
       switch keyed.node {
       case let .button(_, onTap, _, _, primaryAction) where primaryAction:
         return onTap
-      case let .card(nested):
+      case let .card(nested), let .stack(nested, _, _):
         if let found = primaryAction(in: nested) { return found }
       default:
         break
@@ -389,6 +389,32 @@ final class RenderTreeDecodeTests: XCTestCase {
     // identity; the second one becomes positional.
     XCTAssertEqual(
       uniqueIdentities(["k:a/k:b", "k:a", "k:a/k:b"]), ["k:a/k:b", "k:a", "r:2"])
+  }
+
+  func testParsesAStackWithItsTokensAndWhatItCannotHold() throws {
+    let body = try decode(RenderTreeCases.stackNodes).screen.body
+    XCTAssertEqual(identified(body).map { $0.identity }, ["k:group", "i:1"])
+    guard case let .stack(children, gap, align) = body[0].node else { return XCTFail("stack") }
+    XCTAssertEqual(gap, "small")
+    XCTAssertEqual(align, "start")
+    XCTAssertEqual(
+      identified(children).map { $0.identity }, ["i:0", "i:1", "k:b", "i:3", "i:4", "i:5", "i:6"])
+    // A child the stack cannot hold is drawn as unsupported, under its identity.
+    let drawn = layoutChildren("stack", identified(children))
+    XCTAssertEqual(
+      drawn.map { $0.node.typeName },
+      ["text", "chip", "chip", "button", "card in stack", "stack in stack", "list in stack"])
+    XCTAssertEqual(drawn.map { $0.identity }, identified(children).map { $0.identity })
+    // A container without rules draws every child as it is.
+    XCTAssertEqual(layoutChildren("card", identified(children)).map { $0.node.typeName }[4], "card")
+    // The primary action inside a stack is found.
+    XCTAssertEqual(primaryAction(in: body), "h3")
+    guard case let .stack(plain, plainGap, plainAlign) = body[1].node else {
+      return XCTFail("plain stack")
+    }
+    XCTAssertEqual(plain.count, 1)
+    XCTAssertNil(plainGap)
+    XCTAssertNil(plainAlign)
   }
 
   /// The Kotlin parser returns null here; the Swift decoder throws, and the

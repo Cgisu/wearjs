@@ -371,17 +371,70 @@ private fun ListEntryChip(
   )
 }
 
+/**
+ * Where a node is drawn: at the full width of a list item or a card, or in a
+ * stack, which places it across the width by its alignment and spaces it by
+ * its gap.
+ */
+private data class NodePlace(
+  /** "start", "center" or "end": where the node sits across the width, and how its lines of text align. */
+  val align: String = "center",
+  /** In a stack the group's gap spaces the nodes, so a text adds no padding of its own. */
+  val grouped: Boolean = false,
+)
+
+/** The place of a node at the top of a screen or in a card. */
+private val FullWidth = NodePlace()
+
+/** The spacing of a gap token, in dp; the same numbers in points on watchOS. */
+private fun gapDp(gap: String?): Dp = when (gap) {
+  "none" -> 0.dp
+  "small" -> 4.dp
+  "large" -> 12.dp
+  else -> 8.dp
+}
+
+/** A stack's `align` token, with an unknown value read as the default. */
+private fun alignToken(align: String?): String = when (align) {
+  "start" -> "start"
+  "end" -> "end"
+  else -> "center"
+}
+
+/** Start and end follow the layout direction. */
+private fun horizontalOf(align: String): Alignment.Horizontal = when (align) {
+  "start" -> Alignment.Start
+  "end" -> Alignment.End
+  else -> Alignment.CenterHorizontally
+}
+
+private fun textAlignOf(align: String): TextAlign = when (align) {
+  "start" -> TextAlign.Start
+  "end" -> TextAlign.End
+  else -> TextAlign.Center
+}
+
+/** True when a node, or a node inside it, sends actions. */
+private fun sendsActions(node: BodyNode): Boolean = when (node) {
+  is BodyNode.ListView, is BodyNode.Button, is BodyNode.Toggle, is BodyNode.Slider,
+  is BodyNode.Stepper, is BodyNode.Chip -> true
+  is BodyNode.Card -> node.body.any { sendsActions(it.node) }
+  is BodyNode.Stack -> node.body.any { sendsActions(it.node) }
+  else -> false
+}
+
 @Composable
 private fun RenderRun(
   run: List<IdentifiedNode>,
   model: RenderModel,
   theme: Map<String, String>,
   renderId: Int?,
+  place: NodePlace = FullWidth,
 ) {
   if (run.first().node is BodyNode.Chip) {
-    ChipFlow(run, model, renderId)
+    ChipFlow(run, model, renderId, place)
   } else {
-    RenderNodeContent(run.first().node, model, theme, renderId)
+    RenderNodeContent(run.first().node, model, theme, renderId, place)
   }
 }
 
@@ -394,10 +447,15 @@ private fun RenderRun(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipFlow(chips: List<IdentifiedNode>, model: RenderModel, renderId: Int?) {
+private fun ChipFlow(
+  chips: List<IdentifiedNode>,
+  model: RenderModel,
+  renderId: Int?,
+  place: NodePlace = FullWidth,
+) {
   FlowRow(
     modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+    horizontalArrangement = Arrangement.spacedBy(4.dp, horizontalOf(place.align)),
   ) {
     // Each chip is composed under its identity, so a keyed chip keeps its
     // state when chips are inserted or removed before it.
@@ -523,9 +581,35 @@ private fun RenderNodes(
   model: RenderModel,
   theme: Map<String, String>,
   renderId: Int?,
+  place: NodePlace = FullWidth,
 ) {
   chipRuns(nodes).forEach { run ->
-    key(run.first().identity) { RenderRun(run, model, theme, renderId) }
+    key(run.first().identity) { RenderRun(run, model, theme, renderId, place) }
+  }
+}
+
+/**
+ * A stack: its children top to bottom, `gap` apart, placed across the width by
+ * `align` (the lines of its texts too), as one group without a surface. A
+ * child the stack cannot hold is drawn as unsupported. A stack without a
+ * control is read by TalkBack as one element; one with a control keeps each
+ * child as its own element.
+ */
+@Composable
+private fun StackGroup(
+  node: BodyNode.Stack,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  val place = NodePlace(align = alignToken(node.align), grouped = true)
+  val merged = if (sendsActions(node)) Modifier else Modifier.semantics(mergeDescendants = true) {}
+  Column(
+    horizontalAlignment = horizontalOf(place.align),
+    verticalArrangement = Arrangement.spacedBy(gapDp(node.gap)),
+    modifier = Modifier.fillMaxWidth().then(merged),
+  ) {
+    RenderNodes(layoutChildren("stack", identified(node.body)), model, theme, renderId, place)
   }
 }
 
@@ -536,6 +620,7 @@ private fun RenderNodeContent(
   model: RenderModel,
   theme: Map<String, String>,
   renderId: Int?,
+  place: NodePlace = FullWidth,
 ) {
   when (node) {
     is BodyNode.Text -> Text(
@@ -546,10 +631,10 @@ private fun RenderNodeContent(
         else -> MaterialTheme.typography.body1
       },
       color = glanceColor(node.color, theme),
-      textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+      textAlign = textAlignOf(place.align),
+      modifier = Modifier.fillMaxWidth().padding(vertical = if (place.grouped) 0.dp else 4.dp),
     )
-    is BodyNode.Metric -> MetricTile(node, theme)
+    is BodyNode.Metric -> MetricTile(node, theme, place)
     // Entries of a list inside a card, each composed under its identity.
     is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
       val identities = itemIdentities(node.items)
@@ -614,6 +699,7 @@ private fun RenderNodeContent(
     ) {
       RenderNodes(identified(node.body), model, theme, renderId)
     }
+    is BodyNode.Stack -> StackGroup(node, model, theme, renderId)
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),
       style = MaterialTheme.typography.caption2,
@@ -632,7 +718,11 @@ private fun RenderNodeContent(
         )
       } else {
         Box(
-          contentAlignment = Alignment.Center,
+          contentAlignment = when (place.align) {
+            "start" -> Alignment.CenterStart
+            "end" -> Alignment.CenterEnd
+            else -> Alignment.Center
+          },
           modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         ) {
           GlyphIcon(vector, node.name, glanceColor(node.color, theme), iconSize(node.size))
@@ -642,7 +732,7 @@ private fun RenderNodeContent(
     is BodyNode.Image -> BundledImage(node)
     is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
     is BodyNode.Stepper -> StepperRow(node, model, renderId)
-    is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId)
+    is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,
@@ -652,9 +742,9 @@ private fun RenderNodeContent(
 
 /** A labelled value: caption label, large value, small unit — the watch stat tile. */
 @Composable
-private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>) {
+private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place: NodePlace) {
   Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
+    horizontalAlignment = horizontalOf(place.align),
     // Label, value and unit are read as one item.
     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
   ) {

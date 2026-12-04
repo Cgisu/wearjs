@@ -439,6 +439,32 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun parsesAStackWithItsTokensAndWhatItCannotHold() {
+    val payload = parse(RenderTreeCases.stackNodes)
+    assertEquals(listOf("k:group", "i:1"), identified(payload.body).map { it.identity })
+    val group = payload.nodes[0] as BodyNode.Stack
+    assertEquals("small", group.gap)
+    assertEquals("start", group.align)
+    val children = identified(group.body)
+    assertEquals(listOf("i:0", "i:1", "k:b", "i:3", "i:4", "i:5", "i:6"), children.map { it.identity })
+    // A child the stack cannot hold is drawn as unsupported, under its identity.
+    val drawn = layoutChildren("stack", children)
+    assertEquals(
+      listOf("text", "chip", "chip", "button", "card in stack", "stack in stack", "list in stack"),
+      drawn.map { it.node.typeName },
+    )
+    assertEquals(children.map { it.identity }, drawn.map { it.identity })
+    // A container without rules draws every child as it is.
+    assertEquals("card", layoutChildren("card", children).map { it.node.typeName }[4])
+    // The primary action inside a stack is found.
+    assertEquals("h3", RenderModel.primaryActionOf(payload.body)?.onTap)
+    val plain = payload.nodes[1] as BodyNode.Stack
+    assertEquals(1, plain.body.size)
+    assertNull(plain.gap)
+    assertNull(plain.align)
+  }
+
+  @Test
   fun malformedJsonParsesToNull() {
     assertNull(RenderPayload.parse(RenderTreeCases.notJson))
     assertNull(RenderPayload.parse(RenderTreeCases.emptyObject))

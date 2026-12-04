@@ -32,6 +32,8 @@ sealed class BodyNode {
   object Spacer : BodyNode()
   data class Toggle(val label: String, val value: Boolean, val onChange: String) : BodyNode()
   data class Card(val body: List<KeyedNode>) : BodyNode()
+  /** Children top to bottom as one group; `gap` and `align` are tokens, null when omitted. */
+  data class Stack(val body: List<KeyedNode>, val gap: String?, val align: String?) : BodyNode()
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
   data class Icon(val name: String, val color: String?, val size: String?) : BodyNode()
@@ -67,6 +69,28 @@ sealed class BodyNode {
     val onTap: String,
   ) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
+
+  /** The node's type as the payload names it. */
+  val typeName: String
+    get() = when (this) {
+      is Text -> "text"
+      is Metric -> "metric"
+      is ListView -> "list"
+      is Button -> "button"
+      is ProgressRing -> "progressRing"
+      Spacer -> "spacer"
+      is Toggle -> "toggle"
+      is Card -> "card"
+      is Stack -> "stack"
+      is SectionHeader -> "sectionHeader"
+      Divider -> "divider"
+      is Icon -> "icon"
+      is Image -> "image"
+      is Slider -> "slider"
+      is Stepper -> "stepper"
+      is Chip -> "chip"
+      is Unknown -> type
+    }
 }
 
 /** A body node with the identity the payload gave it, if any. */
@@ -111,6 +135,29 @@ fun uniqueIdentities(identities: List<String>): List<String> {
 /** The nodes of a body with their identities. */
 fun identified(body: List<KeyedNode>): List<IdentifiedNode> =
   rowIdentities(body.map { it.key }).zip(body) { identity, keyed -> IdentifiedNode(identity, keyed.node) }
+
+/**
+ * What the layout containers hold, the rules of the render-tree schema
+ * (`layout.ts` of @wearjs/ui). A stack holds every node except the ones it
+ * refuses.
+ */
+object Containment {
+  val STACK_REFUSES = setOf("stack", "card", "list")
+}
+
+/**
+ * The children a container draws, in order, under their identities: a child
+ * the container cannot hold becomes an unknown node named "<type> in <container>",
+ * which the screen draws as unsupported. A container without rules (a card)
+ * draws every child.
+ */
+fun layoutChildren(container: String, body: List<IdentifiedNode>): List<IdentifiedNode> {
+  if (container != "stack") return body
+  return body.map { child ->
+    val type = child.node.typeName
+    if (type in Containment.STACK_REFUSES) IdentifiedNode(child.identity, BodyNode.Unknown("$type in stack")) else child
+  }
+}
 
 /**
  * Consecutive chips form one run, drawn as one wrapping row; every other node is a
@@ -369,6 +416,11 @@ data class RenderPayload(
         node.getString("onChange"),
       )
       "card" -> BodyNode.Card(parseBody(node.getJSONArray("body")))
+      "stack" -> BodyNode.Stack(
+        parseBody(node.getJSONArray("body")),
+        node.optString("gap", null),
+        node.optString("align", null),
+      )
       "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
       "divider" -> BodyNode.Divider
       "icon" -> BodyNode.Icon(
@@ -520,12 +572,13 @@ class RenderModel {
     fun mismatchText(debuggable: Boolean, debugText: String): String =
       if (debuggable) debugText else CANNOT_START
 
-    /** The button marked as the primary action, also inside a card. */
+    /** The button marked as the primary action, also inside a card or a stack. */
     fun primaryActionOf(body: List<KeyedNode>): BodyNode.Button? {
       for (keyed in body) {
         when (val node = keyed.node) {
           is BodyNode.Button -> if (node.primaryAction) return node
           is BodyNode.Card -> primaryActionOf(node.body)?.let { return it }
+          is BodyNode.Stack -> primaryActionOf(node.body)?.let { return it }
           else -> {}
         }
       }
