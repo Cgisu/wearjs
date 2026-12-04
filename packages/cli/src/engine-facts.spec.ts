@@ -19,11 +19,9 @@ const check = (code: string, engines: ('quickjs' | 'rhino')[] = ['rhino']): Engi
 const messages = (code: string): string[] => check(code).map(finding => finding.message)
 
 describe('ENGINE_FACTS', () => {
-  // The facts measured in Rhino 1.7.15.1 at the shell's language level. The
-  // probe files of the conformance set (expected/facts.*.json) replace this
-  // list as the reference once they exist; until then no probe has run in
-  // QuickJS, so no entry may name it.
-  it('holds what the Rhino probes showed missing, and nothing for QuickJS', () => {
+  // The facts the probes of the conformance set measured; conformance.spec.ts
+  // checks each entry against the probe results (expected/facts.*.json).
+  it('holds what the probes showed missing', () => {
     expect(ENGINE_FACTS.map(fact => `${fact.kind} ${fact.name}`)).toEqual([
       'global Proxy',
       'global Reflect',
@@ -40,7 +38,12 @@ describe('ENGINE_FACTS', () => {
       'regexp-syntax named-group',
       'regexp-syntax lookbehind',
     ])
-    for (const fact of ENGINE_FACTS) expect(fact.missing).toEqual(['rhino'])
+    const lackedByEach = ['queueMicrotask', 'structuredClone', 'Intl', 'TextEncoder', 'URL']
+    for (const fact of ENGINE_FACTS) {
+      expect(fact.missing).toEqual(
+        lackedByEach.includes(fact.name) ? ['quickjs', 'rhino'] : ['rhino'],
+      )
+    }
   })
 
   it('maps each platform to the engine of its shell', () => {
@@ -127,7 +130,7 @@ describe('checkEngineSupport', () => {
     ])
   })
 
-  it('checks only the engines it is given: QuickJS has no measured gaps yet', () => {
+  it('checks only the engines it is given', () => {
     const code = 'var a = /x/u; new Proxy({}, {}); [].findLast(f);'
     expect(check(code, ['quickjs'])).toEqual([])
     expect(check(code, [])).toEqual([])

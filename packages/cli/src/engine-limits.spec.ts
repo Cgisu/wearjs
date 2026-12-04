@@ -12,6 +12,7 @@ import {
   wearPolicyTestsSwift,
 } from './platforms/watchos-policy'
 import { wearShimC, wearShimH } from './platforms/watchos-shim'
+import { buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 
 /**
@@ -27,8 +28,6 @@ import { wearRuntimeSwift } from './platforms/watchos-swift'
  * values, text that must arrive unchanged, the error message, the job drain,
  * the argument limit and the stack limit entered through a call.
  */
-
-const QUICKJS_DIR = path.join(__dirname, '..', 'assets', 'quickjs')
 
 const checkC = `#include <pthread.h>
 #include <stdio.h>
@@ -477,19 +476,8 @@ int main(int argc, char **argv) {
 }
 `
 
-/** Why a native step cannot run on this machine, or undefined when it can. */
-const unavailable = (tools: string[][]): string | undefined => {
-  if (process.platform !== 'darwin') return 'needs macOS'
-  for (const args of tools) {
-    if (spawnSync('xcrun', args, { stdio: 'ignore' }).status !== 0) {
-      return `needs Xcode (xcrun ${args.join(' ')} failed)`
-    }
-  }
-  return undefined
-}
-
-const cReason = unavailable([['--find', 'clang']])
-const swiftReason = unavailable([
+const cReason = nativeUnavailable([['--find', 'clang']])
+const swiftReason = nativeUnavailable([
   ['--find', 'swiftc'],
   ['--find', 'xctest'],
 ])
@@ -561,37 +549,8 @@ describe('watchos engine stack', () => {
 
   /** Builds the check program with the shim and the vendored QuickJS. */
   const buildCheck = (dir: string, binary: string, flags: string[]): void => {
-    fs.writeFileSync(path.join(dir, 'WearShim.h'), wearShimH)
-    fs.writeFileSync(path.join(dir, 'WearShim.c'), wearShimC)
     fs.writeFileSync(path.join(dir, 'check.c'), checkC)
-    const version = fs.readFileSync(path.join(QUICKJS_DIR, 'VERSION'), 'utf8').trim()
-    const sources = fs
-      .readdirSync(QUICKJS_DIR)
-      .filter(name => name.endsWith('.c'))
-      .map(name => path.join(QUICKJS_DIR, name))
-    const build = spawnSync(
-      'xcrun',
-      [
-        'clang',
-        ...flags,
-        '-w',
-        `-DCONFIG_VERSION="${version}"`,
-        '-D_GNU_SOURCE',
-        '-I',
-        QUICKJS_DIR,
-        '-I',
-        dir,
-        ...sources,
-        path.join(dir, 'WearShim.c'),
-        path.join(dir, 'check.c'),
-        '-lm',
-        '-lpthread',
-        '-o',
-        binary,
-      ],
-      { encoding: 'utf8', timeout: 240_000 },
-    )
-    if (build.status !== 0) throw new Error(`clang failed:\n${build.stderr}${build.stdout}`)
+    buildQuickJsProgram({ dir, binary, program: [path.join(dir, 'check.c')], flags })
   }
 
   runC(

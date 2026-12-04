@@ -1,0 +1,28 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  },
+  { "heartRate": "72" },
+  { "render": 2, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
+  { "selected": "swim" },
+  { "rendersAfterStale": 2 },
+  {
+    "render": 3,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  },
+  { "render": 4, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
+  {
+    "render": 5,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  }
+]

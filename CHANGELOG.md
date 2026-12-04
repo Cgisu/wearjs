@@ -225,6 +225,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `ENGINE_FACTS` lists `queueMicrotask`, `structuredClone`, `Intl`,
+  `TextEncoder` and `URL` as missing in QuickJS as well, as the probes of
+  the conformance set measured; `wear sync` now reports them for a
+  watchOS-only project too.
 - watchOS: the shell enters the script only by evaluating a whole script
   file (`bootstrap.js`, the developer-tools transport, the app bundle) or by
   calling a global function with argument values: plugin answers, events,
@@ -431,6 +435,25 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- An engine conformance set in `packages/cli/conformance/`: a scripted
+  shell (`driver.js`) and one scenario each for the starter, the workouts
+  and Tempo examples and the runtime contract (bridge answers, failures,
+  timeouts, timers, fetch, text fidelity, navigation, store updates, a
+  relaunch from the snapshot, the developer-tools transport), run on the
+  release and the development bundle with each shell's `bootstrap.js`. The
+  transcripts are stored from a run in Node and must be reproduced by
+  QuickJS (a C harness with the watchOS shim, built and run by
+  `conformance-quickjs.spec.ts` on macOS) and by Rhino (a JVM test in a
+  Wear OS project that `packages/cli/scripts/conformance-project.mjs`
+  prepares). Probes of the standard library and of regular expressions,
+  and a fixture of language behaviour after the ES5 lowering, are stored
+  per engine (`expected/facts.quickjs.json`, `expected/facts.rhino.json`);
+  a spec checks `ENGINE_FACTS` against them and that every standard
+  function the runtime packages call has a probe.
+- Every generated Wear OS project has `WearBundleSmokeTest`, a JVM test that
+  runs the project's own `bootstrap.js` and `app/app.js` in Rhino with the
+  shell's engine code and checks that the app renders a payload of the
+  shell's schema version without an error.
 - `WEAR_VERSIONS` in `@wearjs/core`: the bridge, render-tree schema and
   developer-tools protocol versions of a release, the one source of
   `BRIDGE_VERSION`, `SCHEMA_VERSION` and `DEVTOOLS_PROTOCOL_VERSION`.

@@ -47,6 +47,7 @@ import {
 } from './wearos-devchannel'
 import {
   wearEngineCallTestKt,
+  wearBundleSmokeTestKt,
   wearEngineTestKt,
   wearPolicyKt,
   wearPolicyTestKt,
@@ -1136,6 +1137,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
         { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
         { path: `${testDir}/WearEngineCallTest.kt`, content: wearEngineCallTestKt() },
+        { path: `${testDir}/WearBundleSmokeTest.kt`, content: wearBundleSmokeTestKt() },
         // The enabled plugins' sources, tests and resources, and the files of the
         // host features they ask for; `wear sync` deletes them when a capability
         // is turned off again. The phone's MainActivity is the app's and stays.

@@ -247,8 +247,10 @@ jobs:
         # error codes, the image cache) build for macOS and run with xctest.
         # The runtime spec builds the generated runtime for macOS and runs an
         # app through it: bridge calls, failures with their codes, a timer, a
-        # tap and an unhandled rejection.
-        run: npx jest --selectProjects cli -- packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts
+        # tap and an unhandled rejection. The conformance spec runs the
+        # conformance set in QuickJS and compares each transcript with the
+        # stored one.
+        run: npx jest --selectProjects cli -- packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts packages/cli/src/conformance-quickjs.spec.ts
 
   watchos-interaction:
     # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a

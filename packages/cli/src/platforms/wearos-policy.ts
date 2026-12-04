@@ -47,3 +47,7 @@ export const wearEngineTestKt = (packageName: string = SHELL_PACKAGE): string =>
  */
 export const wearEngineCallTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/WearEngineCallTest.kt'), packageName)
+
+/** The project's own bootstrap.js and app/app.js, run in the engine with a host that answers every call. */
+export const wearBundleSmokeTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/test/WearBundleSmokeTest.kt'), packageName)

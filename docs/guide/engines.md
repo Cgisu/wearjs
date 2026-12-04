@@ -16,6 +16,8 @@ The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app
 
 Write modern JavaScript. Arrow functions, classes, default and destructured parameters, spread, optional chaining (`?.`), nullish coalescing (`??`), template literals, `async` and `await`, and generators are rewritten by stage 1 or 2, so they work on each engine. The starter app uses `??` (`params.workout ?? '-'`), and the tutorial app uses array spread and an `async` function.
 
+Two things behave differently after the rewrite, on each engine. An instance of a class that extends `Error` is an `Error` and keeps its `name`, but it is not an `instanceof` that class: tell your own errors apart by `name` or by a `code` property. And a getter of a parent class that is read through `super` does not see the instance's fields.
+
 The pipeline rewrites syntax only. It adds no library functions, so what the engines provide at run time is what the script can call.
 
 ## Run-time APIs
@@ -23,13 +25,14 @@ The pipeline rewrites syntax only. It adds no library functions, so what the eng
 - **No `Proxy` on Wear OS.** Rhino 1.7.15 has no `Proxy`. wearx, the plugin registry, and the UI runtime avoid it, and libraries that need it (reactive state built on `Proxy`, for example) cannot run there. QuickJS has `Proxy`, so code that uses it works on watchOS and fails on Wear OS.
 - **Present on both:** `Promise`, `Map`, `Set`, `Symbol` and `Symbol.iterator` (the ES5 lowering relies on the last), and `JSON`.
 - **Missing on Wear OS.** Rhino 1.7.15.1 has no `Proxy`, `Reflect`, `queueMicrotask`, `structuredClone`, `Intl`, `TextEncoder` or `URL`, no `Symbol.asyncIterator` or `Promise.any`, and no `Array.prototype.findLast` or `String.prototype.matchAll`. Its regular expressions have no `u` flag, no named groups and no lookbehind. `packages/cli/src/engine-facts.ts` holds this list, and `wear sync` checks the bundle against it.
-- **Present on Wear OS** among the functions probed: `globalThis`; `Promise.all`, `race`, `allSettled` and `finally`; `WeakMap`, `WeakSet`, typed arrays and `BigInt`; `Object.assign`, `entries`, `values`, `fromEntries`, `getOwnPropertyDescriptors` and `hasOwn`; `Array.from`, `of`, `includes`, `find`, `findIndex`, `flat`, `flatMap`, `fill` and `at`; the string methods `includes`, `startsWith`, `endsWith`, `repeat`, `padStart`, `padEnd`, `trimStart`, `trimEnd`, `replaceAll`, `codePointAt`, `normalize` and `at`.
-- **Not established for watchOS.** No such list has been measured for QuickJS yet, so `wear sync` reports nothing for a project with only the watchOS platform. A library function that a package depends on should be checked on a simulator before it is relied on.
+- **Present on Wear OS** among the functions probed: `globalThis`; `Promise.all`, `race`, `allSettled` (with one fault, below) and `finally`; `WeakMap`, `WeakSet`, typed arrays and `BigInt`; `Object.assign`, `entries`, `values`, `fromEntries`, `getOwnPropertyDescriptors` and `hasOwn`; `Array.from`, `of`, `includes`, `find`, `findIndex`, `flat`, `flatMap`, `fill` and `at`; the string methods `includes`, `startsWith`, `endsWith`, `repeat`, `padStart`, `padEnd`, `trimStart`, `trimEnd`, `replaceAll`, `codePointAt`, `normalize` and `at`.
+- **Missing on watchOS.** QuickJS has no `queueMicrotask`, `structuredClone`, `Intl`, `TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams`, `AbortController`, `atob` or `btoa`, and no `Error.captureStackTrace`. All but the last are missing on Wear OS as well. `wear sync` reports the use of `queueMicrotask`, `structuredClone`, `Intl`, `TextEncoder` and `URL` for either platform.
+- **A fault on Wear OS.** `Promise.allSettled` gives a rejected entry the status `rejected` with a space in front of it. Read the entry's `reason`, or compare `status.trim()`.
 - **No Java or Swift classes.** The Wear OS script scope is Rhino's safe standard scope, and a class shutter hides every Java class from scripts, including the Java exception behind a caught error. Scripts cannot reach host-language APIs. Native functionality goes through plugins.
 
 ## Checked at build time
 
-`wear sync` parses the lowered script and compares it with the list above, for the engines of the platforms the project has added. A project with several platforms is checked for each of them, even when one platform is synced: the same script goes to all of them. Only Rhino has measured gaps so far.
+`wear sync` parses the lowered script and compares it with the list above, for the engines of the platforms the project has added. A project with several platforms is checked for each of them, even when one platform is synced: the same script goes to all of them. The lists come from one set of probes that runs in each engine as its shell creates it (`packages/cli/conformance`); a spec compares the table `wear sync` uses with their results.
 
 | What the script contains                                                                       | Result                                                                                                                               |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

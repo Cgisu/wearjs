@@ -6,9 +6,10 @@ import type { SourceMapIndex } from './source-map'
  * What the watch engines lack, and the build-time check of a bundle against
  * it. QuickJS runs the script on watchOS and Rhino 1.7.15.1 on Wear OS.
  *
- * The table holds what was measured, nothing more: the Rhino column comes
- * from probes run in Rhino's own shell at the language level the Wear OS
- * shell sets. No probe has run in QuickJS yet, so no entry names it.
+ * The table holds what was measured, nothing more: the probes of the
+ * conformance set (packages/cli/conformance/probes.js) ran in each engine as
+ * its shell creates it, and conformance.spec.ts checks every entry against
+ * their results (conformance/expected/facts.<engine>.json).
  * `eslint.config.mjs` reads `ENGINE_FACTS` from this file's text to keep the
  * runtime packages off the same names, so the array stays a plain literal.
  */
@@ -27,11 +28,11 @@ export interface EngineFact {
 export const ENGINE_FACTS: readonly EngineFact[] = [
   { kind: 'global', name: 'Proxy', missing: ['rhino'] },
   { kind: 'global', name: 'Reflect', missing: ['rhino'] },
-  { kind: 'global', name: 'queueMicrotask', missing: ['rhino'] },
-  { kind: 'global', name: 'structuredClone', missing: ['rhino'] },
-  { kind: 'global', name: 'Intl', missing: ['rhino'] },
-  { kind: 'global', name: 'TextEncoder', missing: ['rhino'] },
-  { kind: 'global', name: 'URL', missing: ['rhino'] },
+  { kind: 'global', name: 'queueMicrotask', missing: ['quickjs', 'rhino'] },
+  { kind: 'global', name: 'structuredClone', missing: ['quickjs', 'rhino'] },
+  { kind: 'global', name: 'Intl', missing: ['quickjs', 'rhino'] },
+  { kind: 'global', name: 'TextEncoder', missing: ['quickjs', 'rhino'] },
+  { kind: 'global', name: 'URL', missing: ['quickjs', 'rhino'] },
   { kind: 'static', name: 'Symbol.asyncIterator', missing: ['rhino'] },
   { kind: 'static', name: 'Promise.any', missing: ['rhino'] },
   { kind: 'method', name: 'findLast', missing: ['rhino'] },

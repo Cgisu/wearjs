@@ -1,0 +1,16 @@
+[
+  { "error": true },
+  { "scriptFile": "script exceeded the 10 second execution limit" },
+  { "error": true },
+  { "call": "script exceeded the 10 second execution limit" },
+  { "usableAfterCall": true },
+  { "error": true },
+  { "job": "script exceeded the 10 second execution limit" },
+  { "error": true },
+  { "chain": "script exceeded the 10 second execution limit" },
+  { "chainRan": true },
+  { "error": true },
+  { "recursion": true },
+  { "usableAfterRecursion": true },
+  { "errors": 5 }
+]

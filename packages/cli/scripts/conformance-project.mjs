@@ -1,0 +1,75 @@
+/* global process, console */
+// Prepares a Wear OS project that runs the conformance set in Rhino: the
+// starter project with the wearos platform added and synced, the runs of
+// packages/cli/conformance written into its JVM test resources, and the
+// test class WearConformanceTest beside the shell's own tests. Then, in
+// <out>/platforms/wearos: ./gradlew testDebugUnitTest
+//
+// Usage: node packages/cli/scripts/conformance-project.mjs <out>
+// <out> is a new folder, or a project made by `wear init` that has the
+// wearos platform. Needs the built packages (pnpm build).
+import { execFileSync } from 'node:child_process'
+import * as fs from 'node:fs'
+import { createRequire } from 'node:module'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repo = path.resolve(cli, '..', '..')
+const out = process.argv[2]
+if (!out) {
+  console.error('usage: conformance-project.mjs <out>')
+  process.exit(2)
+}
+const project = path.resolve(out)
+const wear = (...args) =>
+  execFileSync(process.execPath, [path.join(cli, 'bin', 'wear.js'), ...args], {
+    cwd: project,
+    stdio: 'inherit',
+  })
+
+if (!fs.existsSync(path.join(project, 'wear.config.json'))) {
+  fs.mkdirSync(project, { recursive: true })
+  wear('init', 'Conformance', 'com.example.conformance')
+  const modules = path.join(project, 'node_modules', '@wearjs')
+  fs.mkdirSync(modules, { recursive: true })
+  for (const name of ['core', 'ui', 'wearx']) {
+    fs.symlinkSync(path.join(repo, 'packages', name), path.join(modules, name))
+  }
+  wear('add', 'wearos')
+  wear('sync', 'wearos')
+}
+const app = path.join(project, 'platforms', 'wearos', 'app')
+if (!fs.existsSync(app)) {
+  console.error(`${project} has no wearos platform: run "wear add wearos" there first`)
+  process.exit(1)
+}
+
+const inputs = require(path.join(cli, 'conformance', 'inputs.js'))
+const tools = {
+  buildDeviceBundleDetailed: require(path.join(cli, 'dist', 'commands', 'sync.js'))
+    .buildDeviceBundleDetailed,
+  makeBootstrapJs: require(path.join(cli, 'dist', 'platforms', 'shell-bootstrap.js'))
+    .makeBootstrapJs,
+  devTransportScript: require(path.join(cli, 'dist', 'platforms', 'dev-transport-script.js'))
+    .devTransportScript,
+  starterAppJs: require(path.join(cli, 'dist', 'commands', 'init.js')).starterAppJs,
+}
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
+try {
+  const resources = path.join(app, 'src', 'test', 'resources', 'conformance')
+  fs.rmSync(resources, { recursive: true, force: true })
+  inputs.writeRuns(resources, inputs.prepareRuns(tools, work), 'rhino')
+  const tests = path.join(app, 'src', 'test', 'java', 'wearjs', 'shell')
+  fs.mkdirSync(tests, { recursive: true })
+  fs.copyFileSync(
+    path.join(cli, 'conformance', 'rhino', 'WearConformanceTest.kt'),
+    path.join(tests, 'WearConformanceTest.kt'),
+  )
+  console.log(`conformance runs written to ${resources}`)
+} finally {
+  fs.rmSync(work, { recursive: true, force: true })
+}

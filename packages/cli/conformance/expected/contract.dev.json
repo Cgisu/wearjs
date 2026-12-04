@@ -1,0 +1,188 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "plain" } },
+  { "call": "Contract.fail" },
+  {
+    "failure": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "UNAVAILABLE",
+      "plugin": "Contract",
+      "method": "fail"
+    }
+  },
+  { "call": "Contract.unknownCode" },
+  {
+    "unknownCode": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INVALID_RESPONSE",
+      "plugin": "Contract",
+      "method": "unknownCode"
+    }
+  },
+  {
+    "devOnly": {
+      "wearError": true,
+      "error": true,
+      "name": "UnimplementedError",
+      "code": "NOT_IMPLEMENTED",
+      "unimplemented": true
+    }
+  },
+  { "incompatible": "bridge", "scriptVersion": "2" },
+  {
+    "mismatch": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INCOMPATIBLE_SHELL"
+    }
+  },
+  { "call": "Contract.never" },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  { "timeoutBefore": 5 },
+  {
+    "timeout": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "TIMEOUT",
+      "plugin": "Contract",
+      "method": "never"
+    }
+  },
+  { "console": "error: timer error: thrown by a timer" },
+  { "devtools": ["bridge", "bridge", "bridge", "bridge", "log"] },
+  { "timers": ["a", "interval 1", "b", "c", "interval 2", "interval 3"] },
+  { "fetch": "GET https://api.example.com/item" },
+  { "fetch": "GET http://insecure.example.com/" },
+  { "fetch": "GET https://api.example.com/text" },
+  {
+    "fetch": {
+      "json": { "ok": true, "status": 200, "body": { "id": 7, "tags": ["a", "b"] } },
+      "refused": { "error": true, "message": "only https URLs are allowed" },
+      "invalid": { "name": "SyntaxError" }
+    }
+  },
+  { "call": "Contract.text" },
+  { "fetch": "GET https://api.example.com/text-body" },
+  { "textAnswer": { "same": true, "length": 21 } },
+  {
+    "textFetch": {
+      "same": true,
+      "codes": "34,39,92,10,13,8232,8233,97,0,98,60,47,115,99,114,105,112,116,62,55357,56832"
+    }
+  },
+  { "textEvent": { "same": true, "length": 21 } },
+  { "call": "Contract.textArgs" },
+  { "textArgs": { "same": true, "length": 41 } },
+  { "textConsole": true },
+  { "errorsAfterMissingFunctions": 0 },
+  { "call": "Contract.malformed" },
+  {
+    "malformed": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INVALID_RESPONSE",
+      "plugin": "Contract",
+      "method": "malformed"
+    }
+  },
+  { "rendersBefore": 1 },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "count": "1" },
+  { "rendersAfterSame": 2 },
+  { "rendersAfterStale": 2 },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  {
+    "render": 4,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "render": 5, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "countAfterRestore": "1" },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "action",
+      "navigation",
+      "bridge",
+      "render",
+      "bridge"
+    ]
+  },
+  { "hello": { "protocolVersion": 1, "schemaVersion": 1, "platform": "string" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "plain" } },
+  { "devtools": ["bridge", "bridge", "bridge", "bridge", "bridge"] }
+]

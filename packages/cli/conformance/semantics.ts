@@ -1,0 +1,244 @@
+/**
+ * Language behaviour after the stages of a device bundle (esbuild to ES2017,
+ * then the lowering to ES5): each entry of the result is computed with syntax
+ * the engines only see in its lowered form. Every engine must agree with
+ * Node on every value. The results land in `globalThis.__semantics` once the
+ * promise jobs of the evaluation have run.
+ */
+
+const results: Record<string, unknown> = {}
+
+class Shape {
+  constructor(readonly sides: number) {}
+  get kind(): string {
+    return `shape of ${this.sides}`
+  }
+  describe(): string {
+    return `${this.kind}`
+  }
+  static create(sides: number): Shape {
+    return new this(sides)
+  }
+}
+
+class Square extends Shape {
+  constructor(readonly size: number) {
+    super(4)
+  }
+  override get kind(): string {
+    return `square ${this.size}`
+  }
+  override describe(): string {
+    return `${super.describe()} (${super.kind})`
+  }
+}
+
+results.classes = {
+  describe: new Square(2).describe(),
+  instance: new Square(1) instanceof Shape,
+  staticThis: Square.create(3) instanceof Square,
+}
+
+class AppError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message)
+    this.name = 'AppError'
+  }
+}
+
+const caught = (() => {
+  try {
+    throw new AppError('bad', 'E_BAD')
+  } catch (error) {
+    return {
+      instance: error instanceof AppError,
+      error: error instanceof Error,
+      name: (error as AppError).name,
+      message: (error as AppError).message,
+      code: (error as AppError).code,
+      text: String(error),
+    }
+  }
+})()
+results.errorSubclass = caught
+
+function* counter(limit: number): Generator<number> {
+  for (let i = 0; i < limit; i++) yield i
+}
+
+const iterated: string[] = []
+for (const [key, value] of new Map([
+  ['a', 1],
+  ['b', 2],
+])) {
+  iterated.push(`${key}=${value}`)
+}
+for (const value of new Set(['x', 'y', 'x'])) iterated.push(value)
+for (const value of counter(3)) iterated.push(String(value))
+const custom = {
+  *[Symbol.iterator]() {
+    yield 'p'
+    yield 'q'
+  },
+}
+for (const value of custom) iterated.push(value)
+results.iteration = iterated
+
+const base = { a: 1, b: { c: 2 } }
+const merged = { ...base, b: { ...base.b, d: 3 }, e: [...[1, 2], ...new Set([3])] }
+const [first = 'none', , third = 'default', ...rest] = ['one', 'two', undefined, 'four', 'five']
+const { a, missing = 'filled', ...others } = { a: 1, b: 2, c: 3 } as Record<string, unknown>
+results.spreadAndDestructuring = {
+  merged,
+  first,
+  third,
+  rest,
+  a,
+  missing,
+  others,
+  args: Math.max(...[1, 5, 3]),
+}
+
+const zero = parseInt('0', 10)
+const empty = ''.trim()
+const maybe = (value: { deep?: { name?: string } } | undefined): unknown => [
+  value?.deep?.name,
+  value?.deep?.name ?? 'fallback',
+  zero ?? 'zero kept',
+  empty || 'empty replaced',
+]
+results.optional = [maybe(undefined), maybe({}), maybe({ deep: { name: 'n' } })]
+
+results.template = `line ${1 + 1}
+next ${'x'.repeat(3)}`
+
+const closures: (() => number)[] = []
+for (let i = 0; i < 3; i++) closures.push(() => i)
+results.loopClosures = closures.map(fn => fn())
+
+const found: string[] = []
+outer: for (const row of [
+  [1, 2],
+  [3, 4],
+]) {
+  for (const cell of row) {
+    if (cell === 3) break outer
+    found.push(String(cell))
+  }
+}
+results.labelledBreak = found
+
+const holder: { value?: number } = {}
+let stored = 0
+Object.defineProperty(holder, 'value', {
+  get: () => stored * 2,
+  set: (next: number) => {
+    stored = next
+  },
+  enumerable: true,
+  configurable: true,
+})
+holder.value = 21
+results.accessor = { value: holder.value, keys: Object.keys(holder) }
+
+results.dates = {
+  isoUtc: Date.parse('2026-01-02T03:04:05Z'),
+  isoMillis: Date.parse('2026-01-02T03:04:05.678Z'),
+  isoOffset: Date.parse('2026-01-02T03:04:05+02:00'),
+  dateOnly: Date.parse('2026-01-02'),
+  toIso: new Date(Date.UTC(2026, 0, 2, 3, 4, 5)).toISOString(),
+  invalid: isNaN(Date.parse('not a date')),
+}
+
+results.numbers = {
+  fixed: [(1.005).toFixed(2), (0.5).toFixed(0), (1.45).toFixed(1), (123.456).toFixed(1)],
+  binary: (10).toString(2),
+  hex: (255).toString(16),
+  precision: (0.1 + 0.2).toString(),
+  large: String(1e21),
+  small: String(1e-7),
+  negativeZero: String(-0),
+  parse: [parseInt('08'), parseFloat('3.14abc'), Number(''), Number('0x10')],
+}
+
+const people = [
+  { name: 'b', age: 2 },
+  { name: 'a', age: 1 },
+  { name: 'c', age: 2 },
+  { name: 'd', age: 1 },
+  { name: 'e', age: 2 },
+  { name: 'f', age: 1 },
+  { name: 'g', age: 2 },
+  { name: 'h', age: 1 },
+  { name: 'i', age: 2 },
+  { name: 'j', age: 1 },
+  { name: 'k', age: 2 },
+  { name: 'l', age: 1 },
+]
+results.sort = {
+  stable: people
+    .slice()
+    .sort((x, y) => x.age - y.age)
+    .map(person => person.name)
+    .join(''),
+  default: [10, 9, 1, 2].sort(),
+  strings: ['b', 'B', 'a', 'A'].sort(),
+}
+
+results.strings = {
+  compare: ['a' < 'B', 'a' < 'b', 'Z' < 'a', '10' < '9'],
+  case: ['ß'.toUpperCase(), 'İ'.toLowerCase().length],
+  trim: ' \t x \n'.trim(),
+  split: 'a,b,,c'.split(','),
+  slice: 'hello'.slice(-3),
+  codePoint: '😀'.codePointAt(0),
+}
+
+results.json = {
+  undefinedValue: JSON.stringify(undefined) === undefined,
+  inObject: JSON.stringify({ a: undefined, b: NaN, c: Infinity, d: null }),
+  inArray: JSON.stringify([undefined, NaN, () => 1]),
+  nested: JSON.stringify([[1, [2, [3]]], { x: [{}] }]),
+  lineSeparators: JSON.stringify('a b c'),
+  control: JSON.stringify('\u0000\u001f'),
+  indent: JSON.stringify({ a: [1] }, null, 2),
+  parse: JSON.parse('{"a":[1,{"b":null}]}'),
+}
+
+async function steps(): Promise<string[]> {
+  const order: string[] = []
+  order.push('start')
+  const value = await Promise.resolve('resolved')
+  order.push(value)
+  try {
+    await Promise.reject(new AppError('rejected', 'E_REJ'))
+  } catch (error) {
+    order.push(`caught ${(error as AppError).code} ${error instanceof AppError}`)
+  }
+  const all = await Promise.all([1, Promise.resolve(2), new Promise(resolve => resolve(3))])
+  order.push(all.join('+'))
+  const settled = await Promise.allSettled([Promise.resolve('ok'), Promise.reject(new Error('no'))])
+  results.allSettled = settled.map(entry => entry.status)
+  order.push('settled')
+  return order
+}
+
+const sequence: string[] = []
+Promise.resolve().then(() => sequence.push('job 1'))
+sequence.push('sync')
+Promise.resolve().then(() => sequence.push('job 2'))
+
+steps().then(
+  order => {
+    results.async = order
+    results.jobOrder = sequence
+    ;(globalThis as { __semantics?: unknown }).__semantics = results
+  },
+  error => {
+    results.async = `failed: ${String(error)}`
+    ;(globalThis as { __semantics?: unknown }).__semantics = results
+  },
+)

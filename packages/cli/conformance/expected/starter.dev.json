@@ -1,0 +1,71 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  },
+  { "heartRate": "72" },
+  { "render": 2, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
+  { "selected": "swim" },
+  { "rendersAfterStale": 2 },
+  {
+    "render": 3,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  },
+  { "render": 4, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
+  {
+    "render": 5,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Workouts",
+    "nodes": ["metric", "progressRing", "list"]
+  },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "navigation",
+      "action",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "action",
+      "bridge",
+      "action",
+      "navigation",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "navigation",
+      "action",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "navigation",
+      "action",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  { "hello": { "protocolVersion": 1, "schemaVersion": 1 } },
+  { "render": 6, "depth": 1, "canGoBack": true, "title": "Workout", "nodes": ["metric", "button"] },
+  { "devtools": ["bridge", "navigation", "action", "bridge", "render", "bridge"] }
+]
