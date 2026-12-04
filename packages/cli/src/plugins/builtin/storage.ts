@@ -1,6 +1,5 @@
 import type { WearPluginDescriptor } from '../descriptor'
 
-/** Its handler is inline in each runtime until the registration step moves it. */
 export const STORAGE = {
   descriptor: 1,
   name: 'Storage',
@@ -13,7 +12,13 @@ export const STORAGE = {
   ],
   js: { api: 'Storage', dev: 'DevStorage' },
   watchos: {
+    plugin: 'WearStoragePlugin',
+    sources: [{ from: 'native/watchos/WearStoragePlugin.swift' }],
     // The values live in user defaults, which only the app reads (CA92.1).
     privacy: [{ category: 'NSPrivacyAccessedAPICategoryUserDefaults', reasons: ['CA92.1'] }],
+  },
+  wearos: {
+    plugin: 'wearjs.shell.WearStoragePlugin',
+    sources: [{ from: 'native/wearos/WearStoragePlugin.kt' }],
   },
 } as const satisfies WearPluginDescriptor

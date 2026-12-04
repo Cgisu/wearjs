@@ -93,8 +93,10 @@ describe('fetch on watchOS', () => {
 })
 
 describe('storage', () => {
+  const storageSwift = (): string => text(generate('watchos', base), 'WearStoragePlugin.swift')
+
   it('refuses a missing key or a value that is not text on Wear OS, as on watchOS', () => {
-    const kotlin = wearRuntimeKt()
+    const kotlin = text(generate('wearos', base), 'WearStoragePlugin.kt')
     expect(kotlin).toContain('val key = args.opt("key") as? String')
     expect(kotlin).toContain('val value = args.opt("value") as? String')
     for (const id of ['getNeedsKey', 'setNeedsKeyAndValue', 'removeNeedsKey'] as const) {
@@ -103,7 +105,7 @@ describe('storage', () => {
       expect(kotlin).toContain(
         `complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "${message}"))`,
       )
-      expect(wearRuntimeSwift()).toContain(`complete(.fail(.invalidArgument, "${message}"))`)
+      expect(storageSwift()).toContain(`complete(.fail(.invalidArgument, "${message}"))`)
     }
     expect(kotlin).not.toContain('optString("key"')
   })
@@ -116,7 +118,7 @@ describe('storage', () => {
     expect(swift).not.toMatch(/(= |forKey: )"wear\./)
     expect(swift).not.toContain('legacyCategoriesKey')
     expect(swift).not.toContain('migrateCategories')
-    expect(wearRuntimeSwift()).toContain('let prefix = "wear."')
+    expect(storageSwift()).toContain('let prefix = "wear."')
   })
 })
 

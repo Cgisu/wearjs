@@ -523,8 +523,8 @@ describe('capability-gated bridge', () => {
       const source = runtime(platform)
       expect(registry(platform)).toMatch(/(wearjs\.shell\.)?WearHapticsPlugin\.register\(runtime\)/)
       expect(source).not.toContain('Haptics')
-      expect(source).toContain('registerStoragePlugin()')
-      expect(source).toMatch(/private fun(c)? registerStoragePlugin\(\)/)
+      expect(registry(platform)).toMatch(/(wearjs\.shell\.)?WearStoragePlugin\.register\(runtime\)/)
+      expect(source).not.toContain('registerPlugin("Storage")')
       expect(source).not.toContain('registerHealthPlugin()')
     }
     expect(manifest()).toContain('android.permission.VIBRATE')
@@ -533,8 +533,8 @@ describe('capability-gated bridge', () => {
   it('omits a handler, and the VIBRATE permission, when its capability is off', () => {
     for (const platform of ['watchos', 'wearos'] as const) {
       const source = runtime(platform, { haptics: false, storage: false })
-      expect(source).not.toMatch(/registerStoragePlugin\(\)/)
       expect(registry(platform, { haptics: false, storage: false })).not.toContain('Haptics')
+      expect(registry(platform, { haptics: false, storage: false })).not.toContain('Storage')
       expect(source).not.toContain('Haptics.')
       expect(source).not.toContain('UserDefaults')
       expect(source).not.toContain('getSharedPreferences')
@@ -548,7 +548,8 @@ describe('capability-gated bridge', () => {
   it('keeps one handler when only the other is off', () => {
     const swift = runtime('watchos', { storage: false })
     expect(registry('watchos', { storage: false })).toContain('WearHapticsPlugin.register(runtime)')
-    expect(swift).not.toMatch(/registerStoragePlugin\(\)/)
+    expect(registry('watchos', { storage: false })).not.toContain('WearStoragePlugin')
+    expect(swift).not.toContain('UserDefaults')
   })
 
   it('names the fix when a known plugin is disabled', () => {

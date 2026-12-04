@@ -120,11 +120,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
-//#wear if storage
-    registerStoragePlugin()
-//#wear else
-    // storage capability off (wear.config.json capabilities.storage)
-//#wear end
 //#wear if health
     registerHealthPlugin()
 //#wear else
@@ -252,53 +247,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
 
-//#wear if storage
-  // ---- built-in Storage plugin (@wearjs/plugin-storage) ----
-
-  private fun registerStoragePlugin() {
-    val prefs = appContext.getSharedPreferences("wear", Context.MODE_PRIVATE)
-    registerPlugin("Storage") { method, argsJson, complete ->
-      val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
-      // A key and a value are strings, as on watchOS: anything else is refused, not coerced.
-      val key = args.opt("key") as? String
-      when (method) {
-        "get" -> {
-          if (key == null) {
-            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.get needs a key"))
-            return@registerPlugin
-          }
-          val value = prefs.getString(key, null)
-          val result = JSONObject()
-          result.put("value", value ?: JSONObject.NULL)
-          complete(WearResult.json(result.toString()))
-        }
-        "set" -> {
-          val value = args.opt("value") as? String
-          if (key == null || value == null) {
-            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.set needs key and value"))
-            return@registerPlugin
-          }
-          prefs.edit().putString(key, value).apply()
-          complete(WearResult.ok)
-        }
-        "remove" -> {
-          if (key == null) {
-            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.remove needs a key"))
-            return@registerPlugin
-          }
-          prefs.edit().remove(key).apply()
-          complete(WearResult.ok)
-        }
-        "clear" -> {
-          prefs.edit().clear().apply()
-          complete(WearResult.ok)
-        }
-        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Storage.$method is not supported"))
-      }
-    }
-  }
-
-//#wear end
 //#wear if secureStorage
   // ---- built-in SecureStorage plugin (@wearjs/plugin-secure-storage), opt-in ----
 
