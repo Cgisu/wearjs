@@ -118,14 +118,14 @@ and per-platform support for one node.
 
 The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
 
-| Panel       | Shows                                                                                             | Sends                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Tree        | The outline of the latest render with a filter and warning marks, schema details for a node       | `dispatchAction` for a node's handler                       |
-| State       | App state and each named store as a value tree, changed keys, a timeline with diffs               | `setState` / `patchStore` (edit a leaf, restore a snapshot) |
-| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)       | `back`, `navigate` (screen id and JSON params)              |
-| Bridge      | Plugin calls (filtered by plugin and text, arguments, result), native events, slow calls, presets | `emitPluginEvent` (presets, sequences, custom events)       |
-| Console     | Log and error entries, with stacks                                                                | none                                                        |
-| Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                | none                                                        |
+| Panel       | Shows                                                                                                                             | Sends                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Tree        | The outline of the latest render with a filter and warning marks, schema details for a node                                       | `dispatchAction` for a node's handler                                                                             |
+| State       | App state and each named store as a value tree, changed keys, a timeline with diffs                                               | `setState` / `patchStore` (edit a leaf, restore a snapshot)                                                       |
+| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)                                       | `back`, `navigate` (screen id and JSON params)                                                                    |
+| Bridge      | Plugin calls (filtered by plugin, text and failure code, arguments, result), native events, slow calls, presets, answers to calls | `emitPluginEvent` (presets, sequences, custom events), `setPluginAnswer`, `clearPluginAnswers`, `requestFailures` |
+| Console     | Log and error entries, with stacks                                                                                                | none                                                                                                              |
+| Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                                                | none                                                                                                              |
 
 A panel never keeps an optimistic copy: after a command it shows what the app
 reports next. An empty panel says what will appear there and one next step

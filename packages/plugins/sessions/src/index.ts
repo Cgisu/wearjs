@@ -3,6 +3,7 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
+  registerFailures,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
@@ -221,4 +222,13 @@ export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
   },
 })
 
-export { SESSIONS_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(SESSIONS_FAILURES)
+}
+
+export { SESSIONS_FAILURES }

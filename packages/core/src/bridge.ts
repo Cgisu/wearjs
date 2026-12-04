@@ -1,3 +1,4 @@
+import { takeAnswer } from './devtools/answers'
 import { emitDevtools, onDevtoolsCommand } from './devtools/hook'
 import { BridgeNotFoundError, WearError, isBridgeErrorCode } from './errors'
 import { EventEmitter } from './events'
@@ -146,15 +147,10 @@ export class NativeBridge {
       if (options.timeoutMs !== undefined) {
         timer = setTimeout(() => {
           if (this.pending.delete(callbackId)) {
-            this.traceResponse(
-              plugin,
-              method,
-              callbackId,
-              startedAt,
-              redact,
-              undefined,
-              'timed out',
-            )
+            this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, {
+              error: 'timed out',
+              code: 'TIMEOUT',
+            })
             reject(
               new WearError(
                 `${plugin}.${method} timed out after ${options.timeoutMs}ms`,
@@ -178,10 +174,25 @@ export class NativeBridge {
             callbackId,
             args: redact ? REDACTED : args,
           })
+          // An answer the developer tools set replaces the shell's: the
+          // request is not sent.
+          const answer = takeAnswer(plugin, method)
+          if (answer !== undefined) {
+            this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, {
+              error: answer.message,
+              code: answer.code,
+              simulated: true,
+            })
+            this.pending.get(callbackId)?.reject(answer)
+            return
+          }
         }
         this.transport.post(callbackId, plugin, method, JSON.stringify(args))
       } catch (error) {
-        this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, String(error))
+        this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, {
+          error: String(error),
+          code: error instanceof WearError ? error.code : undefined,
+        })
         if (timer !== undefined) {
           clearTimeout(timer)
         }
@@ -225,10 +236,12 @@ export class NativeBridge {
           ? errorMessage
           : ''
         : `Malformed response for ${callbackId}: unknown code ${errorCode}`
-      this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, undefined, message)
-      pending.reject(
-        new WearError(message, known ? errorCode : 'INVALID_RESPONSE', { plugin, method }),
-      )
+      const code = known ? errorCode : 'INVALID_RESPONSE'
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, undefined, {
+        error: message,
+        code,
+      })
+      pending.reject(new WearError(message, code, { plugin, method }))
       return
     }
     try {
@@ -236,15 +249,10 @@ export class NativeBridge {
       this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, data)
       pending.resolve(data)
     } catch {
-      this.traceResponse(
-        plugin,
-        method,
-        callbackId,
-        pending.startedAt,
-        redact,
-        undefined,
-        'malformed',
-      )
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, undefined, {
+        error: 'malformed',
+        code: 'INVALID_RESPONSE',
+      })
       pending.reject(
         new WearError(`Malformed response for ${callbackId}`, 'INVALID_RESPONSE', {
           plugin,
@@ -282,7 +290,7 @@ export class NativeBridge {
     startedAt: number,
     redact: boolean,
     data?: unknown,
-    error?: string,
+    failure?: { error: string; code?: string; simulated?: boolean },
   ): void {
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({
@@ -292,7 +300,9 @@ export class NativeBridge {
         method,
         callbackId,
         data: redact && data !== undefined ? REDACTED : data,
-        error,
+        error: failure?.error,
+        code: failure?.code,
+        simulated: failure?.simulated,
         durationMs: Date.now() - startedAt,
       })
     }

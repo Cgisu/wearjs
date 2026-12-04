@@ -1,4 +1,11 @@
-import { WearError, createBridgePlugin, registerPlugin, sourceOfMessage } from '@wearjs/core'
+import {
+  WearError,
+  createBridgePlugin,
+  registerFailures,
+  registerPlugin,
+  sourceOfMessage,
+} from '@wearjs/core'
+import { SECURE_STORAGE_FAILURES } from './failures'
 
 /** Longest key, in UTF-16 code units. */
 export const MAX_KEY_LENGTH = 128
@@ -154,4 +161,13 @@ export const SecureStorage = registerPlugin<SecureStoragePlugin>('SecureStorage'
   dev: () => new DevSecureStorage(),
 })
 
-export { SECURE_STORAGE_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(SECURE_STORAGE_FAILURES)
+}
+
+export { SECURE_STORAGE_FAILURES }

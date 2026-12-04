@@ -1,4 +1,5 @@
-import { createBridgePlugin, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, registerFailures, registerPlugin } from '@wearjs/core'
+import { HAPTICS_FAILURES } from './failures'
 
 /**
  * Semantic haptic types, mapped to:
@@ -37,4 +38,13 @@ export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
   dev: () => new DevHaptics(),
 })
 
-export { HAPTICS_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(HAPTICS_FAILURES)
+}
+
+export { HAPTICS_FAILURES }

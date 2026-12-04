@@ -40,8 +40,10 @@
   ],
   "sideEffects": [
     "./dist/dev-events.js",
+    "./dist/devtools/answers.js",
     "./dist/devtools/hook.js",
     "./dist/esm/dev-events.js",
+    "./dist/esm/devtools/answers.js",
     "./dist/esm/devtools/hook.js"
   ],
   "scripts": {

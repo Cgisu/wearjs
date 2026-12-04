@@ -3,10 +3,12 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
+  registerFailures,
   registerPlugin,
   reportError,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { BUTTONS_FAILURES } from './failures'
 
 /** The multifunction buttons a watch may have, besides the system's own. */
 export type HardwareButtonId = 'stem1' | 'stem2' | 'stem3'
@@ -148,4 +150,13 @@ export const Buttons = registerPlugin<ButtonsPlugin>('Buttons', {
   },
 })
 
-export { BUTTONS_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(BUTTONS_FAILURES)
+}
+
+export { BUTTONS_FAILURES }

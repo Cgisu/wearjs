@@ -4,8 +4,41 @@ import type {
   RegisterPluginOptions,
   WearPlatform,
 } from './types'
+import { notePlugin, takeAnswer } from './devtools/answers'
+import { emitDevtools } from './devtools/hook'
 import { UnimplementedError, WearError } from './errors'
 import { getPlatform } from './platform'
+
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+let answeredCalls = 0
+
+/**
+ * In the browser preview, the answer the developer tools set for
+ * `plugin.method` (`setPluginAnswer`), traced as the bridge traces a call on
+ * a watch: a rejected promise, or `undefined` when there is none. The
+ * arguments stay out of the trace, since the preview does not know which
+ * calls carry credentials.
+ */
+function answeredInPreview(plugin: string, method: string): Promise<never> | undefined {
+  const answer = takeAnswer(plugin, method)
+  if (answer === undefined) return undefined
+  const callbackId = `${plugin}.${method}.answer-${++answeredCalls}`
+  emitDevtools({ type: 'bridge', phase: 'request', plugin, method, callbackId })
+  emitDevtools({
+    type: 'bridge',
+    phase: 'response',
+    plugin,
+    method,
+    callbackId,
+    error: answer.message,
+    code: answer.code,
+    simulated: true,
+    durationMs: 0,
+  })
+  return Promise.reject(answer)
+}
 
 const resolveImplementation = async <T>(candidate: PluginImplementation<T>): Promise<T> => {
   if (typeof candidate === 'function') {
@@ -72,6 +105,10 @@ export function registerPlugin<T extends object>(
   implementations: PluginImplementations<T>,
   options: RegisterPluginOptions<T> = {},
 ): T {
+  if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+    notePlugin(name)
+  }
+
   const pick = (): PluginImplementation<T> | undefined => {
     const platform = getPlatform()
     if (platform === 'dev') return implementations.dev ?? options.fallback
@@ -106,14 +143,19 @@ export function registerPlugin<T extends object>(
         if (typeof prop === 'symbol' || prop === 'then') {
           return undefined
         }
-        return (...args: unknown[]) =>
-          resolve().then(impl => {
+        return (...args: unknown[]) => {
+          if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+            const answered = answeredInPreview(name, prop)
+            if (answered !== undefined) return answered
+          }
+          return resolve().then(impl => {
             const method = (impl as Record<string, unknown>)[prop]
             if (typeof method !== 'function') {
               throw new UnimplementedError(`${name}.${prop}`, getPlatform())
             }
             return method.apply(impl, args)
           })
+        }
       },
     })
   }

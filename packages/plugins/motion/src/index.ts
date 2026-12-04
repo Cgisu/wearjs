@@ -4,6 +4,7 @@ import {
   getPlatform,
   invalidArgument,
   onDevPluginEvent,
+  registerFailures,
   registerPlugin,
   type PermissionState,
   type PluginListenerHandle,
@@ -276,4 +277,13 @@ export const Motion = registerPlugin<MotionPlugin>('Motion', {
   },
 })
 
-export { MOTION_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(MOTION_FAILURES)
+}
+
+export { MOTION_FAILURES }

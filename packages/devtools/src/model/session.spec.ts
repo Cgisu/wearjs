@@ -415,6 +415,29 @@ describe('bridge', () => {
     expect(session.snapshot.bridge.pending).toBe(1)
   })
 
+  it('records the code of a failure, and marks a call the tools answered', () => {
+    const session = createSession()
+    session.push(request('a', 1))
+    session.push(
+      response('a', {
+        error: 'Storage.get needs a key',
+        code: 'INVALID_ARGUMENT',
+        simulated: true,
+      } as Partial<DevtoolsEvent>),
+    )
+    session.push(request('b', 2))
+    session.push(response('b', { error: 'boom' } as Partial<DevtoolsEvent>))
+    session.push(request('c', 3))
+    // A code on a success is not a failure's code.
+    session.push(response('c', { data: 1, code: 'NATIVE_ERROR' } as Partial<DevtoolsEvent>))
+    const [a, b, c] = session.snapshot.bridge.calls
+    expect(a).toMatchObject({ error: 'Storage.get needs a key', code: 'INVALID_ARGUMENT' })
+    expect(a.simulated).toBe(true)
+    expect(b).not.toHaveProperty('code')
+    expect(b).not.toHaveProperty('simulated')
+    expect(c).not.toHaveProperty('code')
+  })
+
   it('records a response whose request was not seen', () => {
     const session = createSession()
     session.push(response('z', { data: 3 } as Partial<DevtoolsEvent>))
@@ -443,6 +466,90 @@ describe('bridge', () => {
     expect(bridge.calls.map(call => call.id)).toEqual(['c2', 'c3'])
     expect(bridge.events.map(entry => entry.data)).toEqual([2, 3])
     expect(bridge.pending).toBe(2)
+  })
+})
+
+describe("the tools' answers to plugin calls", () => {
+  const tables: DevtoolsEvent = {
+    type: 'failureTables',
+    tables: [
+      {
+        plugin: 'Health',
+        failures: [
+          {
+            id: 'readHeartRateFailed',
+            code: 'NATIVE_ERROR',
+            message: 'Health.readHeartRate failed: {reason}',
+            sites: ['watchos', 'wearos'],
+          },
+        ],
+      },
+    ],
+    plugins: ['Health', 'Haptics'],
+    platform: 'watchos',
+    at: 5,
+  }
+  const rule = {
+    plugin: 'Health',
+    method: 'readHeartRate',
+    answer: { kind: 'permissionDenied' as const },
+    repeat: true,
+    code: 'PERMISSION_DENIED',
+    message: 'Health.readHeartRate failed: permission denied',
+  }
+
+  it('starts with nothing reported', () => {
+    expect(createSession().snapshot.answers).toEqual({
+      reported: false,
+      plugins: [],
+      tables: [],
+      active: [],
+    })
+  })
+
+  it('keeps the tables, the plugins and the platform the app reports', () => {
+    const session = createSession()
+    session.push(tables)
+    expect(session.snapshot.answers).toMatchObject({
+      reported: true,
+      platform: 'watchos',
+      plugins: ['Health', 'Haptics'],
+      tables: [{ plugin: 'Health', failures: [{ id: 'readHeartRateFailed' }] }],
+    })
+    expect(session.snapshot.unknownEvents).toBe(0)
+  })
+
+  it('keeps the answers the app holds, the latest refusal and the latest answer used', () => {
+    const session = createSession()
+    session.push(tables)
+    session.push({ type: 'pluginAnswers', answers: [rule], at: 6 })
+    expect(session.snapshot.answers.active).toEqual([rule])
+    session.push({ type: 'pluginAnswers', answers: [rule], refused: 'no such failure', at: 7 })
+    expect(session.snapshot.answers.refused).toBe('no such failure')
+    session.push({
+      type: 'pluginAnswers',
+      answers: [],
+      used: { plugin: 'Health', method: 'readHeartRate', code: 'PERMISSION_DENIED' },
+      at: 8,
+    })
+    expect(session.snapshot.answers).toMatchObject({
+      reported: true,
+      active: [],
+      used: { plugin: 'Health', method: 'readHeartRate', code: 'PERMISSION_DENIED', at: 8 },
+    })
+    expect(session.snapshot.answers).not.toHaveProperty('refused')
+    session.reset()
+    expect(session.snapshot.answers.reported).toBe(false)
+  })
+
+  it('drops malformed entries of a report', () => {
+    const session = createSession()
+    session.push({
+      type: 'pluginAnswers',
+      answers: [rule, { plugin: 'Health' }, null],
+      at: 1,
+    } as unknown as DevtoolsEvent)
+    expect(session.snapshot.answers.active).toEqual([rule])
   })
 })
 

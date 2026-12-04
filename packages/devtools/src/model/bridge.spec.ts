@@ -83,6 +83,17 @@ describe('filterCalls', () => {
     expect(filterCalls(calls, { text: 'error' }).map(c => c.id)).toEqual(['2'])
   })
 
+  it('filters by the code of a failure', () => {
+    const withCode = [
+      ...calls,
+      call('5', 'Health', 'readHeartRate', {
+        error: 'Health.readHeartRate failed: busy',
+        code: 'NATIVE_ERROR',
+      }),
+    ]
+    expect(filterCalls(withCode, { text: 'native_error' }).map(c => c.id)).toEqual(['5'])
+  })
+
   it('combines both filters', () => {
     expect(
       filterCalls(calls, { plugins: new Set(['Storage']), text: 'set' }).map(c => c.id),

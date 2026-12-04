@@ -1,8 +1,10 @@
 import type {
   ActionOutcome,
   DispatchActionCommand,
+  FailureTableEntry,
   NavigationReason,
   NavigationStackEntry,
+  PluginAnswerRule,
 } from '@wearjs/core/devtools'
 
 /** Where the tree outline and the preview meet: a node of the render payload. */
@@ -269,6 +271,10 @@ export interface BridgeCall {
   readonly args?: unknown
   readonly result?: unknown
   readonly error?: string
+  /** The code the call failed with, when the app reported one. */
+  readonly code?: string
+  /** True when the tools answered the call (`setPluginAnswer`): it never reached the shell or the fallback. */
+  readonly simulated?: boolean
   readonly durationMs?: number
   readonly pending: boolean
   readonly at: number
@@ -318,6 +324,8 @@ export interface SessionSnapshot {
   readonly state: StateModel
   readonly bridge: BridgeModel
   readonly performance: PerformanceStats
+  /** What the app reported about the answers the tools give to plugin calls. */
+  readonly answers: AnswersModel
 }
 
 export type SessionSection =
@@ -360,4 +368,35 @@ export interface Session {
     stack: readonly StackFrame[],
     resolved: readonly (ResolvedFrame | null | undefined)[],
   ): void
+}
+
+/** One plugin's failure table, as the app reported it. */
+export interface ReportedFailureTable {
+  readonly plugin: string
+  readonly failures: readonly FailureTableEntry[]
+}
+
+/**
+ * The answers the tools can give to plugin calls, from the app's
+ * `failureTables` and `pluginAnswers` events.
+ */
+export interface AnswersModel {
+  /** False until the app answered `requestFailures`; an app built before that command never does. */
+  readonly reported: boolean
+  /** The platform the app reported: `watchos`, `wearos`, or `dev` for the browser preview. */
+  readonly platform?: string
+  /** The plugins the app registered, with or without a failure table. */
+  readonly plugins: readonly string[]
+  readonly tables: readonly ReportedFailureTable[]
+  /** The answers the app holds, in the order they were set. */
+  readonly active: readonly PluginAnswerRule[]
+  /** Why the app refused the latest command; cleared by the next change it reports. */
+  readonly refused?: string
+  /** The latest answer a call used up. */
+  readonly used?: {
+    readonly plugin: string
+    readonly method: string
+    readonly code: string
+    readonly at: number
+  }
 }

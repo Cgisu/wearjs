@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import {
   bridgeEventNames,
   bridgePlugins,
@@ -17,6 +17,15 @@ import {
   SENSOR_PRESETS,
 } from '../model'
 import type { BridgeCall, BridgeNativeEvent, PresetChange, PresetRun, SensorPreset } from '../model'
+import {
+  PERMISSION_DENIED_CHOICE,
+  answerCommand,
+  answerMethods,
+  clearAnswerCommand,
+  describeAnswer,
+  failureChoices,
+} from '../model/answers'
+import type { PluginAnswerRule } from '@wearjs/core/devtools'
 import { useDevtools } from './context'
 import EmptyState from './EmptyState.vue'
 import ValueTree from './ValueTree.vue'
@@ -151,6 +160,91 @@ function editPreset(preset: SensorPreset): void {
   const first = preset.eventAt(0, Date.now())
   fillForm(preset.plugin, first.event, first.data)
 }
+
+// Answers to plugin calls: the app reports its failure tables and the answers
+// it holds when asked, and again after each change.
+const answers = computed(() => snapshot.value.answers)
+const requestFailures = (): void => send({ type: 'requestFailures' })
+onMounted(requestFailures)
+// A hello means a new run of the app, or a snapshot: ask again.
+watch(() => snapshot.value.connection.hello?.at, requestFailures)
+
+const answerPlugin = ref('')
+const answerMethod = ref('')
+const answerChoice = ref(PERMISSION_DENIED_CHOICE)
+const answerParams = ref<Record<string, string>>({})
+const answerRepeat = ref(false)
+const answerProblem = ref('')
+const answerPlugins = computed(() => answers.value.plugins)
+const answerMethodNames = computed(() =>
+  answerMethods(answers.value, bridge.value.calls, answerPlugin.value),
+)
+const choices = computed(() =>
+  answerPlugin.value === ''
+    ? []
+    : failureChoices(answers.value, answerPlugin.value, answerMethod.value),
+)
+const chosen = computed(() => choices.value.find(choice => choice.value === answerChoice.value))
+// A choice the list no longer offers falls back to a denied permission.
+watch(choices, list => {
+  if (!list.some(choice => choice.value === answerChoice.value)) {
+    answerChoice.value = PERMISSION_DENIED_CHOICE
+  }
+})
+watch(
+  answerPlugins,
+  list => {
+    if (answerPlugin.value === '' && list.length > 0) answerPlugin.value = list[0]
+  },
+  { immediate: true },
+)
+watch(answerPlugin, () => {
+  answerMethod.value = ''
+  answerParams.value = {}
+  answerProblem.value = ''
+})
+const chosenMessage = computed(() =>
+  chosen.value?.message.replace(/\{method\}/g, answerMethod.value.trim() || '{method}'),
+)
+
+// What the app said about the last change: a refusal, the answer a call
+// used, or else what it holds now. Every report of the answers replaces the
+// line, so a refusal does not stay after a change the app took.
+const answerStatus = ref('')
+watch(
+  () => snapshot.value.answers,
+  (next, previous) => {
+    if (next === previous) return
+    if (next.refused !== undefined) {
+      answerStatus.value = `Refused by the app: ${next.refused}`
+    } else if (next.used !== undefined && next.used !== previous?.used) {
+      answerStatus.value = `${next.used.plugin}.${next.used.method} was answered with ${next.used.code}.`
+    } else if (next.active !== previous?.active) {
+      answerStatus.value =
+        next.active.length === 0
+          ? 'No answers are set.'
+          : `${next.active.length} answer${next.active.length === 1 ? '' : 's'} set.`
+    }
+  },
+)
+
+function setAnswer(): void {
+  const result = answerCommand(answers.value, {
+    plugin: answerPlugin.value,
+    method: answerMethod.value,
+    choice: answerChoice.value,
+    params: answerParams.value,
+    repeat: answerRepeat.value,
+  })
+  if (!result.ok) {
+    answerProblem.value = result.message
+    return
+  }
+  answerProblem.value = ''
+  send(result.value)
+}
+
+const clearAnswer = (rule?: PluginAnswerRule): void => send(clearAnswerCommand(rule))
 </script>
 
 <template>
@@ -218,6 +312,13 @@ function editPreset(preset: SensorPreset): void {
               >
                 {{ callStatus(call) }}
               </span>
+              <span v-if="call.code" class="wd-mono code">{{ call.code }}</span>
+              <span
+                v-if="call.simulated"
+                class="wd-pill answered"
+                title="The developer tools answered this call; it did not reach the shell or the development fallback."
+                >answered</span
+              >
               <span
                 v-if="slow(call)"
                 class="slow"
@@ -244,7 +345,13 @@ function editPreset(preset: SensorPreset): void {
         <p v-else class="wd-note">No arguments.</p>
         <template v-if="selected.error !== undefined">
           <h4 class="sub">Error</h4>
-          <p class="wd-mono error-text">{{ selected.error }}</p>
+          <p class="wd-mono error-text">
+            <template v-if="selected.code">{{ selected.code }}: </template>{{ selected.error }}
+          </p>
+          <p v-if="selected.simulated" class="wd-note">
+            Answered by the developer tools: the call did not reach the shell or the development
+            fallback.
+          </p>
         </template>
         <template v-else-if="!selected.pending">
           <h4 class="sub">Result</h4>
@@ -336,6 +443,110 @@ function editPreset(preset: SensorPreset): void {
             </ul>
           </section>
         </div>
+      </section>
+
+      <section class="answers" :aria-labelledby="`${ids}-answers`">
+        <h3 :id="`${ids}-answers`" class="wd-heading">Answer calls</h3>
+        <p class="wd-note">
+          A call of the method fails with the failure chosen here, the next call or every call until
+          cleared. It does not reach the shell on a watch, or the development fallback in the
+          preview.
+        </p>
+        <p v-if="!answers.reported" class="wd-note">
+          The app has not reported its plugins yet. A development build of this wear.js version
+          reports them when it runs.
+        </p>
+        <ul v-if="answers.active.length > 0" class="answer-list" aria-label="Answers set">
+          <li v-for="rule in answers.active" :key="rule.plugin + '.' + rule.method">
+            <span class="wd-mono answer-text">{{ describeAnswer(rule) }}</span>
+            <button
+              type="button"
+              class="wd-btn"
+              :aria-label="`Clear the answer of ${rule.plugin}.${rule.method}`"
+              @click="clearAnswer(rule)"
+            >
+              Clear
+            </button>
+          </li>
+        </ul>
+        <p class="wd-note answer-status" role="status">{{ answerStatus }}</p>
+        <form
+          v-if="answers.reported && answerPlugins.length > 0"
+          class="form answer-form"
+          novalidate
+          @submit.prevent="setAnswer"
+        >
+          <label class="field">
+            <span>Plugin</span>
+            <select v-model="answerPlugin" class="wd-input wd-mono" aria-label="Plugin to answer">
+              <option v-for="name in answerPlugins" :key="name" :value="name">{{ name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Method</span>
+            <input
+              v-model="answerMethod"
+              class="wd-input wd-mono"
+              type="text"
+              :list="`${ids}-answer-methods`"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="readHeartRate"
+              aria-label="Method to answer"
+            />
+          </label>
+          <datalist :id="`${ids}-answer-methods`">
+            <option v-for="name in answerMethodNames" :key="name" :value="name"></option>
+          </datalist>
+          <label class="field data-field">
+            <span>Failure</span>
+            <select
+              v-model="answerChoice"
+              class="wd-input wd-mono"
+              aria-label="Failure to answer with"
+            >
+              <option v-for="choice in choices" :key="choice.value" :value="choice.value">
+                {{ choice.label }}
+              </option>
+            </select>
+          </label>
+          <p v-if="chosenMessage" class="wd-mono wd-muted data-field answer-message">
+            {{ chosenMessage }}
+          </p>
+          <label v-for="name in chosen?.params ?? []" :key="name" class="field data-field">
+            <span class="wd-mono">{{ '{' + name + '}' }}</span>
+            <input
+              v-model="answerParams[name]"
+              class="wd-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              :aria-label="`Value for ${name}`"
+            />
+          </label>
+          <fieldset class="data-field answer-repeat">
+            <legend class="wd-muted">Calls</legend>
+            <label><input v-model="answerRepeat" type="radio" :value="false" /> Next call</label>
+            <label
+              ><input v-model="answerRepeat" type="radio" :value="true" /> Every call until
+              cleared</label
+            >
+          </fieldset>
+          <p v-if="answerProblem" class="wd-form-problem data-field" role="alert">
+            {{ answerProblem }}
+          </p>
+          <div class="actions data-field">
+            <button type="submit" class="wd-btn wd-btn-primary">Set answer</button>
+            <button
+              v-if="answers.active.length > 0"
+              type="button"
+              class="wd-btn"
+              @click="clearAnswer()"
+            >
+              Clear all
+            </button>
+          </div>
+        </form>
       </section>
 
       <h3 class="wd-heading">Native events</h3>
@@ -705,5 +916,66 @@ function editPreset(preset: SensorPreset): void {
 
 .custom > summary {
   cursor: pointer;
+}
+
+.code {
+  margin-left: 6px;
+  color: var(--wd-error);
+  font-size: 11px;
+}
+
+.answered {
+  margin-left: 6px;
+}
+
+.answers {
+  border-bottom: 1px solid var(--wd-border);
+}
+
+.answer-list {
+  margin: 0;
+  padding: 0 10px 4px;
+  list-style: none;
+}
+
+.answer-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 2px 0;
+}
+
+.answer-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.answer-status:empty {
+  display: none;
+}
+
+.answer-status {
+  color: var(--wd-fg);
+}
+
+.answer-message {
+  margin: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.answer-repeat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.answer-repeat legend {
+  padding: 0;
 }
 </style>

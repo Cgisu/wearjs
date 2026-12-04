@@ -73,7 +73,7 @@ The tabs, in order:
 | Tree        | The outline of the latest render, with each node's props and the schema entry they come from. A control sends a node's action to the app.                                                                                              |
 | State       | The app state and each named store as a value tree, with the changed keys and a timeline of changes with diffs. Editing a value or restoring a snapshot sends the change to the app.                                                   |
 | Navigation  | The stack from the root to the current screen with its parameters, and the history with the reason for each change; a blocked navigation stands out. It can go back or navigate to a screen with JSON parameters.                      |
-| Bridge      | Plugin calls with arguments, results, and durations, plugin events, and long-pending calls. It sends sensor presets and custom plugin events, which try a handler for a native event without a watch.                                  |
+| Bridge      | Plugin calls with arguments, results, durations and failure codes, plugin events, and long-pending calls. It sends sensor presets and custom plugin events, and answers a plugin call with a failure, without a watch.                 |
 | Console     | `console` output and reported errors, with level and text filters, repeated entries collapsed, and stacks.                                                                                                                             |
 | Performance | Render counts, payload size and render time as charts, and warnings against thresholds: a payload over 8192 bytes, a render over 16 ms, more than 10 renders in a second, a bridge call over 1000 ms, and a call pending over 5000 ms. |
 
@@ -121,6 +121,26 @@ Presets of some plugins are listed last and marked:
 - "Capability off": the capability is off in `wear.config.json`. A development build declares its capabilities to the tools (`wear dev` and `wear sync --dev` do), and a watch build without the capability has no native handler for these events. The browser preview still delivers them to the development fallback.
 - "Not used yet": the app reports plugin calls and none of them went to this plugin. Apps on a watch report their calls; the development fallbacks in the browser preview do not, so this mark appears only in a device session.
 - "Not on watchOS": watchOS gives apps no hardware buttons, so the Buttons presets carry this mark when the app runs on watchOS.
+
+### Answering plugin calls
+
+A failed call shows its code, such as `PERMISSION_DENIED` or `UNAVAILABLE`, next to its status in the Bridge panel: the code the app reads as `error.code`, and the selected call shows the code before the message. The filter box matches codes as well.
+
+Under "Answer calls" the panel makes the calls of one plugin method fail, so that the app's handling of a failure can be tried without a watch that produces it:
+
+- **Plugin** and **Method**: the plugins the app registered, and the method to answer. The method field suggests the methods that the plugin's failure table names and the methods called so far.
+- **Failure**: a denied permission (`PERMISSION_DENIED`), or an entry of the plugin's failure table, the `..._FAILURES` table each plugin package exports (see [Plugins](plugins.md)). Only failures that a shell raises are offered; in a device session, only those that the shell of that platform raises; and an entry whose message names another method is left out. A placeholder of the message other than `{method}`, such as `{reason}`, needs a value.
+- **Calls**: the next call only, or every call until the answer is cleared.
+
+Set answer sends the `setPluginAnswer` command. The app checks it against its own failure tables, then holds the answer, which the panel lists with a Clear button, or refuses it and says why, for example `Storage has no failure "melted" in its failure table.` A plugin the app has not registered, a failure that is not in the plugin's table, a failure only the plugin's JavaScript raises, one the platform's shell never raises, a failure of another method and a placeholder without a value are refused. An answered call rejects with a `WearError` that has the failure's code and message and the call's `plugin` and `method`, as a failure of the shell would; the list of calls marks it "answered", and the panel says when an answer for the next call has been used.
+
+Where an answer applies:
+
+- In a device session (a simulator, an emulator or a watch), the runtime answers the bridge call of that name before it is sent, so the shell never receives it. The method is the bridge method, which for most calls is the method of the plugin's API. A call that a plugin answers in JavaScript without the bridge, such as `Health.checkPermissions` on watchOS, is not answered.
+- In the browser preview there is no bridge. The runtime answers the call of the plugin's API, such as `Storage.get(...)`, before the development fallback runs, and lists the call without its arguments. The other calls of the development fallbacks are still not listed.
+- Answers belong to the running script: a reload of the page, or of the app on a device, forgets them.
+
+A plugin offers its table to the tools with `registerFailures(table)` from `@wearjs/core`, which the built-in plugins call at load inside a `__WEAR_DEV__` check, so that a release bundle holds neither the table nor the code that answers calls. A plugin without a table can still be answered with a denied permission.
 
 ### Picking a node
 

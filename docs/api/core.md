@@ -6,7 +6,7 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerFailures`](#registerfailures), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
 - Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
@@ -212,6 +212,25 @@ function onDevtoolsCommand<T extends DevtoolsCommandType>(
 Handle a command from tools. Returns an unsubscribe. When dev tools are
 disabled the handler is never stored or called.
 
+### `registerFailures`
+
+```ts
+function registerFailures(table: FailureTable<string>): void
+```
+
+Offer the failure table of a plugin to the developer tools, which can then
+answer the plugin's calls with one of its failures. A plugin calls this at
+load in development builds:
+
+```ts
+declare const __WEAR_DEV__: unknown
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) registerFailures(MY_FAILURES)
+```
+
+Written out in place like this, the check leaves the table and the call
+out of a release bundle. A no-op unless developer tools are enabled; a
+second table for the same plugin replaces the first.
+
 ### `registerPlugin`
 
 ```ts
@@ -280,6 +299,14 @@ function resetPlatform(): void
 ```
 
 Clear the cached detection so the next `getPlatform()` re-detects.
+
+### `resetPluginAnswers`
+
+```ts
+function resetPluginAnswers(): void
+```
+
+Forget every table, plugin and answer, and the command handlers (tests, after `resetDevtools`).
 
 ### `setErrorReporter`
 

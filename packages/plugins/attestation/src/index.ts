@@ -1,4 +1,10 @@
-import { createBridgePlugin, getPlatform, invalidArgument, registerPlugin } from '@wearjs/core'
+import {
+  createBridgePlugin,
+  getPlatform,
+  invalidArgument,
+  registerFailures,
+  registerPlugin,
+} from '@wearjs/core'
 import { ATTESTATION_FAILURES } from './failures'
 
 /** Whether the platform's attestation service can be used on this watch. */
@@ -265,4 +271,13 @@ export const Attestation = registerPlugin<AttestationPlugin>('Attestation', {
   dev: () => new DevAttestation(),
 })
 
-export { ATTESTATION_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(ATTESTATION_FAILURES)
+}
+
+export { ATTESTATION_FAILURES }

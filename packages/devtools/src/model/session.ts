@@ -2,9 +2,11 @@ import type {
   ActionEvent,
   BridgeEvent,
   ErrorEvent,
+  FailureTablesEvent,
   HelloEvent,
   LogEvent,
   NavigationEvent,
+  PluginAnswersEvent,
   RenderEvent,
   StateEvent,
 } from '@wearjs/core/devtools'
@@ -12,8 +14,10 @@ import { DEVTOOLS_PROTOCOL_VERSION } from '@wearjs/core/devtools'
 import { SCHEMA_VERSION } from '@wearjs/ui'
 import { parseStack } from './format'
 import { buildTree, countNodes } from './tree'
+import { readAnswers, readFailureTables } from './answers'
 import type {
   ActionEntry,
+  AnswersModel,
   BridgeCall,
   Compatibility,
   BridgeModel,
@@ -95,6 +99,8 @@ export const compatibilityOf = (protocolVersion: number, schemaVersion: number):
   return { ok: true }
 }
 
+const NO_ANSWERS: AnswersModel = { reported: false, plugins: [], tables: [], active: [] }
+
 const initial = (): SessionSnapshot => ({
   version: 0,
   connection: { status: 'waiting', compatibility: { ok: true } },
@@ -109,6 +115,7 @@ const initial = (): SessionSnapshot => ({
   state: { app: null, stores: [] },
   bridge: { calls: [], events: [], pending: 0 },
   performance: EMPTY_PERFORMANCE,
+  answers: NO_ANSWERS,
 })
 
 /**
@@ -363,6 +370,7 @@ export function createSession(options: SessionOptions = {}): Session {
       calls = append(bridge.calls, call, limits.bridge)
     } else if (event.phase === 'response') {
       const error = typeof event.error === 'string' && event.error !== '' ? event.error : undefined
+      const code = typeof event.code === 'string' && event.code !== '' ? event.code : undefined
       const index = findLastIndex(bridge.calls, call => call.id === id && call.pending)
       const base: BridgeCall =
         index === -1
@@ -379,6 +387,8 @@ export function createSession(options: SessionOptions = {}): Session {
         pending: false,
         durationMs: typeof event.durationMs === 'number' ? event.durationMs : undefined,
         ...(error === undefined ? { result: event.data } : { error }),
+        ...(error !== undefined && code !== undefined ? { code } : {}),
+        ...(event.simulated === true ? { simulated: true } : {}),
       }
       if (index === -1) {
         calls = append(bridge.calls, settled, limits.bridge)
@@ -438,6 +448,12 @@ export function createSession(options: SessionOptions = {}): Session {
           break
         case 'error':
           part = onError(event as ErrorEvent)
+          break
+        case 'failureTables':
+          part = { answers: readFailureTables(snapshot.answers, event as FailureTablesEvent) }
+          break
+        case 'pluginAnswers':
+          part = { answers: readAnswers(snapshot.answers, event as PluginAnswersEvent) }
           break
       }
     }
@@ -551,6 +567,8 @@ const KNOWN_TYPES = new Set([
   'bridge',
   'log',
   'error',
+  'failureTables',
+  'pluginAnswers',
 ])
 
 function isEventShape(value: unknown): value is { type: string; at: number } {

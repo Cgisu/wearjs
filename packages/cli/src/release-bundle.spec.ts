@@ -34,6 +34,12 @@ const MARKERS = [
   // Commands of the protocol: one routed by core, one handled by the UI runtime.
   'emitPluginEvent',
   'requestSnapshot',
+  // The answers the tools give to plugin calls: their commands and events.
+  'setPluginAnswer',
+  'clearPluginAnswers',
+  'requestFailures',
+  'pluginAnswers',
+  'failureTables',
   // The JSON conversion of events.
   '[Circular]',
 ]
@@ -213,15 +219,122 @@ describe('the manifests of the runtime packages', () => {
   it.each(RUNTIME_PACKAGES)('%s lists the modules that run code at load', dir => {
     const manifest = readManifest(dir)
     if (dir === 'core') {
-      // In a development build the hook attaches and the event route is installed at load.
+      // In a development build the hook attaches, and the event route and the
+      // handlers of the tools' answers are installed, at load.
       expect(manifest.sideEffects).toEqual([
         './dist/dev-events.js',
+        './dist/devtools/answers.js',
         './dist/devtools/hook.js',
         './dist/esm/dev-events.js',
+        './dist/esm/devtools/answers.js',
         './dist/esm/devtools/hook.js',
       ])
     } else {
       expect(manifest.sideEffects).toBe(false)
     }
+  })
+})
+
+/**
+ * A plugin call that the developer tools answer, on a watch: the app below
+ * reads the heart rate when the test asks and keeps what the call settled
+ * with. The tools' commands arrive the way a shell hands them over, through
+ * `__wearDevtoolsCommand`.
+ */
+const ANSWERED_APP = `
+import { Health } from '@wearjs/plugin-health'
+
+globalThis.settled = []
+globalThis.readNow = () =>
+  Health.readHeartRate().then(
+    () => globalThis.settled.push('ok'),
+    error => globalThis.settled.push(error.code + ': ' + error.message),
+  )
+`
+
+/** Text of the Health plugin's failure table that no other code of the plugin has. */
+const TABLE_TEXT = 'this watch cannot measure heart rate'
+
+interface AnyEvent {
+  type: string
+  [key: string]: any
+}
+
+describe("the tools' answers to plugin calls", () => {
+  let entry: string
+  beforeAll(() => {
+    entry = path.join(project, 'app/answered.js')
+    fs.writeFileSync(entry, ANSWERED_APP)
+  })
+
+  it('leave no failure table and none of their code in a release bundle', () => {
+    const bundle = buildDeviceBundle(project, { entry })
+    expect(bundle).not.toContain(TABLE_TEXT)
+    expect(bundle).not.toContain('setPluginAnswer')
+    expect(bundle).not.toContain('is not raised on')
+  })
+
+  it('answer a call in a development bundle on a watch, before it reaches the shell', async () => {
+    const bundle = buildDeviceBundle(project, { dev: true, entry })
+    expect(bundle).toContain(TABLE_TEXT)
+    const posted: string[] = []
+    const quiet = (): undefined => undefined
+    const context: Record<string, any> = {
+      console: { log: quiet, info: quiet, warn: quiet, debug: quiet, error: quiet },
+      setTimeout,
+      clearTimeout,
+      WearWatchosBridge: {
+        version: 2,
+        postMessage: (_id: string, plugin: string, method: string) =>
+          posted.push(`${plugin}.${method}`),
+      },
+      __wearDevtoolsTransport: { post: quiet },
+    }
+    context.globalThis = context
+    vm.runInNewContext(bundle, context)
+    const events: AnyEvent[] = []
+    context.__WEAR_DEVTOOLS__.subscribe((event: AnyEvent) => events.push(event))
+    const command = (value: object): void => context.__wearDevtoolsCommand(JSON.stringify(value))
+    const answers = (): AnyEvent | undefined =>
+      events.filter(event => event.type === 'pluginAnswers').pop()
+
+    command({ type: 'requestFailures' })
+    const tables = events.find(event => event.type === 'failureTables')
+    expect(tables).toMatchObject({ platform: 'watchos', plugins: ['Health'] })
+    expect(tables?.tables.map((table: { plugin: string }) => table.plugin)).toEqual(['Health'])
+
+    // Only the Wear OS shell raises this one.
+    command({
+      type: 'setPluginAnswer',
+      plugin: 'Health',
+      method: 'readHeartRate',
+      answer: { kind: 'failure', failure: 'noHeartRateSensor' },
+    })
+    expect(answers()?.refused).toBe('Health.noHeartRateSensor is not raised on watchOS.')
+
+    command({
+      type: 'setPluginAnswer',
+      plugin: 'Health',
+      method: 'readHeartRate',
+      answer: {
+        kind: 'failure',
+        failure: 'readHeartRateFailed',
+        params: { reason: 'sensor busy' },
+      },
+    })
+    expect(answers()?.answers).toHaveLength(1)
+
+    await context.readNow()
+    expect(context.settled).toEqual(['NATIVE_ERROR: Health.readHeartRate failed: sensor busy'])
+    expect(posted).not.toContain('Health.readHeartRate')
+    expect(events.filter(event => event.type === 'bridge').pop()).toMatchObject({
+      phase: 'response',
+      code: 'NATIVE_ERROR',
+      simulated: true,
+    })
+
+    // The answer was for the next call only.
+    void context.readNow()
+    expect(posted).toContain('Health.readHeartRate')
   })
 })

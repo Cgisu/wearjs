@@ -288,21 +288,28 @@ export interface PresetUsage {
 /**
  * Remembers the plugins the app has called, from bridge calls only: an event
  * the inspector sends does not count as use. What it has seen stays when the
- * calls are cleared, so the marks do not move during a run or after Clear.
+ * calls are cleared, so the marks do not move during a run or after Clear. A
+ * call the tools answered (`simulated`) is a use of its plugin, but it does
+ * not show that the app reports its calls: the browser preview lists only
+ * those.
  */
 export function createPresetUsage(): {
-  observe(calls: readonly { readonly plugin: string }[]): PresetUsage
+  observe(calls: readonly { readonly plugin: string; readonly simulated?: boolean }[]): PresetUsage
 } {
   const seen = new Set<string>()
+  let reportsCalls = false
   let usage: PresetUsage = { seen: new Set(), reportsCalls: false }
   return {
     observe(calls) {
       const before = seen.size
+      const reported = reportsCalls
       calls.forEach(call => {
-        if (call.plugin !== '') seen.add(call.plugin)
+        if (call.plugin === '') return
+        seen.add(call.plugin)
+        if (call.simulated !== true) reportsCalls = true
       })
-      if (seen.size !== before) {
-        usage = { seen: new Set(seen), reportsCalls: true }
+      if (seen.size !== before || reportsCalls !== reported) {
+        usage = { seen: new Set(seen), reportsCalls }
       }
       return usage
     },

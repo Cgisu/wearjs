@@ -35,7 +35,7 @@ export function bridgeEventNames(events: readonly BridgeNativeEvent[], plugin = 
 export interface CallFilter {
   /** Plugins to show; empty shows all. */
   readonly plugins?: ReadonlySet<string>
-  /** Case-insensitive text matched against `plugin.method`, the status and the error. */
+  /** Case-insensitive text matched against `plugin.method`, the status, the error and its code. */
   readonly text?: string
 }
 
@@ -50,7 +50,7 @@ export function filterCalls(calls: readonly BridgeCall[], filter: CallFilter = {
     if (needle === '') {
       return true
     }
-    const haystack = `${call.plugin}.${call.method} ${callStatus(call)} ${call.error ?? ''}`
+    const haystack = `${call.plugin}.${call.method} ${callStatus(call)} ${call.code ?? ''} ${call.error ?? ''}`
     return haystack.toLowerCase().includes(needle)
   })
   return kept.reverse()

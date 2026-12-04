@@ -167,6 +167,19 @@ describe('createPresetUsage', () => {
     )
   })
 
+  it('does not take a call the tools answered as a sign that the app reports its calls', () => {
+    const usage = createPresetUsage()
+    const answered = usage.observe([{ plugin: 'Storage', simulated: true }])
+    expect(answered).toEqual({ seen: new Set(['Storage']), reportsCalls: false })
+    expect(presetGroups(SENSOR_PRESETS, answered).some(group => group.status === 'unused')).toBe(
+      false,
+    )
+    expect(usage.observe([{ plugin: 'Storage', simulated: true }, { plugin: 'Haptics' }])).toEqual({
+      seen: new Set(['Storage', 'Haptics']),
+      reportsCalls: true,
+    })
+  })
+
   it('keeps a plugin marked while the inspector sends it events', () => {
     const usage = createPresetUsage().observe([{ plugin: 'Haptics' }])
     const groups = presetGroups(SENSOR_PRESETS, usage)

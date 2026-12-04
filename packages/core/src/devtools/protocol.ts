@@ -93,7 +93,79 @@ export interface BridgeEvent extends EventBase {
   args?: unknown
   data?: unknown
   error?: string
+  /**
+   * On a failed response: the code the call rejected with (`error.code`),
+   * one of `BRIDGE_ERROR_CODES` or `INVALID_RESPONSE`. Absent when the
+   * failure has no code (the request could not be sent).
+   */
+  code?: string
+  /**
+   * On a response: `true` when the developer tools answered the call
+   * (`setPluginAnswer`), so it never reached the shell or the development
+   * fallback.
+   */
+  simulated?: boolean
   durationMs?: number
+}
+
+/** Where a failure of a plugin is raised; see `FailureSite` of `@wearjs/core`. */
+export type FailureSiteName = 'watchos' | 'wearos' | 'dev' | 'js'
+
+/** One entry of a plugin's failure table, as the app reports it. */
+export interface FailureTableEntry {
+  /** The entry's id in the table (`noHeartRateSensor`). */
+  id: string
+  code: string
+  /** The message with its `{name}` placeholders. */
+  message: string
+  sites: FailureSiteName[]
+}
+
+/** The failure tables the app's plugins registered, in answer to `requestFailures`. */
+export interface FailureTablesEvent extends EventBase {
+  type: 'failureTables'
+  tables: { plugin: string; failures: FailureTableEntry[] }[]
+  /** The plugins the app registered, with or without a table. */
+  plugins: string[]
+  /** The platform the app runs on: `watchos`, `wearos` or `dev` (the browser preview). */
+  platform: string
+}
+
+/** What the tools answer a plugin call with; see {@link SetPluginAnswerCommand}. */
+export type PluginAnswer =
+  | {
+      kind: 'failure'
+      /** The id of an entry of the plugin's failure table. */
+      failure: string
+      /** Values for the placeholders of the entry's message; `method` is filled in. */
+      params?: Record<string, string | number>
+    }
+  | { kind: 'permissionDenied' }
+
+/** An answer the app holds for a plugin method. */
+export interface PluginAnswerRule {
+  plugin: string
+  method: string
+  answer: PluginAnswer
+  /** `true`: every call until cleared; `false`: the next call only. */
+  repeat: boolean
+  /** The code and the message the call rejects with. */
+  code: string
+  message: string
+}
+
+/**
+ * The answers the app holds, after every change: a `setPluginAnswer` or a
+ * `clearPluginAnswers`, a refused command, and an answer of the next call
+ * only that a call has used. Also sent in answer to `requestFailures`.
+ */
+export interface PluginAnswersEvent extends EventBase {
+  type: 'pluginAnswers'
+  answers: PluginAnswerRule[]
+  /** Why the command this event follows was refused; absent when it was applied. */
+  refused?: string
+  /** The answer a call has just used, when that is what changed. */
+  used?: { plugin: string; method: string; code: string }
 }
 
 export interface LogEvent extends EventBase {
@@ -121,6 +193,8 @@ export type DevtoolsEvent =
   | BridgeEvent
   | LogEvent
   | ErrorEvent
+  | FailureTablesEvent
+  | PluginAnswersEvent
 
 export interface DispatchActionCommand {
   type: 'dispatchAction'
@@ -159,6 +233,34 @@ export interface SetThemeCommand {
 export interface RequestSnapshotCommand {
   type: 'requestSnapshot'
 }
+/**
+ * Answer the calls of one plugin method with a failure, instead of the shell
+ * on a watch or the development fallback in the browser preview: the next
+ * call, or every call until `clearPluginAnswers`. The failure is an entry of
+ * the plugin's failure table, or `permissionDenied`. The app answers with
+ * `pluginAnswers`, which carries `refused` when it did not apply the command:
+ * a plugin it does not know, a failure that is not in the plugin's table, a
+ * failure of another method, one the platform's shell never raises, or a
+ * placeholder of the message without a value.
+ */
+export interface SetPluginAnswerCommand {
+  type: 'setPluginAnswer'
+  plugin: string
+  method: string
+  answer: PluginAnswer
+  /** `true`: every call until cleared. Default: the next call only. */
+  repeat?: boolean
+}
+/** Remove answers: of one method, of one plugin, or every one when neither is given. */
+export interface ClearPluginAnswersCommand {
+  type: 'clearPluginAnswers'
+  plugin?: string
+  method?: string
+}
+/** The app answers with `failureTables` and `pluginAnswers`. */
+export interface RequestFailuresCommand {
+  type: 'requestFailures'
+}
 
 export type DevtoolsCommand =
   | DispatchActionCommand
@@ -169,6 +271,9 @@ export type DevtoolsCommand =
   | EmitPluginEventCommand
   | SetThemeCommand
   | RequestSnapshotCommand
+  | SetPluginAnswerCommand
+  | ClearPluginAnswersCommand
+  | RequestFailuresCommand
 
 export type DevtoolsCommandType = DevtoolsCommand['type']
 

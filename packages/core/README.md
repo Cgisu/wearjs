@@ -71,6 +71,9 @@ bytes of a payload where the watch engines have no `TextEncoder`.
 `defineFailures(plugin, specs)` is a plugin's failure table: each failure's
 code and message, which the native handlers send unchanged, and
 `table.error(id, params)` builds the `WearError` of an entry.
+`registerFailures(table)`, called inside a `__WEAR_DEV__` check, offers the
+table to the developer tools, which can then answer the plugin's calls with
+one of its failures (`setPluginAnswer`).
 
 `WEAR_VERSIONS` holds the protocol versions of the release: the bridge, the
 render-tree schema and the developer tools. The shell declares its bridge

@@ -456,6 +456,28 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The developer tools answer a plugin call with a failure, in the browser
+  preview and in a device session. Under "Answer calls" the Bridge panel
+  picks a plugin, a method, and a failure of the plugin's failure table or a
+  denied permission (`PERMISSION_DENIED`), for the next call or for every
+  call until cleared. The answered call rejects with a `WearError` of that
+  code and message; on a watch the runtime answers the bridge call before it
+  is sent, and in the preview it answers the call of the plugin's API before
+  the development fallback runs. The app checks each answer against its own
+  tables and refuses, with the reason, a plugin it did not register, a
+  failure outside the plugin's table, one only the plugin's JavaScript
+  raises, one the platform's shell never raises, a failure of another
+  method, and a placeholder without a value. The developer-tools protocol
+  stays at version 1: it gains the commands `setPluginAnswer`,
+  `clearPluginAnswers` and `requestFailures` and the events `pluginAnswers`
+  and `failureTables`. `registerFailures(table)` in `@wearjs/core` offers a
+  table to the tools; each built-in plugin calls it inside a `__WEAR_DEV__`
+  check, so a release bundle holds neither the tables nor the code that
+  answers calls.
+- A `bridge` response event carries the code of a failure (`code`), and
+  `simulated: true` for a call the developer tools answered. The Bridge
+  panel shows the code beside the status and before the message, marks an
+  answered call, and its filter matches codes.
 - `npm create wear@latest` asks for what its flags do not give, in a
   terminal: the folder, the app name, the app id, the language, the watches,
   the plugins, and whether to install the dependencies. It then writes the

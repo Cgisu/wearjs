@@ -312,6 +312,55 @@ describe('NativeBridge developer-tools events', () => {
     expect(bridgeEvents()[1]).toMatchObject({ phase: 'response', error: 'not found' })
   })
 
+  it('records the code a failed call rejects with, and none for a success', async () => {
+    const { bridge, posted } = make()
+    const answers: [string | undefined, string, string?][] = [
+      ['PERMISSION_DENIED', '', 'denied'],
+      ['MELTED', '', 'a code no shell sends'],
+      [undefined, '{nope'],
+      [undefined, '{}'],
+    ]
+    const calls = answers.map(() =>
+      bridge.call('Storage', 'get').catch((error: WearError) => error),
+    )
+    answers.forEach(([code, data, message], i) =>
+      bridge.handleResponse(posted[i].callbackId, data === '' ? undefined : data, code, message),
+    )
+    const settled = await Promise.all(calls)
+    expect(settled.map(value => (value instanceof WearError ? value.code : 'ok'))).toEqual([
+      'PERMISSION_DENIED',
+      'INVALID_RESPONSE',
+      'INVALID_RESPONSE',
+      'ok',
+    ])
+    const responses = bridgeEvents().filter(event => event.phase === 'response')
+    expect(responses.map(event => event.code)).toEqual([
+      'PERMISSION_DENIED',
+      'INVALID_RESPONSE',
+      'INVALID_RESPONSE',
+      undefined,
+    ])
+    expect(Object.keys(responses[3])).not.toContain('code')
+    expect(responses.some(event => 'simulated' in event)).toBe(false)
+  })
+
+  it('records TIMEOUT as the code of a call that timed out', async () => {
+    jest.useFakeTimers()
+    try {
+      const { bridge } = make()
+      const call = bridge.call('Storage', 'get', {}, { timeoutMs: 500 })
+      jest.advanceTimersByTime(600)
+      await expect(call).rejects.toMatchObject({ code: 'TIMEOUT' })
+      expect(bridgeEvents()[1]).toMatchObject({
+        phase: 'response',
+        error: 'timed out',
+        code: 'TIMEOUT',
+      })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('records a redacted call without its arguments and result', async () => {
     const { bridge, posted } = make()
     const call = bridge.call('SignIn', 'signInWithPassword', { hint: 'a' }, { redact: true })

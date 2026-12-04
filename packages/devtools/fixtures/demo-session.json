@@ -198,6 +198,7 @@
     "method": "get",
     "callbackId": "Storage.get.2",
     "error": "storage unavailable",
+    "code": "NATIVE_ERROR",
     "durationMs": 14,
     "at": 1760000000168
   },

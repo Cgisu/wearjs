@@ -1,4 +1,4 @@
-import { createBridgePlugin, invalidArgument, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, invalidArgument, registerFailures, registerPlugin } from '@wearjs/core'
 import { SPEECH_FAILURES } from './failures'
 
 /**
@@ -230,4 +230,13 @@ export const Speech = registerPlugin<SpeechPlugin>('Speech', {
   dev: () => new DevSpeech(),
 })
 
-export { SPEECH_FAILURES } from './failures'
+/** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
+declare const __WEAR_DEV__: unknown
+
+// A development build offers the failure table to the developer tools, which
+// can answer a call with one of its failures; a release bundle leaves both out.
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  registerFailures(SPEECH_FAILURES)
+}
+
+export { SPEECH_FAILURES }
