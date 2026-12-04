@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/wearjs-logo-dark.svg">
+    <img src="docs/assets/logo/wearjs-logo-light.svg" alt="The wear.js logo: a round dial in a rounded-square case between two band ends." width="96" height="96">
+  </picture>
+</p>
+
 # wear.js
 
 A JavaScript runtime for smartwatch apps.
