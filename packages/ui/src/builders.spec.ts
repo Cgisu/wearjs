@@ -41,7 +41,7 @@ describe('builders', () => {
       chip({ label: n, onTap: noop }),
     ]
     const tree = serializeScreen(screen({ title: n, body: nodes }), new HandlerRegistry())
-    expect(validatePayload(renderPayload(tree, false))).toEqual([])
+    expect(validatePayload(renderPayload(tree, false, 1, 0))).toEqual([])
     expect(tree.title).toBe('42')
     expect(JSON.stringify(tree)).not.toMatch(/:42[,}]/)
   })

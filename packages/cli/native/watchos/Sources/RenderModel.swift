@@ -31,15 +31,19 @@ final class RenderModel: ObservableObject {
 
   /// Takes an incoming payload (main thread). Never sends an action: programmatic
   /// path changes must not echo back to JS as a user pop.
+  /// A payload of another schema version is not drawn: it is recorded as a
+  /// schema mismatch, and nothing is drawn after a mismatch.
   func apply(_ incoming: RenderPayload) {
-    guard let depth = incoming.depth, depth >= 0 else {
-      payload = incoming
-      levels = []
-      path = []
-      pendingBacks = 0
-      scroll.forget(levelsAbove: -1)
+    guard incompatibleProtocol == nil else { return }
+    guard incoming.matchesSchema else {
+      recordIncompatible(
+        "schema",
+        message: WearMismatch.debugText(
+          protocolName: "schema", script: String(incoming.version),
+          shell: String(WearGenerated.schemaVersion)))
       return
     }
+    let depth = incoming.level
     if pendingBacks > 0 {
       if depth > path.count {
         // A render from before an earlier pop in a multi-level pop; the view
@@ -94,31 +98,52 @@ final class RenderModel: ObservableObject {
     path = []
     pendingBacks = 0
     scroll.forget(levelsAbove: -1)
+    incompatibleProtocol = nil
+    incompatibleMessage = nil
   }
 
   /// Development builds only: what the screen says when the new script did not load.
   func showReloadFailure() {
-    let json = #"{"version":\#(WearGenerated.schemaVersion),"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"#
+    let json = #"{"version":\#(WearGenerated.schemaVersion),"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false,"renderId":0,"depth":0}"#
     if let payload = try? JSONDecoder().decode(RenderPayload.self, from: Data(json.utf8)) {
       apply(payload)
     }
   }
 #endif
 
-  /// The protocol the script reported it does not share with this shell, if
-  /// any; the mismatch screen reads it.
-  private(set) var incompatibleProtocol: String?
+  /// The protocol the script does not share with this shell, if any: "bridge"
+  /// when the script reported it, "schema" when a payload of another schema
+  /// version arrived. The view shows the mismatch screen instead of the app
+  /// while it is set.
+  @Published private(set) var incompatibleProtocol: String?
+#if DEBUG
+  /// Development builds only: the message the mismatch screen shows.
+  private var incompatibleMessage: String?
+#endif
+
+  /// The text of the mismatch screen: the message with both versions in
+  /// debug builds, a fixed sentence without script text in release builds.
+  var mismatchText: String {
+#if DEBUG
+    return incompatibleMessage ?? WearMismatch.releaseText
+#else
+    return WearMismatch.releaseText
+#endif
+  }
 
   /// Records that the script speaks another version of `protocolName` than
   /// this shell, and logs it: the whole message in debug builds, the protocol
-  /// alone in release builds, which print no script-provided text. Main thread.
+  /// alone in release builds, which print no script-provided text. The first
+  /// mismatch is kept. Main thread.
   func recordIncompatible(_ protocolName: String, message: String) {
-    incompatibleProtocol = protocolName
+    guard incompatibleProtocol == nil else { return }
 #if DEBUG
+    incompatibleMessage = message
     print("[wear] \(message)")
 #else
     print("[wear] incompatible \(protocolName) protocol")
 #endif
+    incompatibleProtocol = protocolName
   }
 
   func send(handlerId: String, value: String? = nil, renderId: Int? = nil) {

@@ -341,12 +341,12 @@ Sent to the renderer on every render.
 
 | Prop        | Kind    | Required | Description                                                                                          |
 | ----------- | ------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| `version`   | number  | yes      | Schema version; a shell refuses payloads newer than it supports.                                     |
+| `version`   | number  | yes      | Schema version; a shell draws only a payload of its own schema version.                              |
 | `screen`    | object  | yes      | The screen node to draw.                                                                             |
 | `canGoBack` | boolean | yes      | True when the navigation stack has somewhere to pop to.                                              |
 | `theme`     | object  | no       | Hex overrides for the semantic palette, keyed by color name; absent means brand defaults.            |
-| `renderId`  | number  | no       | Monotonic id of this render, echoed with each action so JS can route it to the tree that was tapped. |
-| `depth`     | number  | no       | Screens below this one on the navigation stack, 0 at the root.                                       |
+| `renderId`  | number  | yes      | Monotonic id of this render, echoed with each action so JS can route it to the tree that was tapped. |
+| `depth`     | number  | yes      | Screens below this one on the navigation stack, 0 at the root.                                       |
 
 ### Action payload
 

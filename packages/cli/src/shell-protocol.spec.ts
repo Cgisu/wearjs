@@ -22,7 +22,9 @@ const PKG = 'com.example.shell'
 
 describe('watchOS shell protocol', () => {
   it('decodes renderId and echoes it with every action', () => {
-    expect(renderTreeSwift).toContain('let renderId: Int?')
+    // Required: a payload without it does not decode.
+    expect(renderTreeSwift).toContain('  let renderId: Int\n')
+    expect(renderTreeSwift).not.toContain('let renderId: Int?')
     expect(renderModelSwift).toContain(
       'func send(handlerId: String, value: String? = nil, renderId: Int? = nil)',
     )
@@ -37,16 +39,39 @@ describe('watchOS shell protocol', () => {
     expect(renderTreeViewSwift).not.toMatch(/model\.send\(handlerId: onTap\)/)
   })
 
-  it('declares the supported schema version and shows a message above it', () => {
+  it('draws only a payload of its own schema version and shows the mismatch screen otherwise', () => {
     // The number is the generated constant, which is WEAR_VERSIONS.schema.
-    expect(renderTreeSwift).toContain('let supportedSchemaVersion = WearGenerated.schemaVersion')
     expect(wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES))).toContain(
       `static let schemaVersion = ${WEAR_VERSIONS.schema}\n`,
     )
-    expect(renderTreeViewSwift).toContain('payload.version > supportedSchemaVersion')
-    expect(renderTreeViewSwift).toContain('wear sync')
-    expect(renderTreeSwift).toContain('probe.version > supportedSchemaVersion')
-    expect(wearRuntimeSwift()).toContain('let payload = try RenderPayload.decode(from: data)')
+    // Equality, not "newer than": an older version is a mismatch as well.
+    expect(renderTreeSwift).toContain(
+      'var matchesSchema: Bool { version == WearGenerated.schemaVersion }',
+    )
+    expect(renderTreeSwift).toContain('probe.version != WearGenerated.schemaVersion')
+    expect(renderTreeSwift).not.toContain('supportedSchemaVersion')
+    expect(renderTreeSwift).not.toMatch(/version [<>]=? /)
+    expect(renderTreeViewSwift).not.toContain('newer wear.js')
+    // The runtime decodes the payload and stops on another schema version.
+    const render = wearRuntimeSwift().slice(
+      wearRuntimeSwift().indexOf('registerPlugin("Ui")'),
+      wearRuntimeSwift().indexOf('private func saveSnapshot('),
+    )
+    expect(render).toContain('let payload = try RenderPayload.decode(from: data)')
+    expect(render.indexOf('guard payload.matchesSchema else {')).toBeLessThan(
+      render.indexOf('self.model.apply(payload)'),
+    )
+    expect(render).toContain(
+      'self?.handleIncompatible(protocol: "schema", scriptVersion: String(payload.version))',
+    )
+    // The model keeps its own guard for a payload that reaches it another way.
+    const apply = renderModelSwift.slice(
+      renderModelSwift.indexOf('func apply('),
+      renderModelSwift.indexOf('func userSetPath('),
+    )
+    expect(apply).toContain('guard incompatibleProtocol == nil else { return }')
+    expect(apply).toContain('guard incoming.matchesSchema else {')
+    expect(renderTreeViewSwift).toContain('MismatchScreen(text: model.mismatchText)')
   })
 
   it('tints the primary button and toggle with the themed accent', () => {
@@ -95,8 +120,11 @@ describe('Wear OS shell protocol', () => {
   const screen = renderTreeScreenKt(PKG)
 
   it('parses renderId and sends it with every action', () => {
-    expect(model).toContain('val renderId: Int? = null')
-    expect(model).toContain('root.getInt("renderId")')
+    // Required: a payload without it does not parse.
+    expect(model).toContain('  val renderId: Int,\n')
+    expect(model).not.toContain('val renderId: Int?')
+    expect(model).toContain('root.getInt("renderId"),')
+    expect(model).not.toContain('root.has("renderId")')
     expect(model).toContain(
       'fun send(handlerId: String, value: String? = null, renderId: Int? = null)',
     )
@@ -107,13 +135,36 @@ describe('Wear OS shell protocol', () => {
     expect(screen).toContain('renderId: Int?,')
   })
 
-  it('declares the supported schema version and shows a message above it', () => {
-    expect(model).toContain('const val SUPPORTED_VERSION = WearGenerated.SCHEMA_VERSION')
+  it('draws only a payload of its own schema version and shows the mismatch screen otherwise', () => {
     expect(wearGeneratedKt(shellConstants(DEFAULT_CAPABILITIES))).toContain(
       `const val SCHEMA_VERSION = ${WEAR_VERSIONS.schema}\n`,
     )
-    expect(screen).toContain('payload.version > RenderPayload.SUPPORTED_VERSION')
-    expect(screen).toContain('wear sync')
+    // Equality, not "newer than": an older version is a mismatch as well.
+    expect(model).toContain(
+      'val matchesSchema: Boolean get() = version == WearGenerated.SCHEMA_VERSION',
+    )
+    expect(model).toContain('version != null && version != WearGenerated.SCHEMA_VERSION')
+    expect(model).not.toContain('SUPPORTED_VERSION')
+    expect(screen).not.toContain('SUPPORTED_VERSION')
+    expect(screen).not.toContain('newer wear.js')
+    // The runtime stops on another schema version before the model draws anything.
+    const runtime = wearRuntimeKt(PKG)
+    const render = runtime.slice(
+      runtime.indexOf('"render" -> {'),
+      runtime.indexOf('"saveSnapshot" ->'),
+    )
+    expect(render).toContain('if (payload != null && !payload.matchesSchema) {')
+    expect(render).toContain('handleIncompatible("schema", payload.version.toString())')
+    expect(render.indexOf('handleIncompatible(')).toBeLessThan(
+      render.indexOf('model.update(payload)'),
+    )
+    // The model keeps its own guard for a payload that reaches it another way.
+    const update = model.slice(model.indexOf('fun update('), model.indexOf('fun send('))
+    expect(update).toContain('if (incompatibleProtocol.value != null) return')
+    expect(update).toContain('if (!next.matchesSchema) {')
+    expect(screen).toContain(
+      'MismatchScreen(RenderModel.mismatchText(debuggable, model.incompatibleLine))',
+    )
   })
 
   it('maps text roles to type styles and honours button roles', () => {
@@ -128,8 +179,10 @@ describe('Wear OS shell protocol', () => {
 
   it('covers renderId and the version fallback in the parser tests', () => {
     const tests = renderTreeParseTestKt(PKG)
-    expect(tests).toContain('parsesRenderIdWhenPresentAndNullWhenAbsent')
-    expect(tests).toContain('newerVersionThatCannotBeParsedStillReportsItsVersion')
+    expect(tests).toContain('fun parsesRenderIdAndDepth()')
+    expect(tests).toContain('fun aPayloadWithoutRenderIdOrDepthDoesNotDecode()')
+    expect(tests).toContain('fun newerVersionThatCannotBeParsedStillReportsItsVersion()')
+    expect(tests).toContain('fun onlyTheShellsSchemaVersionMatches()')
   })
 })
 

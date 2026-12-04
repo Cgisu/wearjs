@@ -170,11 +170,19 @@ describe('protocol numbers in generated sources', () => {
   it('the renderers read the schema version from the constants', () => {
     const swift = generate('watchos', base)
     const kotlin = generate('wearos', base)
-    expect(text(swift, 'Sources/RenderTree.swift')).toContain(
-      'let supportedSchemaVersion = WearGenerated.schemaVersion',
+    // The decoders compare with the constant, and the reload-failure payloads
+    // the shells build themselves carry it.
+    const swiftDecoder = text(swift, 'Sources/RenderTree.swift')
+    expect(swiftDecoder).toContain('version == WearGenerated.schemaVersion')
+    expect(swiftDecoder).toContain('probe.version != WearGenerated.schemaVersion')
+    expect(text(swift, 'Sources/RenderModel.swift')).toContain(
+      '{"version":\\#(WearGenerated.schemaVersion),',
     )
-    expect(text(kotlin, '/RenderModel.kt')).toContain(
-      'const val SUPPORTED_VERSION = WearGenerated.SCHEMA_VERSION',
+    const kotlinModel = text(kotlin, '/RenderModel.kt')
+    expect(kotlinModel).toContain('version == WearGenerated.SCHEMA_VERSION')
+    expect(kotlinModel).toContain('version != WearGenerated.SCHEMA_VERSION')
+    expect(text(kotlin, '/debug/java/wearjs/shell/WearDevChannel.kt')).toContain(
+      '{"version":${WearGenerated.SCHEMA_VERSION},',
     )
   })
 })

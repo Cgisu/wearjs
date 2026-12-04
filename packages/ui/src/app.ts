@@ -684,8 +684,9 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     try {
       const authored = this.screenDef(screenId).render(this.contextFor(frame.params))
       screen = serializeScreen(authored, registry)
-      // The payload as the shell would get it, without its renderId.
-      text = JSON.stringify(renderPayload(screen, depth > 0, undefined, depth))
+      // The payload as the shell would get it, with renderId 0 in place of
+      // its id, so two renders of the same tree compare equal.
+      text = JSON.stringify(renderPayload(screen, depth > 0, 0, depth))
     } catch (error) {
       // Keep what is on screen (and its handlers) and report the failure,
       // whether the screen function threw or its tree cannot be sent.

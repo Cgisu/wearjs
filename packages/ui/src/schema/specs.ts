@@ -465,7 +465,7 @@ export const PAYLOAD_SPEC = {
   version: {
     kind: 'number',
     required: true,
-    doc: 'Schema version; a shell refuses payloads newer than it supports.',
+    doc: 'Schema version; a shell draws only a payload of its own schema version.',
   },
   screen: { kind: 'object', required: true, doc: 'The screen node to draw.' },
   canGoBack: {
@@ -480,12 +480,12 @@ export const PAYLOAD_SPEC = {
   },
   renderId: {
     kind: 'number',
-    required: false,
+    required: true,
     doc: 'Monotonic id of this render, echoed with each action so JS can route it to the tree that was tapped.',
   },
   depth: {
     kind: 'number',
-    required: false,
+    required: true,
     doc: 'Screens below this one on the navigation stack, 0 at the root.',
   },
 } as const satisfies Record<string, EnvelopeProp>

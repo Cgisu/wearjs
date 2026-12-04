@@ -88,7 +88,13 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       when (method) {
         "render" -> {
           val payload = RenderPayload.parse(argsJson)
-          if (payload != null) {
+          if (payload != null && !payload.matchesSchema) {
+            // A payload of another schema version is a protocol mismatch,
+            // handled as the one the script reports: the mismatch screen, one
+            // log line, and no later bridge request of this script is served.
+            handleIncompatible("schema", payload.version.toString())
+            complete(WearResult.ok)
+          } else if (payload != null) {
             // A render of a script that has been replaced is not drawn.
             val renderer = generation
             mainHandler.post {

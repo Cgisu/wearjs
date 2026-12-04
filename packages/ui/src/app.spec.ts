@@ -11,7 +11,6 @@ import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore, endCollect } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
 import { defineApp, UiHost } from './app'
-import { renderPayload } from './serialize'
 import { resetTheme, defineTheme } from './theme'
 import { BACK_ACTION, RenderPayload, ActionPayload } from './schema/nodes'
 
@@ -446,16 +445,16 @@ describe('WearApp', () => {
   })
 
   describe('render ids', () => {
-    it('numbers each render and keeps renderPayload unchanged without one', async () => {
+    it('numbers each render and sends the id and the depth with every payload', async () => {
       const { host, payloads, last } = makeHost()
       const app = makeApp()
       app.start(host)
-      expect(payloads[0].renderId).toBe(1)
+      expect([payloads[0].renderId, payloads[0].depth]).toEqual([1, 0])
       app.setState({ hr: 70 })
       await flush()
-      expect(last().renderId).toBe(2)
-      const bare = renderPayload(last().screen, false)
-      expect('renderId' in bare).toBe(false)
+      expect([last().renderId, last().depth]).toEqual([2, 0])
+      const sent = JSON.parse(JSON.stringify(last()))
+      expect([sent.renderId, sent.depth]).toEqual([2, 0])
     })
 
     it('runs an action against the render it came from, not the current one', async () => {

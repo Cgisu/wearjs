@@ -537,7 +537,7 @@ key <key> in <screen> is not a string of 1 to 64 characters
 ```
 
 - A list row is identified by its `id`, which is unique within its list. `validatePayload` reports a repeated row id and a repeated key with the paths of both nodes.
-- The watchOS and Wear OS renderers accept payloads with keys and do not yet use them to move rows; a node keeps its position on the watch as before.
+- The watchOS and Wear OS renderers identify a node by its key and a list row by its `id`. A keyed row that is inserted, removed or moved is the same row to SwiftUI and Compose: it keeps its transient state, such as a slider being dragged, and the rows around it are not drawn again as new ones. A node without a key, or with a key a sibling already has, is identified by its position. The scroll position saved for a relaunch is a row index, so after a relaunch the list shows the row at that index.
 
 ## Reusable components with defineGlance
 

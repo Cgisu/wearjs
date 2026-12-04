@@ -43,7 +43,11 @@ const PROBES = [
   'speech',
   'signin',
   'life',
+  'keys',
 ]
+
+/** The rows of the keys probe before anything is inserted. */
+const KEY_ROWS = Array.from({ length: 12 }, (_, i) => `r${String(i + 1).padStart(2, '0')}`)
 
 // Subscriptions and timers that outlive one call; at most one of each.
 const held = {}
@@ -69,6 +73,8 @@ const app = defineApp({
     batches: 0,
     actions: 0,
     events: '',
+    keyRows: KEY_ROWS,
+    keyTaps: {},
   },
   screens: {
     home: ({ navigate }) =>
@@ -631,6 +637,35 @@ const app = defineApp({
         body: [
           WText(`level 2 ${uptime()} n ${state.pings}`),
           WChip({ label: 'Refresh', onTap: () => set({ pings: state.pings + 1 }) }),
+        ],
+      }),
+
+    // Keyed rows: each row shows its own tap count. Insert puts a row at the
+    // top; the rows below keep their keys, their handlers and their counts.
+    keys: ({ set, state }) =>
+      WScreen({
+        title: 'keys',
+        body: [
+          WChip({
+            key: 'insert',
+            label: 'Insert',
+            onTap: () => set({ keyRows: [`n${state.keyRows.length - 11}`, ...state.keyRows] }),
+          }),
+          WChip({
+            key: 'reset',
+            label: 'Reset',
+            onTap: () => set({ keyRows: KEY_ROWS, keyTaps: {} }),
+          }),
+          ...state.keyRows.map(id =>
+            WButton({
+              key: id,
+              label: `${id} taps ${state.keyTaps[id] || 0}`,
+              onTap: () =>
+                app.setState(s => ({
+                  keyTaps: { ...s.keyTaps, [id]: (s.keyTaps[id] || 0) + 1 },
+                })),
+            }),
+          ),
         ],
       }),
   },

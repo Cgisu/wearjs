@@ -2,6 +2,7 @@ import XCTest
 
 final class RenderTreeDecodeTests: XCTestCase {
 
+  /// Decodes a payload as written.
   private func decode(_ json: String) throws -> RenderPayload {
     try RenderPayload.decode(from: Data(json.utf8))
   }
@@ -12,7 +13,7 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(payload.version, 1)
     XCTAssertTrue(payload.canGoBack)
     XCTAssertEqual(payload.screen.title, "Home")
-    let body = payload.screen.body
+    let body = payload.screen.body.map { $0.node }
     XCTAssertEqual(body.count, 14)
 
     guard case let .text(value, _, color) = body[0] else { return XCTFail("text") }
@@ -83,7 +84,7 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testControlPropsAreOptionalAndAMissingBoundStaysNull() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_CONTROL_DEFAULTS__).screen.body
+    let body = try decode(__WEAR_TOKEN_CASE_CONTROL_DEFAULTS__).screen.body.map { $0.node }
 
     guard case let .slider(_, min, max, step, label, color, _) = body[0] else { return XCTFail("slider") }
     XCTAssertNil(min)
@@ -104,7 +105,7 @@ final class RenderTreeDecodeTests: XCTestCase {
     guard case let .chip(_, selected, icon, _) = body[3] else { return XCTFail("chip") }
     XCTAssertNil(selected)
     XCTAssertNil(icon)
-    guard case let .card(cardBody) = body[4], case let .chip(_, nestedSelected, _, _) = cardBody[0]
+    guard case let .card(cardBody) = body[4], case let .chip(_, nestedSelected, _, _) = cardBody[0].node
     else { return XCTFail("card chip") }
     XCTAssertEqual(nestedSelected, false)
   }
@@ -179,9 +180,9 @@ final class RenderTreeDecodeTests: XCTestCase {
   /// a card: the lookup the Wear OS shell runs for its multifunction button.
   /// watchOS needs no lookup, because every button with the flag carries the
   /// Double Tap shortcut, so this only reads the decoded flags.
-  private func primaryAction(in body: [BodyNode]) -> String? {
-    for node in body {
-      switch node {
+  private func primaryAction(in body: [KeyedNode]) -> String? {
+    for keyed in body {
+      switch keyed.node {
       case let .button(_, onTap, _, _, primaryAction) where primaryAction:
         return onTap
       case let .card(nested):
@@ -195,7 +196,7 @@ final class RenderTreeDecodeTests: XCTestCase {
 
   func testThePrimaryActionIsFoundAlsoInsideACard() throws {
     let payload = try decode(__WEAR_TOKEN_CASE_PRIMARY_ACTION_IN_CARD__)
-    guard case let .button(_, _, _, _, plain) = payload.screen.body[0] else { return XCTFail("button") }
+    guard case let .button(_, _, _, _, plain) = payload.screen.body[0].node else { return XCTFail("button") }
     XCTAssertFalse(plain)
     XCTAssertEqual(primaryAction(in: payload.screen.body), "h2")
     let none = try decode(__WEAR_TOKEN_CASE_NO_PRIMARY_ACTION__)
@@ -203,7 +204,7 @@ final class RenderTreeDecodeTests: XCTestCase {
   }
 
   func testIconPropsAreOptionalAndAnUnknownNameStillParses() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_ICON_DEFAULTS__).screen.body
+    let body = try decode(__WEAR_TOKEN_CASE_ICON_DEFAULTS__).screen.body.map { $0.node }
 
     guard case let .icon(_, color, size) = body[0] else { return XCTFail("icon") }
     XCTAssertNil(color)
@@ -217,14 +218,14 @@ final class RenderTreeDecodeTests: XCTestCase {
     guard case let .list(items, _) = body[3] else { return XCTFail("list") }
     XCTAssertNil(items[0].icon)
     XCTAssertEqual(items[0].detail, "d")
-    guard case let .card(cardBody) = body[4], case let .icon(nestedName, nestedColor, _) = cardBody[0]
+    guard case let .card(cardBody) = body[4], case let .icon(nestedName, nestedColor, _) = cardBody[0].node
     else { return XCTFail("card icon") }
     XCTAssertEqual(nestedName, "bell")
     XCTAssertEqual(nestedColor, "accent")
   }
 
   func testImagePropsAreOptionalAndItsSourceIsNotCheckedByTheParser() throws {
-    let body = try decode(__WEAR_TOKEN_CASE_IMAGE_DEFAULTS__).screen.body
+    let body = try decode(__WEAR_TOKEN_CASE_IMAGE_DEFAULTS__).screen.body.map { $0.node }
 
     guard case let .image(src, alt, height, fit, radius) = body[0] else { return XCTFail("image") }
     XCTAssertEqual(src, "assets/a.jpg")
@@ -236,7 +237,7 @@ final class RenderTreeDecodeTests: XCTestCase {
     guard case let .image(outside, _, outsideHeight, _, _) = body[1] else { return XCTFail("image") }
     XCTAssertEqual(outside, "../outside.png")
     XCTAssertEqual(outsideHeight, 40)
-    guard case let .card(cardBody) = body[2], case let .image(_, nestedAlt, _, _, _) = cardBody[0]
+    guard case let .card(cardBody) = body[2], case let .image(_, nestedAlt, _, _, _) = cardBody[0].node
     else { return XCTFail("card image") }
     XCTAssertEqual(nestedAlt, "")
   }
@@ -255,11 +256,11 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   func testParsesNestedCardChildrenRecursively() throws {
     let body = try decode(__WEAR_TOKEN_CASE_NESTED_CARD__).screen.body
 
-    guard case let .card(cardBody) = body[0] else { return XCTFail("card") }
+    guard case let .card(cardBody) = body[0].node else { return XCTFail("card") }
     XCTAssertEqual(cardBody.count, 2)
-    guard case .metric = cardBody[0] else { return XCTFail("metric") }
+    guard case .metric = cardBody[0].node else { return XCTFail("metric") }
     // The nested toggle's handler survived the recursion.
-    guard case let .toggle(_, _, onChange) = cardBody[1] else { return XCTFail("toggle") }
+    guard case let .toggle(_, _, onChange) = cardBody[1].node else { return XCTFail("toggle") }
     XCTAssertEqual(onChange, "h1")
   }
 
@@ -271,25 +272,32 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
 
   func testUnknownNodeTypeBecomesUnknownForForwardCompatibility() throws {
     let payload = try decode(__WEAR_TOKEN_CASE_UNKNOWN_NODE_TYPE__)
-    guard case let .unknown(type) = payload.screen.body[0] else { return XCTFail("unknown") }
+    guard case let .unknown(type) = payload.screen.body[0].node else { return XCTFail("unknown") }
     XCTAssertEqual(type, "somethingNew")
   }
 
-  func testParsesRenderIdWhenPresentAndNullWhenAbsent() throws {
-    XCTAssertEqual(try decode(__WEAR_TOKEN_CASE_WITH_RENDER_ID__).renderId, 7)
-    XCTAssertNil(try decode(__WEAR_TOKEN_CASE_MINIMAL__).renderId)
+  func testParsesRenderIdAndDepth() throws {
+    let minimal = try decode(__WEAR_TOKEN_CASE_MINIMAL__)
+    XCTAssertEqual(minimal.renderId, 1)
+    XCTAssertEqual(minimal.depth, 0)
+    let both = try decode(__WEAR_TOKEN_CASE_WITH_RENDER_ID_AND_DEPTH__)
+    XCTAssertEqual(both.renderId, 3)
+    XCTAssertEqual(both.depth, 1)
   }
 
-  func testParsesDepthWhenPresentAndNullWhenAbsent() throws {
-    XCTAssertEqual(try decode(__WEAR_TOKEN_CASE_WITH_DEPTH__).depth, 2)
-    XCTAssertNil(try decode(__WEAR_TOKEN_CASE_MINIMAL__).depth)
+  /// Every payload of the current schema carries both; there is no drawing
+  /// path for a payload without a stack depth.
+  func testAPayloadWithoutRenderIdOrDepthDoesNotDecode() {
+    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_RENDER_ID_OR_DEPTH__))
+    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_DEPTH__))
+    XCTAssertThrowsError(try decode(__WEAR_TOKEN_CASE_WITHOUT_RENDER_ID__))
   }
 
   func testCacheLevelsKeepsOnePayloadPerDepth() {
-    func at(_ depth: Int?, _ title: String) -> RenderPayload {
+    func at(_ depth: Int, _ title: String) -> RenderPayload {
       RenderPayload(
         version: 1, screen: ScreenNode(title: title, body: []), canGoBack: depth != 0,
-        theme: nil, renderId: nil, depth: depth)
+        theme: nil, renderId: 1, depth: depth)
     }
     let root = at(0, "root")
     let pushed = at(1, "pushed")
@@ -310,14 +318,81 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
     XCTAssertEqual(levels.count, 3)
     XCTAssertEqual(levels[0].screen.title, "deeper")
 
-    XCTAssertTrue(RenderPayload.cacheLevels(levels, at(nil, "legacy")).isEmpty)
+    // A negative depth is the root: the cache holds that payload alone.
+    XCTAssertEqual(RenderPayload.cacheLevels(levels, at(-1, "negative")).map { $0.screen.title }, ["negative"])
   }
 
   func testNewerVersionThatCannotBeParsedStillReportsItsVersion() throws {
     let payload = try decode(__WEAR_TOKEN_CASE_NEWER_VERSION_RESHAPED__)
     XCTAssertEqual(payload.version, 2)
-    XCTAssertTrue(payload.version > supportedSchemaVersion)
+    XCTAssertFalse(payload.matchesSchema)
     XCTAssertTrue(payload.screen.body.isEmpty)
+  }
+
+  /// The schema version must equal the shell's: an older one is a mismatch
+  /// as well, whether or not the payload decodes.
+  func testOnlyTheShellsSchemaVersionMatches() throws {
+    let current = WearGenerated.schemaVersion
+    XCTAssertTrue(try decode(__WEAR_TOKEN_CASE_MINIMAL__).matchesSchema)
+    let older = try decode(
+      #"{"version": \#(current - 1), "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}"#)
+    XCTAssertFalse(older.matchesSchema)
+    let olderReshaped = try decode(#"{"version": \#(current - 1), "screen": "reshaped"}"#)
+    XCTAssertEqual(olderReshaped.version, current - 1)
+    XCTAssertFalse(olderReshaped.matchesSchema)
+    // A payload of the shell's own version that does not decode is an error, not a mismatch.
+    XCTAssertThrowsError(try decode(#"{"version": \#(current), "screen": "reshaped"}"#))
+  }
+
+  func testMismatchTexts() {
+    XCTAssertEqual(
+      WearMismatch.debugText(protocolName: "schema", script: "2", shell: "1"),
+      "wear.js version mismatch: schema protocol, script 2, shell 1. Install one version of every "
+        + "@wearjs package, run \"wear sync\" and build the app again.")
+    XCTAssertEqual(WearMismatch.releaseText, "This app cannot start. Update or reinstall it.")
+  }
+
+  /// Keys as the payload gives them: a valid key is kept; an empty key, a key
+  /// longer than 64 UTF-16 units and a key that is not a string are ignored
+  /// without failing the node. A repeated key is kept by the decoder and
+  /// made unique by rowIdentities.
+  func testDecodesNodeKeys() throws {
+    let longest = String(repeating: "b", count: 64)
+    // 32 characters of two UTF-16 units each: 64 units, the longest key.
+    let runners = String(repeating: "\u{1F3C3}", count: 32)
+    let body = try decode(__WEAR_TOKEN_CASE_KEYED_NODES__).screen.body
+
+    XCTAssertEqual(
+      body.map { $0.key },
+      ["start", nil, "start", nil, nil, nil, "runs", "settings", longest, runners, nil])
+    guard case let .text(value, _, _) = body[5].node else { return XCTFail("text with a numeric key") }
+    XCTAssertEqual(value, "wrong type")
+    XCTAssertEqual(
+      rowIdentities(body.map { $0.key }),
+      [
+        "k:start", "i:1", "i:2", "i:3", "i:4", "i:5", "k:runs", "k:settings", "k:" + longest,
+        "k:" + runners, "i:10",
+      ])
+
+    guard case let .list(items, _) = body[6].node else { return XCTFail("list") }
+    XCTAssertEqual(itemIdentities(items), ["k:x", "k:y", "i:2"])
+
+    guard case let .card(cardBody) = body[7].node else { return XCTFail("card") }
+    XCTAssertEqual(cardBody.map { $0.key }, ["volume", nil])
+    XCTAssertEqual(identified(cardBody).map { $0.identity }, ["k:volume", "i:1"])
+    guard case let .toggle(_, _, onChange) = cardBody[0].node else { return XCTFail("toggle") }
+    XCTAssertEqual(onChange, "k:settings/volume#onChange")
+  }
+
+  func testIdentitiesAreUniqueAcrossAScreen() {
+    XCTAssertEqual(rowIdentities([]), [])
+    XCTAssertEqual(rowIdentities([nil, nil]), ["i:0", "i:1"])
+    // A key that looks like a positional identity stays a key.
+    XCTAssertEqual(rowIdentities(["i:1", nil]), ["k:i:1", "i:1"])
+    // A node keyed "a/k:b" and item "b" of a list keyed "a" compose the same
+    // identity; the second one becomes positional.
+    XCTAssertEqual(
+      uniqueIdentities(["k:a/k:b", "k:a", "k:a/k:b"]), ["k:a/k:b", "k:a", "r:2"])
   }
 
   /// The Kotlin parser returns null here; the Swift decoder throws, and the

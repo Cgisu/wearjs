@@ -75,6 +75,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   function with those values; `WearRuntime.evaluate(_:filename:generation:)`
   is removed. Migration: pass each argument as a `WearArg`, and structured
   data as JSON text the script parses.
+- watchOS: the renderer requires `renderId` and `depth` in every render
+  payload; the render call fails with `invalid render payload` without
+  them. The single-screen view with its own back chevron, drawn for a
+  payload without a depth, is removed: every screen is drawn in the
+  `NavigationStack` that mirrors the JS stack. `RenderPayload.renderId` and
+  `RenderPayload.depth` are `Int`, and `supportedSchemaVersion` is removed.
+  Migration: send payloads made by `defineApp`, which carry both; compare
+  with `WearGenerated.schemaVersion`.
+- watchOS: the renderer draws a payload only when its `version` equals the
+  shell's schema version; an older version is a mismatch as well as a newer
+  one. On a schema mismatch, and after the script reports a bridge
+  mismatch, the app shows one screen instead of its screens. A debug build
+  shows the line that it logs:
+  `wear.js version mismatch: <protocol> protocol, script <a>, shell <b>.`
+  followed by the steps to fix it. A release build shows
+  `This app cannot start. Update or reinstall it.` This screen replaces the
+  message that asked to update the shell. A schema mismatch is logged as a
+  bridge mismatch is, and no later payload is drawn. Migration: install one
+  version of every `@wearjs` package, run `wear sync` and build the app
+  again.
 - Wear OS: a plugin handler completes with one `WearResult`:
   `WearResult.ok`, `WearResult.json(text)` or
   `WearResult.fail(WearErrorCode.X, message)`, where the code is required.
@@ -95,6 +115,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Bool`, `Undefined`); `WEAR_NETWORK_ALLOW` is
   `WearGenerated.NETWORK_ALLOW`. Migration: none for code that does not
   name them; app-owned code reads `WearGenerated.NETWORK_ALLOW`.
+- Wear OS: the shell draws a render only when its schema `version` equals
+  `WearGenerated.SCHEMA_VERSION`; an older version is refused as a newer one
+  is. Instead of "This app was built for a newer wear.js than this shell
+  supports", the shell shows one mismatch screen, for a schema mismatch and
+  for a bridge mismatch the script reported (test tag `wear-mismatch`). A
+  debuggable build shows the sentence that starts with "wear.js version
+  mismatch:" and names the protocol and both versions; a release build
+  shows "This app cannot start. Update or reinstall it." The first mismatch
+  is kept, later renders are not drawn, and a reload of the script clears
+  it. A schema mismatch is logged once (tag `wear`), without versions in a
+  release build. `RenderPayload.SUPPORTED_VERSION` is removed. Migration:
+  install one version of every `@wearjs` package, run `wear sync` and build
+  the app again; code that read `SUPPORTED_VERSION` reads
+  `WearGenerated.SCHEMA_VERSION`.
+- Wear OS: a render payload must carry `renderId` and `depth`; one without
+  either is not parsed and the render call fails with "invalid render
+  payload". A negative `depth` counts as the root. The single-screen layout
+  with a Back button at the end of the list, used for a payload without
+  `depth`, is removed. `RenderPayload.renderId` and `RenderPayload.depth`
+  are `Int`, and `RenderPayload.body` and `BodyNode.Card.body` are lists of
+  `KeyedNode(key, node)`. Migration: none for apps built with `@wearjs/ui`,
+  which sends both with every render; app-owned Kotlin that reads a body
+  reads `.node` of each element.
+- `@wearjs/ui`: `renderId` and `depth` of `RenderPayload` are required, in
+  the type and in `PAYLOAD_SPEC`; `validatePayload` reports
+  `renderId: required` and `depth: required` for a payload without them.
+  Payloads made by `defineApp` carry both, as before. Migration: a custom
+  host or test that builds a payload by hand adds `renderId` and `depth`.
 
 - `WearError` has a documented set of codes: `CANCELLED`, `PERMISSION_DENIED`,
   `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`,
@@ -225,6 +273,23 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - Wear OS: after the script reports that it speaks another protocol version
   (`incompatible`), the shell logs it and drops every later bridge request
   of that script.
+- watchOS and Wear OS: a render whose schema version differs from the
+  shell's is handled as a protocol mismatch the script reports: the
+  mismatch screen, one log line, the `error` event in a development build,
+  and no later bridge request of that script is served. The render call
+  itself is answered.
+- Wear OS: the debug build's "Reload failed" screen carries `renderId` and
+  `depth`, which the parser requires; without them it was not drawn.
+- Wear OS: the renderer uses node keys. Each item of a screen's list is
+  keyed by the identity of its node (`k:<key>` for the first node with that
+  key among its siblings, `i:<index>` otherwise), each entry of a list by its
+  `id` the same way, and the title by `wear:title`; children of a card, the
+  entries of a list in a card and the chips of a row are composed under
+  their identities. A keyed row that moves keeps its state. A repeated,
+  empty, overlong or non-string key is treated as no key, and an item whose
+  identity would repeat another one in the list gets a positional identity,
+  so a payload cannot make the list throw. The saved scroll position stays
+  an item index.
 - Wear OS: the network allow list, the plugins a project has not enabled, the
   protocol versions and the bridge error codes come from the generated
   `wearjs/shell/WearGenerated.kt`.
@@ -398,6 +463,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   time limit. CI runs it on macOS.
 - The Wear OS emulator check has a step for 2,000 awaited plugin calls, an
   unhandled rejection and a chain of promise jobs that the time limit stops.
+- The Wear OS emulator check has a step for keyed rows (the scroll position
+  after the process ends and starts again, a row inserted above keyed rows)
+  and a step for the mismatch screen of a script that renders with another
+  schema version. Its reader of the screen also reads a text that holds a
+  double quote, which the dump writes between single quotes.
 - `pnpm test:emulator:wearos` (`e2e/emulator/wearos.mjs`): a check that
   builds the Wear OS shell from `wear init` projects, installs it on a running
   Wear OS emulator with `wear run`, and drives it with adb. A probe app
@@ -420,10 +490,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   payload and the first one of a render is reported. `WSpacer`, `WDivider`
   and `WSectionHeader` take an optional `{ key }`. `validatePayload` checks
   the key and reports repeated keys in a body and repeated row ids in a list.
-  The schema version stays 1; the native renderers ignore the prop.
+  The schema version stays 1.
 - `@wearjs/preview` and the inspector address a keyed node by its key
   (`body.k:settings.body.k:volume`) instead of its index, so a selection
   survives an insertion above it; the preview writes `data-wear-key`.
+- watchOS: the renderer identifies rows by the node `key` and the list item
+  `id` instead of their position: a keyed row that is inserted, removed or
+  moved is an insertion, removal or move to SwiftUI, and the other rows keep
+  their transient state (a slider being dragged). This holds for the rows of
+  a screen, the chips of a run and the children of a card; a node without a
+  key, a repeated key and a repeated item id fall back to the position, so
+  a list inside a card draws every item also when ids repeat. The saved
+  scroll position stays a row index, restored by scrolling to the identity
+  of that row. `KeyedNode` wraps each body node with its key;
+  `ScreenNode.body` and the body of `BodyNode.card` are `[KeyedNode]`.
 - `@wearjs/cli`: `wear doctor` compares the installed `@wearjs` packages with
   the CLI: `versions-mixed` (problem), `versions-patch` (note, from 1.0 on)
   and `versions-unreadable` (warning). The packages are found from the

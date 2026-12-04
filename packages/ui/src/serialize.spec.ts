@@ -208,19 +208,19 @@ describe('serializeScreen', () => {
       registry,
     )
 
-    const payload = JSON.parse(JSON.stringify(renderPayload(tree, false)))
+    const payload = JSON.parse(JSON.stringify(renderPayload(tree, false, 1, 0)))
     expect(payload).toEqual(goldenFixture)
     expect(payload.version).toBe(SCHEMA_VERSION)
   })
 })
 
 describe('renderPayload depth', () => {
-  it('omits depth unless one is passed', () => {
+  it('carries the render id and the depth it is given, also 0', () => {
     const tree = serializeScreen(screen({ title: 'T', body: [] }), new HandlerRegistry())
-    expect('depth' in renderPayload(tree, false)).toBe(false)
-    expect('depth' in renderPayload(tree, false, 3)).toBe(false)
-    expect(renderPayload(tree, true, 3, 2).depth).toBe(2)
-    expect(renderPayload(tree, false, undefined, 0).depth).toBe(0)
+    const nested = renderPayload(tree, true, 3, 2)
+    expect([nested.renderId, nested.depth]).toEqual([3, 2])
+    const root = JSON.parse(JSON.stringify(renderPayload(tree, false, 0, 0)))
+    expect([root.renderId, root.depth]).toEqual([0, 0])
   })
 })
 
@@ -229,10 +229,13 @@ describe('theme', () => {
 
   it('omits theme by default and includes it once defined', () => {
     const tree = serializeScreen(screen({ title: 'T', body: [] }), new HandlerRegistry())
-    expect(renderPayload(tree, false).theme).toBeUndefined()
+    expect(renderPayload(tree, false, 1, 0).theme).toBeUndefined()
 
     defineTheme({ accent: '#4df08c', critical: '#f0645a' })
-    expect(renderPayload(tree, false).theme).toEqual({ accent: '#4df08c', critical: '#f0645a' })
+    expect(renderPayload(tree, false, 1, 0).theme).toEqual({
+      accent: '#4df08c',
+      critical: '#f0645a',
+    })
   })
 })
 
@@ -389,8 +392,8 @@ describe('keys', () => {
       card({ key: 'c', body: [toggle({ label: 'T', value: false, onChange: noop, key: 't' })] }),
       button({ label: 'Go', onTap: noop, key: 'go' }),
     ]
-    const one = JSON.stringify(renderPayload(serialize(body()), false))
-    const two = JSON.stringify(renderPayload(serialize(body()), false))
+    const one = JSON.stringify(renderPayload(serialize(body()), false, 1, 0))
+    const two = JSON.stringify(renderPayload(serialize(body()), false, 1, 0))
     expect(two).toBe(one)
   })
 

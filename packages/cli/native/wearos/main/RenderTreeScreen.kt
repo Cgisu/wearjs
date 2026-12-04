@@ -4,6 +4,8 @@ import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -62,7 +65,6 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 
 // Brand palette — the single green accent shared with the wear.js site.
 private val BrandGreen = Color(0xFF4DF08C)
@@ -227,6 +229,16 @@ private fun BundledImage(node: BodyNode.Image) {
 /** Renders the @wearjs/ui render tree with Wear OS idioms. */
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
+  val context = LocalContext.current
+  val debuggable =
+    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+  // Checked before anything is drawn: a script of another bridge version
+  // stops before its first render, and a render of another schema version
+  // (older or newer) is recorded instead of being drawn.
+  if (model.incompatibleProtocol.value != null) {
+    MismatchScreen(RenderModel.mismatchText(debuggable, model.incompatibleLine))
+    return
+  }
   val payload = model.payload.value
   if (payload == null) {
     // Until the script's first render, as the watchOS shell does.
@@ -235,20 +247,7 @@ fun RenderTreeScreen(model: RenderModel) {
     }
     return
   }
-  if (payload.version > RenderPayload.SUPPORTED_VERSION) {
-    Text(
-      text = "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.",
-      textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
-    )
-    return
-  }
-  val depth = payload.depth
-  if (depth == null) {
-    // No stack depth: one screen with an in-list Back button.
-    RenderScreenList(payload, model, rememberScalingLazyListState(), showBackButton = true, tagged = true)
-    return
-  }
+  val depth = payload.level
 
   // The JS stack owns navigation; the platform back gestures pop it.
   BackHandler(enabled = depth > 0) { model.send("__back") }
@@ -278,13 +277,36 @@ fun RenderTreeScreen(model: RenderModel) {
       snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
         .collect { model.scroll.record(level, it) }
     }
-    RenderScreenList(
-      screen,
-      model,
-      listState,
-      showBackButton = false,
-      tagged = !isBackground,
-    )
+    RenderScreenList(screen, model, listState, tagged = !isBackground)
+  }
+}
+
+/**
+ * The screen shown when the script and the shell speak different versions of
+ * a protocol, in a list so that a long sentence scrolls on a round screen.
+ */
+@Composable
+private fun MismatchScreen(text: String) {
+  MaterialTheme(colors = wearColors) {
+    // A column that starts at the top, not a list that centres its one item:
+    // the first line of a long sentence stays in view. The padding keeps that
+    // line inside a round screen; a short text sits in the middle.
+    Column(
+      verticalArrangement = Arrangement.Center,
+      horizontalAlignment = Alignment.CenterHorizontally,
+      modifier = Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 24.dp, vertical = 36.dp)
+        .testTag("wear-mismatch"),
+    ) {
+      Text(
+        text = text,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colors.onBackground,
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
   }
 }
 
@@ -292,23 +314,25 @@ fun RenderTreeScreen(model: RenderModel) {
  * The items a screen's list has: its title, one per entry of a list node at
  * the top of the body, and one per other run.
  */
-private fun listItemCount(payload: RenderPayload): Int =
-  (if (payload.title != null) 1 else 0) +
-    chipRuns(payload.body).sumOf { run -> (run.first() as? BodyNode.ListView)?.items?.size ?: 1 }
+private fun listItemCount(payload: RenderPayload): Int = screenRows(payload).size
 
-/** One screen's scrollable list; the Back button is only for the no-depth fallback. */
+/**
+ * One screen's scrollable list. Every item is keyed by its identity
+ * (screenRows), so a keyed row that moves is the same item to Compose and
+ * keeps its state.
+ */
 @Composable
 private fun RenderScreenList(
   payload: RenderPayload,
   model: RenderModel,
   listState: ScalingLazyListState,
-  showBackButton: Boolean,
   tagged: Boolean,
 ) {
   val theme = payload.theme
   val renderId = payload.renderId
   // The app's accent overrides the brand primary when set.
   val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
+  val rows = remember(payload) { screenRows(payload) }
 
   MaterialTheme(colors = colors) {
     ScalingLazyColumn(
@@ -317,56 +341,26 @@ private fun RenderScreenList(
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
     ) {
-      payload.title?.let { title ->
-        item {
-          Text(
-            text = title,
-            style = MaterialTheme.typography.title2,
-            color = MaterialTheme.colors.onBackground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
-          )
-        }
-      }
-      chipRuns(payload.body).forEach { run ->
-        val node = run.first()
-        if (node is BodyNode.ListView) {
-          // One lazy item per entry, as watchOS has one row per entry: the
-          // list scales and scrolls each entry on its own, and rotary input
-          // and the saved scroll position count entries.
-          node.items.forEach { entry -> item { ListEntryChip(node, entry, model, renderId) } }
-        } else {
-          item { RenderRun(run, model, theme, renderId) }
-        }
-      }
-      if (showBackButton && payload.canGoBack) {
-        item {
-          Button(
-            onClick = { model.send("__back", null, renderId) },
-            colors = androidx.wear.compose.material.ButtonDefaults.secondaryButtonColors(),
-            modifier = Modifier.padding(top = 4.dp),
-          ) { Text("Back") }
+      rows.forEach { row ->
+        item(key = row.identity) {
+          when (row) {
+            is ScreenRow.Title -> Text(
+              text = row.text,
+              style = MaterialTheme.typography.title2,
+              color = MaterialTheme.colors.onBackground,
+              textAlign = TextAlign.Center,
+              modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
+            )
+            // One lazy item per entry, as watchOS has one row per entry: the
+            // list scales and scrolls each entry on its own, and rotary input
+            // and the saved scroll position count entries.
+            is ScreenRow.Entry -> ListEntryChip(row.list, row.entry, model, renderId)
+            is ScreenRow.Run -> RenderRun(row.nodes, model, theme, renderId)
+          }
         }
       }
     }
   }
-}
-
-/**
- * Consecutive chips form one run, drawn as one wrapping row; every other node is a
- * run of its own.
- */
-private fun chipRuns(body: List<BodyNode>): List<List<BodyNode>> {
-  val runs = mutableListOf<MutableList<BodyNode>>()
-  for (node in body) {
-    val last = runs.lastOrNull()
-    if (node is BodyNode.Chip && last != null && last.first() is BodyNode.Chip) {
-      last.add(node)
-    } else {
-      runs.add(mutableListOf(node))
-    }
-  }
-  return runs
 }
 
 /** One entry of a list node: a full-width chip with an optional detail line. */
@@ -392,15 +386,15 @@ private fun ListEntryChip(
 
 @Composable
 private fun RenderRun(
-  run: List<BodyNode>,
+  run: List<IdentifiedNode>,
   model: RenderModel,
   theme: Map<String, String>,
   renderId: Int?,
 ) {
-  if (run.first() is BodyNode.Chip) {
-    ChipFlow(run.filterIsInstance<BodyNode.Chip>(), model, renderId)
+  if (run.first().node is BodyNode.Chip) {
+    ChipFlow(run, model, renderId)
   } else {
-    RenderNodeContent(run.first(), model, theme, renderId)
+    RenderNodeContent(run.first().node, model, theme, renderId)
   }
 }
 
@@ -413,24 +407,29 @@ private fun RenderRun(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChipFlow(chips: List<BodyNode.Chip>, model: RenderModel, renderId: Int?) {
+private fun ChipFlow(chips: List<IdentifiedNode>, model: RenderModel, renderId: Int?) {
   FlowRow(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
   ) {
-    chips.forEach { chip ->
-      CompactChip(
-        onClick = { model.send(chip.onTap, null, renderId) },
-        modifier = Modifier
-          .testTag("wear-chip:" + chip.label)
-          .semantics { selected = chip.selected },
-        colors = if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
-        // A name this shell does not know leaves the chip without a glyph.
-        icon = iconVector(chip.icon)?.let { vector ->
-          { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
-        },
-        label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-      )
+    // Each chip is composed under its identity, so a keyed chip keeps its
+    // state when chips are inserted or removed before it.
+    chips.forEach { (identity, node) ->
+      val chip = node as? BodyNode.Chip
+      if (chip != null) key(identity) {
+        CompactChip(
+          onClick = { model.send(chip.onTap, null, renderId) },
+          modifier = Modifier
+            .testTag("wear-chip:" + chip.label)
+            .semantics { selected = chip.selected },
+          colors = if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+          // A name this shell does not know leaves the chip without a glyph.
+          icon = iconVector(chip.icon)?.let { vector ->
+            { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
+          },
+          label = { Text(chip.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+      }
     }
   }
 }
@@ -547,8 +546,12 @@ private fun RenderNodeContent(
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     )
     is BodyNode.Metric -> MetricTile(node, theme)
+    // Entries of a list inside a card, each composed under its identity.
     is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
-      node.items.forEach { entry -> ListEntryChip(node, entry, model, renderId) }
+      val identities = itemIdentities(node.items)
+      node.items.forEachIndexed { index, entry ->
+        key(identities[index]) { ListEntryChip(node, entry, model, renderId) }
+      }
     }
     // A full-width chip, Wear's control for an action with a text label, and
     // the counterpart of the full-width watchOS button; Button is the round
@@ -605,7 +608,10 @@ private fun RenderNodeContent(
         .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
         .padding(12.dp),
     ) {
-      chipRuns(node.body).forEach { run -> RenderRun(run, model, theme, renderId) }
+      // Each run is composed under the identity of its first node.
+      chipRuns(identified(node.body)).forEach { run ->
+        key(run.first().identity) { RenderRun(run, model, theme, renderId) }
+      }
     }
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),
@@ -635,7 +641,7 @@ private fun RenderNodeContent(
     is BodyNode.Image -> BundledImage(node)
     is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
     is BodyNode.Stepper -> StepperRow(node, model, renderId)
-    is BodyNode.Chip -> ChipFlow(listOf(node), model, renderId)
+    is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

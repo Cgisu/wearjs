@@ -1,37 +1,45 @@
 package wearjs.shell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+/** Parses a payload as written; it must parse. */
+private fun parse(json: String): RenderPayload = RenderPayload.parse(json)!!
+
+/** The nodes of a body without their keys. */
+private val RenderPayload.nodes: List<BodyNode> get() = body.map { it.node }
+private val BodyNode.Card.nodes: List<BodyNode> get() = body.map { it.node }
 
 class RenderTreeParseTest {
 
   @Test
   fun parsesEveryNodeType() {
     val json = """__WEAR_TOKEN_CASE_EVERY_NODE_TYPE__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
 
     assertEquals(1, payload.version)
     assertTrue(payload.canGoBack)
     assertEquals("Home", payload.title)
     assertEquals(14, payload.body.size)
-    assertTrue(payload.body[0] is BodyNode.Text)
-    assertTrue(payload.body[1] is BodyNode.Metric)
-    assertTrue(payload.body[2] is BodyNode.ListView)
-    assertTrue(payload.body[3] is BodyNode.Button)
-    assertTrue(payload.body[4] is BodyNode.ProgressRing)
-    assertTrue(payload.body[5] is BodyNode.Toggle)
-    assertTrue(payload.body[6] is BodyNode.SectionHeader)
-    assertTrue(payload.body[7] is BodyNode.Divider)
-    assertTrue(payload.body[8] is BodyNode.Spacer)
-    assertTrue(payload.body[9] is BodyNode.Icon)
-    assertTrue(payload.body[10] is BodyNode.Image)
-    assertTrue(payload.body[11] is BodyNode.Slider)
-    assertTrue(payload.body[12] is BodyNode.Stepper)
-    assertTrue(payload.body[13] is BodyNode.Chip)
+    assertTrue(payload.nodes[0] is BodyNode.Text)
+    assertTrue(payload.nodes[1] is BodyNode.Metric)
+    assertTrue(payload.nodes[2] is BodyNode.ListView)
+    assertTrue(payload.nodes[3] is BodyNode.Button)
+    assertTrue(payload.nodes[4] is BodyNode.ProgressRing)
+    assertTrue(payload.nodes[5] is BodyNode.Toggle)
+    assertTrue(payload.nodes[6] is BodyNode.SectionHeader)
+    assertTrue(payload.nodes[7] is BodyNode.Divider)
+    assertTrue(payload.nodes[8] is BodyNode.Spacer)
+    assertTrue(payload.nodes[9] is BodyNode.Icon)
+    assertTrue(payload.nodes[10] is BodyNode.Image)
+    assertTrue(payload.nodes[11] is BodyNode.Slider)
+    assertTrue(payload.nodes[12] is BodyNode.Stepper)
+    assertTrue(payload.nodes[13] is BodyNode.Chip)
 
-    val slider = payload.body[11] as BodyNode.Slider
+    val slider = payload.nodes[11] as BodyNode.Slider
     assertEquals(0.4, slider.value, 0.0)
     assertEquals(0.0, slider.min!!, 0.0)
     assertEquals(1.0, slider.max!!, 0.0)
@@ -39,43 +47,43 @@ class RenderTreeParseTest {
     assertEquals("Volume", slider.label)
     assertEquals("accent", slider.color)
     assertEquals("h4", slider.onChange)
-    val stepper = payload.body[12] as BodyNode.Stepper
+    val stepper = payload.nodes[12] as BodyNode.Stepper
     assertEquals(3.0, stepper.value, 0.0)
     assertEquals(10.0, stepper.max!!, 0.0)
     assertEquals("Sets", stepper.label)
     assertEquals("reps", stepper.unit)
     assertEquals("h5", stepper.onChange)
-    val chip = payload.body[13] as BodyNode.Chip
+    val chip = payload.nodes[13] as BodyNode.Chip
     assertEquals("Run", chip.label)
     assertTrue(chip.selected)
     assertEquals("heart", chip.icon)
     assertEquals("h6", chip.onTap)
 
-    val image = payload.body[10] as BodyNode.Image
+    val image = payload.nodes[10] as BodyNode.Image
     assertEquals("assets/route.png", image.src)
     assertEquals("Route", image.alt)
     assertEquals(80, image.height)
     assertEquals("cover", image.fit)
     assertEquals(12, image.radius)
 
-    val icon = payload.body[9] as BodyNode.Icon
+    val icon = payload.nodes[9] as BodyNode.Icon
     assertEquals("heart", icon.name)
     assertEquals("critical", icon.color)
     assertEquals("large", icon.size)
 
-    val rows = payload.body[2] as BodyNode.ListView
+    val rows = payload.nodes[2] as BodyNode.ListView
     assertEquals("home", rows.items[0].icon)
-    val button = payload.body[3] as BodyNode.Button
+    val button = payload.nodes[3] as BodyNode.Button
     assertEquals("play", button.icon)
     assertTrue(button.primaryAction)
 
-    val metric = payload.body[1] as BodyNode.Metric
+    val metric = payload.nodes[1] as BodyNode.Metric
     assertEquals("HR", metric.label)
     assertEquals("72", metric.value)
     assertEquals("bpm", metric.unit)
     assertEquals("accent", metric.color)
 
-    val toggle = payload.body[5] as BodyNode.Toggle
+    val toggle = payload.nodes[5] as BodyNode.Toggle
     assertTrue(toggle.value)
     assertEquals("h3", toggle.onChange)
   }
@@ -83,26 +91,26 @@ class RenderTreeParseTest {
   @Test
   fun controlPropsAreOptionalAndAMissingBoundStaysNull() {
     val json = """__WEAR_TOKEN_CASE_CONTROL_DEFAULTS__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
 
-    val slider = payload.body[0] as BodyNode.Slider
+    val slider = payload.nodes[0] as BodyNode.Slider
     assertNull(slider.min)
     assertNull(slider.max)
     assertNull(slider.step)
     assertNull(slider.label)
     assertNull(slider.color)
-    val open = payload.body[1] as BodyNode.Stepper
+    val open = payload.nodes[1] as BodyNode.Stepper
     assertNull(open.min)
     assertNull(open.max)
     assertNull(open.step)
     assertNull(open.unit)
-    val above = payload.body[2] as BodyNode.Stepper
+    val above = payload.nodes[2] as BodyNode.Stepper
     assertNull(above.min)
     assertEquals(9.0, above.max!!, 0.0)
-    val chip = payload.body[3] as BodyNode.Chip
+    val chip = payload.nodes[3] as BodyNode.Chip
     assertEquals(false, chip.selected)
     assertNull(chip.icon)
-    assertEquals(false, ((payload.body[4] as BodyNode.Card).body[0] as BodyNode.Chip).selected)
+    assertEquals(false, ((payload.nodes[4] as BodyNode.Card).nodes[0] as BodyNode.Chip).selected)
   }
 
   @Test
@@ -179,28 +187,28 @@ class RenderTreeParseTest {
   @Test
   fun thePrimaryActionIsFoundAlsoInsideACard() {
     val json = """__WEAR_TOKEN_CASE_PRIMARY_ACTION_IN_CARD__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
     assertEquals("h2", RenderModel.primaryActionOf(payload.body)?.onTap)
-    val none = RenderPayload.parse("""__WEAR_TOKEN_CASE_NO_PRIMARY_ACTION__""")!!
+    val none = parse("""__WEAR_TOKEN_CASE_NO_PRIMARY_ACTION__""")
     assertNull(RenderModel.primaryActionOf(none.body))
   }
 
   @Test
   fun iconPropsAreOptionalAndAnUnknownNameStillParses() {
     val json = """__WEAR_TOKEN_CASE_ICON_DEFAULTS__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
 
-    val plain = payload.body[0] as BodyNode.Icon
+    val plain = payload.nodes[0] as BodyNode.Icon
     assertNull(plain.color)
     assertNull(plain.size)
     // The name is not validated by the parser; the renderer shows it as unsupported.
-    assertEquals("somethingNew", (payload.body[1] as BodyNode.Icon).name)
-    assertNull((payload.body[2] as BodyNode.Button).icon)
-    assertEquals(false, (payload.body[2] as BodyNode.Button).primaryAction)
-    val entry = (payload.body[3] as BodyNode.ListView).items[0]
+    assertEquals("somethingNew", (payload.nodes[1] as BodyNode.Icon).name)
+    assertNull((payload.nodes[2] as BodyNode.Button).icon)
+    assertEquals(false, (payload.nodes[2] as BodyNode.Button).primaryAction)
+    val entry = (payload.nodes[3] as BodyNode.ListView).items[0]
     assertNull(entry.icon)
     assertEquals("d", entry.detail)
-    val nested = (payload.body[4] as BodyNode.Card).body[0] as BodyNode.Icon
+    val nested = (payload.nodes[4] as BodyNode.Card).nodes[0] as BodyNode.Icon
     assertEquals("bell", nested.name)
     assertEquals("accent", nested.color)
   }
@@ -208,18 +216,18 @@ class RenderTreeParseTest {
   @Test
   fun imagePropsAreOptionalAndItsSourceIsNotCheckedByTheParser() {
     val json = """__WEAR_TOKEN_CASE_IMAGE_DEFAULTS__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
 
-    val plain = payload.body[0] as BodyNode.Image
+    val plain = payload.nodes[0] as BodyNode.Image
     assertEquals("assets/a.jpg", plain.src)
     assertNull(plain.alt)
     assertNull(plain.height)
     assertNull(plain.fit)
     assertNull(plain.radius)
     // The parser keeps the source as written; the renderer checks it before opening a file.
-    assertEquals("../outside.png", (payload.body[1] as BodyNode.Image).src)
-    assertEquals(40, (payload.body[1] as BodyNode.Image).height)
-    val nested = (payload.body[2] as BodyNode.Card).body[0] as BodyNode.Image
+    assertEquals("../outside.png", (payload.nodes[1] as BodyNode.Image).src)
+    assertEquals(40, (payload.nodes[1] as BodyNode.Image).height)
+    val nested = (payload.nodes[2] as BodyNode.Card).nodes[0] as BodyNode.Image
     assertEquals("", nested.alt)
   }
 
@@ -238,20 +246,20 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   @Test
   fun parsesNestedCardChildrenRecursively() {
     val json = """__WEAR_TOKEN_CASE_NESTED_CARD__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
 
-    val card = payload.body[0] as BodyNode.Card
-    assertEquals(2, card.body.size)
-    assertTrue(card.body[0] is BodyNode.Metric)
-    assertTrue(card.body[1] is BodyNode.Toggle)
+    val card = payload.nodes[0] as BodyNode.Card
+    assertEquals(2, card.nodes.size)
+    assertTrue(card.nodes[0] is BodyNode.Metric)
+    assertTrue(card.nodes[1] is BodyNode.Toggle)
     // The nested toggle's handler survived the recursion.
-    assertEquals("h1", (card.body[1] as BodyNode.Toggle).onChange)
+    assertEquals("h1", (card.nodes[1] as BodyNode.Toggle).onChange)
   }
 
   @Test
   fun parsesThemeOverrides() {
     val json = """__WEAR_TOKEN_CASE_THEME_OVERRIDES__"""
-    val payload = RenderPayload.parse(json)!!
+    val payload = parse(json)
     assertEquals("#ff8c42", payload.theme["accent"])
     assertEquals("#f0645a", payload.theme["critical"])
   }
@@ -259,40 +267,32 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
   @Test
   fun unknownNodeTypeBecomesUnknownForForwardCompatibility() {
     val json = """__WEAR_TOKEN_CASE_UNKNOWN_NODE_TYPE__"""
-    val payload = RenderPayload.parse(json)!!
-    assertTrue(payload.body[0] is BodyNode.Unknown)
-    assertEquals("somethingNew", (payload.body[0] as BodyNode.Unknown).type)
+    val payload = parse(json)
+    assertTrue(payload.nodes[0] is BodyNode.Unknown)
+    assertEquals("somethingNew", (payload.nodes[0] as BodyNode.Unknown).type)
   }
 
   @Test
-  fun parsesRenderIdWhenPresentAndNullWhenAbsent() {
-    val withId = RenderPayload.parse(
-      """__WEAR_TOKEN_RAW_CASE_WITH_RENDER_ID__"""
-    )!!
-    assertEquals(7, withId.renderId)
-
-    val without = RenderPayload.parse(
-      """__WEAR_TOKEN_RAW_CASE_MINIMAL__"""
-    )!!
-    assertNull(without.renderId)
+  fun parsesRenderIdAndDepth() {
+    val minimal = parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__""")
+    assertEquals(1, minimal.renderId)
+    assertEquals(0, minimal.depth)
+    val both = parse("""__WEAR_TOKEN_RAW_CASE_WITH_RENDER_ID_AND_DEPTH__""")
+    assertEquals(3, both.renderId)
+    assertEquals(1, both.depth)
   }
 
+  /** Every payload of the current schema carries both; there is no drawing path without a stack depth. */
   @Test
-  fun parsesDepthWhenPresentAndNullWhenAbsent() {
-    val deep = RenderPayload.parse(
-      """__WEAR_TOKEN_RAW_CASE_WITH_DEPTH__"""
-    )!!
-    assertEquals(2, deep.depth)
-
-    val without = RenderPayload.parse(
-      """__WEAR_TOKEN_RAW_CASE_MINIMAL__"""
-    )!!
-    assertNull(without.depth)
+  fun aPayloadWithoutRenderIdOrDepthDoesNotDecode() {
+    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_RENDER_ID_OR_DEPTH__"""))
+    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_DEPTH__"""))
+    assertNull(RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_WITHOUT_RENDER_ID__"""))
   }
 
   @Test
   fun cacheLevelsKeepsOnePayloadPerDepth() {
-    fun at(depth: Int?, title: String) = RenderPayload(1, title, emptyList(), depth != 0, depth = depth)
+    fun at(depth: Int, title: String) = RenderPayload(1, title, emptyList(), depth != 0, renderId = 1, depth = depth)
     val root = at(0, "root")
     val pushed = at(1, "pushed")
     val deeper = at(2, "deeper")
@@ -312,15 +312,134 @@ __WEAR_TOKEN_IMAGE_SRC_REJECTED__
     assertEquals(3, levels.size)
     assertEquals("deeper", levels[0].title)
 
-    assertTrue(RenderPayload.cacheLevels(levels, at(null, "legacy")).isEmpty())
+    // A negative depth is the root: the cache holds that payload alone.
+    assertEquals(listOf("negative"), RenderPayload.cacheLevels(levels, at(-1, "negative")).map { it.title })
   }
 
   @Test
   fun newerVersionThatCannotBeParsedStillReportsItsVersion() {
-    val payload = RenderPayload.parse("""__WEAR_TOKEN_RAW_CASE_NEWER_VERSION_RESHAPED__""")!!
+    val payload = parse("""__WEAR_TOKEN_RAW_CASE_NEWER_VERSION_RESHAPED__""")
     assertEquals(2, payload.version)
-    assertTrue(payload.version > RenderPayload.SUPPORTED_VERSION)
+    assertFalse(payload.matchesSchema)
     assertTrue(payload.body.isEmpty())
+  }
+
+  /** The schema version must equal the shell's: an older one is a mismatch as well, whether or not the payload parses. */
+  @Test
+  fun onlyTheShellsSchemaVersionMatches() {
+    val current = WearGenerated.SCHEMA_VERSION
+    assertTrue(parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__""").matchesSchema)
+    val older = RenderPayload.parse(
+      """{"version": ${current - 1}, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}"""
+    )!!
+    assertFalse(older.matchesSchema)
+    val olderReshaped = RenderPayload.parse("""{"version": ${current - 1}, "screen": "reshaped"}""")!!
+    assertEquals(current - 1, olderReshaped.version)
+    assertFalse(olderReshaped.matchesSchema)
+    // A payload of the shell's own version that does not parse is an error, not a mismatch.
+    assertNull(RenderPayload.parse("""{"version": $current, "screen": "reshaped"}"""))
+
+    // The model records a payload of another version as a schema mismatch, draws
+    // nothing, and keeps the first mismatch: later payloads are dropped.
+    val model = RenderModel()
+    model.update(older)
+    assertEquals("schema", model.incompatibleProtocol.value)
+    assertNull(model.payload.value)
+    assertEquals(
+      WearLogPolicy.mismatch("schema", (current - 1).toString(), current),
+      model.incompatibleLine,
+    )
+    model.update(parse("""__WEAR_TOKEN_RAW_CASE_MINIMAL__"""))
+    assertNull(model.payload.value)
+    assertTrue(model.levels.value.isEmpty())
+  }
+
+  @Test
+  fun mismatchTexts() {
+    val sentence = WearLogPolicy.mismatch("schema", "2", 1)
+    assertEquals(
+      "wear.js version mismatch: schema protocol, script 2, shell 1. Install one version of every " +
+        "@wearjs package, run \"wear sync\" and build the app again.",
+      sentence,
+    )
+    assertEquals(sentence, RenderModel.mismatchText(true, sentence))
+    assertEquals("This app cannot start. Update or reinstall it.", RenderModel.mismatchText(false, sentence))
+  }
+
+  /**
+   * Keys as the payload gives them: a valid key is kept; an empty key, a key
+   * longer than 64 UTF-16 units and a key that is not a string are ignored
+   * without failing the node. A repeated key is kept by the parser and made
+   * unique by rowIdentities.
+   */
+  @Test
+  fun decodesNodeKeys() {
+    val json = """__WEAR_TOKEN_CASE_KEYED_NODES__"""
+    val payload = parse(json)
+    val longest = "b".repeat(64)
+    // 32 characters of two UTF-16 units each: 64 units, the longest key.
+    val runners = "\uD83C\uDFC3".repeat(32)
+
+    assertEquals(
+      listOf("start", null, "start", null, null, null, "runs", "settings", longest, runners, null),
+      payload.body.map { it.key },
+    )
+    assertEquals("wrong type", (payload.nodes[5] as BodyNode.Text).value)
+    assertEquals(
+      listOf(
+        "k:start", "i:1", "i:2", "i:3", "i:4", "i:5", "k:runs", "k:settings", "k:" + longest,
+        "k:" + runners, "i:10",
+      ),
+      rowIdentities(payload.body.map { it.key }),
+    )
+    // A repeated list entry id is identified by its position.
+    val list = payload.nodes[6] as BodyNode.ListView
+    assertEquals(listOf("k:x", "k:y", "i:2"), itemIdentities(list.items))
+    val card = payload.nodes[7] as BodyNode.Card
+    assertEquals(listOf("volume", null), card.body.map { it.key })
+    assertEquals(listOf("k:volume", "i:1"), identified(card.body).map { it.identity })
+    assertEquals("k:settings/volume#onChange", (card.nodes[0] as BodyNode.Toggle).onChange)
+
+    // The items of the screen's lazy list: the title first, then one item per
+    // entry of the top-level list.
+    assertEquals(
+      listOf(
+        "wear:title", "k:start", "i:1", "i:2", "i:3", "i:4", "i:5",
+        "k:runs/k:x", "k:runs/k:y", "k:runs/i:2", "k:settings", "k:" + longest, "k:" + runners, "i:10",
+      ),
+      screenRows(payload).map { it.identity },
+    )
+  }
+
+  @Test
+  fun identitiesAreUniqueAcrossAScreen() {
+    assertEquals(emptyList<String>(), rowIdentities(emptyList()))
+    assertEquals(listOf("i:0", "i:1"), rowIdentities(listOf(null, null)))
+    // A key that looks like a positional identity stays a key.
+    assertEquals(listOf("k:i:1", "i:1"), rowIdentities(listOf("i:1", null)))
+    // A node keyed "a/k:b" and entry "b" of a list keyed "a" compose the same
+    // identity; the second one becomes positional.
+    assertEquals(listOf("k:a/k:b", "k:a", "r:2"), uniqueIdentities(listOf("k:a/k:b", "k:a", "k:a/k:b")))
+
+    // The same on a screen's lazy list, where a repeated key would throw.
+    val colliding = """{
+      "version": 1,
+      "canGoBack": false,
+      "renderId": 1,
+      "depth": 0,
+      "screen": {"body": [
+        {"type": "list", "key": "l", "items": [{"id": "m", "label": "M"}], "onSelect": "h1"},
+        {"type": "text", "value": "same text as the entry identity", "key": "l/k:m"},
+        {"type": "chip", "label": "A", "key": "c1", "onTap": "h2"},
+        {"type": "chip", "label": "B", "key": "c2", "onTap": "h3"},
+        {"type": "chip", "label": "C", "onTap": "h4"}
+      ]}
+    }"""
+    val rows = screenRows(RenderPayload.parse(colliding)!!)
+    assertEquals(listOf("k:l/k:m", "r:1", "k:c1"), rows.map { it.identity })
+    // Consecutive chips are one row; each chip keeps its own identity inside it.
+    val chips = rows[2] as ScreenRow.Run
+    assertEquals(listOf("k:c1", "k:c2", "i:4"), chips.nodes.map { it.identity })
   }
 
   @Test

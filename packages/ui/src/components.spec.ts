@@ -80,7 +80,7 @@ describe('defineGlance', () => {
       }),
       registry,
     )
-    const payload = renderPayload(tree, false)
+    const payload = renderPayload(tree, false, 1, 0)
     expect(payload.screen.body).toEqual([
       { type: 'metric', label: 'Heart rate', value: '72', unit: 'bpm', color: 'accent' },
       { type: 'metric', label: 'Resting', value: '58', unit: 'bpm', color: 'accent' },

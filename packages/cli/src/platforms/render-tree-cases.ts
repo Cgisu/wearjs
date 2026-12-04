@@ -4,11 +4,22 @@
  * decoder tests (RenderTreeDecodeTests, watchos-swift-tests.ts) embed the same
  * text from here, so a case added here reaches every shell. Each payload is
  * written without leading indentation; the generators indent it to fit.
+ * Every payload carries renderId and depth, which the decoders require,
+ * except the cases named "without...", which must not decode, and the
+ * payloads that test another schema version or text that is not a payload.
  */
+/**
+ * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
+ * them has the longest length the schema allows, 64, as JavaScript counts it.
+ */
+const RUNNER = '\\ud83c\\udfc3'
+
 export const RENDER_TREE_CASES = {
   everyNodeType: `{
   "version": 1,
   "canGoBack": true,
+  "renderId": 1,
+  "depth": 0,
   "screen": {
     "title": "Home",
     "body": [
@@ -32,6 +43,8 @@ export const RENDER_TREE_CASES = {
   controlDefaults: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [
     {"type": "slider", "value": 0.5, "onChange": "h1"},
     {"type": "stepper", "value": 5, "onChange": "h2"},
@@ -43,16 +56,20 @@ export const RENDER_TREE_CASES = {
   primaryActionInCard: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [
     {"type": "button", "label": "Plain", "onTap": "h1"},
     {"type": "card", "body": [{"type": "button", "label": "Go", "onTap": "h2", "primaryAction": true}]}
   ]}
 }`,
-  noPrimaryAction: `{"version": 1, "canGoBack": false, "screen": {"body": [
+  noPrimaryAction: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": [
   {"type": "button", "label": "Plain", "onTap": "h1"}]}}`,
   iconDefaults: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [
     {"type": "icon", "name": "heart"},
     {"type": "icon", "name": "somethingNew", "size": "small"},
@@ -64,6 +81,8 @@ export const RENDER_TREE_CASES = {
   imageDefaults: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [
     {"type": "image", "src": "assets/a.jpg"},
     {"type": "image", "src": "../outside.png", "height": 40},
@@ -73,6 +92,8 @@ export const RENDER_TREE_CASES = {
   nestedCard: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [
     {"type": "card", "body": [
       {"type": "metric", "label": "HR", "value": "72"},
@@ -83,17 +104,49 @@ export const RENDER_TREE_CASES = {
   themeOverrides: `{
   "version": 1,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "theme": {"accent": "#ff8c42", "critical": "#f0645a"},
   "screen": {"body": []}
 }`,
   unknownNodeType: `{
   "version": 2,
   "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
   "screen": {"body": [{"type": "somethingNew"}]}
 }`,
-  withRenderId: `{"version": 1, "canGoBack": false, "renderId": 7, "screen": {"body": []}}`,
-  withDepth: `{"version": 1, "canGoBack": true, "depth": 2, "screen": {"body": []}}`,
-  minimal: `{"version": 1, "canGoBack": false, "screen": {"body": []}}`,
+  keyedNodes: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"title": "Keys", "body": [
+    {"type": "text", "value": "keyed", "key": "start"},
+    {"type": "text", "value": "unkeyed"},
+    {"type": "text", "value": "duplicate", "key": "start"},
+    {"type": "text", "value": "empty", "key": ""},
+    {"type": "text", "value": "too long", "key": "${'a'.repeat(65)}"},
+    {"type": "text", "value": "wrong type", "key": 7},
+    {"type": "list", "key": "runs", "items": [
+      {"id": "x", "label": "X"},
+      {"id": "y", "label": "Y"},
+      {"id": "x", "label": "X again"}
+    ], "onSelect": "h1"},
+    {"type": "card", "key": "settings", "body": [
+      {"type": "toggle", "key": "volume", "label": "Volume", "value": true, "onChange": "k:settings/volume#onChange"},
+      {"type": "divider"}
+    ]},
+    {"type": "spacer", "key": "${'b'.repeat(64)}"},
+    {"type": "spacer", "key": "${RUNNER.repeat(32)}"},
+    {"type": "text", "value": "66 UTF-16 units", "key": "${RUNNER.repeat(33)}"}
+  ]}
+}`,
+  minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
+  withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,
+  withoutDepth: `{"version": 1, "canGoBack": false, "renderId": 7, "screen": {"body": []}}`,
+  withoutRenderId: `{"version": 1, "canGoBack": true, "depth": 2, "screen": {"body": []}}`,
+  withoutRenderIdOrDepth: `{"version": 1, "canGoBack": false, "screen": {"body": []}}`,
   newerVersionReshaped: `{"version": 2, "screen": "reshaped"}`,
   notJson: `not json at all`,
   emptyObject: `{}`,

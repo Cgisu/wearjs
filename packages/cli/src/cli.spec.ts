@@ -156,10 +156,14 @@ describe('watchos template', () => {
     expect(screen).not.toContain('ScrollView {')
     // The items of a top-level list are rows of their own.
     expect(view).toContain(
-      'rows.append(contentsOf: items.map { ScreenRow.item($0, onSelect: onSelect) })',
+      'for entry in identifiedItems(items) {\n' +
+        '        rows.append((run.identity + "/" + entry.identity, .item(entry.item, onSelect: onSelect)))\n' +
+        '      }',
     )
-    // Positional identity survives the template escaping.
-    expect(screen).toContain('id: \\.offset')
+    // Rows are identified by their identity, and the key path survives the
+    // template escaping.
+    expect(screen).toContain('ForEach(rows, id: \\.identity) { row in')
+    expect(screen).not.toContain('id: \\.offset')
     // Rows keep their own backgrounds and heights.
     expect(screen).toContain('.listRowBackground(Color.clear)')
     expect(screen).toContain('.environment(\\.defaultMinListRowHeight, 1)')

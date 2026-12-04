@@ -747,8 +747,8 @@ interface RenderPayload {
   screen: ScreenNode
   canGoBack: boolean
   theme?: GlanceTheme
-  renderId?: number
-  depth?: number
+  renderId: number
+  depth: number
 }
 ```
 
@@ -758,8 +758,10 @@ The payload sent to the native renderer on every render.
 - `theme`: App theme overrides; absent means use the renderer's brand defaults.
 - `renderId`: Monotonic id of this render. Renderers echo it with each action so JS can
   route the action to the handlers of the tree the user actually tapped.
+  Required: a renderer does not draw a payload without it.
 - `depth`: Number of screens below this one on the navigation stack (0 at the root).
-  Renderers use it to mirror the stack with native navigation.
+  Renderers use it to mirror the stack with native navigation. Required: a
+  renderer does not draw a payload without it.
 
 ### `RestoreOptions`
 

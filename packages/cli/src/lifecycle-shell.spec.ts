@@ -280,10 +280,13 @@ describe('scroll position across a relaunch', () => {
       expect(apply).toContain(
         'guard model.isTopLevel(level), let saved = model.scroll.takeRestored(level: level)',
       )
-      expect(apply).toContain('WearScrollTracker.target(row: saved, rowCount: rowCount)')
-      expect(apply).toContain('proxy.scrollTo(row, anchor: .top)')
+      expect(apply).toContain('WearScrollTracker.target(row: saved, rowCount: rows.count)')
+      // The saved position is a row index; the list scrolls to that row's identity.
+      expect(apply).toContain('let identity = rows[row].identity')
+      expect(apply).toContain('proxy.scrollTo(identity, anchor: .top)')
+      expect(apply).not.toContain('proxy.scrollTo(row,')
       expect(views).toContain('ScrollViewReader { proxy in')
-      expect(views).toContain('.onAppear { restoreScroll(proxy, rowCount: rows.count) }')
+      expect(views).toContain('.onAppear { restoreScroll(proxy) }')
       expect(wearSnapshotSwift).toContain('row > 0 && row < rowCount ? row : nil')
       expect(wearSnapshotSwift).toContain('return restored.removeValue(forKey: level)')
       // Not the APIs the deployment target (watchOS 9) rules out.
@@ -408,9 +411,8 @@ describe('scroll position across a relaunch', () => {
       )
       expect(screen).toContain('.collect { model.scroll.record(level, it) }')
       expect(screen).toContain('LaunchedEffect(listState, level)')
-      expect(between(model, 'fun update(', 'fun send(')).toContain(
-        'scroll.forget(next.depth ?: -1)',
-      )
+      expect(between(model, 'fun update(', 'fun send(')).toContain('scroll.forget(next.level)')
+      expect(model).toContain('val level: Int get() = maxOf(0, depth)')
     })
 
     it('writes the positions into the envelope when the snapshot is saved', () => {

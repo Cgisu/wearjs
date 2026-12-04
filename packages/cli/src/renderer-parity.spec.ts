@@ -1,4 +1,4 @@
-import { NODE_SPECS } from '@wearjs/ui/schema'
+import { COMMON_NODE_PROPS, NODE_KEY_MAX_LENGTH, NODE_SPECS } from '@wearjs/ui/schema'
 import type { PropSpec } from '@wearjs/ui/schema'
 import { renderTreeSwift } from './platforms/watchos-swift'
 import { renderModelKt } from './platforms/wearos-kotlin'
@@ -145,5 +145,41 @@ describe('renderer parity', () => {
     for (const side of ['swift', 'kotlin'] as const) {
       for (const key of KNOWN_GAPS[side]) expect(valid.has(key)).toBe(true)
     }
+  })
+})
+
+describe('renderer parity of the props every body node takes', () => {
+  // The common props are decoded once, around each node: by KeyedNode in
+  // Swift and by keyOf in Kotlin, not in the branch of each node type.
+  const swiftKeyedNode = swiftSource.slice(
+    swiftSource.indexOf('struct KeyedNode'),
+    swiftSource.indexOf('func rowIdentities('),
+  )
+  const kotlinKeyOf = kotlinSource.slice(
+    kotlinSource.indexOf('fun keyOf('),
+    kotlinSource.indexOf('private fun parseNode'),
+  )
+  const props = Object.keys(COMMON_NODE_PROPS)
+
+  it('finds the wrappers it inspects', () => {
+    expect(props.length).toBeGreaterThan(0)
+    expect(swiftKeyedNode).toContain('node = try BodyNode(from: decoder)')
+    expect(kotlinKeyOf).toContain('body.add(KeyedNode(keyOf(json), parseNode(json)))')
+  })
+
+  it.each(props)('%s is decoded by the Swift KeyedNode', prop => {
+    expect(swiftKeyedNode).toContain(`private enum CodingKeys: String, CodingKey { case ${prop} }`)
+    expect(swiftReadsProp(swiftKeyedNode, prop)).toBe(true)
+  })
+
+  it.each(props)('%s is read by the Kotlin keyOf', prop => {
+    expect(kotlinKeyOf).toContain(`json.opt("${prop}")`)
+  })
+
+  it('applies the length of the schema pattern', () => {
+    expect(COMMON_NODE_PROPS.key.pattern).toBe(`^[\\s\\S]{1,${NODE_KEY_MAX_LENGTH}}$`)
+    expect(swiftKeyedNode).toContain(`$0.utf16.count > ${NODE_KEY_MAX_LENGTH}`)
+    expect(kotlinSource).toContain(`const val MAX_KEY_LENGTH = ${NODE_KEY_MAX_LENGTH}`)
+    expect(kotlinKeyOf).toContain('it.length in 1..MAX_KEY_LENGTH')
   })
 })

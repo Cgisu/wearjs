@@ -487,10 +487,14 @@ No companion phone app can take a message right now: the phone is out of range, 
 ### The shell and the engine
 
 ```text message
-This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell.
+wear.js version mismatch: <protocol> protocol, script <a>, shell <b>. Install one version of every @wearjs package, run "wear sync" and build the app again.
 ```
 
-The shell shows this instead of a partial screen when the payload's schema version is newer than the shell's.
+```text message
+This app cannot start. Update or reinstall it.
+```
+
+The app shows one of these instead of its screens when the script and the native shell were built by different wear.js versions: the script reported another bridge protocol version (`bridge`), or a render arrived with another schema version, older or newer (`schema`). A development build shows the first line and logs it; a release build shows the second and logs only `incompatible <protocol> protocol` (with the `wear` tag on Wear OS). The shell serves no further request of that script. Install one version of every `@wearjs` package, run `wear sync`, and build the app again; `wear doctor` names the packages whose versions differ.
 
 ```text message
 [wear] no app/app.js in the bundle — run "wear sync"

@@ -1,7 +1,7 @@
 // Lifecycle, the development loop and the measurements.
 import fs from 'node:fs'
 import path from 'node:path'
-import { sleep } from '../lib/env.mjs'
+import { repoRoot, sleep } from '../lib/env.mjs'
 import { startDevTarget } from './lib/project.mjs'
 import { ACTIVITY, launch, openProbe, projects, readNumber } from './lib/probe.mjs'
 
@@ -16,6 +16,24 @@ function pss(device, applicationId) {
   if (!match) throw new Error(`no PSS in dumpsys meminfo: ${out.slice(0, 200)}`)
   return Number(match[1])
 }
+
+/**
+ * Swipe the list until the screen text matches `pattern`: `swipeUp` moves
+ * the list toward its end, `swipeDown` toward its start. Returns the text.
+ */
+async function swipeUntil(device, pattern, direction, description) {
+  let text = ''
+  for (let i = 0; i < 16; i++) {
+    text = await device.screenText()
+    if (pattern.test(text)) return text
+    device[direction]()
+    await sleep(700)
+  }
+  throw new Error(`${description} not in view: ${text.slice(0, 300)}`)
+}
+
+/** The rows of the keys probe that counted a tap, as "<row> taps <n>". */
+const tappedRows = text => [...text.matchAll(/\b([rn]\d+) taps ([1-9]\d*)/g)].map(m => m[0])
 
 /** The height in pixels of the probe's "level 1" line. */
 async function lineHeight(device) {
@@ -86,6 +104,94 @@ export const LATE_STEPS = [
         `am kill: new process, restored "${restored[0]}"`,
         `font scale 1.3: text height ${heightBefore} -> ${heightAfter} px, same process, up ${before}s -> ${after}s`,
       ]
+    },
+  },
+  {
+    name: '19 keys: scroll restored after a relaunch, a row inserted above a keyed row',
+    needs: [PROBE],
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'keys')
+      await device.tapText('Reset')
+      await device.waitForText(/^(?!.*n1 taps).*r01 taps 0/, 'the twelve rows after Reset')
+      // A row low in the list is brought into view; the first row leaves it.
+      const low = await swipeUntil(device, /r10 taps 0/, 'swipeUp', 'row r10')
+      if (/r01 taps/.test(low)) throw new Error(`r01 still in view with r10: ${low.slice(0, 200)}`)
+      // The system ends the process in the background; the launch restores the
+      // screen and its scroll position.
+      const pid = device.pid(app())
+      device.key('KEYCODE_HOME')
+      await sleep(2000)
+      device.shell(`am kill ${app()}`)
+      await context.waitFor(() => device.pid(app()) !== pid, 'the process to end', {
+        timeout: 10_000,
+      })
+      launch(device, app())
+      await device.waitForText(
+        /^(?!.*r01 taps).*r10 taps 0/,
+        'row r10 in view, r01 not, after the relaunch',
+        20_000,
+      )
+      const newPid = device.pid(app())
+      if (!newPid || newPid === pid) throw new Error('no new process after am kill')
+      // A tap before the insertion and one after it, on the same keyed row.
+      await swipeUntil(device, /r07 taps 0/, 'swipeDown', 'row r07')
+      await device.tapText('r07 taps 0', { scroll: 0 })
+      await device.waitForText(/r07 taps 1/, 'the first tap counted on r07')
+      await swipeUntil(device, /Insert/, 'swipeDown', 'the Insert chip')
+      await device.tapText('Insert', { scroll: 0 })
+      await device.waitForText(/n1 taps 0/, 'the row inserted at the top')
+      await swipeUntil(device, /r07 taps 1/, 'swipeUp', 'row r07 after the insertion')
+      await device.tapText('r07 taps 1', { scroll: 0 })
+      const after = await device.waitForText(
+        /r06 taps 0.*r07 taps 2|r07 taps 2.*r08 taps 0/,
+        'the second tap counted on r07',
+      )
+      const others = tappedRows(await device.screenText()).filter(row => !row.startsWith('r07 '))
+      if (others.length > 0) throw new Error(`another row counted a tap: ${others.join(', ')}`)
+      return [
+        'r10 in view and r01 not, before and after am kill and a launch',
+        'Insert put n1 above the rows',
+        `r07 counted both taps, before and after the insertion; neighbours: ${after[0]}`,
+      ]
+    },
+  },
+  {
+    name: '20 mismatch: a render of another schema version shows the mismatch screen',
+    run: async context => {
+      const { device, createProject, wear } = context
+      const applicationId = 'com.example.wearmismatch'
+      device.adb(['uninstall', applicationId], { allowFail: true })
+      const project = createProject('mismatch', { appName: 'Mismatch Watch', appId: applicationId })
+      fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/mismatch-app/app.js'), project.appFile)
+      if (!project.reused) wear(project.dir, ['add', 'wearos'])
+      const since = device.now()
+      wear(project.dir, ['run', 'wearos'])
+      try {
+        const shown = await device.waitForText(
+          /wear\.js version mismatch: schema protocol, script (\d+), shell (\d+)\. Install one version/,
+          'the mismatch sentence',
+          40_000,
+        )
+        if (Number(shown[1]) !== Number(shown[2]) + 1) throw new Error(`versions: ${shown[0]}`)
+        // The call after the render is not answered: the shell drops it.
+        const after = await context.waitFor(
+          () => /\[mismatch\] after (\w+)/.exec(device.logcat(since)),
+          'the outcome of the call after the mismatch in logcat',
+          { timeout: 15_000, interval: 500 },
+        )
+        if (after[1] !== 'unanswered')
+          throw new Error(`the call after the mismatch was ${after[1]}`)
+        const logged = device
+          .logcat(since, 'wear:E *:S')
+          .split('\n')
+          .filter(line => line.includes('version mismatch: schema protocol'))
+        if (logged.length !== 1) throw new Error(`mismatch logged ${logged.length} times`)
+        if (!device.pid(applicationId)) throw new Error('the app is not running')
+        return [`screen: ${shown[0]}…`, 'logged once', `the call after it: ${after[1]}`]
+      } finally {
+        device.adb(['uninstall', applicationId], { allowFail: true })
+      }
     },
   },
   {

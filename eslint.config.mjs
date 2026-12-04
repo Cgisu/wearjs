@@ -197,8 +197,8 @@ export default [
     },
   },
   {
-    // The probe app of the Wear OS emulator check: an app, bundled by `wear sync`.
-    files: ['e2e/emulator/probe-app/**/*.js'],
+    // The apps of the Wear OS emulator check: each is bundled by `wear sync`.
+    files: ['e2e/emulator/probe-app/**/*.js', 'e2e/emulator/mismatch-app/**/*.js'],
     languageOptions: {
       sourceType: 'module',
       globals: {

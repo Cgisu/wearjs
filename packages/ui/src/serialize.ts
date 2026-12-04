@@ -238,11 +238,12 @@ export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegis
   }
 }
 
+/** The payload of one render; every payload carries its render id and stack depth. */
 export function renderPayload(
   screen: ScreenNode,
   canGoBack: boolean,
-  renderId?: number,
-  depth?: number,
+  renderId: number,
+  depth: number,
 ): RenderPayload {
   const theme = currentTheme()
   return {
@@ -250,7 +251,7 @@ export function renderPayload(
     screen,
     canGoBack,
     ...(theme ? { theme } : {}),
-    ...(renderId === undefined ? {} : { renderId }),
-    ...(depth === undefined ? {} : { depth }),
+    renderId,
+    depth,
   }
 }

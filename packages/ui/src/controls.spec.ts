@@ -21,6 +21,8 @@ const payloadWith = (node: Record<string, unknown>): Record<string, unknown> => 
   version: 1,
   screen: { type: 'screen', body: [node] },
   canGoBack: false,
+  renderId: 1,
+  depth: 0,
 })
 
 describe('builders and components', () => {

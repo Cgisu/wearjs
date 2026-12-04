@@ -194,6 +194,8 @@ describe('validatePayload', () => {
       'version: required',
       'screen: required',
       'canGoBack: required',
+      'renderId: required',
+      'depth: required',
     ])
   })
 

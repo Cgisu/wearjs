@@ -572,10 +572,9 @@ final class WearRuntime {
       "devtools": WearGenerated.devtoolsVersion,
     ]
     let known = shellVersions[name] != nil
-    let message =
-      "wear.js version mismatch: \(name) protocol, script \(scriptVersion), shell "
-      + "\(shellVersions[name].map { String($0) } ?? "none"). Install one version of every @wearjs "
-      + "package, run \"wear sync\" and build the app again."
+    let message = WearMismatch.debugText(
+      protocolName: name, script: scriptVersion,
+      shell: shellVersions[name].map { String($0) } ?? "none")
     incompatible = true
 #if DEBUG
     postErrorEvent(context: "incompatible \(name) protocol", message: message)
@@ -1085,9 +1084,17 @@ final class WearRuntime {
       // The script that rendered; a render of a replaced script is not drawn.
       let generation = self?.generation
       do {
-        // A payload from a newer schema that does not decode arrives as an
-        // empty payload of its version: the view shows "update the shell".
+        // A payload of another schema version that does not decode arrives
+        // as an empty payload of its version.
         let payload = try RenderPayload.decode(from: data)
+        // A payload of another schema version is a protocol mismatch, handled
+        // as the one the script reports: the mismatch screen, one log line,
+        // and no later bridge request of this script is served.
+        guard payload.matchesSchema else {
+          self?.handleIncompatible(protocol: "schema", scriptVersion: String(payload.version))
+          complete(.ok)
+          return
+        }
         DispatchQueue.main.async {
           if let self = self, self.generation == generation {
             self.model.apply(payload)

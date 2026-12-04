@@ -1,7 +1,8 @@
 import Foundation
 
-/// Codable mirror of the @wearjs/ui render-tree schema v1. Unknown node
-/// types decode as .unknown so newer apps degrade instead of crashing.
+/// Codable mirror of the @wearjs/ui render-tree schema. An unknown node type
+/// decodes as .unknown, which the view draws as unsupported instead of
+/// failing the whole payload.
 struct RenderPayload: Codable {
   let version: Int
   let screen: ScreenNode
@@ -9,40 +10,46 @@ struct RenderPayload: Codable {
   /// Semantic color name → hex, overriding the built-in brand defaults.
   let theme: [String: String]?
   /// Monotonic id of this render, echoed with every action so JS can run the
-  /// handler from the tree that was tapped. Absent from older apps.
-  let renderId: Int?
-  /// Screens below this one on the JS navigation stack (0 at the root). Absent
-  /// from older apps, which get the single-screen fallback.
-  let depth: Int?
+  /// handler from the tree that was tapped.
+  let renderId: Int
+  /// Screens below this one on the JS navigation stack (0 at the root).
+  let depth: Int
 }
 
 extension RenderPayload {
-  /// Decodes a render payload. A payload from a newer schema may not decode at
-  /// all; its version is still readable, so it becomes an empty payload of that
-  /// version, which the view shows as "update the shell". Any other payload
-  /// that does not decode throws the decoder's error.
+  /// Decodes a render payload. A payload of another schema version may not
+  /// decode at all; its version is still readable, so it becomes an empty
+  /// payload of that version, which the render model reports as a schema
+  /// mismatch. Any other payload that does not decode throws the decoder's
+  /// error.
   static func decode(from data: Data) throws -> RenderPayload {
     do {
       return try JSONDecoder().decode(RenderPayload.self, from: data)
     } catch {
       struct VersionProbe: Decodable { let version: Int }
       if let probe = try? JSONDecoder().decode(VersionProbe.self, from: data),
-        probe.version > supportedSchemaVersion
+        probe.version != WearGenerated.schemaVersion
       {
         return RenderPayload(
           version: probe.version, screen: ScreenNode(title: nil, body: []),
-          canGoBack: false, theme: nil, renderId: nil, depth: nil)
+          canGoBack: false, theme: nil, renderId: 0, depth: 0)
       }
       throw error
     }
   }
 
+  /// Whether this shell draws the payload: only a payload of the shell's own
+  /// schema version, older or newer is a mismatch.
+  var matchesSchema: Bool { version == WearGenerated.schemaVersion }
+
+  /// The stack level of the payload; a negative depth counts as the root.
+  var level: Int { max(depth, 0) }
+
   /// The payload kept for each stack depth after `incoming` arrives: entries
   /// above its depth are dropped, missing lower entries are filled with
-  /// `incoming`, and `incoming` is stored at its depth (index = depth). A
-  /// payload without a depth clears the cache.
+  /// `incoming`, and `incoming` is stored at its depth (index = depth).
   static func cacheLevels(_ levels: [RenderPayload], _ incoming: RenderPayload) -> [RenderPayload] {
-    guard let depth = incoming.depth, depth >= 0 else { return [] }
+    let depth = incoming.level
     var next = Array(levels.prefix(depth))
     while next.count < depth { next.append(incoming) }
     next.append(incoming)
@@ -50,19 +57,97 @@ extension RenderPayload {
   }
 }
 
-/// The highest render-tree schema version this shell can draw.
-let supportedSchemaVersion = WearGenerated.schemaVersion
+/// What the app shows instead of its screens when the script and this shell
+/// speak different versions of a protocol ("bridge" or "schema"). A debug
+/// build names the versions and the fix; a release build shows no script
+/// text.
+enum WearMismatch {
+  static let releaseText = "This app cannot start. Update or reinstall it."
+
+  static func debugText(protocolName: String, script: String, shell: String) -> String {
+    "wear.js version mismatch: \(protocolName) protocol, script \(script), shell \(shell). "
+      + "Install one version of every @wearjs package, run \"wear sync\" and build the app again."
+  }
+}
 
 struct ScreenNode: Codable {
   let title: String?
-  let body: [BodyNode]
+  let body: [KeyedNode]
 }
 
-struct ListItem: Codable, Identifiable {
+/// A body node with the identity the payload gave it, if any. A key that is
+/// not a string of 1 to 64 UTF-16 units (the schema's rule, counted as
+/// JavaScript counts) is ignored, not an error.
+struct KeyedNode: Codable {
+  let key: String?
+  let node: BodyNode
+
+  private enum CodingKeys: String, CodingKey { case key }
+
+  init(key: String?, node: BodyNode) {
+    self.key = key
+    self.node = node
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let raw = try? container.decodeIfPresent(String.self, forKey: .key)
+    key = raw.flatMap { $0.isEmpty || $0.utf16.count > 64 ? nil : $0 }
+    node = try BodyNode(from: decoder)
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(key, forKey: .key)
+    try node.encode(to: encoder)
+  }
+}
+
+/// The identity of each element of a body, in order: "k:<key>" for the first
+/// node with that key, "i:<index>" otherwise. Unique by construction: a
+/// repeated key falls back to the position, and the two prefixes differ.
+func rowIdentities(_ keys: [String?]) -> [String] {
+  var seen = Set<String>()
+  return keys.enumerated().map { index, key in
+    if let key = key, seen.insert(key).inserted { return "k:" + key }
+    return "i:\(index)"
+  }
+}
+
+/// The identities of a list's items among themselves: an item's id is its
+/// identity the first time it occurs in the list.
+func itemIdentities(_ items: [ListItem]) -> [String] {
+  rowIdentities(items.map { $0.id })
+}
+
+/// A body node with its identity among its siblings.
+struct IdentifiedNode {
+  let identity: String
+  let node: BodyNode
+}
+
+/// The nodes of a body with their identities (see rowIdentities).
+func identified(_ body: [KeyedNode]) -> [IdentifiedNode] {
+  zip(rowIdentities(body.map { $0.key }), body).map { IdentifiedNode(identity: $0, node: $1.node) }
+}
+
+/// Identities that are unique across a screen's rows. A composed identity (a
+/// list's identity, "/", an item's identity) can equal the identity of a node
+/// whose key contains "/"; every repeat after the first becomes
+/// "r:<position>", a prefix no node or item identity starts with.
+func uniqueIdentities(_ identities: [String]) -> [String] {
+  var seen = Set<String>()
+  return identities.enumerated().map { index, identity in
+    seen.insert(identity).inserted ? identity : "r:\(index)"
+  }
+}
+
+struct ListItem: Codable {
+  /// The value a tap sends, and the item's identity within its list.
   let id: String
   let label: String
   let detail: String?
-  /// Semantic icon name drawn before the label; absent from older apps.
+  /// Semantic icon name drawn before the label; optional.
   let icon: String?
 }
 
@@ -74,7 +159,7 @@ enum BodyNode: Codable {
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
-  case card(body: [BodyNode])
+  case card(body: [KeyedNode])
   case sectionHeader(label: String)
   case divider
   case icon(name: String, color: String?, size: String?)
@@ -139,7 +224,7 @@ enum BodyNode: Codable {
         onChange: try container.decode(String.self, forKey: .onChange)
       )
     case "card":
-      self = .card(body: try container.decode([BodyNode].self, forKey: .body))
+      self = .card(body: try container.decode([KeyedNode].self, forKey: .body))
     case "sectionHeader":
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
     case "divider":

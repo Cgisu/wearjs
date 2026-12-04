@@ -286,13 +286,15 @@ export interface RenderPayload {
   /**
    * Monotonic id of this render. Renderers echo it with each action so JS can
    * route the action to the handlers of the tree the user actually tapped.
+   * Required: a renderer does not draw a payload without it.
    */
-  renderId?: number
+  renderId: number
   /**
    * Number of screens below this one on the navigation stack (0 at the root).
-   * Renderers use it to mirror the stack with native navigation.
+   * Renderers use it to mirror the stack with native navigation. Required: a
+   * renderer does not draw a payload without it.
    */
-  depth?: number
+  depth: number
 }
 
 /** The payload native sends back when the user acts. */

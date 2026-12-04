@@ -9,8 +9,12 @@ import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 import { renderInteractionUITestsSwift } from './platforms/watchos-swift-tests'
 
 describe('watchOS stack mirroring', () => {
-  it('decodes the stack depth and caches one payload per depth', () => {
-    expect(renderTreeSwift).toContain('let depth: Int?')
+  it('decodes the stack depth as a required Int and caches one payload per depth', () => {
+    expect(renderTreeSwift).toContain('  let depth: Int\n')
+    expect(renderTreeSwift).not.toContain('let depth: Int?')
+    // A negative depth counts as the root.
+    expect(renderTreeSwift).toContain('var level: Int { max(depth, 0) }')
+    expect(renderTreeSwift).toContain('let depth = incoming.level')
     expect(renderModelSwift).toContain('@Published private(set) var levels: [RenderPayload]')
     expect(renderTreeSwift).toContain('while next.count < depth { next.append(incoming) }')
     expect(renderTreeSwift).toContain('levels.prefix(depth)')
@@ -18,8 +22,10 @@ describe('watchOS stack mirroring', () => {
     expect(wearRuntimeSwift()).toContain('self.model.apply(payload)')
   })
 
-  it('mirrors the stack with a NavigationStack path in depth mode', () => {
-    expect(renderTreeViewSwift).toContain('NavigationStack(\n          path: Binding(')
+  it('mirrors the stack with a NavigationStack path for every payload', () => {
+    expect(renderTreeViewSwift).toContain('NavigationStack(\n        path: Binding(')
+    // The one NavigationStack of the view: no other one draws a payload.
+    expect(renderTreeViewSwift.match(/NavigationStack/g)).toHaveLength(1)
     expect(renderTreeViewSwift).toContain('.navigationDestination(for: Int.self)')
     expect(renderTreeViewSwift).toContain('LevelView(model: model, level: level)')
     expect(renderTreeViewSwift).toContain('@ObservedObject var model: RenderModel')
@@ -37,23 +43,38 @@ describe('watchOS stack mirroring', () => {
     expect(apply).not.toContain('send(')
   })
 
-  it('draws the chevron only in the single-screen fallback', () => {
-    const fallback = renderTreeViewSwift.indexOf('private func singleScreen')
-    const chevron = renderTreeViewSwift.indexOf('chevron.backward')
-    expect(fallback).toBeGreaterThan(0)
-    expect(chevron).toBeGreaterThan(fallback)
-    expect(renderTreeViewSwift.match(/chevron\.backward/g)).toHaveLength(1)
-    expect(renderTreeViewSwift).toContain('if payload.depth != nil')
+  it('has no screen of its own for a payload without a depth, and no back control of its own', () => {
+    expect(renderTreeViewSwift).not.toContain('singleScreen')
+    expect(renderTreeViewSwift).not.toContain('chevron.backward')
+    expect(renderTreeViewSwift).not.toContain('depth != nil')
+    // Back is the system back button and edge swipe of the NavigationStack:
+    // the view itself never sends __back.
+    expect(renderTreeViewSwift).not.toContain('__back')
+    // The view's three states: the mismatch screen, the stack, the first render pending.
+    const body = renderTreeViewSwift.slice(
+      renderTreeViewSwift.indexOf('struct RenderTreeView: View {'),
+      renderTreeViewSwift.indexOf('private struct MismatchScreen'),
+    )
+    expect(body.indexOf('if model.incompatibleProtocol != nil {')).toBeGreaterThan(0)
+    expect(body.indexOf('} else if model.payload != nil {')).toBeGreaterThan(
+      body.indexOf('if model.incompatibleProtocol != nil {'),
+    )
+    expect(body.indexOf('ProgressView()')).toBeGreaterThan(body.indexOf('NavigationStack('))
   })
 })
 
 describe('Wear OS stack mirroring', () => {
   const screen = renderTreeScreenKt('com.example.a')
 
-  it('parses depth as an optional Int and caches payloads per depth', () => {
+  it('parses depth as a required Int and caches payloads per depth', () => {
     const model = renderModelKt('com.example.a')
-    expect(model).toContain('val depth: Int? = null')
-    expect(model).toContain('root.has("depth") && !root.isNull("depth")')
+    expect(model).toContain('  val depth: Int,\n')
+    expect(model).not.toContain('val depth: Int?')
+    expect(model).toContain('root.getInt("depth"),')
+    expect(model).not.toContain('root.has("depth")')
+    // A negative depth counts as the root.
+    expect(model).toContain('val level: Int get() = maxOf(0, depth)')
+    expect(screen).toContain('val depth = payload.level')
     expect(model).toContain('fun cacheLevels(')
     expect(model).toContain('RenderPayload.cacheLevels(levels.value, next)')
   })
@@ -75,17 +96,22 @@ describe('Wear OS stack mirroring', () => {
     expect(screen).toContain('listStates.getOrPut(level) {')
   })
 
-  it('shows the in-list Back button only without a depth', () => {
-    expect(screen).toContain('showBackButton = true')
-    expect(screen).toContain('showBackButton = false')
-    expect(screen).toContain('if (showBackButton && payload.canGoBack)')
-    expect(screen.match(/Text\("Back"\)/g)).toHaveLength(1)
+  it('has no in-list Back button: back is system back and swipe-to-dismiss alone', () => {
+    expect(screen).not.toContain('showBackButton')
+    expect(screen).not.toContain('Text("Back")')
+    expect(screen).not.toContain('payload.canGoBack')
+    // __back is sent from the two system paths only.
+    expect(screen.match(/"__back"/g)).toHaveLength(2)
+    // Every screen is drawn by one call, inside the stack.
+    expect(screen.match(/RenderScreenList\(/g)).toHaveLength(2)
+    expect(screen).toContain('RenderScreenList(screen, model, listState, tagged = !isBackground)')
   })
 
   it('covers depth and the level cache in the parser tests', () => {
     const tests = renderTreeParseTestKt('com.example.a')
-    expect(tests).toContain('parsesDepthWhenPresentAndNullWhenAbsent')
-    expect(tests).toContain('cacheLevelsKeepsOnePayloadPerDepth')
+    expect(tests).toContain('fun parsesRenderIdAndDepth()')
+    expect(tests).toContain('fun aPayloadWithoutRenderIdOrDepthDoesNotDecode()')
+    expect(tests).toContain('fun cacheLevelsKeepsOnePayloadPerDepth()')
   })
 })
 

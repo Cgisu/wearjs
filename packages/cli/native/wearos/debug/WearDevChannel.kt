@@ -642,4 +642,4 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
 }
 
 private val RELOAD_FAILED =
-  """{"version":${WearGenerated.SCHEMA_VERSION},"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"""
+  """{"version":${WearGenerated.SCHEMA_VERSION},"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false,"renderId":0,"depth":0}"""

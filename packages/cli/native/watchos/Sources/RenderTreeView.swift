@@ -190,53 +190,39 @@ struct RenderTreeView: View {
   @ObservedObject var model: RenderModel
 
   var body: some View {
-    if let payload = model.payload, payload.version > supportedSchemaVersion {
-      Text(
-        "This app was built for a newer wear.js than this shell supports. Run wear sync to update the shell."
-      )
-      .font(.caption2)
-      .multilineTextAlignment(.center)
-      .padding()
-    } else if let payload = model.payload {
-      if payload.depth != nil {
-        // Mirrors the JS stack so the system back button and edge swipe pop it.
-        NavigationStack(
-          path: Binding(get: { model.path }, set: { model.userSetPath($0) })
-        ) {
-          LevelView(model: model, level: 0)
-            .navigationDestination(for: Int.self) { level in
-              LevelView(model: model, level: level)
-            }
-        }
-      } else {
-        singleScreen(payload)
+    if model.incompatibleProtocol != nil {
+      // Checked first: a bridge mismatch arrives before any payload.
+      MismatchScreen(text: model.mismatchText)
+    } else if model.payload != nil {
+      // Mirrors the JS stack so the system back button and edge swipe pop it.
+      NavigationStack(
+        path: Binding(get: { model.path }, set: { model.userSetPath($0) })
+      ) {
+        LevelView(model: model, level: 0)
+          .navigationDestination(for: Int.self) { level in
+            LevelView(model: model, level: level)
+          }
       }
     } else {
       ProgressView()
     }
   }
+}
 
-  /// Fallback for apps that send no stack depth: one screen with a custom
-  /// back chevron.
-  private func singleScreen(_ payload: RenderPayload) -> some View {
-      NavigationStack {
-        ScreenScroll(payload: payload, model: model, level: 0)
-          .toolbar {
-            if payload.canGoBack {
-              // A native chevron in the leading nav slot — reliable and it
-              // reads as back, unlike a text pill. (True edge-swipe-back
-              // needs real push navigation, which the JS-owned stack drives
-              // from one payload at a time.)
-              ToolbarItem(placement: .cancellationAction) {
-                Button {
-                  model.send(handlerId: "__back")
-                } label: {
-                  Image(systemName: "chevron.backward")
-                }
-              }
-            }
-          }
-      }
+/// Shown instead of the app when the script and this shell speak different
+/// versions of a protocol. The debug text is long, so it scrolls.
+private struct MismatchScreen: View {
+  let text: String
+
+  var body: some View {
+    ScrollView {
+      Text(text)
+        .font(.caption2)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding()
+    }
+    .accessibilityIdentifier("wear-mismatch")
   }
 }
 
@@ -264,11 +250,21 @@ private struct LevelView: View {
 
 /// One row of a screen. The items of a top-level list are rows of their own,
 /// so the Digital Crown ticks once per item, as it does in a system list.
-private enum ScreenRow {
-  case node(BodyNode)
-  case item(ListItem, onSelect: String?)
-  /// Consecutive chips: one row that scrolls sideways.
-  case chips([BodyNode])
+private struct ScreenRow {
+  enum Content {
+    case node(BodyNode)
+    case item(ListItem, onSelect: String?)
+    /// Consecutive chips: one row that scrolls sideways.
+    case chips([IdentifiedNode])
+  }
+
+  /// The row's position on the screen: what scroll tracking and the saved
+  /// scroll position count in.
+  let index: Int
+  /// The row's identity across renders: the identity of its node, of the
+  /// first chip of a run, or of its list followed by "/" and the item's.
+  let identity: String
+  let content: Content
 }
 
 private func isChip(_ node: BodyNode) -> Bool {
@@ -276,31 +272,53 @@ private func isChip(_ node: BodyNode) -> Bool {
   return false
 }
 
+/// Consecutive nodes drawn as one row, identified by its first node.
+private struct NodeRun {
+  let nodes: [IdentifiedNode]
+  var identity: String { nodes[0].identity }
+  var first: BodyNode { nodes[0].node }
+}
+
 /// Groups consecutive chip nodes into runs; every other node is a run of its own.
-private func nodeRuns(_ body: [BodyNode]) -> [[BodyNode]] {
-  var runs: [[BodyNode]] = []
+private func nodeRuns(_ body: [IdentifiedNode]) -> [NodeRun] {
+  var runs: [[IdentifiedNode]] = []
   for node in body {
-    if isChip(node), let last = runs.last, let first = last.first, isChip(first) {
+    if isChip(node.node), let last = runs.last, let first = last.first, isChip(first.node) {
       runs[runs.count - 1].append(node)
     } else {
       runs.append([node])
     }
   }
-  return runs
+  return runs.map { NodeRun(nodes: $0) }
 }
 
-private func screenRows(_ body: [BodyNode]) -> [ScreenRow] {
-  var rows: [ScreenRow] = []
-  for run in nodeRuns(body) {
-    if let first = run.first, isChip(first) {
-      rows.append(.chips(run))
-    } else if let node = run.first, case let .list(items, onSelect) = node {
-      rows.append(contentsOf: items.map { ScreenRow.item($0, onSelect: onSelect) })
-    } else if let node = run.first {
-      rows.append(.node(node))
+/// A list item with its identity within its list.
+private struct IdentifiedItem {
+  let identity: String
+  let item: ListItem
+}
+
+private func identifiedItems(_ items: [ListItem]) -> [IdentifiedItem] {
+  zip(itemIdentities(items), items).map { IdentifiedItem(identity: $0, item: $1) }
+}
+
+private func screenRows(_ body: [KeyedNode]) -> [ScreenRow] {
+  var rows: [(identity: String, content: ScreenRow.Content)] = []
+  for run in nodeRuns(identified(body)) {
+    if isChip(run.first) {
+      rows.append((run.identity, .chips(run.nodes)))
+    } else if case let .list(items, onSelect) = run.first {
+      for entry in identifiedItems(items) {
+        rows.append((run.identity + "/" + entry.identity, .item(entry.item, onSelect: onSelect)))
+      }
+    } else {
+      rows.append((run.identity, .node(run.first)))
     }
   }
-  return rows
+  let identities = uniqueIdentities(rows.map { $0.identity })
+  return rows.enumerated().map { index, row in
+    ScreenRow(index: index, identity: identities[index], content: row.content)
+  }
 }
 
 /// The top edge of a row's cell, in screen coordinates.
@@ -328,6 +346,8 @@ private struct ScreenScroll: View {
   let model: RenderModel
   /// The stack level this screen is drawn at (0 for the root).
   let level: Int
+  /// The payload's rows with their identities, computed once per payload.
+  private let rows: [ScreenRow]
   /// A restored launch draws the top screen hidden until it has been scrolled to
   /// its saved row, so the list does not show its first rows for a frame.
   @State private var held: Bool
@@ -338,11 +358,11 @@ private struct ScreenScroll: View {
     self.payload = payload
     self.model = model
     self.level = level
+    rows = screenRows(payload.screen.body)
     _held = State(initialValue: model.isTopLevel(level) && model.scroll.hasRestored(level: level))
   }
 
   var body: some View {
-    let rows = screenRows(payload.screen.body)
     // ScrollViewReader and scrollTo(_:anchor:) are available from watchOS 7;
     // the modifiers that read or set a scroll position by id need watchOS 10 or later, and the deployment target is 9.
     ScrollViewReader { proxy in
@@ -350,10 +370,13 @@ private struct ScreenScroll: View {
       // as list rows scroll by, and plays none for a plain scroll view
       // (developer.apple.com/design/human-interface-guidelines/digital-crown).
       List {
-        // Stable positional identity keeps SwiftUI diffing effective across
-        // re-renders of the (small) glance tree; the index is also the id
-        // that scrollTo addresses.
-        ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+        // A row keeps its identity across renders when the payload keys its
+        // node (or the item's id): an inserted, removed or moved keyed row is
+        // an insertion, removal or move to SwiftUI, and the other rows keep
+        // their state. The identity is also what scrollTo addresses; the
+        // index is what scroll tracking counts.
+        ForEach(rows, id: \.identity) { row in
+          let index = row.index
           rowContent(row)
             .frame(maxWidth: .infinity)
             // Rows draw their own backgrounds, the same as inside a card.
@@ -399,7 +422,7 @@ private struct ScreenScroll: View {
       // Short rows (a divider, a caption) keep their own height.
       .environment(\.defaultMinListRowHeight, 1)
       .opacity(held ? 0 : 1)
-      .onAppear { restoreScroll(proxy, rowCount: rows.count) }
+      .onAppear { restoreScroll(proxy) }
       // Safety net: the list is never left hidden if the scroll does not run.
       .task(id: held) {
         guard held else { return }
@@ -422,13 +445,15 @@ private struct ScreenScroll: View {
   }
 
   /// Scrolls to the row saved for this level, once, when the level is on
-  /// screen. A saved row the screen no longer has leaves the list at the top.
-  private func restoreScroll(_ proxy: ScrollViewProxy, rowCount: Int) {
+  /// screen. The saved position is a row index; the list scrolls to the
+  /// identity of the row at that index. A saved row the screen no longer has
+  /// leaves the list at the top.
+  private func restoreScroll(_ proxy: ScrollViewProxy) {
     guard model.isTopLevel(level), let saved = model.scroll.takeRestored(level: level) else {
       if !scrolling { held = false }
       return
     }
-    guard let row = WearScrollTracker.target(row: saved, rowCount: rowCount) else {
+    guard let row = WearScrollTracker.target(row: saved, rowCount: rows.count) else {
       held = false
       return
     }
@@ -436,17 +461,18 @@ private struct ScreenScroll: View {
     scrolling = true
     // The row the list puts at its resting place is now the probe for the line.
     model.scroll.scrollIssued(level: level, row: row)
+    let identity = rows[row].identity
     DispatchQueue.main.async {
       var transaction = Transaction(animation: nil)
       transaction.disablesAnimations = true
-      withTransaction(transaction) { proxy.scrollTo(row, anchor: .top) }
+      withTransaction(transaction) { proxy.scrollTo(identity, anchor: .top) }
       held = false
     }
   }
 
   @ViewBuilder
   private func rowContent(_ row: ScreenRow) -> some View {
-    switch row {
+    switch row.content {
     case let .node(node):
       NodeView(node: node, model: model, renderId: payload.renderId)
     case let .item(item, onSelect):
@@ -457,7 +483,7 @@ private struct ScreenScroll: View {
   }
 
   private func insets(for row: ScreenRow) -> EdgeInsets {
-    switch row {
+    switch row.content {
     case .item: return EdgeInsets(top: 3, leading: 6, bottom: 3, trailing: 6)
     case .node, .chips: return EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
     }
@@ -469,7 +495,7 @@ private struct ListItemButton: View {
   let item: ListItem
   let onSelect: String?
   let model: RenderModel
-  let renderId: Int?
+  let renderId: Int
 
   var body: some View {
     Button {
@@ -612,9 +638,9 @@ private struct PrimaryActionShortcut: ViewModifier {
 /// explicit plain button style so one tap in a list row fires one chip, and the
 /// selected chip is filled with the accent and carries the selected trait.
 private struct ChipRow: View {
-  let chips: [BodyNode]
+  let chips: [IdentifiedNode]
   let model: RenderModel
-  let renderId: Int?
+  let renderId: Int
 
   /// The app theme's accent when it sets one, else the brand default.
   private var accent: Color {
@@ -625,8 +651,8 @@ private struct ChipRow: View {
   var body: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 6) {
-        ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
-          if case let .chip(label, selected, icon, onTap) = chip {
+        ForEach(chips, id: \.identity) { chip in
+          if case let .chip(label, selected, icon, onTap) = chip.node {
             Button {
               model.send(handlerId: onTap, renderId: renderId)
             } label: {
@@ -658,7 +684,7 @@ private struct NodeView: View {
   let node: BodyNode
   let model: RenderModel
   /// The render this node was drawn from; sent back with every action.
-  let renderId: Int?
+  let renderId: Int
 
   @ViewBuilder
   var body: some View {
@@ -686,10 +712,11 @@ private struct NodeView: View {
       // Label, value and unit are read as one item.
       .accessibilityElement(children: .combine)
     case let .list(items, onSelect):
-      // A list inside a container (a card) stays one block of rows.
+      // A list inside a container (a card) stays one block of rows. Items are
+      // identified by their ids, a repeated id by its position.
       VStack(spacing: 6) {
-        ForEach(items) { item in
-          ListItemButton(item: item, onSelect: onSelect, model: model, renderId: renderId)
+        ForEach(identifiedItems(items), id: \.identity) { entry in
+          ListItemButton(item: entry.item, onSelect: onSelect, model: model, renderId: renderId)
         }
       }
     case let .button(label, onTap, role, icon, primaryAction):
@@ -726,11 +753,11 @@ private struct NodeView: View {
       Spacer(minLength: 12)
     case let .card(children):
       VStack(alignment: .center, spacing: 8) {
-        ForEach(Array(nodeRuns(children).enumerated()), id: \.offset) { _, run in
-          if let first = run.first, isChip(first) {
-            ChipRow(chips: run, model: model, renderId: renderId)
-          } else if let child = run.first {
-            NodeView(node: child, model: model, renderId: renderId)
+        ForEach(nodeRuns(identified(children)), id: \.identity) { run in
+          if isChip(run.first) {
+            ChipRow(chips: run.nodes, model: model, renderId: renderId)
+          } else {
+            NodeView(node: run.first, model: model, renderId: renderId)
           }
         }
       }
@@ -777,7 +804,11 @@ private struct NodeView: View {
         send: { model.send(handlerId: onChange, value: $0, renderId: renderId) })
     case let .chip(label, selected, icon, onTap):
       // A chip outside a run (nested in a container that does not group) is a run of one.
-      ChipRow(chips: [.chip(label: label, selected: selected, icon: icon, onTap: onTap)], model: model, renderId: renderId)
+      ChipRow(
+        chips: [
+          IdentifiedNode(
+            identity: "i:0", node: .chip(label: label, selected: selected, icon: icon, onTap: onTap))
+        ], model: model, renderId: renderId)
     case let .unknown(type):
       Text("unsupported: \(type)").font(.caption2).foregroundStyle(.secondary)
     }

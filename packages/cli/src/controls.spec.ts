@@ -69,7 +69,9 @@ describe('watchOS controls', () => {
   })
 
   it('groups consecutive chips into one horizontally scrolling row with explicit button styles', () => {
-    expect(swiftView).toContain('case chips([BodyNode])')
+    expect(swiftView).toContain('case chips([IdentifiedNode])')
+    // Each chip of the run keeps its identity.
+    expect(swiftView).toContain('ForEach(chips, id: \\.identity) { chip in')
     expect(swiftView).toContain('ScrollView(.horizontal, showsIndicators: false)')
     expect(swiftView).toContain('.buttonStyle(.plain)')
     expect(swiftView).toContain('.accessibilityAddTraits(selected == true ? .isSelected : [])')
@@ -178,11 +180,18 @@ describe('accessibility of the static nodes', () => {
 
 describe('Wear OS list layout', () => {
   it('gives each entry of a top-level list its own lazy item, counted for scroll restore', () => {
-    expect(kotlinView).toContain(
-      'node.items.forEach { entry -> item { ListEntryChip(node, entry, model, renderId) } }',
+    expect(kotlinModel).toContain(
+      'list.items.forEachIndexed { index, entry ->\n' +
+        '        rows.add(ScreenRow.Entry(first.identity + "/" + entries[index], list, entry))\n' +
+        '      }',
     )
     expect(kotlinView).toContain(
-      'chipRuns(payload.body).sumOf { run -> (run.first() as? BodyNode.ListView)?.items?.size ?: 1 }',
+      'is ScreenRow.Entry -> ListEntryChip(row.list, row.entry, model, renderId)',
     )
+    // The count the saved position is checked against is the number of lazy items drawn.
+    expect(kotlinView).toContain(
+      'private fun listItemCount(payload: RenderPayload): Int = screenRows(payload).size',
+    )
+    expect(kotlinView).toContain('val rows = remember(payload) { screenRows(payload) }')
   })
 })

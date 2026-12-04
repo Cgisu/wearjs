@@ -259,7 +259,10 @@ export function parseNodes(xml) {
   const nodes = []
   for (const match of xml.matchAll(/<node\b([^>]*?)\/?>/g)) {
     const attrs = {}
-    for (const attr of match[1].matchAll(/([\w-]+)="([^"]*)"/g)) attrs[attr[1]] = decode(attr[2])
+    // The dump writes a value that holds a double quote between single quotes.
+    for (const attr of match[1].matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)) {
+      attrs[attr[1]] = decode(attr[2] ?? attr[3])
+    }
     const bounds = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attrs.bounds ?? '')
     nodes.push({
       text: attrs.text ?? '',

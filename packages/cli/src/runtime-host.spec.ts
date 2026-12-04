@@ -87,8 +87,9 @@ extension ProcessInfo {
 /**
  * The harness: the render model and the runtime made as the app makes them.
  * The first payload's "Start" button is tapped through the model, as the view
- * taps it. Ends when a screen titled "done" arrives, or after the time limit
- * given as its first argument.
+ * taps it. Ends when a screen titled "done" arrives, two seconds after the
+ * model records a protocol mismatch, or after the time limit given as its
+ * first argument.
  */
 const HARNESS = String.raw`import Combine
 import Foundation
@@ -113,24 +114,30 @@ func finish(_ status: Int32) -> Never {
 let renders = model.$payload.sink { payload in
   guard let payload = payload else { return }
   var buttons: [[String: String]] = []
-  for node in payload.screen.body {
-    if case let .button(label, onTap, _, _, _) = node {
+  for entry in payload.screen.body {
+    if case let .button(label, onTap, _, _, _) = entry.node {
       buttons.append(["label": label, "onTap": onTap])
     }
   }
   let summary: [String: Any] = [
-    "renderId": payload.renderId ?? -1, "depth": payload.depth ?? -1,
+    "renderId": payload.renderId, "depth": payload.depth,
     "title": payload.screen.title ?? "", "buttons": buttons,
   ]
   print("[host render] \(json(summary))")
   if !tapped, let start = buttons.first(where: { $0["label"] == "Start" }), let handler = start["onTap"] {
     tapped = true
-    print("[host tap] \(json(["handlerId": handler, "renderId": payload.renderId ?? -1]))")
+    print("[host tap] \(json(["handlerId": handler, "renderId": payload.renderId]))")
     model.send(handlerId: handler, renderId: payload.renderId)
   }
   if payload.screen.title == "done" {
     DispatchQueue.main.async { finish(0) }
   }
+}
+
+let mismatches = model.$incompatibleProtocol.sink { name in
+  guard let name = name else { return }
+  print("[host incompatible] \(json(["protocol": name, "text": model.mismatchText]))")
+  DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(0) }
 }
 
 DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
@@ -264,6 +271,39 @@ const app = defineApp({
 app.start()
 `
 
+/**
+ * An app that sends a render of another schema version through the bridge,
+ * then makes a Storage call and reports whether it is answered within half a
+ * second. Timers and the console are not bridge requests, so the report
+ * still arrives.
+ */
+const MISMATCH_APP = String.raw`
+import { getBridge } from '@wearjs/core'
+import { SCHEMA_VERSION } from '@wearjs/ui'
+import { Storage } from '@wearjs/plugin-storage'
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+const within = (promise, ms) =>
+  Promise.race([
+    promise.then(() => 'answered', error => 'rejected ' + error.code),
+    new Promise(resolve => setTimeout(() => resolve('unanswered'), ms)),
+  ])
+
+const render = {
+  version: SCHEMA_VERSION + 1,
+  screen: { type: 'screen', title: 'other schema', body: [] },
+  canGoBack: false,
+  renderId: 1,
+  depth: 0,
+}
+within(getBridge().call('Ui', 'render', render), 500)
+  .then(outcome => {
+    report('render', outcome)
+    return within(Storage.get({ key: 'after' }), 500)
+  })
+  .then(outcome => report('afterMismatch', outcome))
+`
+
 /** Copies a package's sources into the project's node_modules, as typescript-entry.spec.ts does. */
 const stagePackage = (project: string, name: string, from: string): void => {
   const target = path.join(project, 'node_modules', '@wearjs', name)
@@ -307,6 +347,7 @@ describe('watchos runtime executed on the host', () => {
   let dir = ''
   let host: Run = { lines: [], status: null }
   let lowered: Run = { lines: [], status: null }
+  let mismatch: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -478,6 +519,12 @@ describe('watchos runtime executed on the host', () => {
       bundle('chain.js', CHAIN_APP),
       30,
     )
+    mismatch = runHost(
+      path.join(dir, 'mismatch'),
+      shimObject,
+      bundle('mismatch.js', MISMATCH_APP),
+      30,
+    )
   }, 300_000)
 
   afterAll(() => {
@@ -610,6 +657,32 @@ describe('watchos runtime executed on the host', () => {
             line => (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title,
           ),
       ).toEqual(['start', 'done'])
+    },
+  )
+
+  runIt(
+    named('reports a render of another schema version and serves no later bridge request'),
+    () => {
+      expect(mismatch.status).toBe(0)
+      const schema = WEAR_VERSIONS.schema
+      const sentence =
+        `wear.js version mismatch: schema protocol, script ${schema + 1}, shell ${schema}. ` +
+        'Install one version of every @wearjs package, run "wear sync" and build the app again.'
+      // Recorded once, with the sentence a debug build shows, and logged once.
+      expect(
+        mismatch.lines
+          .filter(line => line.startsWith('[host incompatible] '))
+          .map(line => JSON.parse(line.slice('[host incompatible] '.length))),
+      ).toEqual([{ protocol: 'schema', text: sentence }])
+      expect(mismatch.lines.filter(line => line.includes('wear.js version mismatch'))).toEqual([
+        `[wear] ${sentence}`,
+        expect.stringContaining('[host incompatible] '),
+      ])
+      // The render that reported it is answered; the payload is not drawn.
+      expect(result('render', mismatch)).toBe('answered')
+      expect(mismatch.lines.filter(line => line.startsWith('[host render] '))).toEqual([])
+      // The next bridge request is dropped.
+      expect(result('afterMismatch', mismatch)).toBe('unanswered')
     },
   )
 })
