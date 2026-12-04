@@ -214,6 +214,17 @@ describe('health capability on, watchOS', () => {
     expect(source).toContain('.kilocalorie()')
   })
 
+  // The system's pause control on the workout display, and a press of the two
+  // side buttons, arrive as a pause-or-resume request that the app answers.
+  it('pauses or resumes the session when the system asks for it', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    const handler = source.slice(source.indexOf('didGenerate event: HKWorkoutEvent'))
+    expect(handler).toContain('guard event.type == .pauseOrResumeRequest else { return }')
+    expect(handler).toContain('guard workoutSession === self.session else { return }')
+    expect(handler).toContain('case .running: workoutSession.pause()')
+    expect(handler).toContain('case .paused: workoutSession.resume()')
+  })
+
   it('reads daily totals with one statistics query per type and rejects as documented', () => {
     const source = text(files, 'Sources/WearHealth.swift')
     const model = text(files, 'Sources/WearHealthModel.swift')

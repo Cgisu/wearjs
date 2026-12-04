@@ -567,6 +567,20 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     }
   }
 
+  /// The system's pause control and a press of the two side buttons ask the
+  /// app to pause or resume its workout; the session does neither by itself.
+  func workoutSession(_ workoutSession: HKWorkoutSession, didGenerate event: HKWorkoutEvent) {
+    guard event.type == .pauseOrResumeRequest else { return }
+    queue.async {
+      guard workoutSession === self.session else { return }
+      switch workoutSession.state {
+      case .running: workoutSession.pause()
+      case .paused: workoutSession.resume()
+      default: break
+      }
+    }
+  }
+
   func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
     queue.async {
       guard workoutSession === self.session else { return }

@@ -1545,6 +1545,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS Health: the pause control of the system's workout display, and a
+  press of the two side buttons, did nothing during a workout. Both arrive
+  as a request to pause or resume, which the plugin did not answer; it now
+  pauses or resumes the session.
 - watchOS Health: a workout could be left running with no way to stop it
   from the app. A workout session outlives the app's process, and the system
   asks the app to recover it on some of the starts that follow only. On a
