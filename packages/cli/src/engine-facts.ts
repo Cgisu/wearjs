@@ -419,6 +419,39 @@ function locator(
   }
 }
 
+/**
+ * Places a finding about esbuild's output, the text before the lowering
+ * (`start` to `end`): through esbuild's map of a development bundle into the
+ * developer's file, else at the module that esbuild's comment names nearest
+ * above it.
+ */
+export function locateBeforeLowering(
+  text: string,
+  bundleMap: string | undefined,
+  range: { start: number; end: number },
+  message: string,
+): Omit<EngineFinding, 'level'> {
+  const before = text.slice(0, range.start).split('\n')
+  const line = before.length
+  const index = bundleMap === undefined ? undefined : parseSourceMap(bundleMap)
+  const original = index?.lookup(line, before[before.length - 1].length + 1)
+  if (original) {
+    return {
+      message,
+      file: original.source.replace(/\\/g, '/'),
+      line: original.line,
+      column: original.column,
+      length: range.end - range.start,
+    }
+  }
+  const lines = text.split('\n')
+  let module: string | undefined
+  for (let at = line - 1; at >= 0 && module === undefined; at--) {
+    module = MODULE_COMMENT.exec(lines[at] ?? '')?.[1]
+  }
+  return { message: module === undefined ? message : `${message} (in ${module})` }
+}
+
 /** `file:line:column: level: message`, the form `wear sync` prints. */
 export const formatEngineFinding = (finding: EngineFinding): string => {
   const where =

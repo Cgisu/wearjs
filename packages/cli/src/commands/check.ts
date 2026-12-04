@@ -7,8 +7,9 @@ import type { DeviceBundleBuild } from './sync'
 
 /**
  * `wear sync --check`: build the bundle `wear sync` would write, through the
- * same stages, and report what the bundler found, and what the engines of the
- * added platforms lack, instead of writing it. Nothing in the project changes
+ * same stages, and report what the bundler found, what the engines of the
+ * added platforms lack, and the classes the lowering cannot keep, instead of
+ * writing it. Nothing in the project changes
  * and no platform has to exist.
  */
 

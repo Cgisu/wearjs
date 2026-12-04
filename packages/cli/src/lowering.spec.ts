@@ -1,7 +1,11 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
 import * as vm from 'vm'
 import { buildSync } from 'esbuild'
 import * as ts from 'typescript'
-import { lowerToEs5 } from './commands/sync'
+import { checkBundle } from './commands/check'
+import { buildDeviceBundleDetailed, lowerToEs5 } from './commands/sync'
 import {
   aliasedParentMessage,
   logicalSuperMessage,
@@ -9,6 +13,7 @@ import {
   unlowerableMessage,
   WEAR_LOWERING_HELPERS,
 } from './lowering'
+import { parseSourceMap } from './source-map'
 
 /**
  * The class transform of the ES5 lowering. Each source is bundled twice: as
@@ -460,5 +465,63 @@ describe('what the class transform cannot lower', () => {
     expect(found(source)).toEqual([{ message: logicalSuperMessage, text: 'super' }])
     // The lowered text parses, and the assignment fails when it runs.
     expect(await run(lower(source).outputText, { lowered: true })).toBe('TypeError')
+  })
+})
+
+describe('the warnings of wear sync for what the transform cannot lower', () => {
+  let dir: string
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-lowering-'))
+    fs.writeFileSync(
+      path.join(dir, 'wear.config.json'),
+      JSON.stringify({ appId: 'com.example.app', appName: 'App', appDir: 'app' }),
+    )
+    fs.mkdirSync(path.join(dir, 'app'))
+    fs.writeFileSync(
+      path.join(dir, 'app', 'app.js'),
+      "import { Bag } from './bag'\nconsole.log('first line')\nconsole.log(new Bag())\n",
+    )
+    fs.writeFileSync(
+      path.join(dir, 'app', 'bag.js'),
+      '// A bag of values.\nexport class Bag extends Map {}\n',
+    )
+  })
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  const problem = {
+    message: unlowerableMessage('Map'),
+    file: 'app/bag.js',
+    line: 2,
+    column: 26,
+    length: 3,
+  }
+  const expected = { level: 'warning', ...problem }
+
+  it.each([false, true])('places it in the developer source (dev: %s)', dev => {
+    const build = buildDeviceBundleDetailed(dir, { dev, engines: ['quickjs', 'rhino'] })
+    expect(build.engine).toEqual([expected])
+    // Whatever the platforms: the same lowered script goes to each.
+    expect(buildDeviceBundleDetailed(dir, { dev, engines: [] }).engine).toEqual([expected])
+    expect(buildDeviceBundleDetailed(dir, { dev }).engine).toBeUndefined()
+  })
+
+  it('reports it in wear sync --check as a warning, not an error', () => {
+    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [problem] })
+  })
+
+  it('keeps the maps of a development bundle exact with the helpers in front', () => {
+    const build = buildDeviceBundleDetailed(dir, { dev: true })
+    const lowering = parseSourceMap(build.maps!.lowering)!
+    const bundled = parseSourceMap(build.maps!.bundle)!
+    const lines = build.code.split('\n').slice(1)
+    const line = lines.findIndex(text => text.includes('first line'))
+    expect(line).toBeGreaterThan(WEAR_LOWERING_HELPERS.split('\n').length)
+    const column = lines[line].indexOf('console')
+    const step = lowering.lookup(line + 1, column + 1)!
+    expect(bundled.lookup(step.line, step.column)).toMatchObject({
+      source: 'app/app.js',
+      line: 2,
+      column: 1,
+    })
   })
 })

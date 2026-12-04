@@ -6,7 +6,12 @@ import type { Message } from 'esbuild'
 import * as ts from 'typescript'
 import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
-import { checkEngineSupport, enginesFor, formatEngineFinding } from '../engine-facts'
+import {
+  checkEngineSupport,
+  enginesFor,
+  formatEngineFinding,
+  locateBeforeLowering,
+} from '../engine-facts'
 import type { EngineFinding, EngineName } from '../engine-facts'
 import { classLowering, WEAR_LOWERING_HELPERS } from '../lowering'
 import type { UnloweredClass } from '../lowering'
@@ -107,7 +112,8 @@ export interface DeviceBundleBuild {
   warnings?: Message[]
   /**
    * With `engines`: what the lowered text uses that one of those engines
-   * lacks (`checkEngineSupport`). An `error` means the engine refuses the
+   * lacks (`checkEngineSupport`), and the classes the lowering cannot keep
+   * (`classLowering`, warnings). An `error` means the engine refuses the
    * script; the caller decides whether to write it.
    */
   engine?: EngineFinding[]
@@ -166,12 +172,19 @@ export function buildDeviceBundleDetailed(
 ): DeviceBundleBuild {
   const entry = options.entry ?? resolveAppEntry(projectDir)
   const dev = Boolean(options.dev)
-  const bundle = buildSync({
+  // The map is returned beside the text and the text carries no comment about
+  // it; `outfile` fixes where the map's source paths start (the project
+  // directory).
+  const withMap = {
+    sourcemap: 'external' as const,
+    sourcesContent: false,
+    outfile: path.join(projectDir, 'app.js'),
+  }
+  const stage1 = {
     entryPoints: [entry],
     bundle: true,
-    write: false,
-    format: 'iife',
-    platform: 'neutral',
+    format: 'iife' as const,
+    platform: 'neutral' as const,
     // Stage 1 of 2: esbuild bundles and strips ES2018+ (optional chaining,
     // nullish coalescing). It cannot lower const/destructuring/default
     // parameters to ES5, so stage 2 below finishes the job.
@@ -188,18 +201,9 @@ export function buildDeviceBundleDetailed(
     // banner, esbuild's map counts their lines.
     banner: { js: WEAR_LOWERING_HELPERS },
     absWorkingDir: projectDir,
-    logLevel: 'silent',
-    // The map is returned beside the text and the text carries no comment
-    // about it; `outfile` fixes where the map's source paths start (the
-    // project directory).
-    ...(dev
-      ? {
-          sourcemap: 'external' as const,
-          sourcesContent: false,
-          outfile: path.join(projectDir, 'app.js'),
-        }
-      : {}),
-  })
+    logLevel: 'silent' as const,
+  }
+  const bundle = buildSync({ ...stage1, ...(dev ? withMap : {}), write: false })
   const bundleText = bundle.outputFiles.find(file => !file.path.endsWith('.map'))?.text ?? ''
   const bundleMap = bundle.outputFiles.find(file => file.path.endsWith('.map'))?.text
   const transpiled = lowerToEs5(bundleText, { sourceMap: dev })
@@ -211,9 +215,25 @@ export function buildDeviceBundleDetailed(
     : undefined
   // The lowered text is what the engines parse (minifying changes no
   // syntax), so it is checked against what the added platforms' engines lack.
+  // The classes the lowering left as they were are warnings for every engine:
+  // the same ES5 script goes to each. They are placed through esbuild's map,
+  // which a release build makes only when there is one to place.
+  const unloweredMap = (): string | undefined => {
+    if (maps) return maps.bundle
+    const again = buildSync({ ...stage1, ...withMap, write: false })
+    const text = again.outputFiles.find(file => !file.path.endsWith('.map'))?.text
+    return text === bundleText
+      ? again.outputFiles.find(file => file.path.endsWith('.map'))?.text
+      : undefined
+  }
   const engine =
     options.engines !== undefined
-      ? { engine: checkEngineSupport(lowered, { engines: options.engines, maps }) }
+      ? {
+          engine: [
+            ...checkEngineSupport(lowered, { engines: options.engines, maps }),
+            ...unloweredFindings(bundleText, transpiled.unlowered, unloweredMap),
+          ],
+        }
       : {}
   // Stage 3, release bundles only: minify. The engines parse the script on
   // every launch. Stage 1 already left out the modules that only development
@@ -234,6 +254,20 @@ export function buildDeviceBundleDetailed(
     warnings: bundle.warnings,
     ...engine,
   }
+}
+
+/** The classes the lowering left as they were, as warnings at their place in the developer's source. */
+function unloweredFindings(
+  bundleText: string,
+  unlowered: readonly UnloweredClass[],
+  bundleMap: () => string | undefined,
+): EngineFinding[] {
+  if (unlowered.length === 0) return []
+  const map = bundleMap()
+  return unlowered.map((found): EngineFinding => ({
+    level: 'warning',
+    ...locateBeforeLowering(bundleText, map, found, found.message),
+  }))
 }
 
 /**
