@@ -3,10 +3,13 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { WEAR_VERSIONS } from '@wearjs/core'
 import { lowerToEs5 } from './commands/sync'
+import { WEAR_LOWERING_HELPERS } from './lowering'
 
 /**
  * `wear sync` lowers the bundle to ES5, where a subclass of `Error` gets a
- * plain `Error` back from its super call. This bundles a small module the way
+ * plain `Error` back from its super call unless the class transform of the
+ * lowering (lowering.ts) wraps the parent; `WearError` also sets its own
+ * prototype, for a bundle made without that transform. This bundles a small module the way
  * the device bundle is made (esbuild, then the same ES5 lowering), runs it in
  * a context without `Proxy` as on Rhino, and checks that the errors of the
  * runtime and of a plugin keep their class and their code there.
@@ -77,6 +80,8 @@ const bundle = (): string =>
     format: 'iife',
     write: false,
     target: 'es2017',
+    // As in the device bundle: the helpers of the class transform.
+    banner: { js: WEAR_LOWERING_HELPERS },
     define: { __WEAR_DEV__: 'false' },
     alias: {
       '@wearjs/core/devtools': path.join(root, 'packages/core/src/devtools/index.ts'),

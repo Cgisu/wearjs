@@ -220,19 +220,33 @@
   },
   {
     "semantics": {
-      "classes": {
-        "describe": "square 2 (shape of undefined)",
-        "instance": true,
-        "staticThis": true
-      },
+      "classes": { "describe": "square 2 (shape of 4)", "instance": true, "staticThis": true },
       "errorSubclass": {
-        "instance": false,
+        "instance": true,
         "error": true,
         "name": "AppError",
         "message": "bad",
         "code": "E_BAD",
-        "text": "AppError: bad"
+        "text": "AppError: bad",
+        "method": "AppError E_BAD"
       },
+      "errorSubclassDeep": {
+        "instance": [true, true, true],
+        "name": "NotFound",
+        "text": "NotFound: item missing",
+        "stack": "string"
+      },
+      "arraySubclass": { "instance": true, "isArray": true, "sum": 6, "length": 3, "sized": 3 },
+      "arraySpecies": { "from": true, "of": true, "map": true, "filter": true, "slice": true },
+      "regexpSubclass": {
+        "instance": [true, true],
+        "method": "pattern [0-9]+",
+        "text": "/[0-9]+/g",
+        "replace": "a#b#",
+        "match": ["1", "22"],
+        "exec": "b"
+      },
+      "superAccessors": { "setter": [6, 0], "onParentPrototype": false, "compound": 7, "arrow": 7 },
       "iteration": ["a=1", "b=2", "x", "y", "0", "1", "2", "p", "q"],
       "spreadAndDestructuring": {
         "merged": { "a": 1, "b": { "c": 2, "d": 3 }, "e": [1, 2, 3] },
@@ -295,7 +309,8 @@
         "parse": { "a": [1, { "b": null }] }
       },
       "allSettled": ["fulfilled", "rejected"],
-      "async": ["start", "resolved", "caught E_REJ false", "1+2+3", "settled"],
+      "superInAsync": 7,
+      "async": ["start", "resolved", "caught E_REJ true", "1+2+3", "settled"],
       "jobOrder": ["sync", "job 1", "job 2"]
     }
   }

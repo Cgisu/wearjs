@@ -25,6 +25,7 @@ import {
   readBundleId,
   syncProject,
 } from './commands/sync'
+import { classLowering, WEAR_LOWERING_HELPERS } from './lowering'
 
 // Nothing here needs a package's `dist`: the preview page is built from the sources.
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
@@ -130,7 +131,8 @@ describe('the device bundle with its maps', () => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  // The pipeline as it was before the maps existed: the text of a bundle must not change.
+  // The pipeline as it was before the maps existed, with the class transform
+  // of the lowering and its helpers: the text of a bundle must not change.
   const legacy = (dev: boolean): string => {
     const bundle = buildSync({
       entryPoints: [path.join(dir, 'app/app.js')],
@@ -141,6 +143,7 @@ describe('the device bundle with its maps', () => {
       target: 'es2017',
       mainFields: ['module', 'main'],
       define: bundleDefine(dev),
+      banner: { js: WEAR_LOWERING_HELPERS },
       absWorkingDir: dir,
       logLevel: 'silent',
     })
@@ -152,6 +155,7 @@ describe('the device bundle with its maps', () => {
         module: ts.ModuleKind.None,
         downlevelIteration: true,
       },
+      transformers: { before: [classLowering([])] },
     }).outputText
     return dev ? lowered : transformSync(lowered, { minify: true, target: 'es5' }).code
   }

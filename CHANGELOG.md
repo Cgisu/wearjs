@@ -1549,6 +1549,15 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   press of the two side buttons, did nothing during a workout. Both arrive
   as a request to pause or resume, which the plugin did not answer; it now
   pauses or resumes the session.
+- `@wearjs/cli`: classes changed their behaviour in the ES5 bundle of
+  `wear sync`. An instance of a class that extends `Error`, an error type,
+  `Array` or `RegExp` was not `instanceof` the class and lacked its methods;
+  a getter read through `super` ran with the parent's prototype as `this`,
+  and a setter assigned through `super` wrote on the parent's prototype,
+  shared by every instance. A transform in the lowering stage now keeps the
+  behaviour of the source, with four ES5 helpers in the bundle's banner; on
+  Wear OS, `map`, `filter` and `slice` of an `Array` subclass still return
+  plain arrays, because Rhino does not use `Symbol.species`.
 - watchOS Health: a workout could be left running with no way to stop it
   from the app. A workout session outlives the app's process, and the system
   asks the app to recover it on some of the starts that follow only. On a

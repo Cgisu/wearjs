@@ -88,9 +88,10 @@ export class WearError extends Error {
 
   constructor(message: string, code: WearErrorCode, source: WearErrorSource = {}) {
     super(message)
-    // `wear sync` lowers the bundle to ES5, where a subclass of Error gets a
-    // plain Error back from the super call; restoring the prototype keeps
-    // `instanceof WearError` (and of its subclasses) true on the watch.
+    // Lowered to ES5, a subclass of Error gets a plain Error back from the
+    // super call. `wear sync` corrects that for every class it lowers; this
+    // keeps `instanceof WearError` (and of its subclasses) true in a bundle
+    // lowered by another tool as well.
     const prototype = new.target.prototype
     if (typeof Object.setPrototypeOf === 'function') {
       Object.setPrototypeOf(this, prototype)

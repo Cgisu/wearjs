@@ -8,6 +8,8 @@ import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
 import { checkEngineSupport, enginesFor, formatEngineFinding } from '../engine-facts'
 import type { EngineFinding, EngineName } from '../engine-facts'
+import { classLowering, WEAR_LOWERING_HELPERS } from '../lowering'
+import type { UnloweredClass } from '../lowering'
 import { getPlatformDefinition } from '../platforms'
 import { resolveCapabilities } from '../platforms/capabilities'
 import type { ShellCapabilities } from '../platforms/capabilities'
@@ -182,6 +184,9 @@ export function buildDeviceBundleDetailed(
     // both imported and required is bundled once.
     conditions: ['module'],
     define: bundleDefine(dev, dev ? devCapabilities(projectDir) : undefined),
+    // The helpers of the class transform of stage 2 (lowering.ts). In the
+    // banner, esbuild's map counts their lines.
+    banner: { js: WEAR_LOWERING_HELPERS },
     absWorkingDir: projectDir,
     logLevel: 'silent',
     // The map is returned beside the text and the text carries no comment
@@ -237,13 +242,21 @@ export function buildDeviceBundleDetailed(
  * and destructured parameters fail to parse with "missing formal parameter"
  * (https://mozilla.github.io/rhino/compat/engines.html). One ES5 bundle ships
  * to every shell; QuickJS (watchOS) executes ES5 identically.
+ *
+ * The class transform (`classLowering`) runs before the compiler's own
+ * transforms, so that subclasses of `Error` and `Array` and `super`
+ * properties keep their behaviour; the classes it cannot lower are returned
+ * in `unlowered`. Its helpers are in the bundle's banner
+ * (`WEAR_LOWERING_HELPERS`).
  */
 export function lowerToEs5(
   bundleText: string,
   options: { sourceMap?: boolean } = {},
-): ts.TranspileOutput {
-  return ts.transpileModule(bundleText, {
+): ts.TranspileOutput & { unlowered: UnloweredClass[] } {
+  const unlowered: UnloweredClass[] = []
+  const output = ts.transpileModule(bundleText, {
     fileName: 'app.js',
+    transformers: { before: [classLowering(unlowered)] },
     compilerOptions: {
       allowJs: true,
       target: ts.ScriptTarget.ES5,
@@ -257,6 +270,7 @@ export function lowerToEs5(
       ...(options.sourceMap ? { sourceMap: true } : {}),
     },
   })
+  return { ...output, unlowered }
 }
 
 /** The text of the device bundle; see `buildDeviceBundleDetailed`. */

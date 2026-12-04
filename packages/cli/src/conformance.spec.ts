@@ -189,7 +189,12 @@ const ENGINES: EngineName[] = ['quickjs', 'rhino']
  */
 const KNOWN_DIFFERENCES: Record<EngineName, Record<string, { value: unknown; why: string }>> = {
   quickjs: {},
-  rhino: {},
+  rhino: {
+    arraySpecies: {
+      value: { from: true, of: true, map: false, filter: false, slice: false },
+      why: 'Rhino 1.7.15.1 does not use Symbol.species: map, filter and slice of an Array subclass return plain arrays',
+    },
+  },
 }
 
 describe('engine conformance in Node', () => {

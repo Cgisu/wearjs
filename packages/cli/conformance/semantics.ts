@@ -8,6 +8,18 @@
 
 const results: Record<string, unknown> = {}
 
+/**
+ * The value of `check`, or what it threw (`throws <name>: <message>`), so that
+ * one check an engine fails does not hide the others.
+ */
+function measured<T>(check: () => T): T | string {
+  try {
+    return check()
+  } catch (error) {
+    return `throws ${(error as Error).name}: ${(error as Error).message}`
+  }
+}
+
 class Shape {
   constructor(readonly sides: number) {}
   get kind(): string {
@@ -47,6 +59,16 @@ class AppError extends Error {
     super(message)
     this.name = 'AppError'
   }
+  describe(): string {
+    return `${this.name} ${this.code}`
+  }
+}
+
+class NotFound extends AppError {
+  constructor(what: string) {
+    super(`${what} missing`, 'E_NOT_FOUND')
+    this.name = 'NotFound'
+  }
 }
 
 const caught = (() => {
@@ -60,10 +82,109 @@ const caught = (() => {
       message: (error as AppError).message,
       code: (error as AppError).code,
       text: String(error),
+      method: measured(() => (error as AppError).describe()),
     }
   }
 })()
 results.errorSubclass = caught
+
+results.errorSubclassDeep = measured(() => {
+  const deep = new NotFound('item')
+  return {
+    instance: [deep instanceof NotFound, deep instanceof AppError, deep instanceof Error],
+    name: deep.name,
+    text: String(deep),
+    stack: measured(() => typeof deep.stack),
+  }
+})
+
+class List extends Array<number> {
+  sum(): number {
+    let total = 0
+    for (let i = 0; i < this.length; i++) total += this[i]
+    return total
+  }
+}
+
+const list = measured(() => {
+  const made = new List()
+  made.push(1, 2, 3)
+  return made
+})
+results.arraySubclass = measured(() => ({
+  instance: list instanceof List,
+  isArray: Array.isArray(list),
+  sum: measured(() => (list as List).sum()),
+  length: (list as List).length,
+  sized: measured(() => new List(3).length),
+}))
+results.arraySpecies = {
+  from: measured(() => List.from([1]) instanceof List),
+  of: measured(() => List.of(1) instanceof List),
+  map: measured(() => (list as List).map(n => n * 2) instanceof List),
+  filter: measured(() => (list as List).filter(n => n > 1) instanceof List),
+  slice: measured(() => (list as List).slice(1) instanceof List),
+}
+
+class Pattern extends RegExp {
+  describe(): string {
+    return `pattern ${this.source}`
+  }
+}
+
+results.regexpSubclass = measured(() => {
+  const numbers = new Pattern('[0-9]+', 'g')
+  return {
+    instance: [numbers instanceof Pattern, numbers instanceof RegExp],
+    method: measured(() => numbers.describe()),
+    text: String(numbers),
+    replace: measured(() => 'a1b22'.replace(numbers, '#')),
+    match: measured(() => 'a1b22'.match(numbers)),
+    exec: measured(() => (new Pattern('(b)').exec('abc') ?? [])[1]),
+  }
+})
+
+class Counter {
+  protected stored = 0
+  get value(): number {
+    return this.stored
+  }
+  set value(next: number) {
+    this.stored = next
+  }
+}
+
+class Doubling extends Counter {
+  override get value(): number {
+    return super.value
+  }
+  override set value(next: number) {
+    super.value = next * 2
+  }
+  bump(): number {
+    super.value += 1
+    return this.value
+  }
+  inArrow(): number {
+    return [0].map(() => super.value)[0]
+  }
+  async later(): Promise<number> {
+    await null
+    return super.value
+  }
+}
+
+const doubling = new Doubling()
+const other = new Doubling()
+results.superAccessors = {
+  setter: measured(() => {
+    doubling.value = 3
+    return [doubling.value, other.value]
+  }),
+  onParentPrototype: Object.prototype.hasOwnProperty.call(Counter.prototype, 'stored'),
+  compound: measured(() => doubling.bump()),
+  arrow: measured(() => doubling.inArrow()),
+}
 
 function* counter(limit: number): Generator<number> {
   for (let i = 0; i < limit; i++) yield i
@@ -222,6 +343,10 @@ async function steps(): Promise<string[]> {
   order.push(all.join('+'))
   const settled = await Promise.allSettled([Promise.resolve('ok'), Promise.reject(new Error('no'))])
   results.allSettled = settled.map(entry => entry.status)
+  results.superInAsync = await doubling.later().then(
+    value => value,
+    (error: Error) => `throws ${error.name}: ${error.message}`,
+  )
   order.push('settled')
   return order
 }

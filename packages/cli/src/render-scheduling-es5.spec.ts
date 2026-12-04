@@ -3,6 +3,7 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { fakeHost } from '../../../test-support/fake-host'
 import { lowerToEs5 } from './commands/sync'
+import { WEAR_LOWERING_HELPERS } from './lowering'
 
 /**
  * The UI runtime coalesces the renders of writes made outside an action into
@@ -63,6 +64,8 @@ const bundle = (): string =>
     format: 'iife',
     write: false,
     target: 'es2017',
+    // As in the device bundle: the helpers of the class transform.
+    banner: { js: WEAR_LOWERING_HELPERS },
     define: { __WEAR_DEV__: 'false' },
     alias: {
       '@wearjs/ui': path.join(root, 'packages/ui/src/index.ts'),

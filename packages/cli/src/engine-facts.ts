@@ -246,7 +246,7 @@ export function checkEngineSupport(code: string, options: EngineCheckOptions): E
 }
 
 /** Every name the bundle declares: variables, functions, classes, parameters, catch bindings. */
-function declaredNames(source: ts.SourceFile): Set<string> {
+export function declaredNames(source: ts.SourceFile): Set<string> {
   const names = new Set<string>()
   const bind = (name: ts.BindingName | undefined): void => {
     if (name === undefined) return
