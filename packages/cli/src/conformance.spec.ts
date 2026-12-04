@@ -181,16 +181,15 @@ const ENGINES: EngineName[] = ['quickjs', 'rhino']
 /**
  * Values of the semantics fixture that an engine computes differently from
  * Node, by entry: the engine's value, and why. A difference that is not
- * listed fails, and so does a listed one that is gone.
+ * listed fails, and so does a listed one that is gone. The fixture runs
+ * after the shell's bootstrap.js, so a fault that the bootstrap corrects is
+ * not a difference: Rhino 1.7.15.1 gives a rejected entry of
+ * Promise.allSettled the status " rejected", and the Wear OS bootstrap
+ * writes "rejected" (shell-bootstrap.spec.ts).
  */
 const KNOWN_DIFFERENCES: Record<EngineName, Record<string, { value: unknown; why: string }>> = {
   quickjs: {},
-  rhino: {
-    allSettled: {
-      value: ['fulfilled', ' rejected'],
-      why: 'Rhino 1.7.15.1 gives a rejected entry of Promise.allSettled the status " rejected", with a leading space',
-    },
-  },
+  rhino: {},
 }
 
 describe('engine conformance in Node', () => {

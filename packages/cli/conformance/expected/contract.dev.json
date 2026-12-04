@@ -106,6 +106,7 @@
       "invalid": { "name": "SyntaxError" }
     }
   },
+  { "allSettled": { "statuses": ["fulfilled", "rejected"], "value": "ok", "reason": "no" } },
   { "call": "Contract.text" },
   { "fetch": "GET https://api.example.com/text-body" },
   { "textAnswer": { "same": true, "length": 21 } },

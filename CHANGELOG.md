@@ -443,9 +443,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   release and the development bundle with each shell's `bootstrap.js`. The
   transcripts are stored from a run in Node and must be reproduced by
   QuickJS (a C harness with the watchOS shim, built and run by
-  `conformance-quickjs.spec.ts` on macOS) and by Rhino (a JVM test in a
-  Wear OS project that `packages/cli/scripts/conformance-project.mjs`
-  prepares). Probes of the standard library and of regular expressions,
+  `conformance-quickjs.spec.ts` on macOS) and, with the Wear OS
+  `bootstrap.js`, by Rhino (a JVM test in a Wear OS project that
+  `packages/cli/scripts/conformance-project.mjs` prepares). Probes of the standard library and of regular expressions,
   and a fixture of language behaviour after the ES5 lowering, are stored
   per engine (`expected/facts.quickjs.json`, `expected/facts.rhino.json`);
   a spec checks `ENGINE_FACTS` against them and that every standard
@@ -1399,6 +1399,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on Wear OS, `Promise.allSettled` gave a rejected entry the
+  status `" rejected"`, with a leading space, so a comparison with
+  `'rejected'` missed it. The Wear OS shell's `bootstrap.js` wraps the
+  engine's function and writes `'rejected'`; the conformance set's contract
+  app checks the statuses in Rhino, which now runs the set with the Wear OS
+  `bootstrap.js` only.
 - watchOS Motion: an app with `capabilities.motion` showed the system's
   motion and fitness prompt at its first launch, before the script asked for
   anything. The plugin stopped every sensor when it was attached and when the

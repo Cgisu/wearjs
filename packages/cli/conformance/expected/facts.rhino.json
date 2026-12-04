@@ -294,7 +294,7 @@
         "indent": "{\n  \"a\": [\n    1\n  ]\n}",
         "parse": { "a": [1, { "b": null }] }
       },
-      "allSettled": ["fulfilled", " rejected"],
+      "allSettled": ["fulfilled", "rejected"],
       "async": ["start", "resolved", "caught E_REJ false", "1+2+3", "settled"],
       "jobOrder": ["sync", "job 1", "job 2"]
     }

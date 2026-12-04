@@ -62,7 +62,8 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
 try {
   const resources = path.join(app, 'src', 'test', 'resources', 'conformance')
   fs.rmSync(resources, { recursive: true, force: true })
-  inputs.writeRuns(resources, inputs.prepareRuns(tools, work), 'rhino')
+  // Rhino runs with the Wear OS bootstrap only, as the Wear OS shell does.
+  inputs.writeRuns(resources, inputs.prepareRuns(tools, work), 'rhino', ['wearos'])
   const tests = path.join(app, 'src', 'test', 'java', 'wearjs', 'shell')
   fs.mkdirSync(tests, { recursive: true })
   fs.copyFileSync(

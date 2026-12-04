@@ -145,6 +145,15 @@ const cases = {
       })
       .then(done)
   },
+  // Promise.allSettled: the status of each entry, and the reason of the rejected one.
+  allSettled: () =>
+    Promise.allSettled([Promise.resolve('ok'), Promise.reject(new Error('no'))]).then(entries =>
+      report('allSettled', {
+        statuses: entries.map(entry => entry.status),
+        value: entries[0].value,
+        reason: entries[1].reason && entries[1].reason.message,
+      }),
+    ),
   // Text from the script to the shell: the arguments of a call and a console line.
   textOut: () => {
     bridge.call('Contract', 'textArgs', { text: TEXT }).catch(() => undefined)

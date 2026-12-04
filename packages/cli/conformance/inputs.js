@@ -169,12 +169,12 @@ const expectedFile = (id, engine, platform) => {
 }
 
 /**
- * Writes each run of each platform into `dir/<platform>/<run>/`: its files,
- * `order.txt` (the setup files, `--`, the app files) and `expected.json`,
- * the transcript `engine` must produce, when one is stored.
+ * Writes each run of each of `platforms` into `dir/<platform>/<run>/`: its
+ * files, `order.txt` (the setup files, `--`, the app files) and
+ * `expected.json`, the transcript `engine` must produce, when one is stored.
  */
-function writeRuns(dir, prepared, engine) {
-  for (const platform of PLATFORMS) {
+function writeRuns(dir, prepared, engine, platforms = PLATFORMS) {
+  for (const platform of platforms) {
     for (const run of runFiles(prepared, platform)) {
       const folder = path.join(dir, platform, run.id)
       fs.mkdirSync(folder, { recursive: true })

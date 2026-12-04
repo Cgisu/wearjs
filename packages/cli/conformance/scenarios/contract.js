@@ -1,6 +1,6 @@
 /* global __scenario */
 // The runtime contract through the bridge, the timers and fetch of
-// bootstrap.js, then navigation, store updates and a relaunch from the
+// bootstrap.js, Promise.allSettled, then navigation, store updates and a relaunch from the
 // snapshot. The app is packages/cli/conformance/apps/contract.
 ;(function () {
   'use strict'
@@ -71,6 +71,7 @@
         t.advance(100)
       },
       run('fetch'),
+      run('allSettled'),
       run('text'),
       function (t) {
         t.event('Contract', 'text', { text: TEXT })
