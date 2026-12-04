@@ -263,6 +263,23 @@ describe('health capability on, watchOS', () => {
     )
   })
 
+  // A workout session outlives the process, and the system calls the recovery
+  // hook on some of the starts that follow only. On a start without it the
+  // plugin has to ask for the session itself: otherwise the app can neither
+  // end that workout nor begin another.
+  it('asks for a workout that is still active at every start, after the handler is registered', () => {
+    const plugin = text(files, 'Sources/WearHealthPlugin.swift')
+    const register = plugin.slice(plugin.indexOf('static func register('))
+    expect(register).toContain('    source.recoverActiveWorkout()\n  }')
+    expect(register.indexOf('runtime.registerPlugin("Health")')).toBeLessThan(
+      register.indexOf('source.recoverActiveWorkout()'),
+    )
+    // A session that both requests return is taken once.
+    expect(text(files, 'Sources/WearHealthModel.swift')).toContain(
+      'mutating func recovered(_ activity: WearHealthActivity) -> Bool {\n    guard phase == .idle else { return false }',
+    )
+  })
+
   it('registers from its own file, answers through the call and sends events through the runtime', () => {
     const plugin = text(files, 'Sources/WearHealthPlugin.swift')
     expect(text(files, 'WearPlugins.swift')).toContain('  WearHealthPlugin.register(runtime)\n')

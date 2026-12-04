@@ -1506,6 +1506,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- watchOS Health: a workout could be left running with no way to stop it
+  from the app. A workout session outlives the app's process, and the system
+  asks the app to recover it on some of the starts that follow only. On a
+  start without that request the plugin knew of no workout: `endWorkout`
+  answered that none was running, `startWorkout` failed, and the system's
+  workout display kept counting. The plugin now asks HealthKit for a session
+  that is still active at every start.
 - watchOS: a debug build of an app could end when the app left the front or
   was started in the background. Leaving the front waits for the JS thread
   through a helper that woke its caller while the thread still held the
