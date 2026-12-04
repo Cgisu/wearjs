@@ -7,7 +7,7 @@ A wear.js app does not run in a browser or in Node.js. The watchOS shell runs th
 `wear sync` turns the app into one script per platform in three stages.
 
 1. **Bundle.** esbuild bundles `<appDir>/app.js` (or `<appDir>/app.ts`, whose types it removes without checking them) and everything it imports, including `@wearjs/ui`, into one script (an IIFE) with the target set to ES2017. It resolves a package's ES module build where the package offers one (the `module` export condition, or the `module` field before `main`), which the wear.js packages do, so code the app does not use is left out. It defines `__WEAR_DEV__` as `false`, so the code that only development builds take is removed, the developer-tools hook among it.
-2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to every shell; QuickJS runs it identically.
+2. **Lower to ES5.** The TypeScript compiler (version 5 or 6) rewrites the script to ES5, with `downlevelIteration` on so that `for...of`, spread, and array destructuring go through the iterator protocol and work on a `Set`, a `Map`, or a generator. Rhino 1.7.15 does not parse classes, default parameters, spread, or async functions (default parameters fail even at the ES6 language level the shell sets), so one ES5 script goes to every shell; QuickJS runs it identically. A transform runs in this stage before the compiler's own, so that classes keep their behaviour ([Classes](#classes)).
 3. **Minify.** Release bundles are minified, because the engines parse the script on every launch. `--dev` bundles stay readable, with `__WEAR_DEV__` set to `true`.
 
 The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app/src/main/assets/app/app.js`. Before it is copied, the lowered script is checked against what the engines of the added platforms lack ([Checked at build time](#checked-at-build-time)). `wear sync --check` runs the same stages and writes nothing: it prints the errors and the warnings that esbuild and that check report, with their file, line, and column where they are known (`--json` for editors). An esbuild warning, such as a BigInt literal that the ES2017 target cannot express, does not stop `wear sync`, which does not print it. `wear dev` does not use this pipeline: it bundles for the browser, with `__WEAR_DEV__` on, and does not lower the script.
@@ -16,9 +16,71 @@ The result is copied to `platforms/watchos/app/app.js` and `platforms/wearos/app
 
 Write modern JavaScript. Arrow functions, classes, default and destructured parameters, spread, optional chaining (`?.`), nullish coalescing (`??`), template literals, `async` and `await`, and generators are rewritten by stage 1 or 2, so they work on each engine. The starter app uses `??` (`params.workout ?? '-'`), and the tutorial app uses array spread and an `async` function.
 
-Two things behave differently after the rewrite, on each engine. An instance of a class that extends `Error` is an `Error` and keeps its `name`, but it is not an `instanceof` that class: tell your own errors apart by `name` or by a `code` property. And a getter of a parent class that is read through `super` does not see the instance's fields.
+The pipeline rewrites syntax. Apart from the four small helpers of the class transform, it adds no library functions, so what the engines provide at run time is what the script can call.
 
-The pipeline rewrites syntax only. It adds no library functions, so what the engines provide at run time is what the script can call.
+### Classes
+
+The ES5 lowering turns a class into a function. Without help, a subclass constructor calls its parent as a function, and a `super` property becomes a property of the parent's prototype. The transform of stage 2 gives these classes the behaviour they have in the source:
+
+- A class that extends `Error`, an error type such as `TypeError`, `Array` or `RegExp`: its instances are `instanceof` the class and its parents, have its methods, and keep their `name`, `message` and `stack`. A subclass of `Array` is an array (`Array.isArray`), and its statics such as `from` and `of` make instances of the subclass. `map`, `filter` and `slice` of such an array make instances of the subclass on watchOS; on Wear OS they return plain arrays, because Rhino 1.7.15.1 does not use `Symbol.species`. One difference remains: `Object.getPrototypeOf(TheClass)` is a function placed between the class and the built-in, not the built-in itself.
+- A getter or a setter reached through `super` (`super.label`, `super.value = next`, `super.count += 1`) runs with the instance as `this`, also inside an arrow function, a generator, an `async` method or an async generator. A setter reached through `super` writes on the instance, not on the parent's prototype.
+- A class keeps its name, also a class expression assigned to a variable (`const Named = class extends Base {}`), which is named after the variable as the engine names it. One case differs: an anonymous class expression that reads or writes a `super` property and is not assigned to a variable, such as a class returned from a function or passed as an argument, is named `__wearClass<n>`, where the source gives it no name (`''`).
+
+```js
+// run
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+class NotFound extends Error {
+  constructor(what) {
+    super(`${what} not found`)
+    this.name = 'NotFound'
+  }
+  get hint() {
+    return 'Check the name'
+  }
+}
+
+let label = 'No error'
+try {
+  throw new NotFound('Workout')
+} catch (error) {
+  label = error instanceof NotFound ? `${error.message}. ${error.hint}` : 'Another error'
+}
+
+defineApp({
+  state: { label },
+  screens: { home: ({ state }) => WScreen({ title: 'Errors', body: [WText(state.label)] }) },
+}).start()
+// expect: Errors
+```
+
+Some classes cannot be lowered to ES5: the lowered constructor calls its parent without `new`, which some built-ins refuse and others answer with a primitive value, and `Reflect.construct`, which could call them with it, is missing on Rhino. `wear sync` and `wear sync --check` report each one as a warning, with its file, line and column, and `wear sync` writes the bundle:
+
+- A class that extends `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, a typed array, `ArrayBuffer` or `DataView` fails when it is constructed. Keep the built-in in a field of the class instead.
+
+  ```text message
+  A class that extends <name> cannot be lowered to ES5: constructing it fails on the watch engines. Keep a <name> in a field instead of extending it.
+  ```
+
+- A class that extends `Date`, `String`, `Number` or `Boolean` makes plain objects, on which the methods of the built-in fail. Keep the value in a field of the class instead.
+
+  ```text message
+  A class that extends <name> cannot be lowered to ES5: its instances are not <name> objects on the watch engines, so the methods of <name> fail on them. Keep a <name> in a field instead of extending it.
+  ```
+
+- A class whose parent is `Error`, `Array` or `RegExp` under another name (`const Failure = Error`, `globalThis.Error`) is not changed by the transform: its instances lose its methods and `instanceof`. Write the built-in's own name after `extends`.
+
+  ```text message
+  A class that extends <alias>, another name for <name>, loses its methods and instanceof after the lowering to ES5. Extend <name> by its own name.
+  ```
+
+- A logical assignment to a `super` property (`super.x ||= y`, `&&=`, `??=`) is rewritten by stage 1 into a form that fails when it runs.
+
+  ```text message
+  A logical assignment to a super property (super.x ||= y) is bundled in a form that fails when it runs. Write it as super.x = super.x || y.
+  ```
+
+Code that a package ships already lowered to ES5 keeps its own behaviour: the transform sees classes only in the form esbuild writes them.
 
 ## Run-time APIs
 
@@ -41,8 +103,9 @@ The pipeline rewrites syntax only. It adds no library functions, so what the eng
 | A missing global (`new Proxy(…)`) that the bundle does not declare and no `typeof` test guards | A warning. A reference inside the branches of an `if`, a conditional, `&&` or `\|\|` whose test has `typeof <name>` is not reported. |
 | A missing static (`Promise.any`)                                                               | A warning, unless it is the subject of the test itself (`if (!Symbol.asyncIterator)`) or inside a branch that tests it.              |
 | A call of a missing prototype method (`.findLast(`)                                            | A warning; a method of the app's own with that name is reported too.                                                                 |
+| A class the ES5 lowering cannot keep ([Classes](#classes))                                     | A warning, for every engine.                                                                                                         |
 
-esbuild rewrites a regular-expression literal that the ES2017 target cannot express (a named group, a lookbehind, a `\p{…}` class, the `s` flag) into `new RegExp(…)`, so those arrive as warnings; a literal whose only such feature is the `u` flag (`/x/u`) stays a literal and stops the sync. A warning is printed by `wear sync`, `wear build` and `wear run` and does not stop them. A development bundle (`--dev`) gives each finding the file, line and column in the developer's source; a release bundle gives the line of the script before minifying and the module it belongs to. The packages of wear.js keep to the same list: a lint rule in the repository refuses these names in their sources.
+esbuild rewrites a regular-expression literal that the ES2017 target cannot express (a named group, a lookbehind, a `\p{…}` class, the `s` flag) into `new RegExp(…)`, so those arrive as warnings; a literal whose only such feature is the `u` flag (`/x/u`) stays a literal and stops the sync. A warning is printed by `wear sync`, `wear build` and `wear run` and does not stop them. A development bundle (`--dev`) gives each finding the file, line and column in the developer's source; a release bundle gives the line of the script before minifying and the module it belongs to, except for the warnings about classes, which have the file, line and column in each bundle. The packages of wear.js keep to the same list: a lint rule in the repository refuses these names in their sources.
 
 ```text message
 <engine> cannot parse the regular expression <literal>: it uses <feature>. The engine refuses the whole script.
