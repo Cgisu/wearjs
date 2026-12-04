@@ -56,6 +56,7 @@ export const panelHtml = (guide?: string): string => `<!doctype html>
     ? ''
     : ` <a href="${escapeAttribute(guide)}" target="_blank" rel="noopener noreferrer">Read the developer tools guide</a>`
 }</p>
+<p><button id="wear-open" type="button">Open a session file</button></p>
 </div>
 <div id="wear-root" hidden></div>
 <script src="inspector.js"></script>
@@ -69,11 +70,13 @@ export const panelHtml = (guide?: string): string => `<!doctype html>
 export const PANEL_CSS = `:root {
   --wp-bg: #ffffff; --wp-fg: #1f1f1f; --wp-muted: #474747; --wp-link: #0b57d0;
   --wp-note-bg: #fef7e0; --wp-note-fg: #5c3c00; --wp-code-bg: #f1f3f4;
+  --wp-border: #d3d3d3;
   color-scheme: light;
 }
 :root[data-scheme='dark'] {
   --wp-bg: #282828; --wp-fg: #e3e3e3; --wp-muted: #c7c7c7; --wp-link: #a8c7fa;
   --wp-note-bg: #4a3a00; --wp-note-fg: #ffe8a3; --wp-code-bg: #3c3c3c;
+  --wp-border: #4a4a4a;
   color-scheme: dark;
 }
 html, body { height: 100%; margin: 0; }
@@ -85,6 +88,9 @@ body { display: flex; flex-direction: column; background: var(--wp-bg); color: v
 #wear-empty code { padding: 0 3px; border-radius: 3px; background: var(--wp-code-bg); font: 11px ui-monospace, Menlo, Consolas, monospace; }
 #wear-empty a { color: var(--wp-link); }
 #wear-empty a:focus-visible { outline: 2px solid var(--wp-link); outline-offset: 2px; }
+#wear-empty button { font: inherit; color: inherit; background: var(--wp-bg); border: 1px solid var(--wp-border); border-radius: 4px; padding: 2px 8px; }
+#wear-empty button { cursor: pointer; }
+#wear-empty button:focus-visible { outline: 2px solid var(--wp-link); outline-offset: 1px; }
 #wear-root { flex: 1; min-height: 0; }
 [hidden] { display: none !important; }
 `

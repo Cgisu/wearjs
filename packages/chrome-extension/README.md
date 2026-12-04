@@ -4,7 +4,8 @@ The wear.js inspector as a panel in the browser's own DevTools, for any tab
 whose page exposes the developer-tools hook (`globalThis.__WEAR_DEVTOOLS__`):
 a page served by `wear dev`, or a documentation page with a live example. The
 panel runs the same UI as `@wearjs/devtools` (Tree, State, Navigation, Bridge,
-Console, Performance).
+Console, Performance). A session can be saved to a file and a saved one
+opened, also from the panel's empty page.
 
 This package is private: it is built and loaded unpacked, and not published to
 npm.
@@ -63,6 +64,8 @@ built icons into `e2e/.store/`, which git ignores.
 - Page side, it adds one global, `__wearDevtoolsBridge`. It reads
   `__WEAR_DEVTOOLS__` (events, commands) and, when present, `__WEAR_PAGE__`
   (highlight and pick in the preview). Nothing else on the page is touched.
+- Save and Open use the browser's download and file chooser; a file is read
+  only when the developer chooses it, and written only when they save.
 
 ## How it works
 

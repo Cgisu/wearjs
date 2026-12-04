@@ -470,7 +470,11 @@ of the following hold.
     by the network policy; the preview applies `network.allow` as a shell
     does.
   - **Sessions as files.** A session can be saved and opened again, with
-    app data left out unless the developer includes it.
+    app data left out unless the developer includes it. In place: Save and
+    Open in the `wear dev` page and the Chrome panel, checked in a browser,
+    and a command that opens a file in Visual Studio Code. Remaining: a run
+    of the extensions in Chrome's own DevTools and in Visual Studio Code,
+    and Save inside the page that the editor frames.
   - **The same inspector in every host.** The Chrome panel maps stack
     frames, opens the editor and attaches to a device session, as the dev
     page does.

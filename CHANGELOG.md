@@ -456,6 +456,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The Chrome panel saves and opens session files through the browser's
+  download and file chooser; Open a session file is also on the panel's
+  page while the tab has no app.
 - `wear.js: Open Session File` in the Visual Studio Code extension shows a
   saved session file in the inspector, read-only, in a panel of its own
   beside the editor, without a running preview. The panel's page checks the

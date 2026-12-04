@@ -218,7 +218,7 @@ This file is not a wear.js session file. It is not JSON.
 This session file has version <n>; these tools open version <m>. Open it with the wear.js tools that saved it.
 ```
 
-Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser) and Visual Studio Code (`wear.js: Open Session File`, below).
+Where it works: the `wear dev` page (Save downloads the file through the browser, Open uses its file chooser), the Chrome panel (the same, and Open session file is also on the panel's empty page), and Visual Studio Code (`wear.js: Open Session File`, below).
 
 ## Device sessions
 
@@ -303,7 +303,7 @@ pnpm build
 2. Choose Load unpacked and select `packages/chrome-extension/dist`.
 3. Open a page with a wear.js app (for example `wear dev`), open DevTools, and choose the `wear.js` panel.
 
-The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. Details are in the [package README](../../packages/chrome-extension/README.md).
+The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. Save and Open work as on the page ([Session files](#session-files)); the panel's page also offers Open a session file while the tab has no app. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. Details are in the [package README](../../packages/chrome-extension/README.md).
 
 ## Visual Studio Code extension
 

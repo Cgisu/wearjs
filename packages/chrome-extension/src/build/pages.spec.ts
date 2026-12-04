@@ -21,6 +21,15 @@ describe('the panel page', () => {
     expect(panelHtml()).not.toContain('<a ')
   })
 
+  it('offers to open a session file while the tab has no app', () => {
+    const html = panelHtml()
+    const empty = html.slice(
+      html.indexOf('<div id="wear-empty"'),
+      html.indexOf('<div id="wear-root"'),
+    )
+    expect(empty).toContain('<button id="wear-open" type="button">Open a session file</button>')
+  })
+
   it('escapes the link and carries no inline script or style', () => {
     const html = panelHtml('https://x.test/"><script>')
     expect(html).not.toContain('"><script>')

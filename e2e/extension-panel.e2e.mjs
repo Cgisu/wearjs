@@ -3,11 +3,22 @@
 // `inspectedWindow.eval` is carried over the DevTools protocol to a second tab
 // that shows a dev page. The extension is not loaded into the browser's own
 // DevTools (see the README).
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { launchBrowser } from './lib/browser.mjs'
 import { openExtensionPanel, startExtensionServer } from './lib/extension-panel.mjs'
+import {
+  allowDownloads,
+  chooseNextFile,
+  clickAsUser,
+  sessionFiles,
+  waitForDownload,
+} from './lib/files.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
+  clickByText,
   clickDetailsAction,
   clickTab,
   clickTreeRow,
@@ -25,6 +36,9 @@ await runSuite('Chrome extension panel', async suite => {
   suite.cleanup(() => panelServer.close())
   const browser = await launchBrowser()
   suite.cleanup(() => browser.close())
+  const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-panel-files-'))
+  suite.cleanup(() => fs.rmSync(downloads, { recursive: true, force: true }))
+  await allowDownloads(browser, downloads)
 
   const app = await browser.newPage({ width: 1280, height: 760 })
   const connection = await openExtensionPanel(browser, app, {
@@ -148,6 +162,23 @@ await runSuite('Chrome extension panel', async suite => {
     await panel.waitFor(async () => (await scheme()) === 'dark/dark', 'the panel to turn dark')
   })
 
+  let saved
+  await suite.step('Save in the panel downloads the session without app data', async () => {
+    if (!(await clickByText(panel, '.wd-bar button', '^Save$'))) throw new Error('no Save button')
+    await panel.waitForExpression("!!document.querySelector('.wd-save')", 'the save form')
+    const before = sessionFiles(downloads)
+    if (!(await clickAsUser(panel, '.wd-save button[type=submit]', '^Save$')))
+      throw new Error('no Save button in the form')
+    saved = await waitForDownload(downloads, /\.json$/, before, 'the panel download')
+    const json = JSON.parse(fs.readFileSync(saved, 'utf8'))
+    if (json.format !== 'wearjs-session' || json.appData !== 'removed')
+      throw new Error(`unexpected file: ${JSON.stringify({ ...json, events: undefined })}`)
+    if (!json.events.some(event => event.type === 'render'))
+      throw new Error('the file holds no render')
+    if (JSON.stringify(json.events).includes('Outdoor Run'))
+      throw new Error('the file holds the screen text')
+  })
+
   await suite.step('a page without an app brings the explanation back', async () => {
     await app.navigate('about:blank')
     await fireNavigated()
@@ -163,6 +194,35 @@ await runSuite('Chrome extension panel', async suite => {
         (await panel.evaluate("document.getElementById('wear-empty').hidden")),
       'the inspector to come back with the app',
       { timeout: 20000 },
+    )
+  })
+
+  await suite.step('a session file opens from the panel page without an app', async () => {
+    await app.navigate('about:blank')
+    await fireNavigated()
+    await panel.waitForExpression(
+      "!document.getElementById('wear-empty').hidden && document.getElementById('wear-root').hidden",
+      'the empty page of the panel',
+    )
+    const chosen = chooseNextFile(panel, saved)
+    if (!(await clickAsUser(panel, '#wear-open', 'Open a session file')))
+      throw new Error('no Open a session file button')
+    await chosen
+    await panel.waitFor(
+      async () =>
+        /Session file ".*", saved .*Read-only/.test(
+          await panel.evaluate("document.querySelector('.wd-root')?.innerText ?? ''"),
+        ) && (await panel.evaluate("document.getElementById('wear-root').hidden")) === false,
+      'the opened file in the panel',
+    )
+    if (!(await treeText(panel)).includes('[removed]'))
+      throw new Error('the tree of the file does not show its removed texts')
+    // Closing the file on a page without an app brings the explanation back.
+    if (!(await clickByText(panel, '.wd-bar button', '^Close file$')))
+      throw new Error('no Close file button')
+    await panel.waitForExpression(
+      "!document.getElementById('wear-empty').hidden && document.getElementById('wear-root').hidden",
+      'the empty page after closing the file',
     )
   })
 

@@ -45,9 +45,11 @@ Panels:
 - Console: console output and errors with their stacks, with level and text filters and repeated entries collapsed.
 - Performance: render counts, payload size and render time as charts, with warnings for large payloads, slow renders and slow plugin calls.
 
+A session can be saved to a file and opened again later, with the app's data left out unless you include it.
+
 The panel follows the DevTools light or dark theme.
 
-Privacy: the extension requests no permissions. It reads only the inspected tab, only while its DevTools window is open, and only through the DevTools API. It has no content scripts and no background worker, loads no remote code, collects no data and sends nothing over the network.
+Privacy: the extension requests no permissions. It reads only the inspected tab, only while its DevTools window is open, and only through the DevTools API. It has no content scripts and no background worker, loads no remote code, collects no data and sends nothing over the network. A session is written to a file only when you save it, and a file is read only when you open it.
 
 wear.js is released under the MIT license.
 ```
@@ -105,8 +107,9 @@ and extension pages keep the default policy `script-src 'self'`.
 Data types collected: none of the checkboxes.
 
 The panel shows the inspected app's own events (render trees, state, plugin
-calls, logs) inside DevTools. They stay in the panel's memory, are not stored
-and are not sent anywhere, and are gone when DevTools closes.
+calls, logs) inside DevTools. They stay in the panel's memory, are not sent
+anywhere, and are gone when DevTools closes, unless the developer saves the
+session to a file of their choice with Save.
 
 Certifications: each statement the dashboard shows, including compliance
 with the limited use policy, holds for an item that collects no user data;
@@ -123,7 +126,7 @@ wear.js Inspector (Chrome extension): privacy policy
 
 The wear.js Inspector extension does not collect, store or transmit personal data or any other data.
 
-It requests no browser permissions. It runs only inside Chrome DevTools, for the tab whose DevTools is open, and reads that tab only while DevTools is open. What it shows (the render tree, state, navigation, plugin calls, logs and performance figures of a wear.js app in development) stays in the memory of the DevTools panel and is discarded when DevTools closes.
+It requests no browser permissions. It runs only inside Chrome DevTools, for the tab whose DevTools is open, and reads that tab only while DevTools is open. What it shows (the render tree, state, navigation, plugin calls, logs and performance figures of a wear.js app in development) stays in the memory of the DevTools panel and is discarded when DevTools closes. When you save a session, it is written to a file you choose on your computer, and nowhere else; a file is read only when you open it.
 
 The extension makes no network requests of its own, loads no remote code and contains no analytics or advertising.
 
