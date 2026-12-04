@@ -49,14 +49,16 @@ describe('speech capability off', () => {
     expect(wearos.filter(f => /WearSpeech/.test(f.path))).toEqual([])
     expect(text(wearos, 'AndroidManifest.xml')).not.toContain('TTS_SERVICE')
     const runtime = text(wearos, 'WearRuntime.kt')
-    expect(runtime).not.toContain('registerSpeechPlugin')
+    expect(runtime).not.toContain('Speech')
     expect(runtime).not.toContain('speechSource')
+    expect(text(wearos, 'WearPlugins.kt')).not.toContain('Speech')
     expect(runtime).toContain(DISABLED_LOOKUP.wearos)
     expect(text(wearos, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'Speech', 'speech'))
     const watchos = generate('watchos', caps)
     expect(watchos.filter(f => /WearSpeech/.test(f.path))).toEqual([])
     const swift = text(watchos, 'WearRuntime.swift')
-    expect(swift).not.toContain('registerSpeechPlugin')
+    expect(swift).not.toContain('Speech')
+    expect(text(watchos, 'WearPlugins.swift')).not.toContain('Speech')
     expect(swift).toContain(DISABLED_LOOKUP.watchos)
     expect(text(watchos, 'WearGenerated.swift')).toContain(
       disabledEntry('watchos', 'Speech', 'speech'),
@@ -70,13 +72,15 @@ describe('speech capability on, watchOS', () => {
   const files = generate('watchos', { speech: true })
   const source = text(files, 'Sources/WearSpeech.swift')
 
-  it('registers the handler and stops the sound when a reload replaces the script', () => {
-    const runtime = text(files, 'WearRuntime.swift')
-    expect(runtime).toContain('\n    registerSpeechPlugin()\n')
-    expect(runtime).toContain('scriptResetHooks.append { source.reset() }')
-    expect(runtime).toContain(
-      'registerPlugin("Speech") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
+  it('registers the handler from its own file and stops the sound when a reload replaces the script', () => {
+    expect(text(files, 'WearPlugins.swift')).toContain('  WearSpeechPlugin.register(runtime)\n')
+    const plugin = text(files, 'Sources/WearSpeechPlugin.swift')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain(
+      'runtime.registerPlugin("Speech") { method, argsJson, complete in\n      source.handle(method: method, argsJson: argsJson, complete: complete)',
     )
+    const runtime = text(files, 'WearRuntime.swift')
+    expect(runtime).not.toContain('Speech')
     // The hooks run inside the restart, after the timers of the old script.
     const restart = runtime.indexOf('func restartScript')
     expect(runtime.indexOf('for hook in scriptResetHooks { hook() }', restart)).toBeGreaterThan(
@@ -121,7 +125,7 @@ describe('speech capability on, Wear OS', () => {
   const model = text(files, 'WearSpeechModel.kt')
 
   it('adds the sources, the JVM test and the engine query', () => {
-    for (const name of ['WearSpeechModel.kt', 'WearSpeechSource.kt']) {
+    for (const name of ['WearSpeechPlugin.kt', 'WearSpeechModel.kt', 'WearSpeechSource.kt']) {
       expect(files.some(f => f.path === SRC + name)).toBe(true)
     }
     expect(files.some(f => f.path === `${TESTS}WearSpeechModelTest.kt`)).toBe(true)
@@ -133,13 +137,19 @@ describe('speech capability on, Wear OS', () => {
   })
 
   it('registers the handler, stops the sound on reload and shuts the engine down', () => {
-    const runtime = text(files, 'WearRuntime.kt')
-    expect(runtime).toContain('    registerSpeechPlugin()\n')
-    expect(runtime).toContain('scriptResetHooks.add { source.reset() }')
-    expect(runtime).toContain(
-      'registerPlugin("Speech") { method, argsJson, complete -> source.handle(method, argsJson, complete) }',
+    expect(text(files, 'WearPlugins.kt')).toContain(
+      '  wearjs.shell.WearSpeechPlugin.register(runtime)\n',
     )
-    expect(runtime).toContain('    speechSource.shutdown()\n')
+    const plugin = text(files, 'WearSpeechPlugin.kt')
+    expect(plugin).toContain('val source = WearSpeechSource(runtime.context, runtime::log)')
+    expect(plugin).toContain('runtime.onScriptReset { source.reset() }')
+    expect(plugin).toContain(
+      'runtime.registerPlugin("Speech") { method, argsJson, complete -> source.handle(method, argsJson, complete) }',
+    )
+    expect(plugin).toContain('runtime.onShutdown(source::shutdown)')
+    const runtime = text(files, 'WearRuntime.kt')
+    expect(runtime).not.toContain('Speech')
+    expect(runtime).not.toContain('speechSource')
     expect(text(files, 'WearDevChannel.kt')).toContain('scriptResetHooks.forEach { it() }')
     expect(source).toContain('tts?.shutdown()')
   })

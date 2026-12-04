@@ -12,10 +12,16 @@ export const SPEECH = {
   ],
   js: { api: 'Speech', dev: 'DevSpeech' },
   watchos: {
-    sources: [{ from: 'native/watchos/WearSpeech.swift' }],
+    plugin: 'WearSpeechPlugin',
+    sources: [
+      { from: 'native/watchos/WearSpeechPlugin.swift' },
+      { from: 'native/watchos/WearSpeech.swift' },
+    ],
   },
   wearos: {
+    plugin: 'wearjs.shell.WearSpeechPlugin',
     sources: [
+      { from: 'native/wearos/WearSpeechPlugin.kt' },
       { from: 'native/wearos/WearSpeechModel.kt' },
       { from: 'native/wearos/WearSpeechSource.kt' },
     ],

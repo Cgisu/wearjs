@@ -137,9 +137,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if speech
-    registerSpeechPlugin()
-//#wear end
 //#wear if signIn
     registerSignInPlugin()
 //#wear end
@@ -321,24 +318,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     )
     sessionsSource = source
     registerPlugin("Sessions") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
-  }
-
-//#wear end
-//#wear if speech
-  // ---- built-in Speech plugin (@wearjs/plugin-speech), opt-in ----
-
-  private lateinit var speechSource: WearSpeechSource
-
-  /**
-   * The calls go to WearSpeechSource (WearSpeechSource.kt), which owns the
-   * text-to-speech engine, the tone tracks and audio focus.
-   */
-  private fun registerSpeechPlugin() {
-    val source = WearSpeechSource(appContext) { message -> android.util.Log.w("wear", message) }
-    speechSource = source
-    // A reloaded script starts in silence: what the old one was saying stops.
-    scriptResetHooks.add { source.reset() }
-    registerPlugin("Speech") { method, argsJson, complete -> source.handle(method, argsJson, complete) }
   }
 
 //#wear end
@@ -549,9 +528,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear end
 //#wear if location
     locationSource.detach()
-//#wear end
-//#wear if speech
-    speechSource.shutdown()
 //#wear end
 //#wear if signIn
     signInSource.detach()

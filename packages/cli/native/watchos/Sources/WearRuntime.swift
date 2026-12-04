@@ -193,9 +193,6 @@ final class WearRuntime {
 //#wear if location
     registerLocationPlugin()
 //#wear end
-//#wear if speech
-    registerSpeechPlugin()
-//#wear end
 //#wear if signIn
     registerSignInPlugin()
 //#wear end
@@ -781,21 +778,6 @@ final class WearRuntime {
       self?.emitPluginEvent("Location", event, dataJson: WearLocation.json(data))
     }
     registerPlugin("Location") { method, argsJson, complete in
-      source.handle(method: method, argsJson: argsJson, complete: complete)
-    }
-  }
-
-//#wear end
-//#wear if speech
-  // MARK: - built-in Speech plugin (@wearjs/plugin-speech), opt-in
-
-  /// The calls go to WearSpeech (WearSpeech.swift), which owns the speech
-  /// synthesizer, the tone player and the audio session.
-  private func registerSpeechPlugin() {
-    let source = WearSpeech.shared
-    // A reloaded script starts in silence: what the old one was saying stops.
-    scriptResetHooks.append { source.reset() }
-    registerPlugin("Speech") { method, argsJson, complete in
       source.handle(method: method, argsJson: argsJson, complete: complete)
     }
   }

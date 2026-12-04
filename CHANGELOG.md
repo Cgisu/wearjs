@@ -492,6 +492,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   calls of a replaced script through `runtime.onScriptReset` and, on Wear
   OS, stops with the activity through `runtime.onShutdown`; the calls and
   failures are unchanged.
+- The native half of the Speech plugin is its own file in each shell,
+  `WearSpeechPlugin.swift` and `WearSpeechPlugin.kt`. It stops the sound of
+  a replaced script through `runtime.onScriptReset` and, on Wear OS, shuts
+  the engine down through `runtime.onShutdown`; the calls and failures are
+  unchanged.
 - An engine conformance set in `packages/cli/conformance/`: a scripted
   shell (`driver.js`) and one scenario each for the starter, the workouts
   and Tempo examples and the runtime contract (bridge answers, failures,
