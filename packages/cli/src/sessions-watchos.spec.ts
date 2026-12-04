@@ -15,6 +15,12 @@ const generate = (config: object): Files =>
     config: config as never,
   })
 
+/** The entry of WearGenerated.disabledPlugins that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}: ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'if let setting = WearGenerated.disabledPlugins[plugin] {'
+
 const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
 const text = (files: Files, suffix: string): string => {
   const file = find(files, suffix)
@@ -35,7 +41,8 @@ describe('sessions capability off, watchOS', () => {
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).not.toContain('registerSessionsPlugin')
     expect(runtime).not.toContain('WearSessions')
-    expect(runtime).toContain('"Sessions": "sessions"')
+    expect(text(files, 'WearGenerated.swift')).toContain(disabledEntry('Sessions', 'sessions'))
+    expect(runtime).toContain(READS_DISABLED)
     expect(text(files, 'project.yml')).not.toContain('WKBackgroundModes')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('WKExtendedRuntimeSession')
@@ -61,7 +68,7 @@ describe('sessions capability on, watchOS', () => {
     expect(runtime).toContain('registerSessionsPlugin()')
     expect(runtime).toContain('registerPlugin("Sessions")')
     expect(runtime).toContain('emitPluginEvent("Sessions", event')
-    expect(runtime).not.toContain('"Sessions": "sessions"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"Sessions":')
   })
 
   it('rejects with the messages of the contract', () => {
@@ -93,7 +100,9 @@ describe('sessions capability on, watchOS', () => {
   it('answers every call once and keeps WatchKit calls on the main queue', () => {
     expect(source).toContain('DispatchQueue.main.async {\n      switch method')
     expect(source).toContain('case "end":')
-    expect(source).toContain('default: complete(nil, "Sessions.\\(method) is not supported")')
+    expect(source).toContain(
+      'default: complete(.fail(.notImplemented, "Sessions.\\(method) is not supported"))',
+    )
   })
 })
 

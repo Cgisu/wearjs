@@ -1,4 +1,5 @@
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import { DevStorage, Storage } from './index'
 
 afterEach(() => {
@@ -20,15 +21,13 @@ describe('Storage', () => {
   })
 
   it('sends bridge requests with the documented method contract', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
     setPlatform('wearos')
 
     const call = Storage.get({ key: 'theme' })
     await new Promise(resolve => setTimeout(resolve, 0)) // registry resolves lazily
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({ plugin: 'Storage', method: 'get', args: { key: 'theme' } })
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       request.callbackId,

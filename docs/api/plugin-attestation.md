@@ -7,7 +7,7 @@ This page lists what `packages/plugins/attestation/src/index.ts` exports, with t
 ## Contents
 
 - Classes: [`BridgeAttestation`](#bridgeattestation), [`DevAttestation`](#devattestation)
-- Constants: [`Attestation`](#attestation), [`ATTESTATION_MESSAGES`](#attestation_messages), [`MAX_CHALLENGE_LENGTH`](#max_challenge_length), [`MAX_CLIENT_DATA_LENGTH`](#max_client_data_length), [`MAX_KEY_ID_LENGTH`](#max_key_id_length), [`MAX_PROJECT_NUMBER_DIGITS`](#max_project_number_digits), [`MIN_CHALLENGE_LENGTH`](#min_challenge_length)
+- Constants: [`Attestation`](#attestation), [`ATTESTATION_FAILURES`](#attestation_failures), [`MAX_CHALLENGE_LENGTH`](#max_challenge_length), [`MAX_CLIENT_DATA_LENGTH`](#max_client_data_length), [`MAX_KEY_ID_LENGTH`](#max_key_id_length), [`MAX_PROJECT_NUMBER_DIGITS`](#max_project_number_digits), [`MIN_CHALLENGE_LENGTH`](#min_challenge_length)
 - Interfaces: [`AssertOptions`](#assertoptions), [`AssertResult`](#assertresult), [`AttestationAvailability`](#attestationavailability), [`AttestationPlugin`](#attestationplugin), [`AttestKeyOptions`](#attestkeyoptions), [`PrepareOptions`](#prepareoptions)
 - Types: [`AttestationFailure`](#attestationfailure)
 
@@ -73,28 +73,34 @@ const Attestation: AttestationPlugin
 
 The `Attestation` plugin: [`BridgeAttestation`](#bridgeattestation) on watchOS and Wear OS, [`DevAttestation`](#devattestation) in development.
 
-### `ATTESTATION_MESSAGES`
+### `ATTESTATION_FAILURES`
 
 ```ts
-const ATTESTATION_MESSAGES: {
-  readonly notSupported: (method: string) => string
-  readonly invalidKey: (method: string) => string
-  readonly unreachable: (method: string) => string
-  readonly tooManyRequests: (method: string) => string
-  readonly playStore: (method: string) => string
-  readonly playServices: (method: string) => string
-  readonly projectNumber: (method: string) => string
-  readonly appNotRecognized: (method: string) => string
-  readonly invalidArguments: (method: string) => string
-  readonly cancelled: (method: string) => string
-  readonly notOnWearos: (method: string) => string
-  readonly notPrepared: 'Attestation.assert failed: call prepare first'
-  readonly needsCloudProjectNumber: 'Attestation.prepare needs cloudProjectNumber on Wear OS'
-  readonly needsKeyId: 'Attestation.assert needs keyId on watchOS'
-}
+const ATTESTATION_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'notSupported'
+  | 'invalidKey'
+  | 'unreachable'
+  | 'tooManyRequests'
+  | 'playStore'
+  | 'playServices'
+  | 'projectNumber'
+  | 'appNotRecognized'
+  | 'invalidArguments'
+  | 'cancelled'
+  | 'notOnWearos'
+  | 'notPrepared'
+  | 'closing'
+  | 'errorCode'
+  | 'unknownError'
+  | 'needsCloudProjectNumber'
+  | 'needsKeyId'
+>
 ```
 
-The rejections the shells send.
+The failures of the `Attestation` plugin, with the code each one has on
+every platform. Apps tell the reasons one code covers apart by comparing
+`error.message` with `ATTESTATION_FAILURES.error(id, params).message`.
 
 ### `MAX_CHALLENGE_LENGTH`
 

@@ -107,4 +107,56 @@ class WearPolicyTest {
     assertEquals(2, cache.size)
     assertEquals(__WEAR_TOKEN_IMAGE_CACHE_CAPACITY__, WearLruCache<String, Int>().capacity)
   }
-__WEAR_TOKEN_WEAR_ERRORS_TESTS__}
+
+  @Test
+  fun exceptionsHaveTheirCodes() {
+    assertEquals(WearErrorCode.PERMISSION_DENIED, wearErrorCodeOf(SecurityException("no")))
+    assertEquals(WearErrorCode.CANCELLED, wearErrorCodeOf(java.util.concurrent.CancellationException()))
+    assertEquals(WearErrorCode.TIMEOUT, wearErrorCodeOf(java.net.SocketTimeoutException()))
+    assertEquals(WearErrorCode.TIMEOUT, wearErrorCodeOf(java.util.concurrent.TimeoutException()))
+    assertEquals(WearErrorCode.INVALID_ARGUMENT, wearErrorCodeOf(IllegalArgumentException()))
+    assertEquals(WearErrorCode.NATIVE_ERROR, wearErrorCodeOf(IllegalStateException()))
+  }
+
+  @Test
+  fun aFailureKeepsItsCodeAndMessage() {
+    val result = WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name")
+    assertEquals(
+      WearResult.Failure(WearFailure(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name")),
+      result,
+    )
+    assertEquals(WearResult.Success(null), WearResult.ok)
+    assertEquals(WearResult.Success("{}"), WearResult.json("{}"))
+  }
+
+  @Test
+  fun everyCodeHasItsWireName() {
+    assertEquals(
+      listOf(
+        "CANCELLED", "PERMISSION_DENIED", "UNAVAILABLE", "DISABLED",
+        "NOT_IMPLEMENTED", "INVALID_ARGUMENT", "TIMEOUT", "NATIVE_ERROR",
+      ),
+      WearErrorCode.values().map { it.name },
+    )
+  }
+
+  @Test
+  fun aMismatchIsDescribedFullyInADebuggableBuildOnly() {
+    val message = WearLogPolicy.mismatch("bridge", "3", 2)
+    assertEquals(
+      "wear.js version mismatch: bridge protocol, script 3, shell 2. " +
+        "Install one version of every @wearjs package, run \"wear sync\" and build the app again.",
+      message,
+    )
+    assertTrue(WearLogPolicy.mismatch("other", "1", null).contains("shell none."))
+    assertEquals(message, WearLogPolicy.incompatible(true, "bridge", message))
+    assertEquals("incompatible bridge protocol", WearLogPolicy.incompatible(false, "bridge", message))
+  }
+
+  @Test
+  fun anUnhandledRejectionIsLoggedWithItsReasonInADebuggableBuildOnly() {
+    val report = "Unhandled promise rejection: Error: secret"
+    assertEquals("js error: $report", WearLogPolicy.unhandledRejection(true, report))
+    assertEquals("js error: unhandled promise rejection", WearLogPolicy.unhandledRejection(false, report))
+  }
+}

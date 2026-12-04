@@ -68,8 +68,16 @@ listener)` listens to the plugin's native events, and `pullQueue` takes what
 the shell holds until the script asks for it. `invalidArgument(message)`
 rejects an argument with `INVALID_ARGUMENT`, and `utf8Length` counts the
 bytes of a payload where the watch engines have no `TextEncoder`.
-`BRIDGE_VERSION` and `getBridgeInfo()` report the protocol version of the
-runtime and of the shell.
+`defineFailures(plugin, specs)` is a plugin's failure table: each failure's
+code and message, which the native handlers send unchanged, and
+`table.error(id, params)` builds the `WearError` of an entry.
+
+`WEAR_VERSIONS` holds the protocol versions of the release: the bridge, the
+render-tree schema and the developer tools. The shell declares its bridge
+version on its bridge object; when it differs from `BRIDGE_VERSION`, the
+bridge is not created, the shell is told so that it shows its mismatch
+screen, and the start fails with `INCOMPATIBLE_SHELL`. `getBridgeInfo()`
+reports the version of the runtime and of the shell.
 
 ## License
 

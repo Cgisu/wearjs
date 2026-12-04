@@ -19,24 +19,26 @@ final class WearAttestation: @unchecked Sendable {
   static let maxClientDataLength = 4096
   static let maxKeyIdLength = 256
 
-  static func notSupported(_ method: String) -> String {
-    "Attestation.\(method) failed: not supported on this watch"
+  static func notSupported(_ method: String) -> WearResult {
+    .fail(.unavailable, "Attestation.\(method) failed: not supported on this watch")
   }
-  static func invalidKey(_ method: String) -> String {
-    "Attestation.\(method) failed: the key is not valid, create a new one"
+  static func invalidKey(_ method: String) -> WearResult {
+    .fail(.nativeError, "Attestation.\(method) failed: the key is not valid, create a new one")
   }
-  static func unreachable(_ method: String) -> String {
-    "Attestation.\(method) failed: the attestation service is not reachable, try again"
+  static func unreachable(_ method: String) -> WearResult {
+    .fail(.unavailable, "Attestation.\(method) failed: the attestation service is not reachable, try again")
   }
-  static func invalid(_ method: String) -> String { "Attestation.\(method) failed: invalid arguments" }
-  static func cancelled(_ method: String) -> String { "Attestation.\(method) failed: cancelled" }
-  static func failed(_ method: String, code: Int) -> String {
-    "Attestation.\(method) failed: error \(code)"
+  static func invalid(_ method: String) -> WearResult {
+    .fail(.invalidArgument, "Attestation.\(method) failed: invalid arguments")
+  }
+  static func cancelled(_ method: String) -> WearResult { .fail(.cancelled, "Attestation.\(method) failed: cancelled") }
+  static func failed(_ method: String, code: Int) -> WearResult {
+    .fail(.nativeError, "Attestation.\(method) failed: error \(code)")
   }
 
   private struct Waiting {
     let method: String
-    let complete: (String?, String?) -> Void
+    let complete: WearCompletion
   }
 
   private var waiting: [Int: Waiting] = [:]
@@ -63,9 +65,9 @@ final class WearAttestation: @unchecked Sendable {
     return length >= min && length <= max ? value : nil
   }
 
-  /// The message of a failed DeviceCheck call: the error's code decides, and
-  /// its text is never passed on.
-  static func failure(_ method: String, _ error: Error?) -> String {
+  /// The failure of a DeviceCheck call: the error's code decides, and its
+  /// text is never passed on.
+  static func failure(_ method: String, _ error: Error?) -> WearResult {
     guard let failure = error as NSError? else {
       return failed(method, code: DCError.Code.unknownSystemFailure.rawValue)
     }
@@ -81,21 +83,21 @@ final class WearAttestation: @unchecked Sendable {
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
       switch method {
       case "getAvailability":
-        complete(Self.json(["supported": DCAppAttestService.shared.isSupported]), nil)
+        complete(.json(Self.json(["supported": DCAppAttestService.shared.isSupported])))
       case "prepare":
         // App Attest needs no warm-up; the project number is for Wear OS.
-        complete(nil, nil)
+        complete(.ok)
       case "createKey": self.createKey(complete)
       case "attestKey": self.attestKey(args, complete)
       case "assert": self.generateAssertion(args, complete)
       case "getDeviceToken": self.deviceToken(complete)
-      default: complete(nil, "Attestation.\(method) is not supported")
+      default: complete(.fail(.notImplemented, "Attestation.\(method) is not supported"))
       }
     }
   }
@@ -107,11 +109,11 @@ final class WearAttestation: @unchecked Sendable {
     DispatchQueue.main.async {
       let dropped = self.waiting.sorted { $0.key < $1.key }
       self.waiting = [:]
-      for (_, call) in dropped { call.complete(nil, Self.cancelled(call.method)) }
+      for (_, call) in dropped { call.complete(Self.cancelled(call.method)) }
     }
   }
 
-  private func wait(_ method: String, _ complete: @escaping (String?, String?) -> Void) -> Int {
+  private func wait(_ method: String, _ complete: @escaping WearCompletion) -> Int {
     let call = nextCall
     nextCall += 1
     waiting[call] = Waiting(method: method, complete: complete)
@@ -119,66 +121,66 @@ final class WearAttestation: @unchecked Sendable {
   }
 
   /// Settles a waiting call from any queue; a call a reload dropped stays dropped.
-  private func finish(_ call: Int, _ result: String?, _ error: String?) {
+  private func finish(_ call: Int, _ result: WearResult) {
     DispatchQueue.main.async {
       guard let entry = self.waiting.removeValue(forKey: call) else { return }
-      entry.complete(result, error)
+      entry.complete(result)
     }
   }
 
   // MARK: - App Attest
 
-  private func createKey(_ complete: @escaping (String?, String?) -> Void) {
+  private func createKey(_ complete: @escaping WearCompletion) {
     let service = DCAppAttestService.shared
     guard service.isSupported else {
-      complete(nil, Self.notSupported("createKey"))
+      complete(Self.notSupported("createKey"))
       return
     }
     let call = wait("createKey", complete)
     service.generateKey { keyId, error in
       if let keyId = keyId, !keyId.isEmpty {
-        self.finish(call, Self.json(["keyId": keyId]), nil)
+        self.finish(call, .json(Self.json(["keyId": keyId])))
       } else {
-        self.finish(call, nil, Self.failure("createKey", error))
+        self.finish(call, Self.failure("createKey", error))
       }
     }
   }
 
-  private func attestKey(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func attestKey(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     let service = DCAppAttestService.shared
     guard service.isSupported else {
-      complete(nil, Self.notSupported("attestKey"))
+      complete(Self.notSupported("attestKey"))
       return
     }
     guard let keyId = Self.text(args, "keyId", min: 1, max: Self.maxKeyIdLength),
       let challenge = Self.text(
         args, "challenge", min: Self.minChallengeLength, max: Self.maxChallengeLength)
     else {
-      complete(nil, Self.invalid("attestKey"))
+      complete(Self.invalid("attestKey"))
       return
     }
     let call = wait("attestKey", complete)
     service.attestKey(keyId, clientDataHash: Self.clientDataHash(challenge)) { attestation, error in
       if let attestation = attestation {
-        self.finish(call, Self.json(["attestation": attestation.base64EncodedString()]), nil)
+        self.finish(call, .json(Self.json(["attestation": attestation.base64EncodedString()])))
       } else {
-        self.finish(call, nil, Self.failure("attestKey", error))
+        self.finish(call, Self.failure("attestKey", error))
       }
     }
   }
 
   private func generateAssertion(
-    _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
+    _ args: [String: Any], _ complete: @escaping WearCompletion
   ) {
     let service = DCAppAttestService.shared
     guard service.isSupported else {
-      complete(nil, Self.notSupported("assert"))
+      complete(Self.notSupported("assert"))
       return
     }
     guard let keyId = Self.text(args, "keyId", min: 1, max: Self.maxKeyIdLength),
       let clientData = Self.text(args, "clientData", min: 1, max: Self.maxClientDataLength)
     else {
-      complete(nil, Self.invalid("assert"))
+      complete(Self.invalid("assert"))
       return
     }
     let call = wait("assert", complete)
@@ -186,27 +188,27 @@ final class WearAttestation: @unchecked Sendable {
       assertion, error in
       if let assertion = assertion {
         self.finish(
-          call, Self.json(["platform": "apple", "token": assertion.base64EncodedString()]), nil)
+          call, .json(Self.json(["platform": "apple", "token": assertion.base64EncodedString()])))
       } else {
-        self.finish(call, nil, Self.failure("assert", error))
+        self.finish(call, Self.failure("assert", error))
       }
     }
   }
 
   // MARK: - DeviceCheck
 
-  private func deviceToken(_ complete: @escaping (String?, String?) -> Void) {
+  private func deviceToken(_ complete: @escaping WearCompletion) {
     let device = DCDevice.current
     guard device.isSupported else {
-      complete(nil, Self.notSupported("getDeviceToken"))
+      complete(Self.notSupported("getDeviceToken"))
       return
     }
     let call = wait("getDeviceToken", complete)
     device.generateToken { token, error in
       if let token = token {
-        self.finish(call, Self.json(["token": token.base64EncodedString()]), nil)
+        self.finish(call, .json(Self.json(["token": token.base64EncodedString()])))
       } else {
-        self.finish(call, nil, Self.failure("getDeviceToken", error))
+        self.finish(call, Self.failure("getDeviceToken", error))
       }
     }
   }

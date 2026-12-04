@@ -28,6 +28,20 @@ const TESTS = 'app/src/test/java/wearjs/shell/'
 const MANIFEST = 'app/src/main/AndroidManifest.xml'
 const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('motion capability off, Wear OS', () => {
   it.each([[undefined], [{ motion: false }]])('generates nothing for it (%p)', caps => {
     const files = generate(caps)
@@ -36,7 +50,8 @@ describe('motion capability off, Wear OS', () => {
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerMotionPlugin')
     expect(runtime).not.toContain('motionSource')
-    expect(runtime).toContain('"Motion" to "motion"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(files, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'Motion', 'motion'))
     expect(text(files, 'MainActivity.kt')).not.toContain('permissionLauncher')
   })
 })
@@ -74,7 +89,7 @@ describe('motion capability on, Wear OS', () => {
     expect(runtime).toContain('registerPlugin("Motion")')
     expect(runtime).toContain('motionSource.onPhase(phase)')
     expect(runtime).toContain('motionSource.detach()')
-    expect(runtime).not.toContain('"Motion" to "motion"')
+    expect(text(files, 'WearGenerated.kt')).not.toContain('"Motion"')
     expect(runtime).toContain('internal var permissionPrompt')
   })
 

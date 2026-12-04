@@ -29,6 +29,20 @@ const MESSAGES = [
   'Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz',
 ]
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('speech capability off', () => {
   it.each([[undefined], [{ speech: false }]])('generates nothing for it (%p)', caps => {
     const wearos = generate('wearos', caps)
@@ -37,12 +51,16 @@ describe('speech capability off', () => {
     const runtime = text(wearos, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerSpeechPlugin')
     expect(runtime).not.toContain('speechSource')
-    expect(runtime).toContain('"Speech" to "speech"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(wearos, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'Speech', 'speech'))
     const watchos = generate('watchos', caps)
     expect(watchos.filter(f => /WearSpeech/.test(f.path))).toEqual([])
     const swift = text(watchos, 'WearRuntime.swift')
     expect(swift).not.toContain('registerSpeechPlugin')
-    expect(swift).toContain('"Speech": "speech"')
+    expect(swift).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(watchos, 'WearGenerated.swift')).toContain(
+      disabledEntry('watchos', 'Speech', 'speech'),
+    )
     // The reset path exists with or without the capability.
     expect(swift).toContain('for hook in scriptResetHooks { hook() }')
   })

@@ -868,9 +868,10 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
       }
       return
     }
-    // A shell that sends no renderId acts on the latest render.
-    const renderId = action.renderId ?? this.lastSent?.renderId
-    const rendered = renderId === undefined ? undefined : this.registries.get(renderId)
+    // An action names the render it came from; one without a renderId has no
+    // handler table to act on and is dropped as stale.
+    const rendered =
+      action.renderId === undefined ? undefined : this.registries.get(action.renderId)
     // An action from a screen that is no longer on top is dropped: the second
     // tap of a double-tap would otherwise repeat a navigation from the screen
     // it just left.

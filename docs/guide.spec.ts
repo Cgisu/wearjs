@@ -13,7 +13,14 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
 import * as ts from 'typescript'
+import { fakeHost, type HostRequest } from '../test-support/fake-host'
 import { ICON_NAMES, NODE_SPECS, validatePayload } from '@wearjs/ui/schema'
+import {
+  BRIDGE_ERROR_CODES,
+  BRIDGE_FAILURES,
+  type FailureSpec,
+  type FailureTable,
+} from '@wearjs/core'
 import {
   addPlatform,
   buildProgram,
@@ -649,20 +656,18 @@ describe('the example through "wear sync"', () => {
       }
       const sandbox: any = {
         WEAR_PLATFORM: 'wearos',
-        WearAndroidBridge: {
-          postMessage: (message: string) => {
-            const request = JSON.parse(message)
-            calls.push({ plugin: request.plugin, method: request.method, args: request.args })
-            if (request.plugin === 'Ui' && request.method === 'render') host.render(request.args)
-            const data = answers[`${request.plugin}.${request.method}`]
-            Promise.resolve().then(() =>
-              sandbox.__wearNativeResponse(
-                request.callbackId,
-                data === undefined ? undefined : JSON.stringify(data),
-              ),
-            )
-          },
-        },
+        WearAndroidBridge: fakeHost((request: HostRequest) => {
+          const args = request.args as any
+          calls.push({ plugin: request.plugin, method: request.method, args })
+          if (request.plugin === 'Ui' && request.method === 'render') host.render(args)
+          const data = answers[`${request.plugin}.${request.method}`]
+          Promise.resolve().then(() =>
+            sandbox.__wearNativeResponse(
+              request.callbackId,
+              data === undefined ? undefined : JSON.stringify(data),
+            ),
+          )
+        }),
         console: {
           log: () => undefined,
           info: () => undefined,
@@ -736,6 +741,12 @@ const TEMPO_CAPABILITIES: Record<string, string> = {
   SecureStorage: 'secureStorage',
 }
 
+/** A failure as a shell answers it: the code and the message. */
+interface NativeFailure {
+  code: string
+  message: string
+}
+
 /**
  * Run a release bundle in a `vm` context shaped like a watch engine: no
  * `Proxy`, the platform's bridge, timers that never fire. `answer` decides
@@ -744,30 +755,29 @@ const TEMPO_CAPABILITIES: Record<string, string> = {
 async function runWatchBundle(
   bundle: string,
   platform: 'watchos' | 'wearos',
-  answer: (plugin: string, method: string) => { data?: unknown; error?: string },
+  answer: (plugin: string, method: string) => { data?: unknown; error?: NativeFailure },
 ) {
   const host = new TestHost()
   const calls: { plugin: string; method: string; args: any }[] = []
   const errors: string[] = []
-  const bridge = {
-    postMessage: (message: string) => {
-      const request = JSON.parse(message)
-      calls.push({ plugin: request.plugin, method: request.method, args: request.args })
-      if (request.plugin === 'Ui') {
-        if (request.method === 'render') host.render(request.args)
-        Promise.resolve().then(() => sandbox.__wearNativeResponse(request.callbackId))
-        return
-      }
-      const { data, error } = answer(request.plugin, request.method)
-      Promise.resolve().then(() =>
-        sandbox.__wearNativeResponse(
-          request.callbackId,
-          data === undefined ? undefined : JSON.stringify(data),
-          error,
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost((request: HostRequest) => {
+    const args = request.args as any
+    calls.push({ plugin: request.plugin, method: request.method, args })
+    if (request.plugin === 'Ui') {
+      if (request.method === 'render') host.render(args)
+      Promise.resolve().then(() => sandbox.__wearNativeResponse(request.callbackId))
+      return
+    }
+    const { data, error } = answer(request.plugin, request.method)
+    Promise.resolve().then(() =>
+      error === undefined
+        ? sandbox.__wearNativeResponse(
+            request.callbackId,
+            data === undefined ? undefined : JSON.stringify(data),
+          )
+        : sandbox.__wearNativeResponse(request.callbackId, undefined, error.code, error.message),
+    )
+  })
   const sandbox: any = {
     WEAR_PLATFORM: platform,
     [platform === 'watchos' ? 'WearWatchosBridge' : 'WearAndroidBridge']: bridge,
@@ -892,8 +902,12 @@ describe('examples/tempo through "wear sync"', () => {
     return { data: answers[`${plugin}.${method}`] }
   }
 
-  const disabled = (plugin: string): { error: string } => ({
-    error: `${plugin} is disabled: set "capabilities": { "${TEMPO_CAPABILITIES[plugin]}": true } in wear.config.json and run wear sync`,
+  // What each shell answers for a plugin whose capability is off.
+  const disabled = (plugin: string): { error: NativeFailure } => ({
+    error: {
+      code: 'DISABLED',
+      message: `${plugin} is disabled: set "capabilities": { "${TEMPO_CAPABILITIES[plugin]}": true } in wear.config.json and run wear sync`,
+    },
   })
 
   test.each(['watchos', 'wearos'] as const)(
@@ -1475,6 +1489,100 @@ describe('quoted messages', () => {
       .filter(part => part.length >= 5)
     expect(segments.length).toBeGreaterThan(0)
     expect(segments.filter(segment => !corpus.includes(segment))).toEqual([])
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Failures the plugin READMEs state                                   */
+/* ------------------------------------------------------------------ */
+
+/** The failure table of each plugin package (`src/failures.ts`), by folder. */
+const failureTables = (): Record<string, FailureTable<string>> =>
+  Object.fromEntries(
+    fs.readdirSync(path.join(ROOT, 'packages', 'plugins')).map(name => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const exports = require(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
+      const table = Object.values(exports).find(
+        (value): value is FailureTable<string> =>
+          typeof value === 'object' && value !== null && 'specs' in value,
+      )
+      if (!table) throw new Error(`packages/plugins/${name}/src/failures.ts has no failure table`)
+      return [name, table]
+    }),
+  )
+
+interface StatedFailure {
+  file: string
+  message: string
+  code: string
+}
+
+/**
+ * The failures a plugin README states with their code, in the forms the
+ * READMEs use: "`<message>` (`<CODE>`)", "(`code` `<CODE>`): `<message>`" and
+ * "`<CODE>` for `<message>`, `<message>` and `<message>`".
+ */
+function statedFailures(file: string): StatedFailure[] {
+  const text = fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ')
+  const known = new Set<string>(BRIDGE_ERROR_CODES)
+  const found: StatedFailure[] = []
+  for (const match of text.matchAll(/`([^`]+)` \(`([A-Z_]+)`\)/g)) {
+    if (known.has(match[2])) found.push({ file, message: match[1], code: match[2] })
+  }
+  for (const match of text.matchAll(/\(`code` `([A-Z_]+)`\): `([^`]+)`/g)) {
+    if (known.has(match[1])) found.push({ file, message: match[2], code: match[1] })
+  }
+  for (const match of text.matchAll(/`([A-Z_]+)` for ((?:`[^`]+`(?:,| and| or)? ?)+)/g)) {
+    if (!known.has(match[1])) continue
+    for (const item of match[2].matchAll(/`([^`]+)`/g)) {
+      found.push({ file, message: item[1], code: match[1] })
+    }
+  }
+  return found
+}
+
+/** The parts of a message around its placeholders (`<name>`, `{name}`, `…`). */
+const messageParts = (message: string): string[] =>
+  message
+    .replace(/<[^<>]*>|\{[A-Za-z_][A-Za-z0-9_]*\}|…/g, '\u0000')
+    .split('\u0000')
+    .map(part => part.trim())
+    .filter(part => part.length >= 3)
+
+describe('failures in the plugin READMEs', () => {
+  const tables = failureTables()
+  const stated = Object.keys(tables).flatMap(name =>
+    statedFailures(`packages/plugins/${name}/README.md`).map(entry => ({ ...entry, name })),
+  )
+
+  it('finds failures to check', () => {
+    expect(stated.length).toBeGreaterThanOrEqual(10)
+  })
+
+  test.each(stated.map(entry => [`${entry.file}: ${entry.message}`, entry] as const))(
+    '%s',
+    (_id, entry) => {
+      // Every table entry whose message holds the stated text has the stated code.
+      const parts = messageParts(entry.message)
+      expect(parts.length).toBeGreaterThan(0)
+      const matches = Object.entries(tables[entry.name].specs as Record<string, FailureSpec>)
+        .filter(([, spec]) => parts.every(part => spec.message.includes(part)))
+        .map(([id, spec]) => ({ id, code: spec.code }))
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches.filter(match => match.code !== entry.code)).toEqual([])
+    },
+  )
+
+  it('states the code of the "disabled" message as the runtime raises it', () => {
+    const disabled = Object.keys(tables).filter(name =>
+      fs
+        .readFileSync(path.join(ROOT, 'packages', 'plugins', name, 'README.md'), 'utf8')
+        .replace(/\s+/g, ' ')
+        .includes('the "disabled" message (`code` `DISABLED`)'),
+    )
+    expect(disabled.length).toBeGreaterThan(0)
+    expect(BRIDGE_FAILURES.specs.disabled.code).toBe('DISABLED')
+    expect(BRIDGE_FAILURES.specs.disabled.message).toContain('is disabled: set {setting}')
   })
 })
 

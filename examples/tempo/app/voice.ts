@@ -1,7 +1,7 @@
 // The coach's voice and the vibrations that go with it. Nothing here may
 // stop a run or a breathing session: every call is checked, caught, and
 // never awaited by the caller.
-import { Speech, SPEECH_MESSAGES, type SpeechCue } from '@wearjs/plugin-speech'
+import { Speech, SPEECH_FAILURES, type SpeechCue } from '@wearjs/plugin-speech'
 import { Haptics, type HapticType } from '@wearjs/plugin-haptics'
 import { settings } from './stores'
 import { codeOf, isDisabled, messageOf } from './errors'
@@ -28,11 +28,14 @@ export async function checkVoice(): Promise<void> {
 /** Turn off what the watch turned out not to have, by the plugin's own messages. */
 function onSpeechError(error: unknown): void {
   const message = messageOf(error)
-  if (message === SPEECH_MESSAGES.noEngine || message.indexOf(SPEECH_MESSAGES.noVoice('')) === 0) {
+  const is = (id: 'noEngine' | 'noOutput' | 'cueNoOutput' | 'notReady') =>
+    message === SPEECH_FAILURES.error(id).message
+  const noVoice = SPEECH_FAILURES.error('noVoice', { language: '' }).message
+  if (is('noEngine') || message.indexOf(noVoice) === 0) {
     settings.actions.update({ speechAvailable: false })
-  } else if (message === SPEECH_MESSAGES.noOutput || message === SPEECH_MESSAGES.cueNoOutput) {
+  } else if (is('noOutput') || is('cueNoOutput')) {
     settings.actions.update({ speechAvailable: false, soundAvailable: false })
-  } else if (message === SPEECH_MESSAGES.notReady) {
+  } else if (is('notReady')) {
     // Wear OS: the engine took longer than 15 seconds to start. It stays
     // ready for the next call, so the voice is not turned off.
     console.warn(`speech: ${message}`)

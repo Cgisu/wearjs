@@ -7,7 +7,7 @@ This page lists what `packages/plugins/secure-storage/src/index.ts` exports, wit
 ## Contents
 
 - Classes: [`BridgeSecureStorage`](#bridgesecurestorage), [`DevSecureStorage`](#devsecurestorage), [`SecureStorageError`](#securestorageerror)
-- Constants: [`MAX_KEY_LENGTH`](#max_key_length), [`MAX_VALUE_LENGTH`](#max_value_length), [`SecureStorage`](#securestorage)
+- Constants: [`MAX_KEY_LENGTH`](#max_key_length), [`MAX_VALUE_LENGTH`](#max_value_length), [`SECURE_STORAGE_FAILURES`](#secure_storage_failures), [`SecureStorage`](#securestorage)
 - Interfaces: [`SecureStoragePlugin`](#securestorageplugin)
 
 ## Classes
@@ -70,6 +70,27 @@ const MAX_VALUE_LENGTH = 4096
 ```
 
 Longest value, in UTF-16 code units (`String.length`).
+
+### `SECURE_STORAGE_FAILURES`
+
+```ts
+const SECURE_STORAGE_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'failed'
+  | 'getNeedsKey'
+  | 'setNeedsKeyAndValue'
+  | 'removeNeedsKey'
+  | 'keychain'
+  | 'unknownFormat'
+  | 'notRead'
+  | 'notWritten'
+  | 'notRemoved'
+  | 'notCleared'
+  | 'failedWithKind'
+>
+```
+
+The failures of the `SecureStorage` plugin, with the code each one has on every platform.
 
 ### `SecureStorage`
 

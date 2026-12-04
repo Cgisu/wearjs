@@ -1,13 +1,13 @@
 /**
  * Foundation-only Swift of the watchOS shell that the runtime's limits rest
  * on: the thread that runs JavaScript, the host matching rule of
- * `network.allow`, the bound on fetch response bodies, the codes of rejected
- * bridge calls and the bound on decoded images. It has no watch frameworks, so
- * the unit-test target compiles it in and the same tests also build and run on
- * a Mac (engine-limits.spec.ts).
+ * `network.allow`, the bound on fetch response bodies and the bound on
+ * decoded images. It has no watch frameworks, so the unit-test target
+ * compiles it in and the same tests also build and run on a Mac
+ * (engine-limits.spec.ts), with the bridge types (`WearBridgeTypes.swift`)
+ * and the generated constants (`WearGenerated.swift`) the tests also cover.
  */
-import { wearErrorsSwift, wearErrorsTestsSwift } from './error-codes'
-import { renderNativeFile } from './native-files'
+import { readNativeFile, renderNativeFile } from './native-files'
 
 /** Decoded bundled images each renderer keeps; the least recently drawn goes first. */
 export const IMAGE_CACHE_CAPACITY = 16
@@ -24,13 +24,14 @@ export const wearPolicySwift = renderNativeFile('watchos/Sources/WearPolicy.swif
     JS_THREAD_STACK_MIB: String(JS_THREAD_STACK_BYTES / (1024 * 1024)),
     JS_THREAD_STACK_BYTES: String(JS_THREAD_STACK_BYTES),
     IMAGE_CACHE_CAPACITY: String(IMAGE_CACHE_CAPACITY),
-    WEAR_ERRORS: wearErrorsSwift(),
   },
 })
+
+/** The result and failure types of plugin handlers, and the arguments of calls into the script. */
+export const wearBridgeTypesSwift = readNativeFile('watchos/Sources/WearBridgeTypes.swift')
 
 export const wearPolicyTestsSwift = renderNativeFile('watchos/UnitTests/WearPolicyTests.swift', {
   tokens: {
     IMAGE_CACHE_CAPACITY: String(IMAGE_CACHE_CAPACITY),
-    WEAR_ERRORS_TESTS: wearErrorsTestsSwift(),
   },
 })

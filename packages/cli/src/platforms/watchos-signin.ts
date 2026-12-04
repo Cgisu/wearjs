@@ -6,9 +6,12 @@
  * on the watch. Results carry credentials; nothing in this file prints them.
  */
 
-import { renderNativeFile } from './native-files'
+import { readNativeFile } from './native-files'
 
-export const wearSignInSwift = (signInWithApple: boolean): string =>
-  renderNativeFile('plugins/sign-in/watchos/WearSignIn.swift', {
-    tokens: { APPLE_ENABLED: signInWithApple ? 'true' : 'false' },
-  })
+/**
+ * The source is the same for every project: whether Sign in with Apple is on
+ * (`watchos.signInWithApple`) is read from the generated constants
+ * (`WearGenerated.SignIn.appleEnabled`, shell-constants.ts).
+ */
+export const wearSignInSwift = (): string =>
+  readNativeFile('plugins/sign-in/watchos/WearSignIn.swift')

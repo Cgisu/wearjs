@@ -1,6 +1,6 @@
+import { fakeHost, type HostRequest } from '../../../test-support/fake-host'
 import {
   BridgeGlobals,
-  BridgeRequest,
   createNativeBridge,
   getBridge,
   getBridgeInfo,
@@ -12,67 +12,112 @@ import {
 import { resetDevtools } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
 import { resetPlatform, setPlatform } from './platform'
+import { WEAR_VERSIONS } from './versions'
+
+interface Posted {
+  callbackId: string
+  plugin: string
+  method: string
+  argsJson: string
+}
 
 describe('NativeBridge', () => {
   const makeBridge = () => {
-    const posted: BridgeRequest[] = []
-    const bridge = new NativeBridge({ post: json => posted.push(JSON.parse(json)) })
+    const posted: Posted[] = []
+    const bridge = new NativeBridge({
+      post: (callbackId, plugin, method, argsJson) =>
+        posted.push({ callbackId, plugin, method, argsJson }),
+    })
     return { bridge, posted }
   }
 
-  it('posts a JSON request and resolves with the parsed response', async () => {
+  it('posts four strings and resolves with the parsed response', async () => {
     const { bridge, posted } = makeBridge()
     const call = bridge.call('Haptics', 'play', { type: 'success' })
 
-    expect(posted).toHaveLength(1)
-    expect(posted[0]).toMatchObject({
-      plugin: 'Haptics',
-      method: 'play',
-      args: { type: 'success' },
-    })
+    expect(posted).toEqual([
+      {
+        callbackId: 'Haptics.play.1',
+        plugin: 'Haptics',
+        method: 'play',
+        argsJson: '{"type":"success"}',
+      },
+    ])
 
     bridge.handleResponse(posted[0].callbackId, JSON.stringify({ played: true }))
     await expect(call).resolves.toEqual({ played: true })
   })
 
-  it('resolves undefined for empty responses', async () => {
+  it('sends the arguments as JSON.stringify writes them, and {} when there are none', () => {
+    const { bridge, posted } = makeBridge()
+    const args = { text: 'a\u2028b\u2029c \ud83d\ude00 \u0000 "q" \\ </script>' }
+    void bridge.call('Speech', 'speak', args)
+    void bridge.call('Storage', 'clear')
+    expect(posted[0].argsJson).toBe(JSON.stringify(args))
+    expect(posted[0].argsJson).not.toContain('\u0000')
+    expect(posted[1].argsJson).toBe('{}')
+  })
+
+  it('resolves undefined for a success without data', async () => {
     const { bridge, posted } = makeBridge()
     const call = bridge.call('Storage', 'clear')
     bridge.handleResponse(posted[0].callbackId)
     await expect(call).resolves.toBeUndefined()
   })
 
-  it('rejects when the host reports an error', async () => {
+  it('rejects with the code and the message of a failure', async () => {
     const { bridge, posted } = makeBridge()
-    const call = bridge.call('Storage', 'get')
-    bridge.handleResponse(posted[0].callbackId, undefined, 'not found')
-    await expect(call).rejects.toThrow('not found')
-  })
-
-  it('rejects with the code the host sends, and NATIVE_ERROR for none or an unknown one', async () => {
-    const { bridge, posted } = makeBridge()
-    const coded = bridge.call('Location', 'getCurrentPosition')
-    const plain = bridge.call('Storage', 'get')
-    const unknown = bridge.call('Storage', 'set')
-    bridge.handleResponse(posted[0].callbackId, undefined, 'Location failed', 'PERMISSION_DENIED')
-    bridge.handleResponse(posted[1].callbackId, undefined, 'not found')
-    bridge.handleResponse(posted[2].callbackId, undefined, 'odd', 'SOMETHING_ELSE')
-    await expect(coded).rejects.toMatchObject({
+    const call = bridge.call('Location', 'getCurrentPosition')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'PERMISSION_DENIED', 'Location failed')
+    await expect(call).rejects.toMatchObject({
       message: 'Location failed',
       code: 'PERMISSION_DENIED',
       plugin: 'Location',
       method: 'getCurrentPosition',
     })
-    await expect(plain).rejects.toMatchObject({ code: 'NATIVE_ERROR', plugin: 'Storage' })
-    await expect(unknown).rejects.toMatchObject({ message: 'odd', code: 'NATIVE_ERROR' })
-    await expect(plain).rejects.toBeInstanceOf(WearError)
+    await expect(call).rejects.toBeInstanceOf(WearError)
+  })
+
+  it('reads a failure from its code alone: an empty or missing message is still a failure', async () => {
+    const { bridge, posted } = makeBridge()
+    const empty = bridge.call('Storage', 'get')
+    const missing = bridge.call('Storage', 'set')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'NATIVE_ERROR', '')
+    bridge.handleResponse(posted[1].callbackId, undefined, 'TIMEOUT')
+    await expect(empty).rejects.toMatchObject({ code: 'NATIVE_ERROR', message: '' })
+    await expect(missing).rejects.toMatchObject({ code: 'TIMEOUT', message: '' })
+  })
+
+  it('rejects with INVALID_RESPONSE for a code outside the bridge codes', async () => {
+    const { bridge, posted } = makeBridge()
+    const unknown = bridge.call('Storage', 'get')
+    const local = bridge.call('Storage', 'set')
+    const empty = bridge.call('Storage', 'remove')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'SOMETHING_ELSE', 'odd')
+    bridge.handleResponse(posted[1].callbackId, undefined, 'INCOMPATIBLE_SHELL', 'odd')
+    bridge.handleResponse(posted[2].callbackId, undefined, '', 'odd')
+    await expect(unknown).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+      message: 'Malformed response for Storage.get.1: unknown code SOMETHING_ELSE',
+      plugin: 'Storage',
+      method: 'get',
+    })
+    await expect(local).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+    await expect(empty).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('treats an answer without a code as a success, whatever the message', async () => {
+    const { bridge, posted } = makeBridge()
+    const call = bridge.call('Storage', 'get')
+    bridge.handleResponse(posted[0].callbackId, '{"value":"1"}', undefined, 'ignored')
+    await expect(call).resolves.toEqual({ value: '1' })
   })
 
   it('rejects on malformed response JSON', async () => {
     const { bridge, posted } = makeBridge()
     const call = bridge.call('Storage', 'get')
     bridge.handleResponse(posted[0].callbackId, '{nope')
-    await expect(call).rejects.toBeInstanceOf(WearError)
+    await expect(call).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
   it('rejects with TIMEOUT when the host never answers', async () => {
@@ -97,6 +142,7 @@ describe('NativeBridge', () => {
   it('ignores responses for unknown callback ids', () => {
     const { bridge } = makeBridge()
     expect(() => bridge.handleResponse('missing', '{}')).not.toThrow()
+    expect(() => bridge.handleResponse('missing', undefined, 'NATIVE_ERROR', 'x')).not.toThrow()
   })
 
   it('rejects when the transport throws', async () => {
@@ -124,24 +170,32 @@ describe('NativeBridge', () => {
 
 describe('createNativeBridge', () => {
   it('uses the watchos host bridge and installs the response globals', async () => {
-    const messages: string[] = []
+    const requests: HostRequest[] = []
     const globals: BridgeGlobals = {
-      WearWatchosBridge: { postMessage: message => messages.push(message) },
+      WearWatchosBridge: fakeHost(request => requests.push(request)),
     }
     const bridge = createNativeBridge(globals, 'watchos')
     const call = bridge.call('Storage', 'get', { key: 'a' })
 
-    const request = JSON.parse(messages[0]) as BridgeRequest
-    expect(request.plugin).toBe('Storage')
+    expect(requests[0]).toMatchObject({ plugin: 'Storage', method: 'get', argsJson: '{"key":"a"}' })
 
-    globals.__wearNativeResponse?.(request.callbackId, JSON.stringify({ value: '1' }))
+    globals.__wearNativeResponse?.(requests[0].callbackId, JSON.stringify({ value: '1' }))
     await expect(call).resolves.toEqual({ value: '1' })
   })
 
-  it('uses the wearos host bridge and delivers host events', () => {
+  it('passes a failure to the call in the order callbackId, data, code, message', async () => {
+    const requests: HostRequest[] = []
     const globals: BridgeGlobals = {
-      WearAndroidBridge: { postMessage: () => undefined },
+      WearAndroidBridge: fakeHost(request => requests.push(request)),
     }
+    const bridge = createNativeBridge(globals, 'wearos')
+    const call = bridge.call('Motion', 'startUpdates')
+    globals.__wearNativeResponse?.(requests[0].callbackId, undefined, 'UNAVAILABLE', 'no sensor')
+    await expect(call).rejects.toMatchObject({ code: 'UNAVAILABLE', message: 'no sensor' })
+  })
+
+  it('uses the wearos host bridge and delivers host events', () => {
+    const globals: BridgeGlobals = { WearAndroidBridge: fakeHost(() => undefined) }
     const bridge = createNativeBridge(globals, 'wearos')
     const listener = jest.fn()
     bridge.addListener('Buttons', 'press', listener)
@@ -154,8 +208,44 @@ describe('createNativeBridge', () => {
     expect(() => createNativeBridge({}, 'watchos')).toThrow(BridgeNotFoundError)
     expect(() => createNativeBridge({}, 'wearos')).toThrow(BridgeNotFoundError)
     expect(() =>
-      createNativeBridge({ WearWatchosBridge: { postMessage: () => undefined } }, 'dev'),
+      createNativeBridge({ WearWatchosBridge: fakeHost(() => undefined) }, 'dev'),
     ).toThrow(BridgeNotFoundError)
+  })
+
+  it.each([[BRIDGE_VERSION - 1], [BRIDGE_VERSION + 1], [String(BRIDGE_VERSION)], [null]])(
+    'refuses a shell that speaks bridge protocol %p, and tells it first',
+    version => {
+      const host = fakeHost(() => undefined, version)
+      const globals: BridgeGlobals = { WearWatchosBridge: host }
+      let caught: unknown
+      try {
+        createNativeBridge(globals, 'watchos')
+      } catch (error) {
+        caught = error
+      }
+      expect(caught).toBeInstanceOf(WearError)
+      expect(caught).toMatchObject({
+        code: 'INCOMPATIBLE_SHELL',
+        message:
+          `The app script speaks bridge protocol ${BRIDGE_VERSION} and the native shell speaks ${String(version)}. ` +
+          'They were built by different wear.js versions: install one version of every @wearjs package, run "wear sync" and build the app again.',
+      })
+      expect(host.incompatibleCalls).toEqual([['bridge', String(BRIDGE_VERSION)]])
+      expect(globals.__wearNativeResponse).toBeUndefined()
+    },
+  )
+
+  it('refuses a shell that declares no version, or has no incompatible operation', () => {
+    const silent: BridgeGlobals = { WearAndroidBridge: { postMessage: () => undefined } }
+    expect(() => createNativeBridge(silent, 'wearos')).toThrow(
+      'The app script speaks bridge protocol 2 and the native shell speaks undefined.',
+    )
+    const older: BridgeGlobals = {
+      WearAndroidBridge: { version: 1, postMessage: () => undefined },
+    }
+    expect(() => createNativeBridge(older, 'wearos')).toThrow(
+      expect.objectContaining({ code: 'INCOMPATIBLE_SHELL' }),
+    )
   })
 })
 
@@ -179,8 +269,14 @@ describe('NativeBridge developer-tools events', () => {
   })
 
   const make = () => {
-    const posted: BridgeRequest[] = []
-    return { bridge: new NativeBridge({ post: json => posted.push(JSON.parse(json)) }), posted }
+    const posted: { callbackId: string; args: unknown }[] = []
+    return {
+      bridge: new NativeBridge({
+        post: (callbackId, _plugin, _method, argsJson) =>
+          posted.push({ callbackId, args: JSON.parse(argsJson) }),
+      }),
+      posted,
+    }
   }
 
   it('records a request and its successful response with a duration', async () => {
@@ -210,7 +306,7 @@ describe('NativeBridge developer-tools events', () => {
   it('records a failed response with its error', async () => {
     const { bridge, posted } = make()
     const call = bridge.call('Storage', 'get')
-    bridge.handleResponse(posted[0].callbackId, undefined, 'not found')
+    bridge.handleResponse(posted[0].callbackId, undefined, 'NATIVE_ERROR', 'not found')
     await expect(call).rejects.toThrow('not found')
 
     expect(bridgeEvents()[1]).toMatchObject({ phase: 'response', error: 'not found' })
@@ -223,7 +319,12 @@ describe('NativeBridge developer-tools events', () => {
     bridge.handleResponse(posted[0].callbackId, JSON.stringify({ password: 'secret' }))
     await expect(call).resolves.toEqual({ password: 'secret' })
     const failed = bridge.call('SignIn', 'signInWithWeb', { clientId: 'c' }, { redact: true })
-    bridge.handleResponse(posted[1].callbackId, undefined, 'SignIn.signInWithWeb failed: cancelled')
+    bridge.handleResponse(
+      posted[1].callbackId,
+      undefined,
+      'CANCELLED',
+      'SignIn.signInWithWeb failed: cancelled',
+    )
     await expect(failed).rejects.toThrow('cancelled')
 
     const events = bridgeEvents()
@@ -252,9 +353,7 @@ describe('NativeBridge developer-tools events', () => {
   })
 
   it('delivers emitPluginEvent like a native event', () => {
-    ;(globalThis as { WearWatchosBridge?: unknown }).WearWatchosBridge = {
-      postMessage: () => undefined,
-    }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(() => undefined)
     setPlatform('watchos')
     const bridge = getBridge()
     resetPlatform()
@@ -283,50 +382,37 @@ describe('NativeBridge developer-tools events', () => {
 })
 
 describe('getBridgeInfo', () => {
-  const g = globalThis as { __wearBridgeVersion?: unknown }
+  const globals = globalThis as BridgeGlobals
   afterEach(() => {
-    delete g.__wearBridgeVersion
+    resetBridge()
+    resetPlatform()
+    delete globals.WearWatchosBridge
   })
 
-  it('accepts a shell that declares no version', () => {
-    expect(getBridgeInfo()).toEqual({
-      version: BRIDGE_VERSION,
-      shellVersion: undefined,
-      compatible: true,
-    })
+  it('takes its version from WEAR_VERSIONS', () => {
+    expect(BRIDGE_VERSION).toBe(WEAR_VERSIONS.bridge)
+    expect(BRIDGE_VERSION).toBe(2)
   })
 
-  it('reports a shell older than the runtime as incompatible', () => {
-    g.__wearBridgeVersion = BRIDGE_VERSION - 1
-    expect(getBridgeInfo()).toMatchObject({ shellVersion: BRIDGE_VERSION - 1, compatible: false })
-    g.__wearBridgeVersion = BRIDGE_VERSION
-    expect(getBridgeInfo().compatible).toBe(true)
-    g.__wearBridgeVersion = 'two'
+  it('reports no shell version without a bridge object', () => {
+    setPlatform('watchos')
+    expect(getBridgeInfo()).toEqual({ version: BRIDGE_VERSION, shellVersion: undefined })
+  })
+
+  it('reports the version of the platform bridge object', () => {
+    globals.WearWatchosBridge = fakeHost(() => undefined, 7)
+    setPlatform('watchos')
+    expect(getBridgeInfo()).toEqual({ version: BRIDGE_VERSION, shellVersion: 7 })
+    globals.WearWatchosBridge = fakeHost(() => undefined, 'two')
     expect(getBridgeInfo().shellVersion).toBeUndefined()
   })
 
-  it('warns once in development when the shell is older', () => {
-    const globals = globalThis as {
-      __WEAR_DEV__?: unknown
-      WearWatchosBridge?: unknown
-    }
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      globals.__WEAR_DEV__ = true
-      globals.WearWatchosBridge = { postMessage: () => undefined }
-      g.__wearBridgeVersion = 0
-      setPlatform('watchos')
-      resetBridge()
-      getBridge()
-      getBridge()
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(String(warn.mock.calls[0][0])).toContain('bridge protocol 0')
-    } finally {
-      warn.mockRestore()
-      resetBridge()
-      resetPlatform()
-      delete globals.__WEAR_DEV__
-      delete globals.WearWatchosBridge
-    }
+  it('makes getBridge fail on every call while the shell speaks another version', () => {
+    const host = fakeHost(() => undefined, BRIDGE_VERSION + 1)
+    globals.WearWatchosBridge = host
+    setPlatform('watchos')
+    expect(() => getBridge()).toThrow(expect.objectContaining({ code: 'INCOMPATIBLE_SHELL' }))
+    expect(() => getBridge()).toThrow(expect.objectContaining({ code: 'INCOMPATIBLE_SHELL' }))
+    expect(host.incompatibleCalls).toHaveLength(2)
   })
 })

@@ -1,5 +1,7 @@
 package wearjs.app
 
+import wearjs.shell.WearErrorCode
+import wearjs.shell.WearResult
 import wearjs.shell.WearRuntime
 
 /**
@@ -8,7 +10,9 @@ import wearjs.shell.WearRuntime
  * handler for a plugin that calls into the bridge, for example:
  *
  *   runtime.registerPlugin("Greeter") { method, argsJson, complete ->
- *     complete("{\"greeting\":\"hello\"}", null) // or complete(null, "error message")
+ *     complete(WearResult.json("{\"greeting\":\"hello\"}"))
+ *     // no result:  complete(WearResult.ok)
+ *     // a failure:  complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name"))
  *   }
  *
  * and send an event to the plugin's JS listeners at any time with

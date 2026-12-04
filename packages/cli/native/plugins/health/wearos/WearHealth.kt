@@ -66,9 +66,9 @@ class WearHealthSource(
   private val streaming = linkedSetOf<HealthMetric>()
   /** The metrics the running workout asks Health Services for. */
   private var workoutMetrics: List<HealthMetric> = emptyList()
-  private var startAnswer: ((String?, String?) -> Unit)? = null
+  private var startAnswer: (WearCompletion)? = null
   private var startActivity: HealthActivity? = null
-  private var endAnswer: ((String?, String?) -> Unit)? = null
+  private var endAnswer: (WearCompletion)? = null
   private var measuring = false
   private var inFront = true
   private var announcePending = false
@@ -101,7 +101,7 @@ class WearHealthSource(
   fun detach() {
     if (current === this) current = null
     stopMeasuring()
-    read?.finish(HealthJson.noReading(), null)
+    read?.finish(WearResult.json(HealthJson.noReading()))
     clearDaily()
   }
 
@@ -111,7 +111,7 @@ class WearHealthSource(
       inFront = phase == "active"
       if (!inFront) {
         stopMeasuring()
-        read?.finish(HealthJson.noReading(), null)
+        read?.finish(WearResult.json(HealthJson.noReading()))
         clearDaily()
       } else {
         syncDaily()
@@ -122,7 +122,7 @@ class WearHealthSource(
     }
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       if (announcePending) {
@@ -131,14 +131,14 @@ class WearHealthSource(
       }
       when (method) {
         "requestPermissions" -> requestPermissions(args, complete)
-        "checkPermissions" -> complete(checkPermissions(), null)
+        "checkPermissions" -> complete(WearResult.json(checkPermissions()))
         "readHeartRate" -> readHeartRate(args, complete)
         "getDailyTotals" -> getDailyTotals(args, complete)
         "startUpdates" -> startUpdates(args, complete)
         "stopUpdates" -> stopUpdates(args, complete)
         "startWorkout" -> startWorkout(args, complete)
         "endWorkout" -> endWorkout(complete)
-        else -> complete(null, "Health.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Health.$method is not supported"))
       }
     }
   }
@@ -167,65 +167,65 @@ class WearHealthSource(
   private fun checkPermissions(): String =
     JSONObject(HealthPermissionSet.states(held(), asked(), deviceSdk, targetSdk)).toString()
 
-  private fun requestPermissions(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun requestPermissions(args: JSONObject, complete: WearCompletion) {
     val metrics = HealthMetric.parseAll(args.optJSONArray("read"))
     val daily = DailyMetric.parseAll(args.optJSONArray("daily"))
     val missing = HealthPermissionSet.forRequest(metrics, daily, deviceSdk, targetSdk).filter { it !in held() }
     if (missing.isEmpty()) {
-      complete(answerGranted(metrics, daily), null)
+      complete(WearResult.json(answerGranted(metrics, daily)))
       return
     }
     askedPrefs.edit().putStringSet("asked", asked() + missing).apply()
     val asked = askPermissions(missing.toTypedArray()) {
-      main.post { complete(answerGranted(metrics, daily), null) }
+      main.post { complete(WearResult.json(answerGranted(metrics, daily))) }
     }
-    if (!asked) complete(null, "Health.requestPermissions failed: the app has no screen to ask on")
+    if (!asked) complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.requestPermissions failed: the app has no screen to ask on"))
   }
 
   // ---- updates ----
 
-  private fun startUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun startUpdates(args: JSONObject, complete: WearCompletion) {
     val metric = HealthMetric.parse(args.optString("metric"))
     if (metric == null) {
-      complete(null, "Health.startUpdates needs a metric: heartRate, steps or activeEnergy")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Health.startUpdates needs a metric: heartRate, steps or activeEnergy"))
       return
     }
     if (granted(listOf(metric)).isEmpty()) {
-      complete(null, "Health.startUpdates failed: the permission for ${metric.wire} is not granted; call requestPermissions first")
+      complete(WearResult.fail(WearErrorCode.PERMISSION_DENIED, "Health.startUpdates failed: the permission for ${metric.wire} is not granted; call requestPermissions first"))
       return
     }
     if (state.phase != WorkoutState.Phase.IDLE) {
       if (metric !in workoutMetrics) {
-        complete(null, "Health.startUpdates failed: ${metric.wire} is not available in this workout on this watch")
+        complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "Health.startUpdates failed: ${metric.wire} is not available in this workout on this watch"))
         return
       }
       streaming.add(metric)
-      complete(null, null)
+      complete(WearResult.ok)
       return
     }
     if (metric != HealthMetric.HEART_RATE) {
-      complete(null, "Health.startUpdates failed: ${metric.wire} is only available during a workout on Wear OS; call startWorkout first")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.startUpdates failed: ${metric.wire} is only available during a workout on Wear OS; call startWorkout first"))
       return
     }
     streaming.add(metric)
     if (!inFront || measuring) {
-      complete(null, null)
+      complete(WearResult.ok)
       return
     }
     startMeasuring { problem ->
       if (problem == null) {
-        complete(null, null)
+        complete(WearResult.ok)
       } else {
         streaming.remove(metric)
-        complete(null, "Health.startUpdates failed: $problem")
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.startUpdates failed: $problem"))
       }
     }
   }
 
-  private fun stopUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun stopUpdates(args: JSONObject, complete: WearCompletion) {
     val metric = HealthMetric.parse(args.optString("metric"))
     if (metric == null) {
-      complete(null, "Health.stopUpdates needs a metric: heartRate, steps or activeEnergy")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Health.stopUpdates needs a metric: heartRate, steps or activeEnergy"))
       return
     }
     streaming.remove(metric)
@@ -233,7 +233,7 @@ class WearHealthSource(
       stopMeasuring()
       if (state.phase == WorkoutState.Phase.IDLE) hasLive = false
     }
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
   private val measureCallback = object : MeasureCallback {
@@ -302,17 +302,17 @@ class WearHealthSource(
    * leaving the front, a workout starting). Calls made meanwhile share it.
    */
   private inner class HeartRateRead {
-    val waiters = mutableListOf<(String?, String?) -> Unit>()
+    val waiters = mutableListOf<WearCompletion>()
     var done = false
     var registered = false
     private var available = false
-    private val timeout = Runnable { finish(HealthJson.noReading(), null) }
+    private val timeout = Runnable { finish(WearResult.json(HealthJson.noReading())) }
 
     fun begin() {
       main.postDelayed(timeout, READ_TIMEOUT_MS)
     }
 
-    fun finish(json: String?, error: String?) {
+    fun finish(result: WearResult) {
       if (done) return
       done = true
       main.removeCallbacks(timeout)
@@ -325,7 +325,7 @@ class WearHealthSource(
           log("unregistering the heart-rate read failed: ${e.message}")
         }
       }
-      waiters.forEach { it(json, error) }
+      waiters.forEach { it(result) }
       waiters.clear()
     }
 
@@ -339,35 +339,37 @@ class WearHealthSource(
         main.post {
           if (done || !available) return@post
           val point = data.getData(DataType.HEART_RATE_BPM).firstOrNull() ?: return@post
-          finish(HealthJson.reading(point.value, point.getTimeInstant(boot).toEpochMilli(), "measured"), null)
+          finish(WearResult.json(HealthJson.reading(point.value, point.getTimeInstant(boot).toEpochMilli(), "measured")))
         }
       }
 
       override fun onRegistrationFailed(throwable: Throwable) {
-        main.post { finish(null, failure("Health.readHeartRate failed", throwable)) }
+        main.post {
+          finish(WearResult.fail(wearErrorCodeOf(throwable), "Health.readHeartRate failed: ${reason(throwable)}"))
+        }
       }
     }
   }
 
-  private fun readHeartRate(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun readHeartRate(args: JSONObject, complete: WearCompletion) {
     val maxAge = HealthJson.maxAge(args)
     val now = System.currentTimeMillis()
     val running = HealthMetric.HEART_RATE in streaming || state.phase != WorkoutState.Phase.IDLE
     if (running && hasLive && HealthJson.fresh(liveAt, now, maxAge)) {
-      complete(HealthJson.reading(liveBpm, liveAt, "measured"), null)
+      complete(WearResult.json(HealthJson.reading(liveBpm, liveAt, "measured")))
       return
     }
     if (!inFront) {
-      complete(null, "Health.readHeartRate failed: the app must be in front to read the sensor")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.readHeartRate failed: the app must be in front to read the sensor"))
       return
     }
     if (HealthPermissionSet.heartRate(deviceSdk, targetSdk) !in held()) {
-      complete(null, "Health.readHeartRate failed: the heart-rate permission is not granted; call requestPermissions first")
+      complete(WearResult.fail(WearErrorCode.PERMISSION_DENIED, "Health.readHeartRate failed: the heart-rate permission is not granted; call requestPermissions first"))
       return
     }
     if (state.phase != WorkoutState.Phase.IDLE) {
       // The workout owns the sensor and has not delivered a value (recent enough) yet.
-      complete(HealthJson.noReading(), null)
+      complete(WearResult.json(HealthJson.noReading()))
       return
     }
     val pending = read
@@ -383,17 +385,19 @@ class WearHealthSource(
     measure.getCapabilitiesAsync().whenDone(executor, { capabilities ->
       if (session.done) return@whenDone
       if (DataType.HEART_RATE_BPM !in capabilities.supportedDataTypesMeasure) {
-        session.finish(null, "Health.readHeartRate failed: this watch cannot measure heart rate")
+        session.finish(
+          WearResult.fail(WearErrorCode.UNAVAILABLE, "Health.readHeartRate failed: this watch cannot measure heart rate"),
+        )
         return@whenDone
       }
       try {
         measure.registerMeasureCallback(DataType.HEART_RATE_BPM, session.callback)
         session.registered = true
       } catch (e: Exception) {
-        session.finish(null, failure("Health.readHeartRate failed", e))
+        session.finish(WearResult.fail(wearErrorCodeOf(e), "Health.readHeartRate failed: ${reason(e)}"))
       }
     }, { error ->
-      session.finish(null, failure("Health.readHeartRate failed", error))
+      session.finish(WearResult.fail(wearErrorCodeOf(error), "Health.readHeartRate failed: ${reason(error)}"))
     })
   }
 
@@ -423,20 +427,20 @@ class WearHealthSource(
     DailyMetric.ENERGY -> DataType.CALORIES_DAILY
   }
 
-  private fun getDailyTotals(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun getDailyTotals(args: JSONObject, complete: WearCompletion) {
     val metrics = DailyMetric.parseAll(args.optJSONArray("metrics"))
     if (metrics.isEmpty()) {
-      complete(null, "Health.getDailyTotals needs metrics from steps, distance, energy, e.g. { metrics: ['steps'] }")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Health.getDailyTotals needs metrics from steps, distance, energy, e.g. { metrics: ['steps'] }"))
       return
     }
     if (HealthPermissionSet.grantedDaily(metrics, held()).isEmpty()) {
-      complete(null, "Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first")
+      complete(WearResult.fail(WearErrorCode.PERMISSION_DENIED, "Health.getDailyTotals failed: call requestPermissions with { daily: [...] } first"))
       return
     }
     dailyRequested = metrics
     dailyWanted.addAll(metrics)
     syncDaily()
-    complete(dailyCache.totals(metrics, System.currentTimeMillis(), ZoneId.systemDefault()), null)
+    complete(WearResult.json(dailyCache.totals(metrics, System.currentTimeMillis(), ZoneId.systemDefault())))
   }
 
   /** Registers the passive listener for every metric asked for, when the app is in front and it is not yet covering them. */
@@ -549,28 +553,28 @@ class WearHealthSource(
     HealthMetric.ACTIVE_ENERGY -> DataType.CALORIES_TOTAL
   }
 
-  private fun startWorkout(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun startWorkout(args: JSONObject, complete: WearCompletion) {
     val activity = HealthActivity.parse(args.optString("activity"), args.has("activity"))
     if (activity == null) {
-      complete(null, "Health.startWorkout needs an activity: running, walking, cycling, swimming or other")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Health.startWorkout needs an activity: running, walking, cycling, swimming or other"))
       return
     }
     val refusal = state.requestStart(activity)
     if (refusal != null) {
-      complete(null, "Health.startWorkout failed: $refusal")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.startWorkout failed: $refusal"))
       return
     }
     val permissions = held()
     if (!HealthPermissionSet.mayRunHealthService(permissions, deviceSdk, targetSdk)) {
       state.startFailed()
-      complete(null, "Health.startWorkout failed: no sensor permission is granted; call requestPermissions first")
+      complete(WearResult.fail(WearErrorCode.PERMISSION_DENIED, "Health.startWorkout failed: no sensor permission is granted; call requestPermissions first"))
       return
     }
     val type = exerciseTypeOf(activity)
     client.exerciseClient.getCapabilitiesAsync().whenDone(executor, { capabilities ->
       if (type !in capabilities.supportedExerciseTypes) {
         state.startFailed()
-        complete(null, "Health.startWorkout failed: this watch does not support the ${activity.wire} activity")
+        complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "Health.startWorkout failed: this watch does not support the ${activity.wire} activity"))
         return@whenDone
       }
       val offered = capabilities.getExerciseTypeCapabilities(type).supportedDataTypes
@@ -579,7 +583,7 @@ class WearHealthSource(
       startAnswer = complete
       startActivity = activity
       stopMeasuring()
-      read?.finish(HealthJson.noReading(), null)
+      read?.finish(WearResult.json(HealthJson.noReading()))
       try {
         ContextCompat.startForegroundService(context, Intent(context, WearWorkoutService::class.java))
       } catch (e: Exception) {
@@ -587,7 +591,7 @@ class WearHealthSource(
       }
     }, { error ->
       state.startFailed()
-      complete(null, failure("Health.startWorkout failed", error))
+      complete(WearResult.fail(wearErrorCodeOf(error), "Health.startWorkout failed: ${reason(error)}"))
     })
   }
 
@@ -597,8 +601,7 @@ class WearHealthSource(
     state.startFailed()
     workoutMetrics = emptyList()
     WearWorkoutService.stop(context)
-    // The system's text is not matched against the wording rules.
-    answer?.invoke(null, WearError.message(WearErrorCode.NATIVE_ERROR, "Health.startWorkout failed: $problem"))
+    answer?.invoke(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.startWorkout failed: $problem"))
     resumeMeasuring()
   }
 
@@ -625,7 +628,7 @@ class WearHealthSource(
         val answer = startAnswer
         startAnswer = null
         if (state.started()) emit("workout", HealthJson.workout(true, activity))
-        answer?.invoke(null, null)
+        answer?.invoke(WearResult.ok)
       }, { error ->
         exercise.clearUpdateCallbackAsync(updateCallback)
         failStart(error.message ?: error.javaClass.simpleName)
@@ -634,10 +637,10 @@ class WearHealthSource(
   }
 
   /** `save` is accepted and has no effect: Health Services keeps no workout of its own. */
-  private fun endWorkout(complete: (String?, String?) -> Unit) {
+  private fun endWorkout(complete: WearCompletion) {
     val refusal = state.requestEnd()
     if (refusal != null) {
-      complete(null, "Health.endWorkout failed: $refusal")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.endWorkout failed: $refusal"))
       return
     }
     endAnswer = complete
@@ -647,7 +650,7 @@ class WearHealthSource(
     }, { error ->
       val answer = endAnswer
       endAnswer = null
-      answer?.invoke(null, failure("Health.endWorkout failed", error))
+      answer?.invoke(WearResult.fail(wearErrorCodeOf(error), "Health.endWorkout failed: ${reason(error)}"))
       workoutEnded()
     })
   }
@@ -666,7 +669,7 @@ class WearHealthSource(
     if (wasRunning) emit("workout", HealthJson.workout(false, null))
     val answer = endAnswer
     endAnswer = null
-    answer?.invoke(null, null)
+    answer?.invoke(WearResult.ok)
     resumeMeasuring()
   }
 
@@ -739,9 +742,8 @@ class WearHealthSource(
   companion object {
     private const val READ_TIMEOUT_MS = 30_000L
 
-    /** [prefix], then the error's text, marked with the code it stands for (WearError in WearPolicy.kt). */
-    fun failure(prefix: String, error: Throwable): String =
-      WearError.message(WearError.code(error), "$prefix: ${error.message ?: error.javaClass.simpleName}")
+    /** The text of a failure of Health Services: its message, or its class when it has none. */
+    fun reason(error: Throwable): String = error.message ?: error.javaClass.simpleName
 
     /** The source of the running activity; the service reaches it from here. */
     @Volatile var current: WearHealthSource? = null

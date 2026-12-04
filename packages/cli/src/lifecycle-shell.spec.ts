@@ -17,6 +17,7 @@ import {
 } from './platforms/wearos-kotlin'
 import { wearSnapshotTestKt } from './platforms/wearos-kotlin-tests'
 import { wearDevChannelDebugKt } from './platforms/wearos-devchannel'
+import { makeBootstrapJs } from './platforms/shell-bootstrap'
 
 const between = (text: string, from: string, to: string): string => {
   const start = text.indexOf(from)
@@ -43,7 +44,10 @@ describe('watchOS lifecycle', () => {
   it('delivers a phase as a Ui lifecycle event in one job on the JS queue', () => {
     const runtime = wearRuntimeSwift()
     const report = between(runtime, 'func reportPhase(', '/// Must be called on jsQueue.')
-    expect(report).toContain("__wearNativeEvent('Ui', 'lifecycle'")
+    expect(report).toContain('jsQueue.async { [weak self] in')
+    expect(report).toContain(
+      'self.callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\\"phase\\":\\"\\(phase)\\"}")])',
+    )
     expect(report).toContain('if phase == "active" { self.snapshots.remove() }')
     expect(report).toContain('performExpiringActivity')
   })
@@ -60,7 +64,7 @@ describe('watchOS lifecycle', () => {
     const runtime = wearRuntimeSwift()
     const init = between(runtime, 'engine = wear_engine_new()', 'deinit {')
     const bootstrap = init.indexOf('loadBundledScript(name: "bootstrap"')
-    const restore = init.indexOf('WearSnapshot.restoreScript(restored.snapshot)')
+    const restore = init.indexOf('callNow("__wearRestore", [.string(restored.snapshot)])')
     const app = init.indexOf('loadBundledScript(name: "app"')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
@@ -73,6 +77,7 @@ describe('watchOS lifecycle', () => {
     const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
     expect(restart).toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
+    expect(restart).not.toContain('__wearRestore')
     expect(restart).not.toContain('snapshots.take')
   })
 
@@ -93,9 +98,15 @@ describe('watchOS lifecycle', () => {
   })
 
   it('hands the snapshot over as a parsed string, never as code', () => {
-    expect(wearSnapshotSwift).toContain('JSON.parse(')
-    expect(wearSnapshotSwift).toContain('catch (e) {}')
-    expect(wearSnapshotSwift).toContain('\\\\u2028')
+    // The text goes to bootstrap.js as a string value, not inside script source,
+    // so no quoting or line-separator escaping is involved.
+    expect(wearSnapshotSwift).not.toContain('restoreScript')
+    expect(wearRuntimeSwift()).not.toContain('restoreScript')
+    expect(wearRuntimeSwift()).toContain('callNow("__wearRestore", [.string(restored.snapshot)])')
+    const bootstrap = makeBootstrapJs('watchos')
+    expect(bootstrap).toContain('global.__wearRestore = function (text) {')
+    expect(bootstrap).toContain('global.__WEAR_RESTORE__ = JSON.parse(text)')
+    expect(bootstrap).toContain('} catch (ignored) {}')
   })
 })
 
@@ -124,8 +135,10 @@ describe('Wear OS lifecycle', () => {
 
   it('delivers a phase as a Ui lifecycle event in one job on the engine thread', () => {
     const report = between(runtime, 'fun reportPhase(', 'The application id')
-    expect(report).toContain("__wearNativeEvent('Ui', 'lifecycle'")
-    expect(report).toContain('if (phase == "active") snapshots.remove()')
+    expect(report).toContain('val data = "{\\"phase\\":\\"$phase\\"}"')
+    expect(report).toContain(
+      'jsHandler.post {\n      callOnJsThread("__wearNativeEvent", listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str(data)))\n      if (phase == "active") snapshots.remove()',
+    )
   })
 
   it('keeps the file where backups and transfers do not reach it', () => {
@@ -135,12 +148,18 @@ describe('Wear OS lifecycle', () => {
   it('defines __WEAR_RESTORE__ after bootstrap.js and before the app bundle', () => {
     const start = between(runtime, 'fun start()', 'fun shutdown(')
     const bootstrap = start.indexOf('evaluateAsset("bootstrap.js")')
-    const restore = start.indexOf('WearSnapshot.restoreScript(it.snapshot)')
+    const restore = start.indexOf(
+      'callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))',
+    )
     const app = start.indexOf('evaluateAsset("app/app.js")')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
     expect(app).toBeGreaterThan(restore)
     expect(start).toContain('snapshots.takeRestored(version, build)')
+    // A string value parsed by bootstrap.js, never script text.
+    expect(runtime).not.toContain('restoreScript')
+    expect(wearSnapshotKt('com.example.a')).not.toContain('restoreScript')
+    expect(makeBootstrapJs('wearos')).toContain('global.__WEAR_RESTORE__ = JSON.parse(text)')
   })
 
   it('handles saveSnapshot and seedLevels, and seeds the level cache without drawing', () => {
@@ -155,6 +174,7 @@ describe('Wear OS lifecycle', () => {
     const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
     expect(restart).toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
+    expect(restart).not.toContain('__wearRestore')
     expect(restart).not.toContain('snapshots.take')
   })
 
@@ -234,7 +254,7 @@ describe('scroll position across a relaunch', () => {
     })
 
     it('reads positions under the same rules and drops malformed ones alone', () => {
-      const accept = between(wearSnapshotSwift, 'static func accept(', 'static func restoreScript(')
+      const accept = between(wearSnapshotSwift, 'static func accept(', 'static func appVersion(')
       expect(accept).toContain('envelope.version == version, envelope.build == build')
       expect(accept).toContain('age >= 0 && age <= envelope.maxAgeSeconds')
       expect(accept).toContain('cleanScroll(envelope.scroll)')

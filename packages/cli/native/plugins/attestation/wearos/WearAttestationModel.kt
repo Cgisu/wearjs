@@ -4,9 +4,6 @@ import java.security.MessageDigest
 import java.util.Base64
 import org.json.JSONObject
 
-/** A settled call: a result or an error message. */
-data class AttestationOutcome(val result: String?, val error: String?)
-
 object WearAttestationModel {
   const val MAX_CLIENT_DATA_LENGTH = 4096
   const val MAX_PROJECT_NUMBER_DIGITS = 20
@@ -29,28 +26,45 @@ object WearAttestationModel {
   const val INTEGRITY_TOKEN_PROVIDER_INVALID = -19
   const val INTERNAL_ERROR = -100
 
-  const val NOT_PREPARED = "Attestation.assert failed: call prepare first"
+  val NOT_PREPARED = WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.assert failed: call prepare first")
 
-  fun notAvailable(method: String): String = "Attestation.$method failed: not available on Wear OS"
-  fun invalid(method: String): String = "Attestation.$method failed: invalid arguments"
-  fun cancelled(method: String): String = "Attestation.$method failed: cancelled"
-  fun closing(method: String): String = "Attestation.$method failed: the app is closing"
+  fun notAvailable(method: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.$method failed: not available on Wear OS")
+  fun invalid(method: String): WearFailure =
+    WearFailure(WearErrorCode.INVALID_ARGUMENT, "Attestation.$method failed: invalid arguments")
+  fun cancelled(method: String): WearFailure =
+    WearFailure(WearErrorCode.CANCELLED, "Attestation.$method failed: cancelled")
+  fun closing(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.$method failed: the app is closing")
 
   /**
    * The message of a failed Play Integrity call, from its error code; null is
    * a failure that carries no code. An exception's text is never passed on.
    */
-  fun failure(method: String, code: Int?): String = "Attestation.$method failed: " + when (code) {
-    API_NOT_AVAILABLE, CANNOT_BIND_TO_SERVICE -> "not supported on this watch"
-    NETWORK_ERROR, GOOGLE_SERVER_UNAVAILABLE, CLIENT_TRANSIENT_ERROR, INTERNAL_ERROR -> "the attestation service is not reachable, try again"
-    TOO_MANY_REQUESTS -> "too many requests, try again later"
-    PLAY_STORE_NOT_FOUND, PLAY_STORE_VERSION_OUTDATED -> "Google Play Store is missing or out of date"
-    PLAY_SERVICES_NOT_FOUND, PLAY_SERVICES_VERSION_OUTDATED -> "Google Play services is missing or out of date"
-    CLOUD_PROJECT_NUMBER_IS_INVALID -> "the cloud project number is not valid"
-    APP_NOT_INSTALLED, APP_UID_MISMATCH -> "the app is not recognized on this watch"
-    REQUEST_HASH_TOO_LONG -> "invalid arguments"
-    null -> "error unknown"
-    else -> "error $code"
+  fun failure(method: String, code: Int?): WearFailure = when (code) {
+    API_NOT_AVAILABLE, CANNOT_BIND_TO_SERVICE ->
+      WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.$method failed: not supported on this watch")
+    NETWORK_ERROR, GOOGLE_SERVER_UNAVAILABLE, CLIENT_TRANSIENT_ERROR, INTERNAL_ERROR ->
+      WearFailure(
+        WearErrorCode.UNAVAILABLE,
+        "Attestation.$method failed: the attestation service is not reachable, try again"
+      )
+    TOO_MANY_REQUESTS ->
+      WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.$method failed: too many requests, try again later")
+    PLAY_STORE_NOT_FOUND, PLAY_STORE_VERSION_OUTDATED ->
+      WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.$method failed: Google Play Store is missing or out of date")
+    PLAY_SERVICES_NOT_FOUND, PLAY_SERVICES_VERSION_OUTDATED ->
+      WearFailure(
+        WearErrorCode.UNAVAILABLE,
+        "Attestation.$method failed: Google Play services is missing or out of date"
+      )
+    CLOUD_PROJECT_NUMBER_IS_INVALID ->
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "Attestation.$method failed: the cloud project number is not valid")
+    APP_NOT_INSTALLED, APP_UID_MISMATCH ->
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.$method failed: the app is not recognized on this watch")
+    REQUEST_HASH_TOO_LONG -> invalid(method)
+    null -> WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.$method failed: error unknown")
+    else -> WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.$method failed: error $code")
   }
 
   fun availabilityJson(supported: Boolean): String = JSONObject().put("supported", supported).toString()
@@ -86,30 +100,30 @@ object WearAttestationModel {
  * them all as cancelled, and an answer for a dropped call settles nothing.
  */
 class AttestationCalls {
-  private class Call(val method: String, val complete: (String?, String?) -> Unit)
+  private class Call(val method: String, val complete: WearCompletion)
 
   private val waiting = LinkedHashMap<Int, Call>()
   private var next = 0
 
   val size: Int get() = waiting.size
 
-  fun add(method: String, complete: (String?, String?) -> Unit): Int {
+  fun add(method: String, complete: WearCompletion): Int {
     val id = next++
     waiting[id] = Call(method, complete)
     return id
   }
 
   /** false when the call was settled or dropped before. */
-  fun settle(id: Int, outcome: AttestationOutcome): Boolean {
+  fun settle(id: Int, outcome: WearResult): Boolean {
     val call = waiting.remove(id) ?: return false
-    call.complete(outcome.result, outcome.error)
+    call.complete(outcome)
     return true
   }
 
   fun dropAll() {
     val dropped = waiting.values.toList()
     waiting.clear()
-    for (call in dropped) call.complete(null, WearAttestationModel.cancelled(call.method))
+    for (call in dropped) call.complete(WearResult.Failure(WearAttestationModel.cancelled(call.method)))
   }
 }
 
@@ -122,7 +136,7 @@ class AttestationCalls {
 class AttestationAssertFlow(
   private val request: (onToken: (String) -> Unit, onError: (Int?) -> Unit) -> Unit,
   private val prepare: (onReady: () -> Unit, onError: (Int?) -> Unit) -> Unit,
-  private val settle: (AttestationOutcome) -> Unit,
+  private val settle: (WearResult) -> Unit,
 ) {
   private var retried = false
   private var settled = false
@@ -132,7 +146,7 @@ class AttestationAssertFlow(
   }
 
   private fun attempt() {
-    request({ token -> finish(AttestationOutcome(WearAttestationModel.assertJson(token), null)) }) { code ->
+    request({ token -> finish(WearResult.json(WearAttestationModel.assertJson(token))) }) { code ->
       if (code == WearAttestationModel.INTEGRITY_TOKEN_PROVIDER_INVALID && !retried) {
         retried = true
         prepare({ attempt() }) { prepareCode -> fail(prepareCode) }
@@ -143,10 +157,10 @@ class AttestationAssertFlow(
   }
 
   private fun fail(code: Int?) {
-    finish(AttestationOutcome(null, WearAttestationModel.failure("assert", code)))
+    finish(WearResult.Failure(WearAttestationModel.failure("assert", code)))
   }
 
-  private fun finish(outcome: AttestationOutcome) {
+  private fun finish(outcome: WearResult) {
     if (settled) return
     settled = true
     settle(outcome)

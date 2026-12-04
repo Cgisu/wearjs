@@ -242,10 +242,13 @@ jobs:
           xcrun -sdk iphonesimulator swiftc -typecheck \
             -target arm64-apple-ios16.0-simulator Companion/*.swift
 
-      - name: Run the Foundation-only Swift unit tests on the Mac
+      - name: Run the Foundation-only Swift unit tests and the runtime on the Mac
         # The decoder tests and the policy tests (network policy, fetch bounds,
         # error codes, the image cache) build for macOS and run with xctest.
-        run: npx jest --selectProjects cli -- packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts
+        # The runtime spec builds the generated runtime for macOS and runs an
+        # app through it: bridge calls, failures with their codes, a timer, a
+        # tap and an unhandled rejection.
+        run: npx jest --selectProjects cli -- packages/cli/src/decoder-parity.spec.ts packages/cli/src/engine-limits.spec.ts packages/cli/src/runtime-host.spec.ts
 
   watchos-interaction:
     # Drives a real tap through SwiftUI → bridge → QuickJS → JS and back, on a

@@ -4,7 +4,7 @@ A plugin is a JavaScript API for something the watch provides: vibration, storag
 
 ## The bridge
 
-The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts a JSON message with `callbackId`, `plugin`, `method`, and `args`. The native handler for that plugin answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`, which settles the promise, and it can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`). A watch uses its own entry or the `fallback` option and never the `dev` entry.
+The shell exposes `WearWatchosBridge.postMessage` (watchOS) or `WearAndroidBridge.postMessage` (Wear OS) to the script. A plugin call posts four strings, `postMessage(callbackId, plugin, method, argsJson)`, where `argsJson` is the arguments as `JSON.stringify` writes them; the shell hands that text to the plugin's handler as it received it. The shell answers by calling the global `__wearNativeResponse(callbackId, dataJson, errorCode, errorMessage)` with the values as arguments, which settles the promise: a success has no `errorCode` and `dataJson` as JSON text, or none for no result; a failure has no `dataJson`, a code and a message. It can push events with `__wearNativeEvent(plugin, event, dataJson)`. The UI works the same way: renders go out as calls to the `Ui` plugin and actions come back as `Ui` events. `registerPlugin` in `@wearjs/core` ties the JavaScript side together: it picks the implementation for the detected platform (`watchos`, `wearos`, or `dev`). A watch uses its own entry or the `fallback` option and never the `dev` entry.
 
 ```js
 // run
@@ -42,23 +42,24 @@ Keep the `watchos` and `wearos` factories synchronous. On a watch the implementa
 
 A call on the bridge can be given a timeout (`getBridge().call(plugin, method, args, { timeoutMs })`); it then rejects with a `WearError` whose code is `TIMEOUT` when the host never answers. Without one, a handler that never completes leaves the promise pending.
 
-The bridge protocol has a version, `BRIDGE_VERSION` in `@wearjs/core`. A shell declares the version it speaks in `globalThis.__wearBridgeVersion`, and `getBridgeInfo()` returns `{ version, shellVersion, compatible }`. A shell that declares no version is accepted; a development build warns once when the shell declares an older one.
+The bridge protocol has a version, `BRIDGE_VERSION` in `@wearjs/core`, which is `WEAR_VERSIONS.bridge`; `WEAR_VERSIONS` holds the versions of the bridge, the render-tree schema and the developer-tools protocol of a release. A shell declares the version it speaks as `version` on its bridge object, and `getBridgeInfo()` returns `{ version, shellVersion }`. The two must be equal: the first use of the bridge (the app's start, or a plugin's first call) throws a `WearError` with the code `INCOMPATIBLE_SHELL` when the shell speaks another version, or declares none, and tells the shell first through `incompatible(protocol, scriptVersion)` on the bridge object, so that it shows its mismatch screen. The message says what to do: `They were built by different wear.js versions: install one version of every @wearjs package, run "wear sync" and build the app again.`
 
 ## Handling plugin errors
 
 Every plugin call rejects with a `WearError` from `@wearjs/core`. Its `code` tells the reason, `plugin` and `method` name the call, and the message says it in words for people. Branch on `code`; the message may change.
 
-| `code`              | Reason                                                                                                |
-| ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `CANCELLED`         | The user dismissed a prompt or a sheet.                                                               |
-| `PERMISSION_DENIED` | A permission the call needs is not granted.                                                           |
-| `UNAVAILABLE`       | The watch, the platform or the phone cannot do it now: no sensor, location off, phone not reachable.  |
-| `DISABLED`          | The plugin's capability is off in `wear.config.json`, or the feature is not set up for the app.       |
-| `NOT_IMPLEMENTED`   | The plugin has no implementation for the platform.                                                    |
-| `INVALID_ARGUMENT`  | An argument is outside the documented limits; the plugin checks it before anything reaches the shell. |
-| `TIMEOUT`           | No answer within the time the call allows.                                                            |
-| `NATIVE_ERROR`      | The shell reported a failure with no more specific code.                                              |
-| `INVALID_RESPONSE`  | The shell's answer could not be read.                                                                 |
+| `code`               | Reason                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `CANCELLED`          | The user dismissed a prompt or a sheet.                                                               |
+| `PERMISSION_DENIED`  | A permission the call needs is not granted.                                                           |
+| `UNAVAILABLE`        | The watch, the platform or the phone cannot do it now: no sensor, location off, phone not reachable.  |
+| `DISABLED`           | The plugin's capability is off in `wear.config.json`, or the feature is not set up for the app.       |
+| `NOT_IMPLEMENTED`    | The plugin has no implementation for the platform.                                                    |
+| `INVALID_ARGUMENT`   | An argument is outside the documented limits; the plugin checks it before anything reaches the shell. |
+| `TIMEOUT`            | No answer within the time the call allows.                                                            |
+| `NATIVE_ERROR`       | The shell reported a failure with no more specific code.                                              |
+| `INVALID_RESPONSE`   | The shell's answer could not be read, or it named a code that is not one of the above.                |
+| `INCOMPATIBLE_SHELL` | The native shell speaks another bridge protocol version than the script.                              |
 
 ```js
 // run
@@ -94,7 +95,9 @@ defineApp({
 // expect: Sync
 ```
 
-The development fallbacks reject with the same codes as a watch. A shell answers a failed call with a message and, from bridge version 1, an optional code (`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)`); a known code is kept, and a failure without one gets the code its message tells (the shells word the common reasons the same way on every platform), else `NATIVE_ERROR`. The plugins still export the messages they produce (`SIGN_IN_MESSAGES`, `SPEECH_MESSAGES`, `ATTESTATION_MESSAGES`, `UNREACHABLE_MESSAGE`, `PENDING_LIMIT_MESSAGE`) for the reasons one code covers, for example which of the speech engine's failures happened.
+The code of a failure is part of the answer: a shell sends it with every failure, and nothing reads a code from the wording of a message. The codes a shell may send are `BRIDGE_ERROR_CODES` in `@wearjs/core`; `INVALID_RESPONSE`, `BRIDGE_NOT_FOUND`, `ASYNC_IMPL` and `INCOMPATIBLE_SHELL` (`LOCAL_ERROR_CODES`) come from the JavaScript runtime only.
+
+Each plugin exports its failure table: `HEALTH_FAILURES`, `SPEECH_FAILURES`, `SIGN_IN_FAILURES` and so on, one per package. A table lists every failure the plugin's handlers, its development fallback and its JavaScript raise, each with its code, its message (with `{name}` placeholders) and where it is raised. The development fallback builds its failures from the table, and a spec checks the Swift and Kotlin handlers against it, so the development fallbacks reject with the same code and message as a watch. The table tells apart the reasons one code covers, for example which of the speech engine's failures happened: compare `error.message` with `SPEECH_FAILURES.error('noEngine').message`. `defineFailures(plugin, specs)` in `@wearjs/core` makes a table for a plugin of your own.
 
 ## Events and permissions
 
@@ -716,12 +719,14 @@ export const Greeter = registerPlugin<GreeterPlugin>('Greeter', {
 | watchOS  | `platforms/watchos/Native/AppPlugins.swift`                   |
 | Wear OS  | `platforms/wearos/app/src/main/java/wearjs/app/AppPlugins.kt` |
 
-A handler receives the method name, the arguments as a JSON string, and a completion function. It completes with a JSON result and no error, or with no result and an error message, which rejects the promise in JavaScript with a `WearError` that names the plugin and the method. `createBridgePlugin(name)` gives the JavaScript side `call`, `on`, and `pullQueue` for a queue the shell holds until the script takes it; `invalidArgument(message)` rejects an argument with the code `INVALID_ARGUMENT`.
+A handler receives the method name, the arguments as a JSON string, and a completion function, which it calls once, from any thread, with a `WearResult`: a success with a JSON result or none, or a failure with a code and a message, which rejects the promise in JavaScript with a `WearError` of that code that names the plugin and the method. `createBridgePlugin(name)` gives the JavaScript side `call`, `on`, and `pullQueue` for a queue the shell holds until the script takes it; `invalidArgument(message)` rejects an argument with the code `INVALID_ARGUMENT`.
 
 ```swift
 func registerAppPlugins(_ runtime: WearRuntime) {
   runtime.registerPlugin("Greeter") { method, argsJson, complete in
-    complete("{\"greeting\":\"hello\"}", nil) // or complete(nil, "error message")
+    complete(.json("{\"greeting\":\"hello\"}"))
+    // no result:  complete(.ok)
+    // a failure:  complete(.fail(.invalidArgument, "Greeter.greet needs a name"))
   }
 }
 ```
@@ -729,22 +734,14 @@ func registerAppPlugins(_ runtime: WearRuntime) {
 ```kotlin
 fun registerAppPlugins(runtime: WearRuntime) {
   runtime.registerPlugin("Greeter") { method, argsJson, complete ->
-    complete("{\"greeting\":\"hello\"}", null) // or complete(null, "error message")
+    complete(WearResult.json("{\"greeting\":\"hello\"}"))
+    // no result:  complete(WearResult.ok)
+    // a failure:  complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name"))
   }
 }
 ```
 
-A rejected call reaches the script as an error with a `code` (the fourth argument of `__wearNativeResponse`). An error message from your handler has the code `NATIVE_ERROR`. To give it another one, complete with the message marked by `WearError.message`, which the shell removes before the script sees the text:
-
-```swift
-complete(nil, WearError.message(.invalidArgument, "Greeter.greet needs a name"))
-```
-
-```kotlin
-complete(null, WearError.message(WearErrorCode.INVALID_ARGUMENT, "Greeter.greet needs a name"))
-```
-
-The codes are `CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT` and `NATIVE_ERROR` (`.cancelled`, `.permissionDenied`, and so on in Swift). `WearError.code(for: error)` in Swift and `WearError.code(error)` in Kotlin give the code of a system error: a cancelled or timed-out request, or a missing permission (`SecurityException`). The built-in plugins mark the errors that come from the system and give their own messages a code by their wording. Each shell sets `globalThis.__wearBridgeVersion` to `1` before the app runs.
+A failure always has a code; a handler without a more specific one completes with `NATIVE_ERROR`. The codes are `CANCELLED`, `PERMISSION_DENIED`, `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`, `TIMEOUT` and `NATIVE_ERROR` (`.cancelled`, `.permissionDenied`, and so on in Swift), generated into each shell from `BRIDGE_ERROR_CODES`. `WearErrorCode.of(error)` in Swift and `wearErrorCodeOf(error)` in Kotlin give the code of a system error: a cancelled or timed-out request, or a missing permission (`SecurityException`). The script receives the code and the message as `__wearNativeResponse(callbackId, undefined, code, message)`; a code the script does not know rejects with `INVALID_RESPONSE`.
 
 A call to a plugin name that has no handler fails with `<plugin>.<method> is not implemented on watchos` (or `wearos`) and the code `NOT_IMPLEMENTED`; a call to a built-in plugin whose capability is off fails with `DISABLED`. Native code sends an event to a plugin's JavaScript listeners with `runtime.emitPluginEvent`, which takes the plugin name, the event name, and the data as a JSON object in text, and may be called from any thread: `runtime.emitPluginEvent("Greeter", "greeted", dataJson: "{}")` in Swift, `runtime.emitPluginEvent("Greeter", "greeted", "{}")` in Kotlin. It calls the script's `__wearNativeEvent(plugin, event, dataJson)`.
 

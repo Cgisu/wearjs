@@ -1,25 +1,25 @@
-import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { resetBridge, resetPlatform } from '@wearjs/core'
+import { answer, installFakeHost, removeFakeHosts } from '../../../../test-support/fake-host'
 import { DevHaptics, Haptics } from './index'
 
 afterEach(() => {
   resetPlatform()
   resetBridge()
-  delete (globalThis as BridgeGlobals).WearWatchosBridge
+  removeFakeHosts()
 })
 
 describe('Haptics', () => {
   it('sends a bridge request on watch platforms', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
-    setPlatform('watchos')
+    const requests = installFakeHost('watchos')
 
     const call = Haptics.play({ type: 'success' })
     await new Promise(resolve => setTimeout(resolve, 0)) // registry resolves lazily
-    const request = JSON.parse(messages[0])
-    expect(request).toMatchObject({ plugin: 'Haptics', method: 'play', args: { type: 'success' } })
-    ;(globalThis as BridgeGlobals).__wearNativeResponse?.(request.callbackId)
+    expect(requests[0]).toMatchObject({
+      plugin: 'Haptics',
+      method: 'play',
+      argsJson: '{"type":"success"}',
+    })
+    answer(requests[0].callbackId)
     await expect(call).resolves.toBeUndefined()
   })
 

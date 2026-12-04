@@ -70,22 +70,22 @@ class WearPhoneLinkSource(
     phoneNodes { nodes, _ -> setReachable(nodes.isNotEmpty(), announce = true) }
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       when (method) {
         "send" -> send(args, complete)
         "updateContext" -> updateContext(args, complete)
         "transfer" -> transfer(args, complete)
-        "takeQueued" -> complete(inbox.snapshot().messagesJson(), null)
+        "takeQueued" -> complete(WearResult.json(inbox.snapshot().messagesJson()))
         "ackQueued" -> {
           inbox.remove(idsOf(args))
-          complete(null, null)
+          complete(WearResult.ok)
         }
         "isReachable" -> phoneNodes { nodes, _ ->
-          complete(WearPhoneLinkCodec.reachabilityJson(nodes.isNotEmpty()), null)
+          complete(WearResult.json(WearPhoneLinkCodec.reachabilityJson(nodes.isNotEmpty())))
         }
-        else -> complete(null, "PhoneLink.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "PhoneLink.$method is not supported"))
       }
     }
   }
@@ -103,61 +103,87 @@ class WearPhoneLinkSource(
 
   // ---- calls ----
 
-  private fun send(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun send(args: JSONObject, complete: WearCompletion) {
     val message = args.opt("message")
-    val problem = WearPhoneLinkCodec.payloadError("send", message)
+    val problem = payloadFailure("send", message)
     if (problem != null || message !is JSONObject) {
-      complete(null, problem)
+      // payloadFailure is null only for a JSON object.
+      if (problem != null) complete(WearResult.Failure(problem))
       return
     }
     val bytes = WearPhoneLinkCodec.encode(message)
     phoneNodes { nodes, failure ->
       val node = WearPhoneLinkCodec.chooseNode(nodes)
       if (node == null) {
-        complete(null, if (failure != null) "PhoneLink.send failed: $failure" else WearPhoneLinkCodec.UNREACHABLE)
+        if (failure != null) {
+          complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.send failed: $failure"))
+        } else {
+          complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "PhoneLink.send failed: the phone is not reachable"))
+        }
       } else {
         messages.sendMessage(node.id, WearPhoneLinkCodec.MESSAGE_PATH, bytes)
-          .addOnSuccessListener { complete(null, null) }
+          .addOnSuccessListener { complete(WearResult.ok) }
           .addOnFailureListener {
-            complete(null, WearError.message(WearError.code(it), "PhoneLink.send failed: ${it.message ?: "the message was not sent"}"))
+            complete(WearResult.fail(wearErrorCodeOf(it), "PhoneLink.send failed: ${it.message ?: "the message was not sent"}"))
           }
       }
     }
   }
 
-  private fun updateContext(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun updateContext(args: JSONObject, complete: WearCompletion) {
     val context = args.opt("context")
-    val problem = WearPhoneLinkCodec.payloadError("updateContext", context)
+    val problem = payloadFailure("updateContext", context)
     if (problem != null || context !is JSONObject) {
-      complete(null, problem)
+      // payloadFailure is null only for a JSON object.
+      if (problem != null) complete(WearResult.Failure(problem))
       return
     }
     val request = PutDataMapRequest.create(WearPhoneLinkCodec.WATCH_CONTEXT_PATH)
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, context.toString())
     // Urgent: the Data Layer delivers it now rather than in its next batch.
     data.putDataItem(request.asPutDataRequest().setUrgent())
-      .addOnSuccessListener { complete(null, null) }
+      .addOnSuccessListener { complete(WearResult.ok) }
       .addOnFailureListener {
-        complete(null, WearError.message(WearError.code(it), "PhoneLink.updateContext failed: ${it.message ?: "the context was not stored"}"))
+        complete(WearResult.fail(wearErrorCodeOf(it), "PhoneLink.updateContext failed: ${it.message ?: "the context was not stored"}"))
       }
   }
 
   /** Queues a message for the phone: a data item the Data Layer keeps until the phone connects. */
-  private fun transfer(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun transfer(args: JSONObject, complete: WearCompletion) {
     val message = args.opt("message")
-    val problem = WearPhoneLinkCodec.payloadError("transfer", message)
+    val problem = payloadFailure("transfer", message)
     if (problem != null || message !is JSONObject) {
-      complete(null, problem)
+      // payloadFailure is null only for a JSON object.
+      if (problem != null) complete(WearResult.Failure(problem))
       return
     }
     val path = WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_WATCH_PATH, WearPhoneLinkCodec.newQueueId())
     val request = PutDataMapRequest.create(path)
     request.dataMap.putString(WearPhoneLinkCodec.CONTEXT_KEY, message.toString())
     data.putDataItem(request.asPutDataRequest().setUrgent())
-      .addOnSuccessListener { complete(null, null) }
+      .addOnSuccessListener { complete(WearResult.ok) }
       .addOnFailureListener {
-        complete(null, WearError.message(WearError.code(it), "PhoneLink.transfer failed: ${it.message ?: "the message was not queued"}"))
+        complete(WearResult.fail(wearErrorCodeOf(it), "PhoneLink.transfer failed: ${it.message ?: "the message was not queued"}"))
       }
+  }
+
+  /**
+   * Why a call cannot carry [value], or null when it can: the texts of
+   * WearPhoneLinkCodec.payloadError, which the phone module uses, with their codes.
+   */
+  private fun payloadFailure(method: String, value: Any?): WearFailure? {
+    val what = if (method == "updateContext") "context" else "message"
+    if (value !is JSONObject) {
+      return WearFailure(WearErrorCode.INVALID_ARGUMENT, "PhoneLink.$method needs a $what that is a JSON object")
+    }
+    val size = WearPhoneLinkCodec.encode(value).size
+    if (size > WearPhoneLinkCodec.MAX_PAYLOAD_BYTES) {
+      return WearFailure(
+        WearErrorCode.INVALID_ARGUMENT,
+        "PhoneLink.$method failed: the $what is $size bytes as JSON; the limit is ${WearPhoneLinkCodec.MAX_PAYLOAD_BYTES}"
+      )
+    }
+    return null
   }
 
   private fun idsOf(args: JSONObject): List<String> {

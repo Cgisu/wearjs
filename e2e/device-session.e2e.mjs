@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import { launchBrowser } from './lib/browser.mjs'
 import { createDeviceClient } from './lib/device-client.mjs'
+import { sleep } from './lib/env.mjs'
 import { createProject, startDev } from './lib/project.mjs'
 import { runSuite } from './lib/suite.mjs'
 import {
@@ -30,11 +31,14 @@ await runSuite('device sessions', async suite => {
   suite.cleanup(() => dev.stop())
   if (!dev.device) throw new Error(`wear dev --devices printed no device line:\n${dev.output}`)
 
+  // A development build of this project carries this fingerprint; the scripted devices say so.
+  const shell = project.shellFingerprint('wearos')
   const device = createDeviceClient({
     device: dev.device,
     platform: 'wearos',
     name: 'Scripted watch',
     scriptFromBundle: true,
+    shell,
   })
   suite.cleanup(() => device.stop())
   const browser = await launchBrowser()
@@ -303,6 +307,7 @@ await runSuite('device sessions', async suite => {
         platform: 'wearos',
         name: 'Late watch',
         clientId: 'e2e-late-device',
+        shell,
       })
       suite.cleanup(() => late.stop())
       await late.start()
@@ -316,6 +321,77 @@ await runSuite('device sessions', async suite => {
       if (late.reloads.length !== 1)
         throw new Error(`the late device reloaded ${late.reloads.length} times, expected once`)
       await late.stop()
+    },
+  )
+
+  await suite.step(
+    'a device built from another native project keeps its script, and the terminal says why',
+    async () => {
+      const old = createDeviceClient({
+        device: dev.device,
+        platform: 'wearos',
+        name: 'Old watch',
+        clientId: 'e2e-old-device',
+        shell: '0123456789abcdef',
+      })
+      suite.cleanup(() => old.stop())
+      await old.start()
+      await dev.waitForOutput(
+        'The app on Old watch was built from an older native project than this one',
+        'the refused reload in the terminal',
+      )
+      await sleep(1500) // two long-poll rounds: a reload would have arrived by now
+      if (old.reloads.length !== 0)
+        throw new Error(`the old device was reloaded: ${JSON.stringify(old.reloads)}`)
+      await old.stop()
+    },
+  )
+
+  await suite.step(
+    'a device of another developer-tools protocol gets the banner and no command',
+    async () => {
+      const future = createDeviceClient({
+        device: dev.device,
+        platform: 'wearos',
+        name: 'Future watch',
+        clientId: 'e2e-future-device',
+        shell,
+        protocolVersion: 2,
+      })
+      suite.cleanup(() => future.stop())
+      await future.start()
+      const label = await page.waitFor(
+        () =>
+          page.evaluate(
+            `[...document.querySelector('${TARGET}').options].map(o => o.textContent.trim()).find(t => t.includes('Future watch')) ?? false`,
+          ),
+        'the future device in the target selector',
+      )
+      if (!(await chooseOption(page, TARGET, label))) throw new Error(`could not choose "${label}"`)
+      const banner = await page.waitFor(
+        () => page.evaluate("document.querySelector('.wd-banner')?.textContent.trim() || false"),
+        'the compatibility banner',
+      )
+      if (!banner.startsWith('This app speaks developer-tools protocol 2; these tools speak 1.'))
+        throw new Error(`unexpected banner: ${banner}`)
+      await page.waitFor(
+        async () => (await panelText(page)).includes('These tools cannot read this app.'),
+        'the open panel to say why it shows nothing',
+      )
+      const refresh = await page.evaluate(
+        "[...document.querySelectorAll('.wd-bar button')].find(b => b.textContent.trim() === 'Refresh')?.disabled",
+      )
+      if (refresh !== true) throw new Error(`Refresh is not disabled (disabled=${refresh})`)
+      await page.waitFor(
+        async () => /^Scripted screen/.test(await previewTitle(page, MIRROR)),
+        'the mirror to draw the device screen',
+      )
+      if (!(await clickPreview(page, '^Stop$', MIRROR)))
+        throw new Error(`no Stop button in the mirror: ${await previewText(page, MIRROR)}`)
+      await sleep(1500) // two long-poll rounds: a command would have arrived by now
+      if (future.commands.length !== 0)
+        throw new Error(`the device got commands: ${JSON.stringify(future.commands)}`)
+      await future.stop()
     },
   )
 

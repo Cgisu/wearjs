@@ -29,7 +29,9 @@ import {
   wearSnapshotSwift,
 } from './watchos-swift'
 import { renderInteractionUITestsSwift, renderTreeDecodeTestsSwift } from './watchos-swift-tests'
-import { wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
+import { wearBridgeTypesSwift, wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
+import { shellConstants, wearGeneratedSwift } from './shell-constants'
+import { withShellFingerprint } from './shell-fingerprint'
 import {
   companionAppSwift,
   companionPhoneLinkSwift,
@@ -474,6 +476,8 @@ ${team}  # The render-tree decoder tests. They compile the decoder in rather tha
       - UnitTests
       - Sources/RenderTree.swift
       - Sources/WearPolicy.swift
+      - Sources/WearBridgeTypes.swift
+      - Sources/WearGenerated.swift
     dependencies:
       - target: ${name}
     settings:
@@ -587,10 +591,7 @@ const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
   const context = whenContext(ctx)
   const options = {
     flags: capabilityFlags(context.capabilities),
-    tokens: {
-      APPLE_ENABLED: ctx.config.watchos?.signInWithApple === true ? 'true' : 'false',
-      PHONE_LINK_CODEC: phoneLinkCodecSwift,
-    },
+    tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift },
   }
   const copied =
     (folder: string) =>
@@ -654,61 +655,78 @@ export const watchosPlatform: PlatformDefinition = {
   docsUrl: 'https://developer.apple.com/documentation/watchos-apps',
   appAssetDir: 'app',
   generate: ctx =>
-    withGeneratedMarkers([
-      { path: 'project.yml', content: projectYml(ctx) },
-      { path: 'Sources/WearApp.swift', content: wearAppSwiftFor(resolveCapabilities(ctx.config)) },
-      { path: 'Sources/RenderTree.swift', content: renderTreeSwift },
-      { path: 'Sources/WearPolicy.swift', content: wearPolicySwift },
-      { path: 'Sources/RenderModel.swift', content: renderModelSwift },
-      {
-        path: 'Sources/WearRuntime.swift',
-        content: wearRuntimeSwift(resolveCapabilities(ctx.config), ctx.config.network?.allow ?? []),
-      },
-      { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
-      // The enabled plugins' sources, and the files of the host features they
-      // ask for; `wear sync` deletes them when a capability is turned off again.
-      ...pluginFiles(ctx),
-      { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
-      { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
-      { path: 'Sources/WearShim.h', content: wearShimH },
-      { path: 'Sources/WearShim.c', content: wearShimC },
-      { path: 'Sources/WearBridging.h', content: bridgingHeader },
-      { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
-      { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },
-      {
-        path: 'Resources/PrivacyInfo.xcprivacy',
-        content: privacyManifest(watchAccessedApiTypes(whenContext(ctx))),
-      },
-      {
-        path: 'Assets.xcassets/Contents.json',
-        content: assetCatalogJson({ info: { author: 'xcode', version: 1 } }),
-      },
-      {
-        path: 'Assets.xcassets/AppIcon.appiconset/Contents.json',
-        content: assetCatalogJson({
-          images: [
-            { filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' },
-          ],
-          info: { author: 'xcode', version: 1 },
-        }),
-      },
-      { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
-      {
-        // It drives the starter screen, so it is the app's to change: created
-        // once, never overwritten.
-        path: 'UITests/RenderInteractionUITests.swift',
-        content: renderInteractionUITestsSwift,
-        scaffold: true,
-      },
-      { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
-      { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
-      ...quickjsFiles(),
-      ...assetFiles(ctx, 'app'),
-      {
-        path: '.gitignore',
-        content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${WATCH_ENTITLEMENTS}\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n.wear/orig/\n`,
-      },
-    ]),
+    // The fingerprint file comes last: it is computed from every file before it.
+    withShellFingerprint(
+      'watchos',
+      withGeneratedMarkers([
+        { path: 'project.yml', content: projectYml(ctx) },
+        {
+          path: 'Sources/WearApp.swift',
+          content: wearAppSwiftFor(resolveCapabilities(ctx.config)),
+        },
+        { path: 'Sources/RenderTree.swift', content: renderTreeSwift },
+        { path: 'Sources/WearPolicy.swift', content: wearPolicySwift },
+        { path: 'Sources/WearBridgeTypes.swift', content: wearBridgeTypesSwift },
+        {
+          path: 'Sources/WearGenerated.swift',
+          content: wearGeneratedSwift(
+            shellConstants(resolveCapabilities(ctx.config), {
+              allowedHosts: ctx.config.network?.allow ?? [],
+              signInWithApple: ctx.config.watchos?.signInWithApple === true,
+            }),
+          ),
+        },
+        { path: 'Sources/RenderModel.swift', content: renderModelSwift },
+        {
+          path: 'Sources/WearRuntime.swift',
+          content: wearRuntimeSwift(resolveCapabilities(ctx.config)),
+        },
+        { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
+        // The enabled plugins' sources, and the files of the host features they
+        // ask for; `wear sync` deletes them when a capability is turned off again.
+        ...pluginFiles(ctx),
+        { path: 'Native/AppPlugins.swift', content: appPluginsSwift, scaffold: true },
+        { path: 'Sources/RenderTreeView.swift', content: renderTreeViewSwift },
+        { path: 'Sources/WearShim.h', content: wearShimH },
+        { path: 'Sources/WearShim.c', content: wearShimC },
+        { path: 'Sources/WearBridging.h', content: bridgingHeader },
+        { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
+        { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },
+        {
+          path: 'Resources/PrivacyInfo.xcprivacy',
+          content: privacyManifest(watchAccessedApiTypes(whenContext(ctx))),
+        },
+        {
+          path: 'Assets.xcassets/Contents.json',
+          content: assetCatalogJson({ info: { author: 'xcode', version: 1 } }),
+        },
+        {
+          path: 'Assets.xcassets/AppIcon.appiconset/Contents.json',
+          content: assetCatalogJson({
+            images: [
+              { filename: 'icon.png', idiom: 'universal', platform: 'watchos', size: '1024x1024' },
+            ],
+            info: { author: 'xcode', version: 1 },
+          }),
+        },
+        { path: 'Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
+        {
+          // It drives the starter screen, so it is the app's to change: created
+          // once, never overwritten.
+          path: 'UITests/RenderInteractionUITests.swift',
+          content: renderInteractionUITestsSwift,
+          scaffold: true,
+        },
+        { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
+        { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
+        ...quickjsFiles(),
+        ...assetFiles(ctx, 'app'),
+        {
+          path: '.gitignore',
+          content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${WATCH_ENTITLEMENTS}\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n.wear/orig/\n`,
+        },
+      ]),
+    ),
   buildCommands: (ctx, options: TargetOptions = {}) => {
     const name = targetName(ctx)
     if (options.release) {

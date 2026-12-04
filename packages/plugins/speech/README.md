@@ -91,7 +91,7 @@ Rejections of `speak`:
 and of `playTones`: `Speech.playCue failed: no audio output`.
 
 Each of these rejects with a `WearError` whose `code` is `UNAVAILABLE`;
-`SPEECH_MESSAGES` tells them apart. The tone limits and the argument checks
+`SPEECH_FAILURES` tells them apart. The tone limits and the argument checks
 of the plugin reject with `INVALID_ARGUMENT`.
 
 A development reload of the script stops the speech and the cue that are

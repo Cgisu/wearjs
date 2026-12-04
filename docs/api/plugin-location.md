@@ -7,7 +7,7 @@ This page lists what `packages/plugins/location/src/index.ts` exports, with the 
 ## Contents
 
 - Classes: [`BridgeLocation`](#bridgelocation), [`DevLocation`](#devlocation)
-- Constants: [`DEFAULT_TIMEOUT_MS`](#default_timeout_ms), [`Location`](#location), [`LOCATION_ACCURACIES`](#location_accuracies), [`MAX_AGE_MS`](#max_age_ms), [`MAX_DISTANCE_FILTER`](#max_distance_filter), [`MAX_TIMEOUT_MS`](#max_timeout_ms)
+- Constants: [`DEFAULT_TIMEOUT_MS`](#default_timeout_ms), [`Location`](#location), [`LOCATION_ACCURACIES`](#location_accuracies), [`LOCATION_FAILURES`](#location_failures), [`MAX_AGE_MS`](#max_age_ms), [`MAX_DISTANCE_FILTER`](#max_distance_filter), [`MAX_TIMEOUT_MS`](#max_timeout_ms)
 - Interfaces: [`CurrentPositionOptions`](#currentpositionoptions), [`LocationAvailability`](#locationavailability), [`LocationEvents`](#locationevents), [`LocationPermissionStatus`](#locationpermissionstatus), [`LocationPlugin`](#locationplugin), [`Position`](#position), [`UpdatesOptions`](#updatesoptions)
 - Types: [`LocationAccuracy`](#locationaccuracy), [`LocationEvent`](#locationevent), [`LocationPermissionState`](#locationpermissionstate)
 
@@ -78,6 +78,23 @@ The `Location` plugin: [`BridgeLocation`](#bridgelocation) on watchOS and Wear O
 ```ts
 const LOCATION_ACCURACIES: readonly LocationAccuracy[]
 ```
+
+### `LOCATION_FAILURES`
+
+```ts
+const LOCATION_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'closing'
+  | 'noScreen'
+  | 'noPermission'
+  | 'locationOff'
+  | 'leftFront'
+  | 'noPosition'
+  | 'failed'
+>
+```
+
+The failures of the `Location` plugin, with the code each one has on every platform.
 
 ### `MAX_AGE_MS`
 

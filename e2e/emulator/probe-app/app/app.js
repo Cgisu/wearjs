@@ -31,6 +31,7 @@ const PROBES = [
   'tick',
   'limits',
   'codes',
+  'entries',
   'storage',
   'fetch',
   'buttons',
@@ -174,6 +175,48 @@ const app = defineApp({
       },
       render: ({ state }) => WScreen({ title: 'codes', body: [WText(state.out.codes || '-')] }),
     },
+
+    // Entries into the script: many awaited calls, a rejection no handler
+    // takes, and promise jobs that queue one another without end.
+    entries: ({ state, set }) =>
+      WScreen({
+        title: 'entries',
+        body: [
+          WText(state.out.entries || '-'),
+          WText(`pings ${state.pings}`),
+          WChip({
+            label: 'Many',
+            onTap: () =>
+              run('entries', async () => {
+                let answered = 0
+                for (let i = 0; i < 2000; i++) {
+                  await Storage.get({ key: 'none' })
+                  answered++
+                }
+                return `many ${answered}`
+              }),
+          }),
+          WChip({
+            label: 'Reject',
+            onTap: () => {
+              Promise.reject(new Error('probe rejection'))
+            },
+          }),
+          WChip({
+            label: 'Chain',
+            onTap: () => {
+              // Never ends; the shell's deadline stops it. The callback returns
+              // nothing: a chain of promises that each wait for the next one
+              // would fill the heap before the deadline.
+              const again = () => {
+                Promise.resolve().then(again)
+              }
+              again()
+            },
+          }),
+          WChip({ label: 'Ping', onTap: () => set({ pings: state.pings + 1 }) }),
+        ],
+      }),
 
     // Storage and secure storage across a restart of the app.
     storage: ({ state }) =>

@@ -1,4 +1,5 @@
 import { BridgeGlobals, getBridge, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import {
   BridgeMotion,
   DevMotion,
@@ -19,20 +20,17 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unknown> = {}) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method] as { error?: string; code?: string } | undefined
-      const respond = (globalThis as BridgeGlobals).__wearNativeResponse
-      setTimeout(() => {
-        // `{ error, code }` answers with a failure.
-        if (result?.error) respond?.(request.callbackId, undefined, result.error, result.code)
-        else
-          respond?.(request.callbackId, result === undefined ? undefined : JSON.stringify(result))
-      })
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method] as { error?: string; code?: string } | undefined
+    const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+    setTimeout(() => {
+      // `{ error, code }` answers with a failure.
+      if (result?.error)
+        respond?.(request.callbackId, undefined, result.code ?? 'NATIVE_ERROR', result.error)
+      else respond?.(request.callbackId, result === undefined ? undefined : JSON.stringify(result))
+    })
+  })
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
   else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
   setPlatform(platform)

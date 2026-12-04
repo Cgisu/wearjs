@@ -18,6 +18,7 @@ xcrun -sdk watchsimulator swiftc -typecheck \
 xcrun -sdk watchsimulator swiftc -typecheck \
   -target arm64-apple-watchos9.0-simulator \
   -F "$PLAT/Developer/Library/Frameworks" -I "$PLAT/Developer/usr/lib" \
-  Sources/RenderTree.swift Sources/WearPolicy.swift UnitTests/*.swift
+  Sources/RenderTree.swift Sources/WearPolicy.swift Sources/WearBridgeTypes.swift \
+  Sources/WearGenerated.swift UnitTests/*.swift
 node --check Resources/bootstrap.js
 node --check app/app.js

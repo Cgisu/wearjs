@@ -105,9 +105,10 @@ describe('encodeSnapshot', () => {
     })
   })
 
-  it('escapes the two line separators that some engines reject in a script', () => {
+  it('keeps the two line separators as JSON.stringify writes them, and round-trips them', () => {
     const text = encodeSnapshot({ note: 'a\u2028b\u2029c' }, stack, 90)
-    expect(text).not.toMatch(/[\u2028\u2029]/)
+    expect(text).toMatch(/\u2028/)
+    expect(text).toMatch(/\u2029/)
     expect(JSON.parse(text).state.note).toBe('a\u2028b\u2029c')
   })
 

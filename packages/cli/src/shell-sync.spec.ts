@@ -6,6 +6,7 @@ import { initProject } from './commands/init'
 import { addPlatform, platformContext } from './commands/add'
 import { applyShell, compareVersions } from './commands/shell'
 import { getPlatformDefinition } from './platforms'
+import { SHELL_FINGERPRINT_PATH } from './platforms/shell-fingerprint'
 import { syncProject } from './commands/sync'
 import { CONFIG_FILE, loadConfig, writeConfig } from './config'
 
@@ -127,7 +128,8 @@ describe('wear sync keeps the shell current', () => {
       Object.keys(sourcesBefore),
     )
     expect(exists(dir, 'platforms/wearos/app/src/main/java/org')).toBe(false)
-    expect(result.refreshed).toEqual(['app/build.gradle'])
+    // The shell fingerprint covers app/build.gradle, so it follows; no source moves.
+    expect(result.refreshed).toEqual(['app/build.gradle', SHELL_FINGERPRINT_PATH.wearos])
   })
 
   it('keeps files the user created in the platform directory', () => {

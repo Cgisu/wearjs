@@ -3,13 +3,32 @@
   'use strict'
 
   global.WEAR_PLATFORM = '__WEAR_TOKEN_PLATFORM__'
-  // The bridge protocol this shell speaks: __wearNativeResponse(callbackId,
-  // dataJson, errorMessage, errorCode), with the code on errors only.
-  global.__wearBridgeVersion = __WEAR_TOKEN_BRIDGE_VERSION__
+  // The plugin bridge. A request is four strings: the callback id, the
+  // plugin, the method and the arguments as JSON text, handed to the plugin's
+  // handler as they arrive. The shell answers through
+  // __wearNativeResponse(callbackId, dataJson, errorCode, errorMessage), a
+  // failure being an answer whose errorCode is a string.
   global.__WEAR_TOKEN_BRIDGE_GLOBAL__ = {
-    postMessage: function (message) {
-      __wearHost('bridge', message)
+    // The bridge protocol the shell speaks; @wearjs/core starts only when it
+    // equals its own.
+    version: __WEAR_TOKEN_BRIDGE_VERSION__,
+    postMessage: function (callbackId, plugin, method, argsJson) {
+      __wearHost('bridge', callbackId, plugin, method, argsJson)
     },
+    // Called by @wearjs/core when the script speaks another version of a
+    // protocol, so that the shell shows its mismatch screen. This operation
+    // keeps its shape in every bridge version.
+    incompatible: function (protocol, scriptVersion) {
+      __wearHost('incompatible', protocol, scriptVersion)
+    },
+  }
+
+  // ---- snapshot restore ----
+  // The snapshot a shell kept for a relaunch, offered before the app runs.
+  global.__wearRestore = function (text) {
+    try {
+      global.__WEAR_RESTORE__ = JSON.parse(text)
+    } catch (ignored) {}
   }
 
   // ---- console ----

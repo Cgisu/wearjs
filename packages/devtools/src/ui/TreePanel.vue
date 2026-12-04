@@ -8,6 +8,7 @@ import {
   findNode,
   pathTo,
   resolveSelection,
+  treeShown,
   treeWarnings,
   visibleNodes,
   warningSummary,
@@ -19,7 +20,10 @@ import NodeDetails from './NodeDetails.vue'
 
 const { adapter, snapshot } = useDevtools()
 
-const tree = computed(() => snapshot.value.render?.tree ?? null)
+// An app of another render-tree schema: its renders are recorded, the tree is not shown.
+const tree = computed(() =>
+  treeShown(snapshot.value) ? (snapshot.value.render?.tree ?? null) : null,
+)
 const collapsed = shallowRef<ReadonlySet<string>>(new Set())
 const selection = ref<{ path: string; type: string } | null>(null)
 const outline = ref<HTMLElement>()

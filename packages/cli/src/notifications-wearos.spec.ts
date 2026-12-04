@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { getPlatformDefinition } from './platforms'
 import { resolveConfigPath } from './platforms/wearos'
+import { NOTIFICATIONS_FAILURES } from '../../plugins/notifications/src/failures'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withNotifications = { ...base, capabilities: { notifications: true } }
@@ -24,6 +25,12 @@ const text = (files: Files, suffix: string): string => {
 }
 
 const SRC = 'app/src/main/java/wearjs/shell/'
+
+/** The entry of WearGenerated.DISABLED_PLUGINS that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)} to ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]'
 const MANIFEST = 'app/src/main/AndroidManifest.xml'
 
 describe('notifications capability off, Wear OS', () => {
@@ -38,7 +45,10 @@ describe('notifications capability off, Wear OS', () => {
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerNotificationsPlugin')
     expect(runtime).not.toContain('WearNotificationsSource')
-    expect(runtime).toContain('"Notifications" to "notifications"')
+    expect(text(files, 'WearGenerated.kt')).toContain(
+      disabledEntry('Notifications', 'notifications'),
+    )
+    expect(runtime).toContain(READS_DISABLED)
     const activity = text(files, 'MainActivity.kt')
     expect(activity).not.toContain('WearNotificationActions')
     expect(activity).not.toContain('onNewIntent')
@@ -152,16 +162,23 @@ describe('notifications capability on, Wear OS', () => {
   })
 
   it('rejects past the pending limit with the exact message before changing anything', () => {
-    const store = text(files, `${SRC}WearNotificationsStore.kt`)
-    expect(store).toContain(
-      'const val PENDING_LIMIT_MESSAGE = "Notifications.schedule failed: at most 64 notifications can be pending"',
-    )
+    const pendingLimit = NOTIFICATIONS_FAILURES.error('pendingLimit')
+    expect(pendingLimit.code).toBe('INVALID_ARGUMENT')
+    expect(text(files, `${SRC}WearNotificationsStore.kt`)).toContain('const val MAX_PENDING = 64')
     const source = text(files, `${SRC}WearNotifications.kt`)
     const schedule = source.slice(source.indexOf('private fun schedule('))
     expect(schedule.indexOf('store.exceedsLimit(incoming, now)')).toBeLessThan(
       schedule.indexOf('store.replace(incoming, now)'),
     )
-    expect(source).toContain('complete(null, WearNotificationsStore.PENDING_LIMIT_MESSAGE)')
+    expect(source).toContain(
+      [
+        '    if (store.exceedsLimit(incoming, now)) {',
+        '      complete(',
+        '        WearResult.fail(',
+        '          WearErrorCode.INVALID_ARGUMENT,',
+        `          ${JSON.stringify(pendingLimit.message)}`,
+      ].join('\n'),
+    )
   })
 
   it('keeps the store pure and the pending list in the app files', () => {
@@ -192,8 +209,15 @@ describe('notifications capability on, Wear OS', () => {
 
   it('rejects registerForPush with the capability off, with the watchOS text', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
+    const disabled = NOTIFICATIONS_FAILURES.error('pushDisabled')
+    expect(disabled.code).toBe('DISABLED')
     expect(source).toContain(
-      '"registerForPush" -> once(null, "Notifications.registerForPush is disabled: set \\"capabilities\\": { \\"push\\": true } in wear.config.json and run wear sync")',
+      [
+        '          "registerForPush" -> once(',
+        '            WearResult.fail(',
+        '              WearErrorCode.DISABLED,',
+        `              ${JSON.stringify(disabled.message)}`,
+      ].join('\n'),
     )
     expect(source).not.toContain('not available on Wear OS')
     expect(source).not.toContain('WearPush')
@@ -202,7 +226,14 @@ describe('notifications capability on, Wear OS', () => {
   it('completes each call once', () => {
     const source = text(files, `${SRC}WearNotifications.kt`)
     expect(source).toContain('if (!answered) {')
-    expect(source).toContain('"Notifications.$method failed: "')
+    expect(source).toContain(
+      [
+        '        once(',
+        '          WearResult.fail(',
+        '            wearErrorCodeOf(error),',
+        '            "Notifications.$method failed: ${error.message ?: error.javaClass.simpleName}"',
+      ].join('\n'),
+    )
   })
 
   it('reads a notification intent in onCreate only on a fresh launch and in onNewIntent', () => {

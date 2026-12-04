@@ -7,7 +7,7 @@ This page lists what `packages/plugins/sign-in/src/index.ts` exports, with the s
 ## Contents
 
 - Classes: [`BridgeSignIn`](#bridgesignin), [`DevSignIn`](#devsignin)
-- Constants: [`MAX_ID_LENGTH`](#max_id_length), [`MAX_NONCE_LENGTH`](#max_nonce_length), [`MAX_SCHEME_LENGTH`](#max_scheme_length), [`MAX_SCOPE_LENGTH`](#max_scope_length), [`MAX_URL_LENGTH`](#max_url_length), [`RESERVED_PARAMETERS`](#reserved_parameters), [`SIGN_IN_MESSAGES`](#sign_in_messages), [`SIGN_IN_SCOPES`](#sign_in_scopes), [`SignIn`](#signin)
+- Constants: [`MAX_ID_LENGTH`](#max_id_length), [`MAX_NONCE_LENGTH`](#max_nonce_length), [`MAX_SCHEME_LENGTH`](#max_scheme_length), [`MAX_SCOPE_LENGTH`](#max_scope_length), [`MAX_URL_LENGTH`](#max_url_length), [`RESERVED_PARAMETERS`](#reserved_parameters), [`SIGN_IN_FAILURES`](#sign_in_failures), [`SIGN_IN_SCOPES`](#sign_in_scopes), [`SignIn`](#signin)
 - Interfaces: [`PasswordCredential`](#passwordcredential), [`PlatformSignInOptions`](#platformsigninoptions), [`PlatformSignInResult`](#platformsigninresult), [`SignInAvailability`](#signinavailability), [`SignInEvents`](#signinevents), [`SignInPlugin`](#signinplugin), [`WebSignInOptions`](#websigninoptions), [`WebSignInResult`](#websigninresult)
 - Types: [`CredentialState`](#credentialstate), [`SignInEvent`](#signinevent), [`SignInFailure`](#signinfailure), [`SignInScope`](#signinscope)
 
@@ -108,27 +108,43 @@ const RESERVED_PARAMETERS: readonly string[]
 
 Query parameters the plugin adds to `authorizationUrl` itself.
 
-### `SIGN_IN_MESSAGES`
+### `SIGN_IN_FAILURES`
 
 ```ts
-const SIGN_IN_MESSAGES: {
-  readonly cancelled: (method: string) => string
-  readonly noCredential: (method: string) => string
-  readonly notSetUp: (method: string) => string
-  readonly phoneUnreachable: (method: string) => string
-  readonly inProgress: (method: string) => string
-  readonly needsGoogleServerClientId: 'SignIn.signInWithPlatform needs googleServerClientId on Wear OS'
-  readonly needsCallbackScheme: 'SignIn.signInWithWeb needs callbackScheme on watchOS'
-  readonly passwordNotOnWatchos: 'SignIn.signInWithPassword failed: not available on watchOS'
-  readonly credentialStateNotOnWearos: 'SignIn.getCredentialState failed: not available on Wear OS'
-  readonly webError: (error: string) => string
-  readonly stateMismatch: 'SignIn.signInWithWeb failed: the state in the response does not match'
-  readonly noCode: 'SignIn.signInWithWeb failed: the response has no code'
-  readonly phoneUnsupported: 'SignIn.signInWithWeb failed: the phone cannot open the sign-in page'
-}
+const SIGN_IN_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'invalidArguments'
+  | 'cancelled'
+  | 'closing'
+  | 'errorCode'
+  | 'failed'
+  | 'noCredential'
+  | 'notSetUp'
+  | 'phoneUnreachable'
+  | 'inProgress'
+  | 'noProvider'
+  | 'interrupted'
+  | 'unexpectedCredential'
+  | 'needsGoogleServerClientId'
+  | 'needsCallbackScheme'
+  | 'passwordNotOnWatchos'
+  | 'credentialStateNotOnWearos'
+  | 'noIdentityToken'
+  | 'noSubject'
+  | 'webError'
+  | 'stateMismatch'
+  | 'noCode'
+  | 'pageNotOpened'
+  | 'noRandom'
+  | 'phoneUnsupported'
+  | 'urlNotAllowed'
+  | 'hostNotAllowed'
+>
 ```
 
-The rejections the shells send.
+The failures of the `SignIn` plugin, with the code each one has on every
+platform. Apps tell the reasons one code covers apart by comparing
+`error.message` with `SIGN_IN_FAILURES.error(id, params).message`.
 
 ### `SIGN_IN_SCOPES`
 

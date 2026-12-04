@@ -1,26 +1,26 @@
-import { BridgeRequest, resetBridge } from './bridge'
+import {
+  answer as answerRequest,
+  emit,
+  fail,
+  installFakeHost,
+  removeFakeHosts,
+  type HostRequest,
+} from '../../../test-support/fake-host'
+import { resetBridge } from './bridge'
 import { WearError } from './errors'
-import { resetPlatform, setPlatform } from './platform'
+import { resetPlatform } from './platform'
 import { createBridgePlugin } from './plugin'
 import { setErrorReporter } from './report'
 
-type Globals = {
-  WearWatchosBridge?: { postMessage(message: string): void }
-  __wearNativeResponse?: (id: string, data?: string, error?: string, code?: string) => void
-  __wearNativeEvent?: (plugin: string, event: string, data?: string) => void
-}
-const g = globalThis as Globals
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 describe('createBridgePlugin', () => {
-  let posted: BridgeRequest[]
+  let posted: HostRequest[]
   let reported: [unknown, string][]
 
   beforeEach(() => {
-    posted = []
     reported = []
-    g.WearWatchosBridge = { postMessage: json => posted.push(JSON.parse(json)) }
-    setPlatform('watchos')
+    posted = installFakeHost('watchos')
     setErrorReporter((error, context) => reported.push([error, context]))
   })
 
@@ -28,36 +28,34 @@ describe('createBridgePlugin', () => {
     resetBridge()
     resetPlatform()
     setErrorReporter()
-    delete g.WearWatchosBridge
-    delete g.__wearNativeResponse
-    delete g.__wearNativeEvent
+    removeFakeHosts()
   })
 
-  const answer = (index: number, data?: unknown, error?: string, code?: string) =>
-    g.__wearNativeResponse!(
-      posted[index].callbackId,
-      data === undefined ? undefined : JSON.stringify(data),
-      error,
-      code,
-    )
+  const answer = (index: number, data?: unknown) => answerRequest(posted[index].callbackId, data)
+  const reject = (index: number, code: string, message: string) =>
+    fail(posted[index].callbackId, code, message)
 
   it('can be made before a bridge exists, and calls the plugin on the shared bridge', async () => {
     resetBridge()
     const native = createBridgePlugin('Haptics')
     const call = native.call('play', { type: 'click' })
-    expect(posted[0]).toMatchObject({ plugin: 'Haptics', method: 'play', args: { type: 'click' } })
+    expect(posted[0]).toMatchObject({
+      plugin: 'Haptics',
+      method: 'play',
+      argsJson: '{"type":"click"}',
+    })
     answer(0, { ok: true })
     await expect(call).resolves.toEqual({ ok: true })
   })
 
-  it('names the call in a rejection and reads the code from a message without one', async () => {
+  it('names the call in a rejection and keeps the code the shell sent', async () => {
     const native = createBridgePlugin('SignIn')
     const cancelled = native.call('signInWithWeb')
     const coded = native.call('signOut')
     const plain = native.call('getAvailability')
-    answer(0, undefined, 'SignIn.signInWithWeb failed: cancelled')
-    answer(1, undefined, 'went wrong', 'UNAVAILABLE')
-    answer(2, undefined, 'went wrong')
+    reject(0, 'CANCELLED', 'SignIn.signInWithWeb failed: cancelled')
+    reject(1, 'UNAVAILABLE', 'went wrong')
+    reject(2, 'NATIVE_ERROR', 'SignIn.signInWithWeb failed: cancelled')
     await expect(cancelled).rejects.toMatchObject({
       code: 'CANCELLED',
       plugin: 'SignIn',
@@ -66,22 +64,16 @@ describe('createBridgePlugin', () => {
     })
     await expect(cancelled).rejects.toBeInstanceOf(WearError)
     await expect(coded).rejects.toMatchObject({ code: 'UNAVAILABLE', method: 'signOut' })
+    // The wording does not change the code.
     await expect(plain).rejects.toMatchObject({ code: 'NATIVE_ERROR', method: 'getAvailability' })
   })
 
-  it('keeps the code a shell sent, NATIVE_ERROR included', async () => {
-    const native = createBridgePlugin('SignIn')
-    const call = native.call('signInWithWeb')
-    answer(0, undefined, 'SignIn.signInWithWeb failed: cancelled', 'NATIVE_ERROR')
-    await expect(call).rejects.toMatchObject({ code: 'NATIVE_ERROR', method: 'signInWithWeb' })
-  })
-
-  it('reads a disabled capability from the message the shells send for any plugin', async () => {
+  it('takes a disabled capability from its code', async () => {
     const native = createBridgePlugin('Health')
     const call = native.call('requestPermissions')
-    answer(
+    reject(
       0,
-      undefined,
+      'DISABLED',
       'Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync',
     )
     await expect(call).rejects.toMatchObject({ code: 'DISABLED', plugin: 'Health' })
@@ -98,10 +90,10 @@ describe('createBridgePlugin', () => {
     const native = createBridgePlugin('Health')
     const seen: unknown[] = []
     const handle = native.on('sample', data => seen.push(data))
-    g.__wearNativeEvent!('Health', 'sample', JSON.stringify({ value: 1 }))
-    g.__wearNativeEvent!('Motion', 'sample', JSON.stringify({ value: 2 }))
+    emit('Health', 'sample', { value: 1 })
+    emit('Motion', 'sample', { value: 2 })
     handle.remove()
-    g.__wearNativeEvent!('Health', 'sample', JSON.stringify({ value: 3 }))
+    emit('Health', 'sample', { value: 3 })
     expect(seen).toEqual([{ value: 1 }])
   })
 
@@ -159,7 +151,7 @@ describe('createBridgePlugin', () => {
         listenerContext: 'Notifications action listener',
       })
       queue.pull()
-      answer(0, undefined, 'boom')
+      reject(0, 'NATIVE_ERROR', 'boom')
       await flush()
       expect(reported).toHaveLength(1)
       expect(reported[0][1]).toBe('Notifications actions')

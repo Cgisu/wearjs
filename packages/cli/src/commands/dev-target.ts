@@ -2,9 +2,11 @@ import * as fs from 'fs'
 import { randomBytes } from 'crypto'
 import * as os from 'os'
 import * as path from 'path'
+import { WEAR_VERSIONS } from '@wearjs/core'
 import { createLineSplitter } from '../exec'
 import type { StreamHandle, StreamSpawner } from '../exec'
 import { getPlatformDefinition, PLATFORM_NAMES } from '../platforms'
+import { SHELL_FINGERPRINT } from '../platforms/shell-fingerprint'
 import type { TargetOptions } from '../platforms'
 import {
   BUNDLE_DIR,
@@ -68,7 +70,7 @@ const ENV = DEV_ENV
 /** One thing the app printed, as the console parser understands it. */
 export type ConsoleMessage =
   | { kind: 'events'; events: unknown[] }
-  | { kind: 'ready'; clientId: string }
+  | { kind: 'ready'; clientId: string; shell?: string }
   | { kind: 'log'; text: string }
   | { kind: 'malformed'; reason: string }
 
@@ -87,14 +89,19 @@ const printable = (text: string): string => {
 /**
  * Classify one line of the app's output. Channel lines start with
  * `@@wear-devtools ` (a JSON array of events) or `@@wear-devtools-ready `
- * (the client id); anything else is the app's own log output.
+ * (the client id, then the shell fingerprint of the build); anything else is
+ * the app's own log output. A second field that is not a fingerprint is left
+ * out, and the app then counts as built from another native project.
  */
 export function parseConsoleLine(line: string): ConsoleMessage {
   if (line.startsWith(CONSOLE_READY_PREFIX)) {
-    const clientId = line.slice(CONSOLE_READY_PREFIX.length).trim()
-    return clientId.length > 0
-      ? { kind: 'ready', clientId }
-      : { kind: 'malformed', reason: 'the ready line has no client id' }
+    const [clientId = '', shell] = line.slice(CONSOLE_READY_PREFIX.length).trim().split(/\s+/)
+    if (clientId.length === 0) {
+      return { kind: 'malformed', reason: 'the ready line has no client id' }
+    }
+    return shell !== undefined && SHELL_FINGERPRINT.test(shell)
+      ? { kind: 'ready', clientId, shell }
+      : { kind: 'ready', clientId }
   }
   if (line.startsWith(CONSOLE_EVENTS_PREFIX)) {
     let parsed: unknown
@@ -134,6 +141,11 @@ interface ProxyOptions {
   /** Put a device build where the app loads it from. Rejects when it could not. */
   copyBundle: (build: DeviceBuild) => Promise<void>
   /**
+   * Whether a reload must not go to the session, given the shell fingerprint
+   * of the app's ready line (`DevServer.refuseReload`, which reports a refusal).
+   */
+  refuseReload: (sessionId: string, shell: string | undefined) => boolean
+  /**
    * The newest build the app may not have: the current device build when a
    * build after the first exists, otherwise undefined. A process that starts
    * (a launch or a relaunch) begins with the bundle it was built with.
@@ -157,6 +169,8 @@ class ConsoleProxy {
   private stopped = false
   private looping = false
   private readySeen = false
+  /** The shell fingerprint of the app's latest ready line. */
+  private shell: string | undefined
   /** The newest build the server announced; an older one is never sent after it. */
   private latest: DeviceBuild | undefined
   private readonly abort = new AbortController()
@@ -169,6 +183,7 @@ class ConsoleProxy {
     this.handle = handle
     this.ready = false
     this.readySeen = false
+    this.shell = undefined
     this.malformedReported = false
     this.queue = []
     this.sessionId = this.options.registry.hello(this.helloInfo()).id
@@ -219,6 +234,10 @@ class ConsoleProxy {
   private pushBuild(build: DeviceBuild): void {
     this.chain = this.chain.then(async () => {
       if (this.latest !== build || !this.ready) {
+        return
+      }
+      // An app built from another native project keeps its script: nothing is copied.
+      if (this.options.refuseReload(this.sessionId, this.shell)) {
         return
       }
       try {
@@ -278,6 +297,7 @@ class ConsoleProxy {
           this.sessionId = this.options.registry.hello(this.helloInfo()).id
           this.queue = this.queue.filter(isChannelItem)
         }
+        this.shell = message.shell
         const firstReady = !this.readySeen
         this.readySeen = true
         this.ready = true
@@ -477,10 +497,11 @@ export async function startDevTarget(
             platform: 'watchos',
             appId: watchAppBundleId(ctx),
             name: watch.name,
-            protocolVersion: 1,
+            protocolVersion: WEAR_VERSIONS.devtools,
           },
           deliver: makeDelivery(deps, watch.id, watchAppBundleId(ctx)),
           copyBundle: makeBundleCopy(deps, watch.id, watchAppBundleId(ctx)),
+          refuseReload: (sessionId, shell) => server.refuseReload(sessionId, shell),
           newest: () => {
             const current = server.deviceBundles.current()
             return current && current.id !== baseline ? current : undefined

@@ -1,5 +1,4 @@
-import { getBridge, sentWithoutCode, type BridgeCallOptions } from './bridge'
-import { WearError, codeOfMessage } from './errors'
+import { getBridge, type BridgeCallOptions } from './bridge'
 import { reportError } from './report'
 import type { PluginListenerHandle } from './types'
 
@@ -35,8 +34,8 @@ export interface BridgePlugin {
   readonly name: string
   /**
    * Call a native method of the plugin. A failure rejects with a
-   * {@link WearError} that names the plugin and the method; a shell that
-   * sends no code (older than bridge version 1) gets the one its message tells.
+   * `WearError` that carries the code the shell sent and names the plugin
+   * and the method.
    */
   call<R = unknown>(method: string, args?: unknown, options?: BridgeCallOptions): Promise<R>
   /** Listen to a native event of the plugin. */
@@ -61,19 +60,7 @@ export interface BridgePlugin {
  */
 export function createBridgePlugin(name: string): BridgePlugin {
   const call = <R>(method: string, args: unknown = {}, options?: BridgeCallOptions): Promise<R> =>
-    getBridge()
-      .call<R>(name, method, args, options)
-      .then(undefined, (error: unknown) => {
-        // A shell older than bridge version 1 sends no code: the message
-        // tells the reason. A code the shell sent is kept as it is.
-        if (error instanceof WearError && sentWithoutCode(error)) {
-          throw new WearError(error.message, codeOfMessage(error.message), {
-            plugin: name,
-            method,
-          })
-        }
-        throw error
-      })
+    getBridge().call<R>(name, method, args, options)
 
   const pullQueue = <T, E = T>(options: PullQueueOptions<T, E>): PullQueue => {
     let pulling = false

@@ -23,6 +23,7 @@ import type { DevServer } from './commands/dev'
 import { initProject } from './commands/init'
 import { syncProject } from './commands/sync'
 import { encodePng } from './platforms/icon'
+import { SHELL_FINGERPRINT_PATH } from './platforms/shell-fingerprint'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderModelKt, renderTreeScreenKt } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
@@ -316,23 +317,27 @@ describe('wear sync copies the images as managed files', () => {
     syncProject(dir)
     expect(copied(WEAROS_ASSETS)).toEqual(['a.png'])
 
-    // Added.
+    // Added. The shell fingerprint covers every managed file, so it follows.
     put(dir, 'sub/b.jpg', jpeg())
     let results = syncProject(dir)
-    expect(results[1].refreshed).toEqual(['app/src/main/assets/app/assets/sub/b.jpg'])
+    expect(results[1].refreshed).toEqual([
+      'app/src/main/assets/app/assets/sub/b.jpg',
+      SHELL_FINGERPRINT_PATH.wearos,
+    ])
     expect(copied(WATCHOS_ASSETS)).toEqual(['a.png', 'sub/b.jpg'])
 
-    // Changed bytes: only that file is rewritten.
+    // Changed bytes: only that file is rewritten, and the fingerprint that covers it.
     const changed = png(4, 4, 0x90)
     put(dir, 'a.png', changed)
     results = syncProject(dir)
-    expect(results[0].refreshed).toEqual(['app/assets/a.png'])
+    expect(results[0].refreshed).toEqual(['app/assets/a.png', SHELL_FINGERPRINT_PATH.watchos])
     expect(fs.readFileSync(path.join(dir, WATCHOS_ASSETS, 'a.png')).equals(changed)).toBe(true)
 
     // Removed: the copy goes, and so does the folder that held only it.
     fs.rmSync(path.join(dir, 'app/assets/sub'), { recursive: true })
     results = syncProject(dir)
-    expect(results[0].refreshed).toEqual(['app/assets/sub/b.jpg'])
+    // Written files come first, then removed ones.
+    expect(results[0].refreshed).toEqual([SHELL_FINGERPRINT_PATH.watchos, 'app/assets/sub/b.jpg'])
     expect(copied(WATCHOS_ASSETS)).toEqual(['a.png'])
     expect(fs.existsSync(path.join(dir, WATCHOS_ASSETS, 'sub'))).toBe(false)
     expect(generatedList('watchos')).not.toContain('app/assets/sub/b.jpg')

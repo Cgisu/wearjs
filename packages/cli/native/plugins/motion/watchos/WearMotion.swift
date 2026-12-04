@@ -93,26 +93,26 @@ final class WearMotion {
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
       switch method {
-      case "getAvailability": complete(Self.json(Self.available()), nil)
+      case "getAvailability": complete(.json(Self.json(Self.available())))
       case "requestPermissions": self.requestPermissions(complete)
       case "checkPermissions":
-        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)
+        complete(.json(Self.json(["display": Self.display(CMPedometer.authorizationStatus())])))
       case "startUpdates": self.start(args, complete)
       case "stopUpdates": self.stop(args, complete)
-      default: complete(nil, "Motion.\(method) is not supported")
+      default: complete(.fail(.notImplemented, "Motion.\(method) is not supported"))
       }
     }
   }
 
-  private func requestPermissions(_ complete: @escaping (String?, String?) -> Void) {
+  private func requestPermissions(_ complete: @escaping WearCompletion) {
     let answer = {
       DispatchQueue.main.async {
-        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)
+        complete(.json(Self.json(["display": Self.display(CMPedometer.authorizationStatus())])))
       }
     }
     guard CMPedometer.authorizationStatus() == .notDetermined else {
@@ -124,18 +124,18 @@ final class WearMotion {
     pedometer.queryPedometerData(from: now.addingTimeInterval(-60), to: now) { _, _ in answer() }
   }
 
-  private func start(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func start(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard let sensor = args["sensor"] as? String, Self.sensors.contains(sensor) else {
-      complete(nil, "Motion.startUpdates failed: unknown sensor")
+      complete(.fail(.invalidArgument, "Motion.startUpdates failed: unknown sensor"))
       return
     }
     guard Self.available()[sensor] == true else {
-      complete(nil, "Motion.startUpdates failed: this watch has no \(sensor) sensor")
+      complete(.fail(.unavailable, "Motion.startUpdates failed: this watch has no \(sensor) sensor"))
       return
     }
     let isAxis = sensor == "accelerometer" || sensor == "gyroscope"
     if !isAxis && CMPedometer.authorizationStatus() != .authorized {
-      complete(nil, "Motion.startUpdates failed: call requestPermissions first")
+      complete(.fail(.permissionDenied, "Motion.startUpdates failed: call requestPermissions first"))
       return
     }
     var hz = (args["hz"] as? NSNumber)?.doubleValue ?? Self.defaultHz
@@ -150,18 +150,18 @@ final class WearMotion {
       altitudeRebase = true
     }
     if inFront { startSensor(sensor) }
-    complete(nil, nil)
+    complete(.ok)
   }
 
-  private func stop(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func stop(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard let sensor = args["sensor"] as? String, Self.sensors.contains(sensor) else {
-      complete(nil, "Motion.stopUpdates failed: unknown sensor")
+      complete(.fail(.invalidArgument, "Motion.stopUpdates failed: unknown sensor"))
       return
     }
     stopSensor(sensor)
     wanted[sensor] = nil
     updateFlushTimer()
-    complete(nil, nil)
+    complete(.ok)
   }
 
   // MARK: - front and back

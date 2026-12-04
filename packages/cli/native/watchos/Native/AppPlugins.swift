@@ -5,7 +5,9 @@ import Foundation
 // handler for a plugin that calls into the bridge, for example:
 //
 //   runtime.registerPlugin("Greeter") { method, argsJson, complete in
-//     complete("{\"greeting\":\"hello\"}", nil) // or complete(nil, "error message")
+//     complete(.json("{\"greeting\":\"hello\"}"))
+//     // no result:  complete(.ok)
+//     // a failure:  complete(.fail(.invalidArgument, "Greeter.greet needs a name"))
 //   }
 //
 // and send an event to the plugin's JS listeners at any time with

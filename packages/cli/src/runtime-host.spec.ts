@@ -1,0 +1,615 @@
+import { spawnSync } from 'child_process'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { BRIDGE_FAILURES, WEAR_VERSIONS, formatFailure } from '@wearjs/core'
+import { buildDeviceBundle } from './commands/sync'
+import { getPlatformDefinition } from './platforms'
+import { capabilitySetting } from './platforms/shell-constants'
+
+/**
+ * The watchOS shell runtime executed on the Mac: the generated
+ * `WearRuntime.swift`, its render model, the shim and the vendored QuickJS,
+ * built for macOS against a `WatchKit` module that holds only the symbols the
+ * sources use. A harness creates the render model and the runtime as the app
+ * does, with `bootstrap.js` and `app/app.js` beside the executable, where
+ * `Bundle.main` finds them, and prints each render payload the model receives
+ * and each tap it sends; the runtime prints its own lines. The script is an
+ * app bundled and lowered to ES5 by the CLI's device bundle function.
+ *
+ * The build defines DEBUG, so the runtime prints the script's console lines
+ * and its errors. Elsewhere than macOS, or without Xcode, the cases are
+ * skipped.
+ */
+
+const root = path.resolve(__dirname, '../../..')
+
+/** Why the native build cannot run here, or undefined when it can. */
+const unavailable = (): string | undefined => {
+  if (process.platform !== 'darwin') return 'needs macOS'
+  for (const tool of ['clang', 'swiftc']) {
+    if (spawnSync('xcrun', ['--find', tool], { stdio: 'ignore' }).status !== 0) {
+      return `needs Xcode (xcrun --find ${tool} failed)`
+    }
+  }
+  return undefined
+}
+
+const reason = unavailable()
+const runIt = reason === undefined ? it : it.skip
+const named = (title: string): string =>
+  reason === undefined ? title : `${title} (skipped: ${reason})`
+
+/** The `WatchKit` symbols the runtime and the development channel use, and nothing else. */
+const WATCHKIT_STUB = String.raw`import Foundation
+
+public enum WKHapticType: Int {
+  case notification, directionUp, directionDown, success, failure, retry, start, stop, click
+}
+
+public final class WKInterfaceDevice {
+  private static let device = WKInterfaceDevice()
+  public static func current() -> WKInterfaceDevice { device }
+  public let name = "Mac"
+  public func play(_ type: WKHapticType) {}
+}
+
+public final class WKApplication {
+  public static let didBecomeActiveNotification = Notification.Name("WKApplicationDidBecomeActiveNotification")
+  public static let willResignActiveNotification = Notification.Name("WKApplicationWillResignActiveNotification")
+}
+`
+
+/**
+ * What the macOS SDK lacks or keeps elsewhere. Declarations of this module
+ * take the place of the imported ones of the same name:
+ * `performExpiringActivity` is unavailable on macOS, and the Storage plugin's
+ * `UserDefaults.standard` is a defaults file in the temporary directory, as
+ * the standard defaults of a bare executable would stay in the user's
+ * preferences after the run.
+ */
+const HOST_SHIMS = String.raw`import Foundation
+
+let hostDefaultsPath = ProcessInfo.processInfo.environment["WEAR_HOST_DEFAULTS"]!
+let hostDefaults = UserDefaults(suiteName: hostDefaultsPath)!
+
+extension UserDefaults {
+  static var standard: UserDefaults { hostDefaults }
+}
+
+extension ProcessInfo {
+  func performExpiringActivity(withReason reason: String, using block: @escaping @Sendable (Bool) -> Void) {
+    block(false)
+  }
+}
+`
+
+/**
+ * The harness: the render model and the runtime made as the app makes them.
+ * The first payload's "Start" button is tapped through the model, as the view
+ * taps it. Ends when a screen titled "done" arrives, or after the time limit
+ * given as its first argument.
+ */
+const HARNESS = String.raw`import Combine
+import Foundation
+
+setvbuf(stdout, nil, _IOLBF, 0)
+
+let limit = Double(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "") ?? 60
+let model = RenderModel()
+var tapped = false
+
+func json(_ value: [String: Any]) -> String {
+  let data = try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
+  return String(decoding: data, as: UTF8.self)
+}
+
+func finish(_ status: Int32) -> Never {
+  hostDefaults.removePersistentDomain(forName: hostDefaultsPath)
+  print("[host] exit \(status)")
+  exit(status)
+}
+
+let renders = model.$payload.sink { payload in
+  guard let payload = payload else { return }
+  var buttons: [[String: String]] = []
+  for node in payload.screen.body {
+    if case let .button(label, onTap, _, _, _) = node {
+      buttons.append(["label": label, "onTap": onTap])
+    }
+  }
+  let summary: [String: Any] = [
+    "renderId": payload.renderId ?? -1, "depth": payload.depth ?? -1,
+    "title": payload.screen.title ?? "", "buttons": buttons,
+  ]
+  print("[host render] \(json(summary))")
+  if !tapped, let start = buttons.first(where: { $0["label"] == "Start" }), let handler = start["onTap"] {
+    tapped = true
+    print("[host tap] \(json(["handlerId": handler, "renderId": payload.renderId ?? -1]))")
+    model.send(handlerId: handler, renderId: payload.renderId)
+  }
+  if payload.screen.title == "done" {
+    DispatchQueue.main.async { finish(0) }
+  }
+}
+
+DispatchQueue.main.asyncAfter(deadline: .now() + limit) {
+  print("[host] timeout")
+  finish(3)
+}
+
+model.startRuntimeIfNeeded()
+model.reportPhase("active")
+dispatchMain()
+`
+
+/** Text that must arrive unchanged: a quote, a backslash, U+2028, an emoji and a newline. */
+const TEXT = 'quote " backslash \\ separator \u2028 emoji \u{1F600} newline \n end'
+
+/** A string literal of `text` that holds ASCII only. */
+const asciiLiteral = (text: string): string =>
+  JSON.stringify(text).replace(
+    /[^\x20-\x7e]/g,
+    char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
+
+/** The app the harness runs. Each case reports one RESULT line through the console. */
+const APP = String.raw`
+import { createBridgePlugin, getBridgeInfo } from '@wearjs/core'
+import { defineApp, WButton, WScreen } from '@wearjs/ui'
+import { Storage } from '@wearjs/plugin-storage'
+import { PhoneLink } from '@wearjs/plugin-phone-link'
+
+const TEXT = ${asciiLiteral(TEXT)}
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+const settle = promise =>
+  promise.then(
+    value => ({ value: value === undefined ? null : value }),
+    error => ({ error: { code: error.code, message: error.message } }),
+  )
+
+async function cases() {
+  report('bridgeInfo', getBridgeInfo())
+
+  const storage = []
+  await Storage.set({ key: 'plain', value: 'a value' })
+  storage.push(await Storage.get({ key: 'plain' }))
+  await Storage.set({ key: 'other', value: 'kept until clear' })
+  await Storage.remove({ key: 'plain' })
+  storage.push(await Storage.get({ key: 'plain' }))
+  storage.push(await Storage.get({ key: 'other' }))
+  await Storage.clear()
+  storage.push(await Storage.get({ key: 'other' }))
+  report('storage', storage)
+
+  report('disabled', await settle(PhoneLink.isReachable()))
+  report('notImplemented', await settle(createBridgePlugin('Nowhere').call('ping')))
+
+  await Storage.set({ key: 'text', value: TEXT })
+  const text = (await Storage.get({ key: 'text' })).value
+  report('text', { same: text === TEXT, value: text })
+
+  let answered = 0
+  for (let i = 0; i < 300; i++) {
+    if ((await Storage.get({ key: 'text' })).value === TEXT) answered++
+  }
+  report('manyCalls', answered)
+  await Storage.clear()
+
+  setTimeout(() => {
+    report('timerFired', true)
+    app.setState({ phase: 'timer' })
+    Promise.reject(new Error('left without a handler'))
+    setTimeout(() => app.setState({ phase: 'done' }), 10)
+  }, 10)
+}
+
+const app = defineApp({
+  state: { phase: 'start' },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: state.phase,
+        body: [
+          WButton({
+            label: 'Start',
+            onTap: () => {
+              app.setState({ phase: 'tapped' })
+              cases().catch(error => report('failed', String(error)))
+            },
+          }),
+        ],
+      }),
+  },
+})
+app.start()
+`
+
+/**
+ * An app whose tap starts a promise chain that queues its next link without
+ * end (the callback does not return the promise), and arms a timer for the
+ * next entry, which renders the screen titled "done".
+ */
+const CHAIN_APP = String.raw`
+import { defineApp, WButton, WScreen } from '@wearjs/ui'
+
+let links = 0
+function again() {
+  links++
+  Promise.resolve().then(again)
+}
+
+const app = defineApp({
+  state: { phase: 'start' },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: state.phase,
+        body: [
+          WButton({
+            label: 'Start',
+            onTap: () => {
+              again()
+              setTimeout(() => {
+                console.log('RESULT ' + JSON.stringify({ name: 'nextEntry', value: links }))
+                app.setState({ phase: 'done' })
+              }, 0)
+            },
+          }),
+        ],
+      }),
+  },
+})
+app.start()
+`
+
+/** Copies a package's sources into the project's node_modules, as typescript-entry.spec.ts does. */
+const stagePackage = (project: string, name: string, from: string): void => {
+  const target = path.join(project, 'node_modules', '@wearjs', name)
+  fs.cpSync(path.join(root, 'packages', from, 'src'), target, {
+    recursive: true,
+    filter: source => !/\.(spec|type-test)\.ts$/.test(source),
+  })
+  fs.writeFileSync(
+    path.join(target, 'package.json'),
+    JSON.stringify({ name: `@wearjs/${name}`, version: '0.0.0', main: 'index.ts' }),
+  )
+}
+
+/** The generated watchOS sources the harness is built from. */
+const SWIFT_SOURCES = [
+  'WearRuntime.swift',
+  'RenderModel.swift',
+  'RenderTree.swift',
+  'WearPolicy.swift',
+  'WearBridgeTypes.swift',
+  'WearGenerated.swift',
+  'WearSnapshot.swift',
+  'WearDevChannel.swift',
+  'WearShellFingerprint.swift',
+  'AppPlugins.swift',
+]
+
+const xcrun = (args: string[], cwd: string): void => {
+  const run = spawnSync('xcrun', args, { cwd, encoding: 'utf8', timeout: 240_000 })
+  if (run.status !== 0) {
+    throw new Error(`xcrun ${args.slice(0, 3).join(' ')} failed:\n${run.stderr}${run.stdout}`)
+  }
+}
+
+interface Run {
+  lines: string[]
+  status: number | null
+}
+
+describe('watchos runtime executed on the host', () => {
+  let dir = ''
+  let host: Run = { lines: [], status: null }
+  let lowered: Run = { lines: [], status: null }
+  let limitMessage = ''
+
+  beforeAll(() => {
+    if (reason !== undefined) return
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-runtime-host-')))
+    const src = path.join(dir, 'src')
+    const quickjs = path.join(dir, 'quickjs')
+    const stub = path.join(dir, 'stub')
+    const objects = path.join(dir, 'objects')
+    const shims = path.join(dir, 'shims')
+    for (const folder of [src, quickjs, stub, objects, shims, path.join(dir, 'home')]) {
+      fs.mkdirSync(folder, { recursive: true })
+    }
+
+    const files = getPlatformDefinition('watchos').generate({
+      projectDir: '/p',
+      platformDir: '/p/platforms/watchos',
+      config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
+    })
+    let bootstrap = ''
+    for (const file of files) {
+      const name = path.basename(file.path)
+      if (file.path.startsWith('Vendor/quickjs/')) {
+        fs.writeFileSync(path.join(quickjs, name), file.content)
+      } else if (
+        SWIFT_SOURCES.includes(name) ||
+        ['WearShim.c', 'WearShim.h', 'WearBridging.h'].includes(name)
+      ) {
+        fs.writeFileSync(path.join(src, name), file.content)
+        if (name === 'WearShim.c') {
+          limitMessage = /#define WEAR_EVAL_LIMIT_MESSAGE "([^"]+)"/.exec(
+            file.content.toString(),
+          )![1]
+        }
+      } else if (file.path === 'Resources/bootstrap.js') {
+        bootstrap = file.content.toString()
+      }
+    }
+
+    // The apps, bundled from the package sources by the CLI's device bundle function.
+    const project = path.join(dir, 'project')
+    fs.mkdirSync(project)
+    stagePackage(project, 'core', 'core')
+    stagePackage(project, 'wearx', 'wearx')
+    stagePackage(project, 'ui', 'ui')
+    stagePackage(project, 'plugin-storage', 'plugins/storage')
+    stagePackage(project, 'plugin-phone-link', 'plugins/phone-link')
+    const bundle = (name: string, source: string): string => {
+      const entry = path.join(project, name)
+      fs.writeFileSync(entry, source)
+      return buildDeviceBundle(project, { entry })
+    }
+
+    // WatchKit: a static library and its module.
+    fs.writeFileSync(path.join(stub, 'WatchKit.swift'), WATCHKIT_STUB)
+    xcrun(
+      [
+        '-sdk',
+        'macosx',
+        'swiftc',
+        '-parse-as-library',
+        '-module-name',
+        'WatchKit',
+        '-emit-module',
+        '-emit-module-path',
+        path.join(stub, 'WatchKit.swiftmodule'),
+        '-emit-library',
+        '-static',
+        'WatchKit.swift',
+        '-o',
+        path.join(stub, 'libWatchKit.a'),
+      ],
+      stub,
+    )
+
+    // The engine, unoptimised, as a debug build compiles it, and the shim with
+    // its time limit and with the limit lowered to 200 ms.
+    const version = fs.readFileSync(path.join(quickjs, 'VERSION'), 'utf8').trim()
+    const cFlags = ['-O0', '-w', `-DCONFIG_VERSION="${version}"`, '-D_GNU_SOURCE', '-I', quickjs]
+    const cSources = fs
+      .readdirSync(quickjs)
+      .filter(name => name.endsWith('.c'))
+      .map(name => path.join(quickjs, name))
+    xcrun(['clang', '-c', ...cFlags, ...cSources], objects)
+    const shim = (name: string, flags: string[]): string => {
+      const object = path.join(shims, name)
+      xcrun(['clang', '-c', ...cFlags, ...flags, path.join(src, 'WearShim.c'), '-o', object], dir)
+      return object
+    }
+    const shimObject = shim('WearShim.o', [])
+    const loweredShimObject = shim('WearShim-lowered.o', [
+      '-DWEAR_EVAL_LIMIT_NS=((uint64_t)200 * 1000000ULL)',
+    ])
+
+    // The runtime, the harness and its shims, as a DEBUG build: one object,
+    // linked once with each shim.
+    fs.writeFileSync(path.join(src, 'HostShims.swift'), HOST_SHIMS)
+    fs.writeFileSync(path.join(src, 'main.swift'), HARNESS)
+    const swiftObject = path.join(dir, 'RuntimeHost.o')
+    xcrun(
+      [
+        '-sdk',
+        'macosx',
+        'swiftc',
+        '-c',
+        '-wmo',
+        '-Onone',
+        '-D',
+        'DEBUG',
+        '-module-name',
+        'RuntimeHost',
+        '-import-objc-header',
+        path.join(src, 'WearBridging.h'),
+        '-I',
+        src,
+        '-I',
+        stub,
+        ...[...SWIFT_SOURCES, 'HostShims.swift', 'main.swift'].map(name => path.join(src, name)),
+        '-o',
+        swiftObject,
+      ],
+      dir,
+    )
+    const engineObjects = fs.readdirSync(objects).map(name => path.join(objects, name))
+
+    /** Links the harness with `shimObject` into `folder`, beside bootstrap.js and app/app.js, and runs it. */
+    const runHost = (folder: string, shimObject: string, appBundle: string, limit: number): Run => {
+      fs.mkdirSync(path.join(folder, 'app'), { recursive: true })
+      fs.writeFileSync(path.join(folder, 'bootstrap.js'), bootstrap)
+      fs.writeFileSync(path.join(folder, 'app', 'app.js'), appBundle)
+      const binary = path.join(folder, 'wear-runtime-host')
+      xcrun(
+        [
+          '-sdk',
+          'macosx',
+          'swiftc',
+          swiftObject,
+          shimObject,
+          ...engineObjects,
+          '-L',
+          stub,
+          '-lWatchKit',
+          '-o',
+          binary,
+        ],
+        dir,
+      )
+      const run = spawnSync(binary, [String(limit)], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: (limit + 30) * 1000,
+        // No WEAR_DEV_* variable: the development channel stays off. The home
+        // folder, where the snapshot file goes, is in the temporary directory.
+        env: {
+          PATH: process.env.PATH ?? '/usr/bin:/bin',
+          HOME: path.join(dir, 'home'),
+          CFFIXED_USER_HOME: path.join(dir, 'home'),
+          TMPDIR: path.join(dir, 'home'),
+          WEAR_HOST_DEFAULTS: path.join(dir, 'defaults.plist'),
+        },
+      })
+      return { lines: `${run.stdout}${run.stderr}`.split('\n'), status: run.status }
+    }
+
+    host = runHost(path.join(dir, 'run'), shimObject, bundle('app.js', APP), 60)
+    lowered = runHost(
+      path.join(dir, 'lowered'),
+      loweredShimObject,
+      bundle('chain.js', CHAIN_APP),
+      30,
+    )
+  }, 300_000)
+
+  afterAll(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** The JSON after `prefix` on each line that starts with it. */
+  const linesOf = <T>(prefix: string): T[] =>
+    host.lines
+      .filter(line => line.startsWith(prefix))
+      .map(line => JSON.parse(line.slice(prefix.length)) as T)
+
+  interface Payload {
+    renderId: number
+    depth: number
+    title: string
+    buttons: { label: string; onTap: string }[]
+  }
+  const renders = (): Payload[] => linesOf<Payload>('[host render] ')
+  const result = (name: string, run: Run = host): unknown =>
+    run.lines
+      .filter(line => line.startsWith('[wear js] RESULT '))
+      .map(
+        line =>
+          JSON.parse(line.slice('[wear js] RESULT '.length)) as { name: string; value: unknown },
+      )
+      .find(entry => entry.name === name)?.value
+  const indexOf = (match: (line: string) => boolean): number => host.lines.findIndex(match)
+
+  runIt(named('runs the app to its last screen and exits'), () => {
+    expect({ status: host.status, last: host.lines.filter(Boolean).pop() }).toEqual({
+      status: 0,
+      last: '[host] exit 0',
+    })
+    expect(renders().map(payload => payload.title)).toEqual(['start', 'tapped', 'timer', 'done'])
+  })
+
+  runIt(named('reports the bridge versions of the script and of the shell'), () => {
+    expect(result('bridgeInfo')).toEqual({
+      version: WEAR_VERSIONS.bridge,
+      shellVersion: WEAR_VERSIONS.bridge,
+    })
+  })
+
+  runIt(named('answers Storage calls through the native handler'), () => {
+    expect(result('storage')).toEqual([
+      { value: 'a value' },
+      { value: null },
+      { value: 'kept until clear' },
+      { value: null },
+    ])
+  })
+
+  runIt(named('rejects with the code and the message of the failure tables'), () => {
+    const { disabled, notImplemented } = BRIDGE_FAILURES.specs
+    expect(result('disabled')).toEqual({
+      error: {
+        code: disabled.code,
+        message: formatFailure(disabled.message, {
+          plugin: 'PhoneLink',
+          setting: capabilitySetting('phoneLink'),
+        }),
+      },
+    })
+    expect(result('notImplemented')).toEqual({
+      error: {
+        code: notImplemented.code,
+        message: formatFailure(notImplemented.message, {
+          plugin: 'Nowhere',
+          method: 'ping',
+          platform: 'watchos',
+        }),
+      },
+    })
+  })
+
+  runIt(named('passes text through the bridge unchanged'), () => {
+    expect(result('text')).toEqual({ same: true, value: TEXT })
+  })
+
+  runIt(named('answers 300 awaited calls in a row'), () => {
+    expect(result('manyCalls')).toBe(300)
+  })
+
+  runIt(named('fires a timer whose render arrives'), () => {
+    expect(result('timerFired')).toBe(true)
+    expect(renders().some(payload => payload.title === 'timer')).toBe(true)
+  })
+
+  runIt(named('runs the handler of a tap sent with the render id of its payload'), () => {
+    const [first, second] = renders()
+    const button = first.buttons.find(node => node.label === 'Start')
+    expect(linesOf('[host tap] ')).toEqual([{ handlerId: button?.onTap, renderId: first.renderId }])
+    expect(second.title).toBe('tapped')
+    expect(second.renderId).toBeGreaterThan(first.renderId)
+  })
+
+  runIt(named('reports an unhandled rejection and goes on'), () => {
+    const errors = host.lines.filter(line => line.startsWith('[wear js error]'))
+    expect(errors).toEqual([
+      '[wear js error] Unhandled promise rejection: Error: left without a handler',
+    ])
+    const reported = indexOf(line => line.startsWith('[wear js error]'))
+    const done = indexOf(
+      line => line.startsWith('[host render] ') && line.includes('"title":"done"'),
+    )
+    expect(reported).toBeGreaterThan(-1)
+    expect(done).toBeGreaterThan(reported)
+  })
+
+  runIt(
+    named('stops a self-queueing promise chain at the lowered limit and runs the next entry'),
+    () => {
+      expect(lowered.status).toBe(0)
+      const errors = lowered.lines.filter(line => line.startsWith('[wear js error]'))
+      // The tap's entry and each later one end at their own limit: the job the
+      // chain left queued runs in the next entry, after the entry's own call.
+      expect(errors.length).toBeGreaterThanOrEqual(1)
+      expect(new Set(errors)).toEqual(new Set([`[wear js error] ${limitMessage}`]))
+      const tap = lowered.lines.findIndex(line => line.startsWith('[host tap] '))
+      const firstError = lowered.lines.findIndex(line => line.startsWith('[wear js error]'))
+      const next = lowered.lines.findIndex(line => line.includes('"name":"nextEntry"'))
+      expect(tap).toBeLessThan(firstError)
+      expect(firstError).toBeLessThan(next)
+      expect(result('nextEntry', lowered)).toBeGreaterThan(1)
+      expect(
+        lowered.lines
+          .filter(line => line.startsWith('[host render] '))
+          .map(
+            line => (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title,
+          ),
+      ).toEqual(['start', 'done'])
+    },
+  )
+})

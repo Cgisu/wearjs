@@ -10,6 +10,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearSignInModelTest {
+  private fun failure(result: WearResult): WearFailure = (result as WearResult.Failure).failure
+
+  private fun json(result: WearResult): String = (result as WearResult.Success).json!!
+
+  private fun native(message: String) = WearFailure(WearErrorCode.NATIVE_ERROR, message)
 
   private fun jwt(payload: String): String {
     val encoder = Base64.getUrlEncoder().withoutPadding()
@@ -51,11 +56,14 @@ class WearSignInModelTest {
     assertNull(WearSignInModel.hostNotAllowed(url, listOf("*.example.com")))
     assertNull(WearSignInModel.hostNotAllowed("https://LOGIN.example.com./a", listOf("login.example.com")))
     assertEquals(
-      "SignIn.signInWithWeb: host login.example.com is not in network.allow",
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "SignIn.signInWithWeb: host login.example.com is not in network.allow"),
       WearSignInModel.hostNotAllowed(url, listOf("api.example.com")),
     )
     assertEquals(
-      "SignIn.signInWithWeb: host login.example.com.evil.test is not in network.allow",
+      WearFailure(
+        WearErrorCode.INVALID_ARGUMENT,
+        "SignIn.signInWithWeb: host login.example.com.evil.test is not in network.allow",
+      ),
       WearSignInModel.hostNotAllowed("https://login.example.com.evil.test/", listOf("*.example.com")),
     )
     assertEquals(WearSignInModel.invalid("signInWithWeb"), WearSignInModel.hostNotAllowed("https:///x", listOf("a.example.com")))
@@ -94,27 +102,29 @@ class WearSignInModelTest {
   fun theResponseIsCheckedForTheStateFirst() {
     val base = "https://wear.googleapis.com/3p_auth/com.example.app"
     val ok = WearSignInModel.webOutcome("$base?code=c%2B1&state=s-1", "s-1", "v", base)
-    assertNull(ok.error)
-    val result = JSONObject(ok.result!!)
+    val result = JSONObject(json(ok))
     assertEquals("c+1", result.getString("code"))
     assertEquals("v", result.getString("codeVerifier"))
     assertEquals(base, result.getString("redirectUri"))
     assertEquals("s-1", result.getString("state"))
     assertEquals(
-      WearSignInModel.STATE_MISMATCH,
-      WearSignInModel.webOutcome("$base?error=access_denied&state=other", "s-1", "v", base).error,
+      native("SignIn.signInWithWeb failed: the state in the response does not match"),
+      failure(WearSignInModel.webOutcome("$base?error=access_denied&state=other", "s-1", "v", base)),
     )
-    assertEquals(WearSignInModel.STATE_MISMATCH, WearSignInModel.webOutcome("$base?code=c", "s-1", "v", base).error)
+    assertEquals(WearSignInModel.STATE_MISMATCH, failure(WearSignInModel.webOutcome("$base?code=c", "s-1", "v", base)))
     assertEquals(
-      "SignIn.signInWithWeb failed: access_denied",
-      WearSignInModel.webOutcome("$base?error=access_denied&state=s-1", "s-1", "v", base).error,
+      native("SignIn.signInWithWeb failed: access_denied"),
+      failure(WearSignInModel.webOutcome("$base?error=access_denied&state=s-1", "s-1", "v", base)),
     )
-    assertEquals(WearSignInModel.NO_CODE, WearSignInModel.webOutcome("$base?state=s-1&code=", "s-1", "v", base).error)
-    assertEquals(WearSignInModel.NO_CODE, WearSignInModel.webOutcome(null, "s-1", "v", base).error)
-    val long = WearSignInModel.webOutcome("$base?state=s&error=" + "e".repeat(300), "s", "v", base).error!!
+    assertEquals(
+      native("SignIn.signInWithWeb failed: the response has no code"),
+      failure(WearSignInModel.webOutcome("$base?state=s-1&code=", "s-1", "v", base)),
+    )
+    assertEquals(WearSignInModel.NO_CODE, failure(WearSignInModel.webOutcome(null, "s-1", "v", base)))
+    val long = failure(WearSignInModel.webOutcome("$base?state=s&error=" + "e".repeat(300), "s", "v", base)).message
     assertEquals("SignIn.signInWithWeb failed: ".length + WearSignInModel.MAX_ERROR_LENGTH, long.length)
     // The first value of a repeated parameter counts.
-    assertEquals("c1", JSONObject(WearSignInModel.webOutcome("$base?state=s&code=c1&code=c2", "s", "v", base).result!!).getString("code"))
+    assertEquals("c1", JSONObject(json(WearSignInModel.webOutcome("$base?state=s&code=c1&code=c2", "s", "v", base))).getString("code"))
   }
 
   @Test
@@ -148,18 +158,43 @@ class WearSignInModelTest {
   @Test
   fun failuresHaveNamedMessages() {
     val m = "signInWithPassword"
-    assertEquals("SignIn.signInWithPassword failed: cancelled", WearSignInModel.credentialError(m, WearSignInModel.Failure.CANCELLED, "X"))
-    assertEquals("SignIn.signInWithPassword failed: no saved credential", WearSignInModel.credentialError(m, WearSignInModel.Failure.NO_CREDENTIAL, "X"))
     assertEquals(
-      "SignIn.signInWithPassword failed: Credential Manager is not available on this watch",
+      WearFailure(WearErrorCode.CANCELLED, "SignIn.signInWithPassword failed: cancelled"),
+      WearSignInModel.credentialError(m, WearSignInModel.Failure.CANCELLED, "X"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.signInWithPassword failed: no saved credential"),
+      WearSignInModel.credentialError(m, WearSignInModel.Failure.NO_CREDENTIAL, "X"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.signInWithPassword failed: Credential Manager is not available on this watch"),
       WearSignInModel.credentialError(m, WearSignInModel.Failure.NO_PROVIDER, "X"),
     )
-    assertEquals("SignIn.signInWithPassword failed: interrupted, try again", WearSignInModel.credentialError(m, WearSignInModel.Failure.INTERRUPTED, "X"))
-    assertEquals("SignIn.signInWithPassword failed: GetCredentialUnknownException", WearSignInModel.credentialError(m, WearSignInModel.Failure.OTHER, "GetCredentialUnknownException"))
-    assertEquals("SignIn.signInWithWeb failed: the phone is not reachable", WearSignInModel.remoteError(WearSignInModel.REMOTE_ERROR_PHONE_UNAVAILABLE))
-    assertEquals("SignIn.signInWithWeb failed: the phone cannot open the sign-in page", WearSignInModel.remoteError(WearSignInModel.REMOTE_ERROR_UNSUPPORTED))
-    assertEquals("SignIn.signInWithWeb failed: error 7", WearSignInModel.remoteError(7))
-    assertEquals("SignIn.signInWithWeb failed: a sign-in is already in progress", WearSignInModel.inProgress("signInWithWeb"))
+    assertEquals(
+      native("SignIn.signInWithPassword failed: interrupted, try again"),
+      WearSignInModel.credentialError(m, WearSignInModel.Failure.INTERRUPTED, "X"),
+    )
+    assertEquals(
+      native("SignIn.signInWithPassword failed: GetCredentialUnknownException"),
+      WearSignInModel.credentialError(m, WearSignInModel.Failure.OTHER, "GetCredentialUnknownException"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.signInWithWeb failed: the phone is not reachable"),
+      WearSignInModel.remoteError(WearSignInModel.REMOTE_ERROR_PHONE_UNAVAILABLE),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.signInWithWeb failed: the phone cannot open the sign-in page"),
+      WearSignInModel.remoteError(WearSignInModel.REMOTE_ERROR_UNSUPPORTED),
+    )
+    assertEquals(native("SignIn.signInWithWeb failed: error 7"), WearSignInModel.remoteError(7))
+    assertEquals(
+      native("SignIn.signInWithWeb failed: a sign-in is already in progress"),
+      WearSignInModel.inProgress("signInWithWeb"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "SignIn.signInWithWeb failed: invalid arguments"),
+      WearSignInModel.invalid("signInWithWeb"),
+    )
   }
 
   @Test

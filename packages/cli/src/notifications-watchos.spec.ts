@@ -1,4 +1,4 @@
-import { PENDING_LIMIT_MESSAGE } from '../../plugins/notifications/src/index'
+import { NOTIFICATIONS_FAILURES } from '../../plugins/notifications/src/failures'
 import { getPlatformDefinition } from './platforms'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
@@ -28,6 +28,12 @@ const text = (files: Files, suffix: string): string => {
   return file.content.toString()
 }
 
+/** The entry of WearGenerated.disabledPlugins that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}: ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'if let setting = WearGenerated.disabledPlugins[plugin] {'
+
 const TIME_SENSITIVE = 'com.apple.developer.usernotifications.time-sensitive: true'
 
 describe('notifications capability off, watchOS', () => {
@@ -36,7 +42,10 @@ describe('notifications capability off, watchOS', () => {
     expect(find(files, 'WearNotifications.swift')).toBeUndefined()
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).not.toContain('registerNotificationsPlugin')
-    expect(runtime).toContain('"Notifications": "notifications"')
+    expect(text(files, 'WearGenerated.swift')).toContain(
+      disabledEntry('Notifications', 'notifications'),
+    )
+    expect(runtime).toContain(READS_DISABLED)
     const app = text(files, 'WearApp.swift')
     expect(app).not.toContain('WearNotifications')
     expect(app).not.toContain('WKApplicationDelegateAdaptor')
@@ -64,7 +73,7 @@ describe('notifications capability on, watchOS', () => {
     expect(runtime).toContain('registerNotificationsPlugin()')
     expect(runtime).toContain('registerPlugin("Notifications")')
     expect(runtime).toContain('emitPluginEvent("Notifications", "actions", dataJson: "{}")')
-    expect(runtime).not.toContain('"Notifications": "notifications"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"Notifications":')
     expect(source).toContain('case "takeActions"')
     expect(source).toContain('static let heldLimit = 20')
   })
@@ -86,7 +95,9 @@ describe('notifications capability on, watchOS', () => {
     expect(source).toContain('hash = (hash ^ UInt32(byte)) &* 16777619')
     expect(source).toContain('identifier: id + "|" + $0.id')
     expect(source).toContain('options: [.foreground]')
-    expect(source).toContain('wear.notifications.categories')
+    expect(source).toContain('static let categoriesKey = "wearjs.notifications.categories"')
+    // The key of an earlier unreleased shell is not migrated any more.
+    expect(source).not.toContain('wear.notifications.categories')
   })
 
   it('maps priority to the interruption level and the permission states', () => {
@@ -99,8 +110,11 @@ describe('notifications capability on, watchOS', () => {
   })
 
   it('uses the pending-limit message of the JS plugin', () => {
+    const pendingLimit = NOTIFICATIONS_FAILURES.error('pendingLimit')
+    expect(pendingLimit.code).toBe('INVALID_ARGUMENT')
+    expect(source).toContain('if kept + later > Self.pendingLimit {')
     expect(source).toContain(
-      `static let pendingLimitMessage = ${JSON.stringify(PENDING_LIMIT_MESSAGE)}`,
+      `complete(.fail(.invalidArgument, ${JSON.stringify(pendingLimit.message)}))`,
     )
     expect(source).toContain('static let pendingLimit = 64')
   })
@@ -252,7 +266,9 @@ describe('push capability, watchOS', () => {
     expect(source).toContain(
       'Notifications.registerForPush failed: no answer from the push service within',
     )
-    expect(source).toContain('Self.failure("Notifications.registerForPush failed", error)')
+    expect(source).toContain(
+      'self.finishPush(.fail(Self.code(of: error), "Notifications.registerForPush failed: \\(error.localizedDescription)"))',
+    )
     expect(source).toContain('pushWaiters = []')
     expect(source).toContain(
       'DispatchQueue.main.async { WKApplication.shared().registerForRemoteNotifications() }',
@@ -266,7 +282,8 @@ describe('push capability, watchOS', () => {
   })
 
   it('generates no push code and rejects with the exact message when push is off', () => {
-    expect(plain).toContain(DISABLED.replace(/"/g, '\\"'))
+    expect(NOTIFICATIONS_FAILURES.error('pushDisabled').message).toBe(DISABLED)
+    expect(plain).toContain(`complete(.fail(.disabled, ${JSON.stringify(DISABLED)}))`)
     for (const word of ['pushToken', 'WKApplication', 'import WatchKit', 'push-token.json']) {
       expect(plain).not.toContain(word)
     }

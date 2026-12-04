@@ -56,6 +56,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@wearjs/core':
+        specifier: workspace:^
+        version: link:../core
       '@wearjs/devtools':
         specifier: workspace:^
         version: link:../devtools

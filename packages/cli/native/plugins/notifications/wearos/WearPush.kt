@@ -16,21 +16,26 @@ internal object WearPush {
 
   private val main = Handler(Looper.getMainLooper())
   private var token: String? = null
-  private val waiters = ArrayList<(String?, String?) -> Unit>()
+  private val waiters = ArrayList<WearCompletion>()
   private var timeout: Runnable? = null
 
   fun tokenFile(context: Context): File = File(context.filesDir, "wearjs/push-token.json")
 
   /** Main thread. Answers at once when a token arrived in this process; otherwise asks and waits. */
-  fun request(complete: (String?, String?) -> Unit) {
+  fun request(complete: WearCompletion) {
     token?.let {
-      complete(WearPushToken.answer(it), null)
+      complete(WearResult.json(WearPushToken.answer(it)))
       return
     }
     waiters.add(complete)
     if (waiters.size > 1) return
     val expire = Runnable {
-      finish(null, "Notifications.registerForPush failed: no answer from the push service within $TIMEOUT_SECONDS seconds")
+      finish(
+        WearResult.fail(
+          WearErrorCode.TIMEOUT,
+          "Notifications.registerForPush failed: no answer from the push service within $TIMEOUT_SECONDS seconds"
+        ),
+      )
     }
     timeout = expire
     main.postDelayed(expire, TIMEOUT_SECONDS * 1000L)
@@ -68,19 +73,24 @@ internal object WearPush {
 
   private fun accept(value: String) {
     token = value
-    finish(WearPushToken.answer(value), null)
+    finish(WearResult.json(WearPushToken.answer(value)))
   }
 
   private fun fail(error: Exception) {
-    finish(null, "Notifications.registerForPush failed: " + (error.message ?: error.javaClass.simpleName))
+    finish(
+      WearResult.fail(
+        WearErrorCode.NATIVE_ERROR,
+        "Notifications.registerForPush failed: ${error.message ?: error.javaClass.simpleName}"
+      ),
+    )
   }
 
-  private fun finish(data: String?, error: String?) {
+  private fun finish(result: WearResult) {
     timeout?.let { main.removeCallbacks(it) }
     timeout = null
     val done = ArrayList(waiters)
     waiters.clear()
-    for (waiter in done) waiter(data, error)
+    for (waiter in done) waiter(result)
   }
 }
 

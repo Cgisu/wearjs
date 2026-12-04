@@ -153,3 +153,5 @@ export const SecureStorage = registerPlugin<SecureStoragePlugin>('SecureStorage'
   wearos: () => new BridgeSecureStorage(),
   dev: () => new DevSecureStorage(),
 })
+
+export { SECURE_STORAGE_FAILURES } from './failures'

@@ -5,13 +5,7 @@
  * bytecode generation, and glance-sized apps do not need a JIT.
  */
 
-import { normalizeAllowList } from '../network-policy'
-import {
-  DEFAULT_CAPABILITIES,
-  capabilityFlags,
-  disabledPlugins,
-  type ShellCapabilities,
-} from './capabilities'
+import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { kotlinIconCases, kotlinIconImports, pathIconProperty, pathIcons } from './icon-table'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
@@ -46,29 +40,40 @@ export const mainActivityKt = (
     packageName,
   )
 
+/**
+ * The runtime. The project's values it reads (the network allow list, the
+ * plugins that are off) are in the generated constants file
+ * (`shell-constants.ts`), so this file depends on the capabilities only.
+ */
 export const wearRuntimeKt = (
   packageName: string = SHELL_PACKAGE,
   capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
-  allowedHosts: string[] = [],
 ): string =>
   withKotlinPackage(
-    renderNativeFile('wearos/main/WearRuntime.kt', {
-      flags: capabilityFlags(capabilities),
+    renderNativeFile('wearos/main/WearRuntime.kt', { flags: capabilityFlags(capabilities) }),
+    packageName,
+  )
+
+/**
+ * The Rhino engine entry points: the context factory with the sandbox and
+ * the limits, the evaluation of a script file, the call of a global function
+ * by reference, and the drain of promise jobs. No Android class is used, so
+ * the JVM tests run the code the app runs.
+ */
+export const wearEngineKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(
+    renderNativeFile('wearos/main/WearEngine.kt', {
       tokens: {
-        NETWORK_ALLOW: normalizeAllowList(allowedHosts)
-          .map(h => JSON.stringify(h))
-          .join(', '),
-        DISABLED_PLUGINS: disabledPlugins(capabilities)
-          .map(
-            ([plugin, capability]) => `${JSON.stringify(plugin)} to ${JSON.stringify(capability)}`,
-          )
-          .join(', '),
         MAX_INTERPRETER_DEPTH: String(MAX_INTERPRETER_DEPTH),
         STACK_OVERFLOW_MESSAGE,
       },
     }),
     packageName,
   )
+
+/** The result type of plugin handlers and the code of an exception; plain JVM. */
+export const wearBridgeTypesKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/main/WearBridgeTypes.kt'), packageName)
 
 export const renderModelKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(

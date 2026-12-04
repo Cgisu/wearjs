@@ -132,6 +132,8 @@ A device session connects the dev page to an app that runs on a simulator, an em
 
 When a session exists, the page shows a target selector. With a device selected, the stage mirrors the device's screen, taps and back in the mirror go to the device, and the inspector follows that session. When the selected session ends, the page returns to the web preview.
 
+The app and the tools work together only when they speak the same developer-tools protocol and render-tree schema version. A session of another version is still listed, and the inspector shows a banner across its panels with the reason. For another developer-tools protocol the inspector reads nothing after the app's hello, Refresh is off, and the server answers a command for the session with HTTP 409 instead of delivering it. For another schema the events are shown, and the Tree panel shows the message instead of a tree.
+
 ### Targets
 
 `wear dev --target <platform>` starts the server and then builds, installs, and launches a development build.
@@ -160,6 +162,7 @@ With `--target` or `--devices`, saving a source file updates the running app wit
 
 - Time to appear: the rebuild and lowering take a fraction of a second for a typical app. Over HTTP the app is told within its poll, so the restart follows at once. On a physical Apple Watch the app looks for command files every 500 ms (and when the Mac posts a notification) while it is active, and each `devicectl` copy takes about as long as one command; plan on a few seconds in total.
 - A reload for an older build is never delivered after a newer one: a queued reload is replaced by the next one, and the CLI skips a build that a newer one overtook.
+- A reload goes only to an app built from the project's native side as it is now. A development build carries a shell fingerprint, a hash of the files `wear sync` generates into the platform, and sends it in its hello (on a physical Apple Watch, in its ready line). When `wear.config.json`, a plugin package, an image or the CLI changed after the app was built, the server computes another value, the app keeps its script, and the terminal and the Console panel say `The app on <device> was built from an older native project than this one (wear.config.json, a plugin or the CLI changed since). Run "wear run <platform>" to rebuild and install it; the running script was left as it is.` Run `wear run <platform>`, or restart `wear dev --target`, to install a new build.
 - State is not preserved. A reload starts the script again from its first screen: navigation, store values and timers of the old script are gone. Plugin data that is stored natively (for example Storage) stays.
 - A watch whose display is off suspends the app, so the reload is applied when the app is active again; the terminal line for a physical watch says so.
 - When the new bundle throws while it loads, the app shows a plain "Reload failed" screen and reports the error to the terminal and the Console panel. The next successful reload recovers.

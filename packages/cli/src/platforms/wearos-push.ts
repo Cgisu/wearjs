@@ -17,10 +17,6 @@ export { FIREBASE_BOM_VERSION } from '../plugins/builtin/notifications'
 /** Where the shell keeps the Firebase client configuration, inside the app module. */
 export const GOOGLE_SERVICES_TARGET = 'app/google-services.json'
 
-/** The exact rejection of registerForPush when the capability is off (the same text as watchOS). */
-export const PUSH_DISABLED_MESSAGE =
-  'Notifications.registerForPush is disabled: set "capabilities": { "push": true } in wear.config.json and run wear sync'
-
 /** Pure: org.json and java.io only, so JVM tests cover it. */
 export const wearPushModelKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('plugins/notifications/wearos/WearPushModel.kt'), packageName)

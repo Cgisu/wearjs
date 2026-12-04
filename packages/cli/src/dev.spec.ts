@@ -8,6 +8,7 @@ import * as path from 'path'
 import { initProject } from './commands/init'
 import { parsePageCommand, startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
+import { devtoolsMismatchMessage } from './commands/dev-sessions'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 15000
@@ -979,6 +980,31 @@ describe('wear dev device sessions', () => {
       expect(body.pollMs).toBe(1234)
       expect(await hello(server, 'a')).toBe(body.sessionId)
       expect(await hello(server, 'b')).not.toBe(body.sessionId)
+    },
+    WAIT,
+  )
+
+  it(
+    'refuses a command to a session of another developer-tools protocol with the message the inspector shows',
+    async () => {
+      const { server, token, origin } = await start()
+      const session = await hello(server, 'old-app', { protocolVersion: 2 })
+      expect(server.sessions.list().map(item => item.id)).toContain(session)
+      const res = await request(
+        server,
+        `/__wear/sessions/commands?token=${token}&session=${session}`,
+        {
+          method: 'POST',
+          headers: { Origin: origin },
+          body: JSON.stringify({ type: 'back' }),
+        },
+      )
+      expect(res.status).toBe(409)
+      expect(JSON.parse(res.body)).toEqual({
+        error: 'incompatible-session',
+        message: devtoolsMismatchMessage(2),
+      })
+      expect(server.sessions.stats(session)).toMatchObject({ queued: 0 })
     },
     WAIT,
   )

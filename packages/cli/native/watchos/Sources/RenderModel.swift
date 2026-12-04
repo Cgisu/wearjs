@@ -98,12 +98,28 @@ final class RenderModel: ObservableObject {
 
   /// Development builds only: what the screen says when the new script did not load.
   func showReloadFailure() {
-    let json = #"{"version":1,"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"#
+    let json = #"{"version":\#(WearGenerated.schemaVersion),"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"#
     if let payload = try? JSONDecoder().decode(RenderPayload.self, from: Data(json.utf8)) {
       apply(payload)
     }
   }
 #endif
+
+  /// The protocol the script reported it does not share with this shell, if
+  /// any; the mismatch screen reads it.
+  private(set) var incompatibleProtocol: String?
+
+  /// Records that the script speaks another version of `protocolName` than
+  /// this shell, and logs it: the whole message in debug builds, the protocol
+  /// alone in release builds, which print no script-provided text. Main thread.
+  func recordIncompatible(_ protocolName: String, message: String) {
+    incompatibleProtocol = protocolName
+#if DEBUG
+    print("[wear] \(message)")
+#else
+    print("[wear] incompatible \(protocolName) protocol")
+#endif
+  }
 
   func send(handlerId: String, value: String? = nil, renderId: Int? = nil) {
     runtime?.sendAction(handlerId: handlerId, value: value, renderId: renderId)

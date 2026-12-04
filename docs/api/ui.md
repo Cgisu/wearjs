@@ -403,8 +403,11 @@ The largest snapshot the runtime saves, in bytes of UTF-8.
 ### `SCHEMA_VERSION`
 
 ```ts
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION: number
 ```
+
+The version of this schema (`WEAR_VERSIONS.schema` of `@wearjs/core`). A
+renderer draws a payload only when its `version` equals this number.
 
 ### `TEXT_ROLES`
 
@@ -430,7 +433,8 @@ The payload native sends back when the user acts.
 
 - `handlerId`: Handler id from the tree, or the reserved `__back` action.
 - `value`: e.g. the selected list item id.
-- `renderId`: The `renderId` of the render this action came from, when the shell sent one.
+- `renderId`: The `renderId` of the render this action came from. An action without
+  one is dropped as stale.
 
 ### `AppContext`
 
@@ -755,8 +759,7 @@ The payload sent to the native renderer on every render.
 - `renderId`: Monotonic id of this render. Renderers echo it with each action so JS can
   route the action to the handlers of the tree the user actually tapped.
 - `depth`: Number of screens below this one on the navigation stack (0 at the root).
-  Renderers use it to mirror the stack with native navigation; absent from
-  older apps.
+  Renderers use it to mirror the stack with native navigation.
 
 ### `RestoreOptions`
 

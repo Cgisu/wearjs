@@ -7,9 +7,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** The JSON text of a success, or null. */
+private val WearResult.result: String? get() = (this as? WearResult.Success)?.json
+
+/** The message of a failure, or null. */
+private val WearResult.error: String? get() = (this as? WearResult.Failure)?.failure?.message
+
 class WearAttestationModelTest {
 
-  private class Run(val outcome: AttestationOutcome, val requests: Int, val prepares: Int)
+  private class Run(val outcome: WearResult, val requests: Int, val prepares: Int)
 
   /**
    * Runs one assert against scripted answers: a String is a token, an Int an
@@ -18,7 +24,7 @@ class WearAttestationModelTest {
   private fun assertWith(requests: List<Any>, prepares: List<Int?> = emptyList()): Run {
     var requested = 0
     var prepared = 0
-    val settled = mutableListOf<AttestationOutcome>()
+    val settled = mutableListOf<WearResult>()
     AttestationAssertFlow(
       request = { onToken, onError ->
         val answer = requests[requested++]
@@ -108,11 +114,22 @@ class WearAttestationModelTest {
       7 to "error 7",
     )
     for ((code, text) in expected) {
-      assertEquals("Attestation.assert failed: $text", WearAttestationModel.failure("assert", code))
+      assertEquals("Attestation.assert failed: $text", WearAttestationModel.failure("assert", code).message)
     }
-    assertEquals("Attestation.prepare failed: error unknown", WearAttestationModel.failure("prepare", null))
     assertEquals(
-      "Attestation.prepare failed: the cloud project number is not valid",
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.prepare failed: error unknown"),
+      WearAttestationModel.failure("prepare", null),
+    )
+    assertEquals(WearErrorCode.UNAVAILABLE, WearAttestationModel.failure("assert", -1).code)
+    assertEquals(WearErrorCode.UNAVAILABLE, WearAttestationModel.failure("assert", -3).code)
+    assertEquals(WearErrorCode.UNAVAILABLE, WearAttestationModel.failure("assert", -8).code)
+    assertEquals(WearErrorCode.UNAVAILABLE, WearAttestationModel.failure("assert", -2).code)
+    assertEquals(WearErrorCode.UNAVAILABLE, WearAttestationModel.failure("assert", -6).code)
+    assertEquals(WearErrorCode.NATIVE_ERROR, WearAttestationModel.failure("assert", -5).code)
+    assertEquals(WearErrorCode.INVALID_ARGUMENT, WearAttestationModel.failure("assert", -17).code)
+    assertEquals(WearErrorCode.NATIVE_ERROR, WearAttestationModel.failure("assert", 7).code)
+    assertEquals(
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "Attestation.prepare failed: the cloud project number is not valid"),
       WearAttestationModel.failure("prepare", WearAttestationModel.CLOUD_PROJECT_NUMBER_IS_INVALID),
     )
   }
@@ -139,11 +156,26 @@ class WearAttestationModelTest {
 
   @Test
   fun theOtherMessagesNameTheMethod() {
-    assertEquals("Attestation.createKey failed: not available on Wear OS", WearAttestationModel.notAvailable("createKey"))
-    assertEquals("Attestation.assert failed: invalid arguments", WearAttestationModel.invalid("assert"))
-    assertEquals("Attestation.prepare failed: cancelled", WearAttestationModel.cancelled("prepare"))
-    assertEquals("Attestation.assert failed: the app is closing", WearAttestationModel.closing("assert"))
-    assertEquals("Attestation.assert failed: call prepare first", WearAttestationModel.NOT_PREPARED)
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.createKey failed: not available on Wear OS"),
+      WearAttestationModel.notAvailable("createKey"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "Attestation.assert failed: invalid arguments"),
+      WearAttestationModel.invalid("assert"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.CANCELLED, "Attestation.prepare failed: cancelled"),
+      WearAttestationModel.cancelled("prepare"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.assert failed: the app is closing"),
+      WearAttestationModel.closing("assert"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.assert failed: call prepare first"),
+      WearAttestationModel.NOT_PREPARED,
+    )
   }
 
   @Test
@@ -214,7 +246,7 @@ class WearAttestationModelTest {
 
   @Test
   fun anAnswerThatComesTwiceSettlesOnce() {
-    val settled = mutableListOf<AttestationOutcome>()
+    val settled = mutableListOf<WearResult>()
     AttestationAssertFlow(
       request = { onToken, onError ->
         onToken("first")
@@ -232,14 +264,14 @@ class WearAttestationModelTest {
   fun waitingCallsSettleOnceAndAReloadDropsThem() {
     val calls = AttestationCalls()
     val answers = mutableListOf<String>()
-    val prepare = calls.add("prepare") { result, error -> answers.add("prepare " + result + " " + error) }
-    val assertion = calls.add("assert") { result, error -> answers.add("assert " + result + " " + error) }
+    val prepare = calls.add("prepare") { answer -> answers.add("prepare " + answer.result + " " + answer.error) }
+    val assertion = calls.add("assert") { answer -> answers.add("assert " + answer.result + " " + answer.error) }
     assertEquals(2, calls.size)
-    assertTrue(calls.settle(prepare, AttestationOutcome(null, null)))
-    assertFalse(calls.settle(prepare, AttestationOutcome(null, "late")))
+    assertTrue(calls.settle(prepare, WearResult.ok))
+    assertFalse(calls.settle(prepare, WearResult.fail(WearErrorCode.NATIVE_ERROR, "late")))
     assertEquals(listOf("prepare null null"), answers)
 
-    val second = calls.add("prepare") { result, error -> answers.add("second " + result + " " + error) }
+    val second = calls.add("prepare") { answer -> answers.add("second " + answer.result + " " + answer.error) }
     calls.dropAll()
     assertEquals(0, calls.size)
     assertEquals(
@@ -251,8 +283,8 @@ class WearAttestationModelTest {
       answers,
     )
     // Answers that arrive after the reload settle nothing.
-    assertFalse(calls.settle(assertion, AttestationOutcome("{}", null)))
-    assertFalse(calls.settle(second, AttestationOutcome(null, null)))
+    assertFalse(calls.settle(assertion, WearResult.json("{}")))
+    assertFalse(calls.settle(second, WearResult.ok))
     calls.dropAll()
     assertEquals(3, answers.size)
   }

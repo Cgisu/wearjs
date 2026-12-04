@@ -23,9 +23,13 @@ import {
   renderTreeScreenKt,
   renderWearIconsKt,
   SHELL_PACKAGE,
+  wearBridgeTypesKt,
+  wearEngineKt,
   wearRuntimeKt,
   wearSnapshotKt,
 } from './wearos-kotlin'
+import { shellConstants, wearGeneratedKt } from './shell-constants'
+import { withShellFingerprint } from './shell-fingerprint'
 import {
   devChannelTestKt,
   devChannelTestPath,
@@ -34,18 +38,19 @@ import {
   wearSnapshotTestKt,
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
-import {
-  GOOGLE_SERVICES_PLUGIN_VERSION,
-  GOOGLE_SERVICES_TARGET,
-  PUSH_DISABLED_MESSAGE,
-} from './wearos-push'
+import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
   devConfigShellCommand,
   wearDevChannelDebugKt,
   wearDevChannelReleaseKt,
 } from './wearos-devchannel'
-import { wearEngineTestKt, wearPolicyKt, wearPolicyTestKt } from './wearos-policy'
+import {
+  wearEngineCallTestKt,
+  wearEngineTestKt,
+  wearPolicyKt,
+  wearPolicyTestKt,
+} from './wearos-policy'
 import {
   keepXml,
   PHONE_COMPOSE_BOM,
@@ -984,10 +989,7 @@ const pluginFiles = (
   const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
   const options = {
     flags: capabilityFlags(context.capabilities),
-    tokens: {
-      APPLICATION_ID: applicationIdFor(ctx),
-      PUSH_DISABLED_MESSAGE: PUSH_DISABLED_MESSAGE.replace(/"/g, '\\"'),
-    },
+    tokens: { APPLICATION_ID: applicationIdFor(ctx) },
   }
   const copied =
     (folder: string) =>
@@ -1039,10 +1041,13 @@ export const wearosPlatform: PlatformDefinition = {
     const androidTestDir = `app/src/androidTest/java/${packagePath}`
     const resDir = 'app/src/main/res'
     const icon = resolveIcon(ctx)
-    return withGeneratedMarkers([
-      {
-        path: 'settings.gradle',
-        content: `pluginManagement {
+    // The fingerprint file comes last: it is computed from every file before it.
+    return withShellFingerprint(
+      'wearos',
+      withGeneratedMarkers([
+        {
+          path: 'settings.gradle',
+          content: `pluginManagement {
   repositories {
     google()
     mavenCentral()
@@ -1058,106 +1063,118 @@ dependencyResolutionManagement {
 rootProject.name = '${gradleProjectName(ctx.config.appName)}'
 include ':app'
 ${hasWearosFeature(context, 'phoneModule') ? "include ':phone'\n" : ''}`,
-      },
-      {
-        path: 'build.gradle',
-        content: `plugins {
+        },
+        {
+          path: 'build.gradle',
+          content: `plugins {
   id 'com.android.application' version '8.6.0' apply false
   id 'org.jetbrains.kotlin.android' version '${KOTLIN_VERSION}' apply false
   id 'org.jetbrains.kotlin.plugin.compose' version '${KOTLIN_VERSION}' apply false
 ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_PLUGIN_VERSION}' apply false\n` : ''}}
 `,
-      },
-      // The heap the Android Studio project template gives the Gradle daemon;
-      // the default 512 MB runs out while dexing the health libraries.
-      {
-        path: 'gradle.properties',
-        content: 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n',
-      },
-      // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
-      // developer.android.com/build/releases/about-agp. The wrapper JAR and
-      // scripts come from "gradle wrapper", which the first build runs
-      // (gradleSteps; docs.gradle.org/current/userguide/gradle_wrapper.html).
-      {
-        // "gradle wrapper" rewrites it when it creates the wrapper scripts.
-        path: 'gradle/wrapper/gradle-wrapper.properties',
-        content: GRADLE_WRAPPER_PROPERTIES,
-        toolRewrites: true,
-      },
-      { path: 'app/build.gradle', content: appBuildGradle(ctx) },
-      { path: `${resDir}/values/themes.xml`, content: themesXml },
-      { path: `${resDir}/drawable/splash_screen.xml`, content: splashScreenXml },
-      { path: `${resDir}/values/ic_launcher_background.xml`, content: iconBackgroundXml },
-      { path: `${resDir}/mipmap-anydpi-v26/ic_launcher.xml`, content: adaptiveIconXml },
-      { path: `${resDir}/mipmap-anydpi-v26/ic_launcher_round.xml`, content: adaptiveIconXml },
-      {
-        path: `${resDir}/drawable/ic_launcher_foreground.xml`,
-        content: icon.configured ? bitmapForegroundInset : defaultForegroundVector,
-      },
-      ...(icon.configured
-        ? [{ path: `${resDir}/drawable-nodpi/ic_launcher_art.png`, content: icon.png }]
-        : []),
-      {
-        path: 'app/src/main/AndroidManifest.xml',
-        content: androidManifest(context, ctx.config.appName),
-      },
-      {
-        path: `${sourceDir}/MainActivity.kt`,
-        content: mainActivityKt(SHELL_PACKAGE, context.capabilities),
-      },
-      {
-        path: `${sourceDir}/WearRuntime.kt`,
-        content: wearRuntimeKt(
-          SHELL_PACKAGE,
-          context.capabilities,
-          ctx.config.network?.allow ?? [],
-        ),
-      },
-      { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
-      { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
-      { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
-      { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
-      { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
-      { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
-      { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
-      { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
-      { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
-      { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
-      // The enabled plugins' sources, tests and resources, and the files of the
-      // host features they ask for; `wear sync` deletes them when a capability
-      // is turned off again. The phone's MainActivity is the app's and stays.
-      ...pluginFiles(ctx, icon),
-      // The development channel is a source set: the debug variant has the
-      // channel, the release variant a stand-in that does nothing.
-      { path: devChannelPath('debug', packagePath), content: wearDevChannelDebugKt(SHELL_PACKAGE) },
-      {
-        path: devChannelPath('release', packagePath),
-        content: wearDevChannelReleaseKt(SHELL_PACKAGE),
-      },
-      { path: devChannelTestPath(packagePath), content: devChannelTestKt() },
-      {
-        // It drives the starter screen, so it is the app's to change: created
-        // once, never overwritten.
-        path: `${androidTestDir}/RenderInteractionTest.kt`,
-        content: renderInteractionTestKt(),
-        scaffold: true,
-      },
-      {
-        path: 'app/src/main/java/wearjs/app/AppPlugins.kt',
-        content: appPluginsKt,
-        scaffold: true,
-      },
-      { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
-      // The images of image nodes, next to the bundle: AssetManager opens
-      // them as app/assets/<name>.
-      ...assetFiles(ctx, 'app/src/main/assets/app'),
-      {
-        path: '.gitignore',
-        // The signing settings and keys must never be committed. "wear sync"
-        // copies google-services.json in from wearos.googleServicesFile.
-        content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n${GOOGLE_SERVICES_TARGET}\n.wear/orig/\n`,
-      },
-    ])
+        },
+        // The heap the Android Studio project template gives the Gradle daemon;
+        // the default 512 MB runs out while dexing the health libraries.
+        {
+          path: 'gradle.properties',
+          content: 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n',
+        },
+        // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
+        // developer.android.com/build/releases/about-agp. The wrapper JAR and
+        // scripts come from "gradle wrapper", which the first build runs
+        // (gradleSteps; docs.gradle.org/current/userguide/gradle_wrapper.html).
+        {
+          // "gradle wrapper" rewrites it when it creates the wrapper scripts.
+          path: 'gradle/wrapper/gradle-wrapper.properties',
+          content: GRADLE_WRAPPER_PROPERTIES,
+          toolRewrites: true,
+        },
+        { path: 'app/build.gradle', content: appBuildGradle(ctx) },
+        { path: `${resDir}/values/themes.xml`, content: themesXml },
+        { path: `${resDir}/drawable/splash_screen.xml`, content: splashScreenXml },
+        { path: `${resDir}/values/ic_launcher_background.xml`, content: iconBackgroundXml },
+        { path: `${resDir}/mipmap-anydpi-v26/ic_launcher.xml`, content: adaptiveIconXml },
+        { path: `${resDir}/mipmap-anydpi-v26/ic_launcher_round.xml`, content: adaptiveIconXml },
+        {
+          path: `${resDir}/drawable/ic_launcher_foreground.xml`,
+          content: icon.configured ? bitmapForegroundInset : defaultForegroundVector,
+        },
+        ...(icon.configured
+          ? [{ path: `${resDir}/drawable-nodpi/ic_launcher_art.png`, content: icon.png }]
+          : []),
+        {
+          path: 'app/src/main/AndroidManifest.xml',
+          content: androidManifest(context, ctx.config.appName),
+        },
+        {
+          path: `${sourceDir}/MainActivity.kt`,
+          content: mainActivityKt(SHELL_PACKAGE, context.capabilities),
+        },
+        {
+          path: `${sourceDir}/WearRuntime.kt`,
+          content: wearRuntimeKt(SHELL_PACKAGE, context.capabilities),
+        },
+        { path: `${sourceDir}/WearEngine.kt`, content: wearEngineKt() },
+        { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
+        {
+          path: `${sourceDir}/WearGenerated.kt`,
+          content: wearGeneratedKt(
+            shellConstants(context.capabilities, {
+              allowedHosts: ctx.config.network?.allow ?? [],
+              signInWithApple: ctx.config.watchos?.signInWithApple === true,
+            }),
+          ),
+        },
+        { path: `${sourceDir}/RenderModel.kt`, content: renderModelKt() },
+        { path: `${sourceDir}/WearSnapshot.kt`, content: wearSnapshotKt() },
+        { path: `${sourceDir}/WearPolicy.kt`, content: wearPolicyKt() },
+        { path: `${sourceDir}/RenderTreeScreen.kt`, content: renderTreeScreenKt() },
+        { path: `${sourceDir}/WearIcons.kt`, content: renderWearIconsKt() },
+        { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
+        { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
+        { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
+        { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
+        { path: `${testDir}/WearEngineTest.kt`, content: wearEngineTestKt() },
+        { path: `${testDir}/WearEngineCallTest.kt`, content: wearEngineCallTestKt() },
+        // The enabled plugins' sources, tests and resources, and the files of the
+        // host features they ask for; `wear sync` deletes them when a capability
+        // is turned off again. The phone's MainActivity is the app's and stays.
+        ...pluginFiles(ctx, icon),
+        // The development channel is a source set: the debug variant has the
+        // channel, the release variant a stand-in that does nothing.
+        {
+          path: devChannelPath('debug', packagePath),
+          content: wearDevChannelDebugKt(SHELL_PACKAGE),
+        },
+        {
+          path: devChannelPath('release', packagePath),
+          content: wearDevChannelReleaseKt(SHELL_PACKAGE),
+        },
+        { path: devChannelTestPath(packagePath), content: devChannelTestKt() },
+        {
+          // It drives the starter screen, so it is the app's to change: created
+          // once, never overwritten.
+          path: `${androidTestDir}/RenderInteractionTest.kt`,
+          content: renderInteractionTestKt(),
+          scaffold: true,
+        },
+        {
+          path: 'app/src/main/java/wearjs/app/AppPlugins.kt',
+          content: appPluginsKt,
+          scaffold: true,
+        },
+        { path: 'app/src/main/assets/bootstrap.js', content: makeBootstrapJs('wearos') },
+        // The images of image nodes, next to the bundle: AssetManager opens
+        // them as app/assets/<name>.
+        ...assetFiles(ctx, 'app/src/main/assets/app'),
+        {
+          path: '.gitignore',
+          // The signing settings and keys must never be committed. "wear sync"
+          // copies google-services.json in from wearos.googleServicesFile.
+          content: `.gradle/\nbuild/\napp/build/\nlocal.properties\n${KEYSTORE_PROPERTIES}\n*.jks\n*.keystore\n${GOOGLE_SERVICES_TARGET}\n.wear/orig/\n`,
+        },
+      ]),
+    )
   },
   buildCommands: (ctx, options: TargetOptions = {}) => {
     if (options.release) {

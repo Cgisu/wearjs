@@ -15,8 +15,8 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
   static let shared = WearSignIn()
 
   /// Whether the watch app carries the Sign in with Apple entitlement
-  /// (wear.config.json watchos.signInWithApple).
-  static let appleEnabled = __WEAR_TOKEN_APPLE_ENABLED__
+  /// (wear.config.json watchos.signInWithApple, in the generated constants).
+  static let appleEnabled = WearGenerated.SignIn.appleEnabled
 
   static let maxIdLength = 256
   /// Bytes of randomness in the PKCE verifier (43 characters) and the state.
@@ -32,30 +32,30 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
   /// ASWebAuthenticationSessionError.canceledLogin.
   static let webCanceled = 1
 
-  static func cancelled(_ method: String) -> String { "SignIn.\(method) failed: cancelled" }
-  static func inProgress(_ method: String) -> String {
-    "SignIn.\(method) failed: a sign-in is already in progress"
+  static func cancelled(_ method: String) -> WearResult { .fail(.cancelled, "SignIn.\(method) failed: cancelled") }
+  static func inProgress(_ method: String) -> WearResult {
+    .fail(.nativeError, "SignIn.\(method) failed: a sign-in is already in progress")
   }
-  static func notSetUp(_ method: String) -> String {
-    "SignIn.\(method) failed: Sign in with Apple is not set up for this app (set \"watchos.signInWithApple\": true in wear.config.json, run wear sync, and give the App ID the Sign in with Apple capability)"
+  static func notSetUp(_ method: String) -> WearResult {
+    .fail(.disabled, "SignIn.\(method) failed: Sign in with Apple is not set up for this app (set \"watchos.signInWithApple\": true in wear.config.json, run wear sync, and give the App ID the Sign in with Apple capability)")
   }
-  static func invalid(_ method: String) -> String { "SignIn.\(method) failed: invalid arguments" }
-  static func failed(_ method: String, code: Int) -> String { "SignIn.\(method) failed: error \(code)" }
-  static let passwordNotAvailable = "SignIn.signInWithPassword failed: not available on watchOS"
-  static let needsCallbackScheme = "SignIn.signInWithWeb needs callbackScheme on watchOS"
-  static let noIdToken = "SignIn.signInWithPlatform failed: the credential has no identity token"
-  static let stateMismatch = "SignIn.signInWithWeb failed: the state in the response does not match"
-  static let noCode = "SignIn.signInWithWeb failed: the response has no code"
-  static let notOpened = "SignIn.signInWithWeb failed: the sign-in page could not be opened"
-  static let noRandom = "SignIn.signInWithWeb failed: no secure random numbers"
-  static func webError(_ error: String) -> String { "SignIn.signInWithWeb failed: \(error)" }
+  static func invalid(_ method: String) -> WearResult { .fail(.invalidArgument, "SignIn.\(method) failed: invalid arguments") }
+  static func failed(_ method: String, code: Int) -> WearResult { .fail(.nativeError, "SignIn.\(method) failed: error \(code)") }
+  static let passwordNotAvailable = WearResult.fail(.unavailable, "SignIn.signInWithPassword failed: not available on watchOS")
+  static let needsCallbackScheme = WearResult.fail(.invalidArgument, "SignIn.signInWithWeb needs callbackScheme on watchOS")
+  static let noIdToken = WearResult.fail(.nativeError, "SignIn.signInWithPlatform failed: the credential has no identity token")
+  static let stateMismatch = WearResult.fail(.nativeError, "SignIn.signInWithWeb failed: the state in the response does not match")
+  static let noCode = WearResult.fail(.nativeError, "SignIn.signInWithWeb failed: the response has no code")
+  static let notOpened = WearResult.fail(.nativeError, "SignIn.signInWithWeb failed: the sign-in page could not be opened")
+  static let noRandom = WearResult.fail(.nativeError, "SignIn.signInWithWeb failed: no secure random numbers")
+  static func webError(_ error: String) -> WearResult { .fail(.nativeError, "SignIn.signInWithWeb failed: \(error)") }
 
   private struct Pending {
     let token: Int
-    let complete: (String?, String?) -> Void
+    let complete: WearCompletion
   }
 
-  private var appleCall: (controller: ASAuthorizationController, complete: (String?, String?) -> Void)?
+  private var appleCall: (controller: ASAuthorizationController, complete: WearCompletion)?
   private var webCall: Pending?
   private var webSession: ASWebAuthenticationSession?
   private var nextToken = 0
@@ -122,26 +122,23 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
   /// a response that is not this request's is never taken for one.
   static func webOutcome(
     callback: URL?, error: Error?, state: String, verifier: String, redirectUri: String
-  ) -> (String?, String?) {
+  ) -> WearResult {
     if let error = error as NSError? {
       if error.domain == ASWebAuthenticationSessionError.errorDomain && error.code == webCanceled {
-        return (nil, cancelled("signInWithWeb"))
+        return cancelled("signInWithWeb")
       }
-      return (nil, failed("signInWithWeb", code: error.code))
+      return failed("signInWithWeb", code: error.code)
     }
     guard let callback = callback,
       let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems
-    else { return (nil, noCode) }
+    else { return noCode }
     func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-    guard value("state") == state else { return (nil, stateMismatch) }
+    guard value("state") == state else { return stateMismatch }
     if let failure = value("error") {
-      return (nil, webError(String(failure.prefix(maxErrorLength))))
+      return webError(String(failure.prefix(maxErrorLength)))
     }
-    guard let code = value("code"), !code.isEmpty else { return (nil, noCode) }
-    return (
-      json(["code": code, "codeVerifier": verifier, "redirectUri": redirectUri, "state": state]),
-      nil
-    )
+    guard let code = value("code"), !code.isEmpty else { return noCode }
+    return .json(json(["code": code, "codeVerifier": verifier, "redirectUri": redirectUri, "state": state]))
   }
 
   /// The result of an Apple ID credential, or nil without an identity token.
@@ -185,23 +182,23 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
     }
   }
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
       switch method {
       case "getAvailability":
-        complete(Self.json(["platform": Self.appleEnabled, "password": false, "web": true]), nil)
+        complete(.json(Self.json(["platform": Self.appleEnabled, "password": false, "web": true])))
       case "signInWithPlatform": self.signInWithApple(args, complete)
       case "getCredentialState": self.credentialState(args, complete)
       case "signInWithPassword":
         // The password provider never answers on the watch, so it is not asked.
-        complete(nil, Self.passwordNotAvailable)
+        complete(Self.passwordNotAvailable)
       case "signInWithWeb": self.signInWithWeb(args, complete)
       case "signOut":
         // Apple has no sign-out call; the app forgets its own session.
-        complete(nil, nil)
-      default: complete(nil, "SignIn.\(method) is not supported")
+        complete(.ok)
+      default: complete(.fail(.notImplemented, "SignIn.\(method) is not supported"))
       }
     }
   }
@@ -214,13 +211,13 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
     DispatchQueue.main.async {
       if let call = self.appleCall {
         self.appleCall = nil
-        call.complete(nil, Self.cancelled("signInWithPlatform"))
+        call.complete(Self.cancelled("signInWithPlatform"))
       }
       let session = self.webSession
       self.webSession = nil
       if let call = self.webCall {
         self.webCall = nil
-        call.complete(nil, Self.cancelled("signInWithWeb"))
+        call.complete(Self.cancelled("signInWithWeb"))
       }
       session?.cancel()
     }
@@ -229,14 +226,14 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
   // MARK: - Sign in with Apple
 
   private func signInWithApple(
-    _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
+    _ args: [String: Any], _ complete: @escaping WearCompletion
   ) {
     guard Self.appleEnabled else {
-      complete(nil, Self.notSetUp("signInWithPlatform"))
+      complete(Self.notSetUp("signInWithPlatform"))
       return
     }
     guard appleCall == nil else {
-      complete(nil, Self.inProgress("signInWithPlatform"))
+      complete(Self.inProgress("signInWithPlatform"))
       return
     }
     let request = ASAuthorizationAppleIDProvider().createRequest()
@@ -255,10 +252,10 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
     controller.performRequests()
   }
 
-  private func finishApple(_ controller: ASAuthorizationController, _ result: String?, _ error: String?) {
+  private func finishApple(_ controller: ASAuthorizationController, _ result: WearResult) {
     guard let call = appleCall, call.controller === controller else { return }
     appleCall = nil
-    call.complete(result, error)
+    call.complete(result)
   }
 
   func authorizationController(
@@ -267,67 +264,67 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
   ) {
     let result = (authorization.credential as? ASAuthorizationAppleIDCredential).flatMap(Self.appleResult)
     DispatchQueue.main.async {
-      self.finishApple(controller, result, result == nil ? Self.noIdToken : nil)
+      self.finishApple(controller, result.map { .json($0) } ?? Self.noIdToken)
     }
   }
 
   func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
     let failure = error as NSError
-    let message: String
+    let result: WearResult
     if failure.domain == ASAuthorizationError.errorDomain && failure.code == Self.authorizationCanceled {
-      message = Self.cancelled("signInWithPlatform")
+      result = Self.cancelled("signInWithPlatform")
     } else if failure.domain == ASAuthorizationError.errorDomain
       && failure.code == Self.authorizationUnknown
     {
-      message = Self.notSetUp("signInWithPlatform")
+      result = Self.notSetUp("signInWithPlatform")
     } else {
-      message = Self.failed("signInWithPlatform", code: failure.code)
+      result = Self.failed("signInWithPlatform", code: failure.code)
     }
-    DispatchQueue.main.async { self.finishApple(controller, nil, message) }
+    DispatchQueue.main.async { self.finishApple(controller, result) }
   }
 
   private func credentialState(
-    _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
+    _ args: [String: Any], _ complete: @escaping WearCompletion
   ) {
     guard Self.appleEnabled else {
-      complete(nil, Self.notSetUp("getCredentialState"))
+      complete(Self.notSetUp("getCredentialState"))
       return
     }
     guard let userId = args["userId"] as? String, !userId.isEmpty,
       userId.utf16.count <= Self.maxIdLength
     else {
-      complete(nil, Self.invalid("getCredentialState"))
+      complete(Self.invalid("getCredentialState"))
       return
     }
     // As in Apple's sample code, the state decides; notFound covers a failed check.
     ASAuthorizationAppleIDProvider().getCredentialState(forUserID: userId) { state, _ in
       let name = Self.stateName(state)
-      DispatchQueue.main.async { complete(Self.json(["state": name]), nil) }
+      DispatchQueue.main.async { complete(.json(Self.json(["state": name]))) }
     }
   }
 
   // MARK: - OAuth in a web session
 
   private func signInWithWeb(
-    _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
+    _ args: [String: Any], _ complete: @escaping WearCompletion
   ) {
     guard webCall == nil else {
-      complete(nil, Self.inProgress("signInWithWeb"))
+      complete(Self.inProgress("signInWithWeb"))
       return
     }
     guard let scheme = args["callbackScheme"] as? String, !scheme.isEmpty else {
-      complete(nil, Self.needsCallbackScheme)
+      complete(Self.needsCallbackScheme)
       return
     }
     guard let base = args["authorizationUrl"] as? String,
       let clientId = args["clientId"] as? String, !clientId.isEmpty
     else {
-      complete(nil, Self.invalid("signInWithWeb"))
+      complete(Self.invalid("signInWithWeb"))
       return
     }
     guard let verifier = Self.random(Self.verifierBytes), let state = Self.random(Self.stateBytes)
     else {
-      complete(nil, Self.noRandom)
+      complete(Self.noRandom)
       return
     }
     let redirectUri = "\(scheme):/oauth"
@@ -336,34 +333,34 @@ final class WearSignIn: NSObject, ASAuthorizationControllerDelegate, @unchecked 
         base, clientId: clientId, redirectUri: redirectUri, challenge: Self.challenge(verifier),
         state: state, scope: args["scope"] as? String)
     else {
-      complete(nil, Self.invalid("signInWithWeb"))
+      complete(Self.invalid("signInWithWeb"))
       return
     }
     // The provider's host is held to network.allow like a fetch (WearRuntime.swift).
     if let reason = wearAllowListViolation(url) {
-      complete(nil, "SignIn.signInWithWeb: \(reason)")
+      complete(.fail(.invalidArgument, "SignIn.signInWithWeb: \(reason)"))
       return
     }
     let token = nextToken
     nextToken += 1
     let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) {
       [weak self] callback, error in
-      let (result, failure) = Self.webOutcome(
+      let result = Self.webOutcome(
         callback: callback, error: error, state: state, verifier: verifier,
         redirectUri: redirectUri)
-      DispatchQueue.main.async { self?.finishWeb(token, result, failure) }
+      DispatchQueue.main.async { self?.finishWeb(token, result) }
     }
     webCall = Pending(token: token, complete: complete)
     webSession = session
     if !session.start() {
-      finishWeb(token, nil, Self.notOpened)
+      finishWeb(token, Self.notOpened)
     }
   }
 
-  private func finishWeb(_ token: Int, _ result: String?, _ error: String?) {
+  private func finishWeb(_ token: Int, _ result: WearResult) {
     guard let call = webCall, call.token == token else { return }
     webCall = nil
     webSession = nil
-    call.complete(result, error)
+    call.complete(result)
   }
 }

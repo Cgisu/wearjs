@@ -36,3 +36,5 @@ export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
   wearos: () => new BridgeHaptics(),
   dev: () => new DevHaptics(),
 })
+
+export { HAPTICS_FAILURES } from './failures'

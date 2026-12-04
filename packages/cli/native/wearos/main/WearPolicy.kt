@@ -71,6 +71,23 @@ object WearLogPolicy {
   fun error(debuggable: Boolean, filename: String, message: String): String =
     if (debuggable) "js error in $filename: $message" else "js error in $filename"
 
+  /** The line for a promise rejection no handler took; [report] holds script text. */
+  fun unhandledRejection(debuggable: Boolean, report: String): String =
+    if (debuggable) "js error: $report" else "js error: unhandled promise rejection"
+
+  /**
+   * What the app says when the script speaks [protocol] in version
+   * [scriptVersion] and the shell in [shellVersion] (null: a protocol the
+   * shell does not know).
+   */
+  fun mismatch(protocol: String, scriptVersion: String, shellVersion: Int?): String =
+    "wear.js version mismatch: $protocol protocol, script $scriptVersion, shell ${shellVersion ?: "none"}. " +
+      "Install one version of every @wearjs package, run \"wear sync\" and build the app again."
+
+  /** The line for a protocol mismatch: the whole [message] in a debuggable build, the protocol alone otherwise. */
+  fun incompatible(debuggable: Boolean, protocol: String, message: String): String =
+    if (debuggable) message else "incompatible $protocol protocol"
+
   /** The line for a bundled image that failed to load, or null: a release build logs none. */
   fun image(debuggable: Boolean, src: String, problem: String): String? =
     if (debuggable) "image $src: $problem" else null
@@ -107,4 +124,3 @@ class WearLruCache<K, V>(val capacity: Int = __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__
   }
 }
 
-__WEAR_TOKEN_WEAR_ERRORS__

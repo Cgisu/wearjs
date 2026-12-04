@@ -151,13 +151,54 @@ const CORE_STEPS = [
         'the codes line',
       )
       const [, shell, phone, arg] = line
-      if (shell !== '1') throw new Error(`shell version ${shell}`)
+      if (shell !== '2') throw new Error(`shell version ${shell}`)
       if (phone !== 'DISABLED') throw new Error(`PhoneLink with its capability off: ${phone}`)
       if (arg !== 'INVALID_ARGUMENT') throw new Error(`Storage.set with a number value: ${arg}`)
       const text = await context.device.screenText()
       if (!/java undefined packages undefined/.test(text))
         throw new Error(`host objects visible: ${text}`)
       return [line[0], 'java undefined packages undefined']
+    },
+  },
+  {
+    name: '18 entries: many awaited calls, an unhandled rejection, a job chain at the limit',
+    needs: ['probe app: wear add wearos, wear run wearos'],
+    run: async context => {
+      const { device } = context
+      await openProbe(context, 'entries')
+      const pings = await readNumber(device, /pings (\d+)/)
+      // Each of the calls is answered in an entry of its own.
+      await device.tapText('Many')
+      const many = await device.waitForText(/many \d+/, 'the count of answered calls', 120_000)
+      if (many[0] !== 'many 2000') throw new Error(`answered calls: ${many[0]}`)
+      // A rejection no handler takes is reported, and the script goes on.
+      let since = device.now()
+      await device.tapText('Reject')
+      const rejection = await context.waitFor(
+        () =>
+          /Unhandled promise rejection: [^\n]*probe rejection/.exec(
+            device.logcat(since, 'wear:E *:S'),
+          ),
+        'the unhandled rejection in logcat',
+        { timeout: 15_000, interval: 500 },
+      )
+      await device.tapText('Ping')
+      await device.waitForText(new RegExp(`pings ${pings + 1}`), 'a tap after the rejection')
+      // Promise jobs that queue one another stop at the limit of their entry.
+      since = device.now()
+      await device.tapText('Chain')
+      const limit = await context.waitFor(
+        () => /10 second execution limit/.exec(device.logcat(since, 'wear:E *:S')),
+        'the execution limit in logcat',
+        { timeout: 25_000, interval: 1000 },
+      )
+      await device.tapText('Ping')
+      await device.waitForText(
+        new RegExp(`pings ${pings + 2}`),
+        'a tap after the chain was stopped',
+        15_000,
+      )
+      return [many[0], rejection[0], `chain: ${limit[0]}`, 'a tap counted after each']
     },
   },
 ]

@@ -1,6 +1,7 @@
 // A scratch project on disk, and `wear dev` running against it.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { cliBin, repoRoot, requireBuilt, sleep, waitFor } from './env.mjs'
@@ -61,6 +62,17 @@ export function createProject({ example = 'workouts' } = {}) {
       fs.writeFileSync(appFile, next)
     },
     original: fs.readFileSync(appFile, 'utf8'),
+    /**
+     * The shell fingerprint a development build of this project carries for
+     * `platform`, computed by the built CLI as `wear dev` computes it.
+     */
+    shellFingerprint(platform) {
+      const require = createRequire(import.meta.url)
+      const { projectShellFingerprint } = require(
+        path.join(repoRoot, 'packages/cli/dist/commands/dev-fingerprint.js'),
+      )
+      return projectShellFingerprint(dir, platform)
+    },
     restore() {
       fs.writeFileSync(appFile, this.original)
     },

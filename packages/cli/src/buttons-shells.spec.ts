@@ -21,6 +21,20 @@ const text = (files: Files, suffix: string): string => {
 const SRC = 'app/src/main/java/wearjs/shell/'
 const TESTS = 'app/src/test/java/wearjs/shell/'
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('buttons capability off', () => {
   it.each([[undefined], [{ buttons: false }]])('generates nothing for it (%p)', caps => {
     const wearos = generate('wearos', caps)
@@ -28,7 +42,10 @@ describe('buttons capability off', () => {
     expect(text(wearos, 'app/build.gradle')).not.toContain('wear-input')
     const runtime = text(wearos, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerButtonsPlugin')
-    expect(runtime).toContain('"Buttons" to "buttons"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(wearos, 'WearGenerated.kt')).toContain(
+      disabledEntry('wearos', 'Buttons', 'buttons'),
+    )
     const activity = text(wearos, 'MainActivity.kt')
     expect(activity).not.toContain('runtime.buttonKey')
     // The primary action keeps the first multifunction button without the plugin.
@@ -94,7 +111,7 @@ describe('buttons capability on, watchOS', () => {
   it('answers with no buttons and accepts capture', () => {
     const runtime = text(generate('watchos', { buttons: true }), 'WearRuntime.swift')
     expect(runtime).toContain('registerButtonsPlugin()')
-    expect(runtime).toContain('case "getButtons": complete("{\\"buttons\\":[]}", nil)')
-    expect(runtime).toContain('case "setCapture": complete(nil, nil)')
+    expect(runtime).toContain('case "getButtons": complete(.json("{\\"buttons\\":[]}"))')
+    expect(runtime).toContain('case "setCapture": complete(.ok)')
   })
 })

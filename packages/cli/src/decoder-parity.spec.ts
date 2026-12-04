@@ -3,7 +3,9 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { getPlatformDefinition } from './platforms'
+import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
 import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
+import { shellConstants, wearGeneratedSwift } from './platforms/shell-constants'
 import { renderTreeSwift } from './platforms/watchos-swift'
 import { renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
@@ -101,6 +103,11 @@ describe('the Swift decoder tests on the host', () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-decoder-tests-'))
       try {
         fs.writeFileSync(path.join(dir, 'RenderTree.swift'), renderTreeSwift)
+        // The decoder reads the schema version from the generated constants.
+        fs.writeFileSync(
+          path.join(dir, 'WearGenerated.swift'),
+          wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES)),
+        )
         fs.writeFileSync(path.join(dir, 'RenderTreeDecodeTests.swift'), swift)
         const bundle = path.join(dir, 'Decoder.xctest')
         fs.mkdirSync(path.join(bundle, 'Contents', 'MacOS'), { recursive: true })
@@ -146,6 +153,7 @@ describe('the Swift decoder tests on the host', () => {
             '-Xlinker',
             libraries,
             path.join(dir, 'RenderTree.swift'),
+            path.join(dir, 'WearGenerated.swift'),
             path.join(dir, 'RenderTreeDecodeTests.swift'),
             '-o',
             path.join(bundle, 'Contents', 'MacOS', 'Decoder'),

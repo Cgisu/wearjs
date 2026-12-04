@@ -5,21 +5,27 @@ import Security
 import WatchKit
 
 /// Trampoline for the C host callback (C function pointers cannot capture).
+/// Each payload arrives with its length, so text that holds NUL is kept whole.
 private func wearHostTrampoline(
-  op: UnsafePointer<CChar>?, payload: UnsafePointer<CChar>?
+  op: UnsafePointer<CChar>?, argc: Int32, argv: UnsafePointer<UnsafePointer<CChar>?>?,
+  lengths: UnsafePointer<Int>?
 ) -> UnsafeMutablePointer<CChar>? {
   guard let op = op else { return nil }
-  let opString = String(cString: op)
-  let payloadString = payload.map { String(cString: $0) } ?? ""
-  guard let result = WearRuntime.shared?.handleHost(op: opString, payload: payloadString) else {
+  var payloads: [String] = []
+  if let argv = argv, let lengths = lengths {
+    for index in 0..<Int(max(argc, 0)) {
+      let bytes = UnsafeRawBufferPointer(start: argv[index].map { UnsafeRawPointer($0) }, count: lengths[index])
+      payloads.append(String(decoding: bytes, as: UTF8.self))
+    }
+  }
+  guard let result = WearRuntime.shared?.handleHost(op: String(cString: op), payloads: payloads) else {
     return nil
   }
   return strdup(result)
 }
 
-/// Hosts the app may reach (wear.config.json network.allow). Empty allows any
-/// HTTPS host; "*.example.com" matches subdomains of example.com.
-private let wearNetworkAllow: [String] = __WEAR_TOKEN_NETWORK_ALLOW__
+/// The platform name the shell's own failures quote.
+private let wearPlatformName = "watchos"
 
 /// Returns why a request must not be sent, or nil when the policy allows it.
 /// Release builds allow https only; debug builds also allow http to loopback.
@@ -34,18 +40,15 @@ private func wearNetworkViolation(_ url: URL) -> String? {
     #endif
     return "only https URLs are allowed"
   }
-  return wearHostAllowed(host, wearNetworkAllow) ? nil : "host \(host) is not in network.allow"
+  return wearHostAllowed(host, WearGenerated.networkAllow) ? nil : "host \(host) is not in network.allow"
 }
-
-/// Known plugins whose handler is not generated, with the capability that enables each.
-private let wearDisabledPlugins: [String: String] = __WEAR_TOKEN_DISABLED_PLUGINS__
 
 /// The host part of the network policy alone: why `url`'s host is outside a
 /// non-empty network.allow, or nil. Sign-in checks its authorization URL with it.
 func wearAllowListViolation(_ url: URL) -> String? {
   let host = (url.host ?? "").lowercased()
-  if host.isEmpty { return wearNetworkAllow.isEmpty ? nil : "URL has no host" }
-  return wearHostAllowed(host, wearNetworkAllow) ? nil : "host \(host) is not in network.allow"
+  if host.isEmpty { return WearGenerated.networkAllow.isEmpty ? nil : "URL has no host" }
+  return wearHostAllowed(host, WearGenerated.networkAllow) ? nil : "host \(host) is not in network.allow"
 }
 
 /// One fetch. Applies the network policy to every redirect target: a rejected
@@ -119,13 +122,14 @@ private final class WearFetchDelegate: NSObject, URLSessionDataDelegate {
   }
 }
 
-/// A plugin method handler. Completes with (dataJson, errorMessage).
-typealias WearPluginHandler =
-  (_ method: String, _ argsJson: String, _ complete: @escaping (String?, String?) -> Void) -> Void
-
 /// The JavaScript runtime for the wear.js watchOS shell: a vendored QuickJS
 /// engine plus the host operations bootstrap.js multiplexes through
 /// __wearHost (console, timers, fetch, the plugin bridge).
+///
+/// The shell enters the script by evaluating a whole script file
+/// (bootstrap.js, the developer-tools transport, the app bundle) or by
+/// calling a global function of the script with argument values (callGlobal),
+/// and by nothing else. No script text is built from data.
 final class WearRuntime {
   static var shared: WearRuntime?
 
@@ -138,9 +142,6 @@ final class WearRuntime {
   private var engine: UnsafeMutableRawPointer?
   private var timers: [Int: DispatchWorkItem] = [:] // accessed on jsQueue only
   private var plugins: [String: WearPluginHandler] = [:]
-  /// The plugins the shell registered itself, whose messages are classified by
-  /// their wording (WearError.classify). Set once they are registered.
-  private var builtInPlugins = Set<String>()
   /// The snapshot a JS app saved for a relaunch (see WearSnapshot.swift).
   private let snapshots = WearSnapshotFile.standard()
   /// Identifies the running script. A timer, a fetch or a plugin call remembers
@@ -153,6 +154,13 @@ final class WearRuntime {
   /// would otherwise go on for a script that is gone. Appended to while the
   /// plugins register, run on the JS queue.
   private var scriptResetHooks: [() -> Void] = []
+  /// Whether an entry into the engine is running, and the entries that arrived
+  /// while it ran, in arrival order (jsQueue only; see enter).
+  private var entering = false
+  private var waitingEntries: [() -> Void] = []
+  /// Set when the script reported that it speaks another protocol version than
+  /// this shell; every later bridge request of that script is dropped (jsQueue only).
+  private var incompatible = false
   private var generation: Int {
     generationLock.lock()
     defer { generationLock.unlock() }
@@ -216,7 +224,6 @@ final class WearRuntime {
 //#wear if attestation
     registerAttestationPlugin()
 //#wear end
-    builtInPlugins = Set(plugins.keys)
     // App-owned handlers (Native/AppPlugins.swift).
     registerAppPlugins(self)
 
@@ -236,7 +243,7 @@ final class WearRuntime {
 #if DEBUG
       // Gives the developer-tools hook its transport; only when a channel exists.
       if devChannel != nil {
-        evaluateNow(WearDevChannel.bootstrapScript, filename: "devchannel.js")
+        evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
 #endif
       // A snapshot the app saved when it left the front, offered to the app
@@ -255,7 +262,8 @@ final class WearRuntime {
             }
           }
         }
-        evaluateNow(WearSnapshot.restoreScript(restored.snapshot), filename: "restore.js")
+        // The text is passed as a value; bootstrap.js parses it.
+        callNow("__wearRestore", [.string(restored.snapshot)])
       }
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \"wear sync\"")
@@ -306,6 +314,7 @@ final class WearRuntime {
       timers.removeAll()
       for hook in scriptResetHooks { hook() }
       snapshots.remove()
+      incompatible = false
       if let old = engine {
         engine = nil
         wear_engine_free(old)
@@ -315,19 +324,25 @@ final class WearRuntime {
       engine = wear_engine_new()
       loadBundledScript(name: "bootstrap", subdirectory: nil)
       if devChannel != nil {
-        evaluateNow(WearDevChannel.bootstrapScript, filename: "devchannel.js")
+        evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
-      if let error = evaluateNow(source, filename: "app.js") {
+      if let error = evaluateScript(source, filename: "app.js") {
         reportReloadFailure(build: build, message: error)
       }
     }
   }
 
   private func reportReloadFailure(build: String, message: String) {
+    postErrorEvent(context: "reload of build \(build)", message: message)
+    DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
+  }
+
+  /// Development builds only: an `error` event for the developer tools.
+  private func postErrorEvent(context: String, message: String) {
     let event: [String: Any] = [
       "type": "error",
       "at": Int64(Date().timeIntervalSince1970 * 1000),
-      "context": "reload of build \(build)",
+      "context": context,
       "name": "Error",
       "message": message,
     ]
@@ -336,25 +351,20 @@ final class WearRuntime {
     {
       devChannel?.post(json)
     }
-    DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
   }
 #endif
 
   /// Register a native plugin so JS calls through @wearjs/core reach it. A
   /// handler registered here after the built-in ones (registerAppPlugins)
-  /// replaces a built-in one of the same name, and its unmarked error
-  /// messages reach the script as NATIVE_ERROR.
+  /// replaces a built-in one of the same name.
   func registerPlugin(_ name: String, handler: @escaping WearPluginHandler) {
     plugins[name] = handler
-    builtInPlugins.remove(name)
   }
 
   /// Send a plugin event to its JS listeners. `dataJson` is a JSON object as
   /// text. May be called from any thread.
   func emitPluginEvent(_ plugin: String, _ event: String, dataJson: String) {
-    jsQueue.async { [weak self] in
-      self?.callGlobal("__wearNativeEvent", [plugin, event, dataJson])
-    }
+    callGlobal("__wearNativeEvent", [.string(plugin), .string(event), .string(dataJson)])
   }
 
   /// Tell the JS app its phase: "active", "inactive" or "background". May be
@@ -367,9 +377,8 @@ final class WearRuntime {
   func reportPhase(_ phase: String) {
     jsQueue.async { [weak self] in
       guard let self = self else { return }
-      self.evaluateNow(
-        "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\"phase\":\"\(phase)\"}')",
-        filename: "lifecycle.js")
+      // `phase` is one of the shell's three constants.
+      self.callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\"phase\":\"\(phase)\"}")])
       if phase == "active" { self.snapshots.remove() }
     }
     if phase != "active" {
@@ -386,44 +395,113 @@ final class WearRuntime {
       let url = Bundle.main.url(forResource: name, withExtension: "js", subdirectory: subdirectory),
       let source = try? String(contentsOf: url, encoding: .utf8)
     else { return false }
-    evaluateNow(source, filename: url.lastPathComponent)
+    evaluateScript(source, filename: url.lastPathComponent)
     return true
   }
 
-  /// Thread-safe: hops to the JS queue. With `generation`, the code is dropped
-  /// when the script it was meant for has been replaced.
-  func evaluate(_ code: String, filename: String = "<eval>", generation: Int? = nil) {
+  /// Evaluates a whole script file: bootstrap.js, the developer-tools transport
+  /// or the app bundle. Must be called on jsQueue. Returns the engine's error
+  /// message, if any.
+  @discardableResult
+  private func evaluateScript(_ source: String, filename: String) -> String? {
+    enter(filename) { engine in wear_engine_eval(engine, source, filename) }
+  }
+
+  /// Calls a global function of the script with values. Thread-safe: always
+  /// queued on the JS thread, never run inline. With `generation`, the call is
+  /// dropped when the script it was meant for has been replaced; the check and
+  /// the call run in the same job, so no reload falls between them.
+  func callGlobal(_ name: String, _ args: [WearArg], generation: Int? = nil) {
     jsQueue.async { [self] in
       if let generation = generation, generation != self.generation { return }
-      evaluateNow(code, filename: filename)
+      callNow(name, args)
     }
   }
 
-  /// Must be called on jsQueue. Returns the engine's error message, if any.
+  /// Must be called on jsQueue, as a job of its own. A name that is not a
+  /// function of the script is skipped.
   @discardableResult
-  private func evaluateNow(_ code: String, filename: String = "<eval>") -> String? {
-    guard let engine = engine else { return nil }
-    guard let error = wear_engine_eval(engine, code, filename) else { return nil }
-    let message = String(cString: error)
-#if DEBUG
-    print("[wear js error] \(message)")
-#else
-    // Release builds print no script-provided text.
-    print("[wear js error] in \(filename)")
-#endif
-    free(error)
+  private func callNow(_ name: String, _ args: [WearArg]) -> String? {
+    enter(name) { engine in
+      guard let call = wear_call_begin(engine, name) else { return nil }
+      for argument in args {
+        switch argument {
+        case let .string(text):
+          var text = text
+          text.withUTF8 { bytes in
+            wear_call_string(
+              call, UnsafeRawPointer(bytes.baseAddress)?.assumingMemoryBound(to: CChar.self), bytes.count)
+          }
+        case let .number(value): wear_call_number(call, value)
+        case let .bool(value): wear_call_bool(call, value ? 1 : 0)
+        case .undefined: wear_call_undefined(call)
+        }
+      }
+      return wear_call_invoke(call)
+    }
+  }
+
+  /// The one entry into the engine; must be called on jsQueue. `body` runs one
+  /// evaluation or one call, which drains the promise jobs it queued within
+  /// the same time limit. An entry that is asked for while another one runs (a
+  /// handler that reaches back into the script while the script is calling the
+  /// shell) is not run inside it: it waits, and runs after the running entry
+  /// and its drain, in arrival order, as an entry of its own with its own
+  /// limit. The waiting entries run from the outermost call only, one after
+  /// another, so a chain of them does not nest. Returns the entry's error
+  /// message, or nil (always nil for an entry that waited).
+  @discardableResult
+  private func enter(
+    _ label: String, _ body: @escaping (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
+  ) -> String? {
+    if entering {
+      waitingEntries.append { [weak self] in _ = self?.runEntry(label, body) }
+      return nil
+    }
+    let message = runEntry(label, body)
+    while !waitingEntries.isEmpty {
+      waitingEntries.removeFirst()()
+    }
     return message
   }
 
-  /// Call a JS global with JSON-encoded arguments (safe quoting).
-  func callGlobal(_ name: String, _ args: [Any], generation: Int? = nil) {
-    let encoded = args.map { argument -> String in
-      let data = try? JSONSerialization.data(withJSONObject: argument, options: [.fragmentsAllowed])
-      return data.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+  /// One entry: `body`, the report of its error, and the report of the
+  /// rejections no handler took. `entering` is true for its whole length.
+  private func runEntry(
+    _ label: String, _ body: (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
+  ) -> String? {
+    guard let engine = engine else { return nil }
+    entering = true
+    defer { entering = false }
+    var message: String?
+    if let error = body(engine) {
+      message = String(cString: error)
+      free(error)
     }
-    evaluate(
-      "typeof \(name) === 'function' && \(name)(\(encoded.joined(separator: ",")))",
-      generation: generation)
+    if let message = message {
+#if DEBUG
+      print("[wear js error] \(message)")
+#else
+      // Release builds print no script-provided text.
+      print("[wear js error] in \(label)")
+#endif
+    }
+    while let report = wear_engine_take_rejection(engine) {
+      reportUnhandledRejection(String(cString: report))
+      free(report)
+    }
+    return message
+  }
+
+  /// A promise rejection no handler took: reported as an uncaught error is,
+  /// never thrown into the script.
+  private func reportUnhandledRejection(_ message: String) {
+#if DEBUG
+    print("[wear js error] \(message)")
+    postErrorEvent(context: "unhandled promise rejection", message: message)
+#else
+    print("[wear js error] unhandled promise rejection")
+#endif
   }
 
   /// Forward a UI action (tap/select/back) into the JS app.
@@ -437,12 +515,13 @@ final class WearRuntime {
     }
     let data = try? JSONSerialization.data(withJSONObject: action)
     let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-    callGlobal("__wearNativeEvent", ["Ui", "action", json])
+    callGlobal("__wearNativeEvent", [.string("Ui"), .string("action"), .string(json)])
   }
 
   // MARK: - host operations (called from JS via __wearHost)
 
-  func handleHost(op: String, payload: String) -> String? {
+  func handleHost(op: String, payloads: [String]) -> String? {
+    let payload = payloads.first ?? ""
     switch op {
     case "console":
       // Script console output reaches standard output in debug builds only.
@@ -451,7 +530,15 @@ final class WearRuntime {
 #endif
       return nil
     case "bridge":
-      handleBridgeMessage(payload)
+      guard payloads.count == 4 else {
+        print("[wear] malformed bridge message")
+        return nil
+      }
+      handleBridgeMessage(
+        callbackId: payloads[0], plugin: payloads[1], method: payloads[2], argsJson: payloads[3])
+      return nil
+    case "incompatible":
+      handleIncompatible(protocol: payload, scriptVersion: payloads.count > 1 ? payloads[1] : "")
       return nil
     case "timer.set":
       scheduleTimer(payload)
@@ -471,6 +558,32 @@ final class WearRuntime {
 #endif
     default:
       return nil
+    }
+  }
+
+  /// The script speaks another version of a protocol than this shell
+  /// (@wearjs/core checks the bridge version when it starts). The app stops:
+  /// the render model records it for the mismatch screen, and every later
+  /// bridge request of this script is dropped.
+  private func handleIncompatible(protocol name: String, scriptVersion: String) {
+    let shellVersions = [
+      "bridge": WearGenerated.bridgeVersion,
+      "schema": WearGenerated.schemaVersion,
+      "devtools": WearGenerated.devtoolsVersion,
+    ]
+    let known = shellVersions[name] != nil
+    let message =
+      "wear.js version mismatch: \(name) protocol, script \(scriptVersion), shell "
+      + "\(shellVersions[name].map { String($0) } ?? "none"). Install one version of every @wearjs "
+      + "package, run \"wear sync\" and build the app again."
+    incompatible = true
+#if DEBUG
+    postErrorEvent(context: "incompatible \(name) protocol", message: message)
+#endif
+    // Release builds name the protocol only when it is one the shell knows.
+    let protocolName = known ? name : "unknown"
+    DispatchQueue.main.async { [weak self] in
+      self?.model.recordIncompatible(protocolName, message: message)
     }
   }
 
@@ -496,13 +609,20 @@ final class WearRuntime {
       } else {
         self.timers.removeValue(forKey: id)
       }
-      self.evaluateNow("typeof __wearTimerFire === 'function' && __wearTimerFire(\(id))")
+      self.callNow("__wearTimerFire", [.number(Double(id))])
     }
     timers[id] = work
     jsQueue.asyncAfter(deadline: .now() + max(ms, 0) / 1000, execute: work)
   }
 
   // MARK: - fetch
+
+  /// Answers a fetch: the body is passed once, as a value.
+  private func fetchDone(_ id: Int, _ status: Int, _ body: String, _ error: String, generation: Int) {
+    callGlobal(
+      "__wearFetchDone", [.number(Double(id)), .number(Double(status)), .string(body), .string(error)],
+      generation: generation)
+  }
 
   private func startFetch(_ payload: String) {
     guard
@@ -514,11 +634,11 @@ final class WearRuntime {
     let generation = self.generation
     // A URL that Foundation cannot parse rejects the fetch, like one the policy refuses.
     guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {
-      callGlobal("__wearFetchDone", [id, 0, "", "invalid URL"], generation: generation)
+      fetchDone(id, 0, "", "invalid URL", generation: generation)
       return
     }
     if let reason = wearNetworkViolation(url) {
-      callGlobal("__wearFetchDone", [id, 0, "", "blocked by network policy: \(reason)"], generation: generation)
+      fetchDone(id, 0, "", "blocked by network policy: \(reason)", generation: generation)
       return
     }
     var request = URLRequest(url: url)
@@ -536,7 +656,7 @@ final class WearRuntime {
     // One session per request so its delegate can vet each redirect target and
     // bound the body. callGlobal hops to the JS queue itself; no main-thread detour.
     let delegate = WearFetchDelegate(origin: url) { [weak self] status, body, error in
-      self?.callGlobal("__wearFetchDone", [id, status, body, error], generation: generation)
+      self?.fetchDone(id, status, body, error, generation: generation)
     }
     // A request fails after 30 seconds without an answer or data, as on Wear OS.
     let configuration = URLSessionConfiguration.default
@@ -549,59 +669,37 @@ final class WearRuntime {
 
   // MARK: - plugin bridge (protocol shared with @wearjs/core)
 
-  private func handleBridgeMessage(_ message: String) {
-    guard
-      let data = message.data(using: .utf8),
-      let request = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let callbackId = request["callbackId"] as? String,
-      let plugin = request["plugin"] as? String,
-      let method = request["method"] as? String
-    else {
-      print("[wear] malformed bridge message")
-      return
-    }
-    let argsJson = (request["args"] as Any?)
-      .flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }
-      .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+  /// A bridge request: four strings, with the arguments as JSON text handed to
+  /// the handler as they arrived.
+  private func handleBridgeMessage(callbackId: String, plugin: String, method: String, argsJson: String) {
+    // A script that speaks another protocol version is not served.
+    if incompatible { return }
     let generation = self.generation
-
     guard let handler = plugins[plugin] else {
-      let message: String
-      if let capability = wearDisabledPlugins[plugin] {
-        message = WearError.message(
-          .disabled,
-          "\(plugin) is disabled: set \"capabilities\": { \"\(capability)\": true } in wear.config.json and run wear sync")
+      if let setting = WearGenerated.disabledPlugins[plugin] {
+        respond(
+          callbackId: callbackId,
+          result: .fail(.disabled, "\(plugin) is disabled: set \(setting) in wear.config.json and run wear sync"),
+          generation: generation)
       } else {
-        message = WearError.message(.notImplemented, "\(plugin).\(method) is not implemented on watchos")
+        respond(
+          callbackId: callbackId,
+          result: .fail(.notImplemented, "\(plugin).\(method) is not implemented on \(wearPlatformName)"),
+          generation: generation)
       }
-      respond(callbackId: callbackId, dataJson: nil, errorMessage: message, classify: false, generation: generation)
       return
     }
-    // The wording of the built-in plugins' messages gives an unmarked one its code.
-    let classify = builtInPlugins.contains(plugin)
-    handler(method, argsJson) { [weak self] dataJson, errorMessage in
+    handler(method, argsJson) { [weak self] result in
       // respond → callGlobal is thread-safe (hops to the JS queue).
-      self?.respond(
-        callbackId: callbackId, dataJson: dataJson, errorMessage: errorMessage, classify: classify,
-        generation: generation)
+      self?.respond(callbackId: callbackId, result: result, generation: generation)
     }
   }
 
-  /// Answers a bridge call. An error goes with its code as the fourth argument
-  /// (WearError in WearPolicy.swift); a success has three.
-  private func respond(
-    callbackId: String, dataJson: String?, errorMessage: String?, classify: Bool, generation: Int
-  ) {
-    guard let errorMessage = errorMessage else {
-      callGlobal("__wearNativeResponse", [callbackId, dataJson ?? "", ""], generation: generation)
-      return
-    }
-    let error = WearError.resolve(errorMessage, classify: classify)
-    callGlobal(
-      "__wearNativeResponse", [callbackId, dataJson ?? "", error.message, error.code.rawValue],
-      generation: generation)
+  /// Answers a bridge call through __wearNativeResponse(callbackId, dataJson,
+  /// errorCode, errorMessage).
+  private func respond(callbackId: String, result: WearResult, generation: Int) {
+    callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)
   }
-
 
 //#wear if haptics
   // MARK: - built-in Haptics plugin (@wearjs/plugin-haptics)
@@ -609,7 +707,7 @@ final class WearRuntime {
   private func registerHapticsPlugin() {
     registerPlugin("Haptics") { method, argsJson, complete in
       guard method == "play" else {
-        complete(nil, "Haptics.\(method) is not supported")
+        complete(.fail(.notImplemented, "Haptics.\(method) is not supported"))
         return
       }
       let type = (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any])
@@ -625,7 +723,7 @@ final class WearRuntime {
       }
       DispatchQueue.main.async {
         WKInterfaceDevice.current().play(haptic)
-        complete(nil, nil)
+        complete(.ok)
       }
     }
   }
@@ -644,34 +742,34 @@ final class WearRuntime {
       switch method {
       case "get":
         guard let key = key else {
-          complete(nil, "Storage.get needs a key")
+          complete(.fail(.invalidArgument, "Storage.get needs a key"))
           return
         }
         let value = defaults.string(forKey: key)
         let jsonValue: Any = value.map { $0 as Any } ?? (NSNull() as Any)
         let data = try? JSONSerialization.data(withJSONObject: ["value": jsonValue])
-        complete(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}", nil)
+        complete(.json(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"))
       case "set":
         guard let key = key, let value = args["value"] as? String else {
-          complete(nil, "Storage.set needs key and value")
+          complete(.fail(.invalidArgument, "Storage.set needs key and value"))
           return
         }
         defaults.set(value, forKey: key)
-        complete(nil, nil)
+        complete(.ok)
       case "remove":
         guard let key = key else {
-          complete(nil, "Storage.remove needs a key")
+          complete(.fail(.invalidArgument, "Storage.remove needs a key"))
           return
         }
         defaults.removeObject(forKey: key)
-        complete(nil, nil)
+        complete(.ok)
       case "clear":
         for storedKey in defaults.dictionaryRepresentation().keys where storedKey.hasPrefix(prefix) {
           defaults.removeObject(forKey: storedKey)
         }
-        complete(nil, nil)
+        complete(.ok)
       default:
-        complete(nil, "Storage.\(method) is not supported")
+        complete(.fail(.notImplemented, "Storage.\(method) is not supported"))
       }
     }
   }
@@ -690,13 +788,14 @@ final class WearRuntime {
     let formatByte: UInt8 = 1
     let queue = DispatchQueue(label: "wear-secure-storage")
 
-    func describe(_ operation: String, _ status: OSStatus) -> String {
-      var text = "SecureStorage.\(operation) failed: Keychain status \(status)"
-      if let detail = SecCopyErrorMessageString(status, nil) as String? {
-        text += " (\(detail))"
-      }
-      // The system's text is not matched against the wording rules.
-      return WearError.message(.nativeError, text)
+    // A Keychain status with the system's description of it, when there is one.
+    func statusText(_ status: OSStatus) -> String {
+      guard let detail = SecCopyErrorMessageString(status, nil) as String? else { return "\(status)" }
+      return "\(status) (\(detail))"
+    }
+
+    func keychainFailure(_ operation: String, _ status: OSStatus) -> WearResult {
+      .fail(.nativeError, "SecureStorage.\(operation) failed: Keychain status \(statusText(status))")
     }
 
     // Every query is limited to this service and to items that stay on this device.
@@ -710,9 +809,9 @@ final class WearRuntime {
       return query
     }
 
-    func json(_ object: [String: Any]) -> String {
+    func json(_ object: [String: Any]) -> WearResult {
       let data = try? JSONSerialization.data(withJSONObject: object)
-      return data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+      return .json(data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}")
     }
 
     registerPlugin("SecureStorage") { method, argsJson, complete in
@@ -722,7 +821,7 @@ final class WearRuntime {
         switch method {
         case "get":
           guard let key = key else {
-            complete(nil, "SecureStorage.get needs a key")
+            complete(.fail(.invalidArgument, "SecureStorage.get needs a key"))
             return
           }
           var lookup = query(key)
@@ -731,19 +830,19 @@ final class WearRuntime {
           var item: CFTypeRef?
           let status = SecItemCopyMatching(lookup as CFDictionary, &item)
           if status == errSecItemNotFound {
-            complete(json(["value": NSNull()]), nil)
+            complete(json(["value": NSNull()]))
           } else if status != errSecSuccess {
-            complete(nil, describe("get", status))
+            complete(keychainFailure("get", status))
           } else if let data = item as? Data, data.first == formatByte,
             let value = String(data: data.dropFirst(), encoding: .utf8)
           {
-            complete(json(["value": value]), nil)
+            complete(json(["value": value]))
           } else {
-            complete(nil, "SecureStorage.get: the stored value for key \"\(key)\" is not in a known format")
+            complete(.fail(.nativeError, "SecureStorage.get: the stored value for key \"\(key)\" is not in a known format"))
           }
         case "set":
           guard let key = key, let value = args["value"] as? String else {
-            complete(nil, "SecureStorage.set needs key and value")
+            complete(.fail(.invalidArgument, "SecureStorage.set needs key and value"))
             return
           }
           var data = Data([formatByte])
@@ -755,26 +854,26 @@ final class WearRuntime {
             query(key) as CFDictionary,
             [kSecValueData as String: data, kSecAttrAccessible as String: accessible] as CFDictionary)
           if updated == errSecSuccess {
-            complete(nil, nil)
+            complete(.ok)
           } else if updated == errSecItemNotFound {
             var attributes = query(key)
             attributes[kSecValueData as String] = data
             attributes[kSecAttrAccessible as String] = accessible
             let added = SecItemAdd(attributes as CFDictionary, nil)
-            complete(nil, added == errSecSuccess ? nil : describe("set", added))
+            complete(added == errSecSuccess ? .ok : keychainFailure("set", added))
           } else {
-            complete(nil, describe("set", updated))
+            complete(keychainFailure("set", updated))
           }
         case "remove":
           guard let key = key else {
-            complete(nil, "SecureStorage.remove needs a key")
+            complete(.fail(.invalidArgument, "SecureStorage.remove needs a key"))
             return
           }
           let status = SecItemDelete(query(key) as CFDictionary)
-          complete(nil, status == errSecSuccess || status == errSecItemNotFound ? nil : describe("remove", status))
+          complete(status == errSecSuccess || status == errSecItemNotFound ? .ok : keychainFailure("remove", status))
         case "clear":
           let status = SecItemDelete(query(nil) as CFDictionary)
-          complete(nil, status == errSecSuccess || status == errSecItemNotFound ? nil : describe("clear", status))
+          complete(status == errSecSuccess || status == errSecItemNotFound ? .ok : keychainFailure("clear", status))
         case "keys":
           var lookup = query(nil)
           lookup[kSecReturnAttributes as String] = true
@@ -782,15 +881,15 @@ final class WearRuntime {
           var items: CFTypeRef?
           let status = SecItemCopyMatching(lookup as CFDictionary, &items)
           if status == errSecItemNotFound {
-            complete(json(["keys": [String]()]), nil)
+            complete(json(["keys": [String]()]))
           } else if status != errSecSuccess {
-            complete(nil, describe("keys", status))
+            complete(keychainFailure("keys", status))
           } else {
             let rows = (items as? [[String: Any]]) ?? []
-            complete(json(["keys": rows.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()]), nil)
+            complete(json(["keys": rows.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()]))
           }
         default:
-          complete(nil, "SecureStorage.\(method) is not supported")
+          complete(.fail(.notImplemented, "SecureStorage.\(method) is not supported"))
         }
       }
     }
@@ -907,9 +1006,9 @@ final class WearRuntime {
   private func registerButtonsPlugin() {
     registerPlugin("Buttons") { method, _, complete in
       switch method {
-      case "getButtons": complete("{\"buttons\":[]}", nil)
-      case "setCapture": complete(nil, nil)
-      default: complete(nil, "Buttons.\(method) is not supported")
+      case "getButtons": complete(.json("{\"buttons\":[]}"))
+      case "setCapture": complete(.ok)
+      default: complete(.fail(.notImplemented, "Buttons.\(method) is not supported"))
       }
     }
   }
@@ -980,7 +1079,7 @@ final class WearRuntime {
         break
       }
       guard method == "render", let data = argsJson.data(using: .utf8) else {
-        complete(nil, "Ui.\(method) is not supported")
+        complete(.fail(.notImplemented, "Ui.\(method) is not supported"))
         return
       }
       // The script that rendered; a render of a replaced script is not drawn.
@@ -993,16 +1092,16 @@ final class WearRuntime {
           if let self = self, self.generation == generation {
             self.model.apply(payload)
           }
-          complete(nil, nil)
+          complete(.ok)
         }
       } catch {
-        complete(nil, "invalid render payload: \(error.localizedDescription)")
+        complete(.fail(.invalidArgument, "invalid render payload: \(error.localizedDescription)"))
       }
     }
   }
 
   /// Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on jsQueue.
-  private func saveSnapshot(_ argsJson: String, _ complete: @escaping (String?, String?) -> Void) {
+  private func saveSnapshot(_ argsJson: String, _ complete: @escaping WearCompletion) {
     let positions = model.scroll.resolved()
 #if DEBUG
     // Development builds only: which row each level saves and where it came from.
@@ -1023,24 +1122,24 @@ final class WearRuntime {
         version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild(),
         scroll: positions.map { $0?.row })
     else {
-      complete(nil, "invalid snapshot")
+      complete(.fail(.invalidArgument, "invalid snapshot"))
       return
     }
     if snapshots.write(envelope) {
-      complete(nil, nil)
+      complete(.ok)
     } else {
-      complete(nil, "the snapshot could not be written")
+      complete(.fail(.nativeError, "the snapshot could not be written"))
     }
   }
 
   /// Ui.seedLevels: the payloads of the screens below the top one.
-  private func seedLevels(_ argsJson: String, _ complete: @escaping (String?, String?) -> Void) {
+  private func seedLevels(_ argsJson: String, _ complete: @escaping WearCompletion) {
     struct Seed: Decodable { let levels: [RenderPayload] }
     guard
       let data = argsJson.data(using: .utf8),
       let seed = try? JSONDecoder().decode(Seed.self, from: data)
     else {
-      complete(nil, "invalid levels")
+      complete(.fail(.invalidArgument, "invalid levels"))
       return
     }
     let generation = self.generation
@@ -1048,7 +1147,7 @@ final class WearRuntime {
       if let self = self, self.generation == generation {
         self.model.seed(seed.levels)
       }
-      complete(nil, nil)
+      complete(.ok)
     }
   }
 }

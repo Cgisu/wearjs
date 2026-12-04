@@ -14,7 +14,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     let start: Date
     let accuracy: String
     let timer: DispatchSourceTimer
-    let complete: (String?, String?) -> Void
+    let complete: WearCompletion
   }
 
   /// Created on the main thread, with the delegate set there.
@@ -31,7 +31,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
 
   private var pending: [Int: Pending] = [:]
   private var nextId = 0
-  private var permissionWaiters: [(String?, String?) -> Void] = []
+  private var permissionWaiters: [WearCompletion] = []
   /// What startUpdates asked for; kept while the app is away.
   private var updatesOptions: (accuracy: String, distanceFilter: Double)?
   private var available = true
@@ -94,19 +94,19 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
       switch method {
-      case "checkPermissions": complete(Self.json(self.permission()), nil)
+      case "checkPermissions": complete(.json(Self.json(self.permission())))
       case "requestPermissions": self.requestPermissions(complete)
       case "getCurrentPosition":
         self.whenReady(method, complete) { self.getCurrentPosition(args, complete) }
       case "startUpdates":
         self.whenReady(method, complete) { self.startUpdates(args, complete) }
       case "stopUpdates": self.stopUpdates(complete)
-      default: complete(nil, "Location.\(method) is not supported")
+      default: complete(.fail(.notImplemented, "Location.\(method) is not supported"))
       }
     }
   }
@@ -127,9 +127,9 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     (permission()["location"] as? String) == "granted"
   }
 
-  private func requestPermissions(_ complete: @escaping (String?, String?) -> Void) {
+  private func requestPermissions(_ complete: @escaping WearCompletion) {
     guard updatesManager.authorizationStatus == .notDetermined else {
-      complete(Self.json(permission()), nil)
+      complete(.json(Self.json(permission())))
       return
     }
     // Answered from locationManagerDidChangeAuthorization once the user chose.
@@ -142,22 +142,22 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     let waiters = permissionWaiters
     permissionWaiters.removeAll()
     let answer = Self.json(permission())
-    for complete in waiters { complete(answer, nil) }
+    for complete in waiters { complete(.json(answer)) }
   }
 
   /// Location off first, then missing permission; the service state is asked
   /// off the main thread because the call can block.
   private func whenReady(
-    _ method: String, _ complete: @escaping (String?, String?) -> Void,
+    _ method: String, _ complete: @escaping WearCompletion,
     _ then: @escaping () -> Void
   ) {
     DispatchQueue.global().async {
       let on = CLLocationManager.locationServicesEnabled()
       DispatchQueue.main.async {
         if !on {
-          complete(nil, "Location.\(method) failed: location is off")
+          complete(.fail(.unavailable, "Location.\(method) failed: location is off"))
         } else if !self.granted {
-          complete(nil, "Location.\(method) failed: call requestPermissions first")
+          complete(.fail(.permissionDenied, "Location.\(method) failed: call requestPermissions first"))
         } else {
           then()
         }
@@ -168,10 +168,10 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
   // MARK: - one position
 
   private func getCurrentPosition(
-    _ args: [String: Any], _ complete: @escaping (String?, String?) -> Void
+    _ args: [String: Any], _ complete: @escaping WearCompletion
   ) {
     guard inFront else {
-      complete(nil, "Location.getCurrentPosition failed: the app left the front")
+      complete(.fail(.nativeError, "Location.getCurrentPosition failed: the app left the front"))
       return
     }
     let accuracy = (args["accuracy"] as? String) == "high" ? "high" : "balanced"
@@ -182,7 +182,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
         $0.horizontalAccuracy >= 0 && Date().timeIntervalSince($0.timestamp) * 1000 <= maxAgeMs
       }
       if let latest = known.max(by: { $0.timestamp < $1.timestamp }) {
-        complete(Self.json(Self.position(latest)), nil)
+        complete(.json(Self.json(Self.position(latest))))
         return
       }
     }
@@ -191,7 +191,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(deadline: .now() + .milliseconds(timeoutMs))
     timer.setEventHandler { [weak self] in
-      self?.finish(id, nil, "Location.getCurrentPosition failed: no position within \(timeoutMs) ms")
+      self?.finish(id, .fail(.timeout, "Location.getCurrentPosition failed: no position within \(timeoutMs) ms"))
     }
     pending[id] = Pending(start: Date(), accuracy: accuracy, timer: timer, complete: complete)
     timer.resume()
@@ -201,22 +201,22 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     currentManager.startUpdatingLocation()
   }
 
-  private func finish(_ id: Int, _ result: String?, _ error: String?) {
+  private func finish(_ id: Int, _ result: WearResult) {
     guard let call = pending.removeValue(forKey: id) else { return }
     call.timer.cancel()
     if pending.isEmpty { currentManager.stopUpdatingLocation() }
-    call.complete(result, error)
+    call.complete(result)
   }
 
   // MARK: - updates
 
-  private func startUpdates(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func startUpdates(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     let accuracy = (args["accuracy"] as? String) == "high" ? "high" : "balanced"
     let distanceFilter = max(0, (args["distanceFilter"] as? NSNumber)?.doubleValue ?? 0)
     updatesOptions = (accuracy, distanceFilter)
     available = true
     if inFront { runUpdates() }
-    complete(nil, nil)
+    complete(.ok)
   }
 
   private func runUpdates() {
@@ -227,10 +227,10 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     updatesManager.startUpdatingLocation()
   }
 
-  private func stopUpdates(_ complete: @escaping (String?, String?) -> Void) {
+  private func stopUpdates(_ complete: @escaping WearCompletion) {
     updatesOptions = nil
     updatesManager.stopUpdatingLocation()
-    complete(nil, nil)
+    complete(.ok)
   }
 
   private func setAvailable(_ value: Bool) {
@@ -250,7 +250,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
       updatesManager.stopUpdatingLocation()
       currentManager.stopUpdatingLocation()
       for id in Array(pending.keys) {
-        finish(id, nil, "Location.getCurrentPosition failed: the app left the front")
+        finish(id, .fail(.nativeError, "Location.getCurrentPosition failed: the app left the front"))
       }
     }
   }
@@ -268,7 +268,7 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     } else if manager === currentManager {
       for (id, call) in pending {
         if let fix = fixes.last(where: { $0.timestamp >= call.start }) {
-          finish(id, Self.json(Self.position(fix)), nil)
+          finish(id, .json(Self.json(Self.position(fix))))
         }
       }
     }
@@ -278,8 +278,9 @@ final class WearLocation: NSObject, CLLocationManagerDelegate {
     guard let code = (error as? CLError)?.code else { return }
     if code == .denied {
       if manager === currentManager {
+        let method = "getCurrentPosition"
         for id in Array(pending.keys) {
-          finish(id, nil, "Location.getCurrentPosition failed: call requestPermissions first")
+          finish(id, .fail(.permissionDenied, "Location.\(method) failed: call requestPermissions first"))
         }
       } else {
         setAvailable(false)

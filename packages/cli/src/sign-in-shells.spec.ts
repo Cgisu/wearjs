@@ -32,6 +32,20 @@ const SHARED = [
   'SignIn.signInWithWeb failed: ',
 ]
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('signIn capability off', () => {
   it.each([[undefined], [{ signIn: false }]])('generates nothing for it (%p)', caps => {
     const wearos = generate('wearos', caps)
@@ -41,11 +55,15 @@ describe('signIn capability off', () => {
     expect(gradle).not.toContain('wear-phone-interactions')
     const runtime = text(wearos, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerSignInPlugin')
-    expect(runtime).toContain('"SignIn" to "signIn"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(wearos, 'WearGenerated.kt')).toContain(disabledEntry('wearos', 'SignIn', 'signIn'))
     expect(text(wearos, 'MainActivity.kt')).not.toContain('signInActivity')
     const watchos = generate('watchos', caps, { signInWithApple: true })
     expect(watchos.filter(f => /WearSignIn/.test(f.path))).toEqual([])
-    expect(text(watchos, 'WearRuntime.swift')).toContain('"SignIn": "signIn"')
+    expect(text(watchos, 'WearRuntime.swift')).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(watchos, 'WearGenerated.swift')).toContain(
+      disabledEntry('watchos', 'SignIn', 'signIn'),
+    )
     // watchos.signInWithApple alone adds no entitlement.
     expect(text(watchos, 'project.yml')).not.toContain('applesignin')
   })
@@ -62,8 +80,15 @@ describe('signIn capability on, watchOS', () => {
     const project = text(apple, 'project.yml')
     expect(project).toContain(`      properties:\n        ${ENTITLEMENT}\n`)
     expect(text(apple, '.gitignore')).toContain('Watch.entitlements')
-    expect(source).toContain('static let appleEnabled = false')
-    expect(text(apple, 'Sources/WearSignIn.swift')).toContain('static let appleEnabled = true')
+    // The source is the same for every project; the value is a generated constant.
+    expect(source).toContain('static let appleEnabled = WearGenerated.SignIn.appleEnabled')
+    expect(text(apple, 'Sources/WearSignIn.swift')).toBe(source)
+    expect(text(web, 'WearGenerated.swift')).toContain(
+      '  enum SignIn {\n    static let appleEnabled = false\n  }',
+    )
+    expect(text(apple, 'WearGenerated.swift')).toContain(
+      '  enum SignIn {\n    static let appleEnabled = true\n  }',
+    )
   })
 
   it('registers the handler, the revoked event and the reset on reload', () => {
@@ -81,13 +106,16 @@ describe('signIn capability on, watchOS', () => {
 
   it('reports availability from the configuration and never asks for a password', () => {
     expect(source).toContain(
-      'complete(Self.json(["platform": Self.appleEnabled, "password": false, "web": true]), nil)',
+      'complete(.json(Self.json(["platform": Self.appleEnabled, "password": false, "web": true])))',
     )
-    expect(source).toContain('complete(nil, Self.passwordNotAvailable)')
+    expect(source).toContain('complete(Self.passwordNotAvailable)')
+    expect(source).toContain(
+      'static let passwordNotAvailable = WearResult.fail(.unavailable, "SignIn.signInWithPassword failed: not available on watchOS")',
+    )
     expect(source).not.toContain('ASAuthorizationPasswordProvider')
     // Without the entitlement the Apple request is not made at all.
     expect(source).toContain(
-      'guard Self.appleEnabled else {\n      complete(nil, Self.notSetUp("signInWithPlatform"))',
+      'guard Self.appleEnabled else {\n      complete(Self.notSetUp("signInWithPlatform"))',
     )
   })
 
@@ -194,7 +222,6 @@ describe('signIn capability on, Wear OS', () => {
     for (const message of [
       'SignIn.signInWithPlatform needs googleServerClientId on Wear OS',
       'SignIn.getCredentialState failed: not available on Wear OS',
-      'SignIn.signInWithWeb failed: the phone is not reachable',
       'SignIn.signInWithWeb failed: the phone cannot open the sign-in page',
       '"SignIn.$method failed: cancelled"',
       '"SignIn.$method failed: no saved credential"',
@@ -202,5 +229,12 @@ describe('signIn capability on, Wear OS', () => {
     ]) {
       expect(model).toContain(message)
     }
+    // "the phone is not reachable" is a failure of signInWithWeb, the one call
+    // that hands sign-in to the phone.
+    expect(model).toContain(
+      'WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.$method failed: the phone is not reachable")',
+    )
+    expect(model).toContain('REMOTE_ERROR_PHONE_UNAVAILABLE -> phoneUnreachable("signInWithWeb")')
+    expect(model.match(/phoneUnreachable\(/g)).toHaveLength(2)
   })
 })

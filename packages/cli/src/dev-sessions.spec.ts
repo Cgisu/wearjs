@@ -1,5 +1,14 @@
+import { WEAR_VERSIONS } from '@wearjs/core'
 import { isDevtoolsCommand, isDevtoolsEvent } from '@wearjs/core/devtools'
-import { createSessionRegistry, isCommand, isEvent, parseHello } from './commands/dev-sessions'
+import { compatibilityOf } from '@wearjs/devtools/model'
+import { SCHEMA_VERSION } from '@wearjs/ui/schema'
+import {
+  createSessionRegistry,
+  devtoolsMismatchMessage,
+  isCommand,
+  isEvent,
+  parseHello,
+} from './commands/dev-sessions'
 import type { HelloInfo, RegistryOptions, SessionSummary } from './commands/dev-sessions'
 
 const info = (clientId = 'c1', extra: Partial<HelloInfo> = {}): HelloInfo => ({
@@ -104,6 +113,47 @@ describe('session registry', () => {
     expect(registry.sendCommand('missing', { type: 'back' })).toBe('unknown')
     expect(registry.pushEvents('missing', [ev(1)])).toBeUndefined()
     expect(registry.stats(id)).toMatchObject({ buffered: 1, invalidEvents: 5, invalidCommands: 2 })
+    registry.close()
+  })
+
+  it('lists a session of another developer-tools protocol but delivers no command to it', async () => {
+    const registry = make()
+    const other = registry.hello(info('old', { protocolVersion: WEAR_VERSIONS.devtools + 1 }))
+    const same = registry.hello(info('new', { protocolVersion: WEAR_VERSIONS.devtools }))
+    expect(registry.list().map(session => session.id)).toEqual([other.id, same.id])
+    expect(registry.sendCommand(other.id, { type: 'back' })).toBe('incompatible')
+    expect(registry.sendCommand(same.id, { type: 'back' })).toBe('queued')
+    expect(registry.stats(other.id)).toMatchObject({ queued: 0, invalidCommands: 0 })
+    expect(await registry.takeCommands(other.id, 0)).toEqual([])
+    // A malformed command stays invalid whatever the protocol.
+    expect(registry.sendCommand(other.id, { nope: true })).toBe('invalid')
+    registry.close()
+  })
+
+  it("answers a refused command with the inspector's own banner text", () => {
+    const app = WEAR_VERSIONS.devtools + 1
+    const banner = compatibilityOf(app, SCHEMA_VERSION)
+    expect(banner.ok).toBe(false)
+    expect(devtoolsMismatchMessage(app)).toBe(banner.ok ? '' : banner.message)
+    expect(devtoolsMismatchMessage(app)).toBe(
+      `This app speaks developer-tools protocol ${app}; these tools speak ${WEAR_VERSIONS.devtools}. ` +
+        "Use the tools of the wear.js version the app was built with, or update the project's @wearjs packages and rebuild.",
+    )
+  })
+
+  it('keeps a reported event out of the onEvent observer and hands it to subscribers', () => {
+    const observed: unknown[] = []
+    const registry = make({ onEvent: (_session, event) => observed.push(event) })
+    const { id } = registry.hello(info())
+    const seen: unknown[] = []
+    registry.subscribeEvents(id, event => seen.push(event))
+    const event = { type: 'error', at: 1, context: 'reload', name: 'ShellMismatch', message: 'm' }
+    expect(registry.report(id, event)).toBe(true)
+    expect(registry.report(id, { nope: true })).toBe(false)
+    expect(registry.report('missing', event)).toBe(false)
+    expect(seen).toEqual([event])
+    expect(observed).toEqual([])
+    expect(registry.stats(id)?.buffered).toBe(1)
     registry.close()
   })
 

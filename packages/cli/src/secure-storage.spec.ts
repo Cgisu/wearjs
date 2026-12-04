@@ -37,6 +37,20 @@ const MANIFEST = 'AndroidManifest.xml'
 const permissions = (manifest: string): string[] =>
   [...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(m => m[1])
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('secureStorage capability', () => {
   it('is off by default and in the configuration spec', () => {
     expect(DEFAULT_CAPABILITIES.secureStorage).toBe(false)
@@ -73,10 +87,21 @@ describe('secureStorage capability', () => {
     })
 
     it('fails a call with the setting to enable, in each shell', () => {
-      expect(text(generate('watchos'), SWIFT)).toContain('"SecureStorage": "secureStorage"')
-      expect(text(generate('wearos'), KOTLIN)).toContain('"SecureStorage" to "secureStorage"')
-      expect(text(generate('watchos'), SWIFT)).toContain(
-        '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
+      expect(text(generate('watchos'), 'WearGenerated.swift')).toContain(
+        disabledEntry('watchos', 'SecureStorage', 'secureStorage'),
+      )
+      expect(text(generate('wearos'), 'WearGenerated.kt')).toContain(
+        disabledEntry('wearos', 'SecureStorage', 'secureStorage'),
+      )
+      const swift = text(generate('watchos'), SWIFT)
+      expect(swift).toContain(DISABLED_LOOKUP.watchos)
+      expect(swift).toContain(
+        'result: .fail(.disabled, "\\(plugin) is disabled: set \\(setting) in wear.config.json and run wear sync"),',
+      )
+      const kotlin = text(generate('wearos'), KOTLIN)
+      expect(kotlin).toContain(DISABLED_LOOKUP.wearos)
+      expect(kotlin).toContain(
+        'WearResult.fail(WearErrorCode.DISABLED, "$plugin is disabled: set $setting in wear.config.json and run wear sync")',
       )
     })
 
@@ -105,10 +130,12 @@ describe('secureStorage capability', () => {
       expect(swift).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
       expect(swift).toContain('private func registerSecureStoragePlugin()')
       expect(swift).toContain('registerPlugin("SecureStorage")')
-      expect(swift).not.toContain('"SecureStorage": "secureStorage"')
+      expect(text(generate('watchos', true), 'WearGenerated.swift')).not.toContain(
+        '"SecureStorage"',
+      )
       expect(kotlin).toMatch(/\n\s+registerSecureStoragePlugin\(\)\n/)
       expect(kotlin).toContain('registerPlugin("SecureStorage")')
-      expect(kotlin).not.toContain('"SecureStorage" to "secureStorage"')
+      expect(text(generate('wearos', true), 'WearGenerated.kt')).not.toContain('"SecureStorage"')
     })
 
     it('stores Keychain generic passwords, device-only and not synchronized, on watchOS', () => {

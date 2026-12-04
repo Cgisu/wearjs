@@ -1,6 +1,6 @@
 // Plugin calls reject with a WearError: `code` tells the reason, and the
-// message names the call. The plugins also export the messages they produce
-// (SPEECH_MESSAGES, SIGN_IN_MESSAGES) for the reasons one code covers.
+// message names the call. The plugins also export their failure tables
+// (SPEECH_FAILURES, SIGN_IN_FAILURES) for the reasons one code covers.
 import { WearError, type WearErrorCode } from '@wearjs/core'
 
 export const messageOf = (error: unknown): string =>

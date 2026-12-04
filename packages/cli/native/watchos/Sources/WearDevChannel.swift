@@ -61,7 +61,6 @@ final class WearDevChannel {
   static let bootstrapScript = """
 __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
 
-  private static let protocolVersion = 1
   private static let pollSeconds = 25
   private static let maxOutbox = 100
   /// The largest script a development build loads.
@@ -169,14 +168,15 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
         self.pump()
       case .console:
         // A second ready line from the same process: the Mac says hello again for it.
-        self.writeLine("__WEAR_TOKEN_CONSOLE_READY_PREFIX__\(self.config.clientId)")
+        self.writeLine("__WEAR_TOKEN_CONSOLE_READY_PREFIX__\(self.config.clientId) \(wearShellFingerprint)")
       }
     }
   }
 
-  /// Hand commands (a JSON object or array) to JavaScript on its own queue.
+  /// Hand commands (a JSON object or array) to JavaScript on its own queue,
+  /// as one string value.
   private func deliver(_ json: String) {
-    runtime?.callGlobal("__wearDevtoolsCommand", [json])
+    runtime?.callGlobal("__wearDevtoolsCommand", [.string(json)])
   }
 
   /// Split what the server or the Mac sent: items with a "channel" key are
@@ -308,7 +308,8 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       "platform": "watchos",
       "appId": Bundle.main.bundleIdentifier ?? "unknown",
       "name": WKInterfaceDevice.current().name,
-      "protocolVersion": WearDevChannel.protocolVersion,
+      "protocolVersion": WearGenerated.devtoolsVersion,
+      "shell": wearShellFingerprint,
     ]
     if let bundle = loadedBundle { hello["bundle"] = bundle }
     let body = try? JSONSerialization.data(withJSONObject: hello)
@@ -541,7 +542,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       center.addObserver(forName: WKApplication.willResignActiveNotification, object: nil, queue: nil) {
         [weak self] _ in self?.queue.async { self?.active = false }
       })
-    writeLine("__WEAR_TOKEN_CONSOLE_READY_PREFIX__\(config.clientId)")
+    writeLine("__WEAR_TOKEN_CONSOLE_READY_PREFIX__\(config.clientId) \(wearShellFingerprint)")
   }
 
   /// One stdio call per line, so a line never mixes with other output.

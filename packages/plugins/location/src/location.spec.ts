@@ -1,4 +1,5 @@
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import {
   BridgeLocation,
   DEFAULT_TIMEOUT_MS,
@@ -20,19 +21,16 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unknown> = {}) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        (globalThis as BridgeGlobals).__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method]
+    setTimeout(() =>
+      (globalThis as BridgeGlobals).__wearNativeResponse?.(
+        request.callbackId,
+        result === undefined ? undefined : JSON.stringify(result),
+      ),
+    )
+  })
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
   else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
   setPlatform(platform)

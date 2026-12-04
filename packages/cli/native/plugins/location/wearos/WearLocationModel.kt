@@ -66,18 +66,24 @@ object WearLocationModel {
 
   fun availabilityJson(available: Boolean): String = JSONObject().put("available", available).toString()
 
-  fun locationOff(method: String): String = "Location.$method failed: location is off"
+  fun locationOff(method: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "Location.$method failed: location is off")
 
-  fun needsPermission(method: String): String = "Location.$method failed: call requestPermissions first"
+  fun needsPermission(method: String): WearFailure =
+    WearFailure(WearErrorCode.PERMISSION_DENIED, "Location.$method failed: call requestPermissions first")
 
-  fun noPosition(timeoutMs: Long): String =
-    "Location.getCurrentPosition failed: no position within $timeoutMs ms"
+  fun noPosition(timeoutMs: Long): WearFailure =
+    WearFailure(WearErrorCode.TIMEOUT, "Location.getCurrentPosition failed: no position within $timeoutMs ms")
 
-  const val LEFT_FRONT = "Location.getCurrentPosition failed: the app left the front"
+  val LEFT_FRONT: WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "Location.getCurrentPosition failed: the app left the front")
 
-  fun failed(method: String, reason: String?): String = "Location.$method failed: $reason"
+  /** A failure of the location client; [code] is the code of its exception. */
+  fun failed(method: String, reason: String?, code: WearErrorCode): WearFailure =
+    WearFailure(code, "Location.$method failed: $reason")
 
-  fun closing(method: String): String = "Location.$method failed: the app is closing"
+  fun closing(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "Location.$method failed: the app is closing")
 }
 
 /** Reports a value only when it differs from the last one. */

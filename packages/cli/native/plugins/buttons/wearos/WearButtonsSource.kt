@@ -16,18 +16,18 @@ class WearButtonsSource(
 ) {
   @Volatile private var capture = false
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     when (method) {
-      "getButtons" -> complete(WearButtonsModel.buttonsJson(buttons()), null)
+      "getButtons" -> complete(WearResult.json(WearButtonsModel.buttonsJson(buttons())))
       "setCapture" -> {
         capture = try {
           org.json.JSONObject(argsJson).optBoolean("capture", false)
         } catch (e: Exception) {
           false
         }
-        complete(null, null)
+        complete(WearResult.ok)
       }
-      else -> complete(null, "Buttons.$method is not supported")
+      else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Buttons.$method is not supported"))
     }
   }
 

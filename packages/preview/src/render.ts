@@ -1,4 +1,4 @@
-import type { BodyNode, ListItem, RenderPayload } from '@wearjs/ui'
+import { SCHEMA_VERSION, type BodyNode, type ListItem, type RenderPayload } from '@wearjs/ui'
 import { resolveSize, type PreviewOptions } from './devices'
 import { ICON_DRAWINGS } from './icons'
 import {
@@ -11,13 +11,6 @@ import {
 } from './steps'
 import { themeVariables } from './theme'
 import type { PreviewAction, PreviewNode } from './vnode'
-
-/**
- * The newest schema version this renderer draws. Kept as a literal so the
- * browser bundle needs nothing from the schema modules; a test pins it to the
- * schema's own constant.
- */
-export const SUPPORTED_SCHEMA_VERSION = 1
 
 /** Reserved handler id for the back affordance and the Escape key. */
 export const BACK_HANDLER = '__back'
@@ -38,7 +31,7 @@ export const IMAGE_SRC_PATTERN =
 const IMAGE_SRC = new RegExp(IMAGE_SRC_PATTERN)
 
 export const UPDATE_MESSAGE =
-  'This app was built for a newer wear.js than this preview supports. Update @wearjs/preview.'
+  'This app was built for another wear.js version than this preview. Install one version of every @wearjs package.'
 
 const node = (
   tag: string,
@@ -534,7 +527,7 @@ export const renderPreview = (payload: RenderPayload, options: PreviewOptions): 
   const frame = (children: PreviewNode[]) =>
     node('div', frameClasses, '', { attrs: { style }, children })
 
-  if (payload.version > SUPPORTED_SCHEMA_VERSION) {
+  if (payload.version !== SCHEMA_VERSION) {
     return frame([
       node('div', ['wear-screen'], '', {
         children: [node('p', ['wear-update-message'], '', { text: UPDATE_MESSAGE })],

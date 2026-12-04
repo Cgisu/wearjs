@@ -26,6 +26,8 @@ import {
   firstProjectFrame,
 } from './dev-frames'
 import type { DeviceFrameResolver, FramePosition, FrameResolver } from './dev-frames'
+import { WEAR_VERSIONS } from '@wearjs/core'
+import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import { buildDeviceBundleDetailed, bundleDefine, devCapabilities, resolveAppEntry } from './sync'
@@ -60,6 +62,13 @@ export interface DevServerOptions {
   deviceBundleDelayMs?: number
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
+  /**
+   * The shell fingerprint a development build of the project carries now, by
+   * platform. Default: computed from the project (`projectShellFingerprint`)
+   * at every reload, so a changed configuration, plugin or image counts at
+   * once.
+   */
+  shellFingerprint?: (platform: string) => string
   /**
    * A device error that prints the same terminal line as one printed less
    * than this long ago, for the same session, is not printed again
@@ -120,6 +129,13 @@ export interface DevServer {
   sessions: SessionRegistry
   /** The device bundle; `current()` is undefined when the server keeps none. */
   deviceBundles: DeviceBundles
+  /**
+   * Whether a reload must not go to the session: its app was built from
+   * another native project than this one (`shell`, the fingerprint the app
+   * reported, differs from the project's or is missing). A refusal is printed
+   * and sent to the session's tools as an `error` event.
+   */
+  refuseReload(sessionId: string, shell: string | undefined): boolean
   port: number
   close(): Promise<void>
 }
@@ -342,12 +358,25 @@ if (tools && typeof tools.mountDevtools === 'function') {
       openInEditor: (file, line, column) => page.openInEditor(file, line, column),
       resolveFrames: positions => page.resolveDeviceFrames(target.session.id, positions, script),
     }, shared))
-    const observing = onEvent => base.connect(event => {
-      if (event && event.type === 'hello') {
-        script = typeof event.bundleId === 'string' ? event.bundleId : undefined
-      }
-      onEvent(event)
-    })
+    const observing = onEvent => {
+      // A tap in the mirror is a command too: like the inspector, the mirror
+      // sends none to an app of another developer-tools protocol.
+      let otherProtocol = false
+      const connection = base.connect(event => {
+        if (event && event.type === 'hello') {
+          script = typeof event.bundleId === 'string' ? event.bundleId : undefined
+          otherProtocol = event.protocolVersion !== ${WEAR_VERSIONS.devtools}
+        }
+        onEvent(event)
+      })
+      return Object.assign({}, connection, {
+        send: command => {
+          if (!otherProtocol) {
+            connection.send(command)
+          }
+        },
+      })
+    }
     return Object.assign({}, base, { connect: withMirror(page.mirror, observing) })
   }
   let mounted
@@ -566,6 +595,39 @@ export async function startDevServer(
     printedErrors.set(key, at)
     out(line)
   }
+  const expectedShell =
+    options.shellFingerprint ??
+    ((platform: string) => projectShellFingerprint(projectDir, platform))
+  // A reload replaces a working script with one that needs the native side of
+  // this project; an app built from another one would fail at its first call
+  // to a missing handler, so it keeps its script and the developer is told.
+  const refuseReload = (sessionId: string, shell: string | undefined): boolean => {
+    const session = relay.registry.get(sessionId)
+    if (!session) {
+      return true
+    }
+    const device = session.name ?? session.id
+    let message: string
+    try {
+      if (shell !== undefined && shell === expectedShell(session.platform)) {
+        return false
+      }
+      message = shellMismatchMessage(device, session.platform)
+    } catch (error) {
+      message =
+        `The native project for ${session.platform} cannot be generated (${error instanceof Error ? error.message : String(error)}), ` +
+        `so the app on ${device} was not reloaded; the running script was left as it is.`
+    }
+    out(message)
+    relay.registry.report(session.id, {
+      type: 'error',
+      at: Date.now(),
+      context: 'reload',
+      name: 'ShellMismatch',
+      message,
+    })
+    return true
+  }
   const relay = createRelay(
     {
       deviceToken,
@@ -583,6 +645,9 @@ export async function startDevServer(
       onHello: (session, info) => {
         const build = deviceBuild
         if (!deviceEnabled || build === undefined || deviceCount < 2 || info.bundle === build.id) {
+          return
+        }
+        if (refuseReload(session.id, info.shell)) {
           return
         }
         if (
@@ -631,12 +696,24 @@ export async function startDevServer(
       }
       // The bundle is current before the instruction exists, so an app that
       // acts on it at once finds the build it was told about.
-      const sessions = relay.registry.broadcastInstruction({ channel: 'reload', bundle: build.id })
+      const refused: string[] = []
+      const sessions = relay.registry.broadcastInstruction(
+        { channel: 'reload', bundle: build.id },
+        (session, shell) => {
+          if (refuseReload(session.id, shell)) {
+            refused.push(session.id)
+            return false
+          }
+          return true
+        },
+      )
       const size = `${(bytes / 1024).toFixed(1)} kB, ${Date.now() - started} ms`
       if (sessions > 0) {
         out(
           `device build ${build.id} (${size}): reload sent to ${sessions} session${sessions === 1 ? '' : 's'}`,
         )
+      } else if (refused.length > 0) {
+        out(`device build ${build.id} (${size}): no reload sent`)
       } else if (deviceListeners.size === 0) {
         out(`device build ${build.id} (${size}): no device session is connected`)
       }
@@ -1241,6 +1318,7 @@ export async function startDevServer(
           }
         },
       },
+      refuseReload,
       port,
       async close() {
         if (closed) {

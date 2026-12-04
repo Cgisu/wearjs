@@ -43,7 +43,7 @@ class WearLocationSource(
   private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
   private val prefs = context.getSharedPreferences("wearjs_location", Context.MODE_PRIVATE)
 
-  private class Pending(val token: CancellationTokenSource, val complete: (String?, String?) -> Unit)
+  private class Pending(val token: CancellationTokenSource, val complete: WearCompletion)
 
   private val pending = linkedMapOf<Int, Pending>()
   private var nextId = 0
@@ -90,20 +90,20 @@ class WearLocationSource(
     }
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     worker.post {
       if (stopped) {
-        complete(null, WearLocationModel.closing(method))
+        complete(WearResult.Failure(WearLocationModel.closing(method)))
         return@post
       }
       when (method) {
-        "checkPermissions" -> complete(permissionJson(), null)
+        "checkPermissions" -> complete(WearResult.json(permissionJson()))
         "requestPermissions" -> requestPermissions(complete)
         "getCurrentPosition" -> if (usable(method, complete)) getCurrentPosition(WearLocationModel.parseCurrent(args), complete)
         "startUpdates" -> if (usable(method, complete)) startUpdates(WearLocationModel.parseUpdates(args), complete)
         "stopUpdates" -> stopUpdates(complete)
-        else -> complete(null, "Location.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Location.$method is not supported"))
       }
     }
   }
@@ -122,29 +122,29 @@ class WearLocationSource(
   private fun permissionJson(): String =
     WearLocationModel.permissionJson(fineGranted(), coarseGranted(), prefs.getBoolean(ASKED, false))
 
-  private fun requestPermissions(complete: (String?, String?) -> Unit) {
+  private fun requestPermissions(complete: WearCompletion) {
     if (granted()) {
-      complete(permissionJson(), null)
+      complete(WearResult.json(permissionJson()))
       return
     }
     prefs.edit().putBoolean(ASKED, true).apply()
     // The launcher belongs to the activity and is used from the main thread.
     main.post {
       val asked = askPermissions(arrayOf(FINE, COARSE)) {
-        worker.post { complete(permissionJson(), null) }
+        worker.post { complete(WearResult.json(permissionJson())) }
       }
-      if (!asked) worker.post { complete(null, "Location.requestPermissions failed: the app has no screen to ask on") }
+      if (!asked) worker.post { complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Location.requestPermissions failed: the app has no screen to ask on")) }
     }
   }
 
   /** Location off is checked before the permission; false means the call was already rejected. */
-  private fun usable(method: String, complete: (String?, String?) -> Unit): Boolean {
+  private fun usable(method: String, complete: WearCompletion): Boolean {
     if (!LocationManagerCompat.isLocationEnabled(locationManager)) {
-      complete(null, WearLocationModel.locationOff(method))
+      complete(WearResult.Failure(WearLocationModel.locationOff(method)))
       return false
     }
     if (!granted()) {
-      complete(null, WearLocationModel.needsPermission(method))
+      complete(WearResult.Failure(WearLocationModel.needsPermission(method)))
       return false
     }
     return true
@@ -155,9 +155,9 @@ class WearLocationSource(
   private fun priorityOf(high: Boolean): Int =
     if (high) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY
 
-  private fun getCurrentPosition(args: CurrentArgs, complete: (String?, String?) -> Unit) {
+  private fun getCurrentPosition(args: CurrentArgs, complete: WearCompletion) {
     if (!inFront) {
-      complete(null, WearLocationModel.LEFT_FRONT)
+      complete(WearResult.Failure(WearLocationModel.LEFT_FRONT))
       return
     }
     val id = nextId++
@@ -172,48 +172,50 @@ class WearLocationSource(
       client.getCurrentLocation(request, token.token)
         .addOnSuccessListener(executor) { location ->
           val call = pending.remove(id) ?: return@addOnSuccessListener
-          if (location == null) call.complete(null, WearLocationModel.noPosition(args.timeoutMs))
-          else call.complete(positionOf(location), null)
+          if (location == null) call.complete(WearResult.Failure(WearLocationModel.noPosition(args.timeoutMs)))
+          else call.complete(WearResult.json(positionOf(location)))
         }
         .addOnFailureListener(executor) { error ->
           val call = pending.remove(id) ?: return@addOnFailureListener
           call.complete(
-            null,
-            WearError.message(
-              WearError.code(error),
-              WearLocationModel.failed("getCurrentPosition", error.message ?: error.toString()),
+            WearResult.Failure(
+              WearLocationModel.failed(
+                "getCurrentPosition",
+                error.message ?: error.toString(),
+                wearErrorCodeOf(error),
+              ),
             ),
           )
         }
     } catch (e: SecurityException) {
       pending.remove(id)
-      complete(null, WearLocationModel.needsPermission("getCurrentPosition"))
+      complete(WearResult.Failure(WearLocationModel.needsPermission("getCurrentPosition")))
     }
   }
 
-  private fun rejectPending(message: String) {
+  private fun rejectPending(failure: WearFailure) {
     val calls = pending.values.toList()
     pending.clear()
     for (call in calls) {
       call.token.cancel()
-      call.complete(null, message)
+      call.complete(WearResult.Failure(failure))
     }
   }
 
   // ---- updates ----
 
-  private fun startUpdates(args: UpdatesArgs, complete: (String?, String?) -> Unit) {
+  private fun startUpdates(args: UpdatesArgs, complete: WearCompletion) {
     wanted = args
     availability.reset()
     requestWanted()
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
-  private fun stopUpdates(complete: (String?, String?) -> Unit) {
+  private fun stopUpdates(complete: WearCompletion) {
     wanted = null
     removeUpdates()
     availability.reset()
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
   /** Requests the wanted updates; asking again with the same callback replaces the earlier request. */

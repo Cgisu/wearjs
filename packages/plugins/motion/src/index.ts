@@ -4,11 +4,11 @@ import {
   getPlatform,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { MOTION_FAILURES } from './failures'
 
 /**
  * - `accelerometer` — acceleration in m/s², gravity included
@@ -238,8 +238,7 @@ export class DevMotion implements MotionPlugin {
   async startUpdates(options: { sensor: MotionSensor; hz?: number }): Promise<void> {
     const sensor = checkSensor('startUpdates', options?.sensor)
     const hz = checkRate(options?.hz)
-    if (!this.available[sensor])
-      throw pluginError(`Motion.startUpdates failed: this watch has no ${sensor} sensor`)
+    if (!this.available[sensor]) throw MOTION_FAILURES.error('noSensor', { sensor })
     this.running.set(sensor, sensor === 'accelerometer' || sensor === 'gyroscope' ? hz : undefined)
   }
 
@@ -276,3 +275,5 @@ export const Motion = registerPlugin<MotionPlugin>('Motion', {
     return motion
   },
 })
+
+export { MOTION_FAILURES } from './failures'

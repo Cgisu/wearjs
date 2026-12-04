@@ -230,5 +230,3 @@ final class WearLruCache<Key: Hashable, Value> {
     order.append(key)
   }
 }
-
-__WEAR_TOKEN_WEAR_ERRORS__

@@ -119,7 +119,7 @@ export function encodeSnapshot(
       `the app state and navigation stack take more than ${MAX_SNAPSHOT_BYTES / 1024} kB`,
     )
   }
-  // JSON allows these two characters inside strings; some engines do not
-  // accept them in a script, which is how a shell may hand the text back.
-  return text.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  // The shell hands the text back as a string value (__wearRestore), so it
+  // is kept exactly as JSON.stringify wrote it.
+  return text
 }

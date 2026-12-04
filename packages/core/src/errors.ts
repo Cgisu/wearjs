@@ -1,8 +1,9 @@
 import type { WearPlatform } from './types'
 
 /**
- * Why a wear.js call failed. Apps branch on `error.code`; the message is for
- * people and may change.
+ * The codes a shell may answer a bridge call with, in the order of the
+ * generated Swift and Kotlin enums (`WearErrorCode`), which are written from
+ * this list.
  *
  * - `CANCELLED` — the user dismissed a prompt or a sheet
  * - `PERMISSION_DENIED` — a permission the call needs is not granted
@@ -14,25 +15,8 @@ import type { WearPlatform } from './types'
  * - `INVALID_ARGUMENT` — an argument is outside the documented limits
  * - `TIMEOUT` — no answer within the time the call allows
  * - `NATIVE_ERROR` — the shell reported a failure with no more specific code
- * - `INVALID_RESPONSE` — the shell's answer could not be read
- * - `BRIDGE_NOT_FOUND` — no host bridge exists for the platform
- * - `ASYNC_IMPL` — a watch implementation was registered with an async factory
  */
-export type WearErrorCode =
-  | 'CANCELLED'
-  | 'PERMISSION_DENIED'
-  | 'UNAVAILABLE'
-  | 'DISABLED'
-  | 'NOT_IMPLEMENTED'
-  | 'INVALID_ARGUMENT'
-  | 'TIMEOUT'
-  | 'NATIVE_ERROR'
-  | 'INVALID_RESPONSE'
-  | 'BRIDGE_NOT_FOUND'
-  | 'ASYNC_IMPL'
-
-/** Every {@link WearErrorCode}. */
-export const WEAR_ERROR_CODES: readonly WearErrorCode[] = [
+export const BRIDGE_ERROR_CODES = [
   'CANCELLED',
   'PERMISSION_DENIED',
   'UNAVAILABLE',
@@ -41,14 +25,48 @@ export const WEAR_ERROR_CODES: readonly WearErrorCode[] = [
   'INVALID_ARGUMENT',
   'TIMEOUT',
   'NATIVE_ERROR',
+] as const
+
+/** A code a shell may answer a bridge call with; see {@link BRIDGE_ERROR_CODES}. */
+export type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number]
+
+/**
+ * Codes only the JavaScript runtime raises.
+ *
+ * - `INVALID_RESPONSE` — the shell's answer could not be read, or it named a
+ *   code that is not in {@link BRIDGE_ERROR_CODES}
+ * - `BRIDGE_NOT_FOUND` — no host bridge exists for the platform
+ * - `ASYNC_IMPL` — a watch implementation was registered with an async factory
+ * - `INCOMPATIBLE_SHELL` — the native shell speaks another bridge protocol
+ *   version than the script
+ */
+export const LOCAL_ERROR_CODES = [
   'INVALID_RESPONSE',
   'BRIDGE_NOT_FOUND',
   'ASYNC_IMPL',
+  'INCOMPATIBLE_SHELL',
+] as const
+
+/**
+ * Why a wear.js call failed: a {@link BridgeErrorCode} or one of the
+ * {@link LOCAL_ERROR_CODES}. Apps branch on `error.code`; the message is for
+ * people and may change.
+ */
+export type WearErrorCode = BridgeErrorCode | (typeof LOCAL_ERROR_CODES)[number]
+
+/** Every {@link WearErrorCode}: the bridge codes, then the local ones. */
+export const WEAR_ERROR_CODES: readonly WearErrorCode[] = [
+  ...BRIDGE_ERROR_CODES,
+  ...LOCAL_ERROR_CODES,
 ]
+
+/** Whether `value` is one of {@link BRIDGE_ERROR_CODES}. */
+export const isBridgeErrorCode = (value: unknown): value is BridgeErrorCode =>
+  typeof value === 'string' && (BRIDGE_ERROR_CODES as readonly string[]).indexOf(value) >= 0
 
 /** Whether `value` is one of {@link WEAR_ERROR_CODES}. */
 export const isWearErrorCode = (value: unknown): value is WearErrorCode =>
-  typeof value === 'string' && (WEAR_ERROR_CODES as string[]).indexOf(value) >= 0
+  typeof value === 'string' && (WEAR_ERROR_CODES as readonly string[]).indexOf(value) >= 0
 
 /** Where an error came from, when a plugin call raised it. */
 export interface WearErrorSource {
@@ -118,67 +136,4 @@ export function sourceOfMessage(message: string): WearErrorSource {
  */
 export function invalidArgument(message: string, source?: WearErrorSource): never {
   throw new WearError(message, 'INVALID_ARGUMENT', source ?? sourceOfMessage(message))
-}
-
-/**
- * The code a shell's failure message tells, for shells older than bridge
- * version 1 that send a message without a code (internal to the runtime). The shells word the common reasons the same way on every
- * platforms; anything else stays `NATIVE_ERROR`.
- */
-export function codeOfMessage(message: string): WearErrorCode {
-  if (/ is disabled: set /.test(message) || / is not set up for this app/.test(message)) {
-    return 'DISABLED'
-  }
-  if (/ failed: cancelled$/.test(message)) return 'CANCELLED'
-  if (/ is not implemented on (watchos|wearos)$/.test(message)) return 'NOT_IMPLEMENTED'
-  if (
-    /call requestPermissions\b/.test(message) ||
-    /permission\b.* is not granted/.test(message) ||
-    /no sensor permission is granted/.test(message)
-  ) {
-    return 'PERMISSION_DENIED'
-  }
-  if (/ failed: no (position|answer from the push service) within /.test(message)) {
-    return 'TIMEOUT'
-  }
-  if (
-    / failed: (location is off|not supported on this watch|this watch has no |this watch cannot |this watch does not support )/.test(
-      message,
-    ) ||
-    / failed: not available on (watchOS|Wear OS)$/.test(message) ||
-    / is not available on this (device|watch)$/.test(message) ||
-    / failed: the (phone|watch) is not reachable$/.test(message) ||
-    / failed: the attestation service is not reachable/.test(message) ||
-    / failed: too many requests/.test(message) ||
-    / failed: Google Play (Store|services) is missing or out of date$/.test(message) ||
-    / failed: the phone cannot open the sign-in page$/.test(message) ||
-    / failed: no saved credential$/.test(message) ||
-    / failed: (no voice for |no audio output$|this watch has no text-to-speech engine$|the text-to-speech engine is not ready$)/.test(
-      message,
-    )
-  ) {
-    return 'UNAVAILABLE'
-  }
-  if (
-    CALL_PREFIX.test(message) &&
-    (/^\S+ (needs|takes) /.test(message) ||
-      / failed: invalid arguments$/.test(message) ||
-      / failed: the cloud project number is not valid$/.test(message) ||
-      / failed: at most \d+ notifications can be pending$/.test(message) ||
-      /; the limit is \d+$/.test(message))
-  ) {
-    return 'INVALID_ARGUMENT'
-  }
-  return 'NATIVE_ERROR'
-}
-
-/**
- * A {@link WearError} for a plugin failure described by `message`: the code
- * is `code` when given, else the one the message tells (the wording the
- * shells share for common reasons, else `NATIVE_ERROR`), and the source is the `Plugin.method` the message starts with. The
- * development fallbacks reject with it, so `error.code` reads the same as on
- * a watch.
- */
-export function pluginError(message: string, code?: WearErrorCode): WearError {
-  return new WearError(message, code ?? codeOfMessage(message), sourceOfMessage(message))
 }

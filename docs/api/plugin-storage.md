@@ -7,7 +7,7 @@ This page lists what `packages/plugins/storage/src/index.ts` exports, with the s
 ## Contents
 
 - Classes: [`BridgeStorage`](#bridgestorage), [`DevStorage`](#devstorage)
-- Constants: [`Storage`](#storage)
+- Constants: [`Storage`](#storage), [`STORAGE_FAILURES`](#storage_failures)
 - Interfaces: [`StoragePlugin`](#storageplugin)
 
 ## Classes
@@ -47,6 +47,16 @@ const Storage: StoragePlugin
 ```
 
 The `Storage` plugin: [`BridgeStorage`](#bridgestorage) on watchOS and Wear OS, [`DevStorage`](#devstorage) in development.
+
+### `STORAGE_FAILURES`
+
+```ts
+const STORAGE_FAILURES: FailureTable<
+  'unsupportedMethod' | 'getNeedsKey' | 'setNeedsKeyAndValue' | 'removeNeedsKey'
+>
+```
+
+The failures of the `Storage` plugin, with the code each one has on every platform.
 
 ## Interfaces
 

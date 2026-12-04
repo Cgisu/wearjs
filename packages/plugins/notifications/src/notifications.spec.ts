@@ -5,13 +5,14 @@ import {
   setErrorReporter,
   setPlatform,
 } from '@wearjs/core'
+import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import {
   BridgeNotifications,
   DevNotifications,
   MAX_DATA_BYTES,
   MAX_PENDING,
   Notifications,
-  PENDING_LIMIT_MESSAGE,
+  NOTIFICATIONS_FAILURES,
   normalizeNotification,
   type NotificationActionEvent,
 } from './index'
@@ -145,7 +146,7 @@ describe('DevNotifications', () => {
       Array.from({ length: count }, (_, i) => ({ id: `n${from + i}`, title: 't', at: 10 }))
     await dev.schedule({ notifications: many(0, MAX_PENDING) })
     await expect(dev.schedule({ notifications: many(MAX_PENDING, 1) })).rejects.toThrow(
-      PENDING_LIMIT_MESSAGE,
+      NOTIFICATIONS_FAILURES.error('pendingLimit').message,
     )
     // Replacing one that is pending stays within the limit.
     await expect(dev.schedule({ notifications: many(0, 1) })).resolves.toEqual({ ids: ['n0'] })
@@ -201,18 +202,15 @@ describe('registerForPush', () => {
       { error: 'Notifications.registerForPush is not available on Wear OS yet' },
     ]
     const methods: string[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        methods.push(request.method)
-        const answer = answers.shift()!
-        setTimeout(() => {
-          const respond = (globalThis as BridgeGlobals).__wearNativeResponse
-          if (answer.error) respond?.(request.callbackId, undefined, answer.error)
-          else respond?.(request.callbackId, JSON.stringify(answer.result))
-        })
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => {
+      methods.push(request.method)
+      const answer = answers.shift()!
+      setTimeout(() => {
+        const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+        if (answer.error) respond?.(request.callbackId, undefined, 'UNAVAILABLE', answer.error)
+        else respond?.(request.callbackId, JSON.stringify(answer.result))
+      })
+    })
     setPlatform('wearos')
     const bridge = new BridgeNotifications()
     await expect(bridge.registerForPush()).resolves.toEqual({
@@ -230,34 +228,29 @@ describe('registerForPush', () => {
 describe('BridgeNotifications', () => {
   const fakeShell = (held: NotificationActionEvent[], results: Record<string, unknown> = {}) => {
     const calls: { plugin: string; method: string; args: unknown }[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        calls.push({ plugin: request.plugin, method: request.method, args: request.args })
-        let result: unknown = results[request.method]
-        if (request.method === 'takeActions') result = { actions: held.splice(0) }
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            result === undefined ? undefined : JSON.stringify(result),
-          ),
-        )
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => {
+      calls.push({ plugin: request.plugin, method: request.method, args: request.args })
+      let result: unknown = results[request.method]
+      if (request.method === 'takeActions') result = { actions: held.splice(0) }
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          result === undefined ? undefined : JSON.stringify(result),
+        ),
+      )
+    })
     setPlatform('wearos')
     return calls
   }
 
   // registerPlugin resolves once and caches, so the singleton is exercised here only.
   it('routes the singleton through the native bridge on a watch', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     const call = Notifications.getPending()
     await flush() // the registry resolves lazily
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({ plugin: 'Notifications', method: 'getPending' })
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       request.callbackId,
@@ -319,18 +312,16 @@ describe('BridgeNotifications', () => {
   it('reports a pull of held actions that fails', async () => {
     const reported: [string, string][] = []
     setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            undefined,
-            'actions unreadable',
-          ),
-        )
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => {
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          undefined,
+          'NATIVE_ERROR',
+          'actions unreadable',
+        ),
+      )
+    })
     setPlatform('wearos')
     try {
       await new BridgeNotifications().addListener('action', () => undefined)

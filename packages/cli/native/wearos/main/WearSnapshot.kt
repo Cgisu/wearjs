@@ -99,16 +99,6 @@ object WearSnapshot {
   }
 
   private const val MAX_SCROLL_OFFSET = 1_000_000.0
-
-  /**
-   * The script that defines __WEAR_RESTORE__ from the snapshot text. The text
-   * travels as a string literal and is parsed inside try, so malformed content
-   * defines nothing and is never run as code.
-   */
-  fun restoreScript(text: String): String {
-    val quoted = JSONObject.quote(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    return "try { globalThis.__WEAR_RESTORE__ = JSON.parse(" + quoted + ") } catch (e) {}"
-  }
 }
 
 /** What a readable, current file holds: the script's snapshot and, per navigation level, its scroll position. */

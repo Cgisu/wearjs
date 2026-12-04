@@ -1,6 +1,14 @@
-import { BridgeGlobals, REDACTED, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
 import {
-  ATTESTATION_MESSAGES,
+  BridgeGlobals,
+  REDACTED,
+  resetBridge,
+  resetPlatform,
+  setPlatform,
+  type WearError,
+} from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
+import {
+  ATTESTATION_FAILURES,
   Attestation,
   BridgeAttestation,
   DevAttestation,
@@ -23,23 +31,22 @@ afterEach(() => {
 const fakeShell = (
   platform: 'watchos' | 'wearos',
   results: Record<string, unknown> = {},
-  errors: Record<string, string> = {},
+  errors: Record<string, WearError> = {},
 ) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        g.__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-          errors[request.method],
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method]
+    const error = errors[request.method]
+    setTimeout(() =>
+      error
+        ? g.__wearNativeResponse?.(request.callbackId, undefined, error.code, error.message)
+        : g.__wearNativeResponse?.(
+            request.callbackId,
+            result === undefined ? undefined : JSON.stringify(result),
+          ),
+    )
+  })
   if (platform === 'watchos') g.WearWatchosBridge = bridge
   else g.WearAndroidBridge = bridge
   setPlatform(platform)
@@ -173,8 +180,8 @@ describe('BridgeAttestation', () => {
       'wearos',
       {},
       {
-        createKey: ATTESTATION_MESSAGES.notOnWearos('createKey'),
-        assert: ATTESTATION_MESSAGES.notPrepared,
+        createKey: ATTESTATION_FAILURES.error('notOnWearos', { method: 'createKey' }),
+        assert: ATTESTATION_FAILURES.error('notPrepared'),
       },
     )
     const plugin = new BridgeAttestation()
@@ -339,10 +346,12 @@ describe('DevAttestation', () => {
         ['cancelled', 'cancelled'],
         ['notOnWearos', 'not available on Wear OS'],
       ] as const
-    ).map(([name, text]) => [ATTESTATION_MESSAGES[name]('assert'), text])
+    ).map(([name, text]) => [ATTESTATION_FAILURES.error(name, { method: 'assert' }).message, text])
     for (const [message, text] of named) {
       expect(message).toBe(`Attestation.assert failed: ${text}`)
     }
-    expect(ATTESTATION_MESSAGES.notPrepared).toBe('Attestation.assert failed: call prepare first')
+    expect(ATTESTATION_FAILURES.error('notPrepared').message).toBe(
+      'Attestation.assert failed: call prepare first',
+    )
   })
 })

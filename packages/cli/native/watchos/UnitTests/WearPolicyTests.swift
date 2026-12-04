@@ -134,4 +134,38 @@ final class WearPolicyTests: XCTestCase {
     XCTAssertEqual(cache.count, 2)
     XCTAssertEqual(WearLruCache<String, Int>().capacity, __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__)
   }
-__WEAR_TOKEN_WEAR_ERRORS_TESTS__}
+
+  func testFoundationErrorsHaveTheirCodes() {
+    XCTAssertEqual(WearErrorCode.of(URLError(.cancelled)), .cancelled)
+    XCTAssertEqual(WearErrorCode.of(URLError(.timedOut)), .timeout)
+    XCTAssertEqual(WearErrorCode.of(URLError(.notConnectedToInternet)), .unavailable)
+    XCTAssertEqual(WearErrorCode.of(CocoaError(.userCancelled)), .cancelled)
+    XCTAssertEqual(WearErrorCode.of(NSError(domain: "other", code: 1)), .nativeError)
+  }
+
+  func testEveryCodeHasItsWireName() {
+    XCTAssertEqual(
+      WearErrorCode.allCases.map { $0.rawValue },
+      [
+        "CANCELLED", "PERMISSION_DENIED", "UNAVAILABLE", "DISABLED", "NOT_IMPLEMENTED",
+        "INVALID_ARGUMENT", "TIMEOUT", "NATIVE_ERROR",
+      ])
+  }
+
+  func testAFailureReachesTheScriptWithItsCodeAndMessageUnchanged() {
+    let message = "Motion.startUpdates failed: this watch has no \"altitude\" sensor \u{2028}\u{1F600}"
+    XCTAssertEqual(
+      wearResponseArgs(callbackId: "Motion.startUpdates.7", result: .fail(.unavailable, message)),
+      [.string("Motion.startUpdates.7"), .undefined, .string("UNAVAILABLE"), .string(message)])
+    XCTAssertEqual(
+      wearResponseArgs(callbackId: "a", result: .failure(WearFailure(.nativeError, ""))),
+      [.string("a"), .undefined, .string("NATIVE_ERROR"), .string("")])
+  }
+
+  func testASuccessCarriesItsResultOrNoneWithoutACode() {
+    XCTAssertEqual(
+      wearResponseArgs(callbackId: "Storage.get.1", result: .json("{\"value\":null}")),
+      [.string("Storage.get.1"), .string("{\"value\":null}")])
+    XCTAssertEqual(wearResponseArgs(callbackId: "Haptics.play.2", result: .ok), [.string("Haptics.play.2"), .undefined])
+  }
+}

@@ -171,15 +171,22 @@ describe('watchos template', () => {
     const swift = getPlatformDefinition('watchos')
       .generate(ctx())
       .find(f => f.path === 'Sources/WearRuntime.swift')!.content as string
-    // Not private, and it hops to the JS queue so any thread may call it.
+    // Not private, and it goes through callGlobal, which always hops to the
+    // JS queue, so any thread may call it.
     expect(swift).toMatch(
-      /\n {2}func emitPluginEvent\(_ plugin: String, _ event: String, dataJson: String\) \{\n {4}jsQueue\.async/,
+      /\n {2}func emitPluginEvent\(_ plugin: String, _ event: String, dataJson: String\) \{\n {4}callGlobal\("__wearNativeEvent", \[\.string\(plugin\), \.string\(event\), \.string\(dataJson\)\]\)\n {2}\}/,
+    )
+    expect(swift).toMatch(
+      /\n {2}func callGlobal\(_ name: String, _ args: \[WearArg\], generation: Int\? = nil\) \{\n {4}jsQueue\.async \{/,
     )
     const kotlin = getPlatformDefinition('wearos')
       .generate(ctx())
       .find(f => f.path.endsWith('WearRuntime.kt'))!.content as string
     expect(kotlin).toMatch(
-      /\n {2}fun emitPluginEvent\(plugin: String, event: String, dataJson: String\) \{\n {4}jsHandler\.post/,
+      /\n {2}fun emitPluginEvent\(plugin: String, event: String, dataJson: String\) \{\n {4}callGlobal\("__wearNativeEvent", listOf\(WearArg\.Str\(plugin\), WearArg\.Str\(event\), WearArg\.Str\(dataJson\)\)\)\n {2}\}/,
+    )
+    expect(kotlin).toMatch(
+      /\n {2}private fun callGlobal\(name: String, args: List<WearArg>, forGeneration: Int\? = null\) \{\n {4}jsHandler\.post \{/,
     )
     for (const source of [swift, kotlin]) {
       expect(source).toContain('"__wearNativeEvent"')

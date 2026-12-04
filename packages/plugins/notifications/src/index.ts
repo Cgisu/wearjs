@@ -3,12 +3,12 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   utf8Length,
   type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { NOTIFICATIONS_FAILURES } from './failures'
 
 /**
  * How a notification interrupts: `low` is delivered quietly (watchOS
@@ -98,8 +98,6 @@ export const MAX_PENDING = 64
 export const MAX_ACTIONS = 3
 /** The largest `data`, in bytes of its UTF-8 JSON. */
 export const MAX_DATA_BYTES = 4096
-/** The rejection of `schedule` past {@link MAX_PENDING}; the shells use the same text. */
-export const PENDING_LIMIT_MESSAGE = `Notifications.schedule failed: at most ${MAX_PENDING} notifications can be pending`
 
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 const PRIORITIES: NotificationPriority[] = ['low', 'default', 'high']
@@ -184,7 +182,7 @@ export const normalizeSchedule = (options: unknown): ScheduledNotification[] => 
   if (!Array.isArray(list) || list.length === 0) {
     return fail('it needs a non-empty list of notifications')
   }
-  if (list.length > MAX_PENDING) invalidArgument(PENDING_LIMIT_MESSAGE)
+  if (list.length > MAX_PENDING) throw NOTIFICATIONS_FAILURES.error('pendingLimit')
   const notifications = list.map(normalizeNotification)
   const seen: Record<string, true> = {}
   for (const notification of notifications) {
@@ -355,7 +353,7 @@ export class DevNotifications implements NotificationsPlugin {
     const ids = notifications.map(notification => notification.id)
     const kept = this.pending.filter(entry => ids.indexOf(entry.id) < 0)
     const later = notifications.filter(notification => notification.at > this.now())
-    if (kept.length + later.length > MAX_PENDING) throw pluginError(PENDING_LIMIT_MESSAGE)
+    if (kept.length + later.length > MAX_PENDING) throw NOTIFICATIONS_FAILURES.error('pendingLimit')
     this.pending = kept.concat(later).sort((a, b) => a.at - b.at)
     for (const notification of notifications) {
       if (notification.at <= this.now()) this.shown.push(notification)
@@ -417,3 +415,5 @@ export const Notifications = registerPlugin<NotificationsPlugin>('Notifications'
     return notifications
   },
 })
+
+export { NOTIFICATIONS_FAILURES } from './failures'

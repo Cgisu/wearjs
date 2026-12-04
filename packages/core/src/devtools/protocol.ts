@@ -5,7 +5,10 @@
  * Receivers must tolerate `type` values they do not know.
  */
 
-export const DEVTOOLS_PROTOCOL_VERSION = 1
+import { WEAR_VERSIONS } from '../versions'
+
+/** The version of this protocol (`WEAR_VERSIONS.devtools`); tools and app must agree. */
+export const DEVTOOLS_PROTOCOL_VERSION: number = WEAR_VERSIONS.devtools
 
 interface EventBase {
   /** Milliseconds from `Date.now()` when the event was emitted. */

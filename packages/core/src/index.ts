@@ -1,15 +1,20 @@
 export * from './types'
 export {
+  BRIDGE_ERROR_CODES,
   BridgeNotFoundError,
+  LOCAL_ERROR_CODES,
   UnimplementedError,
   WEAR_ERROR_CODES,
   WearError,
   invalidArgument,
+  isBridgeErrorCode,
   isWearErrorCode,
-  pluginError,
   sourceOfMessage,
 } from './errors'
-export type { WearErrorCode, WearErrorSource } from './errors'
+export type { BridgeErrorCode, WearErrorCode, WearErrorSource } from './errors'
+export { BRIDGE_FAILURES, defineFailures, formatFailure } from './failures'
+export type { FailureSite, FailureSpec, FailureTable } from './failures'
+export { WEAR_VERSIONS } from './versions'
 export { detectPlatform, getPlatform, setPlatform, resetPlatform, isWatch } from './platform'
 export type { PlatformGlobals } from './platform'
 export { EventEmitter } from './events'
@@ -25,10 +30,11 @@ export {
 } from './bridge'
 export type {
   BridgeCallOptions,
-  BridgeInfo,
-  BridgeRequest,
-  BridgeTransport,
   BridgeGlobals,
+  BridgeHost,
+  BridgeInfo,
+  BridgeTransport,
+  NativeResponseHandler,
 } from './bridge'
 export { createBridgePlugin } from './plugin'
 export type { BridgePlugin, PullQueue, PullQueueOptions } from './plugin'

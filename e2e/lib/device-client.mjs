@@ -36,6 +36,9 @@ export const devicePayload = {
  * @param {string} [options.name]
  * @param {unknown} [options.payload] what the render event carries
  * @param {boolean} [options.scriptFromBundle] run the served bundle and report its content id
+ * @param {string} [options.shell] the shell fingerprint of the build; `wear dev` reloads only
+ *   an app whose fingerprint matches the project's
+ * @param {number} [options.protocolVersion] the developer-tools protocol the device speaks
  */
 export function createDeviceClient({
   device,
@@ -44,6 +47,8 @@ export function createDeviceClient({
   clientId = 'e2e-device',
   payload = devicePayload,
   scriptFromBundle = false,
+  shell,
+  protocolVersion = 1,
 }) {
   const commands = []
   const reloads = []
@@ -110,7 +115,8 @@ export function createDeviceClient({
           platform,
           appId: 'com.example.scripted',
           name,
-          protocolVersion: 1,
+          protocolVersion,
+          ...(shell === undefined ? {} : { shell }),
         }),
       },
     )
@@ -129,7 +135,7 @@ export function createDeviceClient({
         at,
         appId: 'com.example.scripted',
         platform,
-        protocolVersion: 1,
+        protocolVersion,
         schemaVersion: 1,
         ...(script?.id === undefined ? {} : { bundleId: script.id }),
       },

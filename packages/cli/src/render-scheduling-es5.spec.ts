@@ -1,6 +1,7 @@
 import { buildSync } from 'esbuild'
 import * as path from 'path'
 import * as vm from 'vm'
+import { fakeHost } from '../../../test-support/fake-host'
 import { lowerToEs5 } from './commands/sync'
 
 /**
@@ -91,14 +92,11 @@ const boot = (jobs: 'afterEvaluate' | 'host' = 'afterEvaluate') => {
   const errors: string[] = []
   const sandbox: Record<string, unknown> = {
     WEAR_PLATFORM: 'wearos',
-    WearAndroidBridge: {
-      postMessage: (message: string) => {
-        const request = JSON.parse(message) as { plugin: string; method: string; args: Payload }
-        if (request.plugin === 'Ui' && request.method === 'render') {
-          payloads.push(request.args)
-        }
-      },
-    },
+    WearAndroidBridge: fakeHost(request => {
+      if (request.plugin === 'Ui' && request.method === 'render') {
+        payloads.push(request.args as Payload)
+      }
+    }),
     console: {
       log: () => undefined,
       info: () => undefined,

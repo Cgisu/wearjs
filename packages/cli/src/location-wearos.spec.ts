@@ -29,6 +29,20 @@ const MANIFEST = 'app/src/main/AndroidManifest.xml'
 const GRADLE = 'app/build.gradle'
 const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('location capability off, Wear OS', () => {
   it.each([[undefined], [{ location: false }]])('generates nothing for it (%p)', caps => {
     const files = generate(caps)
@@ -41,7 +55,10 @@ describe('location capability off, Wear OS', () => {
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerLocationPlugin')
     expect(runtime).not.toContain('locationSource')
-    expect(runtime).toContain('"Location" to "location"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(files, 'WearGenerated.kt')).toContain(
+      disabledEntry('wearos', 'Location', 'location'),
+    )
     expect(text(files, 'MainActivity.kt')).not.toContain('permissionLauncher')
   })
 })
@@ -89,7 +106,7 @@ describe('location capability on, Wear OS', () => {
     expect(runtime).toContain('registerPlugin("Location")')
     expect(runtime).toContain('locationSource.onPhase(phase)')
     expect(runtime).toContain('locationSource.detach()')
-    expect(runtime).not.toContain('"Location" to "location"')
+    expect(text(files, 'WearGenerated.kt')).not.toContain('"Location"')
     expect(runtime).toContain('internal var permissionPrompt')
   })
 

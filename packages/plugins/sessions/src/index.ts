@@ -3,10 +3,10 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { SESSIONS_FAILURES } from './failures'
 
 /** The running session, or `{ active: false }`. Times are epoch milliseconds. */
 export interface SessionState {
@@ -160,14 +160,14 @@ export class DevSessions implements SessionsPlugin {
   async start(options: { title: string; endsAt?: number }): Promise<SessionState> {
     const title = checkTitle('start', options?.title)
     const endsAt = checkEndsAt('start', options?.endsAt, this.now())
-    if (this.state.active) throw pluginError('Sessions.start failed: a session is already running')
+    if (this.state.active) throw SESSIONS_FAILURES.error('alreadyRunning')
     this.state = { active: true, title, startedAt: this.now() }
     if (endsAt !== undefined) this.state.endsAt = endsAt
     return { ...this.state }
   }
 
   async update(options: { title?: string; endsAt?: number }): Promise<SessionState> {
-    if (!this.state.active) throw pluginError('Sessions.update failed: no session is running')
+    if (!this.state.active) throw SESSIONS_FAILURES.error('noSession')
     if (options?.title !== undefined) this.state.title = checkTitle('update', options.title)
     const endsAt = checkEndsAt('update', options?.endsAt, this.now())
     if (endsAt !== undefined) this.state.endsAt = endsAt
@@ -220,3 +220,5 @@ export const Sessions = registerPlugin<SessionsPlugin>('Sessions', {
     return sessions
   },
 })
+
+export { SESSIONS_FAILURES } from './failures'

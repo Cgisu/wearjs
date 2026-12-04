@@ -1,4 +1,5 @@
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import {
   BridgeSpeech,
   CUE_TONES,
@@ -10,7 +11,7 @@ import {
   MIN_TONE_HZ,
   MIN_TONE_MS,
   SPEECH_CUES,
-  SPEECH_MESSAGES,
+  SPEECH_FAILURES,
   Speech,
   cueTones,
 } from './index'
@@ -24,19 +25,16 @@ afterEach(() => {
 
 const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unknown> = {}) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        (globalThis as BridgeGlobals).__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method]
+    setTimeout(() =>
+      (globalThis as BridgeGlobals).__wearNativeResponse?.(
+        request.callbackId,
+        result === undefined ? undefined : JSON.stringify(result),
+      ),
+    )
+  })
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
   else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
   setPlatform(platform)
@@ -178,14 +176,18 @@ describe('DevSpeech', () => {
   it('rejects with the native messages when the watch cannot speak or sound', async () => {
     const dev = new DevSpeech()
     dev.availability = { speech: false, sound: true }
-    await expect(dev.speak({ text: 'a' })).rejects.toThrow(SPEECH_MESSAGES.noEngine)
+    await expect(dev.speak({ text: 'a' })).rejects.toThrow(
+      SPEECH_FAILURES.error('noEngine').message,
+    )
     dev.availability = { speech: true, sound: false }
     await expect(dev.speak({ text: 'a' })).rejects.toThrow('Speech.speak failed: no audio output')
     await expect(dev.playCue({ cue: 'alert' })).rejects.toThrow(
       'Speech.playCue failed: no audio output',
     )
-    expect(SPEECH_MESSAGES.noVoice('fr-CA')).toBe('Speech.speak failed: no voice for fr-CA')
-    expect(SPEECH_MESSAGES.notReady).toBe(
+    expect(SPEECH_FAILURES.error('noVoice', { language: 'fr-CA' }).message).toBe(
+      'Speech.speak failed: no voice for fr-CA',
+    )
+    expect(SPEECH_FAILURES.error('notReady').message).toBe(
       'Speech.speak failed: the text-to-speech engine is not ready',
     )
   })

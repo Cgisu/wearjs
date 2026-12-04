@@ -1,11 +1,12 @@
 import { BridgeGlobals, REDACTED, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import {
   BridgeSignIn,
   DevSignIn,
   MAX_ID_LENGTH,
   MAX_URL_LENGTH,
   RESERVED_PARAMETERS,
-  SIGN_IN_MESSAGES,
+  SIGN_IN_FAILURES,
   SignIn,
 } from './index'
 
@@ -20,19 +21,16 @@ afterEach(() => {
 
 const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unknown> = {}) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        g.__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method]
+    setTimeout(() =>
+      g.__wearNativeResponse?.(
+        request.callbackId,
+        result === undefined ? undefined : JSON.stringify(result),
+      ),
+    )
+  })
   if (platform === 'watchos') g.WearWatchosBridge = bridge
   else g.WearAndroidBridge = bridge
   setPlatform(platform)
@@ -354,16 +352,16 @@ describe('DevSignIn', () => {
   })
 
   it('names every message the shells send', () => {
-    expect(SIGN_IN_MESSAGES.inProgress('signInWithWeb')).toBe(
+    expect(SIGN_IN_FAILURES.error('inProgress', { method: 'signInWithWeb' }).message).toBe(
       'SignIn.signInWithWeb failed: a sign-in is already in progress',
     )
-    expect(SIGN_IN_MESSAGES.webError('access_denied')).toBe(
+    expect(SIGN_IN_FAILURES.error('webError', { error: 'access_denied' }).message).toBe(
       'SignIn.signInWithWeb failed: access_denied',
     )
-    expect(SIGN_IN_MESSAGES.passwordNotOnWatchos).toBe(
+    expect(SIGN_IN_FAILURES.error('passwordNotOnWatchos').message).toBe(
       'SignIn.signInWithPassword failed: not available on watchOS',
     )
-    expect(SIGN_IN_MESSAGES.credentialStateNotOnWearos).toBe(
+    expect(SIGN_IN_FAILURES.error('credentialStateNotOnWearos').message).toBe(
       'SignIn.getCredentialState failed: not available on Wear OS',
     )
   })
@@ -379,7 +377,7 @@ describe('error codes', () => {
       code: 'CANCELLED',
       plugin: 'SignIn',
       method: 'signInWithWeb',
-      message: SIGN_IN_MESSAGES.cancelled('signInWithWeb'),
+      message: SIGN_IN_FAILURES.error('cancelled', { method: 'signInWithWeb' }).message,
     })
     dev.nextFailure = 'notSetUp'
     await expect(dev.signInWithPlatform()).rejects.toMatchObject({ code: 'DISABLED' })
@@ -391,16 +389,17 @@ describe('error codes', () => {
   })
 
   it('reads the code of a shell rejection from its message', async () => {
-    const posted: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = { postMessage: json => posted.push(json) }
+    const posted: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => posted.push(request))
     setPlatform('watchos')
     try {
       const call = new BridgeSignIn().signInWithPlatform()
       await new Promise(resolve => setTimeout(resolve, 0))
       ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
-        JSON.parse(posted[0]).callbackId,
+        posted[0].callbackId,
         undefined,
-        SIGN_IN_MESSAGES.cancelled('signInWithPlatform'),
+        'CANCELLED',
+        SIGN_IN_FAILURES.error('cancelled', { method: 'signInWithPlatform' }).message,
       )
       await expect(call).rejects.toMatchObject({ code: 'CANCELLED', method: 'signInWithPlatform' })
     } finally {

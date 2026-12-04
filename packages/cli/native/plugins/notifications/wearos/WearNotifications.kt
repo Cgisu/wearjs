@@ -199,19 +199,19 @@ class WearNotificationsSource(
   private val main = Handler(Looper.getMainLooper())
   private val prefs: SharedPreferences = context.getSharedPreferences("wearjs_notifications", Context.MODE_PRIVATE)
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       var answered = false
-      val once: (String?, String?) -> Unit = { data, error ->
+      val once: WearCompletion = { result ->
         if (!answered) {
           answered = true
-          complete(data, error)
+          complete(result)
         }
       }
       try {
         when (method) {
-          "checkPermissions" -> once(display(), null)
+          "checkPermissions" -> once(WearResult.json(display()))
           "requestPermissions" -> requestPermissions(once)
           "schedule" -> schedule(args, once)
           "cancel" -> cancel(args, once)
@@ -220,16 +220,20 @@ class WearNotificationsSource(
 //#wear if push
           "registerForPush" -> WearPush.request(once)
 //#wear else
-          "registerForPush" -> once(null, "__WEAR_TOKEN_PUSH_DISABLED_MESSAGE__")
+          "registerForPush" -> once(
+            WearResult.fail(
+              WearErrorCode.DISABLED,
+              "Notifications.registerForPush is disabled: set \"capabilities\": { \"push\": true } in wear.config.json and run wear sync"
+            ),
+          )
 //#wear end
-          else -> once(null, "Notifications.$method is not supported")
+          else -> once(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Notifications.$method is not supported"))
         }
       } catch (error: Exception) {
         once(
-          null,
-          WearError.message(
-            WearError.code(error),
-            "Notifications.$method failed: " + (error.message ?: error.javaClass.simpleName),
+          WearResult.fail(
+            wearErrorCodeOf(error),
+            "Notifications.$method failed: ${error.message ?: error.javaClass.simpleName}"
           ),
         )
       }
@@ -252,29 +256,41 @@ class WearNotificationsSource(
     return JSONObject().put("display", state).toString()
   }
 
-  private fun requestPermissions(complete: (String?, String?) -> Unit) {
+  private fun requestPermissions(complete: WearCompletion) {
     if (Build.VERSION.SDK_INT < 33 ||
       context.checkSelfPermission(WearNotificationSystem.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     ) {
-      complete(display(), null)
+      complete(WearResult.json(display()))
       return
     }
     prefs.edit().putBoolean(ASKED, true).apply()
     val asked = askPermissions(arrayOf(WearNotificationSystem.POST_NOTIFICATIONS)) {
-      main.post { complete(display(), null) }
+      main.post { complete(WearResult.json(display())) }
     }
-    if (!asked) complete(null, "Notifications.requestPermissions failed: the app has no screen to ask on")
+    if (!asked) {
+      complete(
+        WearResult.fail(
+          WearErrorCode.NATIVE_ERROR,
+          "Notifications.requestPermissions failed: the app has no screen to ask on"
+        ),
+      )
+    }
   }
 
   // ---- scheduling ----
 
-  private fun schedule(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun schedule(args: JSONObject, complete: WearCompletion) {
     val listed = args.optJSONArray("notifications") ?: JSONArray()
     val incoming = ArrayList<WearNotification>()
     for (i in 0 until listed.length()) {
       val parsed = WearNotification.fromJson(listed.optJSONObject(i))
       if (parsed == null) {
-        complete(null, "Notifications.schedule failed: each notification needs an id and a title")
+        complete(
+          WearResult.fail(
+            WearErrorCode.INVALID_ARGUMENT,
+            "Notifications.schedule failed: each notification needs an id and a title"
+          ),
+        )
         return
       }
       incoming.add(parsed)
@@ -282,7 +298,12 @@ class WearNotificationsSource(
     val now = System.currentTimeMillis()
     val store = WearNotificationSystem.load(context)
     if (store.exceedsLimit(incoming, now)) {
-      complete(null, WearNotificationsStore.PENDING_LIMIT_MESSAGE)
+      complete(
+        WearResult.fail(
+          WearErrorCode.INVALID_ARGUMENT,
+          "Notifications.schedule failed: at most 64 notifications can be pending"
+        ),
+      )
       return
     }
     for (notification in incoming) {
@@ -297,10 +318,10 @@ class WearNotificationsSource(
     }
     val ids = JSONArray()
     for (notification in incoming) ids.put(notification.id)
-    complete(JSONObject().put("ids", ids).toString(), null)
+    complete(WearResult.json(JSONObject().put("ids", ids).toString()))
   }
 
-  private fun cancel(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun cancel(args: JSONObject, complete: WearCompletion) {
     val listed = args.optJSONArray("ids") ?: JSONArray()
     val ids = (0 until listed.length()).map { listed.optString(it) }
     val store = WearNotificationSystem.load(context)
@@ -310,19 +331,19 @@ class WearNotificationsSource(
       WearNotificationSystem.disarm(context, id)
       WearNotificationSystem.cancelShown(context, id)
     }
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
-  private fun getPending(complete: (String?, String?) -> Unit) {
+  private fun getPending(complete: WearCompletion) {
     val list = JSONArray()
     for (notification in WearNotificationSystem.load(context).pending) list.put(notification.toJson())
-    complete(JSONObject().put("notifications", list).toString(), null)
+    complete(WearResult.json(JSONObject().put("notifications", list).toString()))
   }
 
-  private fun takeActions(complete: (String?, String?) -> Unit) {
+  private fun takeActions(complete: WearCompletion) {
     val list = JSONArray()
     for (choice in WearNotificationActions.buffer.take()) list.put(choice.toJson())
-    complete(JSONObject().put("actions", list).toString(), null)
+    complete(WearResult.json(JSONObject().put("actions", list).toString()))
   }
 
   private companion object {

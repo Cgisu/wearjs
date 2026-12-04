@@ -4,23 +4,31 @@ enum WearPhoneLinkCodec {
   /// The largest message or context, in bytes of its UTF-8 JSON.
   static let maxPayloadBytes = 65536
 
+  /// What a payload of `method` is called in a message: "message" for "send"
+  /// and "transfer", "context" for "updateContext".
+  static func noun(_ method: String) -> String {
+    method == "send" || method == "transfer" ? "message" : "context"
+  }
+
   /// The UTF-8 JSON of a message (`method` "send" or "transfer") or a context
-  /// (`method` "updateContext"), or the reason it cannot be carried.
-  static func encode(_ value: Any?, method: String) -> (data: Data?, error: String?) {
-    let noun = method == "send" || method == "transfer" ? "message" : "context"
+  /// (`method` "updateContext"), or the reason it cannot be carried, with the
+  /// size in bytes of its JSON when that is what is wrong.
+  static func encode(_ value: Any?, method: String) -> (data: Data?, error: String?, size: Int?) {
+    let noun = Self.noun(method)
     guard let object = value as? [String: Any], JSONSerialization.isValidJSONObject(object),
       let data = try? JSONSerialization.data(
         withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
     else {
-      return (nil, "PhoneLink.\(method) needs a \(noun) that is a JSON object")
+      return (nil, "PhoneLink.\(method) needs a \(noun) that is a JSON object", nil)
     }
     if data.count > maxPayloadBytes {
       return (
         nil,
-        "PhoneLink.\(method) failed: the \(noun) is \(data.count) bytes as JSON; the limit is \(maxPayloadBytes)"
+        "PhoneLink.\(method) failed: the \(noun) is \(data.count) bytes as JSON; the limit is \(maxPayloadBytes)",
+        data.count
       )
     }
-    return (data, nil)
+    return (data, nil, nil)
   }
 
   /// The JSON object in received bytes; nil when they hold anything else.

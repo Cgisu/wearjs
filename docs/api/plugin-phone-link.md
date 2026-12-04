@@ -8,7 +8,7 @@ This page lists what `packages/plugins/phone-link/src/index.ts` exports, with th
 
 - Functions: [`checkPayload`](#checkpayload)
 - Classes: [`BridgePhoneLink`](#bridgephonelink), [`DevPhoneLink`](#devphonelink)
-- Constants: [`MAX_PAYLOAD_BYTES`](#max_payload_bytes), [`PhoneLink`](#phonelink), [`UNREACHABLE_MESSAGE`](#unreachable_message)
+- Constants: [`MAX_PAYLOAD_BYTES`](#max_payload_bytes), [`PHONE_LINK_FAILURES`](#phone_link_failures), [`PhoneLink`](#phonelink)
 - Interfaces: [`PhoneLinkEvents`](#phonelinkevents), [`PhoneLinkPlugin`](#phonelinkplugin), [`ReachabilityState`](#reachabilitystate)
 - Types: [`PhoneLinkEvent`](#phonelinkevent), [`PhoneMessage`](#phonemessage)
 
@@ -86,6 +86,23 @@ const MAX_PAYLOAD_BYTES = 65536
 
 The largest message or context, in bytes of its UTF-8 JSON, that either transport carries.
 
+### `PHONE_LINK_FAILURES`
+
+```ts
+const PHONE_LINK_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'unreachable'
+  | 'notAvailable'
+  | 'notAnObject'
+  | 'tooLarge'
+  | 'sendFailed'
+  | 'updateContextFailed'
+  | 'transferFailed'
+>
+```
+
+The failures of the `PhoneLink` plugin, with the code each one has on every platform.
+
 ### `PhoneLink`
 
 ```ts
@@ -93,14 +110,6 @@ const PhoneLink: PhoneLinkPlugin
 ```
 
 The `PhoneLink` plugin: [`BridgePhoneLink`](#bridgephonelink) on watchOS and Wear OS, [`DevPhoneLink`](#devphonelink) in development.
-
-### `UNREACHABLE_MESSAGE`
-
-```ts
-const UNREACHABLE_MESSAGE = 'PhoneLink.send failed: the phone is not reachable'
-```
-
-The rejection of `send` while no phone can receive it, the same on every platform.
 
 ## Interfaces
 

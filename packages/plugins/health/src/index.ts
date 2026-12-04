@@ -265,9 +265,9 @@ class BridgeHealth implements HealthPlugin {
     const request = permissionRequest(options)
     const result = await this.native.call<{
       granted?: HealthMetric[]
-      daily?: DailyMetric[]
+      daily: DailyMetric[]
     }>('requestPermissions', request)
-    this.permissions.record(request, { read: result?.granted ?? [], daily: result?.daily ?? [] })
+    this.permissions.record(request, { read: result?.granted ?? [], daily: result.daily })
     return this.permissions.status()
   }
 
@@ -427,3 +427,5 @@ export const Health = registerPlugin<HealthPlugin>('Health', {
     return health
   },
 })
+
+export { HEALTH_FAILURES } from './failures'

@@ -27,6 +27,20 @@ const locationOn = {
   watchos: { locationUsageDescription: 'A shows where you are.' },
 }
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('location capability off, watchOS', () => {
   it.each([[undefined], [{ location: false }]])('generates nothing (%p)', caps => {
     const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
@@ -34,7 +48,10 @@ describe('location capability off, watchOS', () => {
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).not.toContain('registerLocationPlugin')
     expect(runtime).not.toContain('WearLocation')
-    expect(runtime).toContain('"Location": "location"')
+    expect(runtime).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(files, 'WearGenerated.swift')).toContain(
+      disabledEntry('watchos', 'Location', 'location'),
+    )
     expect(text(files, 'project.yml')).not.toContain(KEY)
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('CLLocationManager')
@@ -55,7 +72,7 @@ describe('location capability on, watchOS', () => {
     expect(runtime).toContain('registerLocationPlugin()')
     expect(runtime).toContain('registerPlugin("Location")')
     expect(runtime).toContain('emitPluginEvent("Location", event')
-    expect(runtime).not.toContain('"Location": "location"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"Location"')
   })
 
   it('puts the usage description in the watch target only', () => {
@@ -145,7 +162,10 @@ describe('location capability on, watchOS', () => {
     expect(source).toContain('Location.getCurrentPosition failed: the app left the front')
     expect(source).toContain('guard inFront else {')
     expect(source).toContain('applicationState != .background')
-    expect(source).toContain('Location.getCurrentPosition failed: call requestPermissions first')
+    // A denial while a one-shot call waits fails every waiting getCurrentPosition.
+    expect(source).toContain(
+      'let method = "getCurrentPosition"\n        for id in Array(pending.keys) {\n          finish(id, .fail(.permissionDenied, "Location.\\(method) failed: call requestPermissions first"))',
+    )
     expect(source).toContain('code == .denied')
     expect(source).toContain('code == .locationUnknown')
   })

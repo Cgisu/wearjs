@@ -1,4 +1,4 @@
-export { createSession, DEFAULT_LIMITS } from './session'
+export { compatibilityOf, createSession, DEFAULT_LIMITS } from './session'
 export {
   buildTree,
   countNodes,
@@ -18,7 +18,7 @@ export type { TreeFilterOptions, TreeFilterResult, VisibleNode } from './tree'
 export { nodeWarnings, treeWarnings, warningSummary } from './warnings'
 export { isColorScheme, resolveColorScheme, themeAttributes } from './theme'
 export type { ColorScheme, SystemPreference, ThemeAttributes } from './theme'
-export { emptyState, WAITING_STATE } from './empty'
+export { commandsAllowed, emptyState, treeShown, WAITING_STATE } from './empty'
 export type { EmptyState } from './empty'
 export {
   LIST_ITEM_TYPE,

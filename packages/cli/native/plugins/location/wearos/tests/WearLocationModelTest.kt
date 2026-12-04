@@ -79,19 +79,31 @@ class WearLocationModelTest {
   }
 
   @Test
-  fun theMessagesAreTheDocumentedOnes() {
-    assertEquals("Location.startUpdates failed: location is off", WearLocationModel.locationOff("startUpdates"))
+  fun theFailuresAreTheDocumentedOnes() {
     assertEquals(
-      "Location.getCurrentPosition failed: call requestPermissions first",
+      WearFailure(WearErrorCode.UNAVAILABLE, "Location.startUpdates failed: location is off"),
+      WearLocationModel.locationOff("startUpdates"),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.PERMISSION_DENIED, "Location.getCurrentPosition failed: call requestPermissions first"),
       WearLocationModel.needsPermission("getCurrentPosition"),
     )
     assertEquals(
-      "Location.getCurrentPosition failed: no position within 5000 ms",
+      WearFailure(WearErrorCode.TIMEOUT, "Location.getCurrentPosition failed: no position within 5000 ms"),
       WearLocationModel.noPosition(5_000L),
     )
-    assertEquals("Location.getCurrentPosition failed: the app left the front", WearLocationModel.LEFT_FRONT)
-    assertEquals("Location.getCurrentPosition failed: boom", WearLocationModel.failed("getCurrentPosition", "boom"))
-    assertEquals("Location.stopUpdates failed: the app is closing", WearLocationModel.closing("stopUpdates"))
+    assertEquals(
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Location.getCurrentPosition failed: the app left the front"),
+      WearLocationModel.LEFT_FRONT,
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.PERMISSION_DENIED, "Location.getCurrentPosition failed: boom"),
+      WearLocationModel.failed("getCurrentPosition", "boom", WearErrorCode.PERMISSION_DENIED),
+    )
+    assertEquals(
+      WearFailure(WearErrorCode.NATIVE_ERROR, "Location.stopUpdates failed: the app is closing"),
+      WearLocationModel.closing("stopUpdates"),
+    )
   }
 
   @Test

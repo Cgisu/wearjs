@@ -3,11 +3,11 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { LOCATION_FAILURES } from './failures'
 
 /**
  * - `high` — the best fix the watch can give (GPS where the watch has it)
@@ -223,7 +223,7 @@ export class DevLocation implements LocationPlugin {
 
   private requireGranted(method: string): void {
     if (this.permission.location !== 'granted') {
-      throw pluginError(`Location.${method} failed: call requestPermissions first`)
+      throw LOCATION_FAILURES.error('noPermission', { method })
     }
   }
 
@@ -272,3 +272,5 @@ export const Location = registerPlugin<LocationPlugin>('Location', {
     return location
   },
 })
+
+export { LOCATION_FAILURES } from './failures'

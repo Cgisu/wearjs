@@ -9,18 +9,37 @@ where they go; the files themselves are the code.
 
 | Folder | Contents | Generated as |
 | ------ | -------- | ------------ |
-| `watchos/Sources/` | app entry, runtime, render model and view, policy, snapshot, development channel, the C shim and bridging header | `Sources/` |
+| `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, development channel, the C shim and bridging header | `Sources/` |
 | `watchos/Native/`, `watchos/UITests/` | the app-owned plugin file and interaction test, written once | `Native/`, `UITests/` |
-| `watchos/UnitTests/` | decoder and policy tests | `UnitTests/` |
+| `watchos/UnitTests/` | decoder and policy tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |
-| `wearos/main/` | activity, runtime, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
+| `wearos/main/` | activity, runtime, the Rhino engine wrapper (`WearEngine.kt`), bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
-| `wearos/test/`, `wearos/androidTest/` | JVM tests and the on-device interaction test | `app/src/test/…`, `app/src/androidTest/…` |
+| `wearos/test/`, `wearos/androidTest/` | JVM tests (among them the engine's call path, `WearEngineCallTest.kt`) and the on-device interaction test | `app/src/test/…`, `app/src/androidTest/…` |
 | `wearos/app/` | the app-owned plugin file, written once | `app/src/main/java/wearjs/app/` |
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |
 | `wearos/phone/` | the phone module of the phone link | `phone/src/main/` |
 | `shared/` | `bootstrap.js` and the developer-tools transport, both engines | `Resources/`, `app/src/main/assets/`, or embedded |
 | `plugins/<name>/watchos/`, `plugins/<name>/wearos/` | each plugin's sources, tests (`tests/`) and resources (`res/`), generated only with its capability | as above |
+
+## Generated sources
+
+These sources depend on the project and have no file here; the CLI
+writes them whole:
+
+- The constants file, `Sources/WearGenerated.swift` and
+  `app/src/main/java/wearjs/shell/WearGenerated.kt`
+  (`src/platforms/shell-constants.ts`): the bridge error codes
+  (`BRIDGE_ERROR_CODES` of `@wearjs/core`) as an enum, the protocol versions
+  (`WEAR_VERSIONS`), the normalised `network.allow` list, the plugins the
+  project could enable and has not, and values of the enabled plugins. No
+  other shell source holds a protocol number or one of these values.
+- The shell fingerprint, `Sources/WearShellFingerprint.swift` (inside
+  `#if DEBUG`) and `app/src/debug/java/wearjs/shell/WearShellFingerprint.kt`
+  (debug source set only), written by `src/platforms/shell-fingerprint.ts`:
+  a hash of every other managed file of the project. A development build
+  sends it in its hello, and `wear dev` does not reload a script into an app
+  built from another native project.
 
 ## Project files and plugin descriptors
 
@@ -79,10 +98,10 @@ a generated project:
   `notifications` on). A key the caller does not pass is an error.
 
 - **Named tokens** `__WEAR_TOKEN_<NAME>__` are replaced with text computed in
-  TypeScript: values the CLI also uses (routes, limits, environment names),
-  text generated from tables (icons, error codes, render-tree test cases),
-  and values of the configuration (the application id, the network allow
-  list). A token without a value is an error.
+  TypeScript: values the CLI also uses (routes, limits, environment names,
+  the bridge version in `bootstrap.js`), text generated from tables (icons,
+  render-tree test cases), and values of the configuration (the application
+  id). A token without a value is an error.
 
 A Kotlin file declares `package wearjs.shell` (or `wearjs.app`,
 `wearjs.phone`) on its first line; the generators keep it.

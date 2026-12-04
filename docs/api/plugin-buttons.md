@@ -7,7 +7,7 @@ This page lists what `packages/plugins/buttons/src/index.ts` exports, with the s
 ## Contents
 
 - Classes: [`BridgeButtons`](#bridgebuttons), [`DevButtons`](#devbuttons)
-- Constants: [`Buttons`](#buttons), [`HARDWARE_BUTTONS`](#hardware_buttons)
+- Constants: [`Buttons`](#buttons), [`BUTTONS_FAILURES`](#buttons_failures), [`HARDWARE_BUTTONS`](#hardware_buttons)
 - Interfaces: [`ButtonPress`](#buttonpress), [`ButtonsEvents`](#buttonsevents), [`ButtonsPlugin`](#buttonsplugin), [`HardwareButton`](#hardwarebutton)
 - Types: [`ButtonsEvent`](#buttonsevent), [`HardwareButtonId`](#hardwarebuttonid)
 
@@ -55,6 +55,14 @@ const Buttons: ButtonsPlugin
 ```
 
 The `Buttons` plugin: [`BridgeButtons`](#bridgebuttons) on watchOS and Wear OS, [`DevButtons`](#devbuttons) in development.
+
+### `BUTTONS_FAILURES`
+
+```ts
+const BUTTONS_FAILURES: FailureTable<'unsupportedMethod'>
+```
+
+The failures of the `Buttons` plugin, with the code each one has on every platform.
 
 ### `HARDWARE_BUTTONS`
 

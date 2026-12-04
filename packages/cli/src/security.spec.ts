@@ -1,3 +1,4 @@
+import { BRIDGE_FAILURES } from '@wearjs/core'
 import { validateConfig, ConfigError } from './config'
 import { allowEntryProblem, hostAllowed, normalizeAllowList } from './network-policy'
 import { getPlatformDefinition } from './platforms'
@@ -7,8 +8,14 @@ import { wearSignInSwift } from './platforms/watchos-signin'
 import {
   MAX_INTERPRETER_DEPTH,
   STACK_OVERFLOW_MESSAGE,
+  wearEngineKt,
   wearRuntimeKt,
 } from './platforms/wearos-kotlin'
+import {
+  wearGeneratedKt,
+  wearGeneratedSwift,
+  type ShellConstants,
+} from './platforms/shell-constants'
 import { devConfigShellCommand } from './platforms/wearos-devchannel'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 
@@ -53,6 +60,8 @@ const fileContent = (files: ReturnType<typeof generate>, suffix: string): string
 
 describe('wearos engine sandbox and limits', () => {
   const kt = wearRuntimeKt('com.example.a')
+  // The context factory and the one entry into the engine (WearEngine.kt).
+  const engine = wearEngineKt('com.example.a')
 
   it('uses the safe standard objects', () => {
     expect(kt).toContain('initSafeStandardObjects()')
@@ -60,17 +69,20 @@ describe('wearos engine sandbox and limits', () => {
   })
 
   it('sets a deny-all class shutter and a call depth on every context it makes', () => {
-    const factory = kt.slice(
-      kt.indexOf('class WearContextFactory : ContextFactory()'),
-      kt.indexOf('override fun observeInstructionCount'),
+    const declaration =
+      'class WearContextFactory(private val limitNanos: Long = EVAL_LIMIT_NANOS) : ContextFactory()'
+    expect(engine.indexOf(declaration)).toBeGreaterThanOrEqual(0)
+    const factory = engine.slice(
+      engine.indexOf(declaration),
+      engine.indexOf('override fun observeInstructionCount'),
     )
     expect(factory).toContain('override fun makeContext(): RhinoContext {')
     expect(factory).toContain('cx.setClassShutter(ClassShutter { false })')
     expect(factory).toContain('cx.maximumInterpreterStackDepth = MAX_INTERPRETER_DEPTH')
-    expect(kt).toContain(`const val MAX_INTERPRETER_DEPTH = ${MAX_INTERPRETER_DEPTH}`)
-    expect(kt).toContain('import org.mozilla.javascript.ClassShutter')
+    expect(engine).toContain(`const val MAX_INTERPRETER_DEPTH = ${MAX_INTERPRETER_DEPTH}`)
+    expect(engine).toContain('import org.mozilla.javascript.ClassShutter')
     // Contexts come from this factory only.
-    expect(kt.match(/\S*enterContext\(\)/g)?.sort()).toEqual([
+    expect(`${kt}\n${engine}`.match(/\S*enterContext\(\)/g)?.sort()).toEqual([
       'contextFactory.enterContext()',
       'factory.enterContext()',
     ])
@@ -78,28 +90,47 @@ describe('wearos engine sandbox and limits', () => {
   })
 
   it('has an instruction-count watchdog that is caught at the evaluation boundary', () => {
-    expect(kt).toContain('class WearContextFactory : ContextFactory()')
-    expect(kt).toContain('observeInstructionCount')
-    expect(kt).toContain('instructionObserverThreshold')
-    expect(kt).toContain('class WearScriptTimeout(message: String) : Error(message)')
+    expect(engine).toContain('class WearContextFactory(private val limitNanos')
+    expect(engine).toContain('override fun observeInstructionCount')
+    expect(engine).toContain('cx.instructionObserverThreshold = 10000')
+    expect(engine).toContain('class WearScriptTimeout(message: String) : Error(message)')
     expect(kt).toContain('contextFactory.enterContext()')
-    expect(kt).toContain('catch (error: WearScriptTimeout)')
-    expect(kt.indexOf('factory.beginEvaluation()')).toBeLessThan(
-      kt.indexOf('RhinoContext.getCurrentContext().evaluateString(scope, code'),
+    // Each promise job starts a top call, which checks the same deadline.
+    expect(engine).toContain(
+      '  ): Any? {\n    checkDeadline()\n    return super.doTopCall(callable, cx, scope, thisObj, args)',
     )
-    // Every evaluation goes through that boundary.
-    expect(kt.match(/\.evaluateString\(/g)).toHaveLength(1)
-    expect(kt).toContain('wearEvaluate(contextFactory, scope, code, filename)')
+    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
+    expect(boundary).toContain('catch (failure: WearScriptTimeout)')
+    expect(boundary.indexOf('factory.beginEvaluation()')).toBeGreaterThanOrEqual(0)
+    expect(boundary.indexOf('factory.beginEvaluation()')).toBeLessThan(
+      boundary.indexOf('body(RhinoContext.getCurrentContext())'),
+    )
+    expect(engine).toContain(
+      '): String? = wearEnter(factory) { cx -> cx.evaluateString(scope, code, filename, 1, null) }',
+    )
+    // Every evaluation and every call goes through that boundary.
+    expect(`${kt}\n${engine}`.match(/\.evaluateString\(/g)).toHaveLength(1)
+    expect(kt).toContain('enter(filename) { wearEvaluate(contextFactory, scope, code, filename) }')
+    expect(kt).toContain('enter(name) { wearCall(contextFactory, scope, name, args) }')
+    expect(engine).toContain(
+      '): String? = wearEnter(factory) { cx ->\n  val target = ScriptableObject.getProperty(scope, name)',
+    )
   })
 
   it('reports running out of Java stack as a script error', () => {
-    const boundary = kt.slice(kt.indexOf('internal fun wearEvaluate('))
+    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
     expect(boundary).toContain(
-      'catch (error: StackOverflowError) {\n    renewContext(factory)\n    STACK_OVERFLOW_MESSAGE',
+      'catch (failure: StackOverflowError) {\n    renewContext(factory)\n    return STACK_OVERFLOW_MESSAGE',
+    )
+    // The same in the drain of the promise jobs that follows the entry.
+    expect(boundary).toContain(
+      'catch (failure: StackOverflowError) {\n      renewContext(factory)\n      return error ?: STACK_OVERFLOW_MESSAGE',
     )
     // A failure outside the script's own errors replaces the context.
-    expect(boundary).toContain('catch (error: RhinoException) {\n    error.message')
-    expect(kt).toContain(`const val STACK_OVERFLOW_MESSAGE = "${STACK_OVERFLOW_MESSAGE}"`)
+    expect(boundary).toContain(
+      'catch (failure: RhinoException) {\n    error = failure.message ?: failure.javaClass.simpleName',
+    )
+    expect(engine).toContain(`const val STACK_OVERFLOW_MESSAGE = "${STACK_OVERFLOW_MESSAGE}"`)
   })
 
   it('ships JVM tests of the sandbox, the limits and the policy', () => {
@@ -124,7 +155,10 @@ describe('wearos engine sandbox and limits', () => {
       '"console" -> WearLogPolicy.console(debuggable, payload)?.let { android.util.Log.i("wear js", it) }',
     )
     expect(kt).toContain(
-      'android.util.Log.e("wear", WearLogPolicy.error(debuggable, filename, error))',
+      'if (error != null) android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))',
+    )
+    expect(kt).toContain(
+      'android.util.Log.e("wear", WearLogPolicy.unhandledRejection(debuggable, report))',
     )
     expect(kt).not.toContain('android.util.Log.i("wear js", payload)')
     expect(kt).not.toMatch(/Log\.e\("wear", "js error in/)
@@ -164,16 +198,19 @@ describe('watchos fetch bodies and logging', () => {
       'case "console":\n      // Script console output reaches standard output in debug builds only.\n#if DEBUG\n      print("[wear js] \\(payload)")\n#endif\n',
     )
     expect(swift).toContain(
-      '#if DEBUG\n    print("[wear js error] \\(message)")\n#else\n    // Release builds print no script-provided text.\n    print("[wear js error] in \\(filename)")\n#endif\n',
+      '#if DEBUG\n      print("[wear js error] \\(message)")\n#else\n      // Release builds print no script-provided text.\n      print("[wear js error] in \\(label)")\n#endif\n',
+    )
+    expect(swift).toContain(
+      '#if DEBUG\n    print("[wear js error] \\(message)")\n    postErrorEvent(context: "unhandled promise rejection", message: message)\n#else\n    print("[wear js error] unhandled promise rejection")\n#endif\n',
     )
   })
 })
 
 describe('sign-in hosts', () => {
   it('holds the watchOS authorization URL to network.allow', () => {
-    const swift = wearSignInSwift(false)
+    const swift = wearSignInSwift()
     expect(swift).toContain('if let reason = wearAllowListViolation(url) {')
-    expect(swift).toContain('complete(nil, "SignIn.signInWithWeb: \\(reason)")')
+    expect(swift).toContain('complete(.fail(.invalidArgument, "SignIn.signInWithWeb: \\(reason)"))')
     expect(swift.indexOf('wearAllowListViolation(url)')).toBeLessThan(
       swift.indexOf('ASWebAuthenticationSession(url: url'),
     )
@@ -184,7 +221,7 @@ describe('sign-in hosts', () => {
     const files = generate('wearos', undefined, { signIn: true })
     const source = fileContent(files, '/WearSignInSource.kt')
     expect(source).toContain(
-      'WearSignInModel.hostNotAllowed(parsed.authorizationUrl, WEAR_NETWORK_ALLOW)',
+      'WearSignInModel.hostNotAllowed(parsed.authorizationUrl, WearGenerated.NETWORK_ALLOW)',
     )
     expect(source.indexOf('hostNotAllowed(')).toBeLessThan(source.indexOf('OAuthRequest.Builder'))
     expect(fileContent(files, '/WearSignInModelTest.kt')).toContain(
@@ -344,17 +381,70 @@ describe('generated allow list', () => {
   const network = { allow: ['api.example.com', '*.Example.org'] }
 
   it('appears in each shell', () => {
-    const swift = fileContent(generate('watchos', network), 'WearRuntime.swift')
-    const kotlin = fileContent(generate('wearos', network), 'WearRuntime.kt')
-    expect(swift).toContain('wearNetworkAllow: [String] = ["api.example.com","*.example.org"]')
-    expect(kotlin).toContain('listOf("api.example.com", "*.example.org")')
+    const swift = fileContent(generate('watchos', network), 'WearGenerated.swift')
+    const kotlin = fileContent(generate('wearos', network), 'WearGenerated.kt')
+    expect(swift).toContain(
+      'static let networkAllow: [String] = ["api.example.com", "*.example.org"]',
+    )
+    expect(kotlin).toContain(
+      'val NETWORK_ALLOW: List<String> = listOf("api.example.com", "*.example.org")',
+    )
+    // The runtime holds no list of its own; it reads the constant.
+    expect(fileContent(generate('watchos', network), 'WearRuntime.swift')).toContain(
+      'wearHostAllowed(host, WearGenerated.networkAllow)',
+    )
+    expect(fileContent(generate('wearos', network), 'WearRuntime.kt')).toContain(
+      'wearHostAllowed(host, WearGenerated.NETWORK_ALLOW)',
+    )
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const runtime = fileContent(
+        generate(platform, network),
+        platform === 'watchos' ? 'WearRuntime.swift' : 'WearRuntime.kt',
+      )
+      expect(runtime).not.toContain('api.example.com')
+    }
   })
 
   it('is empty when the config has none', () => {
-    expect(fileContent(generate('watchos'), 'WearRuntime.swift')).toContain(
-      'wearNetworkAllow: [String] = []',
+    expect(fileContent(generate('watchos'), 'WearGenerated.swift')).toContain(
+      'static let networkAllow: [String] = []',
     )
-    expect(fileContent(generate('wearos'), 'WearRuntime.kt')).toContain('listOf()')
+    expect(fileContent(generate('wearos'), 'WearGenerated.kt')).toContain(
+      'val NETWORK_ALLOW: List<String> = listOf()',
+    )
+  })
+
+  it('writes any text as a string literal, never as code', () => {
+    // Configuration validation refuses such hosts; the constants file must
+    // still quote whatever it is given.
+    const hostile: ShellConstants = {
+      errorCodes: [],
+      versions: { bridge: 2, schema: 1, devtools: 1 },
+      networkAllow: ['a"b', 'c\\d', 'e$f', 'g\nh', 'i\u0007j', 'k\\(l)', '${m}'],
+      disabledPlugins: [['P"q', '"capabilities": { "x$y": true }']],
+      plugins: {},
+    }
+    expect(wearGeneratedSwift(hostile)).toContain(
+      'static let networkAllow: [String] = ["a\\"b", "c\\\\d", "e$f", "g\\u{a}h", "i\\u{7}j", "k\\\\(l)", "${m}"]',
+    )
+    expect(wearGeneratedSwift(hostile)).toContain(
+      '"P\\"q": "\\"capabilities\\": { \\"x$y\\": true }",',
+    )
+    expect(wearGeneratedKt(hostile)).toContain(
+      'val NETWORK_ALLOW: List<String> = listOf("a\\"b", "c\\\\d", "e\\$f", "g\\nh", "i\\u0007j", "k\\\\(l)", "\\${m}")',
+    )
+    expect(wearGeneratedKt(hostile)).toContain(
+      '"P\\"q" to "\\"capabilities\\": { \\"x\\$y\\": true }",',
+    )
+    // No raw control character reaches either file.
+    for (const text of [wearGeneratedSwift(hostile), wearGeneratedKt(hostile)]) {
+      const controls = Array.from(text).filter(char => {
+        const code = char.charCodeAt(0)
+        return code < 0x20 && code !== 0x0a
+      })
+      expect(controls).toEqual([])
+      expect(text).not.toContain('g\nh')
+    }
   })
 
   it('blocks through the fetch completion path', () => {
@@ -412,6 +502,12 @@ describe('capability-gated bridge', () => {
       generate(platform, undefined, caps),
       platform === 'watchos' ? 'WearRuntime.swift' : 'WearRuntime.kt',
     )
+  const constants = (platform: 'watchos' | 'wearos', caps?: Record<string, boolean>) =>
+    fileContent(
+      generate(platform, undefined, caps),
+      platform === 'watchos' ? 'WearGenerated.swift' : 'WearGenerated.kt',
+    )
+  const setting = (key: string): string => `"capabilities": { "${key}": true }`
   const manifest = (caps?: Record<string, boolean>) =>
     fileContent(generate('wearos', undefined, caps), 'AndroidManifest.xml')
 
@@ -448,25 +544,60 @@ describe('capability-gated bridge', () => {
   })
 
   it('names the fix when a known plugin is disabled', () => {
-    const swift = runtime('watchos', { storage: false, health: true })
-    expect(swift).toContain(
-      'wearDisabledPlugins: [String: String] = ["Storage": "storage", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn", "Attestation": "attestation"]',
+    const caps = { storage: false, health: true }
+    const off = [
+      ['Storage', 'storage'],
+      ['SecureStorage', 'secureStorage'],
+      ['PhoneLink', 'phoneLink'],
+      ['Notifications', 'notifications'],
+      ['Sessions', 'sessions'],
+      ['Motion', 'motion'],
+      ['Location', 'location'],
+      ['Buttons', 'buttons'],
+      ['Speech', 'speech'],
+      ['SignIn', 'signIn'],
+      ['Attestation', 'attestation'],
+    ]
+    expect(constants('watchos', caps)).toContain(
+      `static let disabledPlugins: [String: String] = [\n${off.map(([plugin, key]) => `    ${JSON.stringify(plugin)}: ${JSON.stringify(setting(key))},`).join('\n')}\n  ]`,
     )
-    expect(swift).toContain(
-      '\\(plugin) is disabled: set \\"capabilities\\": { \\"\\(capability)\\": true } in wear.config.json and run wear sync',
+    expect(runtime('watchos', caps)).toContain(
+      'result: .fail(.disabled, "\\(plugin) is disabled: set \\(setting) in wear.config.json and run wear sync"),',
     )
-    const kotlin = runtime('wearos', { storage: false, health: true })
-    expect(kotlin).toContain(
-      'mapOf("Storage" to "storage", "SecureStorage" to "secureStorage", "PhoneLink" to "phoneLink", "Notifications" to "notifications", "Sessions" to "sessions", "Motion" to "motion", "Location" to "location", "Buttons" to "buttons", "Speech" to "speech", "SignIn" to "signIn", "Attestation" to "attestation")',
+    expect(constants('wearos', caps)).toContain(
+      `val DISABLED_PLUGINS: Map<String, String> = mapOf(\n${off.map(([plugin, key]) => `    ${JSON.stringify(plugin)} to ${JSON.stringify(setting(key))},`).join('\n')}\n  )`,
     )
-    expect(kotlin).toContain(
-      '$plugin is disabled: set \\"capabilities\\": { \\"$capability\\": true } in wear.config.json and run wear sync',
+    expect(runtime('wearos', caps)).toContain(
+      'WearResult.fail(WearErrorCode.DISABLED, "$plugin is disabled: set $setting in wear.config.json and run wear sync")',
+    )
+    // The message equals the runtime's failure table entry once filled in.
+    expect(
+      BRIDGE_FAILURES.error('disabled', {
+        plugin: 'Storage',
+        setting: setting('storage'),
+        method: 'get',
+      }).message,
+    ).toBe(
+      'Storage is disabled: set "capabilities": { "storage": true } in wear.config.json and run wear sync',
     )
   })
 
   it('lists the opt-in plugins as disabled by default and nothing disabled when all are on', () => {
-    expect(runtime('watchos')).toContain(
-      'wearDisabledPlugins: [String: String] = ["Health": "health", "SecureStorage": "secureStorage", "PhoneLink": "phoneLink", "Notifications": "notifications", "Sessions": "sessions", "Motion": "motion", "Location": "location", "Buttons": "buttons", "Speech": "speech", "SignIn": "signIn", "Attestation": "attestation"]',
+    const optIn = [
+      ['Health', 'health'],
+      ['SecureStorage', 'secureStorage'],
+      ['PhoneLink', 'phoneLink'],
+      ['Notifications', 'notifications'],
+      ['Sessions', 'sessions'],
+      ['Motion', 'motion'],
+      ['Location', 'location'],
+      ['Buttons', 'buttons'],
+      ['Speech', 'speech'],
+      ['SignIn', 'signIn'],
+      ['Attestation', 'attestation'],
+    ]
+    expect(constants('watchos')).toContain(
+      `static let disabledPlugins: [String: String] = [\n${optIn.map(([plugin, key]) => `    ${JSON.stringify(plugin)}: ${JSON.stringify(setting(key))},`).join('\n')}\n  ]`,
     )
     const allOn = {
       health: true,
@@ -481,19 +612,34 @@ describe('capability-gated bridge', () => {
       signIn: true,
       attestation: true,
     }
-    expect(runtime('wearos', allOn)).toContain('mapOf()')
-    expect(runtime('watchos', allOn)).toContain('wearDisabledPlugins: [String: String] = [:]')
+    expect(constants('wearos', allOn)).toContain(
+      'val DISABLED_PLUGINS: Map<String, String> = mapOf()',
+    )
+    expect(constants('watchos', allOn)).toContain(
+      'static let disabledPlugins: [String: String] = [:]',
+    )
   })
 
   it('keeps the plain not-implemented message for unknown plugins', () => {
-    expect(runtime('watchos')).toContain('is not implemented on watchos')
-    expect(runtime('wearos')).toContain('is not implemented on wearos')
+    expect(runtime('watchos')).toContain(
+      'result: .fail(.notImplemented, "\\(plugin).\\(method) is not implemented on \\(wearPlatformName)"),',
+    )
+    expect(runtime('watchos')).toContain('private let wearPlatformName = "watchos"')
+    expect(runtime('wearos')).toContain(
+      'WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "$plugin.$method is not implemented on $WEAR_PLATFORM")',
+    )
+    expect(runtime('wearos')).toContain('private const val WEAR_PLATFORM = "wearos"')
   })
 
   it('exposes registerPlugin to app-owned code in each shell', () => {
     expect(runtime('watchos')).toMatch(/\n {2}func registerPlugin\(/)
     expect(runtime('wearos')).toMatch(/\n {2}fun registerPlugin\(/)
-    expect(runtime('wearos')).toMatch(/\ntypealias WearPluginHandler/)
+    // The handler type moved to the bridge types file, with the result type.
+    const types = fileContent(generate('wearos'), 'WearBridgeTypes.kt')
+    expect(types).toMatch(/\ntypealias WearPluginHandler =/)
+    expect(fileContent(generate('watchos'), 'WearBridgeTypes.swift')).toMatch(
+      /\ntypealias WearPluginHandler =/,
+    )
   })
 })
 

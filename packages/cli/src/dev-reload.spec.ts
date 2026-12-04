@@ -5,7 +5,8 @@ import * as path from 'path'
 import { addPlatform, platformContext } from './commands/add'
 import { startDevServer } from './commands/dev'
 import type { DevServer, DeviceBuild } from './commands/dev'
-import { startDevTarget } from './commands/dev-target'
+import { projectShellFingerprint, shellMismatchMessage } from './commands/dev-fingerprint'
+import { parseConsoleLine, startDevTarget } from './commands/dev-target'
 import type { DevTargetDeps, DevTargetSession } from './commands/dev-target'
 import {
   BUNDLE_ID_HEADER,
@@ -197,6 +198,39 @@ describe('channel instructions in the session registry', () => {
     registry.close()
   })
 
+  it('reads the shell fingerprint of a hello only when it is 16 hex digits', () => {
+    const base = { clientId: 'c', platform: 'wearos', protocolVersion: 1 }
+    expect(parseHello({ ...base, shell: '0123456789abcdef' })).toEqual({
+      ...base,
+      shell: '0123456789abcdef',
+    })
+    for (const shell of ['0123456789ABCDEF', '0123456789abcde', '0123456789abcdef0', 7, '']) {
+      expect(parseHello({ ...base, shell })).toEqual(base)
+    }
+  })
+
+  it('broadcasts only to the sessions the filter accepts, with their fingerprints', async () => {
+    const registry = make()
+    const a = registry.hello({ ...hello('a'), shell: '0123456789abcdef' })
+    const b = registry.hello(hello('b'))
+    const seen: [string, string | undefined][] = []
+    const count = registry.broadcastInstruction(
+      { channel: 'reload', bundle: '5' },
+      (session, shell) => {
+        seen.push([session.id, shell])
+        return shell === '0123456789abcdef'
+      },
+    )
+    expect(count).toBe(1)
+    expect(seen).toEqual([
+      [a.id, '0123456789abcdef'],
+      [b.id, undefined],
+    ])
+    expect(await registry.takeCommands(a.id, 0)).toHaveLength(1)
+    expect(await registry.takeCommands(b.id, 0)).toEqual([])
+    registry.close()
+  })
+
   it('a hello over HTTP cannot claim the console transport', () => {
     expect(
       parseHello({ clientId: 'c', platform: 'wearos', protocolVersion: 1, transport: 'console' }),
@@ -241,6 +275,8 @@ describe('the device bundle of the dev server', () => {
     running: DevServer,
     clientId = 'device-1',
     bundle?: string,
+    // The fingerprint the app reports: the project's by default, `null` for none.
+    shell?: string | null,
   ): Promise<string> => {
     const answer = await request(
       running.port,
@@ -252,6 +288,7 @@ describe('the device bundle of the dev server', () => {
           platform: 'wearos',
           protocolVersion: 1,
           ...(bundle === undefined ? {} : { bundle }),
+          ...(shell === null ? {} : { shell: shell ?? projectShellFingerprint(dir, 'wearos') }),
         }),
       },
     )
@@ -497,6 +534,105 @@ describe('the device bundle of the dev server', () => {
     WAIT,
   )
 
+  describe('an app built from another native project', () => {
+    const firstPoll = async (running: DevServer, session: string): Promise<unknown> =>
+      JSON.parse(
+        (
+          await request(
+            running.port,
+            `/__wear/device/commands?token=${running.deviceToken}&session=${session}&wait=0`,
+          )
+        ).body,
+      )
+    const afterEdit = async (): Promise<DevServer> => {
+      const running = await start()
+      edit(APP.replace("'world'", "'there'"))
+      await until(() => running.deviceBundles.current()?.id === '2', 'device build 2')
+      return running
+    }
+    const reported = (running: DevServer, session: string): unknown[] => {
+      const events: unknown[] = []
+      running.sessions.subscribeEvents(session, event => events.push(event))?.()
+      return events
+    }
+    const refusal = (session: string) => ({
+      type: 'error',
+      context: 'reload',
+      name: 'ShellMismatch',
+      message: shellMismatchMessage(session, 'wearos'),
+    })
+
+    it(
+      'keeps its script when its hello carries another fingerprint: one error event, one printed line',
+      async () => {
+        const running = await afterEdit()
+        const session = await helloAs(running, 'other', undefined, '0123456789abcdef')
+        expect(await firstPoll(running, session)).toEqual([])
+        expect(running.sessions.stats(session)).toMatchObject({ queued: 0, instructions: 0 })
+        expect(reported(running, session)).toEqual([expect.objectContaining(refusal(session))])
+        expect(lines).toContain(shellMismatchMessage(session, 'wearos'))
+        expect(shellMismatchMessage(session, 'wearos')).toBe(
+          `The app on ${session} was built from an older native project than this one ` +
+            '(wear.config.json, a plugin or the CLI changed since). ' +
+            'Run "wear run wearos" to rebuild and install it; the running script was left as it is.',
+        )
+        expect(lines.join('\n')).not.toContain('reload to build 2 queued')
+      },
+      WAIT,
+    )
+
+    it(
+      'keeps its script when its hello carries no fingerprint',
+      async () => {
+        const running = await afterEdit()
+        const session = await helloAs(running, 'none', undefined, null)
+        expect(running.sessions.shell(session)).toBeUndefined()
+        expect(await firstPoll(running, session)).toEqual([])
+        expect(reported(running, session)).toEqual([expect.objectContaining(refusal(session))])
+      },
+      WAIT,
+    )
+
+    it(
+      'is left out of the reload after an edit, while an app with the project fingerprint gets it',
+      async () => {
+        const running = await start()
+        const other = await helloAs(running, 'other', undefined, '0123456789abcdef')
+        const current = await helloAs(running, 'current')
+        edit(APP.replace("'world'", "'there'"))
+        await until(() => running.deviceBundles.current()?.id === '2', 'device build 2')
+        await until(() => lines.some(line => line.startsWith('device build 2')), 'the report')
+        expect(await firstPoll(running, other)).toEqual([])
+        expect(await firstPoll(running, current)).toEqual([{ channel: 'reload', bundle: '2' }])
+        expect(lines.some(line => /device build 2 .*reload sent to 1 session$/.test(line))).toBe(
+          true,
+        )
+        expect(lines.filter(line => line === shellMismatchMessage(other, 'wearos'))).toHaveLength(1)
+      },
+      WAIT,
+    )
+
+    it(
+      'counts a changed configuration at once: the next reload is refused to an app built before it',
+      async () => {
+        const running = await start()
+        const session = await helloAs(running, 'device-1')
+        const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
+        fs.writeFileSync(
+          path.join(dir, 'wear.config.json'),
+          JSON.stringify({ ...config, network: { allow: ['api.example.com'] } }),
+        )
+        expect(projectShellFingerprint(dir, 'wearos')).not.toBe(running.sessions.shell(session))
+        edit(APP.replace("'world'", "'there'"))
+        await until(() => running.deviceBundles.current()?.id === '2', 'device build 2')
+        await until(() => lines.some(line => line.startsWith('device build 2')), 'the report')
+        expect(await firstPoll(running, session)).toEqual([])
+        expect(lines.some(line => /^device build 2 .*: no reload sent$/.test(line))).toBe(true)
+      },
+      WAIT,
+    )
+  })
+
   describe('an app that connects with an older script', () => {
     const firstPoll = async (running: DevServer, session: string): Promise<unknown> =>
       JSON.parse(
@@ -728,6 +864,8 @@ describe('the console transport reloads a physical watch', () => {
   let builds: ((build: DeviceBuild) => void)[]
   let current: DeviceBuild | undefined
   let session: DevTargetSession | undefined
+  let shell: string
+  let refusals: (string | undefined)[]
   const registry = createSessionRegistry()
 
   const stubServer = (): DevServer => ({
@@ -742,6 +880,12 @@ describe('the console transport reloads a physical watch', () => {
           builds.splice(builds.indexOf(listener), 1)
         }
       },
+    },
+    // The server's own check is covered with a running server above; here the
+    // proxy must pass on the ready line's fingerprint and obey the answer.
+    refuseReload: (_sessionId, reported) => {
+      refusals.push(reported)
+      return reported !== shell
     },
     port: 1,
     close: async () => undefined,
@@ -807,6 +951,8 @@ describe('the console transport reloads a physical watch', () => {
       path.join(dir, 'wear.config.json'),
       JSON.stringify({ ...ctx.config, watchos: { teamId: 'ABCDE12345' } }),
     )
+    shell = projectShellFingerprint(dir, 'watchos')
+    refusals = []
     lines = []
     consoles = []
     copies = []
@@ -825,7 +971,7 @@ describe('the console transport reloads a physical watch', () => {
 
   it('copies the bundle into the data container, then sends the instruction as a command file', async () => {
     const watch = await startWatch()
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     emit('2')
     await until(() => commandFiles().length === 1, 'the command file')
     expect(copies[0]).toEqual({
@@ -844,7 +990,7 @@ describe('the console transport reloads a physical watch', () => {
 
   it('sends no instruction when the copy fails, and says so', async () => {
     const watch = await startWatch()
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     failBundleCopy = true
     emit('2')
     await until(
@@ -858,7 +1004,7 @@ describe('the console transport reloads a physical watch', () => {
 
   it('never sends the instruction of an older build after a newer one', async () => {
     const watch = await startWatch()
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     let release: () => void = () => undefined
     gate = new Promise(resolve => {
       release = resolve
@@ -883,14 +1029,14 @@ describe('the console transport reloads a physical watch', () => {
     emit('2')
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(copies).toEqual([])
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     await until(() => commandFiles().length === 1, 'the command file')
     expect(copies[0].destination).toBe('Documents/wear-dev/bundle/2.js')
   })
 
   it('pushes the newest build at the first ready line of a relaunched process, not at a re-hello', async () => {
     const started = await startWatch()
-    started.say('@@wear-devtools-ready client-1')
+    started.say(`@@wear-devtools-ready client-1 ${shell}`)
     await new Promise(resolve => setTimeout(resolve, 100))
     // Only build 1 exists: nothing to push.
     expect(copies).toEqual([])
@@ -898,13 +1044,13 @@ describe('the console transport reloads a physical watch', () => {
     await until(() => commandFiles().length === 1, 'the command file for build 2')
     const before = copies.length
     // A script restart prints the ready line again: no push.
-    started.say('@@wear-devtools-ready client-1')
+    started.say(`@@wear-devtools-ready client-1 ${shell}`)
     await new Promise(resolve => setTimeout(resolve, 100))
     expect(copies).toHaveLength(before)
     // A relaunch starts a process on the built-in bundle: the newest build follows its first ready line.
     await session?.relaunch()
     const relaunched = consoles[1]
-    relaunched.say('@@wear-devtools-ready client-1')
+    relaunched.say(`@@wear-devtools-ready client-1 ${shell}`)
     await until(() => commandFiles().length === 2, 'the command file after the relaunch')
     expect(copies.slice(before).map(copy => copy.destination)).toEqual([
       'Documents/wear-dev/bundle/2.js',
@@ -915,22 +1061,56 @@ describe('the console transport reloads a physical watch', () => {
 
   it('pushes nothing at the first ready line of a relaunch when only the first build exists', async () => {
     const started = await startWatch()
-    started.say('@@wear-devtools-ready client-1')
+    started.say(`@@wear-devtools-ready client-1 ${shell}`)
     await session?.relaunch()
-    consoles[1].say('@@wear-devtools-ready client-1')
+    consoles[1].say(`@@wear-devtools-ready client-1 ${shell}`)
     await new Promise(resolve => setTimeout(resolve, 150))
     expect(copies).toEqual([])
   })
 
+  it('copies nothing and sends nothing to an app whose ready line has another fingerprint or none', async () => {
+    for (const ready of [
+      '@@wear-devtools-ready client-1',
+      '@@wear-devtools-ready client-1 0123456789abcdef',
+    ]) {
+      const watch = await startWatch()
+      watch.say(ready)
+      emit('2')
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(copies).toEqual([])
+      expect(commandFiles()).toEqual([])
+      await session?.close()
+      session = undefined
+      consoles = []
+    }
+    expect(refusals).toEqual([undefined, '0123456789abcdef'])
+  })
+
+  it('reads the fingerprint from the second field of the ready line', () => {
+    expect(parseConsoleLine('@@wear-devtools-ready client-1 0123456789abcdef')).toEqual({
+      kind: 'ready',
+      clientId: 'client-1',
+      shell: '0123456789abcdef',
+    })
+    expect(parseConsoleLine('@@wear-devtools-ready client-1')).toEqual({
+      kind: 'ready',
+      clientId: 'client-1',
+    })
+    expect(parseConsoleLine('@@wear-devtools-ready client-1 not-a-fingerprint')).toEqual({
+      kind: 'ready',
+      clientId: 'client-1',
+    })
+  })
+
   it('treats a second ready line as a hello again: the buffer is cleared and the session kept', async () => {
     const watch = await startWatch()
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     const id = registry.list().find(item => item.platform === 'watchos')?.id as string
     watch.say('@@wear-devtools [{"type":"log","at":1,"level":"info","message":"old"}]')
     expect(registry.stats(id)?.buffered).toBe(1)
     const ended = jest.fn()
     registry.subscribeEvents(id, () => undefined, { onEnd: ended })
-    watch.say('@@wear-devtools-ready client-1')
+    watch.say(`@@wear-devtools-ready client-1 ${shell}`)
     expect(registry.stats(id)?.buffered).toBe(0)
     expect(registry.list().find(item => item.id === id)).toBeDefined()
     expect(ended).toHaveBeenCalledTimes(1)
@@ -1002,7 +1182,15 @@ describe('the generated shells: reload exists in debug code only', () => {
     const runtime =
       files('watchos').find(item => item.path === 'Sources/WearRuntime.swift')?.content ?? ''
     expect(runtime).toContain('self.generation == generation')
-    expect(runtime).toMatch(/__wearFetchDone", \[id, status, body, error\], generation: generation/)
+    expect(runtime).toMatch(
+      /"__wearFetchDone", \[\.number\(Double\(id\)\), \.number\(Double\(status\)\), \.string\(body\), \.string\(error\)\],\s+generation: generation\)/,
+    )
+    expect(runtime).toContain(
+      'callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)',
+    )
+    expect(runtime).toContain(
+      'self?.respond(callbackId: callbackId, result: result, generation: generation)',
+    )
     expect(runtime).toContain('generation != self.generation')
     expect(runtime).toContain('for work in timers.values { work.cancel() }')
     expect(runtime).toContain('wear_engine_free(old)')
@@ -1041,10 +1229,15 @@ describe('the generated shells: reload exists in debug code only', () => {
       files('wearos').find(item => item.path.endsWith('/WearRuntime.kt'))?.content ?? ''
     expect(runtime).toContain('@Volatile internal var generation = 0')
     expect(runtime).toContain('if (owner != generation) return')
-    expect(runtime).toContain(
-      'callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage), owner)',
+    expect(runtime).toMatch(
+      /callGlobal\(\s+"__wearFetchDone",\s+listOf\(WearArg\.Num\(id\.toDouble\(\)\), WearArg\.Num\(status\.toDouble\(\)\), WearArg\.Str\(body\), WearArg\.Str\(errorMessage\)\),\s+owner,\s+\)/,
     )
-    expect(runtime).toContain('respond(callbackId, dataJson, errorMessage, classify, owner)')
+    expect(runtime).toContain(
+      'handler(method, argsJson) { result -> respond(callbackId, result, owner) }',
+    )
+    expect(runtime).toContain(
+      'callGlobal("__wearNativeResponse", wearResponseArgs(callbackId, result), owner)',
+    )
     expect(runtime).toMatch(/if \(renderer == generation\) \{\s+model\.update\(payload\)/)
   })
 

@@ -1,12 +1,21 @@
 import * as vm from 'vm'
+import { WEAR_VERSIONS } from '@wearjs/core'
+import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
+import { shellConstants, wearGeneratedKt, wearGeneratedSwift } from './platforms/shell-constants'
+import { wearBridgeTypesSwift } from './platforms/watchos-policy'
 import {
   renderModelSwift,
   renderTreeSwift,
   renderTreeViewSwift,
   wearRuntimeSwift,
 } from './platforms/watchos-swift'
-import { renderModelKt, renderTreeScreenKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import {
+  renderModelKt,
+  renderTreeScreenKt,
+  wearBridgeTypesKt,
+  wearRuntimeKt,
+} from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 
 const PKG = 'com.example.shell'
@@ -29,7 +38,11 @@ describe('watchOS shell protocol', () => {
   })
 
   it('declares the supported schema version and shows a message above it', () => {
-    expect(renderTreeSwift).toContain('let supportedSchemaVersion = 1')
+    // The number is the generated constant, which is WEAR_VERSIONS.schema.
+    expect(renderTreeSwift).toContain('let supportedSchemaVersion = WearGenerated.schemaVersion')
+    expect(wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES))).toContain(
+      `static let schemaVersion = ${WEAR_VERSIONS.schema}\n`,
+    )
     expect(renderTreeViewSwift).toContain('payload.version > supportedSchemaVersion')
     expect(renderTreeViewSwift).toContain('wear sync')
     expect(renderTreeSwift).toContain('probe.version > supportedSchemaVersion')
@@ -40,6 +53,40 @@ describe('watchOS shell protocol', () => {
     expect(renderTreeViewSwift).toContain('role == "primary"\n          ? style(for: "accent")')
     expect(renderTreeViewSwift).toContain('.tint(style(for: "accent"))')
     expect(renderTreeViewSwift).not.toMatch(/\.tint\([^)]*brandGreen/)
+  })
+})
+
+describe('the answer to a bridge call', () => {
+  // What error-codes.spec pinned in the runtimes: a failure is answered with
+  // its code and its message as the third and fourth arguments, a success
+  // with the data alone. Both are now built in one place per shell.
+  it('passes the code and the message of a failure unchanged, and no code for a success', () => {
+    expect(wearBridgeTypesSwift).toContain(
+      'case let .success(json):\n    return [.string(callbackId), json.map(WearArg.string) ?? .undefined]',
+    )
+    expect(wearBridgeTypesSwift).toContain(
+      'case let .failure(failure):\n    return [.string(callbackId), .undefined, .string(failure.code.rawValue), .string(failure.message)]',
+    )
+    const kotlin = wearBridgeTypesKt()
+    expect(kotlin).toContain(
+      'is WearResult.Success -> listOf(WearArg.Str(callbackId), result.json?.let { WearArg.Str(it) } ?: WearArg.Undefined)',
+    )
+    expect(kotlin).toMatch(
+      /is WearResult\.Failure -> listOf\(\s+WearArg\.Str\(callbackId\),\s+WearArg\.Undefined,\s+WearArg\.Str\(result\.failure\.code\.name\),\s+WearArg\.Str\(result\.failure\.message\),\s+\)/,
+    )
+  })
+
+  it('answers every call through that one function', () => {
+    const swift = wearRuntimeSwift()
+    expect(swift.match(/"__wearNativeResponse"/g)).toHaveLength(1)
+    expect(swift).toContain(
+      'callGlobal("__wearNativeResponse", wearResponseArgs(callbackId: callbackId, result: result), generation: generation)',
+    )
+    const kotlin = wearRuntimeKt(PKG)
+    expect(kotlin.match(/"__wearNativeResponse"/g)).toHaveLength(1)
+    expect(kotlin).toContain(
+      'callGlobal("__wearNativeResponse", wearResponseArgs(callbackId, result), owner)',
+    )
   })
 })
 
@@ -61,7 +108,10 @@ describe('Wear OS shell protocol', () => {
   })
 
   it('declares the supported schema version and shows a message above it', () => {
-    expect(model).toContain('const val SUPPORTED_VERSION = 1')
+    expect(model).toContain('const val SUPPORTED_VERSION = WearGenerated.SCHEMA_VERSION')
+    expect(wearGeneratedKt(shellConstants(DEFAULT_CAPABILITIES))).toContain(
+      `const val SCHEMA_VERSION = ${WEAR_VERSIONS.schema}\n`,
+    )
     expect(screen).toContain('payload.version > RenderPayload.SUPPORTED_VERSION')
     expect(screen).toContain('wear sync')
   })

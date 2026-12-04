@@ -13,9 +13,6 @@ data class PlatformSignInArgs(val scopes: List<String>, val nonce: String?, val 
 /** The arguments of signInWithWeb that Wear OS uses (the redirect is the library's). */
 data class WebSignInArgs(val authorizationUrl: String, val clientId: String, val scope: String?)
 
-/** A settled call: a result or an error message. */
-data class SignInOutcome(val result: String?, val error: String?)
-
 object WearSignInModel {
   const val MAX_ID_LENGTH = 256
   /** Bytes of randomness in the PKCE verifier (43 characters) and the state. */
@@ -32,28 +29,49 @@ object WearSignInModel {
   /** How a Credential Manager call ended, from the exception's class. */
   enum class Failure { CANCELLED, NO_CREDENTIAL, NO_PROVIDER, INTERRUPTED, OTHER }
 
-  const val NEEDS_SERVER_CLIENT_ID = "SignIn.signInWithPlatform needs googleServerClientId on Wear OS"
-  const val CREDENTIAL_STATE_NOT_AVAILABLE = "SignIn.getCredentialState failed: not available on Wear OS"
-  const val NO_SUBJECT = "SignIn.signInWithPlatform failed: the id token has no subject"
-  const val STATE_MISMATCH = "SignIn.signInWithWeb failed: the state in the response does not match"
-  const val NO_CODE = "SignIn.signInWithWeb failed: the response has no code"
-  const val PHONE_UNREACHABLE = "SignIn.signInWithWeb failed: the phone is not reachable"
-  const val PHONE_UNSUPPORTED = "SignIn.signInWithWeb failed: the phone cannot open the sign-in page"
+  val NEEDS_SERVER_CLIENT_ID = WearFailure(
+    WearErrorCode.INVALID_ARGUMENT,
+    "SignIn.signInWithPlatform needs googleServerClientId on Wear OS"
+  )
+  val CREDENTIAL_STATE_NOT_AVAILABLE = WearFailure(
+    WearErrorCode.UNAVAILABLE,
+    "SignIn.getCredentialState failed: not available on Wear OS"
+  )
+  val NO_SUBJECT = WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.signInWithPlatform failed: the id token has no subject")
+  val STATE_MISMATCH = WearFailure(
+    WearErrorCode.NATIVE_ERROR,
+    "SignIn.signInWithWeb failed: the state in the response does not match"
+  )
+  val NO_CODE = WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.signInWithWeb failed: the response has no code")
+  val PHONE_UNSUPPORTED = WearFailure(
+    WearErrorCode.UNAVAILABLE,
+    "SignIn.signInWithWeb failed: the phone cannot open the sign-in page"
+  )
 
-  fun cancelled(method: String): String = "SignIn.$method failed: cancelled"
-  fun noCredential(method: String): String = "SignIn.$method failed: no saved credential"
-  fun inProgress(method: String): String = "SignIn.$method failed: a sign-in is already in progress"
-  fun noProvider(method: String): String = "SignIn.$method failed: Credential Manager is not available on this watch"
-  fun interrupted(method: String): String = "SignIn.$method failed: interrupted, try again"
-  fun unexpected(method: String): String = "SignIn.$method failed: an unexpected credential type"
-  fun invalid(method: String): String = "SignIn.$method failed: invalid arguments"
-  fun closing(method: String): String = "SignIn.$method failed: the app is closing"
+  fun phoneUnreachable(method: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.$method failed: the phone is not reachable")
+  fun cancelled(method: String): WearFailure = WearFailure(WearErrorCode.CANCELLED, "SignIn.$method failed: cancelled")
+  fun noCredential(method: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.$method failed: no saved credential")
+  fun inProgress(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.$method failed: a sign-in is already in progress")
+  fun noProvider(method: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "SignIn.$method failed: Credential Manager is not available on this watch")
+  fun interrupted(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.$method failed: interrupted, try again")
+  fun unexpected(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.$method failed: an unexpected credential type")
+  fun invalid(method: String): WearFailure =
+    WearFailure(WearErrorCode.INVALID_ARGUMENT, "SignIn.$method failed: invalid arguments")
+  fun closing(method: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.$method failed: the app is closing")
   /** A failure without a message of its own: the exception's class, never its text. */
-  fun failed(method: String, kind: String): String = "SignIn.$method failed: $kind"
-  fun webError(error: String): String = "SignIn.signInWithWeb failed: " + error.take(MAX_ERROR_LENGTH)
+  fun failed(method: String, kind: String): WearFailure = WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.$method failed: $kind")
+  fun webError(error: String): WearFailure =
+    WearFailure(WearErrorCode.NATIVE_ERROR, "SignIn.signInWithWeb failed: ${error.take(MAX_ERROR_LENGTH)}")
 
-  /** The message of a failed Credential Manager call. */
-  fun credentialError(method: String, failure: Failure, kind: String): String = when (failure) {
+  /** The failure of a Credential Manager call. */
+  fun credentialError(method: String, failure: Failure, kind: String): WearFailure = when (failure) {
     Failure.CANCELLED -> cancelled(method)
     Failure.NO_CREDENTIAL -> noCredential(method)
     Failure.NO_PROVIDER -> noProvider(method)
@@ -61,9 +79,9 @@ object WearSignInModel {
     Failure.OTHER -> failed(method, kind)
   }
 
-  /** The message of a RemoteAuthClient error code. */
-  fun remoteError(code: Int): String = when (code) {
-    REMOTE_ERROR_PHONE_UNAVAILABLE -> PHONE_UNREACHABLE
+  /** The failure of a RemoteAuthClient error code. */
+  fun remoteError(code: Int): WearFailure = when (code) {
+    REMOTE_ERROR_PHONE_UNAVAILABLE -> phoneUnreachable("signInWithWeb")
     REMOTE_ERROR_UNSUPPORTED -> PHONE_UNSUPPORTED
     else -> failed("signInWithWeb", "error $code")
   }
@@ -91,11 +109,12 @@ object WearSignInModel {
    * (wear.config.json network.allow, matched as fetch matches it), otherwise
    * null. An empty list allows every host.
    */
-  fun hostNotAllowed(authorizationUrl: String, allow: List<String>): String? {
+  fun hostNotAllowed(authorizationUrl: String, allow: List<String>): WearFailure? {
     if (allow.isEmpty()) return null
     val host = try { URI(authorizationUrl).host } catch (e: Exception) { null }
     if (host.isNullOrEmpty()) return invalid("signInWithWeb")
-    return if (wearHostAllowed(host, allow)) null else "SignIn.signInWithWeb: host ${host.lowercase()} is not in network.allow"
+    if (wearHostAllowed(host, allow)) return null
+    return WearFailure(WearErrorCode.INVALID_ARGUMENT, "SignIn.signInWithWeb: host ${host.lowercase()} is not in network.allow")
   }
 
   /** null when the URL is not https or the client id is missing. */
@@ -156,18 +175,18 @@ object WearSignInModel {
    * The settlement of the phone's response. The state is checked first, so a
    * response that is not this request's is never taken for one.
    */
-  fun webOutcome(responseUrl: String?, state: String, verifier: String, redirectUri: String): SignInOutcome {
-    if (responseUrl == null) return SignInOutcome(null, NO_CODE)
+  fun webOutcome(responseUrl: String?, state: String, verifier: String, redirectUri: String): WearResult {
+    if (responseUrl == null) return WearResult.Failure(NO_CODE)
     val query = queryOf(responseUrl)
-    if (query["state"] != state) return SignInOutcome(null, STATE_MISMATCH)
-    query["error"]?.let { return SignInOutcome(null, webError(it)) }
-    val code = query["code"]?.takeIf { it.isNotEmpty() } ?: return SignInOutcome(null, NO_CODE)
+    if (query["state"] != state) return WearResult.Failure(STATE_MISMATCH)
+    query["error"]?.let { return WearResult.Failure(webError(it)) }
+    val code = query["code"]?.takeIf { it.isNotEmpty() } ?: return WearResult.Failure(NO_CODE)
     val result = JSONObject()
       .put("code", code)
       .put("codeVerifier", verifier)
       .put("redirectUri", redirectUri)
       .put("state", state)
-    return SignInOutcome(result.toString(), null)
+    return WearResult.json(result.toString())
   }
 
   /**

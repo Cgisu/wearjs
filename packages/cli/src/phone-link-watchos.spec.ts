@@ -7,6 +7,7 @@ import { syncProject } from './commands/sync'
 import { runPlatform } from './commands/vendor'
 import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
+import { PHONE_LINK_FAILURES } from '../../plugins/phone-link/src/failures'
 import { pickPhysicalPhone, parseDevicectlDevices } from './platforms/watchos-device'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
@@ -20,6 +21,12 @@ const generate = (config: object): Files =>
     platformDir: '/p/platforms/watchos',
     config: config as never,
   })
+
+/** The entry of WearGenerated.disabledPlugins that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}: ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'if let setting = WearGenerated.disabledPlugins[plugin] {'
 
 const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
 const text = (files: Files, suffix: string): string => {
@@ -54,7 +61,8 @@ describe('phone link capability off, watchOS', () => {
     expect(container).not.toContain('Companion')
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).not.toContain('registerPhoneLinkPlugin')
-    expect(runtime).toContain('"PhoneLink": "phoneLink"')
+    expect(text(files, 'WearGenerated.swift')).toContain(disabledEntry('PhoneLink', 'phoneLink'))
+    expect(runtime).toContain(READS_DISABLED)
     expect(text(files, 'WearApp.swift')).not.toContain('WearPhoneLinkSource')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('WatchConnectivity')
@@ -118,13 +126,17 @@ describe('phone link capability on, watchOS', () => {
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).toContain('registerPhoneLinkPlugin()')
     expect(runtime).toContain('emitPluginEvent("PhoneLink", event, dataJson:')
-    expect(runtime).not.toContain('"PhoneLink": "phoneLink"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"PhoneLink":')
     expect(text(files, 'WearApp.swift')).toContain('WearPhoneLinkSource.shared.activate()')
   })
 
   it('rejects an unreachable phone and an oversized payload on the watch', () => {
     const source = text(files, 'Sources/WearPhoneLink.swift')
-    expect(source).toContain('"PhoneLink.send failed: the phone is not reachable"')
+    const unreachable = PHONE_LINK_FAILURES.error('unreachable')
+    expect(unreachable.code).toBe('UNAVAILABLE')
+    expect(source).toContain(
+      `complete(.fail(.unavailable, ${JSON.stringify(unreachable.message)}))`,
+    )
     expect(source).toContain('guard session.isReachable')
     expect(source).toContain('static let maxPayloadBytes = 65536')
     expect(source).toContain(
@@ -133,7 +145,9 @@ describe('phone link capability on, watchOS', () => {
     expect(source).toContain('needs a \\(noun) that is a JSON object')
     expect(source).toContain('sendMessageData(')
     expect(source).toContain('updateApplicationContext(["json": text])')
-    expect(source).toContain('Self.failure("PhoneLink.updateContext failed", error)')
+    expect(source).toContain(
+      'complete(.fail(Self.code(of: error), "PhoneLink.updateContext failed: \\(error.localizedDescription)"))',
+    )
     expect(source).toContain('"reachable": session.isReachable')
     for (const event of ['"message"', '"context"', '"reachabilityChange"']) {
       expect(source).toContain(`emit(${event}`)

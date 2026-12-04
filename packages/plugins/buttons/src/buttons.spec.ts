@@ -5,6 +5,7 @@ import {
   setErrorReporter,
   setPlatform,
 } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import { BridgeButtons, Buttons, DevButtons, type ButtonPress } from './index'
 
 afterEach(() => {
@@ -18,19 +19,16 @@ const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 const fakeShell = (platform: 'watchos' | 'wearos', results: Record<string, unknown> = {}) => {
   const calls: { method: string; args: unknown }[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      calls.push({ method: request.method, args: request.args })
-      const result = results[request.method]
-      setTimeout(() =>
-        (globalThis as BridgeGlobals).__wearNativeResponse?.(
-          request.callbackId,
-          result === undefined ? undefined : JSON.stringify(result),
-        ),
-      )
-    },
-  }
+  const bridge = fakeHost(request => {
+    calls.push({ method: request.method, args: request.args })
+    const result = results[request.method]
+    setTimeout(() =>
+      (globalThis as BridgeGlobals).__wearNativeResponse?.(
+        request.callbackId,
+        result === undefined ? undefined : JSON.stringify(result),
+      ),
+    )
+  })
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
   else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
   setPlatform(platform)
@@ -70,20 +68,18 @@ describe('BridgeButtons', () => {
   it('undoes a listener whose capture fails, so a later one asks again', async () => {
     const calls: unknown[] = []
     let failures = 1
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: (raw: string) => {
-        const request = JSON.parse(raw)
-        calls.push(request.args)
-        const error = failures-- > 0 ? 'capture refused' : undefined
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            undefined,
-            error,
-          ),
-        )
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => {
+      calls.push(request.args)
+      const error = failures-- > 0 ? 'capture refused' : undefined
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          undefined,
+          error && 'NATIVE_ERROR',
+          error,
+        ),
+      )
+    })
     setPlatform('wearos')
     const reported: [string, string][] = []
     setErrorReporter((error, context) => reported.push([(error as Error).message, context]))

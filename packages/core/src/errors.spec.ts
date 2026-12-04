@@ -1,11 +1,13 @@
 import {
+  BRIDGE_ERROR_CODES,
   BridgeNotFoundError,
+  LOCAL_ERROR_CODES,
   UnimplementedError,
+  WEAR_ERROR_CODES,
   WearError,
-  codeOfMessage,
   invalidArgument,
+  isBridgeErrorCode,
   isWearErrorCode,
-  pluginError,
   sourceOfMessage,
 } from './errors'
 import { utf8Length } from './utf8'
@@ -61,54 +63,42 @@ describe('invalidArgument', () => {
   })
 })
 
-describe('codeOfMessage', () => {
-  it.each([
-    [
-      'Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync',
-      'DISABLED',
-    ],
-    [
-      'SignIn.signInWithPlatform failed: Sign in with Apple is not set up for this app (…)',
-      'DISABLED',
-    ],
-    ['SignIn.signInWithWeb failed: cancelled', 'CANCELLED'],
-    ['Attestation.prepare failed: cancelled', 'CANCELLED'],
-    ['Greeter.greet is not implemented on watchos', 'NOT_IMPLEMENTED'],
-    ['SignIn.signInWithPassword failed: no saved credential', 'UNAVAILABLE'],
-    ['Notifications.schedule failed: at most 64 notifications can be pending', 'INVALID_ARGUMENT'],
-    [
-      'Notifications.registerForPush failed: no answer from the push service within 30 seconds',
-      'TIMEOUT',
-    ],
-    ['Location.getCurrentPosition failed: call requestPermissions first', 'PERMISSION_DENIED'],
-    [
-      'Health.startUpdates failed: the permission for heartRate is not granted; call requestPermissions first',
+describe('the code list', () => {
+  it('is the bridge codes in the order of the generated enums, then the local ones', () => {
+    expect([...BRIDGE_ERROR_CODES]).toEqual([
+      'CANCELLED',
       'PERMISSION_DENIED',
-    ],
-    ['Location.getCurrentPosition failed: no position within 5000 ms', 'TIMEOUT'],
-    ['Location.startUpdates failed: location is off', 'UNAVAILABLE'],
-    ['PhoneLink.send failed: the phone is not reachable', 'UNAVAILABLE'],
-    ['Attestation.createKey failed: not available on Wear OS', 'UNAVAILABLE'],
-    ['Speech.speak failed: no voice for de-DE', 'UNAVAILABLE'],
-    ['Motion.startUpdates failed: this watch has no altitude sensor', 'UNAVAILABLE'],
-    ['PhoneLink.send needs a message that is a JSON object', 'INVALID_ARGUMENT'],
-    [
-      'PhoneLink.send failed: the message is 70000 bytes as JSON; the limit is 65536',
+      'UNAVAILABLE',
+      'DISABLED',
+      'NOT_IMPLEMENTED',
       'INVALID_ARGUMENT',
-    ],
-    ['Sessions.start failed: a session is already running', 'NATIVE_ERROR'],
-    ['boom', 'NATIVE_ERROR'],
-  ])('%s → %s', (message, code) => {
-    expect(codeOfMessage(message)).toBe(code)
+      'TIMEOUT',
+      'NATIVE_ERROR',
+    ])
+    expect([...LOCAL_ERROR_CODES]).toEqual([
+      'INVALID_RESPONSE',
+      'BRIDGE_NOT_FOUND',
+      'ASYNC_IMPL',
+      'INCOMPATIBLE_SHELL',
+    ])
+    expect(WEAR_ERROR_CODES).toEqual([...BRIDGE_ERROR_CODES, ...LOCAL_ERROR_CODES])
+    expect(new Set(WEAR_ERROR_CODES).size).toBe(WEAR_ERROR_CODES.length)
   })
 
-  it('makes a plugin error from a message', () => {
-    expect(pluginError('SignIn.signInWithWeb failed: cancelled')).toMatchObject({
-      code: 'CANCELLED',
+  it('tells a code a shell may send from one only the runtime raises', () => {
+    expect(isBridgeErrorCode('TIMEOUT')).toBe(true)
+    expect(isBridgeErrorCode('INVALID_RESPONSE')).toBe(false)
+    expect(isBridgeErrorCode('INCOMPATIBLE_SHELL')).toBe(false)
+    expect(isBridgeErrorCode('')).toBe(false)
+    expect(isBridgeErrorCode(undefined)).toBe(false)
+    expect(isWearErrorCode('INCOMPATIBLE_SHELL')).toBe(true)
+  })
+
+  it('names the call a message starts with, and nothing for other text', () => {
+    expect(sourceOfMessage('SignIn.signInWithWeb failed: cancelled')).toEqual({
       plugin: 'SignIn',
       method: 'signInWithWeb',
     })
-    expect(pluginError('Sessions.start failed: x', 'UNAVAILABLE').code).toBe('UNAVAILABLE')
     expect(sourceOfMessage('no prefix here')).toEqual({})
   })
 })

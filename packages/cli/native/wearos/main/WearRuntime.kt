@@ -8,129 +8,32 @@ import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import org.mozilla.javascript.BaseFunction
-import org.mozilla.javascript.ClassShutter
-import org.mozilla.javascript.ContextFactory
-import org.mozilla.javascript.RhinoException
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import java.net.HttpURLConnection
 import java.net.URL
 import org.mozilla.javascript.Context as RhinoContext
+import org.mozilla.javascript.Undefined as RhinoUndefined
 
-/** A plugin method handler. Completes with (dataJson, errorMessage). */
-typealias WearPluginHandler =
-  (method: String, argsJson: String, complete: (String?, String?) -> Unit) -> Unit
-
-/** Hosts the app may reach (wear.config.json network.allow); empty allows any HTTPS host. */
-internal val WEAR_NETWORK_ALLOW: List<String> = listOf(__WEAR_TOKEN_NETWORK_ALLOW__)
-
-/** Known plugins whose handler is not generated, with the capability that enables each. */
-private val DISABLED_PLUGINS: Map<String, String> = mapOf(__WEAR_TOKEN_DISABLED_PLUGINS__)
+/** The platform name a NOT_IMPLEMENTED answer of this shell gives. */
+private const val WEAR_PLATFORM = "wearos"
 
 /** Redirect statuses followed manually so every hop is checked against the network policy. */
 private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
 private const val MAX_REDIRECTS = 5
 
-/** Thrown from the instruction observer; an Error so script try/catch cannot swallow it. */
-class WearScriptTimeout(message: String) : Error(message)
-
-/**
- * Creates every Rhino context for the JS thread: interpreted mode, ES6, a
- * bound on nested calls, a class shutter that denies every Java class, and an
- * instruction observer that aborts an evaluation running past its deadline.
- */
-class WearContextFactory : ContextFactory() {
-  @Volatile var deadlineNanos = Long.MAX_VALUE
-
-  fun beginEvaluation() {
-    deadlineNanos = System.nanoTime() + EVAL_LIMIT_NANOS
-  }
-
-  override fun makeContext(): RhinoContext {
-    val cx = super.makeContext()
-    cx.optimizationLevel = -1
-    cx.languageVersion = RhinoContext.VERSION_ES6
-    cx.instructionObserverThreshold = 10000
-    // Interpreted frames live on the heap: deeper recursion fails as a script
-    // error ("Exceeded maximum stack depth") instead of filling the heap.
-    cx.maximumInterpreterStackDepth = MAX_INTERPRETER_DEPTH
-    // The safe standard objects leave out java, Packages and getClass, but
-    // without a class shutter Rhino still gives a caught error the Java
-    // exception behind it (e.javaException, e.rhinoException), a wrapped Java
-    // object. Every class is hidden from scripts; the host function is a
-    // BaseFunction, which the shutter does not concern. A context takes one
-    // shutter, once, and every context of the shell is made here.
-    cx.setClassShutter(ClassShutter { false })
-    return cx
-  }
-
-  override fun observeInstructionCount(cx: RhinoContext, instructionCount: Int) {
-    if (System.nanoTime() - deadlineNanos > 0) {
-      throw WearScriptTimeout("script exceeded the 10 second execution limit")
-    }
-  }
-
-  companion object {
-    const val EVAL_LIMIT_NANOS = 10_000_000_000L
-    const val MAX_INTERPRETER_DEPTH = __WEAR_TOKEN_MAX_INTERPRETER_DEPTH__
-  }
-}
-
-/**
- * Evaluates [code] in [scope] in the calling thread's current context, which
- * it entered through [factory]. Returns the error message when the script
- * failed, otherwise null; no failure of the script escapes as an exception.
- *
- * Running out of Java stack (JSON.parse or JSON.stringify of deeply nested
- * values, recursion through a built-in such as Array.prototype.map) is such a
- * failure. It can strike while Rhino unwinds its own bookkeeping, which leaves
- * the context refusing every later evaluation, so after any failure that is
- * not one of the script's own errors (a RhinoException) the context is
- * replaced by a new one from [factory]. Scopes do not belong to a context:
- * the script's globals stay as they were.
- */
-internal fun wearEvaluate(
-  factory: WearContextFactory,
-  scope: Scriptable,
-  code: String,
-  filename: String,
-): String? {
-  factory.beginEvaluation()
-  return try {
-    RhinoContext.getCurrentContext().evaluateString(scope, code, filename, 1, null)
-    null
-  } catch (error: WearScriptTimeout) {
-    renewContext(factory)
-    error.message ?: "aborted"
-  } catch (error: StackOverflowError) {
-    renewContext(factory)
-    STACK_OVERFLOW_MESSAGE
-  } catch (error: RhinoException) {
-    error.message ?: error.javaClass.simpleName
-  } catch (error: Exception) {
-    renewContext(factory)
-    error.message ?: error.javaClass.simpleName
-  }
-}
-
-/** Leaves the thread's context and enters a new one from [factory]. */
-private fun renewContext(factory: WearContextFactory) {
-  RhinoContext.exit()
-  factory.enterContext()
-}
-
-/** The error of an evaluation that ran out of Java stack. */
-const val STACK_OVERFLOW_MESSAGE = "__WEAR_TOKEN_STACK_OVERFLOW_MESSAGE__"
-
 /** Why [host] must not be reached under network.allow, or null. Sign-in checks its provider with it. */
 internal fun wearAllowListViolation(host: String): String? =
-  if (wearHostAllowed(host, WEAR_NETWORK_ALLOW)) null else "host ${host.lowercase()} is not in network.allow"
+  if (wearHostAllowed(host, WearGenerated.NETWORK_ALLOW)) null else "host ${host.lowercase()} is not in network.allow"
 
 /**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
  * dedicated thread (Rhino contexts are thread-bound); host operations are
- * multiplexed through the single __wearHost(op, payload) funnel that
- * bootstrap.js uses, mirroring the watchOS shell.
+ * multiplexed through the single __wearHost(op, payloads…) funnel that
+ * bootstrap.js uses, mirroring the watchOS shell. The shell enters the
+ * script only to evaluate a whole script file (bootstrap.js, the transport
+ * script, the app bundle) or to call one of its global functions with
+ * argument values; no script text is built from data.
  */
 class WearRuntime(private val appContext: Context, internal val model: RenderModel) {
 
@@ -146,11 +49,15 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   private lateinit var scope: ScriptableObject
   internal val timers = mutableMapOf<Int, Runnable>()
   private val plugins = mutableMapOf<String, WearPluginHandler>()
+  /** Engine thread only: an entry into the engine is running (see [enter]). */
+  private var entering = false
+  /** Engine thread only: entries asked for while another one ran, in arrival order. */
+  private val waitingEntries = ArrayDeque<() -> Unit>()
   /**
-   * The plugins the shell registered itself, whose messages are classified by
-   * their wording (WearError.classify). Filled once they are registered.
+   * Engine thread only: the script reported that it speaks another protocol
+   * version than this shell; its bridge requests are dropped from then on.
    */
-  private val builtInPlugins = mutableSetOf<String>()
+  private var incompatible = false
   /**
    * Identifies the running script; written on the engine thread only. A timer,
    * a fetch or a plugin call remembers the value it was started under, and its
@@ -176,6 +83,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   init {
     // Compose click handlers reach JS through model.send → runtime.sendAction.
     model.runtime = this
+    contextFactory.onUnhandledRejection = { report -> reportUnhandledRejection(report) }
     registerPlugin("Ui") { method, argsJson, complete ->
       when (method) {
         "render" -> {
@@ -189,14 +97,14 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
                 logFirstRender()
               }
             }
-            complete(null, null)
+            complete(WearResult.ok)
           } else {
-            complete(null, "invalid render payload")
+            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "invalid render payload"))
           }
         }
         "saveSnapshot" -> saveSnapshot(argsJson, complete)
         "seedLevels" -> seedLevels(argsJson, complete)
-        else -> complete(null, "Ui.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Ui.$method is not supported"))
       }
     }
 //#wear if haptics
@@ -246,7 +154,6 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if attestation
     registerAttestationPlugin()
 //#wear end
-    builtInPlugins.addAll(plugins.keys)
     // App-owned handlers (app/src/main/java/wearjs/app/AppPlugins.kt).
     wearjs.app.registerAppPlugins(this)
   }
@@ -258,7 +165,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   private fun registerHapticsPlugin() {
     registerPlugin("Haptics") { method, argsJson, complete ->
       if (method != "play") {
-        complete(null, "Haptics.$method is not supported")
+        complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Haptics.$method is not supported"))
         return@registerPlugin
       }
       val type = try { JSONObject(argsJson).optString("type", "click") } catch (e: Exception) { "click" }
@@ -278,7 +185,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         )
       }
       vibrator.vibrate(effect)
-      complete(null, null)
+      complete(WearResult.ok)
     }
   }
 
@@ -296,36 +203,36 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       when (method) {
         "get" -> {
           if (key == null) {
-            complete(null, "Storage.get needs a key")
+            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.get needs a key"))
             return@registerPlugin
           }
           val value = prefs.getString(key, null)
           val result = JSONObject()
           result.put("value", value ?: JSONObject.NULL)
-          complete(result.toString(), null)
+          complete(WearResult.json(result.toString()))
         }
         "set" -> {
           val value = args.opt("value") as? String
           if (key == null || value == null) {
-            complete(null, "Storage.set needs key and value")
+            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.set needs key and value"))
             return@registerPlugin
           }
           prefs.edit().putString(key, value).apply()
-          complete(null, null)
+          complete(WearResult.ok)
         }
         "remove" -> {
           if (key == null) {
-            complete(null, "Storage.remove needs a key")
+            complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Storage.remove needs a key"))
             return@registerPlugin
           }
           prefs.edit().remove(key).apply()
-          complete(null, null)
+          complete(WearResult.ok)
         }
         "clear" -> {
           prefs.edit().clear().apply()
-          complete(null, null)
+          complete(WearResult.ok)
         }
-        else -> complete(null, "Storage.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Storage.$method is not supported"))
       }
     }
   }
@@ -341,15 +248,15 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     val prefs = appContext.getSharedPreferences("wear_secure_storage", Context.MODE_PRIVATE)
     val cipher = KeystoreCipher()
     registerPlugin("SecureStorage") { method, argsJson, complete ->
-      // One outcome per call, so complete runs exactly once on every path.
-      val outcome: Pair<String?, String?> = try {
+      // One result per call, so complete runs exactly once on every path.
+      val result: WearResult = try {
         secureStorageCall(prefs, cipher, method, argsJson)
       } catch (e: SecureEnvelopeException) {
-        Pair(null, WearError.message(WearErrorCode.NATIVE_ERROR, "SecureStorage.$method failed: ${e.message}"))
+        WearResult.fail(WearErrorCode.NATIVE_ERROR, "SecureStorage.$method failed: ${e.message}")
       } catch (e: Exception) {
-        Pair(null, WearError.message(WearError.code(e), "SecureStorage.$method failed: ${e.javaClass.simpleName}: ${e.message}"))
+        WearResult.fail(wearErrorCodeOf(e), "SecureStorage.$method failed: ${e.javaClass.simpleName}: ${e.message}")
       }
-      complete(outcome.first, outcome.second)
+      complete(result)
     }
   }
 
@@ -358,12 +265,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     cipher: SecureCipher,
     method: String,
     argsJson: String,
-  ): Pair<String?, String?> {
+  ): WearResult {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     val key = args.optString("key", "")
     return when (method) {
       "get" -> {
-        if (key.isEmpty()) return Pair(null, "SecureStorage.get needs a key")
+        if (key.isEmpty()) return WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "SecureStorage.get needs a key")
         val stored = prefs.getString(key, null)
         val result = JSONObject()
         if (stored == null) {
@@ -372,39 +279,44 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
           val value = try {
             SecureEnvelope.open(cipher, key, stored)
           } catch (e: SecureEnvelopeException) {
-            return Pair(null, "SecureStorage.get: the stored value for key \"$key\" could not be read: ${e.message}")
+            return WearResult.fail(
+              WearErrorCode.NATIVE_ERROR,
+              "SecureStorage.get: the stored value for key \"$key\" could not be read: ${e.message}"
+            )
           }
           result.put("value", value)
         }
-        Pair(result.toString(), null)
+        WearResult.json(result.toString())
       }
       "set" -> {
         if (key.isEmpty() || !args.has("value") || args.get("value") !is String) {
-          return Pair(null, "SecureStorage.set needs key and value")
+          return WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "SecureStorage.set needs key and value")
         }
         val sealed = SecureEnvelope.seal(cipher, key, args.getString("value"))
         if (!prefs.edit().putString(key, sealed).commit()) {
-          return Pair(null, "SecureStorage.set: the value for key \"$key\" could not be written")
+          return WearResult.fail(WearErrorCode.NATIVE_ERROR, "SecureStorage.set: the value for key \"$key\" could not be written")
         }
-        Pair(null, null)
+        WearResult.ok
       }
       "remove" -> {
-        if (key.isEmpty()) return Pair(null, "SecureStorage.remove needs a key")
+        if (key.isEmpty()) return WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "SecureStorage.remove needs a key")
         if (!prefs.edit().remove(key).commit()) {
-          return Pair(null, "SecureStorage.remove: key \"$key\" could not be removed")
+          return WearResult.fail(WearErrorCode.NATIVE_ERROR, "SecureStorage.remove: key \"$key\" could not be removed")
         }
-        Pair(null, null)
+        WearResult.ok
       }
       "clear" -> {
-        if (!prefs.edit().clear().commit()) return Pair(null, "SecureStorage.clear could not write")
-        Pair(null, null)
+        if (!prefs.edit().clear().commit()) {
+          return WearResult.fail(WearErrorCode.NATIVE_ERROR, "SecureStorage.clear could not write")
+        }
+        WearResult.ok
       }
       "keys" -> {
         val list = org.json.JSONArray()
         for (stored in prefs.all.keys.sorted()) list.put(stored)
-        Pair(JSONObject().put("keys", list).toString(), null)
+        WearResult.json(JSONObject().put("keys", list).toString())
       }
-      else -> Pair(null, "SecureStorage.$method is not supported")
+      else -> WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "SecureStorage.$method is not supported")
     }
   }
 
@@ -630,21 +542,22 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
 //#wear end
   /** Ui.saveSnapshot: keep the app's snapshot for a relaunch. Runs on the engine thread. */
-  private fun saveSnapshot(argsJson: String, complete: (String?, String?) -> Unit) {
-    try {
+  private fun saveSnapshot(argsJson: String, complete: WearCompletion) {
+    val saved = try {
       val args = JSONObject(argsJson)
       val (version, build) = appVersionAndBuild()
-      val saved = snapshots.save(
+      snapshots.save(
         args.getString("snapshot"), args.getDouble("maxAgeSeconds"), version, build, model.scroll.positions(),
       )
-      complete(null, if (saved) null else "the snapshot could not be written")
     } catch (error: Exception) {
-      complete(null, "invalid snapshot")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "invalid snapshot"))
+      return
     }
+    complete(if (saved) WearResult.ok else WearResult.fail(WearErrorCode.NATIVE_ERROR, "the snapshot could not be written"))
   }
 
   /** Ui.seedLevels: the payloads of the screens below the top one. */
-  private fun seedLevels(argsJson: String, complete: (String?, String?) -> Unit) {
+  private fun seedLevels(argsJson: String, complete: WearCompletion) {
     val levels = try {
       val array = JSONObject(argsJson).getJSONArray("levels")
       (0 until array.length()).map { RenderPayload.parse(array.getJSONObject(it).toString()) }
@@ -652,12 +565,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       null
     }
     if (levels == null || levels.any { it == null }) {
-      complete(null, "invalid levels")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "invalid levels"))
       return
     }
     val owner = generation
     mainHandler.post { if (owner == generation) model.seed(levels.filterNotNull()) }
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
   /** The app's version name and build number, which a snapshot must match. */
@@ -693,11 +606,10 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 //#wear if location
     locationSource.onPhase(phase)
 //#wear end
+    // The phase is one of three names of the shell, so the JSON text needs no quoting.
+    val data = "{\"phase\":\"$phase\"}"
     jsHandler.post {
-      evaluateOnJsThread(
-        "typeof __wearNativeEvent === 'function' && __wearNativeEvent('Ui', 'lifecycle', '{\"phase\":\"$phase\"}')",
-        "<lifecycle>",
-      )
+      callOnJsThread("__wearNativeEvent", listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str(data)))
       if (phase == "active") snapshots.remove()
     }
   }
@@ -718,25 +630,34 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
   /** Hand commands (a JSON array) from the development channel to JavaScript on the engine thread. */
   fun deliverDevCommand(json: String) {
-    callGlobal("__wearDevtoolsCommand", listOf(json))
+    callGlobal("__wearDevtoolsCommand", listOf(WearArg.Str(json)))
   }
 
   /**
    * Enter an engine context on the engine thread and build its global scope
    * with the host funnel. Safe objects omit Packages, java and getClass, and
    * the factory's class shutter hides every Java class, so scripts cannot
-   * reach host-language APIs.
+   * reach host-language APIs. A new scope belongs to a new script, which has
+   * reported no protocol mismatch yet.
    */
   internal fun newScope() {
     rhino = contextFactory.enterContext()
     scope = rhino.initSafeStandardObjects()
+    incompatible = false
     val host = object : BaseFunction() {
       override fun call(
         cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
       ): Any? {
-        val op = args.getOrNull(0)?.toString() ?: return null
-        val payload = args.getOrNull(1)?.toString() ?: ""
-        return handleHost(op, payload)
+        val op = args.getOrNull(0) as? CharSequence ?: return null
+        // The payloads as text; undefined and null are empty, as in the watchOS shell.
+        val payloads = (1 until args.size).map { index ->
+          when (val value = args[index]) {
+            null, is RhinoUndefined -> ""
+            is CharSequence -> value.toString()
+            else -> RhinoContext.toString(value)
+          }
+        }
+        return handleHost(op.toString(), payloads)
       }
     }
     ScriptableObject.putProperty(scope, "__wearHost", host)
@@ -756,12 +677,13 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       }
       // A snapshot the app saved when it left the front, offered to the app
-      // before its bundle runs. It is read once: the file is gone after this.
+      // before its bundle runs, as a string value. It is read once: the file
+      // is gone after this.
       val (version, build) = appVersionAndBuild()
       snapshots.takeRestored(version, build)?.let {
         // The positions are in place before any render of the app.
         model.scroll.restore(it.scroll)
-        evaluateOnJsThread(WearSnapshot.restoreScript(it.snapshot), "restore.js")
+        callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))
       }
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \"wear sync\"")
@@ -823,12 +745,10 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   /**
    * Register a native plugin so JS calls through @wearjs/core reach it. A
    * handler registered here after the built-in ones (registerAppPlugins)
-   * replaces a built-in one of the same name, and its unmarked error messages
-   * reach the script as NATIVE_ERROR.
+   * replaces a built-in one of the same name.
    */
   fun registerPlugin(name: String, handler: WearPluginHandler) {
     plugins[name] = handler
-    builtInPlugins.remove(name)
   }
 
   /**
@@ -836,7 +756,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * text. May be called from any thread.
    */
   fun emitPluginEvent(plugin: String, event: String, dataJson: String) {
-    jsHandler.post { callGlobal("__wearNativeEvent", listOf(plugin, event, dataJson)) }
+    callGlobal("__wearNativeEvent", listOf(WearArg.Str(plugin), WearArg.Str(event), WearArg.Str(dataJson)))
   }
 
   internal fun evaluateAsset(name: String): Boolean {
@@ -850,33 +770,89 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
   /**
-   * Engine thread only. Returns the error message when the code threw, otherwise
-   * null. The message reaches logcat in a debuggable build only (WearLogPolicy).
+   * Engine thread only. Evaluates a whole script file: bootstrap.js, the
+   * transport script or the app bundle. Returns the error message when the
+   * code threw, otherwise null.
    */
-  internal fun evaluateOnJsThread(code: String, filename: String): String? {
-    val error = wearEvaluate(contextFactory, scope, code, filename) ?: return null
-    android.util.Log.e("wear", WearLogPolicy.error(debuggable, filename, error))
+  internal fun evaluateOnJsThread(code: String, filename: String): String? =
+    enter(filename) { wearEvaluate(contextFactory, scope, code, filename) }
+
+  /**
+   * Engine thread only. Calls the script's global function [name] with
+   * [args]; a name that is not a function is skipped. Returns the error
+   * message when the call failed, otherwise null.
+   */
+  internal fun callOnJsThread(name: String, args: List<WearArg>): String? =
+    enter(name) { wearCall(contextFactory, scope, name, args) }
+
+  /**
+   * Thread-safe: always posted to the engine thread, never run inline. With
+   * [forGeneration], the call is dropped when the script it was meant for has
+   * been replaced; the generation is compared in the same job as the call.
+   */
+  private fun callGlobal(name: String, args: List<WearArg>, forGeneration: Int? = null) {
+    jsHandler.post {
+      if (forGeneration == null || forGeneration == generation) callOnJsThread(name, args)
+    }
+  }
+
+  /**
+   * The one entry into the engine; engine thread only. [body] runs one
+   * evaluation or one call, which drains the promise jobs it queued within
+   * the same time limit. An entry asked for while another one runs (a
+   * handler that reaches back into the script while the script is calling
+   * the shell) is not run inside it: it waits, and runs after the running
+   * entry and its drain, in arrival order, as an entry of its own with its
+   * own limit. The waiting entries run from the outermost call only, one
+   * after another, so a chain of them does not nest. Returns the entry's
+   * error message, or null (always null for an entry that waited). The
+   * message reaches logcat in a debuggable build only (WearLogPolicy).
+   */
+  private fun enter(label: String, body: () -> String?): String? {
+    if (entering) {
+      waitingEntries.addLast { runEntry(label, body) }
+      return null
+    }
+    val error = runEntry(label, body)
+    while (true) {
+      val next = waitingEntries.removeFirstOrNull() ?: break
+      next()
+    }
     return error
   }
 
-  /** With `forGeneration`, the code is dropped when the script it was meant for has been replaced. */
-  private fun evaluate(code: String, filename: String = "<eval>", forGeneration: Int? = null) {
-    jsHandler.post {
-      if (forGeneration == null || forGeneration == generation) evaluateOnJsThread(code, filename)
+  /** One entry: [body] and the report of its error. [entering] is true for its whole length. */
+  private fun runEntry(label: String, body: () -> String?): String? {
+    entering = true
+    val error = try {
+      body()
+    } finally {
+      entering = false
     }
+    if (error != null) android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))
+    return error
   }
 
-  /** Call a JS global with JSON-encoded arguments (safe quoting). */
-  private fun callGlobal(name: String, args: List<Any?>, forGeneration: Int? = null) {
-    val encoded = args.joinToString(",") { arg ->
-      when (arg) {
-        null -> "null"
-        is String -> JSONObject.quote(arg)
-        is Boolean, is Number -> arg.toString()
-        else -> JSONObject.quote(arg.toString())
-      }
-    }
-    evaluate("typeof $name === 'function' && $name($encoded)", forGeneration = forGeneration)
+  /**
+   * A promise rejection no handler took, reported by the engine after an
+   * entry: logged as an uncaught error is, and sent to the developer tools
+   * as an `error` event. Never thrown into the script.
+   */
+  private fun reportUnhandledRejection(report: String) {
+    android.util.Log.e("wear", WearLogPolicy.unhandledRejection(debuggable, report))
+    if (debuggable) postErrorEvent("unhandled promise rejection", report)
+  }
+
+  /** Debuggable builds with a development channel: an `error` event for the developer tools. */
+  private fun postErrorEvent(context: String, message: String) {
+    val channel = devChannel ?: return
+    val event = JSONObject()
+      .put("type", "error")
+      .put("at", System.currentTimeMillis())
+      .put("context", context)
+      .put("name", "Error")
+      .put("message", message)
+    channel.post(org.json.JSONArray().put(event).toString())
   }
 
   /** Forward a UI action (tap/select/back) into the JS app. */
@@ -888,16 +864,24 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     if (renderId != null) {
       action.put("renderId", renderId)
     }
-    callGlobal("__wearNativeEvent", listOf("Ui", "action", action.toString()))
+    callGlobal("__wearNativeEvent", listOf(WearArg.Str("Ui"), WearArg.Str("action"), WearArg.Str(action.toString())))
   }
 
   // ---- host operations (called from JS via __wearHost) ----
 
-  private fun handleHost(op: String, payload: String): String? {
+  private fun handleHost(op: String, payloads: List<String>): String? {
+    val payload = payloads.firstOrNull() ?: ""
     when (op) {
       // Script console output reaches logcat in a debuggable build only.
       "console" -> WearLogPolicy.console(debuggable, payload)?.let { android.util.Log.i("wear js", it) }
-      "bridge" -> handleBridgeMessage(payload)
+      "bridge" -> {
+        if (payloads.size == 4) {
+          handleBridgeMessage(payloads[0], payloads[1], payloads[2], payloads[3])
+        } else {
+          android.util.Log.w("wear", "malformed bridge message")
+        }
+      }
+      "incompatible" -> handleIncompatible(payload, payloads.getOrNull(1) ?: "")
       "timer.set" -> scheduleTimer(payload)
       "timer.clear" -> payload.toIntOrNull()?.let { id ->
         timers.remove(id)?.let { jsHandler.removeCallbacks(it) }
@@ -906,6 +890,28 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       "devchannel.post" -> devChannel?.post(payload)
     }
     return null
+  }
+
+  /**
+   * The script speaks another version of a protocol than this shell
+   * (@wearjs/core checks the bridge version when it starts). The app stops:
+   * the render model records it for the mismatch screen, and every later
+   * bridge request of this script is dropped.
+   */
+  private fun handleIncompatible(protocol: String, scriptVersion: String) {
+    val shellVersion = when (protocol) {
+      "bridge" -> WearGenerated.BRIDGE_VERSION
+      "schema" -> WearGenerated.SCHEMA_VERSION
+      "devtools" -> WearGenerated.DEVTOOLS_VERSION
+      else -> null
+    }
+    val message = WearLogPolicy.mismatch(protocol, scriptVersion, shellVersion)
+    incompatible = true
+    if (debuggable) postErrorEvent("incompatible $protocol protocol", message)
+    // A release build names the protocol only when it is one the shell knows.
+    val name = if (shellVersion != null) protocol else "unknown"
+    val line = WearLogPolicy.incompatible(debuggable, name, message)
+    mainHandler.post { model.recordIncompatible(name, line) }
   }
 
   private fun scheduleTimer(payload: String) {
@@ -923,7 +929,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
         } else {
           timers.remove(id)
         }
-        evaluateOnJsThread("typeof __wearTimerFire === 'function' && __wearTimerFire($id)", "<timer>")
+        callOnJsThread("__wearTimerFire", listOf(WearArg.Num(id.toDouble())))
       }
     }
     timers[id] = task
@@ -1018,51 +1024,46 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       } catch (error: Exception) {
         errorMessage = error.message ?: "network error"
       }
-      callGlobal("__wearFetchDone", listOf(id, status, body, errorMessage), owner)
+      // The body is passed once, as a string value.
+      callGlobal(
+        "__wearFetchDone",
+        listOf(WearArg.Num(id.toDouble()), WearArg.Num(status.toDouble()), WearArg.Str(body), WearArg.Str(errorMessage)),
+        owner,
+      )
     }.start()
   }
 
   // ---- plugin bridge (protocol shared with @wearjs/core) ----
 
-  private fun handleBridgeMessage(message: String) {
-    val request = try { JSONObject(message) } catch (error: Exception) { return }
-    val callbackId = request.optString("callbackId")
-    val plugin = request.optString("plugin")
-    val method = request.optString("method")
-    val argsJson = request.opt("args")?.toString() ?: "{}"
+  /**
+   * A request of the script: four strings, as bootstrap.js passes them. The
+   * arguments reach the handler as the JSON text the script wrote; the shell
+   * does not parse them. Engine thread.
+   */
+  private fun handleBridgeMessage(callbackId: String, plugin: String, method: String, argsJson: String) {
+    // A script that reported a protocol mismatch is not served.
+    if (incompatible) return
     val owner = generation
-
     val handler = plugins[plugin]
     if (handler == null) {
-      val capability = DISABLED_PLUGINS[plugin]
-      val message = if (capability != null) {
-        WearError.message(
-          WearErrorCode.DISABLED,
-          "$plugin is disabled: set \"capabilities\": { \"$capability\": true } in wear.config.json and run wear sync",
-        )
+      val setting = WearGenerated.DISABLED_PLUGINS[plugin]
+      val result = if (setting != null) {
+        WearResult.fail(WearErrorCode.DISABLED, "$plugin is disabled: set $setting in wear.config.json and run wear sync")
       } else {
-        WearError.message(WearErrorCode.NOT_IMPLEMENTED, "$plugin.$method is not implemented on wearos")
+        WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "$plugin.$method is not implemented on $WEAR_PLATFORM")
       }
-      respond(callbackId, null, message, false, owner)
+      respond(callbackId, result, owner)
       return
     }
-    // The wording of the built-in plugins' messages gives an unmarked one its code.
-    val classify = plugin in builtInPlugins
-    handler(method, argsJson) { dataJson, errorMessage ->
-      respond(callbackId, dataJson, errorMessage, classify, owner)
-    }
+    handler(method, argsJson) { result -> respond(callbackId, result, owner) }
   }
 
   /**
-   * Answers a bridge call. An error goes with its code as the fourth argument
-   * (WearError in WearPolicy.kt); a success has three.
+   * Answers a bridge call: __wearNativeResponse(callbackId, dataJson,
+   * errorCode, errorMessage). A success has no code; a failure has no data.
+   * Dropped when the script that asked has been replaced.
    */
-  private fun respond(callbackId: String, dataJson: String?, errorMessage: String?, classify: Boolean, owner: Int) {
-    if (errorMessage == null) {
-      callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", ""), owner)
-      return
-    }
-    val (code, message) = WearError.resolve(errorMessage, classify)
-    callGlobal("__wearNativeResponse", listOf(callbackId, dataJson ?: "", message, code.name), owner)
+  private fun respond(callbackId: String, result: WearResult, owner: Int) {
+    callGlobal("__wearNativeResponse", wearResponseArgs(callbackId, result), owner)
   }
 }

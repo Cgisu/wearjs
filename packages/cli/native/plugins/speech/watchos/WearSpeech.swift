@@ -29,25 +29,27 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
   /// back up in between.
   static let idleRelease: DispatchTimeInterval = .milliseconds(500)
 
-  static let noEngine = "Speech.speak failed: this watch has no text-to-speech engine"
-  static let noOutput = "Speech.speak failed: no audio output"
-  static let cueNoOutput = "Speech.playCue failed: no audio output"
-  static let badText = "Speech.speak text must be from 1 to 500 characters"
-  static let badTones =
-    "Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz"
-  static func noVoice(_ language: String) -> String { "Speech.speak failed: no voice for \(language)" }
+  static let noEngine = WearResult.fail(.unavailable, "Speech.speak failed: this watch has no text-to-speech engine")
+  static let noOutput = WearResult.fail(.unavailable, "Speech.speak failed: no audio output")
+  static let cueNoOutput = WearResult.fail(.unavailable, "Speech.playCue failed: no audio output")
+  static let badText = WearResult.fail(.invalidArgument, "Speech.speak text must be from 1 to 500 characters")
+  static let badTones = WearResult.fail(
+    .invalidArgument, "Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz")
+  static func noVoice(_ language: String) -> WearResult {
+    .fail(.unavailable, "Speech.speak failed: no voice for \(language)")
+  }
 
   private struct Speaking {
     /// Held so the utterance, and with it its identity, outlives the call.
     let utterance: AVSpeechUtterance
-    let complete: (String?, String?) -> Void
+    let complete: WearCompletion
   }
 
   private struct Cue {
     let token: Int
     let engine: AVAudioEngine
     let player: AVAudioPlayerNode
-    let complete: (String?, String?) -> Void
+    let complete: WearCompletion
   }
 
   private let synth = AVSpeechSynthesizer()
@@ -129,20 +131,19 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
       switch method {
       case "getAvailability":
-        complete(
-          Self.json(["speech": !AVSpeechSynthesisVoice.speechVoices().isEmpty, "sound": true]), nil)
+        complete(.json(Self.json(["speech": !AVSpeechSynthesisVoice.speechVoices().isEmpty, "sound": true])))
       case "speak": self.speak(args, complete)
       case "stop":
         self.stopAll()
-        complete(nil, nil)
+        complete(.ok)
       case "playTones": self.playTones(args, complete)
-      default: complete(nil, "Speech.\(method) is not supported")
+      default: complete(.fail(.notImplemented, "Speech.\(method) is not supported"))
       }
     }
   }
@@ -192,21 +193,21 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
 
   // MARK: - speech
 
-  private func speak(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func speak(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard let text = args["text"] as? String, !text.isEmpty,
       text.utf16.count <= Self.maxTextLength
     else {
-      complete(nil, Self.badText)
+      complete(Self.badText)
       return
     }
     if AVSpeechSynthesisVoice.speechVoices().isEmpty {
-      complete(nil, Self.noEngine)
+      complete(Self.noEngine)
       return
     }
     let voice: AVSpeechSynthesisVoice?
     if let language = args["language"] as? String {
       guard let found = AVSpeechSynthesisVoice(language: language) else {
-        complete(nil, Self.noVoice(language))
+        complete(Self.noVoice(language))
         return
       }
       voice = found
@@ -222,7 +223,7 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     do {
       try activate()
     } catch {
-      complete(nil, Self.noOutput)
+      complete(Self.noOutput)
       releaseWhenIdle()
       return
     }
@@ -234,12 +235,12 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     let calls = Array(speaking.values)
     speaking.removeAll()
     synth.stopSpeaking(at: .immediate)
-    for call in calls { call.complete(Self.result(completed: false), nil) }
+    for call in calls { call.complete(.json(Self.result(completed: false))) }
   }
 
   private func settle(_ utterance: AVSpeechUtterance, completed: Bool) {
     guard let call = speaking.removeValue(forKey: ObjectIdentifier(utterance)) else { return }
-    call.complete(Self.result(completed: completed), nil)
+    call.complete(.json(Self.result(completed: completed)))
     releaseWhenIdle()
   }
 
@@ -253,9 +254,9 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
 
   // MARK: - cues
 
-  private func playTones(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func playTones(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard let tones = Self.tones(args), let buffer = Self.buffer(tones) else {
-      complete(nil, Self.badTones)
+      complete(Self.badTones)
       return
     }
     // A new cue replaces the one playing, which settles now.
@@ -263,7 +264,7 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     do {
       try activate()
     } catch {
-      complete(nil, Self.cueNoOutput)
+      complete(Self.cueNoOutput)
       releaseWhenIdle()
       return
     }
@@ -274,7 +275,7 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     do {
       try engine.start()
     } catch {
-      complete(nil, Self.cueNoOutput)
+      complete(Self.cueNoOutput)
       releaseWhenIdle()
       return
     }
@@ -293,7 +294,7 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     cue = nil
     current.player.stop()
     current.engine.stop()
-    current.complete(nil, nil)
+    current.complete(.ok)
     releaseWhenIdle()
   }
 
@@ -302,6 +303,6 @@ final class WearSpeech: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendab
     cue = nil
     current.player.stop()
     current.engine.stop()
-    current.complete(nil, nil)
+    current.complete(.ok)
   }
 }

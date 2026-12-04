@@ -78,11 +78,23 @@ class WearSpeechModelTest {
 
   @Test
   fun theMessagesAreTheDocumentedOnes() {
-    assertEquals("Speech.speak failed: this watch has no text-to-speech engine", WearSpeechModel.NO_ENGINE)
-    assertEquals("Speech.speak failed: no voice for fr-CA", WearSpeechModel.noVoice("fr-CA"))
-    assertEquals("Speech.speak failed: the text-to-speech engine is not ready", WearSpeechModel.NOT_READY)
-    assertEquals("Speech.speak failed: no audio output", WearSpeechModel.NO_OUTPUT)
-    assertEquals("Speech.playCue failed: no audio output", WearSpeechModel.CUE_NO_OUTPUT)
+    val unavailable = WearErrorCode.UNAVAILABLE
+    assertEquals(
+      WearFailure(unavailable, "Speech.speak failed: this watch has no text-to-speech engine"),
+      WearSpeechModel.NO_ENGINE,
+    )
+    assertEquals(WearFailure(unavailable, "Speech.speak failed: no voice for fr-CA"), WearSpeechModel.noVoice("fr-CA"))
+    assertEquals(
+      WearFailure(unavailable, "Speech.speak failed: the text-to-speech engine is not ready"),
+      WearSpeechModel.NOT_READY,
+    )
+    assertEquals(WearFailure(unavailable, "Speech.speak failed: no audio output"), WearSpeechModel.NO_OUTPUT)
+    assertEquals(WearFailure(unavailable, "Speech.playCue failed: no audio output"), WearSpeechModel.CUE_NO_OUTPUT)
+    assertEquals(
+      WearFailure(WearErrorCode.INVALID_ARGUMENT, "Speech.speak text must be from 1 to 500 characters"),
+      WearSpeechModel.BAD_TEXT,
+    )
+    assertEquals(WearErrorCode.INVALID_ARGUMENT, WearSpeechModel.BAD_TONES.code)
     assertTrue(JSONObject(WearSpeechModel.resultJson(true)).getBoolean("completed"))
     assertFalse(JSONObject(WearSpeechModel.resultJson(false)).getBoolean("completed"))
     val availability = JSONObject(WearSpeechModel.availabilityJson(true, false))
@@ -96,9 +108,12 @@ class WearSpeechModelTest {
     assertEquals(android.speech.tts.TextToSpeech.ERROR_NETWORK, WearSpeechModel.ERROR_NETWORK)
     assertEquals(android.speech.tts.TextToSpeech.ERROR_NETWORK_TIMEOUT, WearSpeechModel.ERROR_NETWORK_TIMEOUT)
     assertEquals(android.speech.tts.TextToSpeech.ERROR_NOT_INSTALLED_YET, WearSpeechModel.ERROR_NOT_INSTALLED_YET)
-    assertEquals(WearSpeechModel.NO_OUTPUT, WearSpeechModel.errorMessage(-5, "en-US"))
-    assertEquals("Speech.speak failed: no voice for en-US", WearSpeechModel.errorMessage(-9, "en-US"))
-    assertNull(WearSpeechModel.errorMessage(android.speech.tts.TextToSpeech.ERROR_SYNTHESIS, "en-US"))
+    assertEquals(WearSpeechModel.NO_OUTPUT, WearSpeechModel.errorFailure(-5, "en-US"))
+    assertEquals(
+      WearFailure(WearErrorCode.UNAVAILABLE, "Speech.speak failed: no voice for en-US"),
+      WearSpeechModel.errorFailure(-9, "en-US"),
+    )
+    assertNull(WearSpeechModel.errorFailure(android.speech.tts.TextToSpeech.ERROR_SYNTHESIS, "en-US"))
     assertTrue(WearSpeechModel.voiceAvailable(android.speech.tts.TextToSpeech.LANG_COUNTRY_AVAILABLE))
     assertFalse(WearSpeechModel.voiceAvailable(android.speech.tts.TextToSpeech.LANG_MISSING_DATA))
     assertFalse(WearSpeechModel.voiceAvailable(android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED))
@@ -108,15 +123,16 @@ class WearSpeechModelTest {
   fun everyCallSettlesOnceByItsUtteranceId() {
     val calls = SpeechCalls<String>()
     val answers = mutableListOf<String>()
-    calls.add("u1") { result, _ -> answers.add("u1 $result") }
+    val text = { result: WearResult -> (result as WearResult.Success).json }
+    calls.add("u1") { result -> answers.add("u1 ${text(result)}") }
     // A new speech interrupts the first, which settles at once as not completed.
-    calls.settleAll(WearSpeechModel.resultJson(false), null)
-    calls.add("u2") { result, _ -> answers.add("u2 $result") }
+    calls.settleAll(WearResult.json(WearSpeechModel.resultJson(false)))
+    calls.add("u2") { result -> answers.add("u2 ${text(result)}") }
     // The engine's late onStop for u1 finds nothing; u2 is untouched.
-    assertFalse(calls.settle("u1", WearSpeechModel.resultJson(false), null))
+    assertFalse(calls.settle("u1", WearResult.json(WearSpeechModel.resultJson(false))))
     assertFalse(calls.isEmpty)
-    assertTrue(calls.settle("u2", WearSpeechModel.resultJson(true), null))
-    assertFalse(calls.settle("u2", WearSpeechModel.resultJson(true), null))
+    assertTrue(calls.settle("u2", WearResult.json(WearSpeechModel.resultJson(true))))
+    assertFalse(calls.settle("u2", WearResult.json(WearSpeechModel.resultJson(true))))
     assertTrue(calls.isEmpty)
     assertEquals(listOf("u1 {\"completed\":false}", "u2 {\"completed\":true}"), answers)
   }
@@ -126,10 +142,10 @@ class WearSpeechModelTest {
     val gate = SpeechEngineGate()
     assertTrue(gate.needsStart())
     assertFalse(gate.needsStart())
-    val heard = mutableListOf<String?>()
+    val heard = mutableListOf<WearFailure?>()
     val token = gate.await { heard.add(WearSpeechModel.speakRejection(it)) }!!
     gate.timeout(token)
-    assertEquals(listOf("Speech.speak failed: the text-to-speech engine is not ready"), heard)
+    assertEquals(listOf(WearSpeechModel.NOT_READY), heard)
     // A second timeout of the same call does nothing.
     gate.timeout(token)
     assertEquals(1, heard.size)

@@ -3,11 +3,11 @@ import {
   createBridgePlugin,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   utf8Length,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { PHONE_LINK_FAILURES } from './failures'
 
 /**
  * A message is a JSON-serializable map exchanged with the paired phone.
@@ -40,7 +40,6 @@ export type PhoneLinkEvent = keyof PhoneLinkEvents
 export const MAX_PAYLOAD_BYTES = 65536
 
 /** The rejection of `send` while no phone can receive it, the same on every platform. */
-export const UNREACHABLE_MESSAGE = 'PhoneLink.send failed: the phone is not reachable'
 
 /**
  * Rejects what the transports cannot carry: anything but a JSON object, and
@@ -195,7 +194,7 @@ export class DevPhoneLink implements PhoneLinkPlugin {
   async send(options: { message: PhoneMessage }): Promise<void> {
     checkPayload('send', options?.message)
     // As on a watch: a message needs a reachable phone.
-    if (!this.reachable) throw pluginError(UNREACHABLE_MESSAGE)
+    if (!this.reachable) throw PHONE_LINK_FAILURES.error('unreachable')
     this.sent.push(options.message)
   }
 
@@ -241,3 +240,5 @@ export const PhoneLink = registerPlugin<PhoneLinkPlugin>('PhoneLink', {
     return phoneLink
   },
 })
+
+export { PHONE_LINK_FAILURES } from './failures'

@@ -53,7 +53,7 @@ class WearSignInSource(
   private val mainExecutor = Executor { main.post(it) }
   private val random = SecureRandom()
 
-  private class Call(val method: String, val complete: (String?, String?) -> Unit)
+  private class Call(val method: String, val complete: WearCompletion)
 
   /** signInWithPlatform and signInWithPassword share the Credential Manager sheet. */
   private var credentialCall: Call? = null
@@ -62,21 +62,21 @@ class WearSignInSource(
   private var webClient: RemoteAuthClient? = null
   private var stopped = false
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       if (stopped) {
-        complete(null, WearSignInModel.closing(method))
+        complete(WearResult.Failure(WearSignInModel.closing(method)))
         return@post
       }
       when (method) {
-        "getAvailability" -> complete(WearSignInModel.availabilityJson(credentialManager() != null), null)
+        "getAvailability" -> complete(WearResult.json(WearSignInModel.availabilityJson(credentialManager() != null)))
         "signInWithPlatform" -> signInWithGoogle(args, complete)
-        "getCredentialState" -> complete(null, WearSignInModel.CREDENTIAL_STATE_NOT_AVAILABLE)
+        "getCredentialState" -> complete(WearResult.Failure(WearSignInModel.CREDENTIAL_STATE_NOT_AVAILABLE))
         "signInWithPassword" -> signInWithPassword(complete)
         "signInWithWeb" -> signInWithWeb(args, complete)
         "signOut" -> signOut(complete)
-        else -> complete(null, "SignIn.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "SignIn.$method is not supported"))
       }
     }
   }
@@ -97,13 +97,13 @@ class WearSignInSource(
   private fun dropAll() {
     credentialCall?.let { call ->
       credentialCall = null
-      call.complete(null, WearSignInModel.cancelled(call.method))
+      call.complete(WearResult.Failure(WearSignInModel.cancelled(call.method)))
     }
     credentialJob?.cancel()
     credentialJob = null
     webCall?.let { call ->
       webCall = null
-      call.complete(null, WearSignInModel.cancelled(call.method))
+      call.complete(WearResult.Failure(WearSignInModel.cancelled(call.method)))
     }
     webClient?.close()
     webClient = null
@@ -114,11 +114,11 @@ class WearSignInSource(
 
   // ---- Credential Manager ----
 
-  private fun signInWithGoogle(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun signInWithGoogle(args: JSONObject, complete: WearCompletion) {
     val parsed = WearSignInModel.parsePlatform(args)
     val serverClientId = parsed.serverClientId
     if (serverClientId == null) {
-      complete(null, WearSignInModel.NEEDS_SERVER_CLIENT_ID)
+      complete(WearResult.Failure(WearSignInModel.NEEDS_SERVER_CLIENT_ID))
       return
     }
     val builder = GetGoogleIdOption.Builder()
@@ -133,26 +133,23 @@ class WearSignInSource(
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         val userId = WearSignInModel.subject(google.idToken)
         if (userId == null) {
-          SignInOutcome(null, WearSignInModel.NO_SUBJECT)
+          WearResult.Failure(WearSignInModel.NO_SUBJECT)
         } else {
-          SignInOutcome(
-            WearSignInModel.googleResultJson(userId, google.idToken, google.id, google.displayName),
-            null,
-          )
+          WearResult.json(WearSignInModel.googleResultJson(userId, google.idToken, google.id, google.displayName))
         }
       } else {
-        SignInOutcome(null, WearSignInModel.unexpected("signInWithPlatform"))
+        WearResult.Failure(WearSignInModel.unexpected("signInWithPlatform"))
       }
     }
   }
 
-  private fun signInWithPassword(complete: (String?, String?) -> Unit) {
+  private fun signInWithPassword(complete: WearCompletion) {
     val request = GetCredentialRequest.Builder().addCredentialOption(GetPasswordOption()).build()
     getCredential("signInWithPassword", request, complete) { credential ->
       if (credential is PasswordCredential) {
-        SignInOutcome(WearSignInModel.passwordJson(credential.id, credential.password), null)
+        WearResult.json(WearSignInModel.passwordJson(credential.id, credential.password))
       } else {
-        SignInOutcome(null, WearSignInModel.unexpected("signInWithPassword"))
+        WearResult.Failure(WearSignInModel.unexpected("signInWithPassword"))
       }
     }
   }
@@ -170,21 +167,21 @@ class WearSignInSource(
   private fun getCredential(
     method: String,
     request: GetCredentialRequest,
-    complete: (String?, String?) -> Unit,
-    read: (Credential) -> SignInOutcome,
+    complete: WearCompletion,
+    read: (Credential) -> WearResult,
   ) {
     if (credentialCall != null) {
-      complete(null, WearSignInModel.inProgress(method))
+      complete(WearResult.Failure(WearSignInModel.inProgress(method)))
       return
     }
     val host = activity()
     if (host == null) {
-      complete(null, WearSignInModel.closing(method))
+      complete(WearResult.Failure(WearSignInModel.closing(method)))
       return
     }
     val manager = credentialManager()
     if (manager == null) {
-      complete(null, WearSignInModel.noProvider(method))
+      complete(WearResult.Failure(WearSignInModel.noProvider(method)))
       return
     }
     val call = Call(method, complete)
@@ -193,41 +190,41 @@ class WearSignInSource(
       val outcome = try {
         read(manager.getCredential(host, request).credential)
       } catch (e: CancellationException) {
-        finishCredential(call, SignInOutcome(null, WearSignInModel.cancelled(method)))
+        finishCredential(call, WearResult.Failure(WearSignInModel.cancelled(method)))
         throw e
       } catch (e: GetCredentialException) {
-        SignInOutcome(null, WearSignInModel.credentialError(method, failureOf(e), e.javaClass.simpleName))
+        WearResult.Failure(WearSignInModel.credentialError(method, failureOf(e), e.javaClass.simpleName))
       } catch (e: Exception) {
-        SignInOutcome(null, WearSignInModel.failed(method, e.javaClass.simpleName))
+        WearResult.Failure(WearSignInModel.failed(method, e.javaClass.simpleName))
       }
       finishCredential(call, outcome)
     }
   }
 
-  private fun finishCredential(call: Call, outcome: SignInOutcome) {
+  private fun finishCredential(call: Call, outcome: WearResult) {
     if (credentialCall !== call) return
     credentialCall = null
     credentialJob = null
-    call.complete(outcome.result, outcome.error)
+    call.complete(outcome)
   }
 
-  private fun signOut(complete: (String?, String?) -> Unit) {
+  private fun signOut(complete: WearCompletion) {
     val host = activity()
     val manager = credentialManager()
     if (host == null || manager == null) {
       // Nothing is kept for the app without Credential Manager.
-      complete(null, null)
+      complete(WearResult.ok)
       return
     }
     host.lifecycleScope.launch {
       try {
         manager.clearCredentialState(ClearCredentialStateRequest())
-        complete(null, null)
+        complete(WearResult.ok)
       } catch (e: CancellationException) {
-        complete(null, WearSignInModel.closing("signOut"))
+        complete(WearResult.Failure(WearSignInModel.closing("signOut")))
         throw e
       } catch (e: Exception) {
-        complete(null, WearSignInModel.failed("signOut", e.javaClass.simpleName))
+        complete(WearResult.Failure(WearSignInModel.failed("signOut", e.javaClass.simpleName)))
       }
     }
   }
@@ -236,20 +233,20 @@ class WearSignInSource(
 
   private fun bytes(count: Int): ByteArray = ByteArray(count).also { random.nextBytes(it) }
 
-  private fun signInWithWeb(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun signInWithWeb(args: JSONObject, complete: WearCompletion) {
     if (webCall != null) {
-      complete(null, WearSignInModel.inProgress("signInWithWeb"))
+      complete(WearResult.Failure(WearSignInModel.inProgress("signInWithWeb")))
       return
     }
     val parsed = WearSignInModel.parseWeb(args)
     if (parsed == null) {
-      complete(null, WearSignInModel.invalid("signInWithWeb"))
+      complete(WearResult.Failure(WearSignInModel.invalid("signInWithWeb")))
       return
     }
     // The provider's host is held to network.allow like a fetch (WearRuntime.kt).
-    val blocked = WearSignInModel.hostNotAllowed(parsed.authorizationUrl, WEAR_NETWORK_ALLOW)
+    val blocked = WearSignInModel.hostNotAllowed(parsed.authorizationUrl, WearGenerated.NETWORK_ALLOW)
     if (blocked != null) {
-      complete(null, blocked)
+      complete(WearResult.Failure(blocked))
       return
     }
     val verifier = WearSignInModel.verifier(bytes(WearSignInModel.VERIFIER_BYTES))
@@ -261,7 +258,7 @@ class WearSignInSource(
         .setClientId(parsed.clientId)
         .build()
     } catch (e: IllegalArgumentException) {
-      complete(null, WearSignInModel.invalid("signInWithWeb"))
+      complete(WearResult.Failure(WearSignInModel.invalid("signInWithWeb")))
       return
     }
     // The library fixes the redirect (wear.googleapis.com/3p_auth/<package>);
@@ -275,7 +272,7 @@ class WearSignInSource(
       client.sendAuthorizationRequest(request, mainExecutor, object : RemoteAuthClient.Callback() {
         override fun onAuthorizationResponse(request: OAuthRequest, response: OAuthResponse) {
           val outcome = if (response.errorCode != RemoteAuthClient.NO_ERROR) {
-            SignInOutcome(null, WearSignInModel.remoteError(response.errorCode))
+            WearResult.Failure(WearSignInModel.remoteError(response.errorCode))
           } else {
             WearSignInModel.webOutcome(response.responseUrl?.toString(), state, verifier, redirectUri)
           }
@@ -283,19 +280,19 @@ class WearSignInSource(
         }
 
         override fun onAuthorizationError(request: OAuthRequest, errorCode: Int) {
-          finishWeb(call, SignInOutcome(null, WearSignInModel.remoteError(errorCode)))
+          finishWeb(call, WearResult.Failure(WearSignInModel.remoteError(errorCode)))
         }
       })
     } catch (e: Exception) {
-      finishWeb(call, SignInOutcome(null, WearSignInModel.failed("signInWithWeb", e.javaClass.simpleName)))
+      finishWeb(call, WearResult.Failure(WearSignInModel.failed("signInWithWeb", e.javaClass.simpleName)))
     }
   }
 
-  private fun finishWeb(call: Call, outcome: SignInOutcome) {
+  private fun finishWeb(call: Call, outcome: WearResult) {
     if (webCall !== call) return
     webCall = null
     webClient?.close()
     webClient = null
-    call.complete(outcome.result, outcome.error)
+    call.complete(outcome)
   }
 }

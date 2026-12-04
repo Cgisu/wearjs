@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { resolveColorScheme, themeAttributes } from '../model'
+import { commandsAllowed, resolveColorScheme, themeAttributes } from '../model'
 import type { ColorScheme } from '../model'
 import { useDevtools } from './context'
 import type { PanelDefinition } from './panels'
@@ -68,6 +68,12 @@ const theme = computed(() => themeAttributes(resolveColorScheme(hostScheme.value
 
 const status = computed(() => snapshot.value.connection)
 const hello = computed(() => status.value.hello)
+// The app speaks another protocol than these tools: one line across the panels.
+const mismatch = computed(() => {
+  const compatibility = status.value.compatibility
+  return compatibility.ok ? undefined : compatibility.message
+})
+const canSend = computed(() => commandsAllowed(snapshot.value))
 
 // A tool opened after the app started may have missed `hello` (the hook only
 // buffers recent events), so ask for a snapshot when none arrives.
@@ -127,11 +133,14 @@ function badgeOf(panel: PanelDefinition): string | undefined {
         type="button"
         class="wd-btn"
         title="Ask the app for its current state"
+        :disabled="!canSend"
         @click="send({ type: 'requestSnapshot' })"
       >
         Refresh
       </button>
     </header>
+
+    <p v-if="mismatch" class="wd-banner" role="alert">{{ mismatch }}</p>
 
     <div class="wd-tabs" role="tablist" aria-label="Inspector panels">
       <button
@@ -174,6 +183,13 @@ function badgeOf(panel: PanelDefinition): string | undefined {
 </template>
 
 <style>
+.wd-root .wd-banner {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--wd-border);
+  background: var(--wd-warn-bg);
+  color: var(--wd-warn);
+}
 .wd-root {
   --wd-bg: #ffffff;
   --wd-bg-alt: #f4f5f7;

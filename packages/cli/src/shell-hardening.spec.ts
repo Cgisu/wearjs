@@ -12,11 +12,12 @@ import { wearNotificationsSwift } from './platforms/watchos-notifications'
 import { renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
 import { ACTIVITY_CONFIG_CHANGES, APP_GRADLE, APP_MANIFEST } from './platforms/wearos'
 import { wearHealthKt } from './platforms/wearos-health'
-import { mainActivityKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { mainActivityKt, wearEngineKt, wearRuntimeKt } from './platforms/wearos-kotlin'
 import { wearMotionKt } from './platforms/wearos-motion'
 import { wearSessionsKt } from './platforms/wearos-sessions'
 import { bundleIdLine } from './commands/sync'
 import { DEFAULT_CAPABILITIES } from './platforms/capabilities'
+import { STORAGE_FAILURES } from '../../plugins/storage/src/failures'
 
 type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
@@ -63,7 +64,11 @@ describe('fetch on watchOS', () => {
 
   it('rejects a URL that Foundation cannot parse instead of leaving the promise open', () => {
     expect(swift).toContain(
-      'guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {\n      callGlobal("__wearFetchDone", [id, 0, "", "invalid URL"], generation: generation)',
+      'guard let urlString = spec["url"] as? String, let url = URL(string: urlString) else {\n      fetchDone(id, 0, "", "invalid URL", generation: generation)\n      return',
+    )
+    // fetchDone answers through __wearFetchDone with values, for the same script only.
+    expect(swift).toContain(
+      'callGlobal(\n      "__wearFetchDone", [.number(Double(id)), .number(Double(status)), .string(body), .string(error)],\n      generation: generation)',
     )
   })
 
@@ -92,13 +97,13 @@ describe('storage', () => {
     const kotlin = wearRuntimeKt()
     expect(kotlin).toContain('val key = args.opt("key") as? String')
     expect(kotlin).toContain('val value = args.opt("value") as? String')
-    for (const message of [
-      'Storage.get needs a key',
-      'Storage.set needs key and value',
-      'Storage.remove needs a key',
-    ]) {
-      expect(kotlin).toContain(`complete(null, "${message}")`)
-      expect(wearRuntimeSwift()).toContain(`complete(nil, "${message}")`)
+    for (const id of ['getNeedsKey', 'setNeedsKeyAndValue', 'removeNeedsKey'] as const) {
+      const { code, message } = STORAGE_FAILURES.error(id)
+      expect(code).toBe('INVALID_ARGUMENT')
+      expect(kotlin).toContain(
+        `complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "${message}"))`,
+      )
+      expect(wearRuntimeSwift()).toContain(`complete(.fail(.invalidArgument, "${message}"))`)
     }
     expect(kotlin).not.toContain('optString("key"')
   })
@@ -106,10 +111,11 @@ describe('storage', () => {
   it('keeps the shell own keys out of the prefix that Storage.clear() removes', () => {
     const swift = wearNotificationsSwift(false)
     expect(swift).toContain('static let categoriesKey = "wearjs.notifications.categories"')
-    expect(swift).toContain('static let legacyCategoriesKey = "wear.notifications.categories"')
-    expect(swift).toContain('Self.migrateCategories(UserDefaults.standard)')
-    // Only a list moves: a string there is an app's stored value.
-    expect(swift).toContain('let legacy = defaults.array(forKey: legacyCategoriesKey)')
+    // The key under "wear." of an earlier unreleased shell is neither written
+    // nor migrated any more, so the shell has no key inside the app's prefix.
+    expect(swift).not.toMatch(/(= |forKey: )"wear\./)
+    expect(swift).not.toContain('legacyCategoriesKey')
+    expect(swift).not.toContain('migrateCategories')
     expect(wearRuntimeSwift()).toContain('let prefix = "wear."')
   })
 })
@@ -214,14 +220,84 @@ describe('bundled images', () => {
 describe('native permission checks', () => {
   it('reads the motion permission without asking, on each platform', () => {
     expect(wearMotionSwift).toContain(
-      'case "checkPermissions":\n        complete(Self.json(["display": Self.display(CMPedometer.authorizationStatus())]), nil)',
+      'case "checkPermissions":\n        complete(.json(Self.json(["display": Self.display(CMPedometer.authorizationStatus())])))',
     )
-    expect(wearMotionKt()).toContain('"checkPermissions" -> complete(display(), null)')
+    expect(wearMotionKt()).toContain('"checkPermissions" -> complete(WearResult.json(display()))')
   })
 
   it('reports every health permission by name on Wear OS', () => {
     const kotlin = wearHealthKt()
-    expect(kotlin).toContain('"checkPermissions" -> complete(checkPermissions(), null)')
+    expect(kotlin).toContain('"checkPermissions" -> complete(WearResult.json(checkPermissions()))')
     expect(kotlin).toContain('askedPrefs.edit().putStringSet("asked", asked() + missing).apply()')
+  })
+})
+
+describe('script text is never built from data', () => {
+  const config = loadConfig(FIXTURE)
+  const sources = [
+    ...generate('watchos', config, FIXTURE),
+    ...generate('wearos', config, FIXTURE),
+  ].filter(f => /\.(swift|kt|c|h)$/.test(f.path))
+  const swift = sources.filter(f => f.path.endsWith('.swift'))
+  const kotlin = sources.filter(f => f.path.endsWith('.kt'))
+  const swiftRuntime = text(generate('watchos', config, FIXTURE), 'WearRuntime.swift')
+  const kotlinRuntime = text(generate('wearos', config, FIXTURE), 'WearRuntime.kt')
+  const engine = wearEngineKt()
+
+  it('evaluates only whole script files, never text with an interpolated value', () => {
+    expect(swiftRuntime).not.toMatch(/evaluateScript\("[^\n]*\\\(/)
+    expect(swiftRuntime).not.toContain('typeof \\(')
+    expect(kotlinRuntime).not.toMatch(/evaluateOnJsThread\("[^\n]*\$/)
+    expect(engine).not.toMatch(/evaluateOnJsThread\("[^\n]*\$/)
+    // In every generated source, the code evaluated is a file or the fixed
+    // developer-tools transport, never a string literal.
+    const firstArgs = (files: typeof sources, call: string): string[] =>
+      Array.from(
+        new Set(
+          files.flatMap(f =>
+            Array.from(f.content.toString().matchAll(new RegExp(`${call}\\(([^,)]+),`, 'g')), m =>
+              m[1].trim(),
+            ),
+          ),
+        ),
+      ).sort()
+    expect(firstArgs(swift, 'evaluateScript')).toEqual(
+      ['_ source: String', 'source', 'WearDevChannel.bootstrapScript'].sort(),
+    )
+    expect(firstArgs(kotlin, 'evaluateOnJsThread')).toEqual(
+      ['code: String', 'source', 'WearDevChannel.TRANSPORT_SCRIPT'].sort(),
+    )
+    for (const file of sources) {
+      expect(file.content.toString()).not.toContain('restoreScript')
+    }
+  })
+
+  it('calls the script by function name with values, always queued on the JS thread', () => {
+    const swiftCall = swiftRuntime.slice(
+      swiftRuntime.indexOf(
+        '  func callGlobal(_ name: String, _ args: [WearArg], generation: Int? = nil) {',
+      ),
+    )
+    expect(
+      swiftCall.startsWith(
+        '  func callGlobal(_ name: String, _ args: [WearArg], generation: Int? = nil) {\n    jsQueue.async { [self] in\n',
+      ),
+    ).toBe(true)
+    expect(swiftRuntime).toContain(
+      'guard let call = wear_call_begin(engine, name) else { return nil }',
+    )
+    const kotlinCall = kotlinRuntime.slice(
+      kotlinRuntime.indexOf(
+        '  private fun callGlobal(name: String, args: List<WearArg>, forGeneration: Int? = null) {',
+      ),
+    )
+    expect(
+      kotlinCall.startsWith(
+        '  private fun callGlobal(name: String, args: List<WearArg>, forGeneration: Int? = null) {\n    jsHandler.post {\n',
+      ),
+    ).toBe(true)
+    expect(engine).toContain(
+      'target.call(cx, scope, scope, Array(args.size) { args[it].toScript() })',
+    )
   })
 })

@@ -7,6 +7,7 @@ import { syncProject } from './commands/sync'
 import { runPlatform } from './commands/vendor'
 import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
+import { PHONE_LINK_FAILURES } from '../../plugins/phone-link/src/failures'
 import {
   APP_DEBUG_APK,
   GRADLE_WRAPPER_ARGS,
@@ -25,6 +26,12 @@ const generate = (config: object): Files =>
     platformDir: '/p/platforms/wearos',
     config: config as never,
   })
+
+/** The entry of WearGenerated.DISABLED_PLUGINS that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)} to ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]'
 
 const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
 const text = (files: Files, suffix: string): string => {
@@ -48,7 +55,8 @@ describe('phoneLink capability off, Wear OS', () => {
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('WearPhoneLinkSource')
     expect(runtime).not.toContain('registerPhoneLinkPlugin')
-    expect(runtime).toContain('"PhoneLink" to "phoneLink"')
+    expect(text(files, 'WearGenerated.kt')).toContain(disabledEntry('PhoneLink', 'phoneLink'))
+    expect(runtime).toContain(READS_DISABLED)
     expect(text(files, 'app/src/main/AndroidManifest.xml')).not.toContain(
       'WearPhoneLinkWatchService',
     )
@@ -94,8 +102,14 @@ describe('phoneLink capability on, Wear OS watch module', () => {
     expect(source).toContain(
       'messages.sendMessage(node.id, WearPhoneLinkCodec.MESSAGE_PATH, bytes)',
     )
-    expect(source).toContain('WearPhoneLinkCodec.UNREACHABLE')
-    expect(source).toContain('"PhoneLink.send failed: ')
+    const unreachable = PHONE_LINK_FAILURES.error('unreachable')
+    expect(unreachable.code).toBe('UNAVAILABLE')
+    expect(source).toContain(
+      `complete(WearResult.fail(WearErrorCode.UNAVAILABLE, ${JSON.stringify(unreachable.message)}))`,
+    )
+    expect(source).toContain(
+      'complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "PhoneLink.send failed: $failure"))',
+    )
     expect(source).toContain('PutDataMapRequest.create(WearPhoneLinkCodec.WATCH_CONTEXT_PATH)')
     expect(source).toContain('.setUrgent()')
     expect(source).toContain('"isReachable"')
@@ -131,7 +145,7 @@ describe('phoneLink capability on, Wear OS watch module', () => {
     expect(runtime).toContain('registerPlugin("PhoneLink")')
     expect(runtime).toContain('phoneLinkSource.onPhase(phase)')
     expect(runtime).toContain('phoneLinkSource.detach()')
-    expect(runtime).not.toContain('"PhoneLink" to "phoneLink"')
+    expect(text(files, 'WearGenerated.kt')).not.toContain('"PhoneLink" to')
   })
 
   it('carries the payload check and its messages in the codec, with JVM tests', () => {
@@ -146,8 +160,16 @@ describe('phoneLink capability on, Wear OS watch module', () => {
     expect(codec).toContain(
       '"PhoneLink.$method failed: the $what is $size bytes as JSON; the limit is $MAX_PAYLOAD_BYTES"',
     )
-    expect(codec).toContain(
-      'const val UNREACHABLE = "PhoneLink.send failed: the phone is not reachable"',
+    // The watch's payload check gives the codec's texts, with their codes.
+    const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
+    expect(source).toContain(
+      'return WearFailure(WearErrorCode.INVALID_ARGUMENT, "PhoneLink.$method needs a $what that is a JSON object")',
+    )
+    expect(source).toContain(
+      '"PhoneLink.$method failed: the $what is $size bytes as JSON; the limit is ${WearPhoneLinkCodec.MAX_PAYLOAD_BYTES}"',
+    )
+    expect(PHONE_LINK_FAILURES.error('notAnObject', { method: 'send', what: 'message' }).code).toBe(
+      'INVALID_ARGUMENT',
     )
     const test = text(files, 'WearPhoneLinkCodecTest.kt')
     expect(test).toContain('theLimitIsInBytesOfUtf8JsonAndAnObjectAtTheLimitPasses')
@@ -157,11 +179,14 @@ describe('phoneLink capability on, Wear OS watch module', () => {
   it('queues a transfer as an urgent data item and reports the payload and put failures', () => {
     const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
     expect(source).toContain('"transfer" -> transfer(args, complete)')
-    expect(source).toContain('WearPhoneLinkCodec.payloadError("transfer", message)')
+    expect(source).toContain('val problem = payloadFailure("transfer", message)')
+    expect(source).toContain('if (problem != null) complete(WearResult.Failure(problem))')
     expect(source).toContain(
       'WearPhoneLinkCodec.queuePath(WearPhoneLinkCodec.QUEUE_WATCH_PATH, WearPhoneLinkCodec.newQueueId())',
     )
-    expect(source).toContain('"PhoneLink.transfer failed: ')
+    expect(source).toContain(
+      'complete(WearResult.fail(wearErrorCodeOf(it), "PhoneLink.transfer failed: ${it.message ?: "the message was not queued"}"))',
+    )
     // No reachability check: the Data Layer keeps the item until the phone connects.
     const transfer = source.slice(source.indexOf('private fun transfer('))
     expect(transfer.slice(0, transfer.indexOf('private fun idsOf'))).not.toContain('phoneNodes')
@@ -170,9 +195,11 @@ describe('phoneLink capability on, Wear OS watch module', () => {
 
   it('takes queued messages without removing them and removes them on ack', () => {
     const source = text(files, `${WATCH_SRC}WearPhoneLink.kt`)
-    expect(source).toContain('"takeQueued" -> complete(inbox.snapshot().messagesJson(), null)')
     expect(source).toContain(
-      '"ackQueued" -> {\n          inbox.remove(idsOf(args))\n          complete(null, null)',
+      '"takeQueued" -> complete(WearResult.json(inbox.snapshot().messagesJson()))',
+    )
+    expect(source).toContain(
+      '"ackQueued" -> {\n          inbox.remove(idsOf(args))\n          complete(WearResult.ok)',
     )
     expect(source).toContain('File(context.filesDir, "wearjs/phone-link-inbox.json")')
   })

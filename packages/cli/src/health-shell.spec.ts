@@ -38,6 +38,20 @@ const KOTLIN = 'wearjs/shell/'
 const MANIFEST = 'AndroidManifest.xml'
 const GRADLE = 'app/build.gradle'
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('health usage descriptions', () => {
   it('are strings in the configuration spec and the JSON Schema', () => {
     const fields = CONFIG_SPEC.watchos.fields
@@ -133,8 +147,15 @@ describe('health capability off', () => {
   })
 
   it('keeps the disabled answer for a call to the plugin', () => {
-    expect(text(generate('watchos', base), 'WearRuntime.swift')).toContain('"Health": "health"')
-    expect(text(generate('wearos', base), 'WearRuntime.kt')).toContain('"Health" to "health"')
+    for (const platform of ['watchos', 'wearos'] as const) {
+      const files = generate(platform, base)
+      expect(
+        text(files, platform === 'watchos' ? 'WearGenerated.swift' : 'WearGenerated.kt'),
+      ).toContain(disabledEntry(platform, 'Health', 'health'))
+      expect(
+        text(files, platform === 'watchos' ? 'WearRuntime.swift' : 'WearRuntime.kt'),
+      ).toContain(DISABLED_LOOKUP[platform])
+    }
   })
 })
 
@@ -174,7 +195,7 @@ describe('health capability on, watchOS', () => {
     expect(runtime).not.toContain('streamHeartRate')
     expect(runtime).not.toContain('Demo heart-rate source')
     expect(runtime).not.toContain('Int.random')
-    expect(runtime).not.toContain('"Health": "health"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"Health"')
     // HealthKit appears in no other source.
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       if (file.path.endsWith('WearHealth.swift')) continue
@@ -308,7 +329,7 @@ describe('health capability on, Wear OS', () => {
     expect(runtime).toContain('WearHealthSource(')
     expect(runtime).not.toContain('streamHeartRate')
     expect(runtime).not.toContain('healthStreaming')
-    expect(runtime).not.toContain('"Health" to "health"')
+    expect(text(files, 'WearGenerated.kt')).not.toContain('"Health"')
     const source = text(files, 'WearHealth.kt')
     expect(source).toContain('measureClient')
     expect(source).toContain('exerciseClient')

@@ -274,7 +274,7 @@ class WearSessionsSource(
     WearSessionHost.inFront = phase == "active"
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       when (method) {
@@ -282,26 +282,31 @@ class WearSessionsSource(
         "update" -> update(args, complete)
         "end" -> {
           end()
-          complete(null, null)
+          complete(WearResult.ok)
         }
-        "getState" -> complete(currentState(), null)
-        else -> complete(null, "Sessions.$method is not supported")
+        "getState" -> complete(WearResult.json(currentState()))
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Sessions.$method is not supported"))
       }
     }
   }
 
-  private fun start(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun start(args: JSONObject, complete: WearCompletion) {
     if (!WearSessionHost.inFront) {
-      complete(null, "Sessions.start failed: the app must be in front")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Sessions.start failed: the app must be in front"))
       return
     }
     if (WearSessionHost.state != null) {
-      complete(null, "Sessions.start failed: a session is already running")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Sessions.start failed: a session is already running"))
       return
     }
     val state = WearSessionState.fromStartArgs(args, System.currentTimeMillis())
     if (state == null) {
-      complete(null, "Sessions.start failed: it needs a title and an endsAt in the future")
+      complete(
+        WearResult.fail(
+          WearErrorCode.INVALID_ARGUMENT,
+          "Sessions.start failed: it needs a title and an endsAt in the future"
+        ),
+      )
       return
     }
     try {
@@ -310,30 +315,27 @@ class WearSessionsSource(
     } catch (e: Exception) {
       WearSessionHost.state = null
       WearSessionHost.stateFile()?.clear()
-      complete(
-        null,
-        WearError.message(WearError.code(e), "Sessions.start failed: ${e.message ?: "the service could not start"}"),
-      )
+      complete(WearResult.fail(wearErrorCodeOf(e), "Sessions.start failed: ${e.message ?: "the service could not start"}"))
       return
     }
-    complete(state.toJson().toString(), null)
+    complete(WearResult.json(state.toJson().toString()))
   }
 
-  private fun update(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun update(args: JSONObject, complete: WearCompletion) {
     val state = WearSessionHost.state
     if (state == null) {
-      complete(null, "Sessions.update failed: no session is running")
+      complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Sessions.update failed: no session is running"))
       return
     }
     val change = WearSessionState.fromUpdateArgs(args, System.currentTimeMillis())
     if (change == null) {
-      complete(null, "Sessions.update failed: the title or endsAt is not valid")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Sessions.update failed: the title or endsAt is not valid"))
       return
     }
     val changed = state.updated(change.first, change.second)
     WearSessionHost.change(changed)
     WearSessionService.current?.refresh()
-    complete(changed.toJson().toString(), null)
+    complete(WearResult.json(changed.toJson().toString()))
   }
 
   /** Ends the session: `ended` follows with reason "ended"; nothing happens without one. */

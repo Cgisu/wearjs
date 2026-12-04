@@ -1,6 +1,12 @@
 import { createApp, shallowRef } from 'vue'
 import type { HostAdapter } from '../host'
-import { createSession, framePositions, pendingFrames, resolveThresholds } from '../model'
+import {
+  commandsAllowed,
+  createSession,
+  framePositions,
+  pendingFrames,
+  resolveThresholds,
+} from '../model'
 import type {
   FramePosition,
   ResolvedFrame,
@@ -84,7 +90,13 @@ export function mountDevtools(
     session,
     adapter,
     snapshot,
-    send: command => connection.send(command),
+    // An app of another developer-tools protocol may read a command as
+    // something else: none is sent, and the banner says why.
+    send: command => {
+      if (commandsAllowed(session.snapshot)) {
+        connection.send(command)
+      }
+    },
     thresholds: resolveThresholds(options.thresholds),
   })
   app.mount(root)

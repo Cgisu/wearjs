@@ -52,7 +52,7 @@ class WearSpeechSource(
   private var speechLanguage = ""
   private var nextUtterance = 0
 
-  private class Cue(val token: Int, val track: AudioTrack, val complete: (String?, String?) -> Unit)
+  private class Cue(val token: Int, val track: AudioTrack, val complete: WearCompletion)
 
   private var cue: Cue? = null
   private var nextToken = 0
@@ -64,11 +64,11 @@ class WearSpeechSource(
     override fun onStart(utteranceId: String) {}
 
     override fun onDone(utteranceId: String) {
-      worker.post { finishSpeech(utteranceId, WearSpeechModel.resultJson(true), null) }
+      worker.post { finishSpeech(utteranceId, WearResult.json(WearSpeechModel.resultJson(true))) }
     }
 
     override fun onStop(utteranceId: String, interrupted: Boolean) {
-      worker.post { finishSpeech(utteranceId, WearSpeechModel.resultJson(false), null) }
+      worker.post { finishSpeech(utteranceId, WearResult.json(WearSpeechModel.resultJson(false))) }
     }
 
     override fun onError(utteranceId: String, errorCode: Int) {
@@ -81,34 +81,34 @@ class WearSpeechSource(
     }
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     worker.post {
       if (stopped) {
-        complete(null, "Speech.$method failed: the app is closing")
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Speech.$method failed: the app is closing"))
         return@post
       }
       when (method) {
         "getAvailability" -> withEngine { state ->
-          complete(WearSpeechModel.availabilityJson(state == SpeechEngineGate.State.READY, hasOutput()), null)
+          complete(WearResult.json(WearSpeechModel.availabilityJson(state == SpeechEngineGate.State.READY, hasOutput())))
         }
         "speak" -> {
           val parsed = WearSpeechModel.parseSpeak(args)
           if (parsed == null) {
-            complete(null, WearSpeechModel.BAD_TEXT)
+            complete(WearResult.Failure(WearSpeechModel.BAD_TEXT))
           } else {
             withEngine { state ->
               val rejection = WearSpeechModel.speakRejection(state)
-              if (rejection == null) speak(parsed, complete) else complete(null, rejection)
+              if (rejection == null) speak(parsed, complete) else complete(WearResult.Failure(rejection))
             }
           }
         }
         "stop" -> {
           stopAll()
-          complete(null, null)
+          complete(WearResult.ok)
         }
         "playTones" -> playTones(args, complete)
-        else -> complete(null, "Speech.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Speech.$method is not supported"))
       }
     }
   }
@@ -142,7 +142,7 @@ class WearSpeechSource(
 
   private fun stopAll() {
     tts?.stop()
-    speeches.settleAll(WearSpeechModel.resultJson(false), null)
+    speeches.settleAll(WearResult.json(WearSpeechModel.resultJson(false)))
     stopCue()
     releaseWhenIdle()
   }
@@ -208,14 +208,14 @@ class WearSpeechSource(
 
   // ---- speech ----
 
-  private fun speak(args: SpeakArgs, complete: (String?, String?) -> Unit) {
+  private fun speak(args: SpeakArgs, complete: WearCompletion) {
     val engine = tts
     if (engine == null) {
-      complete(null, WearSpeechModel.NOT_READY)
+      complete(WearResult.Failure(WearSpeechModel.NOT_READY))
       return
     }
     if (!hasOutput()) {
-      complete(null, WearSpeechModel.NO_OUTPUT)
+      complete(WearResult.Failure(WearSpeechModel.NO_OUTPUT))
       return
     }
     // The engine is shared: language and rate are set for every speech.
@@ -223,7 +223,7 @@ class WearSpeechSource(
     if (language != null) {
       val locale = Locale.forLanguageTag(language)
       if (!WearSpeechModel.voiceAvailable(engine.isLanguageAvailable(locale))) {
-        complete(null, WearSpeechModel.noVoice(language))
+        complete(WearResult.Failure(WearSpeechModel.noVoice(language)))
         return
       }
       engine.setLanguage(locale)
@@ -237,40 +237,40 @@ class WearSpeechSource(
     }
     engine.setSpeechRate(args.rate)
     // The speech it replaces settles now; QUEUE_FLUSH stops it, and focus stays held between them.
-    speeches.settleAll(WearSpeechModel.resultJson(false), null)
+    speeches.settleAll(WearResult.json(WearSpeechModel.resultJson(false)))
     gainFocus()
     val id = "wear-speech-${nextUtterance++}"
     speeches.add(id, complete)
     if (engine.speak(args.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) != TextToSpeech.SUCCESS) {
-      speeches.settle(id, null, WearSpeechModel.NOT_READY)
+      speeches.settle(id, WearResult.Failure(WearSpeechModel.NOT_READY))
       releaseWhenIdle()
     }
   }
 
-  private fun finishSpeech(id: String, result: String?, error: String?) {
-    if (speeches.settle(id, result, error)) releaseWhenIdle()
+  private fun finishSpeech(id: String, result: WearResult) {
+    if (speeches.settle(id, result)) releaseWhenIdle()
   }
 
   private fun failSpeech(id: String, code: Int) {
-    val message = WearSpeechModel.errorMessage(code, speechLanguage)
-    if (message == null) {
+    val failure = WearSpeechModel.errorFailure(code, speechLanguage)
+    if (failure == null) {
       log("Speech: the text-to-speech engine stopped with error $code")
-      finishSpeech(id, WearSpeechModel.resultJson(false), null)
+      finishSpeech(id, WearResult.json(WearSpeechModel.resultJson(false)))
     } else {
-      finishSpeech(id, null, message)
+      finishSpeech(id, WearResult.Failure(failure))
     }
   }
 
   // ---- cues ----
 
-  private fun playTones(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun playTones(args: JSONObject, complete: WearCompletion) {
     val tones = WearSpeechModel.parseTones(args)
     if (tones == null) {
-      complete(null, WearSpeechModel.BAD_TONES)
+      complete(WearResult.Failure(WearSpeechModel.BAD_TONES))
       return
     }
     if (!hasOutput()) {
-      complete(null, WearSpeechModel.CUE_NO_OUTPUT)
+      complete(WearResult.Failure(WearSpeechModel.CUE_NO_OUTPUT))
       return
     }
     // A new cue replaces the one playing, which settles now.
@@ -291,13 +291,13 @@ class WearSpeechSource(
         .build()
     } catch (e: Exception) {
       log("Speech: no tone track: ${e.message}")
-      complete(null, WearSpeechModel.CUE_NO_OUTPUT)
+      complete(WearResult.Failure(WearSpeechModel.CUE_NO_OUTPUT))
       releaseWhenIdle()
       return
     }
     if (track.write(pcm, 0, pcm.size) != pcm.size) {
       track.release()
-      complete(null, WearSpeechModel.CUE_NO_OUTPUT)
+      complete(WearResult.Failure(WearSpeechModel.CUE_NO_OUTPUT))
       releaseWhenIdle()
       return
     }
@@ -309,7 +309,7 @@ class WearSpeechSource(
     } catch (e: IllegalStateException) {
       cue = null
       track.release()
-      complete(null, WearSpeechModel.CUE_NO_OUTPUT)
+      complete(WearResult.Failure(WearSpeechModel.CUE_NO_OUTPUT))
       releaseWhenIdle()
       return
     }
@@ -325,7 +325,7 @@ class WearSpeechSource(
     if (current.token != token) return
     cue = null
     endTrack(current.track)
-    current.complete(null, null)
+    current.complete(WearResult.ok)
     releaseWhenIdle()
   }
 
@@ -333,7 +333,7 @@ class WearSpeechSource(
     val current = cue ?: return
     cue = null
     endTrack(current.track)
-    current.complete(null, null)
+    current.complete(WearResult.ok)
   }
 
   private fun endTrack(track: AudioTrack) {

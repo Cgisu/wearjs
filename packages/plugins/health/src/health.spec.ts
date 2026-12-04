@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import { BridgeHealth, DevHealth, Health, type HealthSample } from './index'
 
 afterEach(() => {
@@ -91,15 +92,13 @@ describe('DevHealth', () => {
 // instances (see the phone-link suite for the same pattern).
 describe('Health registry', () => {
   it('routes the singleton through the native bridge on a watch platform', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
     setPlatform('wearos')
 
     const call = Health.startUpdates({ metric: 'heartRate' })
     await new Promise(resolve => setTimeout(resolve, 0)) // registry resolves lazily
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({
       plugin: 'Health',
       method: 'startUpdates',
@@ -112,15 +111,13 @@ describe('Health registry', () => {
 
 describe('BridgeHealth', () => {
   it('resolves requestPermissions from the native response', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
 
     const call = new BridgeHealth().requestPermissions({ read: ['heartRate', 'activeEnergy'] })
     await new Promise(resolve => setTimeout(resolve, 0))
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({
       plugin: 'Health',
       method: 'requestPermissions',
@@ -128,9 +125,8 @@ describe('BridgeHealth', () => {
     })
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       request.callbackId,
-      JSON.stringify({ granted: ['heartRate'] }),
+      JSON.stringify({ granted: ['heartRate'], daily: [] }),
     )
-    // A shell that predates daily totals answers without `daily`.
     await expect(call).resolves.toEqual({
       heartRate: 'granted',
       steps: 'prompt',
@@ -142,10 +138,8 @@ describe('BridgeHealth', () => {
   })
 
   it('reads a heart rate, null when there is none, and checks maxAgeMs', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     const plugin = new BridgeHealth()
     await expect(plugin.readHeartRate({ maxAgeMs: 0 })).rejects.toThrow(
@@ -153,7 +147,7 @@ describe('BridgeHealth', () => {
     )
     const first = plugin.readHeartRate({ maxAgeMs: 600000 })
     await new Promise(resolve => setTimeout(resolve, 0))
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({ method: 'readHeartRate', args: { maxAgeMs: 600000 } })
     const reading = { bpm: 64, timestamp: 1796200000000, source: 'stored' }
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
@@ -163,7 +157,7 @@ describe('BridgeHealth', () => {
     await expect(first).resolves.toEqual(reading)
     const second = plugin.readHeartRate()
     await new Promise(resolve => setTimeout(resolve, 0))
-    const next = JSON.parse(messages[1])
+    const next = messages[1]
     expect(next.args).toEqual({})
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       next.callbackId,
@@ -173,10 +167,8 @@ describe('BridgeHealth', () => {
   })
 
   it('asks for daily totals of known metrics only', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     const plugin = new BridgeHealth()
     await expect(plugin.getDailyTotals({ metrics: [] })).rejects.toThrow(
@@ -187,7 +179,7 @@ describe('BridgeHealth', () => {
     )
     const call = plugin.getDailyTotals({ metrics: ['steps', 'energy'] })
     await new Promise(resolve => setTimeout(resolve, 0))
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({
       method: 'getDailyTotals',
       args: { metrics: ['steps', 'energy'] },
@@ -201,9 +193,7 @@ describe('BridgeHealth', () => {
   })
 
   it('routes native sample events to addListener subscribers', async () => {
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: () => undefined,
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(() => undefined)
     setPlatform('wearos')
 
     const samples: HealthSample[] = []
@@ -224,19 +214,16 @@ const answeringShell = (
   answers: Record<string, unknown> = {},
 ): string[] => {
   const methods: string[] = []
-  const bridge = {
-    postMessage: (raw: string) => {
-      const request = JSON.parse(raw)
-      methods.push(request.method)
-      const answer = answers[request.method] as { error?: string; code?: string } | undefined
-      const respond = (globalThis as BridgeGlobals).__wearNativeResponse
-      setTimeout(() => {
-        if (answer?.error) respond?.(request.callbackId, undefined, answer.error, answer.code)
-        else
-          respond?.(request.callbackId, answer === undefined ? undefined : JSON.stringify(answer))
-      })
-    },
-  }
+  const bridge = fakeHost(request => {
+    methods.push(request.method)
+    const answer = answers[request.method] as { error?: string; code?: string } | undefined
+    const respond = (globalThis as BridgeGlobals).__wearNativeResponse
+    setTimeout(() => {
+      if (answer?.error)
+        respond?.(request.callbackId, undefined, answer.code ?? 'NATIVE_ERROR', answer.error)
+      else respond?.(request.callbackId, answer === undefined ? undefined : JSON.stringify(answer))
+    })
+  })
   if (platform === 'watchos') (globalThis as BridgeGlobals).WearWatchosBridge = bridge
   else (globalThis as BridgeGlobals).WearAndroidBridge = bridge
   setPlatform(platform)
@@ -315,17 +302,15 @@ describe('BridgeHealth checkPermissions', () => {
 
 describe('BridgeHealth endWorkout', () => {
   it('sends the save option, and an empty object without one', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     const health = new BridgeHealth()
     void health.endWorkout({ save: false })
     void health.endWorkout()
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(JSON.parse(messages[0])).toMatchObject({ method: 'endWorkout', args: { save: false } })
-    expect(JSON.parse(messages[1])).toMatchObject({ method: 'endWorkout', args: {} })
+    expect(messages[0]).toMatchObject({ method: 'endWorkout', args: { save: false } })
+    expect(messages[1]).toMatchObject({ method: 'endWorkout', args: {} })
   })
 })
 

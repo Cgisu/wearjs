@@ -44,12 +44,55 @@ const log = (
 describe('connection and unknown events', () => {
   it('starts waiting and connects on hello', () => {
     const session = createSession()
-    expect(session.snapshot.connection).toEqual({ status: 'waiting' })
+    expect(session.snapshot.connection).toEqual({
+      status: 'waiting',
+      compatibility: { ok: true },
+    })
     session.push(hello(5))
     expect(session.snapshot.connection).toEqual({
       status: 'connected',
       hello: { appId: 'demo', platform: 'wearos', protocolVersion: 1, schemaVersion: 1, at: 5 },
+      compatibility: { ok: true },
     })
+  })
+
+  it('reads nothing after the hello of an app that speaks another developer-tools protocol', () => {
+    const session = createSession()
+    session.push({ ...hello(5), protocolVersion: 2 } as DevtoolsEvent)
+    session.push(render(1, 6))
+    session.push(log('after'))
+    expect(session.snapshot.connection.compatibility).toEqual({
+      ok: false,
+      protocol: 'devtools',
+      app: 2,
+      tools: 1,
+      message:
+        "This app speaks developer-tools protocol 2; these tools speak 1. Use the tools of the wear.js version the app was built with, or update the project's @wearjs packages and rebuild.",
+    })
+    expect(session.snapshot.render).toBeNull()
+    expect(session.snapshot.console.entries).toEqual([])
+    expect(session.snapshot.eventCount).toBe(3)
+    expect(session.snapshot.unknownEvents).toBe(0)
+    // Another hello is read, and a matching one makes the session usable again.
+    session.push(hello(7))
+    session.push(render(2, 8))
+    expect(session.snapshot.connection.compatibility).toEqual({ ok: true })
+    expect(session.snapshot.render?.renderId).toBe(2)
+  })
+
+  it('records the events of an app that renders another schema version, and says so', () => {
+    const session = createSession()
+    session.push({ ...hello(5), schemaVersion: 2 } as DevtoolsEvent)
+    session.push(log('kept'))
+    expect(session.snapshot.connection.compatibility).toEqual({
+      ok: false,
+      protocol: 'schema',
+      app: 2,
+      tools: 1,
+      message:
+        'This app renders schema version 2; these tools read 1. The tree and the preview are not shown.',
+    })
+    expect(session.snapshot.console.entries.map(entry => entry.text)).toEqual(['kept'])
   })
 
   it('keeps the boolean capabilities a hello declares', () => {

@@ -1,12 +1,6 @@
 export { DEVICE_SIZES, resolveSize } from './devices'
 export type { DeviceSize, DeviceSizeName, PreviewOptions, Skin } from './devices'
-export {
-  renderPreview,
-  RENDERED_NODE_TYPES,
-  SUPPORTED_SCHEMA_VERSION,
-  BACK_HANDLER,
-  IMAGE_SRC_PATTERN,
-} from './render'
+export { renderPreview, RENDERED_NODE_TYPES, BACK_HANDLER, IMAGE_SRC_PATTERN } from './render'
 export { ICON_DRAWINGS } from './icons'
 export type { IconDrawing } from './icons'
 export { toHtml } from './vnode'

@@ -8,7 +8,7 @@ This page lists what `packages/plugins/health/src/index.ts` exports, with the si
 
 - Functions: [`checkDailyMetrics`](#checkdailymetrics)
 - Classes: [`BridgeHealth`](#bridgehealth), [`DevHealth`](#devhealth)
-- Constants: [`DAILY_METRICS`](#daily_metrics), [`DAILY_PERMISSIONS`](#daily_permissions), [`Health`](#health), [`HEALTH_PERMISSIONS`](#health_permissions)
+- Constants: [`DAILY_METRICS`](#daily_metrics), [`DAILY_PERMISSIONS`](#daily_permissions), [`Health`](#health), [`HEALTH_FAILURES`](#health_failures), [`HEALTH_PERMISSIONS`](#health_permissions)
 - Interfaces: [`DailyTotals`](#dailytotals), [`HealthEvents`](#healthevents), [`HealthPermissionRequest`](#healthpermissionrequest), [`HealthPlugin`](#healthplugin), [`HealthSample`](#healthsample), [`HeartRateReading`](#heartratereading), [`WorkoutState`](#workoutstate)
 - Types: [`DailyMetric`](#dailymetric), [`HealthEvent`](#healthevent), [`HealthMetric`](#healthmetric), [`HealthPermission`](#healthpermission), [`HealthPermissionStatus`](#healthpermissionstatus), [`WorkoutActivity`](#workoutactivity)
 
@@ -109,6 +109,38 @@ const Health: HealthPlugin
 ```
 
 The `Health` plugin: [`BridgeHealth`](#bridgehealth) on watchOS and Wear OS, [`DevHealth`](#devhealth) in development.
+
+### `HEALTH_FAILURES`
+
+```ts
+const HEALTH_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'notAvailable'
+  | 'requestPermissionsFailed'
+  | 'noScreen'
+  | 'startNeedsMetric'
+  | 'stopNeedsMetric'
+  | 'metricNotGranted'
+  | 'metricNotInWorkout'
+  | 'metricNeedsWorkout'
+  | 'startUpdatesFailed'
+  | 'readHeartRateFailed'
+  | 'notInFront'
+  | 'heartRateNotGranted'
+  | 'noHeartRateSensor'
+  | 'dailyNeedsMetrics'
+  | 'dailyNotGranted'
+  | 'dailyFailed'
+  | 'startWorkoutNeedsActivity'
+  | 'workoutNoPermission'
+  | 'workoutNotBegun'
+  | 'activityNotSupported'
+  | 'startWorkoutFailed'
+  | 'endWorkoutFailed'
+>
+```
+
+The failures of the `Health` plugin, with the code each one has on every platform.
 
 ### `HEALTH_PERMISSIONS`
 

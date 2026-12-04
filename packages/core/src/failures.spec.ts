@@ -1,0 +1,232 @@
+import * as path from 'path'
+import {
+  checkNativeSites,
+  checkTable,
+  extractSites,
+  normalizeTemplate,
+  runtimeSources,
+  type ContractSource,
+} from '../../../test-support/failure-contract'
+import { WearError } from './errors'
+import { BRIDGE_FAILURES, defineFailures, formatFailure } from './failures'
+
+const TABLE = defineFailures('Motion', {
+  noSensor: {
+    code: 'UNAVAILABLE',
+    message: 'Motion.startUpdates failed: this watch has no {sensor} sensor',
+    sites: ['watchos', 'wearos', 'dev'],
+  },
+  unsupportedMethod: {
+    code: 'NOT_IMPLEMENTED',
+    message: 'Motion.{method} is not supported',
+    sites: ['watchos', 'wearos'],
+  },
+  daily: {
+    code: 'PERMISSION_DENIED',
+    message: 'Motion.daily failed: call requestPermissions with { daily: [...] } first',
+    sites: ['wearos'],
+  },
+  plain: {
+    code: 'NATIVE_ERROR',
+    message: 'something went wrong',
+    sites: ['dev'],
+  },
+})
+
+describe('defineFailures', () => {
+  it('builds the WearError of an entry, named after the call its message starts with', () => {
+    const error = TABLE.error('noSensor', { sensor: 'altitude' })
+    expect(error).toBeInstanceOf(WearError)
+    expect(error).toMatchObject({
+      code: 'UNAVAILABLE',
+      message: 'Motion.startUpdates failed: this watch has no altitude sensor',
+      plugin: 'Motion',
+      method: 'startUpdates',
+    })
+  })
+
+  it('takes the method from the parameters when they give one', () => {
+    expect(TABLE.error('unsupportedMethod', { method: 'pause' })).toMatchObject({
+      message: 'Motion.pause is not supported',
+      plugin: 'Motion',
+      method: 'pause',
+    })
+  })
+
+  it('leaves the method out when neither the parameters nor the message name one', () => {
+    const error = TABLE.error('plain')
+    expect(error.plugin).toBe('Motion')
+    expect('method' in error).toBe(false)
+  })
+
+  it('keeps message text in braces that is not a placeholder', () => {
+    expect(TABLE.error('daily').message).toBe(
+      'Motion.daily failed: call requestPermissions with { daily: [...] } first',
+    )
+  })
+
+  it('throws for a missing parameter and an unknown entry', () => {
+    expect(() => TABLE.error('noSensor')).toThrow(TypeError)
+    expect(() => TABLE.error('nope' as 'plain')).toThrow('Motion has no failure "nope"')
+  })
+
+  it('leaves a missing parameter as it is in a release bundle', () => {
+    const g = globalThis as { __WEAR_DEV__?: unknown }
+    g.__WEAR_DEV__ = false
+    try {
+      expect(formatFailure('no {sensor} sensor')).toBe('no {sensor} sensor')
+    } finally {
+      delete g.__WEAR_DEV__
+    }
+    expect(() => formatFailure('no {sensor} sensor')).toThrow(TypeError)
+  })
+
+  it('names the plugin from the parameters for the runtime failures', () => {
+    expect(
+      BRIDGE_FAILURES.error('disabled', {
+        plugin: 'Health',
+        setting: '"capabilities": { "health": true }',
+      }),
+    ).toMatchObject({
+      code: 'DISABLED',
+      plugin: 'Health',
+      message:
+        'Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync',
+    })
+    expect(
+      BRIDGE_FAILURES.error('notImplemented', {
+        plugin: 'Greeter',
+        method: 'greet',
+        platform: 'wearos',
+      }),
+    ).toMatchObject({
+      code: 'NOT_IMPLEMENTED',
+      plugin: 'Greeter',
+      method: 'greet',
+      message: 'Greeter.greet is not implemented on wearos',
+    })
+  })
+})
+
+describe('the failure contract helper', () => {
+  it('reads Swift sites: case codes, system codes, interpolations and escapes', () => {
+    const swift = `
+      // complete(.fail(.cancelled, "in a comment"))
+      let text = "a string with .fail(.cancelled, \\"x\\") inside"
+      complete(.fail(.unavailable, "Motion.startUpdates failed: this watch has no \\(kind.wire) sensor"))
+      complete(.fail(
+        .notImplemented,
+        "Motion.\\(method) is not supported"
+      ))
+      return WearFailure(WearErrorCode.of(error), "Motion.read failed: \\(error.localizedDescription)")
+      complete(.fail(.permissionDenied, "SecureStorage.get: key \\"\\(key)\\" is \\(value ?? "none")"))
+      complete(.fail(.nativeError, prefix + ": broken"))
+      self.fail()
+    `
+    const result = extractSites(swift, 'swift', 'Fixture.swift')
+    expect(result.occurrences).toBe(5)
+    expect(result.sites.map(site => [site.code, site.message])).toEqual([
+      ['UNAVAILABLE', 'Motion.startUpdates failed: this watch has no … sensor'],
+      ['NOT_IMPLEMENTED', 'Motion.… is not supported'],
+      ['system', 'Motion.read failed: …'],
+      ['PERMISSION_DENIED', 'SecureStorage.get: key "…" is …'],
+    ])
+    expect(result.unreadable).toEqual([{ file: 'Fixture.swift', line: 11 }])
+  })
+
+  it('reads Kotlin sites: enum codes, system codes, templates and nested strings', () => {
+    const kotlin = `
+      /* complete(WearResult.fail(WearErrorCode.CANCELLED, "in a comment")) */
+      complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "Motion.startUpdates failed: this watch has no \${kind.wire} sensor"))
+      complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Motion.$method is not supported"))
+      val failure = WearFailure(wearErrorCodeOf(e), "PhoneLink.send failed: \${e.message ?: "the message was not sent"}")
+      val c = '"'
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, MESSAGE))
+    `
+    const result = extractSites(kotlin, 'kotlin', 'Fixture.kt')
+    expect(result.occurrences).toBe(4)
+    expect(result.sites.map(site => [site.code, site.message])).toEqual([
+      ['UNAVAILABLE', 'Motion.startUpdates failed: this watch has no … sensor'],
+      ['NOT_IMPLEMENTED', 'Motion.… is not supported'],
+      ['system', 'PhoneLink.send failed: …'],
+    ])
+    expect(result.unreadable).toEqual([{ file: 'Fixture.kt', line: 7 }])
+  })
+
+  it('normalises table messages as it normalises native literals', () => {
+    expect(normalizeTemplate('Motion.{method} failed: {reason}')).toBe('Motion.… failed: …')
+    expect(normalizeTemplate('call requestPermissions with { daily: [...] } first')).toBe(
+      'call requestPermissions with { daily: [...] } first',
+    )
+  })
+
+  it('accepts sources that match the table and lists every problem of those that do not', () => {
+    const files: Record<string, string> = {
+      'a.swift': `
+        complete(.fail(.unavailable, "Motion.startUpdates failed: this watch has no \\(kind) sensor"))
+        complete(.fail(.notImplemented, "Motion.\\(method) is not supported"))
+      `,
+      'b.kt': `
+        complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "Motion.startUpdates failed: this watch has no $kind sensor"))
+        complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Motion.$method is not supported"))
+        complete(WearResult.fail(wearErrorCodeOf(e), "Motion.daily failed: call requestPermissions with { daily: [...] } first"))
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.read failed"))
+      `,
+    }
+    const sources: ContractSource[] = [
+      { platform: 'watchos', file: 'a.swift', scope: 'plugin' },
+      { platform: 'wearos', file: 'b.kt', scope: 'shared' },
+    ]
+    const read = (file: string) => files[file]
+    expect(checkNativeSites(TABLE, sources, { read })).toEqual([])
+
+    files['a.swift'] = `
+      complete(.fail(.cancelled, "Motion.startUpdates failed: this watch has no \\(kind) sensor"))
+      complete(.fail(.nativeError, "Motion.stopUpdates failed: unknown"))
+      complete(.fail(.nativeError, message))
+    `
+    expect(checkNativeSites(TABLE, sources, { read })).toEqual([
+      'a.swift:4: a failure without a code and one message literal',
+      'a.swift:2: "Motion.startUpdates failed: this watch has no … sensor" has CANCELLED; Motion.noSensor says UNAVAILABLE',
+      'a.swift:3: "Motion.stopUpdates failed: unknown" matches 0 entries of Motion for watchos',
+      'Motion.unsupportedMethod names watchos and has no site there: Motion.{method} is not supported',
+    ])
+  })
+
+  it('finds two entries that read the same', () => {
+    const twins = defineFailures('X', {
+      one: { code: 'NATIVE_ERROR', message: 'X.{method} failed: {reason}', sites: ['wearos'] },
+      two: { code: 'NATIVE_ERROR', message: 'X.{name} failed: {why}', sites: ['wearos'] },
+    })
+    expect(checkTable(twins)).toEqual(['X: entries one and two read the same: X.… failed: …'])
+    expect(checkTable(BRIDGE_FAILURES)).toEqual([])
+  })
+})
+
+describe('BRIDGE_FAILURES', () => {
+  it('lists the runtime failures with the codes the shells answer with', () => {
+    const codes = Object.fromEntries(
+      Object.entries(BRIDGE_FAILURES.specs).map(([id, spec]) => [id, spec.code]),
+    )
+    expect(codes).toEqual({
+      disabled: 'DISABLED',
+      notImplemented: 'NOT_IMPLEMENTED',
+      unsupportedMethod: 'NOT_IMPLEMENTED',
+      invalidRenderPayload: 'INVALID_ARGUMENT',
+      invalidRenderPayloadReason: 'INVALID_ARGUMENT',
+      invalidSnapshot: 'INVALID_ARGUMENT',
+      invalidLevels: 'INVALID_ARGUMENT',
+      snapshotNotWritten: 'NATIVE_ERROR',
+    })
+  })
+
+  it('matches the failure sites of the shell runtimes', () => {
+    const owns = (message: string) =>
+      message.startsWith('Ui.') || !/^[A-Z][A-Za-z0-9]*\./.test(message)
+    expect(
+      checkNativeSites(BRIDGE_FAILURES, runtimeSources(), { owns }).map(problem =>
+        problem.replace(path.join(__dirname, '..', '..', '..'), ''),
+      ),
+    ).toEqual([])
+  })
+})

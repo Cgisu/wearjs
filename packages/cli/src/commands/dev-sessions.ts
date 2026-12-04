@@ -1,5 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'crypto'
 import type * as http from 'http'
+import { WEAR_VERSIONS } from '@wearjs/core'
+import { SHELL_FINGERPRINT } from '../platforms/shell-fingerprint'
 
 /*
  * Device sessions for `wear dev`: a relay between an app on a watch simulator,
@@ -19,7 +21,10 @@ import type * as http from 'http'
  *   process queues instructions: a tool's command that carries a `channel`
  *   key is refused, so a page cannot forge one.
  * - The guards below mirror `isDevtoolsEvent` / `isDevtoolsCommand` of
- *   `@wearjs/core/devtools` (the CLI does not depend on that package).
+ *   `@wearjs/core/devtools`.
+ * - A session whose developer-tools protocol differs from this release's
+ *   (`WEAR_VERSIONS.devtools`) is listed, so the tools can say why it cannot
+ *   be used, but no command is delivered to it.
  */
 
 export const DEVICE_ROUTE = {
@@ -63,6 +68,12 @@ export interface HelloInfo {
   appId?: string
   name?: string
   protocolVersion: number
+  /**
+   * The shell fingerprint of the build (16 hex digits); absent when the app
+   * sent none or a malformed one. A reload goes only to an app whose
+   * fingerprint equals the project's.
+   */
+  shell?: string
 }
 
 /** A session as the page and the tests see it. */
@@ -89,6 +100,8 @@ interface SessionRecord extends SessionSummary {
   instructions: number
   /** The content id the running script reported in its latest `hello` event. */
   script?: string
+  /** The shell fingerprint of the latest device hello. */
+  shell?: string
   waiter?: { resolve: (commands: unknown[] | null) => void; stop: () => void }
   subscribers: Set<{ onEvent: (event: unknown) => void; onEnd?: () => void }>
 }
@@ -206,6 +219,9 @@ export const parseHello = (value: unknown): HelloInfo | undefined => {
   if (typeof value.bundle === 'string' && BUNDLE_ID.test(value.bundle)) {
     info.bundle = value.bundle
   }
+  if (typeof value.shell === 'string' && SHELL_FINGERPRINT.test(value.shell)) {
+    info.shell = value.shell
+  }
   const appId = shortString(value.appId, 256)
   const name = shortString(value.name, 128)
   if (appId !== undefined) {
@@ -216,6 +232,15 @@ export const parseHello = (value: unknown): HelloInfo | undefined => {
   }
   return info
 }
+
+/**
+ * The answer to a command for a session that speaks another developer-tools
+ * protocol. The same text as the inspector's banner (`compatibilityOf` of
+ * `@wearjs/devtools/model`).
+ */
+export const devtoolsMismatchMessage = (app: number): string =>
+  `This app speaks developer-tools protocol ${app}; these tools speak ${WEAR_VERSIONS.devtools}. ` +
+  "Use the tools of the wear.js version the app was built with, or update the project's @wearjs packages and rebuild."
 
 export const tokenMatches = (expected: Buffer, given: string | null): boolean => {
   if (given === null) {
@@ -236,6 +261,8 @@ export interface SessionRegistry {
    * (re)connect, and for an app that reports none.
    */
   script(id: string): string | undefined
+  /** The shell fingerprint the session's latest device hello carried. */
+  shell(id: string): string | undefined
   /** Store valid events; the rest are dropped and counted. `undefined` for an unknown session. */
   pushEvents(
     id: string,
@@ -248,8 +275,12 @@ export interface SessionRegistry {
    * `null` when the session is unknown or removed while waiting.
    */
   takeCommands(id: string, waitMs: number, signal?: AbortSignal): Promise<unknown[] | null>
-  /** Queue a command for the device. `unknown` session, `invalid` command, or `queued`. */
-  sendCommand(id: string, command: unknown): 'queued' | 'invalid' | 'unknown'
+  /**
+   * Queue a command for the device. `unknown` session, `invalid` command,
+   * `incompatible` when the session speaks another developer-tools protocol,
+   * or `queued`.
+   */
+  sendCommand(id: string, command: unknown): 'queued' | 'invalid' | 'unknown' | 'incompatible'
   /**
    * Queue a channel instruction for one session, behind what is already
    * queued. A reload replaces an older reload that is still waiting: only the
@@ -258,9 +289,19 @@ export interface SessionRegistry {
   sendInstruction(id: string, instruction: unknown): 'queued' | 'invalid' | 'unknown'
   /**
    * Queue an instruction for every session that reaches the server over HTTP
-   * (not the sessions a console client speaks for). Returns how many got it.
+   * (not the sessions a console client speaks for) and that `accept`, when
+   * given, accepts. Returns how many got it.
    */
-  broadcastInstruction(instruction: ChannelInstruction): number
+  broadcastInstruction(
+    instruction: ChannelInstruction,
+    accept?: (session: SessionSummary, shell: string | undefined) => boolean,
+  ): number
+  /**
+   * Hand an event the dev server raises for a session (a refused reload) to
+   * the session's buffer and the tools that follow it; the `onEvent`
+   * observer is not called. `false` for an unknown session.
+   */
+  report(id: string, event: Record<string, unknown>): boolean
   list(): SessionSummary[]
   /** Called with the list after every change of membership or status. */
   subscribe(listener: (sessions: SessionSummary[]) => void): () => void
@@ -424,6 +465,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         record.name = info.name
         record.transport = info.transport
         record.protocolVersion = info.protocolVersion
+        record.shell = info.shell
         record.connectedAt = at
         record.lastSeenAt = at
         record.status = 'connected'
@@ -447,6 +489,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           appId: info.appId,
           name: info.name,
           protocolVersion: info.protocolVersion,
+          shell: info.shell,
           connectedAt: at,
           lastSeenAt: at,
           status: 'connected',
@@ -484,6 +527,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
       )
     },
     script: id => known(id)?.script,
+    shell: id => known(id)?.shell,
     pushEvents(id, events) {
       const record = known(id)
       if (!record) {
@@ -572,6 +616,9 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         record.invalidCommands++
         return 'invalid'
       }
+      if (record.protocolVersion !== WEAR_VERSIONS.devtools) {
+        return 'incompatible'
+      }
       enqueue(record, command)
       return 'queued'
     },
@@ -587,16 +634,34 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
       queueInstruction(record, instruction)
       return 'queued'
     },
-    broadcastInstruction(instruction) {
+    broadcastInstruction(instruction, accept) {
       sweep()
       let count = 0
-      for (const record of sessions.values()) {
-        if (record.transport !== 'console') {
+      for (const record of Array.from(sessions.values())) {
+        if (
+          record.transport !== 'console' &&
+          (!accept || accept(summarize(record), record.shell))
+        ) {
           queueInstruction(record, instruction)
           count++
         }
       }
       return count
+    },
+    report(id, event) {
+      const record = known(id)
+      if (!record || !isEvent(event)) {
+        return false
+      }
+      record.events.push(event)
+      if (record.events.length > maxEvents) {
+        record.events.shift()
+        record.droppedEvents++
+      }
+      for (const subscriber of Array.from(record.subscribers)) {
+        subscriber.onEvent(event)
+      }
+      return true
     },
     list() {
       sweep()
@@ -894,6 +959,11 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
           if (outcome === 'queued') {
             res.writeHead(204, SECURITY_HEADERS)
             res.end()
+          } else if (outcome === 'incompatible') {
+            json(res, 409, {
+              error: 'incompatible-session',
+              message: devtoolsMismatchMessage(registry.get(id)?.protocolVersion ?? 0),
+            })
           } else {
             fail(res, outcome === 'unknown' ? 404 : 400, `${outcome}-command`)
           }

@@ -8,7 +8,7 @@ This page lists what `packages/plugins/speech/src/index.ts` exports, with the si
 
 - Functions: [`cueTones`](#cuetones)
 - Classes: [`BridgeSpeech`](#bridgespeech), [`DevSpeech`](#devspeech)
-- Constants: [`CUE_TONES`](#cue_tones), [`MAX_RATE`](#max_rate), [`MAX_TEXT_LENGTH`](#max_text_length), [`MAX_TONE_HZ`](#max_tone_hz), [`MAX_TONE_MS`](#max_tone_ms), [`MAX_TONES`](#max_tones), [`MIN_RATE`](#min_rate), [`MIN_TONE_HZ`](#min_tone_hz), [`MIN_TONE_MS`](#min_tone_ms), [`Speech`](#speech), [`SPEECH_CUES`](#speech_cues), [`SPEECH_MESSAGES`](#speech_messages)
+- Constants: [`CUE_TONES`](#cue_tones), [`MAX_RATE`](#max_rate), [`MAX_TEXT_LENGTH`](#max_text_length), [`MAX_TONE_HZ`](#max_tone_hz), [`MAX_TONE_MS`](#max_tone_ms), [`MAX_TONES`](#max_tones), [`MIN_RATE`](#min_rate), [`MIN_TONE_HZ`](#min_tone_hz), [`MIN_TONE_MS`](#min_tone_ms), [`Speech`](#speech), [`SPEECH_CUES`](#speech_cues), [`SPEECH_FAILURES`](#speech_failures)
 - Interfaces: [`SpeakOptions`](#speakoptions), [`SpeakResult`](#speakresult), [`SpeechAvailability`](#speechavailability), [`SpeechPlugin`](#speechplugin), [`Tone`](#tone)
 - Types: [`SpeechCue`](#speechcue)
 
@@ -135,17 +135,25 @@ The `Speech` plugin: [`BridgeSpeech`](#bridgespeech) on watchOS and Wear OS, [`D
 const SPEECH_CUES: readonly SpeechCue[]
 ```
 
-### `SPEECH_MESSAGES`
+### `SPEECH_FAILURES`
 
 ```ts
-const SPEECH_MESSAGES: {
-  readonly noEngine: 'Speech.speak failed: this watch has no text-to-speech engine'
-  readonly noVoice: (language: string) => string
-  readonly notReady: 'Speech.speak failed: the text-to-speech engine is not ready'
-  readonly noOutput: 'Speech.speak failed: no audio output'
-  readonly cueNoOutput: 'Speech.playCue failed: no audio output'
-}
+const SPEECH_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'closing'
+  | 'noEngine'
+  | 'noVoice'
+  | 'notReady'
+  | 'noOutput'
+  | 'cueNoOutput'
+  | 'badText'
+  | 'badTones'
+>
 ```
+
+The failures of the `Speech` plugin, with the code each one has on every
+platform. Apps tell the reasons one code covers apart by comparing
+`error.message` with `SPEECH_FAILURES.error(id, params).message`.
 
 ## Interfaces
 

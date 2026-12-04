@@ -108,10 +108,7 @@ class WearNotificationsStoreTest {
     assertFalse(store.exceedsLimit(listOf(notification("extra", 1_000)), 1_000))
     // Replacing a pending one with a notification for now frees a slot.
     assertFalse(store.exceedsLimit(listOf(notification("n1", 0), notification("extra", 20_000)), 1_000))
-    assertEquals(
-      "Notifications.schedule failed: at most 64 notifications can be pending",
-      WearNotificationsStore.PENDING_LIMIT_MESSAGE,
-    )
+    assertEquals(64, WearNotificationsStore.MAX_PENDING)
   }
 
   @Test

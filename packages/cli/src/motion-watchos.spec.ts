@@ -24,6 +24,20 @@ const motionOn = {
   watchos: { motionUsageDescription: 'A counts your steps.' },
 }
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('motion capability off, watchOS', () => {
   it.each([[undefined], [{ motion: false }]])('generates nothing (%p)', caps => {
     const files = generate(caps === undefined ? base : { ...base, capabilities: caps })
@@ -31,7 +45,10 @@ describe('motion capability off, watchOS', () => {
     const runtime = text(files, 'WearRuntime.swift')
     expect(runtime).not.toContain('registerMotionPlugin')
     expect(runtime).not.toContain('WearMotion')
-    expect(runtime).toContain('"Motion": "motion"')
+    expect(runtime).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(files, 'WearGenerated.swift')).toContain(
+      disabledEntry('watchos', 'Motion', 'motion'),
+    )
     expect(text(files, 'project.yml')).not.toContain('NSMotionUsageDescription')
     for (const file of files.filter(f => f.path.endsWith('.swift'))) {
       expect(file.content.toString()).not.toContain('CMMotionManager')
@@ -52,7 +69,7 @@ describe('motion capability on, watchOS', () => {
     expect(runtime).toContain('registerMotionPlugin()')
     expect(runtime).toContain('registerPlugin("Motion")')
     expect(runtime).toContain('emitPluginEvent("Motion", event')
-    expect(runtime).not.toContain('"Motion": "motion"')
+    expect(text(files, 'WearGenerated.swift')).not.toContain('"Motion"')
   })
 
   it('puts the usage description in the Info.plist', () => {

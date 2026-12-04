@@ -18,6 +18,12 @@ const generate = (config: object): Files =>
     config: config as never,
   })
 
+/** The entry of WearGenerated.DISABLED_PLUGINS that names the setting enabling a plugin. */
+const disabledEntry = (plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)} to ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+/** The runtime answers a call of a disabled plugin from the generated table. */
+const READS_DISABLED = 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]'
+
 const find = (files: Files, suffix: string) => files.find(f => f.path.endsWith(suffix))
 const text = (files: Files, suffix: string): string => {
   const file = find(files, suffix)
@@ -42,7 +48,8 @@ describe('sessions capability off, Wear OS', () => {
     const runtime = text(files, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerSessionsPlugin')
     expect(runtime).not.toContain('sessionsSource')
-    expect(runtime).toContain('"Sessions" to "sessions"')
+    expect(text(files, 'WearGenerated.kt')).toContain(disabledEntry('Sessions', 'sessions'))
+    expect(runtime).toContain(READS_DISABLED)
   })
 
   it('does not need wearos.sessionDescription', () => {

@@ -1,23 +1,20 @@
 import { emitDevtools, onDevtoolsCommand } from './devtools/hook'
-import { BridgeNotFoundError, WearError, isWearErrorCode } from './errors'
+import { BridgeNotFoundError, WearError, isBridgeErrorCode } from './errors'
 import { EventEmitter } from './events'
 import { getPlatform, type PlatformGlobals } from './platform'
 import type { PluginListenerHandle, WearPlatform } from './types'
+import { WEAR_VERSIONS } from './versions'
 
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-/** Message posted to the host shell for every native call. */
-export interface BridgeRequest {
-  callbackId: string
-  plugin: string
-  method: string
-  args: unknown
-}
-
-/** Transport-level view of a host shell. The shells take JSON strings. */
+/**
+ * Transport-level view of a host shell. A request is four strings: the
+ * callback id, the plugin, the method and the arguments as JSON text, which
+ * the shell hands to the plugin's handler as it received it.
+ */
 export interface BridgeTransport {
-  post(requestJson: string): void
+  post(callbackId: string, plugin: string, method: string, argsJson: string): void
 }
 
 interface PendingCall {
@@ -44,60 +41,67 @@ export interface BridgeCallOptions {
 /** What developer-tools events show in place of redacted arguments and results. */
 export const REDACTED = '[redacted]'
 
-// Marks a rejection of a shell that sent a message without a code (a shell
-// older than bridge version 1); createBridgePlugin reads the reason from the
-// message. A non-enumerable own property: ES5, as the watch engines run it.
-const UNCODED = '__wearUncoded'
-
-/** Whether a shell rejected with a message and no code; internal to the plugin helper. */
-export function sentWithoutCode(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as Record<string, unknown>)[UNCODED] === true
-  )
-}
-
 /**
- * The version of the bridge protocol this runtime speaks: the request and
- * event shapes and the `__wearNativeResponse` / `__wearNativeEvent` entry
- * points. A shell declares the version it speaks in
- * `globalThis.__wearBridgeVersion`.
+ * The version of the bridge protocol this runtime speaks
+ * (`WEAR_VERSIONS.bridge`): the host funnel, `postMessage`, the
+ * `__wearNativeResponse` / `__wearNativeEvent` entry points and those of
+ * bootstrap.js. A shell declares the version it speaks as `version` on its
+ * bridge object; the two must be equal.
  */
-export const BRIDGE_VERSION = 1
+export const BRIDGE_VERSION: number = WEAR_VERSIONS.bridge
 
 /** What {@link getBridgeInfo} reports. */
 export interface BridgeInfo {
   /** The protocol version of this runtime, {@link BRIDGE_VERSION}. */
   version: number
-  /** The version the shell declared, or `undefined` when it declares none (unknown, accepted). */
+  /**
+   * The `version` of the current platform's bridge object, or `undefined`
+   * when there is no bridge object or it declares no number.
+   */
   shellVersion: number | undefined
-  /** False only when the shell declared a version older than {@link BRIDGE_VERSION}. */
-  compatible: boolean
 }
 
-export interface BridgeGlobals extends PlatformGlobals {
-  WearWatchosBridge?: { postMessage(message: string): void }
-  WearAndroidBridge?: { postMessage(message: string): void }
-  __wearNativeResponse?: (
-    callbackId: string,
-    dataJson?: string,
-    errorMessage?: string,
-    errorCode?: string,
-  ) => void
-  __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
+/** The bridge object a shell installs before the app runs (`bootstrap.js`). */
+export interface BridgeHost {
   /** The bridge protocol version the shell speaks; see {@link BRIDGE_VERSION}. */
-  __wearBridgeVersion?: unknown
+  version?: unknown
+  /** Sends a request: the callback id, the plugin, the method and the arguments as JSON text. */
+  postMessage(callbackId: string, plugin: string, method: string, argsJson: string): void
+  /**
+   * Tells the shell that the script speaks another version of `protocol`
+   * (`bridge`), so that it shows its mismatch screen. The shape of this
+   * operation stays the same in every bridge version.
+   */
+  incompatible?(protocol: string, scriptVersion: string): void
+}
+
+/**
+ * The entry point a shell answers a request through. A failure is an answer
+ * whose `errorCode` is a string; a success has `errorCode` undefined and
+ * `dataJson` as JSON text, or undefined for no result.
+ */
+export type NativeResponseHandler = (
+  callbackId: string,
+  dataJson?: string,
+  errorCode?: string,
+  errorMessage?: string,
+) => void
+
+export interface BridgeGlobals extends PlatformGlobals {
+  WearWatchosBridge?: BridgeHost
+  WearAndroidBridge?: BridgeHost
+  __wearNativeResponse?: NativeResponseHandler
+  __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
 }
 
 /**
  * Promise-based RPC channel to a host shell.
  *
  * Requests carry a `callbackId`; the shell answers by invoking the global
- * `__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)` and
+ * `__wearNativeResponse(callbackId, dataJson, errorCode, errorMessage)` and
  * pushes spontaneous events through `__wearNativeEvent(plugin, event,
- * dataJson)`. A failure rejects with a {@link WearError} whose code is
- * `errorCode` when it is a known {@link WearErrorCode}, else `NATIVE_ERROR`.
+ * dataJson)`. A failure rejects with a {@link WearError} with the code the
+ * shell sent; a code outside `BRIDGE_ERROR_CODES` is `INVALID_RESPONSE`.
  */
 export class NativeBridge {
   private pending = new Map<string, PendingCall>()
@@ -175,7 +179,7 @@ export class NativeBridge {
             args: redact ? REDACTED : args,
           })
         }
-        this.transport.post(JSON.stringify({ callbackId, plugin, method, args }))
+        this.transport.post(callbackId, plugin, method, JSON.stringify(args))
       } catch (error) {
         this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, String(error))
         if (timer !== undefined) {
@@ -196,15 +200,17 @@ export class NativeBridge {
   }
 
   /**
-   * Called (indirectly) by the host shell to settle a pending call. A failure
-   * keeps `errorMessage` and takes `errorCode` when it is a known
-   * {@link WearErrorCode}; any other code, and none, becomes `NATIVE_ERROR`.
+   * Called (indirectly) by the host shell to settle a pending call. A string
+   * `errorCode` makes the answer a failure: it rejects with a
+   * {@link WearError} of that code and `errorMessage`, or with
+   * `INVALID_RESPONSE` when the code is not one of `BRIDGE_ERROR_CODES`.
+   * Otherwise `dataJson` is parsed once.
    */
   handleResponse(
     callbackId: string,
     dataJson?: string,
-    errorMessage?: string,
     errorCode?: string,
+    errorMessage?: string,
   ): void {
     const pending = this.pending.get(callbackId)
     if (!pending) {
@@ -212,25 +218,17 @@ export class NativeBridge {
     }
     this.pending.delete(callbackId)
     const { plugin, method, redact } = pending
-    if (errorMessage) {
-      this.traceResponse(
-        plugin,
-        method,
-        callbackId,
-        pending.startedAt,
-        redact,
-        undefined,
-        errorMessage,
+    if (typeof errorCode === 'string') {
+      const known = isBridgeErrorCode(errorCode)
+      const message = known
+        ? typeof errorMessage === 'string'
+          ? errorMessage
+          : ''
+        : `Malformed response for ${callbackId}: unknown code ${errorCode}`
+      this.traceResponse(plugin, method, callbackId, pending.startedAt, redact, undefined, message)
+      pending.reject(
+        new WearError(message, known ? errorCode : 'INVALID_RESPONSE', { plugin, method }),
       )
-      const error = new WearError(
-        errorMessage,
-        isWearErrorCode(errorCode) ? errorCode : 'NATIVE_ERROR',
-        { plugin, method },
-      )
-      if (errorCode === undefined || errorCode === '') {
-        Object.defineProperty(error, UNCODED, { value: true })
-      }
-      pending.reject(error)
       return
     }
     try {
@@ -304,42 +302,60 @@ export class NativeBridge {
 let sharedBridge: NativeBridge | undefined
 let stopDevtoolsCommands: (() => void) | undefined
 
+/** The bridge object of `platform` in `globals`, if any. */
+const hostOf = (globals: BridgeGlobals, platform: WearPlatform): BridgeHost | undefined =>
+  platform === 'watchos'
+    ? globals.WearWatchosBridge
+    : platform === 'wearos'
+      ? globals.WearAndroidBridge
+      : undefined
+
 /**
  * Create the bridge for the current platform and install the global
- * response/event entry points the host shell invokes.
- * Throws {@link BridgeNotFoundError} when no host bridge global exists.
+ * response/event entry points the host shell invokes. Throws
+ * {@link BridgeNotFoundError} when no host bridge global exists, and a
+ * {@link WearError} with code `INCOMPATIBLE_SHELL` when the bridge object
+ * declares another protocol version than {@link BRIDGE_VERSION}; the shell
+ * is told first, through `incompatible`, so that it shows its mismatch
+ * screen.
  */
 export function createNativeBridge(globals: BridgeGlobals, platform: WearPlatform): NativeBridge {
-  const host =
-    platform === 'watchos'
-      ? globals.WearWatchosBridge
-      : platform === 'wearos'
-        ? globals.WearAndroidBridge
-        : undefined
+  const host = hostOf(globals, platform)
   if (!host) {
     throw new BridgeNotFoundError(platform)
   }
+  if (host.version !== BRIDGE_VERSION) {
+    if (typeof host.incompatible === 'function') {
+      host.incompatible('bridge', String(BRIDGE_VERSION))
+    }
+    throw new WearError(
+      `The app script speaks bridge protocol ${BRIDGE_VERSION} and the native shell speaks ${String(host.version)}. ` +
+        'They were built by different wear.js versions: install one version of every @wearjs package, run "wear sync" and build the app again.',
+      'INCOMPATIBLE_SHELL',
+    )
+  }
 
-  const bridge = new NativeBridge({ post: message => host.postMessage(message) })
-  globals.__wearNativeResponse = (callbackId, dataJson, errorMessage, errorCode) =>
-    bridge.handleResponse(callbackId, dataJson, errorMessage, errorCode)
+  const bridge = new NativeBridge({
+    post: (callbackId, plugin, method, argsJson) =>
+      host.postMessage(callbackId, plugin, method, argsJson),
+  })
+  globals.__wearNativeResponse = (callbackId, dataJson, errorCode, errorMessage) =>
+    bridge.handleResponse(callbackId, dataJson, errorCode, errorMessage)
   globals.__wearNativeEvent = (plugin, event, dataJson) =>
     bridge.handleEvent(plugin, event, dataJson)
   return bridge
 }
 
 /**
- * The bridge protocol versions of this runtime and of the shell. A shell
- * that declares no version is reported as `undefined` and accepted.
+ * The bridge protocol versions of this runtime and of the shell: the
+ * `version` of the current platform's bridge object, or `undefined` when
+ * there is none.
  */
 export function getBridgeInfo(): BridgeInfo {
-  const declared = (globalThis as BridgeGlobals).__wearBridgeVersion
-  const shellVersion =
-    typeof declared === 'number' && isFinite(declared) && declared >= 0 ? declared : undefined
+  const declared = hostOf(globalThis as BridgeGlobals, getPlatform())?.version
   return {
     version: BRIDGE_VERSION,
-    shellVersion,
-    compatible: shellVersion === undefined || shellVersion >= BRIDGE_VERSION,
+    shellVersion: typeof declared === 'number' && isFinite(declared) ? declared : undefined,
   }
 }
 
@@ -347,19 +363,15 @@ export function getBridgeInfo(): BridgeInfo {
  * The process-wide bridge for the current platform, created on first use
  * from the global scope. Plugins call through this so every package shares
  * one pending-call table. Throws {@link BridgeNotFoundError} when no host
- * bridge global exists (in development, for one).
+ * bridge global exists (in development, for one), and a `WearError` with
+ * code `INCOMPATIBLE_SHELL` when the shell speaks another bridge protocol
+ * version.
  */
 export function getBridge(): NativeBridge {
   if (!sharedBridge) {
     const created = createNativeBridge(globalThis as BridgeGlobals, getPlatform())
     sharedBridge = created
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-      const info = getBridgeInfo()
-      if (!info.compatible) {
-        console.warn(
-          `[wear] the shell speaks bridge protocol ${String(info.shellVersion)}, older than the ${info.version} this runtime needs: run wear sync to regenerate the shell`,
-        )
-      }
       stopDevtoolsCommands = onDevtoolsCommand('emitPluginEvent', command =>
         created.deliverEvent(command.plugin, command.event, command.data),
       )

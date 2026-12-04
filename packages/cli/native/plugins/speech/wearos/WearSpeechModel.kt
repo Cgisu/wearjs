@@ -45,14 +45,18 @@ object WearSpeechModel {
   const val ERROR_NETWORK_TIMEOUT = -7
   const val ERROR_NOT_INSTALLED_YET = -9
 
-  const val NO_ENGINE = "Speech.speak failed: this watch has no text-to-speech engine"
-  const val NOT_READY = "Speech.speak failed: the text-to-speech engine is not ready"
-  const val NO_OUTPUT = "Speech.speak failed: no audio output"
-  const val CUE_NO_OUTPUT = "Speech.playCue failed: no audio output"
-  const val BAD_TEXT = "Speech.speak text must be from 1 to 500 characters"
-  const val BAD_TONES = "Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz"
+  val NO_ENGINE = WearFailure(WearErrorCode.UNAVAILABLE, "Speech.speak failed: this watch has no text-to-speech engine")
+  val NOT_READY = WearFailure(WearErrorCode.UNAVAILABLE, "Speech.speak failed: the text-to-speech engine is not ready")
+  val NO_OUTPUT = WearFailure(WearErrorCode.UNAVAILABLE, "Speech.speak failed: no audio output")
+  val CUE_NO_OUTPUT = WearFailure(WearErrorCode.UNAVAILABLE, "Speech.playCue failed: no audio output")
+  val BAD_TEXT = WearFailure(WearErrorCode.INVALID_ARGUMENT, "Speech.speak text must be from 1 to 500 characters")
+  val BAD_TONES = WearFailure(
+    WearErrorCode.INVALID_ARGUMENT,
+    "Speech.playTones takes 1 to 16 tones, each of 20 to 2000 ms at 0 or 100 to 4000 Hz"
+  )
 
-  fun noVoice(language: String): String = "Speech.speak failed: no voice for $language"
+  fun noVoice(language: String): WearFailure =
+    WearFailure(WearErrorCode.UNAVAILABLE, "Speech.speak failed: no voice for $language")
 
   fun resultJson(completed: Boolean): String = JSONObject().put("completed", completed).toString()
 
@@ -120,7 +124,7 @@ object WearSpeechModel {
     feature && deviceTypes.any { it in OUTPUT_TYPES }
 
   /** The rejection for an engine error, or null when the speech ends as not completed. */
-  fun errorMessage(code: Int, language: String): String? = when (code) {
+  fun errorFailure(code: Int, language: String): WearFailure? = when (code) {
     ERROR_OUTPUT -> NO_OUTPUT
     ERROR_NOT_INSTALLED_YET, ERROR_NETWORK, ERROR_NETWORK_TIMEOUT -> noVoice(language)
     else -> null
@@ -131,7 +135,7 @@ object WearSpeechModel {
    * null when ready, no engine after a failed start, not ready when the
    * start took longer than INIT_TIMEOUT_MS.
    */
-  fun speakRejection(state: SpeechEngineGate.State): String? = when (state) {
+  fun speakRejection(state: SpeechEngineGate.State): WearFailure? = when (state) {
     SpeechEngineGate.State.READY -> null
     SpeechEngineGate.State.FAILED -> NO_ENGINE
     else -> NOT_READY
@@ -143,25 +147,25 @@ object WearSpeechModel {
 
 /** Calls that settle exactly once, by key; a key that already settled is ignored. */
 class SpeechCalls<K> {
-  private val calls = linkedMapOf<K, (String?, String?) -> Unit>()
+  private val calls = linkedMapOf<K, WearCompletion>()
 
   val isEmpty: Boolean get() = calls.isEmpty()
 
-  fun add(key: K, complete: (String?, String?) -> Unit) {
+  fun add(key: K, complete: WearCompletion) {
     calls[key] = complete
   }
 
   /** True when the call was still pending and is now settled. */
-  fun settle(key: K, result: String?, error: String?): Boolean {
+  fun settle(key: K, result: WearResult): Boolean {
     val complete = calls.remove(key) ?: return false
-    complete(result, error)
+    complete(result)
     return true
   }
 
-  fun settleAll(result: String?, error: String?) {
+  fun settleAll(result: WearResult) {
     val all = calls.values.toList()
     calls.clear()
-    for (complete in all) complete(result, error)
+    for (complete in all) complete(result)
   }
 }
 

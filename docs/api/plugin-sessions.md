@@ -7,7 +7,7 @@ This page lists what `packages/plugins/sessions/src/index.ts` exports, with the 
 ## Contents
 
 - Classes: [`BridgeSessions`](#bridgesessions), [`DevSessions`](#devsessions)
-- Constants: [`MAX_TITLE_LENGTH`](#max_title_length), [`Sessions`](#sessions)
+- Constants: [`MAX_TITLE_LENGTH`](#max_title_length), [`Sessions`](#sessions), [`SESSIONS_FAILURES`](#sessions_failures)
 - Interfaces: [`SessionEnded`](#sessionended), [`SessionsEvents`](#sessionsevents), [`SessionsPlugin`](#sessionsplugin), [`SessionState`](#sessionstate)
 - Types: [`SessionEndReason`](#sessionendreason), [`SessionsEvent`](#sessionsevent)
 
@@ -70,6 +70,22 @@ const Sessions: SessionsPlugin
 ```
 
 The `Sessions` plugin: [`BridgeSessions`](#bridgesessions) on watchOS and Wear OS, [`DevSessions`](#devsessions) in development.
+
+### `SESSIONS_FAILURES`
+
+```ts
+const SESSIONS_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'notInFront'
+  | 'alreadyRunning'
+  | 'needsTitleAndEnd'
+  | 'startFailed'
+  | 'noSession'
+  | 'updateNotValid'
+>
+```
+
+The failures of the `Sessions` plugin, with the code each one has on every platform.
 
 ## Interfaces
 

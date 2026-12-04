@@ -6,15 +6,35 @@
 #include "quickjs.h"
 #include "WearShim.h"
 
+/* Rejections tracked between an entry's start and the end of its drain, and
+ * reports waiting to be taken; more than this many per entry are dropped. */
+#define WEAR_MAX_REJECTIONS 32
+
+typedef struct {
+  JSValue promise;
+  JSValue reason;
+} WearRejection;
+
 typedef struct {
   JSRuntime *rt;
   JSContext *ctx;
   uint64_t deadline;
+  WearRejection tracked[WEAR_MAX_REJECTIONS];
+  int tracked_count;
+  char *reports[WEAR_MAX_REJECTIONS];
+  int report_count;
 } WearEngine;
 
-/* Limits for app code: heap size and wall-clock time per top-level eval. */
+/* Limits for app code: heap size and wall-clock time per entry into the
+ * engine (an evaluation or a call, with the promise jobs it queues). A test
+ * build may lower the time limit at compile time. */
 #define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)
+#ifndef WEAR_EVAL_LIMIT_NS
 #define WEAR_EVAL_LIMIT_NS ((uint64_t)10 * 1000000000ULL)
+#endif
+/* The error of an entry that reached the time limit, whatever text the engine
+ * produced; the Wear OS shell reports the same text. */
+#define WEAR_EVAL_LIMIT_MESSAGE "script exceeded the 10 second execution limit"
 /* Stack QuickJS may use below the point where an evaluation starts. Deeper
  * recursion, in a script or in JSON.parse of deeply nested text, fails with a
  * catchable "stack overflow" error instead of ending the process. The shell
@@ -59,27 +79,104 @@ static int wear_interrupt(JSRuntime *rt, void *opaque) {
   return monotonic_ns() > deadline;
 }
 
+static int wear_past_deadline(WearEngine *engine) {
+  return monotonic_ns() > engine->deadline;
+}
+
 void wear_set_host(wear_host_fn fn) { host_fn = fn; }
 
+/* __wearHost(op, ...payloads): the one function the script reaches the shell
+ * through. Each payload is passed with its length, so text that holds NUL
+ * arrives whole; an argument that cannot be turned into a string throws. */
 static JSValue js_wear_host(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
   (void)this_val;
   if (argc < 1 || host_fn == NULL) {
     return JS_NULL;
   }
   const char *op = JS_ToCString(ctx, argv[0]);
-  const char *payload = NULL;
-  if (argc > 1 && !JS_IsUndefined(argv[1]) && !JS_IsNull(argv[1])) {
-    payload = JS_ToCString(ctx, argv[1]);
+  if (op == NULL) return JS_EXCEPTION;
+  const char *payloads[WEAR_HOST_MAX_ARGS];
+  size_t lengths[WEAR_HOST_MAX_ARGS];
+  int count = argc - 1 < WEAR_HOST_MAX_ARGS ? argc - 1 : WEAR_HOST_MAX_ARGS;
+  int converted = 0;
+  int failed = 0;
+  for (; converted < count; converted++) {
+    JSValueConst value = argv[converted + 1];
+    if (JS_IsUndefined(value) || JS_IsNull(value)) {
+      payloads[converted] = NULL;
+      lengths[converted] = 0;
+      continue;
+    }
+    payloads[converted] = JS_ToCStringLen(ctx, &lengths[converted], value);
+    if (payloads[converted] == NULL) {
+      failed = 1;
+      break;
+    }
   }
-  char *result = host_fn(op ? op : "", payload ? payload : "");
   JSValue ret = JS_NULL;
-  if (result != NULL) {
-    ret = JS_NewString(ctx, result);
-    free(result);
+  if (failed) {
+    ret = JS_EXCEPTION;
+  } else {
+    const char *argv_out[WEAR_HOST_MAX_ARGS];
+    for (int i = 0; i < count; i++) argv_out[i] = payloads[i] != NULL ? payloads[i] : "";
+    char *result = host_fn(op, count, argv_out, lengths);
+    if (result != NULL) {
+      ret = JS_NewString(ctx, result);
+      free(result);
+    }
   }
-  if (op) JS_FreeCString(ctx, op);
-  if (payload) JS_FreeCString(ctx, payload);
+  for (int i = 0; i < converted; i++) {
+    if (payloads[i] != NULL) JS_FreeCString(ctx, payloads[i]);
+  }
+  JS_FreeCString(ctx, op);
   return ret;
+}
+
+/* Keeps a promise that was rejected without a handler, and forgets it when a
+ * handler is attached later in the same entry. A rejection after the deadline
+ * is the interrupt of a job that ran too long, which the entry reports as its
+ * own error. */
+static void wear_track_rejection(JSContext *ctx, JSValueConst promise, JSValueConst reason,
+                                 JS_BOOL is_handled, void *opaque) {
+  WearEngine *engine = (WearEngine *)opaque;
+  if (is_handled) {
+    for (int i = 0; i < engine->tracked_count; i++) {
+      if (JS_VALUE_GET_PTR(engine->tracked[i].promise) == JS_VALUE_GET_PTR(promise)) {
+        JS_FreeValue(ctx, engine->tracked[i].promise);
+        JS_FreeValue(ctx, engine->tracked[i].reason);
+        engine->tracked[i] = engine->tracked[--engine->tracked_count];
+        return;
+      }
+    }
+    return;
+  }
+  if (wear_past_deadline(engine) || engine->tracked_count >= WEAR_MAX_REJECTIONS) return;
+  engine->tracked[engine->tracked_count].promise = JS_DupValue(ctx, promise);
+  engine->tracked[engine->tracked_count].reason = JS_DupValue(ctx, reason);
+  engine->tracked_count++;
+}
+
+/* Turns the rejections still without a handler into reports. */
+static void wear_report_rejections(WearEngine *engine) {
+  static const char prefix[] = "Unhandled promise rejection: ";
+  for (int i = 0; i < engine->tracked_count; i++) {
+    WearRejection *rejection = &engine->tracked[i];
+    if (engine->report_count < WEAR_MAX_REJECTIONS) {
+      const char *message = JS_ToCString(engine->ctx, rejection->reason);
+      if (message == NULL) JS_FreeValue(engine->ctx, JS_GetException(engine->ctx));
+      const char *text = message != NULL ? message : "(a value that cannot be shown)";
+      char *report = malloc(sizeof prefix + strlen(text));
+      if (report != NULL) {
+        memcpy(report, prefix, sizeof prefix - 1);
+        strcpy(report + sizeof prefix - 1, text);
+        engine->reports[engine->report_count++] = report;
+      }
+      if (message != NULL) JS_FreeCString(engine->ctx, message);
+    }
+    JS_FreeValue(engine->ctx, rejection->promise);
+    JS_FreeValue(engine->ctx, rejection->reason);
+  }
+  engine->tracked_count = 0;
 }
 
 void *wear_engine_new(void) {
@@ -88,9 +185,12 @@ void *wear_engine_new(void) {
     return NULL;
   }
   engine->deadline = UINT64_MAX;
+  engine->tracked_count = 0;
+  engine->report_count = 0;
   engine->rt = JS_NewRuntime();
   JS_SetMemoryLimit(engine->rt, WEAR_MEMORY_LIMIT_BYTES);
   JS_SetInterruptHandler(engine->rt, wear_interrupt, &engine->deadline);
+  JS_SetHostPromiseRejectionTracker(engine->rt, wear_track_rejection, engine);
   engine->ctx = JS_NewContext(engine->rt);
   JSValue global = JS_GetGlobalObject(engine->ctx);
   JS_SetPropertyStr(engine->ctx, global, "__wearHost",
@@ -101,47 +201,211 @@ void *wear_engine_new(void) {
 
 void wear_engine_free(void *ptr) {
   WearEngine *engine = (WearEngine *)ptr;
+  /* The tracked values hold objects of the context: freed first. */
+  for (int i = 0; i < engine->tracked_count; i++) {
+    JS_FreeValue(engine->ctx, engine->tracked[i].promise);
+    JS_FreeValue(engine->ctx, engine->tracked[i].reason);
+  }
+  for (int i = 0; i < engine->report_count; i++) free(engine->reports[i]);
   JS_FreeContext(engine->ctx);
   JS_FreeRuntime(engine->rt);
   free(engine);
 }
 
-static void run_pending_jobs(WearEngine *engine) {
-  JSContext *job_ctx;
-  while (JS_ExecutePendingJob(engine->rt, &job_ctx) > 0) {
-  }
+char *wear_engine_take_rejection(void *ptr) {
+  WearEngine *engine = (WearEngine *)ptr;
+  if (engine == NULL || engine->report_count == 0) return NULL;
+  char *report = engine->reports[0];
+  engine->report_count--;
+  memmove(engine->reports, engine->reports + 1, sizeof(char *) * (size_t)engine->report_count);
+  return report;
 }
 
-char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
-  WearEngine *engine = (WearEngine *)ptr;
-  /* QuickJS measures its stack-overflow limit from the thread that last
-   * anchored the stack top. The shell evaluates on one thread of its own
-   * (WearJsThread), but the engine is created and could be called elsewhere,
-   * so re-anchor on every entry; otherwise an eval on another thread fails as
-   * a stack overflow (see JS_UpdateStackTop in quickjs.h). The limit is set
-   * from the same point, for the thread that runs this call. */
+/* Starts an entry into the engine on the calling thread. QuickJS measures its
+ * stack-overflow limit from the thread that last anchored the stack top. The
+ * shell enters on one thread of its own (WearJsThread), but the engine is
+ * created and could be called elsewhere, so the anchor is taken on every
+ * entry; otherwise an entry on another thread fails as a stack overflow (see
+ * JS_UpdateStackTop in quickjs.h). The limit is set from the same point, for
+ * the thread that runs this entry, and the entry gets a deadline of its own. */
+static void wear_enter(WearEngine *engine) {
   JS_SetMaxStackSize(engine->rt, wear_stack_limit());
   JS_UpdateStackTop(engine->rt);
   engine->deadline = monotonic_ns() + WEAR_EVAL_LIMIT_NS;
-  JSValue result = JS_Eval(engine->ctx, code, strlen(code), filename, JS_EVAL_TYPE_GLOBAL);
-  char *error = NULL;
-  if (JS_IsException(result)) {
-    JSValue exception = JS_GetException(engine->ctx);
+}
+
+/* Turns the exception of a failed entry into a malloc'd message, or returns
+ * NULL when result is not an exception. Given JS_EXCEPTION, it reads the
+ * exception pending on the context. The exception is freed. Once the deadline
+ * has passed the message is the limit message, whatever the engine threw. */
+static char *wear_take_error(WearEngine *engine, JSValue result) {
+  if (!JS_IsException(result)) return NULL;
+  JSValue exception = JS_GetException(engine->ctx);
+  char *error;
+  if (wear_past_deadline(engine)) {
+    error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+  } else {
     const char *message = JS_ToCString(engine->ctx, exception);
     if (message == NULL) {
-      /* Interrupts and out-of-memory errors may not stringify. */
+      /* Out-of-memory errors may not stringify; neither may a thrown value
+       * whose conversion throws. */
       JS_FreeValue(engine->ctx, JS_GetException(engine->ctx));
-      error = strdup(monotonic_ns() > engine->deadline
-                         ? "script exceeded the 10 second execution limit"
-                         : "script failed: out of memory or uncatchable error");
+      error = strdup("script failed: out of memory or uncatchable error");
     } else {
       error = strdup(message);
       JS_FreeCString(engine->ctx, message);
     }
-    JS_FreeValue(engine->ctx, exception);
   }
+  JS_FreeValue(engine->ctx, exception);
+  return error;
+}
+
+/* Runs the queued promise jobs against the deadline of the entry that
+ * queued them. A job that throws does not stop the others. The deadline is
+ * checked before each job and after each job returns: once it has passed,
+ * nothing more runs, the jobs still queued wait for the next entry, and the
+ * entry's error is the limit message unless it already had one. Then the
+ * rejections that no handler took become reports. */
+static void run_pending_jobs(WearEngine *engine, char **error) {
+  JSContext *job_ctx;
+  while (JS_IsJobPending(engine->rt)) {
+    if (wear_past_deadline(engine)) {
+      if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+      break;
+    }
+    int status = JS_ExecutePendingJob(engine->rt, &job_ctx);
+    if (status == 0) break;
+    if (status < 0) {
+      /* Reads and frees the job's exception. */
+      char *message = wear_take_error(engine, JS_EXCEPTION);
+      if (*error == NULL) {
+        *error = message;
+      } else {
+        free(message);
+      }
+    }
+    if (wear_past_deadline(engine)) {
+      if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+      break;
+    }
+  }
+  wear_report_rejections(engine);
+}
+
+char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
+  WearEngine *engine = (WearEngine *)ptr;
+  wear_enter(engine);
+  JSValue result = JS_Eval(engine->ctx, code, strlen(code), filename, JS_EVAL_TYPE_GLOBAL);
+  char *error = wear_take_error(engine, result);
   JS_FreeValue(engine->ctx, result);
   /* Pending promise jobs count against the same deadline. */
-  run_pending_jobs(engine);
+  run_pending_jobs(engine, &error);
+  return error;
+}
+
+/* At most this many arguments per call; the entry points take up to four. */
+#define WEAR_CALL_MAX_ARGS 8
+
+struct wear_call {
+  WearEngine *engine;
+  JSValue global;
+  JSValue function;
+  JSValue argv[WEAR_CALL_MAX_ARGS];
+  int argc;
+  int failed; /* an argument could not be created */
+};
+
+wear_call *wear_call_begin(void *ptr, const char *name) {
+  WearEngine *engine = (WearEngine *)ptr;
+  JSContext *ctx = engine->ctx;
+  /* The lookup can run a getter of the global object, so it is an entry of
+   * its own, with the stack anchored and a deadline. */
+  wear_enter(engine);
+  JSValue global = JS_GetGlobalObject(ctx);
+  JSValue function = JS_GetPropertyStr(ctx, global, name);
+  if (JS_IsException(function)) {
+    /* A getter that threw: the name is not a function, and nothing stays
+     * pending for the next entry. */
+    JS_FreeValue(ctx, JS_GetException(ctx));
+  }
+  wear_call *call = NULL;
+  if (JS_IsFunction(ctx, function)) {
+    call = malloc(sizeof(wear_call));
+  }
+  if (call == NULL) {
+    JS_FreeValue(ctx, function);
+    JS_FreeValue(ctx, global);
+    return NULL;
+  }
+  call->engine = engine;
+  call->global = global;
+  call->function = function;
+  call->argc = 0;
+  call->failed = 0;
+  return call;
+}
+
+/* Adds an argument the call owns. A value past WEAR_CALL_MAX_ARGS, or one
+ * that could not be created, marks the call failed; nothing is added after
+ * that. */
+static void wear_call_push(wear_call *call, JSValue value) {
+  if (call->failed || JS_IsException(value) || call->argc >= WEAR_CALL_MAX_ARGS) {
+    JS_FreeValue(call->engine->ctx, value);
+    call->failed = 1;
+    return;
+  }
+  call->argv[call->argc++] = value;
+}
+
+void wear_call_string(wear_call *call, const char *utf8, size_t length) {
+  if (call == NULL) return;
+  if (utf8 == NULL && length > 0) {
+    call->failed = 1;
+    return;
+  }
+  /* JS_NewStringLen copies the bytes, so the caller's buffer may be released
+   * once this returns. An empty Swift string may have no base address. */
+  wear_call_push(call, JS_NewStringLen(call->engine->ctx, utf8 != NULL ? utf8 : "", length));
+}
+
+void wear_call_number(wear_call *call, double value) {
+  if (call == NULL) return;
+  wear_call_push(call, JS_NewFloat64(call->engine->ctx, value));
+}
+
+void wear_call_bool(wear_call *call, int value) {
+  if (call == NULL) return;
+  wear_call_push(call, JS_NewBool(call->engine->ctx, value != 0));
+}
+
+void wear_call_undefined(wear_call *call) {
+  if (call == NULL) return;
+  wear_call_push(call, JS_UNDEFINED);
+}
+
+char *wear_call_invoke(wear_call *call) {
+  if (call == NULL) return NULL;
+  WearEngine *engine = call->engine;
+  JSContext *ctx = engine->ctx;
+  wear_enter(engine);
+  char *error;
+  if (call->failed) {
+    /* Clears the exception of an argument that could not be created. */
+    JS_FreeValue(ctx, JS_GetException(ctx));
+    error = strdup("call arguments could not be created");
+  } else {
+    /* this is the global object, as for a sloppy-mode call through the
+     * global name. JS_Call takes ownership of none of its values. */
+    JSValue result = JS_Call(ctx, call->function, call->global, call->argc,
+                             (JSValueConst *)call->argv);
+    error = wear_take_error(engine, result);
+    JS_FreeValue(ctx, result);
+  }
+  for (int i = 0; i < call->argc; i++) JS_FreeValue(ctx, call->argv[i]);
+  JS_FreeValue(ctx, call->function);
+  JS_FreeValue(ctx, call->global);
+  free(call);
+  /* Pending promise jobs count against the same deadline. */
+  run_pending_jobs(engine, &error);
   return error;
 }

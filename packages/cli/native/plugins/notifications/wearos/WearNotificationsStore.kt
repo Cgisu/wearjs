@@ -160,7 +160,6 @@ class WearNotificationsStore(private val file: File?, initial: List<WearNotifica
 
   companion object {
     const val MAX_PENDING = 64
-    const val PENDING_LIMIT_MESSAGE = "Notifications.schedule failed: at most 64 notifications can be pending"
 
     /** Reads the file; a missing or damaged file is an empty list. */
     fun load(file: File): WearNotificationsStore {

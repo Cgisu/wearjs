@@ -471,12 +471,12 @@ A `watchos` or `wearos` factory returned a promise. Make the factory synchronous
 ```
 
 ```text message
-<plugin>.<method> is not implemented on watchos
+<plugin>.<method> is not implemented on <platform>
 ```
 
 A rejected call carries a `code` next to the message: `DISABLED` for the first of these, `NOT_IMPLEMENTED` for the second ([Plugins](plugins.md#writing-a-native-plugin)).
 
-The shell has no handler by that name: a custom plugin needs a handler in `AppPlugins.swift` or `AppPlugins.kt`. The same message appears with `wearos`.
+The shell has no handler by that name: a custom plugin needs a handler in `AppPlugins.swift` or `AppPlugins.kt`. `<platform>` is `watchos` or `wearos`.
 
 ```text message
 PhoneLink.send failed: the phone is not reachable

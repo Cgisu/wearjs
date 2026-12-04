@@ -4,13 +4,7 @@
  * SwiftUI renderer.
  */
 
-import { normalizeAllowList } from '../network-policy'
-import {
-  DEFAULT_CAPABILITIES,
-  capabilityFlags,
-  disabledPlugins,
-  type ShellCapabilities,
-} from './capabilities'
+import { DEFAULT_CAPABILITIES, capabilityFlags, type ShellCapabilities } from './capabilities'
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { swiftSymbolCases } from './icon-table'
 import { readNativeFile, renderNativeFile } from './native-files'
@@ -50,24 +44,14 @@ export const renderModelSwift = readNativeFile('watchos/Sources/RenderModel.swif
 
 export const appPluginsSwift = readNativeFile('watchos/Native/AppPlugins.swift')
 
-export const wearRuntimeSwift = (
-  capabilities: ShellCapabilities = DEFAULT_CAPABILITIES,
-  allowedHosts: string[] = [],
-): string =>
+/**
+ * The runtime. Its only project-dependent text is which built-in plugins it
+ * registers; the network allow list, the disabled plugins and the protocol
+ * versions come from the generated constants (shell-constants.ts).
+ */
+export const wearRuntimeSwift = (capabilities: ShellCapabilities = DEFAULT_CAPABILITIES): string =>
   renderNativeFile('watchos/Sources/WearRuntime.swift', {
     flags: capabilityFlags(capabilities),
-    tokens: {
-      NETWORK_ALLOW: JSON.stringify(normalizeAllowList(allowedHosts)),
-      DISABLED_PLUGINS:
-        disabledPlugins(capabilities).length === 0
-          ? '[:]'
-          : `[${disabledPlugins(capabilities)
-              .map(
-                ([plugin, capability]) =>
-                  `${JSON.stringify(plugin)}: ${JSON.stringify(capability)}`,
-              )
-              .join(', ')}]`,
-    },
   })
 
 /// The decisions about a snapshot the JS app saved for a relaunch, and the

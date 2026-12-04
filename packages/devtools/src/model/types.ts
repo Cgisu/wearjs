@@ -124,10 +124,31 @@ export interface HelloInfo {
   readonly at: number
 }
 
+/**
+ * Whether the app and these tools speak the same protocols. `devtools`: the
+ * event and command stream differs, so the session's later events are
+ * ignored and commands are refused. `schema`: the render tree differs, so
+ * events are recorded but the tree and the preview are not shown.
+ */
+export type Compatibility =
+  | { readonly ok: true }
+  | {
+      readonly ok: false
+      readonly protocol: 'devtools' | 'schema'
+      /** The version the app speaks. */
+      readonly app: number
+      /** The version these tools speak. */
+      readonly tools: number
+      /** One line for a banner across the panels and for a refused command. */
+      readonly message: string
+    }
+
 export interface ConnectionState {
   /** `connected` once a `hello` has arrived. */
   readonly status: 'waiting' | 'connected'
   readonly hello?: HelloInfo
+  /** From the last `hello`; `{ ok: true }` before the first. */
+  readonly compatibility: Compatibility
 }
 
 export interface RenderSummary {

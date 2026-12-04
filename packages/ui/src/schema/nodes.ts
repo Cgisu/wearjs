@@ -11,9 +11,14 @@
  *   breaking change.
  */
 
+import { WEAR_VERSIONS } from '@wearjs/core'
 import type { IconName } from './icons'
 
-export const SCHEMA_VERSION = 1
+/**
+ * The version of this schema (`WEAR_VERSIONS.schema` of `@wearjs/core`). A
+ * renderer draws a payload only when its `version` equals this number.
+ */
+export const SCHEMA_VERSION: number = WEAR_VERSIONS.schema
 
 /** Semantic colors — each renderer maps them to platform palettes. */
 export const GLANCE_COLORS = [
@@ -285,8 +290,7 @@ export interface RenderPayload {
   renderId?: number
   /**
    * Number of screens below this one on the navigation stack (0 at the root).
-   * Renderers use it to mirror the stack with native navigation; absent from
-   * older apps.
+   * Renderers use it to mirror the stack with native navigation.
    */
   depth?: number
 }
@@ -297,7 +301,10 @@ export interface ActionPayload {
   handlerId: string
   /** e.g. the selected list item id. */
   value?: string
-  /** The `renderId` of the render this action came from, when the shell sent one. */
+  /**
+   * The `renderId` of the render this action came from. An action without
+   * one is dropped as stale.
+   */
   renderId?: number
 }
 

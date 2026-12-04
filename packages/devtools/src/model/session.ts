@@ -8,11 +8,14 @@ import type {
   RenderEvent,
   StateEvent,
 } from '@wearjs/core/devtools'
+import { DEVTOOLS_PROTOCOL_VERSION } from '@wearjs/core/devtools'
+import { SCHEMA_VERSION } from '@wearjs/ui'
 import { parseStack } from './format'
 import { buildTree, countNodes } from './tree'
 import type {
   ActionEntry,
   BridgeCall,
+  Compatibility,
   BridgeModel,
   BridgeNativeEvent,
   ConsoleEntry,
@@ -64,9 +67,37 @@ const EMPTY_PERFORMANCE: PerformanceStats = {
   maxDurationMs: 0,
 }
 
+/**
+ * Whether an app that speaks `protocolVersion` and `schemaVersion` can be
+ * inspected by these tools: equal numbers only.
+ */
+export const compatibilityOf = (protocolVersion: number, schemaVersion: number): Compatibility => {
+  if (protocolVersion !== DEVTOOLS_PROTOCOL_VERSION) {
+    return {
+      ok: false,
+      protocol: 'devtools',
+      app: protocolVersion,
+      tools: DEVTOOLS_PROTOCOL_VERSION,
+      message:
+        `This app speaks developer-tools protocol ${protocolVersion}; these tools speak ${DEVTOOLS_PROTOCOL_VERSION}. ` +
+        "Use the tools of the wear.js version the app was built with, or update the project's @wearjs packages and rebuild.",
+    }
+  }
+  if (schemaVersion !== SCHEMA_VERSION) {
+    return {
+      ok: false,
+      protocol: 'schema',
+      app: schemaVersion,
+      tools: SCHEMA_VERSION,
+      message: `This app renders schema version ${schemaVersion}; these tools read ${SCHEMA_VERSION}. The tree and the preview are not shown.`,
+    }
+  }
+  return { ok: true }
+}
+
 const initial = (): SessionSnapshot => ({
   version: 0,
-  connection: { status: 'waiting' },
+  connection: { status: 'waiting', compatibility: { ok: true } },
   eventCount: 0,
   latestAt: 0,
   unknownEvents: 0,
@@ -145,19 +176,24 @@ export function createSession(options: SessionOptions = {}): Session {
     return { capabilities }
   }
 
-  const onHello = (event: HelloEvent): Partial<SessionSnapshot> => ({
-    connection: {
-      status: 'connected',
-      hello: {
-        appId: typeof event.appId === 'string' ? event.appId : undefined,
-        platform: str(event.platform, 'unknown'),
-        protocolVersion: num(event.protocolVersion),
-        schemaVersion: num(event.schemaVersion),
-        ...capabilitiesOf(event.capabilities),
-        at: event.at,
+  const onHello = (event: HelloEvent): Partial<SessionSnapshot> => {
+    const protocolVersion = num(event.protocolVersion)
+    const schemaVersion = num(event.schemaVersion)
+    return {
+      connection: {
+        status: 'connected',
+        hello: {
+          appId: typeof event.appId === 'string' ? event.appId : undefined,
+          platform: str(event.platform, 'unknown'),
+          protocolVersion,
+          schemaVersion,
+          ...capabilitiesOf(event.capabilities),
+          at: event.at,
+        },
+        compatibility: compatibilityOf(protocolVersion, schemaVersion),
       },
-    },
-  })
+    }
+  }
 
   const onRender = (event: RenderEvent): Partial<SessionSnapshot> => {
     const tree = buildTree(
@@ -363,6 +399,18 @@ export function createSession(options: SessionOptions = {}): Session {
 
   const apply = (event: unknown): void => {
     const known = isEventShape(event)
+    // A session that speaks another developer-tools protocol is read up to
+    // its hello only: what follows cannot be trusted to mean what it says.
+    const compatibility = snapshot.connection.compatibility
+    if (
+      known &&
+      event.type !== 'hello' &&
+      !compatibility.ok &&
+      compatibility.protocol === 'devtools'
+    ) {
+      update({ eventCount: snapshot.eventCount + 1 })
+      return
+    }
     let part: Partial<SessionSnapshot> | undefined
     if (known) {
       latestAt = Math.max(latestAt, event.at)

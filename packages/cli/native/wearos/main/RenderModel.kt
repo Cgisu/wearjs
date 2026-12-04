@@ -144,7 +144,7 @@ data class RenderPayload(
 ) {
   companion object {
     /** The highest render-tree schema version this shell can draw. */
-    const val SUPPORTED_VERSION = 1
+    const val SUPPORTED_VERSION = WearGenerated.SCHEMA_VERSION
 
     fun parse(json: String): RenderPayload? {
       return try {
@@ -327,6 +327,15 @@ class RenderModel {
 
   fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
     runtime?.sendAction(handlerId, value, renderId)
+  }
+
+  /** The protocol the script reported it does not share with this shell, if any; the mismatch screen reads it. */
+  val incompatibleProtocol = mutableStateOf<String?>(null)
+
+  /** Records that the script speaks another version of [protocol] and logs [line]. Main thread. */
+  fun recordIncompatible(protocol: String, line: String) {
+    incompatibleProtocol.value = protocol
+    android.util.Log.e("wear", line)
   }
 
   /** Runs the shown screen's primary action; false when the screen has none. */

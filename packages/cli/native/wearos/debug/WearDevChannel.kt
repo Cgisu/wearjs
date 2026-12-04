@@ -86,7 +86,6 @@ data class DevChannelConfig(val server: String, val token: String, val clientId:
 
 /** Routes and bodies of the dev server's device protocol. */
 object DevProtocol {
-  const val VERSION = 1
   const val POLL_SECONDS = 25
   const val HELLO = "/__wear/device/hello"
   const val EVENTS = "/__wear/device/events"
@@ -109,6 +108,8 @@ object DevProtocol {
    * [bundle] is the id of the build the running script was loaded from by a
    * reload; it is left out while the app runs its built-in bundle. The server
    * uses it to bring a session that connects with an older script up to date.
+   * `shell` is the fingerprint of the native project this build was made from;
+   * the server reloads a script only into an app whose fingerprint matches.
    */
   fun helloBody(clientId: String, appId: String, name: String, bundle: String? = null): String {
     val body = JSONObject()
@@ -116,7 +117,8 @@ object DevProtocol {
       .put("platform", "wearos")
       .put("appId", appId)
       .put("name", name)
-      .put("protocolVersion", VERSION)
+      .put("protocolVersion", WearGenerated.DEVTOOLS_VERSION)
+      .put("shell", WEAR_SHELL_FINGERPRINT)
     if (bundle != null) body.put("bundle", bundle)
     return body.toString()
   }
@@ -625,6 +627,7 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
     mainHandler.post {
       model.payload.value = null
       model.levels.value = emptyList()
+      model.incompatibleProtocol.value = null
     }
     newScope()
     evaluateAsset("bootstrap.js")
@@ -638,5 +641,5 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
   }
 }
 
-private const val RELOAD_FAILED =
-  """{"version":1,"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"""
+private val RELOAD_FAILED =
+  """{"version":${WearGenerated.SCHEMA_VERSION},"screen":{"title":"Reload failed","body":[{"type":"text","value":"The new script did not load. Fix the error and save again.","role":"body"}]},"canGoBack":false}"""

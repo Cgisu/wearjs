@@ -1,4 +1,5 @@
-import { createBridgePlugin, invalidArgument, pluginError, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, invalidArgument, registerPlugin } from '@wearjs/core'
+import { SPEECH_FAILURES } from './failures'
 
 /**
  * - `speech` — the watch can turn text into speech
@@ -79,14 +80,6 @@ export const CUE_TONES: Readonly<Record<SpeechCue, readonly Tone[]>> = {
     { hz: 1760, ms: 150 },
   ],
 }
-
-export const SPEECH_MESSAGES = {
-  noEngine: 'Speech.speak failed: this watch has no text-to-speech engine',
-  noVoice: (language: string) => `Speech.speak failed: no voice for ${language}`,
-  notReady: 'Speech.speak failed: the text-to-speech engine is not ready',
-  noOutput: 'Speech.speak failed: no audio output',
-  cueNoOutput: 'Speech.playCue failed: no audio output',
-} as const
 
 /** Language tags of the form `en`, `en-US`, `zh-Hant-TW`. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/
@@ -185,8 +178,8 @@ export class DevSpeech implements SpeechPlugin {
 
   async speak(options: SpeakOptions): Promise<SpeakResult> {
     const args = speakArgs(options)
-    if (!this.availability.speech) throw pluginError(SPEECH_MESSAGES.noEngine)
-    if (!this.availability.sound) throw pluginError(SPEECH_MESSAGES.noOutput)
+    if (!this.availability.speech) throw SPEECH_FAILURES.error('noEngine')
+    if (!this.availability.sound) throw SPEECH_FAILURES.error('noOutput')
     this.interrupt()
     this.spoken.push(args)
     return new Promise<SpeakResult>(resolve => {
@@ -217,7 +210,9 @@ export class DevSpeech implements SpeechPlugin {
 
   async playCue(options: { cue: SpeechCue }): Promise<void> {
     cueTones(options?.cue)
-    if (!this.availability.sound) throw pluginError(SPEECH_MESSAGES.cueNoOutput)
+    // A watch plays a cue as tones, so its failure names playTones.
+    if (!this.availability.sound)
+      throw SPEECH_FAILURES.error('cueNoOutput', { method: 'playTones' })
     this.cues.push(options.cue)
   }
 
@@ -234,3 +229,5 @@ export const Speech = registerPlugin<SpeechPlugin>('Speech', {
   wearos: () => new BridgeSpeech(),
   dev: () => new DevSpeech(),
 })
+
+export { SPEECH_FAILURES } from './failures'

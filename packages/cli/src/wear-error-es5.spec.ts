@@ -1,6 +1,7 @@
 import { buildSync } from 'esbuild'
 import * as path from 'path'
 import * as vm from 'vm'
+import { WEAR_VERSIONS } from '@wearjs/core'
 import { lowerToEs5 } from './commands/sync'
 
 /**
@@ -21,6 +22,7 @@ import {
   registerPlugin,
 } from '@wearjs/core'
 import { SecureStorageError } from '@wearjs/plugin-secure-storage'
+import { fakeHost } from './test-support/fake-host'
 
 const results = []
 const record = (name, error, Class) =>
@@ -43,10 +45,19 @@ try {
 record('unimplemented', new UnimplementedError('Health', 'wearos'), UnimplementedError)
 record('secureStorage', new SecureStorageError('SecureStorage.get: key must be a string'), SecureStorageError)
 
-const globals = { WearAndroidBridge: { postMessage: json => (globals.last = JSON.parse(json)) } }
+const globals = { WearAndroidBridge: fakeHost(request => (globals.last = request)) }
 const bridge = createNativeBridge(globals, 'wearos')
 bridge.call('Location', 'getCurrentPosition').then(undefined, error => record('native', error, WearError))
-globals.__wearNativeResponse(globals.last.callbackId, undefined, 'denied', 'PERMISSION_DENIED')
+results.push({ name: 'request', request: globals.last })
+globals.__wearNativeResponse(globals.last.callbackId, undefined, 'PERMISSION_DENIED', 'denied')
+
+const older = { WearAndroidBridge: fakeHost(() => undefined, 1) }
+try {
+  createNativeBridge(older, 'wearos')
+} catch (error) {
+  record('incompatible', error, WearError)
+  results.push({ name: 'told', calls: older.WearAndroidBridge.incompatibleCalls })
+}
 
 const Thing = registerPlugin('Thing', { wearos: () => ({ ping: () => 'pong' }) })
 results.push({ name: 'plugin', value: typeof Thing.ping })
@@ -80,6 +91,8 @@ const bundle = (): string =>
 
 interface Result {
   name: string
+  request?: unknown
+  calls?: unknown
   isWearError?: boolean
   isClass?: boolean
   code?: string
@@ -152,6 +165,34 @@ describe('WearError after the ES5 lowering of wear sync', () => {
       code: 'NOT_IMPLEMENTED',
       errorName: 'UnimplementedError',
       message: expect.stringContaining('only has a development implementation'),
+    })
+  })
+
+  it('sends a request as four strings to a host of its bridge version', () => {
+    expect(byName('request')).toEqual({
+      name: 'request',
+      request: {
+        callbackId: 'Location.getCurrentPosition.1',
+        plugin: 'Location',
+        method: 'getCurrentPosition',
+        argsJson: '{}',
+        args: {},
+      },
+    })
+  })
+
+  it('refuses a shell of another bridge version and tells it', () => {
+    expect(byName('incompatible')).toMatchObject({
+      isWearError: true,
+      isClass: true,
+      code: 'INCOMPATIBLE_SHELL',
+      message: expect.stringContaining(
+        `The app script speaks bridge protocol ${WEAR_VERSIONS.bridge} and the native shell speaks 1.`,
+      ),
+    })
+    expect(byName('told')).toEqual({
+      name: 'told',
+      calls: [['bridge', String(WEAR_VERSIONS.bridge)]],
     })
   })
 

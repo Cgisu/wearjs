@@ -21,7 +21,7 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
   private var endRequested = false
   private var countdown: DispatchWorkItem?
   /// The `start` call that waits for the session to begin.
-  private var pendingStart: ((String?, String?) -> Void)?
+  private var pendingStart: (WearCompletion)?
   private var emitter: ((String, [String: Any]) -> Void)?
 
   /// Called by the runtime when it registers the plugin.
@@ -72,7 +72,7 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     DispatchQueue.main.async {
@@ -81,9 +81,9 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
       case "update": self.update(args, complete)
       case "end":
         self.end()
-        complete(nil, nil)
-      case "getState": complete(Self.json(self.stateObject()), nil)
-      default: complete(nil, "Sessions.\(method) is not supported")
+        complete(.ok)
+      case "getState": complete(.json(Self.json(self.stateObject())))
+      default: complete(.fail(.notImplemented, "Sessions.\(method) is not supported"))
       }
     }
   }
@@ -92,13 +92,13 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
     (args[key] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
   }
 
-  private func start(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func start(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard WKApplication.shared().applicationState == .active else {
-      complete(nil, "Sessions.start failed: the app must be in front")
+      complete(.fail(.nativeError, "Sessions.start failed: the app must be in front"))
       return
     }
     guard session == nil else {
-      complete(nil, "Sessions.start failed: a session is already running")
+      complete(.fail(.nativeError, "Sessions.start failed: a session is already running"))
       return
     }
     title = args["title"] as? String ?? ""
@@ -113,9 +113,9 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
     created.start()
   }
 
-  private func update(_ args: [String: Any], _ complete: @escaping (String?, String?) -> Void) {
+  private func update(_ args: [String: Any], _ complete: @escaping WearCompletion) {
     guard session != nil else {
-      complete(nil, "Sessions.update failed: no session is running")
+      complete(.fail(.nativeError, "Sessions.update failed: no session is running"))
       return
     }
     if let newTitle = args["title"] as? String { title = newTitle }
@@ -123,7 +123,7 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
       endsAt = newEnd
       scheduleCountdown()
     }
-    complete(Self.json(stateObject()), nil)
+    complete(.json(Self.json(stateObject())))
   }
 
   private func end() {
@@ -151,7 +151,7 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
       self.scheduleCountdown()
       let waiting = self.pendingStart
       self.pendingStart = nil
-      waiting?(Self.json(self.stateObject()), nil)
+      waiting?(.json(Self.json(self.stateObject())))
     }
   }
 
@@ -180,7 +180,8 @@ final class WearSessions: NSObject, WKExtendedRuntimeSessionDelegate {
       self.expiresAt = nil
       self.endRequested = false
       if let waiting = waiting {
-        waiting(nil, "Sessions.start failed: \(ended.message ?? "the session could not start (\(ended.reason))")")
+        let reason = ended.message ?? "the session could not start (\(ended.reason))"
+        waiting(.fail(.nativeError, "Sessions.start failed: \(reason)"))
         return
       }
       var data: [String: Any] = ["reason": ended.reason]

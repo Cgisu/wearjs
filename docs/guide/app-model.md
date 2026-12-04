@@ -274,10 +274,10 @@ If a screen function throws, or returns a tree that cannot be sent (two buttons 
 
 Each render that is sent has its own table of handlers, and the shell sends the `renderId` of the tree the user tapped with every action. The runtime keeps the tables of the last four renders it sent. A render that sends nothing does not count, so updates that change nothing on screen, such as a stream of samples the screen does not show, do not age out the tree the user sees. An action is dropped, and not run, when:
 
-- its render is older than those four, or its `renderId` is unknown; or
+- its render is older than those four, or its `renderId` is missing or unknown; or
 - its screen is no longer on top of the stack.
 
-The second rule is what stops the second tap of a double tap from repeating a navigation. An action from a shell that sends no `renderId` runs against the latest render. An action whose handler id is not in the table does nothing.
+The second rule is what stops the second tap of a double tap from repeating a navigation. An action whose handler id is not in the table does nothing.
 
 ## Next
 

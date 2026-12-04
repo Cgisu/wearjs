@@ -8,7 +8,7 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 
 - Functions: [`normalizeNotification`](#normalizenotification), [`normalizeSchedule`](#normalizeschedule)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
-- Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`PENDING_LIMIT_MESSAGE`](#pending_limit_message)
+- Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
 - Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
 - Types: [`NotificationPriority`](#notificationpriority), [`NotificationsEvent`](#notificationsevent), [`PermissionState`](#permissionstate)
 
@@ -124,14 +124,24 @@ const Notifications: NotificationsPlugin
 
 The `Notifications` plugin: [`BridgeNotifications`](#bridgenotifications) on watchOS and Wear OS, [`DevNotifications`](#devnotifications) in development.
 
-### `PENDING_LIMIT_MESSAGE`
+### `NOTIFICATIONS_FAILURES`
 
 ```ts
-const PENDING_LIMIT_MESSAGE =
-  'Notifications.schedule failed: at most 64 notifications can be pending'
+const NOTIFICATIONS_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'requestPermissionsFailed'
+  | 'noScreen'
+  | 'failed'
+  | 'pushDisabled'
+  | 'pendingLimit'
+  | 'needsIdAndTitle'
+  | 'scheduleFailed'
+  | 'pushFailed'
+  | 'pushTimeout'
+>
 ```
 
-The rejection of `schedule` past [`MAX_PENDING`](#max_pending); the shells use the same text.
+The failures of the `Notifications` plugin, with the code each one has on every platform.
 
 ## Interfaces
 

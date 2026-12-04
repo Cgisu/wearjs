@@ -9,6 +9,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The bridge protocol is version 2 (`WEAR_VERSIONS.bridge`). A request is
+  four strings, `postMessage(callbackId, plugin, method, argsJson)`, instead
+  of one JSON envelope; `BridgeRequest` is removed and
+  `BridgeTransport.post` takes the four strings. The shell answers with
+  `__wearNativeResponse(callbackId, dataJson, errorCode, errorMessage)`: the
+  code comes before the message, and an answer is a failure when its
+  `errorCode` is a string. A code outside `BRIDGE_ERROR_CODES` rejects with
+  `INVALID_RESPONSE` instead of `NATIVE_ERROR`. Migration: a custom host
+  reads `postMessage(callbackId, plugin, method, argsJson)` and answers a
+  failure with `__wearNativeResponse(id, undefined, code, message)`; a
+  success with `__wearNativeResponse(id, dataJson)`.
+- A failure without a code no longer gets one from its wording:
+  `codeOfMessage` and `pluginError` are removed from `@wearjs/core`, and
+  every shell sends the code with the failure. Migration: build a plugin's
+  failures with `defineFailures(plugin, specs)` and `table.error(id, params)`,
+  or `new WearError(message, code, { plugin, method })`.
+- The script and the shell must speak the same bridge protocol version. The
+  shell declares it as `version` on its bridge object, and the first use of
+  the bridge throws a `WearError` with the new code `INCOMPATIBLE_SHELL` when
+  the versions differ or the shell declares none, after telling the shell
+  through `incompatible(protocol, scriptVersion)`. `globalThis.__wearBridgeVersion`
+  is removed, and `getBridgeInfo()` returns `{ version, shellVersion }`
+  without `compatible`. Migration: install one version of every `@wearjs`
+  package, run `wear sync` and build the app again; read
+  `getBridgeInfo().shellVersion === getBridgeInfo().version` instead of
+  `compatible`.
+- The plugins export failure tables instead of message constants:
+  `SIGN_IN_MESSAGES` → `SIGN_IN_FAILURES`, `SPEECH_MESSAGES` →
+  `SPEECH_FAILURES`, `ATTESTATION_MESSAGES` → `ATTESTATION_FAILURES`,
+  `UNREACHABLE_MESSAGE` → `PHONE_LINK_FAILURES`, and `PENDING_LIMIT_MESSAGE`
+  → `NOTIFICATIONS_FAILURES`; each other plugin exports its own table
+  (`HEALTH_FAILURES`, `MOTION_FAILURES`, …). Migration:
+  `SPEECH_MESSAGES.noEngine` → `SPEECH_FAILURES.error('noEngine').message`,
+  `SIGN_IN_MESSAGES.cancelled(method)` →
+  `SIGN_IN_FAILURES.error('cancelled', { method }).message`,
+  `UNREACHABLE_MESSAGE` → `PHONE_LINK_FAILURES.error('unreachable').message`.
+- `DevSpeech.playCue` rejects without audio output with `method` set to
+  `playTones`, the bridge method a watch calls for a cue, as a watch does.
+  Migration: none for code that reads `code` or `message`.
+- An action that a renderer sends without a `renderId` is dropped as stale
+  instead of acting on the latest render. Migration: none for the shells, which
+  echo the `renderId`; a custom host passes the `renderId` of the render the
+  action came from.
+- `SUPPORTED_SCHEMA_VERSION` is removed from `@wearjs/preview`; the preview
+  draws a payload only when its `version` equals `SCHEMA_VERSION`, and shows
+  a mismatch message for an older version as well as a newer one.
+  Migration: compare with `SCHEMA_VERSION` of `@wearjs/ui`.
+- A snapshot's text keeps U+2028 and U+2029 as `JSON.stringify` writes them;
+  the shell hands it to the script as a string value through
+  `__wearRestore(text)`, which `bootstrap.js` defines. Migration: none.
+- watchOS: a plugin handler completes with one `WearResult`: `.ok`,
+  `.json(text)` or `.fail(code, message)`, where the code is required.
+  `WearPluginHandler`, `WearCompletion`, `WearResult` and `WearFailure` are
+  in `Sources/WearBridgeTypes.swift`; `WearErrorCode` is generated into
+  `Sources/WearGenerated.swift`. `WearError.message`, `WearError.resolve`,
+  `WearError.classify` and the wording rules are removed, and
+  `WearError.code(for:)` is `WearErrorCode.of(_:)`. Migration: in
+  `Native/AppPlugins.swift`, `complete(json, nil)` becomes
+  `complete(.json(json))`, `complete(nil, nil)` becomes `complete(.ok)`, and
+  `complete(nil, "text")` becomes `complete(.fail(.nativeError, "text"))`, or
+  the code that fits the failure.
+- watchOS: `WearRuntime.callGlobal(name, args)` takes `[WearArg]`
+  (`.string`, `.number`, `.bool`, `.undefined`) and calls the global
+  function with those values; `WearRuntime.evaluate(_:filename:generation:)`
+  is removed. Migration: pass each argument as a `WearArg`, and structured
+  data as JSON text the script parses.
+- Wear OS: a plugin handler completes with one `WearResult`:
+  `WearResult.ok`, `WearResult.json(text)` or
+  `WearResult.fail(WearErrorCode.X, message)`, where the code is required.
+  `WearPluginHandler`, `WearCompletion`, `WearResult`, `WearFailure` and
+  `wearErrorCodeOf(error)` are in `wearjs/shell/WearBridgeTypes.kt`;
+  `WearErrorCode` is generated into `wearjs/shell/WearGenerated.kt`.
+  `WearError.message`, `WearError.resolve`, `WearError.classify` and the
+  wording rules are removed, and `WearError.code(error)` is
+  `wearErrorCodeOf(error)`. Migration: in
+  `app/src/main/java/wearjs/app/AppPlugins.kt`, `complete(json, null)`
+  becomes `complete(WearResult.json(json))`, `complete(null, null)` becomes
+  `complete(WearResult.ok)`, and `complete(null, "text")` becomes
+  `complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "text"))`, or the
+  code that fits the failure.
+- Wear OS: the Rhino context factory, `wearEvaluate`, `WearScriptTimeout`
+  and `STACK_OVERFLOW_MESSAGE` move from `WearRuntime.kt` to
+  `wearjs/shell/WearEngine.kt`, with `wearCall` and `WearArg` (`Str`, `Num`,
+  `Bool`, `Undefined`); `WEAR_NETWORK_ALLOW` is
+  `WearGenerated.NETWORK_ALLOW`. Migration: none for code that does not
+  name them; app-owned code reads `WearGenerated.NETWORK_ALLOW`.
+
 - `WearError` has a documented set of codes: `CANCELLED`, `PERMISSION_DENIED`,
   `UNAVAILABLE`, `DISABLED`, `NOT_IMPLEMENTED`, `INVALID_ARGUMENT`,
   `TIMEOUT`, `NATIVE_ERROR`, and the kept `INVALID_RESPONSE`,
@@ -89,6 +176,78 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   CLI version to `reviewConfig`.
 
 ### Changed
+
+- watchOS: the shell enters the script only by evaluating a whole script
+  file (`bootstrap.js`, the developer-tools transport, the app bundle) or by
+  calling a global function with argument values: plugin answers, events,
+  timers, fetch results, the snapshot restore and developer-tools commands.
+  No script text is built from data, and a fetch body or a plugin result is
+  passed once, as a string value.
+- watchOS: `__wearHost(op, ...payloads)` passes up to six payloads, each
+  with its length, so text that holds NUL arrives whole; a plugin request is
+  four of them and reaches its handler without being parsed and written again.
+- watchOS: one time limit per entry into the engine covers the promise jobs
+  the entry queues. The drain stops at the limit, the entry reports
+  `script exceeded the 10 second execution limit` whatever text the engine
+  produced, and jobs still queued run in the next entry under its own limit.
+- watchOS: a call into the script that is asked for while another one runs
+  waits and runs after it, as an entry of its own.
+- watchOS: a promise rejection that no handler took is reported after each
+  entry, as `Unhandled promise rejection: <message>`: printed in debug
+  builds and sent as a developer-tools `error` event; release builds print
+  no script text.
+- watchOS: after the script reports that it speaks another protocol version
+  (`incompatible`), the shell logs it and drops every later bridge request
+  of that script.
+- watchOS: the network allow list, the plugins a project has not enabled, the
+  protocol versions and the bridge error codes come from the generated
+  `Sources/WearGenerated.swift`, which the unit-test target compiles too.
+- watchOS Notifications: the move of category definitions from the key
+  `wear.notifications.categories`, which no released shell wrote, is removed.
+- Wear OS: the shell enters the script only by evaluating a whole script
+  file (`bootstrap.js`, the developer-tools transport, the app bundle) or by
+  calling a global function by reference with argument values: plugin
+  answers, events, timers, fetch results, the snapshot restore and
+  developer-tools commands. No script text is built from data, and a fetch
+  body or a plugin result is passed once, as a string value.
+- Wear OS: a plugin request is four payloads of `__wearHost` and reaches its
+  handler without being parsed and written again.
+- Wear OS: promise jobs run after every entry into the engine, also after a
+  function call and after an entry that threw, under the time limit of that
+  entry; each job's start checks the limit, so a chain of jobs that queue
+  one another ends at the limit instead of running without end.
+- Wear OS: a call into the script that is asked for while another one runs
+  waits and runs after it, as an entry of its own.
+- Wear OS: a promise rejection that no handler took is reported after each
+  entry, as `Unhandled promise rejection: <reason>`, at most 32 per entry:
+  logged with its reason and sent as a developer-tools `error` event in
+  debuggable builds; release builds log no script text.
+- Wear OS: after the script reports that it speaks another protocol version
+  (`incompatible`), the shell logs it and drops every later bridge request
+  of that script.
+- Wear OS: the network allow list, the plugins a project has not enabled, the
+  protocol versions and the bridge error codes come from the generated
+  `wearjs/shell/WearGenerated.kt`.
+- `wear dev` reloads a new script only into an app built from the project's
+  native side as it is now. A development build carries a shell fingerprint,
+  a hash of every managed file of the generated project
+  (`Sources/WearShellFingerprint.swift` inside `#if DEBUG`, and
+  `app/src/debug/java/wearjs/shell/WearShellFingerprint.kt`), and sends it in
+  its device hello and, on a physical Apple Watch, as the second field of the
+  console ready line. When it differs from the value the dev server computes
+  from the project, or is missing, the app keeps its running script, the
+  terminal says that the app was built from an older native project and how
+  to rebuild it, and the session's tools get the same text as an `error`
+  event. Migration: rebuild and install the app with `wear run <platform>`
+  after a change to `wear.config.json`, a plugin package, an image or the
+  CLI; an app built by an earlier CLI sends no fingerprint and is rebuilt
+  once.
+- The dev server delivers no command to a device session that speaks another
+  developer-tools protocol (`WEAR_VERSIONS.devtools`); such a session is
+  still listed, and a command for it is answered with HTTP 409, error
+  `incompatible-session`, and the message the inspector shows.
+- `wear dev --target watchos --device` registers the watch's session with
+  `WEAR_VERSIONS.devtools` instead of a fixed number.
 
 - `@wearjs/cli` (internal): the Swift, Kotlin, C, JavaScript and resource
   sources of the generated shells are real files under
@@ -207,6 +366,38 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `WEAR_VERSIONS` in `@wearjs/core`: the bridge, render-tree schema and
+  developer-tools protocol versions of a release, the one source of
+  `BRIDGE_VERSION`, `SCHEMA_VERSION` and `DEVTOOLS_PROTOCOL_VERSION`.
+- `BRIDGE_ERROR_CODES`, `LOCAL_ERROR_CODES` and `isBridgeErrorCode` in
+  `@wearjs/core`: the codes a shell may answer with, in the order of the
+  generated native enums, and the codes only the runtime raises.
+- `defineFailures(plugin, specs)`, `formatFailure` and `BRIDGE_FAILURES` in
+  `@wearjs/core`, and a failure table in every plugin package: each failure
+  with its code, its message and where it is raised. The development
+  fallbacks build their failures from the tables, and specs check the
+  tables against the native sources, the plugins' JavaScript and the
+  fallbacks.
+- The inspector's session model reports whether an app speaks the same
+  developer-tools protocol and schema version (`connection.compatibility`),
+  and ignores the events after the hello of an app with another
+  developer-tools protocol.
+- The inspector shows a banner across its panels when the app speaks
+  another developer-tools protocol or render-tree schema, with the reason
+  and what to do. For another developer-tools protocol every panel says that
+  the tools cannot read the app, Refresh is off and no command is sent; for
+  another schema the Tree panel shows the message instead of a tree. The
+  same holds in the dev page, the Chrome panel and the editor extension, and
+  for a recorded session when it is opened. `@wearjs/devtools/model` exports
+  `compatibilityOf`, `commandsAllowed` and `treeShown`.
+- The watchOS runtime runs in the test suite without a simulator: a spec in
+  the CLI builds the generated runtime, its shim and QuickJS for macOS and
+  runs an app through it: bridge calls that succeed, calls that fail with
+  their codes, text with separators and an emoji, 300 awaited calls, a timer,
+  a tap, an unhandled rejection, and a chain of promise jobs at a lowered
+  time limit. CI runs it on macOS.
+- The Wear OS emulator check has a step for 2,000 awaited plugin calls, an
+  unhandled rejection and a chain of promise jobs that the time limit stops.
 - `pnpm test:emulator:wearos` (`e2e/emulator/wearos.mjs`): a check that
   builds the Wear OS shell from `wear init` projects, installs it on a running
   Wear OS emulator with `wear run`, and drives it with adb. A probe app

@@ -196,12 +196,4 @@ class WearSnapshotTest {
     scroll.forget(1)
     assertEquals(listOf(ScrollPosition(6, 1), ScrollPosition(2, 7)), scroll.positions())
   }
-
-  @Test
-  fun theRestoreScriptCarriesTheTextAsAStringLiteral() {
-    val script = WearSnapshot.restoreScript("{\"a\":\"line\u2028end\"}")
-    assertTrue(script.startsWith("try { globalThis.__WEAR_RESTORE__ = JSON.parse(\""))
-    assertTrue(script.endsWith(") } catch (e) {}"))
-    assertFalse(script.contains("\u2028"))
-  }
 }

@@ -105,11 +105,6 @@ class WearPhoneLinkCodecTest {
   }
 
   @Test
-  fun theUnreachableAnswerIsTheSameTextAsOnWatchOs() {
-    assertEquals("PhoneLink.send failed: the phone is not reachable", WearPhoneLinkCodec.UNREACHABLE)
-  }
-
-  @Test
   fun aTransferUsesTheMessageTextsOfTheJsPlugin() {
     assertEquals(
       "PhoneLink.transfer needs a message that is a JSON object",

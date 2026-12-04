@@ -24,7 +24,6 @@ import {
   IMAGE_SRC_PATTERN,
   PREVIEW_CSS,
   RENDERED_NODE_TYPES,
-  SUPPORTED_SCHEMA_VERSION,
   renderPreview,
   toHtml,
   type PreviewNode,
@@ -64,8 +63,7 @@ const resolve = (root: RenderPayload, path: string): unknown =>
   }, root.screen)
 
 describe('constants stay in step with the schema', () => {
-  it('pins the supported version and the reserved back id', () => {
-    expect(SUPPORTED_SCHEMA_VERSION).toBe(SCHEMA_VERSION)
+  it('pins the reserved back id', () => {
     expect(BACK_HANDLER).toBe(BACK_ACTION)
   })
 
@@ -413,12 +411,15 @@ describe('fallbacks and frames', () => {
     ])
   })
 
-  it('replaces the tree with an update message for a newer version', () => {
-    const tree = renderPreview({ ...payload, version: SUPPORTED_SCHEMA_VERSION + 1 }, options)
-    expect(byClass(tree, 'wear-update-message')).toHaveLength(1)
-    expect(textOf(tree)).toContain('Update @wearjs/preview')
-    expect(all(tree).filter(n => n.path)).toHaveLength(0)
-  })
+  it.each([SCHEMA_VERSION + 1, SCHEMA_VERSION - 1])(
+    'replaces the tree with a mismatch message for schema version %p',
+    version => {
+      const tree = renderPreview({ ...payload, version }, options)
+      expect(byClass(tree, 'wear-update-message')).toHaveLength(1)
+      expect(textOf(tree)).toContain('Install one version of every @wearjs package')
+      expect(all(tree).filter(n => n.path)).toHaveLength(0)
+    },
+  )
 
   it('produces skin and shape classes and sizes for both skins', () => {
     const rect = renderPreview(payload, { skin: 'watchos', size: 'watchos-41' })

@@ -36,20 +36,20 @@ class WearAttestationSource(private val context: Context) {
   private var generation = 0
   private var stopped = false
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     main.post {
       if (stopped) {
-        complete(null, WearAttestationModel.closing(method))
+        complete(WearResult.Failure(WearAttestationModel.closing(method)))
         return@post
       }
       when (method) {
-        "getAvailability" -> complete(WearAttestationModel.availabilityJson(integrityManager() != null), null)
+        "getAvailability" -> complete(WearResult.json(WearAttestationModel.availabilityJson(integrityManager() != null)))
         "prepare" -> prepare(args, complete)
         "assert" -> requestAssertion(args, complete)
         // App Attest keys and DeviceCheck tokens exist on watchOS only.
-        "createKey", "attestKey", "getDeviceToken" -> complete(null, WearAttestationModel.notAvailable(method))
-        else -> complete(null, "Attestation.$method is not supported")
+        "createKey", "attestKey", "getDeviceToken" -> complete(WearResult.Failure(WearAttestationModel.notAvailable(method)))
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Attestation.$method is not supported"))
       }
     }
   }
@@ -90,16 +90,16 @@ class WearAttestationSource(private val context: Context) {
     else -> null
   }
 
-  private fun prepare(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun prepare(args: JSONObject, complete: WearCompletion) {
     // Twenty digits pass the JavaScript check and can still exceed a Long.
     val number = WearAttestationModel.projectDigits(args)?.let { WearAttestationModel.projectNumber(it) }
     if (number == null) {
-      complete(null, WearAttestationModel.invalid("prepare"))
+      complete(WearResult.Failure(WearAttestationModel.invalid("prepare")))
       return
     }
     val id = calls.add("prepare", complete)
-    startPrepare(number, { calls.settle(id, AttestationOutcome(null, null)) }) { code ->
-      calls.settle(id, AttestationOutcome(null, WearAttestationModel.failure("prepare", code)))
+    startPrepare(number, { calls.settle(id, WearResult.ok) }) { code ->
+      calls.settle(id, WearResult.Failure(WearAttestationModel.failure("prepare", code)))
     }
   }
 
@@ -131,14 +131,14 @@ class WearAttestationSource(private val context: Context) {
     }
   }
 
-  private fun requestAssertion(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun requestAssertion(args: JSONObject, complete: WearCompletion) {
     val clientData = WearAttestationModel.clientData(args)
     if (clientData == null) {
-      complete(null, WearAttestationModel.invalid("assert"))
+      complete(WearResult.Failure(WearAttestationModel.invalid("assert")))
       return
     }
     if (provider == null) {
-      complete(null, WearAttestationModel.NOT_PREPARED)
+      complete(WearResult.Failure(WearAttestationModel.NOT_PREPARED))
       return
     }
     val hash = WearAttestationModel.requestHash(clientData)

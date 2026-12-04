@@ -5,11 +5,12 @@ import {
   setErrorReporter,
   setPlatform,
 } from '@wearjs/core'
+import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
 import {
   BridgePhoneLink,
   DevPhoneLink,
   MAX_PAYLOAD_BYTES,
-  UNREACHABLE_MESSAGE,
+  PHONE_LINK_FAILURES,
   PhoneLink,
   type PhoneMessage,
   type ReachabilityState,
@@ -27,7 +28,9 @@ describe('DevPhoneLink', () => {
     const dev = new DevPhoneLink()
     await expect(dev.isReachable()).resolves.toEqual({ reachable: false })
     // As on a watch, a message needs a reachable phone; context does not.
-    await expect(dev.send({ message: { kind: 'ping' } })).rejects.toThrow(UNREACHABLE_MESSAGE)
+    await expect(dev.send({ message: { kind: 'ping' } })).rejects.toThrow(
+      PHONE_LINK_FAILURES.error('unreachable').message,
+    )
     expect(dev.sent).toEqual([])
     dev.reachable = true
 
@@ -95,15 +98,13 @@ describe('DevPhoneLink', () => {
 // the storage suite uses `new DevStorage()` directly.
 describe('PhoneLink registry', () => {
   it('routes the singleton through the native bridge on a watch platform', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
     setPlatform('wearos')
 
     const call = PhoneLink.send({ message: { kind: 'open', screen: 'detail' } })
     await new Promise(resolve => setTimeout(resolve, 0)) // registry resolves lazily
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({
       plugin: 'PhoneLink',
       method: 'send',
@@ -120,26 +121,23 @@ describe('queued messages', () => {
   /** A shell stand-in: answers takeQueued from an inbox and removes acknowledged ids. */
   const fakeShell = (inbox: { id: string; message: PhoneMessage }[]) => {
     const calls: { method: string; args: unknown }[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        calls.push({ method: request.method, args: request.args })
-        let result: unknown
-        if (request.method === 'takeQueued') result = { messages: inbox.slice() }
-        if (request.method === 'ackQueued') {
-          for (const id of request.args.ids) {
-            const index = inbox.findIndex(entry => entry.id === id)
-            if (index >= 0) inbox.splice(index, 1)
-          }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => {
+      calls.push({ method: request.method, args: request.args })
+      let result: unknown
+      if (request.method === 'takeQueued') result = { messages: inbox.slice() }
+      if (request.method === 'ackQueued') {
+        for (const id of request.args.ids) {
+          const index = inbox.findIndex(entry => entry.id === id)
+          if (index >= 0) inbox.splice(index, 1)
         }
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            result === undefined ? undefined : JSON.stringify(result),
-          ),
-        )
-      },
-    }
+      }
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          result === undefined ? undefined : JSON.stringify(result),
+        ),
+      )
+    })
     setPlatform('watchos')
     return calls
   }
@@ -178,18 +176,16 @@ describe('queued messages', () => {
   it('reports a pull of queued messages that fails', async () => {
     const reported: [string, string][] = []
     setErrorReporter((error, context) => reported.push([(error as Error).message, context]))
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            undefined,
-            'queue unreadable',
-          ),
-        )
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => {
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          undefined,
+          'NATIVE_ERROR',
+          'queue unreadable',
+        ),
+      )
+    })
     setPlatform('watchos')
     try {
       await new BridgePhoneLink().addListener('message', () => undefined)
@@ -232,15 +228,13 @@ describe('queued messages', () => {
 
 describe('BridgePhoneLink', () => {
   it('resolves isReachable from the native response', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
 
     const call = new BridgePhoneLink().isReachable()
     await new Promise(resolve => setTimeout(resolve, 0))
-    const request = JSON.parse(messages[0])
+    const request = messages[0]
     expect(request).toMatchObject({ plugin: 'PhoneLink', method: 'isReachable' })
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       request.callbackId,
@@ -250,10 +244,8 @@ describe('BridgePhoneLink', () => {
   })
 
   it('checks a payload before it reaches the shell', async () => {
-    const messages: string[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    const messages: HostRequest[] = []
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     const link = new BridgePhoneLink()
     await expect(link.send({ message: { t: 'x'.repeat(MAX_PAYLOAD_BYTES) } })).rejects.toThrow(
@@ -266,9 +258,7 @@ describe('BridgePhoneLink', () => {
   })
 
   it('routes native events to addListener subscribers', async () => {
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: () => undefined,
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(() => undefined)
     setPlatform('wearos')
 
     const received: PhoneMessage[] = []
@@ -288,7 +278,7 @@ describe('error codes and handles', () => {
     const dev = new DevPhoneLink()
     await expect(dev.send({ message: { a: 1 } })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
-      message: UNREACHABLE_MESSAGE,
+      message: PHONE_LINK_FAILURES.error('unreachable').message,
     })
     await expect(dev.send({ message: [] as never })).rejects.toMatchObject({
       code: 'INVALID_ARGUMENT',
@@ -298,7 +288,7 @@ describe('error codes and handles', () => {
   })
 
   it('removes a message listener synchronously', async () => {
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = { postMessage: () => undefined }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(() => undefined)
     setPlatform('watchos')
     try {
       const handle = await new BridgePhoneLink().addListener('message', () => undefined)

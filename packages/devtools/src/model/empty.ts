@@ -51,12 +51,38 @@ const CONNECTED: Record<PanelId, EmptyState> = {
 
 /**
  * The empty state of a panel for a snapshot: the waiting text before the app
- * connects, the panel's own text after. It says nothing about whether the
- * panel has content; each panel decides that.
+ * connects, the panel's own text after. An app that speaks another protocol
+ * gets the compatibility message instead: on every panel for the
+ * developer-tools protocol, whose events are not read, and on the Tree panel
+ * for the render-tree schema, whose tree is not shown. It says nothing about
+ * whether the panel has content; each panel decides that.
  */
 export function emptyState(
   panel: PanelId,
   snapshot: Pick<SessionSnapshot, 'connection'>,
 ): EmptyState {
+  const { compatibility } = snapshot.connection
+  if (!compatibility.ok && (compatibility.protocol === 'devtools' || panel === 'tree')) {
+    return {
+      title:
+        compatibility.protocol === 'devtools'
+          ? 'These tools cannot read this app.'
+          : 'The screen tree is not shown.',
+      step: compatibility.message,
+    }
+  }
   return snapshot.connection.status === 'connected' ? CONNECTED[panel] : WAITING_STATE
 }
+
+/**
+ * Whether the tools may send a command to the app: not to an app that speaks
+ * another developer-tools protocol.
+ */
+export const commandsAllowed = (snapshot: Pick<SessionSnapshot, 'connection'>): boolean => {
+  const { compatibility } = snapshot.connection
+  return compatibility.ok || compatibility.protocol !== 'devtools'
+}
+
+/** Whether the render tree is shown: not for an app of another render-tree schema. */
+export const treeShown = (snapshot: Pick<SessionSnapshot, 'connection'>): boolean =>
+  snapshot.connection.compatibility.ok

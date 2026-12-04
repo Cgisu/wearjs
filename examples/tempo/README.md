@@ -67,10 +67,10 @@ A run shorter than a minute ends its workout with `save: false` (`MIN_SAVED_WORK
 Every plugin call can fail: the capability is off in a build, the watch lacks the hardware, the user refused a permission. None of these stops a run or a breathing exercise, and the screen says what is missing.
 
 - `Health.checkPermissions()` decides whether Today reads the latest heart rate; before the first run it says the heart rate shows after it. `Health.requestPermissions` resolves with the metrics that were `granted`. Without `heartRate` the run shows `--`; without `steps` it has no distance, pace or laps. When the workout cannot start, the clock and the plan still run, and a note on the run screen says why. Without a step count a step measured in meters ends when Lap is pressed, and a note says so.
-- `Speech.getAvailability()` decides whether the coach speaks and plays cues. A `speak` that fails with one of the plugin's `SPEECH_MESSAGES` (no engine, no voice, no audio output) turns the voice off, and Plan and Settings say so.
+- `Speech.getAvailability()` decides whether the coach speaks and plays cues. A `speak` that fails with one of the failures of the plugin's `SPEECH_FAILURES` table (no engine, no voice, no audio output) turns the voice off, and Plan and Settings say so.
 - `Sessions.start` that rejects leaves the exercise running while the screen is on; the note follows `error.code`: `DISABLED` (off in this build), `UNAVAILABLE` (the watch keeps no session), or another failure. A session the watch ends (`ended` with `left`, `expired`, `system` or `error`) ends the exercise with a note.
 - A vibration that fails with `DISABLED` adds a note under the Haptics toggle.
-- `SignIn.getAvailability()` decides which sign-in buttons are shown. A failed sign-in is read against `SIGN_IN_MESSAGES`: a closed sheet shows nothing, Sign in with Apple that is not set up and an unreachable phone each show a line.
+- `SignIn.getAvailability()` decides which sign-in buttons are shown. A failed sign-in is read against `SIGN_IN_FAILURES`: a closed sheet shows nothing, Sign in with Apple that is not set up and an unreachable phone each show a line.
 - A call to a plugin whose capability is off rejects with the code `DISABLED`. `app/errors.ts` reads it, and the app shows the feature as off.
 
 A test in the repository bundles the app for each shell, runs each bundle on an engine without `Proxy`, and drives a coached run, a breathing session and an accent change with every plugin answering, then the same screens with every plugin turned off.

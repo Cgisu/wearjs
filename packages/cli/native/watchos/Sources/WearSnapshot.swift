@@ -68,18 +68,6 @@ enum WearSnapshot {
     return Restored(snapshot: envelope.snapshot, scroll: cleanScroll(envelope.scroll))
   }
 
-  /// The script that defines __WEAR_RESTORE__ from the snapshot text. The text
-  /// travels as a string literal and is parsed inside try, so malformed content
-  /// defines nothing and is never run as code.
-  static func restoreScript(_ text: String) -> String {
-    let quoted = (try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed]))
-      .flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
-    let safe = quoted
-      .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-      .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-    return "try { globalThis.__WEAR_RESTORE__ = JSON.parse(\(safe)) } catch (e) {}"
-  }
-
   static func appVersion() -> String {
     Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
   }

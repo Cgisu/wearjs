@@ -333,7 +333,7 @@ describe('saving', () => {
     expect(ctrl.saved).toEqual([])
   })
 
-  it('escapes the characters some engines reject in a script', () => {
+  it('keeps the line separators as JSON.stringify writes them', () => {
     const ctrl = makeHost()
     const app = build({ restore: true })
     app.start(ctrl.host)
@@ -341,8 +341,8 @@ describe('saving', () => {
     ctrl.phase('active')
     ctrl.phase('inactive')
     const text = ctrl.saved[0].snapshot
-    expect(text).not.toContain(' ')
-    expect(text).not.toContain(' ')
+    expect(text).toContain(' ')
+    expect(text).toContain(' ')
     expect(JSON.parse(text).state.note).toBe('a b c')
   })
 })

@@ -4,10 +4,10 @@ import {
   getPlatform,
   invalidArgument,
   onDevPluginEvent,
-  pluginError,
   registerPlugin,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { SIGN_IN_FAILURES } from './failures'
 
 /**
  * - `platform` — the watch's own account sign-in can run: Sign in with Apple
@@ -99,24 +99,6 @@ export const RESERVED_PARAMETERS: readonly string[] = [
   'state',
   'scope',
 ]
-
-/** The rejections the shells send. */
-export const SIGN_IN_MESSAGES = {
-  cancelled: (method: string) => `SignIn.${method} failed: cancelled`,
-  noCredential: (method: string) => `SignIn.${method} failed: no saved credential`,
-  notSetUp: (method: string) =>
-    `SignIn.${method} failed: Sign in with Apple is not set up for this app (set "watchos.signInWithApple": true in wear.config.json, run wear sync, and give the App ID the Sign in with Apple capability)`,
-  phoneUnreachable: (method: string) => `SignIn.${method} failed: the phone is not reachable`,
-  inProgress: (method: string) => `SignIn.${method} failed: a sign-in is already in progress`,
-  needsGoogleServerClientId: 'SignIn.signInWithPlatform needs googleServerClientId on Wear OS',
-  needsCallbackScheme: 'SignIn.signInWithWeb needs callbackScheme on watchOS',
-  passwordNotOnWatchos: 'SignIn.signInWithPassword failed: not available on watchOS',
-  credentialStateNotOnWearos: 'SignIn.getCredentialState failed: not available on Wear OS',
-  webError: (error: string) => `SignIn.signInWithWeb failed: ${error}`,
-  stateMismatch: 'SignIn.signInWithWeb failed: the state in the response does not match',
-  noCode: 'SignIn.signInWithWeb failed: the response has no code',
-  phoneUnsupported: 'SignIn.signInWithWeb failed: the phone cannot open the sign-in page',
-} as const
 
 /** Failures {@link DevSignIn.nextFailure} can simulate. */
 export type SignInFailure = 'cancelled' | 'noCredential' | 'notSetUp' | 'phoneUnreachable'
@@ -301,7 +283,7 @@ class BridgeSignIn implements SignInPlugin {
   async signInWithPlatform(options?: PlatformSignInOptions): Promise<PlatformSignInResult> {
     const args = platformArgs(options)
     if (getPlatform() === 'wearos' && args.googleServerClientId === undefined) {
-      invalidArgument(SIGN_IN_MESSAGES.needsGoogleServerClientId)
+      throw SIGN_IN_FAILURES.error('needsGoogleServerClientId')
     }
     return this.native.call<PlatformSignInResult>('signInWithPlatform', args, SECRET)
   }
@@ -318,7 +300,7 @@ class BridgeSignIn implements SignInPlugin {
   async signInWithWeb(options: WebSignInOptions): Promise<WebSignInResult> {
     const args = webArgs(options)
     if (getPlatform() === 'watchos' && args.callbackScheme === undefined) {
-      invalidArgument(SIGN_IN_MESSAGES.needsCallbackScheme)
+      throw SIGN_IN_FAILURES.error('needsCallbackScheme')
     }
     return this.native.call<WebSignInResult>('signInWithWeb', args, SECRET)
   }
@@ -370,7 +352,7 @@ export class DevSignIn implements SignInPlugin {
     const failure = this.nextFailure
     if (failure === undefined) return
     this.nextFailure = undefined
-    throw pluginError(SIGN_IN_MESSAGES[failure](method))
+    throw SIGN_IN_FAILURES.error(failure, { method })
   }
 
   async signInWithPlatform(options?: PlatformSignInOptions): Promise<PlatformSignInResult> {
@@ -390,7 +372,7 @@ export class DevSignIn implements SignInPlugin {
   async signInWithPassword(): Promise<PasswordCredential> {
     this.fail('signInWithPassword')
     if (this.passwordResult === null) {
-      throw pluginError(SIGN_IN_MESSAGES.noCredential('signInWithPassword'))
+      throw SIGN_IN_FAILURES.error('noCredential', { method: 'signInWithPassword' })
     }
     return { ...this.passwordResult }
   }
@@ -439,3 +421,5 @@ export const SignIn = registerPlugin<SignInPlugin>('SignIn', {
     return signIn
   },
 })
+
+export { SIGN_IN_FAILURES } from './failures'

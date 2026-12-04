@@ -27,7 +27,6 @@ object WearPhoneLinkCodec {
   const val CONTEXT_KEY = "json"
   /** The largest message or context, in bytes of its UTF-8 JSON. */
   const val MAX_PAYLOAD_BYTES = 65536
-  const val UNREACHABLE = "PhoneLink.send failed: the phone is not reachable"
 
   private val ID_FORMAT = Regex("[0-9]{13}-[0-9a-f]{8}")
   private val secureRandom: Random by lazy { java.security.SecureRandom() }

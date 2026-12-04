@@ -13,22 +13,16 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// The most notifications an app may have pending; the same text as the JS plugin.
   static let pendingLimit = 64
-  static let pendingLimitMessage = "Notifications.schedule failed: at most 64 notifications can be pending"
   /// The most chosen actions held until the script takes them; the oldest is dropped.
   static let heldLimit = 20
   /// The category definitions kept across launches, newest last. The shell's
   /// own keys use the "wearjs." prefix: "wear." belongs to the Storage plugin,
   /// whose clear() removes every key that starts with it.
   static let categoriesKey = "wearjs.notifications.categories"
-  /// Where earlier versions kept the definitions; moved once (migrateCategories).
-  static let legacyCategoriesKey = "wear.notifications.categories"
 
-  /// `prefix`, then the error's text, marked with the code its
-  /// UserNotifications error stands for (WearError in WearPolicy.swift).
-  static func failure(_ prefix: String, _ error: Error) -> String {
-    let code: WearErrorCode =
-      (error as? UNError)?.code == .notificationsNotAllowed ? .permissionDenied : WearError.code(for: error)
-    return WearError.message(code, "\(prefix): \(error.localizedDescription)")
+  /// The code a UserNotifications error stands for, else that of a Foundation error.
+  static func code(of error: Error) -> WearErrorCode {
+    (error as? UNError)?.code == .notificationsNotAllowed ? .permissionDenied : WearErrorCode.of(error)
   }
   private static let categoryLimit = 32
 
@@ -39,7 +33,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
   /// The latest device token of this process, hex encoded. On `queue`.
   private var pushToken: String?
   /// Calls of registerForPush waiting for the push service. On `queue`.
-  private var pushWaiters: [(String?, String?) -> Void] = []
+  private var pushWaiters: [WearCompletion] = []
   private var pushTimeout: DispatchWorkItem?
   /// Seconds a call waits for the push service; the first registration after an install can take minutes.
   static let pushTimeoutSeconds = 300
@@ -69,10 +63,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// Called by the runtime when it registers the plugin. The callback tells
   /// the script that an action is waiting; actions held before are announced.
-  /// The category definitions move to their own key here, before any script
-  /// runs, so a Storage.clear() can no longer reach them.
   func attach(_ emit: @escaping () -> Void) {
-    Self.migrateCategories(UserDefaults.standard)
     queue.async {
       self.emitter = emit
       if !self.held.isEmpty { emit() }
@@ -120,7 +111,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: - plugin calls
 
-  func handle(method: String, argsJson: String, complete: @escaping (String?, String?) -> Void) {
+  func handle(method: String, argsJson: String, complete: @escaping WearCompletion) {
     let args =
       (try? JSONSerialization.jsonObject(with: Data(argsJson.utf8)) as? [String: Any]) ?? [:]
     switch method {
@@ -131,25 +122,25 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       let ids = args["ids"] as? [String] ?? []
       center.removePendingNotificationRequests(withIdentifiers: ids)
       center.removeDeliveredNotifications(withIdentifiers: ids)
-      complete(nil, nil)
+      complete(.ok)
     case "getPending": getPending(complete)
 //#wear if push
     case "registerForPush": registerForPush(complete)
 //#wear else
     case "registerForPush":
-      complete(nil, "Notifications.registerForPush is disabled: set \"capabilities\": { \"push\": true } in wear.config.json and run wear sync")
+      complete(.fail(.disabled, "Notifications.registerForPush is disabled: set \"capabilities\": { \"push\": true } in wear.config.json and run wear sync"))
 //#wear end
     case "takeActions":
       queue.async {
         let actions = self.held
         self.held = []
-        complete(Self.json(["actions": actions]), nil)
+        complete(.json(Self.json(["actions": actions])))
       }
-    default: complete(nil, "Notifications.\(method) is not supported")
+    default: complete(.fail(.notImplemented, "Notifications.\(method) is not supported"))
     }
   }
 
-  private func permission(request: Bool, _ complete: @escaping (String?, String?) -> Void) {
+  private func permission(request: Bool, _ complete: @escaping WearCompletion) {
     let answer = {
       self.center.getNotificationSettings { settings in
         let display: String
@@ -158,20 +149,20 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
         case .denied: display = "denied"
         default: display = "granted"
         }
-        complete(Self.json(["display": display]), nil)
+        complete(.json(Self.json(["display": display])))
       }
     }
     guard request else { return answer() }
     center.requestAuthorization(options: [.alert, .sound]) { _, error in
       if let error = error {
-        complete(nil, Self.failure("Notifications.requestPermissions failed", error))
+        complete(.fail(Self.code(of: error), "Notifications.requestPermissions failed: \(error.localizedDescription)"))
       } else {
         answer()
       }
     }
   }
 
-  private func schedule(_ notifications: [[String: Any]], _ complete: @escaping (String?, String?) -> Void) {
+  private func schedule(_ notifications: [[String: Any]], _ complete: @escaping WearCompletion) {
     center.getPendingNotificationRequests { pending in
       self.queue.async {
         let nowMs = Date().timeIntervalSince1970 * 1000
@@ -179,7 +170,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
         let kept = pending.filter { !ids.contains($0.identifier) }.count
         let later = notifications.filter { Self.at($0) > nowMs }.count
         if kept + later > Self.pendingLimit {
-          complete(nil, Self.pendingLimitMessage)
+          complete(.fail(.invalidArgument, "Notifications.schedule failed: at most 64 notifications can be pending"))
           return
         }
         // The categories are set before the requests are added, so the buttons exist when one shows.
@@ -189,9 +180,9 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
   }
 
   /// Replaces and adds the requests. On `queue`.
-  private func add(_ notifications: [[String: Any]], nowMs: Double, _ complete: @escaping (String?, String?) -> Void) {
+  private func add(_ notifications: [[String: Any]], nowMs: Double, _ complete: @escaping WearCompletion) {
     let group = DispatchGroup()
-    var failure: String?
+    var failure: WearResult?
     for notification in notifications {
       guard let id = notification["id"] as? String else { continue }
       center.removePendingNotificationRequests(withIdentifiers: [id])
@@ -201,7 +192,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
       center.add(request) { error in
         self.queue.async {
           if let error = error, failure == nil {
-            failure = Self.failure("Notifications.schedule failed", error)
+            failure = .fail(Self.code(of: error), "Notifications.schedule failed: \(error.localizedDescription)")
           }
           group.leave()
         }
@@ -209,18 +200,18 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
     group.notify(queue: queue) {
       if let failure = failure {
-        complete(nil, failure)
+        complete(failure)
       } else {
-        complete(Self.json(["ids": notifications.compactMap { $0["id"] as? String }]), nil)
+        complete(.json(Self.json(["ids": notifications.compactMap { $0["id"] as? String }])))
       }
     }
   }
 
-  private func getPending(_ complete: @escaping (String?, String?) -> Void) {
+  private func getPending(_ complete: @escaping WearCompletion) {
     center.getPendingNotificationRequests { pending in
       let notifications = pending.compactMap { Self.payload(of: $0.content.userInfo) }
         .sorted { Self.at($0) < Self.at($1) }
-      complete(Self.json(["notifications": notifications]), nil)
+      complete(.json(Self.json(["notifications": notifications])))
     }
   }
 
@@ -235,14 +226,14 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     queue.async {
       self.pushToken = hex
       self.writePushToken(hex)
-      self.finishPush(Self.json(["token": hex, "platform": "apns", "environment": Self.pushEnvironment]), nil)
+      self.finishPush(.json(Self.json(["token": hex, "platform": "apns", "environment": Self.pushEnvironment])))
     }
   }
 
   /// Called by the app delegate when registration failed.
   func pushFailed(_ error: Error) {
     queue.async {
-      self.finishPush(nil, Self.failure("Notifications.registerForPush failed", error))
+      self.finishPush(.fail(Self.code(of: error), "Notifications.registerForPush failed: \(error.localizedDescription)"))
     }
   }
 
@@ -256,18 +247,17 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
 
   /// Answers at once when a token arrived in this process; otherwise asks the
   /// system to register and answers when a callback arrives.
-  private func registerForPush(_ complete: @escaping (String?, String?) -> Void) {
+  private func registerForPush(_ complete: @escaping WearCompletion) {
     queue.async {
       if let token = self.pushToken {
-        complete(Self.json(["token": token, "platform": "apns", "environment": Self.pushEnvironment]), nil)
+        complete(.json(Self.json(["token": token, "platform": "apns", "environment": Self.pushEnvironment])))
         return
       }
       self.pushWaiters.append(complete)
       guard self.pushWaiters.count == 1 else { return }
       let timeout = DispatchWorkItem {
         self.finishPush(
-          nil,
-          "Notifications.registerForPush failed: no answer from the push service within \(Self.pushTimeoutSeconds) seconds")
+          .fail(.timeout, "Notifications.registerForPush failed: no answer from the push service within \(Self.pushTimeoutSeconds) seconds"))
       }
       self.pushTimeout = timeout
       self.queue.asyncAfter(deadline: .now() + .seconds(Self.pushTimeoutSeconds), execute: timeout)
@@ -276,12 +266,12 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
   }
 
   /// Completes every waiting call once. On `queue`.
-  private func finishPush(_ data: String?, _ error: String?) {
+  private func finishPush(_ result: WearResult) {
     pushTimeout?.cancel()
     pushTimeout = nil
     let waiters = pushWaiters
     pushWaiters = []
-    for waiter in waiters { waiter(data, error) }
+    for waiter in waiters { waiter(result) }
   }
 
   /// Library/Application Support/wearjs/push-token.json, rewritten at every registration. On `queue`.
@@ -397,20 +387,7 @@ final class WearNotifications: NSObject, UNUserNotificationCenterDelegate {
     return existing.filter { !ids.contains($0.identifier) }.union(added)
   }
 
-  /// Moves the definitions an earlier version kept under the Storage plugin's
-  /// prefix to their own key, once. Only a list moves: the Storage plugin keeps
-  /// strings only, so a string under the old key is an app's stored value
-  /// (key "notifications.categories") and stays where it is.
-  static func migrateCategories(_ defaults: UserDefaults) {
-    guard defaults.object(forKey: categoriesKey) == nil,
-      let legacy = defaults.array(forKey: legacyCategoriesKey)
-    else { return }
-    defaults.set(legacy, forKey: categoriesKey)
-    defaults.removeObject(forKey: legacyCategoriesKey)
-  }
-
   private func storedCategories() -> [(id: String, actions: [(id: String, title: String)])] {
-    Self.migrateCategories(UserDefaults.standard)
     let list = UserDefaults.standard.array(forKey: Self.categoriesKey) as? [[String: Any]] ?? []
     return list.compactMap { entry in
       guard let id = entry["id"] as? String else { return nil }

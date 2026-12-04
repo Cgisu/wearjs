@@ -65,3 +65,5 @@ export const Storage = registerPlugin<StoragePlugin>('Storage', {
   wearos: () => new BridgeStorage(),
   dev: () => new DevStorage(),
 })
+
+export { STORAGE_FAILURES } from './failures'

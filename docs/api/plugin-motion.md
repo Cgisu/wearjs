@@ -7,7 +7,7 @@ This page lists what `packages/plugins/motion/src/index.ts` exports, with the si
 ## Contents
 
 - Classes: [`BridgeMotion`](#bridgemotion), [`DevMotion`](#devmotion)
-- Constants: [`DEFAULT_RATE_HZ`](#default_rate_hz), [`MAX_RATE_HZ`](#max_rate_hz), [`Motion`](#motion), [`MOTION_SENSORS`](#motion_sensors), [`STANDARD_GRAVITY`](#standard_gravity)
+- Constants: [`DEFAULT_RATE_HZ`](#default_rate_hz), [`MAX_RATE_HZ`](#max_rate_hz), [`Motion`](#motion), [`MOTION_FAILURES`](#motion_failures), [`MOTION_SENSORS`](#motion_sensors), [`STANDARD_GRAVITY`](#standard_gravity)
 - Interfaces: [`AltitudeReading`](#altitudereading), [`AxisBatch`](#axisbatch), [`AxisSample`](#axissample), [`MotionEvents`](#motionevents), [`MotionPermissionStatus`](#motionpermissionstatus), [`MotionPlugin`](#motionplugin), [`StepsReading`](#stepsreading)
 - Types: [`MotionAvailability`](#motionavailability), [`MotionEvent`](#motionevent), [`MotionSensor`](#motionsensor)
 
@@ -83,6 +83,24 @@ const Motion: MotionPlugin
 ```
 
 The `Motion` plugin: [`BridgeMotion`](#bridgemotion) on watchOS and Wear OS, [`DevMotion`](#devmotion) in development.
+
+### `MOTION_FAILURES`
+
+```ts
+const MOTION_FAILURES: FailureTable<
+  | 'unsupportedMethod'
+  | 'closing'
+  | 'noScreen'
+  | 'noPermission'
+  | 'noSensor'
+  | 'startUnknownSensor'
+  | 'startNeedsSensor'
+  | 'stopUnknownSensor'
+  | 'stopNeedsSensor'
+>
+```
+
+The failures of the `Motion` plugin, with the code each one has on every platform.
 
 ### `MOTION_SENSORS`
 

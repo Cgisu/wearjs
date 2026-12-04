@@ -6,6 +6,7 @@ import {
   setErrorReporter,
   type BridgeGlobals,
 } from '@wearjs/core'
+import { fail, fakeHost } from '../../../test-support/fake-host'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createStore, endCollect } from '@wearjs/wearx'
 import { button, list, metric, screen } from './builders'
@@ -29,7 +30,14 @@ const makeHost = () => {
   return {
     host,
     payloads,
-    act: (action: ActionPayload) => actionListener?.(action),
+    // As a shell does, an action carries the renderId of the latest render
+    // unless the spec gives one; `renderId: undefined` sends none.
+    act: (action: ActionPayload) =>
+      actionListener?.(
+        'renderId' in action
+          ? action
+          : { ...action, renderId: payloads[payloads.length - 1]?.renderId },
+      ),
     last: () => payloads[payloads.length - 1],
   }
 }
@@ -478,8 +486,8 @@ describe('WearApp', () => {
 
       act({ handlerId: oldTap, renderId: payloads[0].renderId })
       act({ handlerId: newTap, renderId: payloads[1].renderId })
-      act({ handlerId: newTap }) // older shell: current registry
-      expect(calls).toEqual(['first', 'second', 'second'])
+      act({ handlerId: newTap, renderId: undefined }) // no renderId: dropped as stale
+      expect(calls).toEqual(['first', 'second'])
     })
 
     it('drops an action from a screen that is no longer on top (double tap)', async () => {
@@ -1333,7 +1341,10 @@ describe('injected host', () => {
     const app = makeApp()
     app.start()
     expect(payloads).toHaveLength(1)
-    act({ handlerId: (last().screen.body[2] as { onTap: string }).onTap })
+    act({
+      handlerId: (last().screen.body[2] as { onTap: string }).onTap,
+      renderId: last().renderId,
+    })
     expect(payloads.length).toBeGreaterThan(1)
     app.stop()
   })
@@ -1363,7 +1374,7 @@ describe('injected host', () => {
   it('never reads the global on a watch', () => {
     const injected = makeHost()
     g.__WEAR_HOST__ = injected.host
-    g.WearWatchosBridge = { postMessage: () => undefined }
+    g.WearWatchosBridge = fakeHost(() => undefined)
     setPlatform('watchos')
     const app = makeApp()
     app.start()
@@ -1406,14 +1417,11 @@ describe('failures on the render, hook and handler paths', () => {
     const g = globalThis as { WearWatchosBridge?: unknown } & BridgeGlobals
     const reported = collect()
     resetBridge()
-    g.WearWatchosBridge = {
-      postMessage: (raw: string) => {
-        const request = JSON.parse(raw) as { callbackId: string; method: string }
-        if (request.method === 'render') {
-          setTimeout(() => g.__wearNativeResponse?.(request.callbackId, undefined, 'bad tree'))
-        }
-      },
-    }
+    g.WearWatchosBridge = fakeHost(request => {
+      if (request.method === 'render') {
+        setTimeout(() => fail(request.callbackId, 'INVALID_ARGUMENT', 'bad tree'))
+      }
+    })
     setPlatform('watchos')
     const app = makeApp()
     try {

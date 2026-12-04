@@ -67,12 +67,12 @@ async function recordSession(): Promise<DevtoolsEvent[]> {
 
   let slowCallback: string | undefined
   const bridge: NativeBridge = new NativeBridge({
-    post: message => {
-      const request = JSON.parse(message) as { callbackId: string; method: string }
+    post: (callbackId, _plugin, method) => {
+      const request = { callbackId, method }
       if (request.method === 'set') {
         bridge.handleResponse(request.callbackId, JSON.stringify({ stored: true }))
       } else if (request.method === 'get') {
-        bridge.handleResponse(request.callbackId, undefined, 'storage unavailable')
+        bridge.handleResponse(request.callbackId, undefined, 'NATIVE_ERROR', 'storage unavailable')
       } else if (request.method === 'sync') {
         // Answered by the script after the clock has moved on.
         slowCallback = request.callbackId
@@ -331,6 +331,7 @@ describe('a recorded session of a real app', () => {
     expect(snapshot.connection).toMatchObject({
       status: 'connected',
       hello: { platform: 'dev', protocolVersion: 1, schemaVersion: 1 },
+      compatibility: { ok: true },
     })
     expect(snapshot.unknownEvents).toBe(0)
     expect(snapshot.eventCount).toBe(events.length)

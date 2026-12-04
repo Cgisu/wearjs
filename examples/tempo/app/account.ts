@@ -3,7 +3,7 @@
 // its own: the server verifies it and answers with the app's session, which
 // is kept in secure storage and never in a store or in app state.
 import { getPlatform } from '@wearjs/core'
-import { SignIn, SIGN_IN_MESSAGES } from '@wearjs/plugin-sign-in'
+import { SignIn, SIGN_IN_FAILURES } from '@wearjs/plugin-sign-in'
 import { SecureStorage } from '@wearjs/plugin-secure-storage'
 import { account, history, type AccountState, type RunRecord } from './stores'
 import { codeOf, isDisabled, messageOf } from './errors'
@@ -116,10 +116,12 @@ export const webLabel = (): string =>
 function failureText(error: unknown, method: string): string {
   if (codeOf(error) === 'CANCELLED') return ''
   const message = messageOf(error)
-  if (message === SIGN_IN_MESSAGES.notSetUp(method)) return 'Sign in with Apple is not set up.'
-  if (message === SIGN_IN_MESSAGES.phoneUnreachable(method)) return 'The phone is not reachable.'
-  if (message === SIGN_IN_MESSAGES.inProgress(method)) return 'A sign-in is already open.'
-  if (message === SIGN_IN_MESSAGES.needsGoogleServerClientId) return 'Google sign-in is not set up.'
+  const is = (id: 'notSetUp' | 'phoneUnreachable' | 'inProgress' | 'needsGoogleServerClientId') =>
+    message === SIGN_IN_FAILURES.error(id, { method }).message
+  if (is('notSetUp')) return 'Sign in with Apple is not set up.'
+  if (is('phoneUnreachable')) return 'The phone is not reachable.'
+  if (is('inProgress')) return 'A sign-in is already open.'
+  if (is('needsGoogleServerClientId')) return 'Google sign-in is not set up.'
   console.warn(`sign-in: ${message}`)
   return 'Sign-in failed. Try again.'
 }

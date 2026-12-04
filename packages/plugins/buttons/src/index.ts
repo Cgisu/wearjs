@@ -147,3 +147,5 @@ export const Buttons = registerPlugin<ButtonsPlugin>('Buttons', {
     return buttons
   },
 })
+
+export { BUTTONS_FAILURES } from './failures'

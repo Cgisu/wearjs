@@ -97,20 +97,20 @@ class WearMotionSource(
     }
   }
 
-  fun handle(method: String, argsJson: String, complete: (String?, String?) -> Unit) {
+  fun handle(method: String, argsJson: String, complete: WearCompletion) {
     val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
     worker.post {
       if (stopped) {
-        complete(null, "Motion.$method failed: the app is closing")
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Motion.$method failed: the app is closing"))
         return@post
       }
       when (method) {
-        "getAvailability" -> complete(availability(), null)
+        "getAvailability" -> complete(WearResult.json(availability()))
         "requestPermissions" -> requestPermissions(complete)
-        "checkPermissions" -> complete(display(), null)
+        "checkPermissions" -> complete(WearResult.json(display()))
         "startUpdates" -> startUpdates(args, complete)
         "stopUpdates" -> stopUpdates(args, complete)
-        else -> complete(null, "Motion.$method is not supported")
+        else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Motion.$method is not supported"))
       }
     }
   }
@@ -180,35 +180,35 @@ class WearMotionSource(
       if (granted()) "granted" else if (prefs.getBoolean(ASKED, false)) "denied" else "prompt",
     )
 
-  private fun requestPermissions(complete: (String?, String?) -> Unit) {
+  private fun requestPermissions(complete: WearCompletion) {
     if (granted()) {
-      complete(display(), null)
+      complete(WearResult.json(display()))
       return
     }
     prefs.edit().putBoolean(ASKED, true).apply()
     // The launcher belongs to the activity and is used from the main thread.
     main.post {
       val asked = askPermissions(arrayOf(ACTIVITY_RECOGNITION)) {
-        worker.post { complete(display(), null) }
+        worker.post { complete(WearResult.json(display())) }
       }
-      if (!asked) worker.post { complete(null, "Motion.requestPermissions failed: the app has no screen to ask on") }
+      if (!asked) worker.post { complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Motion.requestPermissions failed: the app has no screen to ask on")) }
     }
   }
 
   // ---- updates ----
 
-  private fun startUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun startUpdates(args: JSONObject, complete: WearCompletion) {
     val kind = MotionSensorKind.parse(args.optString("sensor"))
     if (kind == null) {
-      complete(null, "Motion.startUpdates needs a sensor from accelerometer, gyroscope, steps, altitude")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Motion.startUpdates needs a sensor from accelerometer, gyroscope, steps, altitude"))
       return
     }
     if (sensorOf(kind) == null) {
-      complete(null, "Motion.startUpdates failed: this watch has no ${kind.wire} sensor")
+      complete(WearResult.fail(WearErrorCode.UNAVAILABLE, "Motion.startUpdates failed: this watch has no ${kind.wire} sensor"))
       return
     }
     if (!kind.isAxis && !granted()) {
-      complete(null, "Motion.startUpdates failed: call requestPermissions first")
+      complete(WearResult.fail(WearErrorCode.PERMISSION_DENIED, "Motion.startUpdates failed: call requestPermissions first"))
       return
     }
     val hz = if (kind.isAxis) args.optDouble("hz", WearMotionModel.DEFAULT_HZ) else 0.0
@@ -216,13 +216,13 @@ class WearMotionSource(
     wanted[kind] = hz
     // A second start of a running steps or altitude stream keeps its baseline.
     if (kind.isAxis || !running) register(kind, hz)
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
-  private fun stopUpdates(args: JSONObject, complete: (String?, String?) -> Unit) {
+  private fun stopUpdates(args: JSONObject, complete: WearCompletion) {
     val kind = MotionSensorKind.parse(args.optString("sensor"))
     if (kind == null) {
-      complete(null, "Motion.stopUpdates needs a sensor from accelerometer, gyroscope, steps, altitude")
+      complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "Motion.stopUpdates needs a sensor from accelerometer, gyroscope, steps, altitude"))
       return
     }
     wanted.remove(kind)
@@ -230,7 +230,7 @@ class WearMotionSource(
     batchers[kind]?.clear()
     if (kind == MotionSensorKind.STEPS) steps.reset()
     if (kind == MotionSensorKind.ALTITUDE) altitude.reset()
-    complete(null, null)
+    complete(WearResult.ok)
   }
 
   private companion object {

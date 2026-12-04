@@ -7,7 +7,6 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { PUSH_DISABLED_MESSAGE } from './wearos-push'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
 /**
@@ -39,10 +38,7 @@ export const wearNotificationsKt = (
   withKotlinPackage(
     renderNativeFile('plugins/notifications/wearos/WearNotifications.kt', {
       flags: { push: Boolean(push) },
-      tokens: {
-        APPLICATION_ID: String(applicationId),
-        PUSH_DISABLED_MESSAGE: PUSH_DISABLED_MESSAGE.replace(/"/g, '\\"'),
-      },
+      tokens: { APPLICATION_ID: String(applicationId) },
     }),
     packageName,
   )

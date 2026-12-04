@@ -6,6 +6,7 @@ import {
   resetPlatform,
   setPlatform,
 } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import {
   BridgeSecureStorage,
   DevSecureStorage,
@@ -33,16 +34,14 @@ const rejection = async (promise: Promise<unknown>): Promise<SecureStorageError>
 /** A fake native side that records requests and answers them in order. */
 function fakeAndroid(): { messages: any[]; answer: (data: unknown) => void } {
   const messages: any[] = []
-  ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-    postMessage: message => messages.push(JSON.parse(message)),
-  }
+  ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
   setPlatform('wearos')
   return {
     messages,
     answer: data =>
       (globalThis as BridgeGlobals).__wearNativeResponse?.(
         messages[messages.length - 1].callbackId,
-        data === undefined ? '' : JSON.stringify(data),
+        data === undefined ? undefined : JSON.stringify(data),
       ),
   }
 }
@@ -252,13 +251,11 @@ describe('bridge implementation', () => {
   it('uses the same bridge on watchOS', async () => {
     const storage = bridgeStorage()
     const messages: any[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: message => messages.push(message),
-    }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => messages.push(request))
     setPlatform('watchos')
     void storage.get({ key: 'k' })
     await tick()
-    expect(JSON.parse(messages[0])).toMatchObject({ plugin: 'SecureStorage', method: 'get' })
+    expect(messages[0]).toMatchObject({ plugin: 'SecureStorage', method: 'get' })
   })
 
   it('rejects with the native error message', async () => {
@@ -268,7 +265,8 @@ describe('bridge implementation', () => {
     await tick()
     ;(globalThis as BridgeGlobals).__wearNativeResponse?.(
       native.messages[0].callbackId,
-      '',
+      undefined,
+      'NATIVE_ERROR',
       'storage.get: the stored value for "k" could not be decrypted',
     )
     await expect(get).rejects.toThrow('could not be decrypted')
@@ -332,9 +330,7 @@ describe('dev fallback', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { SecureStorage } = require('./index')
     const messages: any[] = []
-    ;(globalThis as BridgeGlobals).WearAndroidBridge = {
-      postMessage: message => messages.push(JSON.parse(message)),
-    }
+    ;(globalThis as BridgeGlobals).WearAndroidBridge = fakeHost(request => messages.push(request))
     core.setPlatform('wearos')
     void SecureStorage.get({ key: 'k' })
     await tick()

@@ -6,11 +6,11 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`pluginError`](#pluginerror), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
-- Constants: [`BRIDGE_VERSION`](#bridge_version), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms)
-- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeRequest`](#bridgerequest), [`BridgeTransport`](#bridgetransport), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
-- Types: [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
+- Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
+- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
+- Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
 
@@ -40,8 +40,38 @@ function createNativeBridge(globals: BridgeGlobals, platform: WearPlatform): Nat
 ```
 
 Create the bridge for the current platform and install the global
-response/event entry points the host shell invokes.
-Throws [`BridgeNotFoundError`](#bridgenotfounderror) when no host bridge global exists.
+response/event entry points the host shell invokes. Throws
+[`BridgeNotFoundError`](#bridgenotfounderror) when no host bridge global exists, and a
+[`WearError`](#wearerror) with code `INCOMPATIBLE_SHELL` when the bridge object
+declares another protocol version than [`BRIDGE_VERSION`](#bridge_version); the shell
+is told first, through `incompatible`, so that it shows its mismatch
+screen.
+
+### `defineFailures`
+
+```ts
+function defineFailures<K extends string>(
+  plugin: string,
+  specs: Readonly<Record<K, FailureSpec>>,
+): FailureTable<K>
+```
+
+The failure table of a plugin: every failure its handlers, its
+development fallback and its JavaScript raise, with the code each one has.
+The plugin's JavaScript builds its failures with `FailureTable.error`;
+the native sources write the same messages with the same codes, which a
+spec checks against the table.
+
+```ts
+export const MOTION_FAILURES = defineFailures('Motion', {
+  noSensor: {
+    code: 'UNAVAILABLE',
+    message: 'Motion.startUpdates failed: this watch has no {sensor} sensor',
+    sites: ['watchos', 'wearos', 'dev'],
+  },
+})
+throw MOTION_FAILURES.error('noSensor', { sensor: 'altitude' })
+```
 
 ### `detectPlatform`
 
@@ -76,6 +106,16 @@ function emitDevtools(event: DevtoolsEventInput): void
 
 Publish an event to tools. A no-op unless dev tools are enabled; never throws.
 
+### `formatFailure`
+
+```ts
+function formatFailure(message: string, params?: Readonly<Record<string, string | number>>): string
+```
+
+The text of `message` with its placeholders replaced. A placeholder with
+no parameter throws a `TypeError`, except in a release bundle, where the
+placeholder is left as it is.
+
 ### `getBridge`
 
 ```ts
@@ -85,7 +125,9 @@ function getBridge(): NativeBridge
 The process-wide bridge for the current platform, created on first use
 from the global scope. Plugins call through this so every package shares
 one pending-call table. Throws [`BridgeNotFoundError`](#bridgenotfounderror) when no host
-bridge global exists (in development, for one).
+bridge global exists (in development, for one), and a `WearError` with
+code `INCOMPATIBLE_SHELL` when the shell speaks another bridge protocol
+version.
 
 ### `getBridgeInfo`
 
@@ -93,8 +135,9 @@ bridge global exists (in development, for one).
 function getBridgeInfo(): BridgeInfo
 ```
 
-The bridge protocol versions of this runtime and of the shell. A shell
-that declares no version is reported as `undefined` and accepted.
+The bridge protocol versions of this runtime and of the shell: the
+`version` of the current platform's bridge object, or `undefined` when
+there is none.
 
 ### `getPlatform`
 
@@ -113,6 +156,14 @@ function invalidArgument(message: string, source?: WearErrorSource): never
 Throw a [`WearError`](#wearerror) with code `INVALID_ARGUMENT`. The plugins check
 their arguments with it before anything crosses the bridge. `source`
 defaults to the `Plugin.method` the message starts with.
+
+### `isBridgeErrorCode`
+
+```ts
+function isBridgeErrorCode(value: unknown): value is BridgeErrorCode
+```
+
+Whether `value` is one of [`BRIDGE_ERROR_CODES`](#bridge_error_codes).
 
 ### `isWatch`
 
@@ -160,18 +211,6 @@ function onDevtoolsCommand<T extends DevtoolsCommandType>(
 
 Handle a command from tools. Returns an unsubscribe. When dev tools are
 disabled the handler is never stored or called.
-
-### `pluginError`
-
-```ts
-function pluginError(message: string, code?: WearErrorCode): WearError
-```
-
-A [`WearError`](#wearerror) for a plugin failure described by `message`: the code
-is `code` when given, else the one the message tells (the wording the
-shells share for common reasons, else `NATIVE_ERROR`), and the source is the `Plugin.method` the message starts with. The
-development fallbacks reject with it, so `error.code` reads the same as on
-a watch.
 
 ### `registerPlugin`
 
@@ -322,8 +361,8 @@ class NativeBridge {
   handleResponse(
     callbackId: string,
     dataJson?: string,
-    errorMessage?: string,
     errorCode?: string,
+    errorMessage?: string,
   ): void
   handleEvent(plugin: string, event: string, dataJson?: string): void
   deliverEvent(plugin: string, event: string, data?: unknown): void
@@ -333,18 +372,20 @@ class NativeBridge {
 Promise-based RPC channel to a host shell.
 
 Requests carry a `callbackId`; the shell answers by invoking the global
-`__wearNativeResponse(callbackId, dataJson, errorMessage, errorCode)` and
+`__wearNativeResponse(callbackId, dataJson, errorCode, errorMessage)` and
 pushes spontaneous events through `__wearNativeEvent(plugin, event,
-dataJson)`. A failure rejects with a [`WearError`](#wearerror) whose code is
-`errorCode` when it is a known [`WearErrorCode`](#wearerrorcode), else `NATIVE_ERROR`.
+dataJson)`. A failure rejects with a [`WearError`](#wearerror) with the code the
+shell sent; a code outside `BRIDGE_ERROR_CODES` is `INVALID_RESPONSE`.
 
 - `call`: Call a native plugin method. `timeoutMs` (opt-in) rejects with a
   TIMEOUT WearError if the host never answers, so a broken native
   handler cannot leak a pending promise forever. `redact` keeps the
   arguments and the result out of developer-tools events.
-- `handleResponse`: Called (indirectly) by the host shell to settle a pending call. A failure
-  keeps `errorMessage` and takes `errorCode` when it is a known
-  [`WearErrorCode`](#wearerrorcode); any other code, and none, becomes `NATIVE_ERROR`.
+- `handleResponse`: Called (indirectly) by the host shell to settle a pending call. A string
+  `errorCode` makes the answer a failure: it rejects with a
+  [`WearError`](#wearerror) of that code and `errorMessage`, or with
+  `INVALID_RESPONSE` when the code is not one of `BRIDGE_ERROR_CODES`.
+  Otherwise `dataJson` is parsed once.
 - `handleEvent`: Called (indirectly) by the host shell to deliver a native event.
 - `deliverEvent`: Deliver an already-parsed event to listeners; the path every native event takes.
 
@@ -375,16 +416,88 @@ raised it.
 
 ## Constants
 
+### `BRIDGE_ERROR_CODES`
+
+```ts
+const BRIDGE_ERROR_CODES: readonly [
+  'CANCELLED',
+  'PERMISSION_DENIED',
+  'UNAVAILABLE',
+  'DISABLED',
+  'NOT_IMPLEMENTED',
+  'INVALID_ARGUMENT',
+  'TIMEOUT',
+  'NATIVE_ERROR',
+]
+```
+
+The codes a shell may answer a bridge call with, in the order of the
+generated Swift and Kotlin enums (`WearErrorCode`), which are written from
+this list.
+
+- `CANCELLED` — the user dismissed a prompt or a sheet
+- `PERMISSION_DENIED` — a permission the call needs is not granted
+- `UNAVAILABLE` — the watch, the platform or a paired device cannot do it
+  right now (no sensor, no network, phone not reachable, not on this platform)
+- `DISABLED` — the plugin's capability is off in `wear.config.json`, or the
+  feature is not set up for this app
+- `NOT_IMPLEMENTED` — the plugin has no implementation for this platform
+- `INVALID_ARGUMENT` — an argument is outside the documented limits
+- `TIMEOUT` — no answer within the time the call allows
+- `NATIVE_ERROR` — the shell reported a failure with no more specific code
+
+### `BRIDGE_FAILURES`
+
+```ts
+const BRIDGE_FAILURES: FailureTable<
+  | 'disabled'
+  | 'notImplemented'
+  | 'unsupportedMethod'
+  | 'invalidRenderPayload'
+  | 'invalidRenderPayloadReason'
+  | 'invalidSnapshot'
+  | 'invalidLevels'
+  | 'snapshotNotWritten'
+>
+```
+
+The failures the runtime of a shell raises itself, outside any plugin: a
+plugin whose capability is off, a method the shell has no handler for, and
+the render sink `Ui`. `{setting}` is what the generated disabled-plugin map
+holds for the plugin: `"capabilities": { "<key>": true }` for a built-in
+plugin.
+
 ### `BRIDGE_VERSION`
 
 ```ts
-const BRIDGE_VERSION = 1
+const BRIDGE_VERSION: number
 ```
 
-The version of the bridge protocol this runtime speaks: the request and
-event shapes and the `__wearNativeResponse` / `__wearNativeEvent` entry
-points. A shell declares the version it speaks in
-`globalThis.__wearBridgeVersion`.
+The version of the bridge protocol this runtime speaks
+(`WEAR_VERSIONS.bridge`): the host funnel, `postMessage`, the
+`__wearNativeResponse` / `__wearNativeEvent` entry points and those of
+bootstrap.js. A shell declares the version it speaks as `version` on its
+bridge object; the two must be equal.
+
+### `LOCAL_ERROR_CODES`
+
+```ts
+const LOCAL_ERROR_CODES: readonly [
+  'INVALID_RESPONSE',
+  'BRIDGE_NOT_FOUND',
+  'ASYNC_IMPL',
+  'INCOMPATIBLE_SHELL',
+]
+```
+
+Codes only the JavaScript runtime raises.
+
+- `INVALID_RESPONSE` — the shell's answer could not be read, or it named a
+  code that is not in [`BRIDGE_ERROR_CODES`](#bridge_error_codes)
+- `BRIDGE_NOT_FOUND` — no host bridge exists for the platform
+- `ASYNC_IMPL` — a watch implementation was registered with an async factory
+- `INCOMPATIBLE_SHELL` — the native shell speaks another bridge protocol
+  version than the script
 
 ### `REDACTED`
 
@@ -400,7 +513,7 @@ What developer-tools events show in place of redacted arguments and results.
 const WEAR_ERROR_CODES: readonly WearErrorCode[]
 ```
 
-Every [`WearErrorCode`](#wearerrorcode).
+Every [`WearErrorCode`](#wearerrorcode): the bridge codes, then the local ones.
 
 ### `WEAR_PLATFORMS`
 
@@ -409,6 +522,22 @@ const WEAR_PLATFORMS: readonly WearPlatform[]
 ```
 
 Every [`WearPlatform`](#wearplatform).
+
+### `WEAR_VERSIONS`
+
+```ts
+const WEAR_VERSIONS: { readonly bridge: 2; readonly schema: 1; readonly devtools: 1 }
+```
+
+The protocol versions of this release. A script and a shell, and a running
+app and its tools, work together only when their numbers are equal.
+
+- `bridge`: the plugin bridge: the host funnel, `postMessage`,
+  `__wearNativeResponse`, `__wearNativeEvent` and the entry points of
+  bootstrap.js.
+- `schema`: the render-tree payload (`@wearjs/ui` schema).
+- `devtools`: the developer-tools event and command stream, and the
+  device hello.
 
 ## Interfaces
 
@@ -432,20 +561,30 @@ Options of `NativeBridge.call`.
 
 ```ts
 interface BridgeGlobals extends PlatformGlobals {
-  WearWatchosBridge?: { postMessage(message: string): void }
-  WearAndroidBridge?: { postMessage(message: string): void }
-  __wearNativeResponse?: (
-    callbackId: string,
-    dataJson?: string,
-    errorMessage?: string,
-    errorCode?: string,
-  ) => void
+  WearWatchosBridge?: BridgeHost
+  WearAndroidBridge?: BridgeHost
+  __wearNativeResponse?: NativeResponseHandler
   __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
-  __wearBridgeVersion?: unknown
 }
 ```
 
-- `__wearBridgeVersion`: The bridge protocol version the shell speaks; see [`BRIDGE_VERSION`](#bridge_version).
+### `BridgeHost`
+
+```ts
+interface BridgeHost {
+  version?: unknown
+  postMessage(callbackId: string, plugin: string, method: string, argsJson: string): void
+  incompatible?(protocol: string, scriptVersion: string): void
+}
+```
+
+The bridge object a shell installs before the app runs (`bootstrap.js`).
+
+- `version`: The bridge protocol version the shell speaks; see [`BRIDGE_VERSION`](#bridge_version).
+- `postMessage`: Sends a request: the callback id, the plugin, the method and the arguments as JSON text.
+- `incompatible`: Tells the shell that the script speaks another version of `protocol`
+  (`bridge`), so that it shows its mismatch screen. The shape of this
+  operation stays the same in every bridge version.
 
 ### `BridgeInfo`
 
@@ -453,15 +592,14 @@ interface BridgeGlobals extends PlatformGlobals {
 interface BridgeInfo {
   version: number
   shellVersion: number | undefined
-  compatible: boolean
 }
 ```
 
 What [`getBridgeInfo`](#getbridgeinfo) reports.
 
 - `version`: The protocol version of this runtime, [`BRIDGE_VERSION`](#bridge_version).
-- `shellVersion`: The version the shell declared, or `undefined` when it declares none (unknown, accepted).
-- `compatible`: False only when the shell declared a version older than [`BRIDGE_VERSION`](#bridge_version).
+- `shellVersion`: The `version` of the current platform's bridge object, or `undefined`
+  when there is no bridge object or it declares no number.
 
 ### `BridgePlugin`
 
@@ -478,33 +616,57 @@ The bridge, seen from one plugin.
 
 - `name`: The plugin name on the bridge, e.g. `Health`.
 - `call`: Call a native method of the plugin. A failure rejects with a
-  [`WearError`](#wearerror) that names the plugin and the method; a shell that
-  sends no code (older than bridge version 1) gets the one its message tells.
+  `WearError` that carries the code the shell sent and names the plugin
+  and the method.
 - `on`: Listen to a native event of the plugin.
 - `pullQueue`: A queue the shell holds until the script takes it; see [`PullQueue`](#pullqueue).
-
-### `BridgeRequest`
-
-```ts
-interface BridgeRequest {
-  callbackId: string
-  plugin: string
-  method: string
-  args: unknown
-}
-```
-
-Message posted to the host shell for every native call.
 
 ### `BridgeTransport`
 
 ```ts
 interface BridgeTransport {
-  post(requestJson: string): void
+  post(callbackId: string, plugin: string, method: string, argsJson: string): void
 }
 ```
 
-Transport-level view of a host shell. The shells take JSON strings.
+Transport-level view of a host shell. A request is four strings: the
+callback id, the plugin, the method and the arguments as JSON text, which
+the shell hands to the plugin's handler as it received it.
+
+### `FailureSpec`
+
+```ts
+interface FailureSpec {
+  readonly code: BridgeErrorCode
+  readonly message: string
+  readonly sites: readonly FailureSite[]
+}
+```
+
+One failure of a plugin: its code, its message and where it is raised.
+
+- `message`: The message, with `{name}` placeholders. `{method}` is the bridge method.
+- `sites`: Where the failure is raised: the Swift handler, the Kotlin handler, the
+  development fallback, or JavaScript before the call crosses the bridge.
+
+### `FailureTable`
+
+```ts
+interface FailureTable<K extends string> {
+  readonly plugin: string
+  readonly specs: Readonly<Record<K, FailureSpec>>
+  error(id: K, params?: Readonly<Record<string, string | number>>): WearError
+}
+```
+
+The failures of one plugin; see [`defineFailures`](#definefailures).
+
+- `plugin`: The plugin name on the bridge, e.g. `Motion`.
+- `error`: A [`WearError`](#wearerror) of the entry `id`: the message with each `{name}`
+  replaced by `params[name]`, the entry's code, and `plugin` and `method`
+  set. `method` is `params.method` when given, else the method the message
+  starts with (`Motion.startUpdates failed: …`); `plugin` is
+  `params.plugin` when given, else the table's plugin.
 
 ### `PlatformGlobals`
 
@@ -600,6 +762,14 @@ Where an error came from, when a plugin call raised it.
 
 ## Types
 
+### `BridgeErrorCode`
+
+```ts
+type BridgeErrorCode = (typeof BRIDGE_ERROR_CODES)[number]
+```
+
+A code a shell may answer a bridge call with; see [`BRIDGE_ERROR_CODES`](#bridge_error_codes).
+
 ### `DevPluginEventReceiver`
 
 ```ts
@@ -619,6 +789,31 @@ type ErrorReporter = (error: unknown, context: string) => void
 ```ts
 type EventListener<T = unknown> = (data: T) => void
 ```
+
+### `FailureSite`
+
+```ts
+type FailureSite = 'watchos' | 'wearos' | 'dev' | 'js'
+```
+
+Where a failure is raised: the Swift handler (`watchos`), the Kotlin
+handler (`wearos`), the development fallback (`dev`), or JavaScript before
+the call crosses the bridge (`js`).
+
+### `NativeResponseHandler`
+
+```ts
+type NativeResponseHandler = (
+  callbackId: string,
+  dataJson?: string,
+  errorCode?: string,
+  errorMessage?: string,
+) => void
+```
+
+The entry point a shell answers a request through. A failure is an answer
+whose `errorCode` is a string; a success has `errorCode` undefined and
+`dataJson` as JSON text, or undefined for no result.
 
 ### `PermissionState`
 
@@ -651,36 +846,12 @@ tests only: a watch uses its own entry, or the `fallback` option, never
 ### `WearErrorCode`
 
 ```ts
-type WearErrorCode =
-  | 'CANCELLED'
-  | 'PERMISSION_DENIED'
-  | 'UNAVAILABLE'
-  | 'DISABLED'
-  | 'NOT_IMPLEMENTED'
-  | 'INVALID_ARGUMENT'
-  | 'TIMEOUT'
-  | 'NATIVE_ERROR'
-  | 'INVALID_RESPONSE'
-  | 'BRIDGE_NOT_FOUND'
-  | 'ASYNC_IMPL'
+type WearErrorCode = BridgeErrorCode | (typeof LOCAL_ERROR_CODES)[number]
 ```
 
-Why a wear.js call failed. Apps branch on `error.code`; the message is for
+Why a wear.js call failed: a [`BridgeErrorCode`](#bridgeerrorcode) or one of the
+[`LOCAL_ERROR_CODES`](#local_error_codes). Apps branch on `error.code`; the message is for
 people and may change.
-
-- `CANCELLED` — the user dismissed a prompt or a sheet
-- `PERMISSION_DENIED` — a permission the call needs is not granted
-- `UNAVAILABLE` — the watch, the platform or a paired device cannot do it
-  right now (no sensor, no network, phone not reachable, not on this platform)
-- `DISABLED` — the plugin's capability is off in `wear.config.json`, or the
-  feature is not set up for this app
-- `NOT_IMPLEMENTED` — the plugin has no implementation for this platform
-- `INVALID_ARGUMENT` — an argument is outside the documented limits
-- `TIMEOUT` — no answer within the time the call allows
-- `NATIVE_ERROR` — the shell reported a failure with no more specific code
-- `INVALID_RESPONSE` — the shell's answer could not be read
-- `BRIDGE_NOT_FOUND` — no host bridge exists for the platform
-- `ASYNC_IMPL` — a watch implementation was registered with an async factory
 
 ### `WearPlatform`
 

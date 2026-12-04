@@ -51,7 +51,7 @@ extension RenderPayload {
 }
 
 /// The highest render-tree schema version this shell can draw.
-let supportedSchemaVersion = 1
+let supportedSchemaVersion = WearGenerated.schemaVersion
 
 struct ScreenNode: Codable {
   let title: String?

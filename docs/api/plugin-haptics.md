@@ -7,7 +7,7 @@ This page lists what `packages/plugins/haptics/src/index.ts` exports, with the s
 ## Contents
 
 - Classes: [`BridgeHaptics`](#bridgehaptics), [`DevHaptics`](#devhaptics)
-- Constants: [`Haptics`](#haptics)
+- Constants: [`Haptics`](#haptics), [`HAPTICS_FAILURES`](#haptics_failures)
 - Interfaces: [`HapticsPlugin`](#hapticsplugin)
 - Types: [`HapticType`](#haptictype)
 
@@ -43,6 +43,14 @@ const Haptics: HapticsPlugin
 ```
 
 The `Haptics` plugin: [`BridgeHaptics`](#bridgehaptics) on watchOS and Wear OS, [`DevHaptics`](#devhaptics) in development.
+
+### `HAPTICS_FAILURES`
+
+```ts
+const HAPTICS_FAILURES: FailureTable<'unsupportedMethod'>
+```
+
+The failures of the `Haptics` plugin, with the code each one has on every platform.
 
 ## Interfaces
 

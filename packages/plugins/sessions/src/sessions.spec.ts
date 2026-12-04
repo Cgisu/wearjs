@@ -1,4 +1,5 @@
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
+import { fakeHost } from '../../../../test-support/fake-host'
 import { BridgeSessions, DevSessions, MAX_TITLE_LENGTH, Sessions, type SessionEnded } from './index'
 
 afterEach(() => {
@@ -61,19 +62,16 @@ describe('DevSessions', () => {
 describe('BridgeSessions', () => {
   const fakeShell = (results: Record<string, unknown> = {}) => {
     const calls: { method: string; args: unknown }[] = []
-    ;(globalThis as BridgeGlobals).WearWatchosBridge = {
-      postMessage: raw => {
-        const request = JSON.parse(raw)
-        calls.push({ method: request.method, args: request.args })
-        const result = results[request.method]
-        setTimeout(() =>
-          (globalThis as BridgeGlobals).__wearNativeResponse?.(
-            request.callbackId,
-            result === undefined ? undefined : JSON.stringify(result),
-          ),
-        )
-      },
-    }
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(request => {
+      calls.push({ method: request.method, args: request.args })
+      const result = results[request.method]
+      setTimeout(() =>
+        (globalThis as BridgeGlobals).__wearNativeResponse?.(
+          request.callbackId,
+          result === undefined ? undefined : JSON.stringify(result),
+        ),
+      )
+    })
     setPlatform('watchos')
     return calls
   }

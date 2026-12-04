@@ -28,6 +28,20 @@ const SHARED = [
   'cancelled',
 ]
 
+/**
+ * The entry of the generated table of plugins the project could enable
+ * (`WearGenerated.disabledPlugins` on watchOS, `WearGenerated.DISABLED_PLUGINS`
+ * on Wear OS): the plugin and the setting its DISABLED message quotes.
+ */
+const disabledEntry = (platform: 'watchos' | 'wearos', plugin: string, key: string): string =>
+  `${JSON.stringify(plugin)}${platform === 'watchos' ? ':' : ' to'} ${JSON.stringify(`"capabilities": { "${key}": true }`)},`
+
+/** The runtime line that answers a call to a plugin of that table with DISABLED. */
+const DISABLED_LOOKUP = {
+  watchos: 'if let setting = WearGenerated.disabledPlugins[plugin] {',
+  wearos: 'val setting = WearGenerated.DISABLED_PLUGINS[plugin]',
+} as const
+
 describe('attestation capability off', () => {
   it.each([[undefined], [{ attestation: false }]])('generates nothing for it (%p)', caps => {
     const wearos = generate('wearos', caps)
@@ -36,12 +50,18 @@ describe('attestation capability off', () => {
     const runtime = text(wearos, 'WearRuntime.kt')
     expect(runtime).not.toContain('registerAttestationPlugin')
     expect(runtime).not.toContain('attestationSource')
-    expect(runtime).toContain('"Attestation" to "attestation"')
+    expect(runtime).toContain(DISABLED_LOOKUP.wearos)
+    expect(text(wearos, 'WearGenerated.kt')).toContain(
+      disabledEntry('wearos', 'Attestation', 'attestation'),
+    )
     const watchos = generate('watchos', caps)
     expect(watchos.filter(f => /WearAttestation/.test(f.path))).toEqual([])
     const swift = text(watchos, 'WearRuntime.swift')
     expect(swift).not.toContain('registerAttestationPlugin')
-    expect(swift).toContain('"Attestation": "attestation"')
+    expect(swift).toContain(DISABLED_LOOKUP.watchos)
+    expect(text(watchos, 'WearGenerated.swift')).toContain(
+      disabledEntry('watchos', 'Attestation', 'attestation'),
+    )
   })
 })
 
@@ -71,10 +91,10 @@ describe('attestation capability on, watchOS', () => {
 
   it('answers availability from App Attest and prepare at once', () => {
     expect(source).toContain(
-      'complete(Self.json(["supported": DCAppAttestService.shared.isSupported]), nil)',
+      'complete(.json(Self.json(["supported": DCAppAttestService.shared.isSupported])))',
     )
     const prepare = source.slice(source.indexOf('case "prepare":'))
-    expect(prepare.slice(0, prepare.indexOf('case "createKey"'))).toContain('complete(nil, nil)')
+    expect(prepare.slice(0, prepare.indexOf('case "createKey"'))).toContain('complete(.ok)')
   })
 
   it('hashes the challenge and the client data with SHA-256 over their UTF-8 bytes', () => {
@@ -104,7 +124,7 @@ describe('attestation capability on, watchOS', () => {
   it('checks support and the arguments before every App Attest call', () => {
     for (const method of ['createKey', 'attestKey', 'assert']) {
       expect(source).toContain(
-        `guard service.isSupported else {\n      complete(nil, Self.notSupported("${method}"))`,
+        `guard service.isSupported else {\n      complete(Self.notSupported("${method}"))`,
       )
     }
     expect(source).toContain('let length = value.utf16.count')
@@ -125,20 +145,26 @@ describe('attestation capability on, watchOS', () => {
       'case DCError.Code.serverUnavailable.rawValue: return unreachable(method)',
     )
     expect(source).toContain('default: return failed(method, code: failure.code)')
-    for (const message of SHARED) {
-      expect(source).toContain(`"Attestation.\\(method) failed: ${message}"`)
+    // Each message with the code the plugin's failure table gives it.
+    const codes: Record<string, string> = {
+      'not supported on this watch': 'unavailable',
+      'the attestation service is not reachable, try again': 'unavailable',
+      'invalid arguments': 'invalidArgument',
+      cancelled: 'cancelled',
+      'the key is not valid, create a new one': 'nativeError',
+      'error \\(code)': 'nativeError',
     }
-    expect(source).toContain(
-      '"Attestation.\\(method) failed: the key is not valid, create a new one"',
-    )
-    expect(source).toContain('"Attestation.\\(method) failed: error \\(code)"')
+    expect(SHARED.every(message => message in codes)).toBe(true)
+    for (const [message, code] of Object.entries(codes)) {
+      expect(source).toContain(`.fail(.${code}, "Attestation.\\(method) failed: ${message}")`)
+    }
   })
 
   it('settles each waiting call once and drops them on reload', () => {
     const reset = source.slice(source.indexOf('func reset()'))
     const body = reset.slice(0, reset.indexOf('\n  }\n'))
     expect(body).toContain('self.waiting = [:]')
-    expect(body).toContain('call.complete(nil, Self.cancelled(call.method))')
+    expect(body).toContain('call.complete(Self.cancelled(call.method))')
     expect(source).toContain(
       'guard let entry = self.waiting.removeValue(forKey: call) else { return }',
     )
@@ -209,7 +235,10 @@ describe('attestation capability on, Wear OS', () => {
       'MessageDigest.getInstance("SHA-256").digest(clientData.toByteArray(Charsets.UTF_8))',
     )
     expect(model).toContain('JSONObject().put("platform", "google").put("token", token)')
-    expect(source).toContain('complete(null, WearAttestationModel.NOT_PREPARED)')
+    expect(source).toContain('complete(WearResult.Failure(WearAttestationModel.NOT_PREPARED))')
+    expect(model).toContain(
+      'val NOT_PREPARED = WearFailure(WearErrorCode.NATIVE_ERROR, "Attestation.assert failed: call prepare first")',
+    )
     expect(source.indexOf('WearAttestationModel.NOT_PREPARED')).toBeLessThan(
       source.indexOf('AttestationAssertFlow('),
     )
@@ -234,28 +263,46 @@ describe('attestation capability on, Wear OS', () => {
 
   it('rejects the watchOS-only calls by name', () => {
     expect(source).toContain(
-      '"createKey", "attestKey", "getDeviceToken" -> complete(null, WearAttestationModel.notAvailable(method))',
+      '"createKey", "attestKey", "getDeviceToken" -> complete(WearResult.Failure(WearAttestationModel.notAvailable(method)))',
     )
-    expect(model).toContain('"Attestation.$method failed: not available on Wear OS"')
+    expect(model).toContain(
+      'WearFailure(WearErrorCode.UNAVAILABLE, "Attestation.$method failed: not available on Wear OS")',
+    )
   })
 
   it('carries the documented messages', () => {
-    expect(model).toContain('"Attestation.$method failed: " + when (code)')
-    for (const message of [
-      'not supported on this watch',
-      'the attestation service is not reachable, try again',
-      'too many requests, try again later',
-      'Google Play Store is missing or out of date',
-      'Google Play services is missing or out of date',
-      'the cloud project number is not valid',
-      'the app is not recognized on this watch',
-      'invalid arguments',
-      'error $code',
+    // The error code of a failed Play Integrity call decides the message and
+    // the code the call is rejected with.
+    const start = model.indexOf(
+      'fun failure(method: String, code: Int?): WearFailure = when (code) {',
+    )
+    expect(start).toBeGreaterThan(0)
+    const table = model
+      .slice(start, model.indexOf('\n  }\n', start))
+      .replace(/\(\n\s+/g, '(')
+      .replace(/,\n\s+/g, ', ')
+      .replace(/\n\s+\)/g, ')')
+    for (const [code, message] of [
+      ['UNAVAILABLE', 'not supported on this watch'],
+      ['UNAVAILABLE', 'the attestation service is not reachable, try again'],
+      ['UNAVAILABLE', 'too many requests, try again later'],
+      ['UNAVAILABLE', 'Google Play Store is missing or out of date'],
+      ['UNAVAILABLE', 'Google Play services is missing or out of date'],
+      ['INVALID_ARGUMENT', 'the cloud project number is not valid'],
+      ['NATIVE_ERROR', 'the app is not recognized on this watch'],
+      ['NATIVE_ERROR', 'error unknown'],
+      ['NATIVE_ERROR', 'error $code'],
     ]) {
-      expect(model).toContain(`-> "${message}"`)
+      expect(table).toContain(
+        `WearFailure(WearErrorCode.${code}, "Attestation.$method failed: ${message}")`,
+      )
     }
-    expect(model).toContain('"Attestation.assert failed: call prepare first"')
-    expect(model).toContain('"Attestation.$method failed: invalid arguments"')
-    expect(model).toContain('"Attestation.$method failed: cancelled"')
+    expect(table).toContain('REQUEST_HASH_TOO_LONG -> invalid(method)')
+    expect(model).toContain(
+      'WearFailure(WearErrorCode.INVALID_ARGUMENT, "Attestation.$method failed: invalid arguments")',
+    )
+    expect(model).toContain(
+      'WearFailure(WearErrorCode.CANCELLED, "Attestation.$method failed: cancelled")',
+    )
   })
 })

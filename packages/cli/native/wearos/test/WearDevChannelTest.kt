@@ -43,7 +43,9 @@ class WearDevChannelTest {
     assertEquals("wearos", body.getString("platform"))
     assertEquals("com.example.app", body.getString("appId"))
     assertEquals("Test Watch", body.getString("name"))
-    assertEquals(1, body.getInt("protocolVersion"))
+    assertEquals(WearGenerated.DEVTOOLS_VERSION, body.getInt("protocolVersion"))
+    assertEquals(WEAR_SHELL_FINGERPRINT, body.getString("shell"))
+    assertTrue(Regex("[0-9a-f]{16}").matches(body.getString("shell")))
     assertFalse(body.has("bundle"))
   }
 
