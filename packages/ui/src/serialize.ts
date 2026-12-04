@@ -95,9 +95,9 @@ interface Walk {
 /** One body: the key path of its enclosing bodies, and the keys taken in it. */
 interface Scope {
   /**
-   * `''` for the screen body; for the body of a keyed card in a keyed scope,
-   * the card's path, its escaped key and `/`. Null below an unkeyed card,
-   * where handler ids stay positional.
+   * `''` for the screen body; for the body of a keyed container in a keyed
+   * scope, the container's path, its escaped key and `/`. Null below an
+   * unkeyed container, where handler ids stay positional.
    */
   path: string | null
   seen: Map<string, true>
@@ -189,24 +189,34 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
       }
     case 'chip':
       return { ...node, onTap: registry.register(node.onTap, stable('onTap')) }
-    case 'card': {
+    default: {
+      if (!isContainer(node)) {
+        return node
+      }
       // Recurse so nested children register their handlers too.
       const inner = newScope(
         key !== undefined && scope.path !== null ? `${scope.path}${escapeKey(key)}/` : null,
       )
       return { ...node, body: node.body.map(child => serializeNode(child, inner, walk)) }
     }
-    default:
-      return node
   }
 }
+
+/** The authored nodes that hold a body of child nodes. */
+type AuthoredContainer = Extract<AuthoredBodyNode, { body: AuthoredBodyNode[] }>
+
+/** The node types that hold a body of child nodes. */
+const CONTAINER_TYPES: readonly string[] = ['card']
+
+const isContainer = (node: AuthoredBodyNode): node is AuthoredContainer =>
+  CONTAINER_TYPES.indexOf(node.type) >= 0
 
 const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
   nodes.reduce(
     (count, node) =>
       count +
       (node.type === 'button' && node.primaryAction === true ? 1 : 0) +
-      (node.type === 'card' ? countPrimaryActions(node.body) : 0),
+      (isContainer(node) ? countPrimaryActions(node.body) : 0),
     0,
   )
 
@@ -218,8 +228,8 @@ const countPrimaryActions = (nodes: AuthoredBodyNode[]): number =>
  * A node's `key` is kept when it is a string of 1 to 64 characters that no
  * earlier sibling took; otherwise the node is sent without it and the first
  * such key of the screen is reported. A keyed handler node whose enclosing
- * cards are all keyed gets the handler id `k:<card keys>/<key>#<prop>`; every
- * other handler gets the next positional id `h<n>`.
+ * containers are all keyed gets the handler id `k:<container keys>/<key>#<prop>`;
+ * every other handler gets the next positional id `h<n>`.
  */
 export function serializeScreen(authored: AuthoredScreen, registry: HandlerRegistry): ScreenNode {
   const which = authored.title === undefined ? 'a screen' : `screen "${authored.title}"`

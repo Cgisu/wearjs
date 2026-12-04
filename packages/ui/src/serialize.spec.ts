@@ -23,6 +23,7 @@ import type { AuthoredBodyNode } from './builders'
 import type { BodyNode, ScreenNode } from './schema/nodes'
 import { HandlerRegistry, renderPayload, serializeScreen } from './serialize'
 import { SCHEMA_VERSION } from './schema/nodes'
+import { NODE_SPECS } from './schema/specs'
 import { defineTheme, resetTheme } from './theme'
 
 const goldenFixture = JSON.parse(
@@ -248,7 +249,7 @@ describe('keys', () => {
       const own = Object.entries(node)
         .filter(([prop]) => /^on[A-Z]/.test(prop))
         .map(([, id]) => id as string)
-      return node.type === 'card' ? [...own, ...ids(node.body)] : own
+      return 'body' in node ? [...own, ...ids(node.body)] : own
     })
   let reported: [unknown, string][]
 
@@ -316,6 +317,26 @@ describe('keys', () => {
     // The keys themselves stay in the payload.
     const outer = tree.body[1] as { body: { key?: string }[] }
     expect(outer.body.map(node => node.key)).toEqual(['b', 'inner'])
+  })
+
+  // Every container of the schema takes the path of a card: its key scopes
+  // the handler ids below it, and a primary action inside it is counted.
+  const containers = Object.entries(NODE_SPECS)
+    .filter(([type, spec]) => spec.container && type !== 'screen')
+    .map(([type]) => type)
+
+  it.each(containers)('treats a %s as a container', type => {
+    const go = button({ label: 'Go', onTap: noop, key: 'go', primaryAction: true })
+    const group = { type, key: 'group', body: [go] } as unknown as AuthoredBodyNode
+    expect(ids(serialize([group]).body)).toEqual(['k:group/go#onTap'])
+    const unkeyed = { type, body: [go] } as unknown as AuthoredBodyNode
+    expect(ids(serialize([button({ label: 'A', onTap: noop }), unkeyed]).body)).toEqual([
+      'h1',
+      'h2',
+    ])
+    expect(() => serialize([go, group])).toThrow(
+      'screen "Keys" has 2 buttons with primaryAction; a screen has at most one',
+    )
   })
 
   it('escapes the separators in keys', () => {
