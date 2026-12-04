@@ -1,4 +1,4 @@
-import { createBridgePlugin, registerFailures, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, describePlugin, registerPlugin } from '@wearjs/core'
 import { STORAGE_FAILURES } from './failures'
 
 /**
@@ -70,10 +70,13 @@ export const Storage = registerPlugin<StoragePlugin>('Storage', {
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-// A development build offers the failure table to the developer tools, which
-// can answer a call with one of its failures; a release bundle leaves both out.
+// A development build describes the plugin to the developer tools, which can
+// then answer its calls as a shell would; a release bundle leaves this out.
 if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-  registerFailures(STORAGE_FAILURES)
+  describePlugin({
+    failures: STORAGE_FAILURES,
+    capability: 'storage',
+  })
 }
 
 export { STORAGE_FAILURES }

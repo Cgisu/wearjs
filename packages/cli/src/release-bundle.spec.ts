@@ -250,6 +250,11 @@ globalThis.readNow = () =>
     () => globalThis.settled.push('ok'),
     error => globalThis.settled.push(error.code + ': ' + error.message),
   )
+globalThis.askNow = () =>
+  Health.requestPermissions({ read: ['heartRate'] }).then(
+    status => globalThis.settled.push('heartRate ' + status.heartRate),
+    error => globalThis.settled.push(error.code + ': ' + error.message),
+  )
 `
 
 /** Text of the Health plugin's failure table that no other code of the plugin has. */
@@ -336,5 +341,45 @@ describe("the tools' answers to plugin calls", () => {
     // The answer was for the next call only.
     void context.readNow()
     expect(posted).toContain('Health.readHeartRate')
+  })
+
+  it('resolve a permission request as the Wear OS shell answers a denial, in a development bundle', async () => {
+    const bundle = buildDeviceBundle(project, { dev: true, entry })
+    const posted: string[] = []
+    const quiet = (): undefined => undefined
+    const context: Record<string, any> = {
+      console: { log: quiet, info: quiet, warn: quiet, debug: quiet, error: quiet },
+      setTimeout,
+      clearTimeout,
+      WearAndroidBridge: {
+        version: 2,
+        postMessage: (_id: string, plugin: string, method: string) =>
+          posted.push(`${plugin}.${method}`),
+      },
+      __wearDevtoolsTransport: { post: quiet },
+    }
+    context.globalThis = context
+    vm.runInNewContext(bundle, context)
+    const events: AnyEvent[] = []
+    context.__WEAR_DEVTOOLS__.subscribe((event: AnyEvent) => events.push(event))
+    context.__wearDevtoolsCommand(
+      JSON.stringify({
+        type: 'setPluginAnswer',
+        plugin: 'Health',
+        method: 'requestPermissions',
+        answer: { kind: 'permissionsDenied' },
+      }),
+    )
+    expect(events.filter(event => event.type === 'pluginAnswers').pop()?.refused).toBeUndefined()
+
+    await context.askNow()
+    // The plugin reads the shell's denial as it reads the shell's answer.
+    expect(context.settled).toEqual(['heartRate denied'])
+    expect(posted).not.toContain('Health.requestPermissions')
+    expect(events.filter(event => event.type === 'bridge').pop()).toMatchObject({
+      phase: 'response',
+      data: { granted: [], daily: [] },
+      simulated: true,
+    })
   })
 })

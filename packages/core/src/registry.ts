@@ -20,7 +20,9 @@ let previewCalls = 0
  * traces a call on a watch: a request, then a response with the result, or
  * the error and its code. The development fallback answers it (`fallback`),
  * unless the developer tools set an answer for the method
- * (`setPluginAnswer`), which answers it instead (`simulated`). The arguments
+ * (`setPluginAnswer`), which answers it instead (`simulated`): a failure
+ * rejects the call, and permissions denied resolves it with what the plugin's
+ * description makes of the fallback (`preview`). The arguments
  * and the result of a method the plugin lists in `redact` are shown as
  * {@link REDACTED}, as on a watch. The trace is on the returned promise, so a
  * rejection reaches the caller as it is.
@@ -31,6 +33,7 @@ function previewCall(
   args: unknown[],
   redact: boolean,
   run: () => Promise<unknown>,
+  fallback: () => Promise<unknown>,
 ): Promise<unknown> {
   const callbackId = `${plugin}.${method}.preview-${++previewCalls}`
   const startedAt = Date.now()
@@ -57,7 +60,12 @@ function previewCall(
       durationMs: Date.now() - startedAt,
       ...via,
     })
-  const settled = answer === undefined ? run() : Promise.reject(answer)
+  const settled =
+    answer === undefined
+      ? run()
+      : answer.kind === 'reject'
+        ? Promise.reject(answer.error)
+        : fallback().then(impl => answer.denial.preview(impl, args[0]))
   return settled.then(
     result => {
       respond({ data: redact && result !== undefined ? REDACTED : result })
@@ -188,7 +196,7 @@ export function registerPlugin<T extends object>(
               return method.apply(impl, args)
             })
           if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-            return previewCall(name, prop, args, redacted.indexOf(prop) >= 0, run)
+            return previewCall(name, prop, args, redacted.indexOf(prop) >= 0, run, resolve)
           }
           return run()
         }

@@ -494,8 +494,11 @@ describe("the tools' answers to plugin calls", () => {
             sites: ['watchos', 'wearos'],
           },
         ],
+        capability: 'health',
+        denials: [],
       },
     ],
+    shell: [],
     plugins: ['Health', 'Haptics'],
     platform: 'watchos',
     at: 5,
@@ -503,10 +506,10 @@ describe("the tools' answers to plugin calls", () => {
   const rule = {
     plugin: 'Health',
     method: 'readHeartRate',
-    answer: { kind: 'permissionDenied' as const },
+    answer: { kind: 'shellFailure' as const, failure: 'notImplemented' as const },
     repeat: true,
-    code: 'PERMISSION_DENIED',
-    message: 'Health.readHeartRate failed: permission denied',
+    code: 'NOT_IMPLEMENTED',
+    message: 'Health.readHeartRate is not implemented on watchos',
   }
 
   it('starts with nothing reported', () => {
@@ -514,6 +517,7 @@ describe("the tools' answers to plugin calls", () => {
       reported: false,
       plugins: [],
       tables: [],
+      shell: [],
       active: [],
     })
   })
@@ -540,13 +544,13 @@ describe("the tools' answers to plugin calls", () => {
     session.push({
       type: 'pluginAnswers',
       answers: [],
-      used: { plugin: 'Health', method: 'readHeartRate', code: 'PERMISSION_DENIED' },
+      used: { plugin: 'Health', method: 'readHeartRate', code: 'NOT_IMPLEMENTED' },
       at: 8,
     })
     expect(session.snapshot.answers).toMatchObject({
       reported: true,
       active: [],
-      used: { plugin: 'Health', method: 'readHeartRate', code: 'PERMISSION_DENIED', at: 8 },
+      used: { plugin: 'Health', method: 'readHeartRate', code: 'NOT_IMPLEMENTED', at: 8 },
     })
     expect(session.snapshot.answers).not.toHaveProperty('refused')
     session.reset()

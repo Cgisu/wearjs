@@ -1,9 +1,9 @@
 import {
   EventEmitter,
   createBridgePlugin,
+  describePlugin,
   invalidArgument,
   onDevPluginEvent,
-  registerFailures,
   registerPlugin,
   utf8Length,
   type PermissionState,
@@ -420,10 +420,22 @@ export const Notifications = registerPlugin<NotificationsPlugin>('Notifications'
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-// A development build offers the failure table to the developer tools, which
-// can answer a call with one of its failures; a release bundle leaves both out.
+// A development build describes the plugin to the developer tools, which can
+// then answer its calls as a shell would; a release bundle leaves this out.
 if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-  registerFailures(NOTIFICATIONS_FAILURES)
+  describePlugin({
+    failures: NOTIFICATIONS_FAILURES,
+    capability: 'notifications',
+    denials: {
+      requestPermissions: {
+        bridge: () => ({ display: 'denied' }),
+        preview: fallback => {
+          if (fallback instanceof DevNotifications) fallback.permission = 'denied'
+          return { display: 'denied' }
+        },
+      },
+    },
+  })
 }
 
 export { NOTIFICATIONS_FAILURES }

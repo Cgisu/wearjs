@@ -1,13 +1,23 @@
+import { BRIDGE_FAILURES } from '@wearjs/core'
 import {
-  PERMISSION_DENIED_CHOICE,
+  PERMISSIONS_DENIED_CHOICE,
   answerCommand,
   answerMethods,
   clearAnswerCommand,
   describeAnswer,
   failureChoices,
   failureParams,
+  readAnswers,
+  readFailureTables,
 } from './answers'
 import type { AnswersModel, BridgeCall } from './types'
+
+const SHELL = (['disabled', 'notImplemented'] as const).map(id => ({
+  id,
+  code: BRIDGE_FAILURES.specs[id].code,
+  message: BRIDGE_FAILURES.specs[id].message,
+  sites: [...BRIDGE_FAILURES.specs[id].sites],
+}))
 
 const model = (platform: string): AnswersModel => ({
   reported: true,
@@ -16,6 +26,8 @@ const model = (platform: string): AnswersModel => ({
   tables: [
     {
       plugin: 'Health',
+      capability: 'health',
+      denials: [{ method: 'requestPermissions', platforms: ['wearos'] }],
       failures: [
         {
           id: 'unsupportedMethod',
@@ -36,6 +48,12 @@ const model = (platform: string): AnswersModel => ({
           sites: ['wearos'],
         },
         {
+          id: 'heartRateNotGranted',
+          code: 'PERMISSION_DENIED',
+          message: 'Health.readHeartRate failed: the heart-rate permission is not granted',
+          sites: ['wearos'],
+        },
+        {
           id: 'workoutNoPermission',
           code: 'PERMISSION_DENIED',
           message: 'Health.startWorkout failed: no sensor permission is granted',
@@ -50,41 +68,67 @@ const model = (platform: string): AnswersModel => ({
       ],
     },
   ],
+  shell: SHELL,
   active: [],
 })
 
 const values = (platform: string, plugin: string, method: string): string[] =>
   failureChoices(model(platform), plugin, method).map(choice => choice.value)
 
-describe('the failures the form offers', () => {
-  it('start with a denied permission, then the entries of the method or of any method', () => {
+describe('the answers the form offers', () => {
+  it("start with the plugin's permission answers, then its other failures, then the shell's", () => {
     expect(values('dev', 'Health', 'readHeartRate')).toEqual([
-      PERMISSION_DENIED_CHOICE,
+      'heartRateNotGranted',
       'unsupportedMethod',
       'readHeartRateFailed',
       'noHeartRateSensor',
+      'shell:disabled',
     ])
-    expect(values('dev', 'Health', 'startWorkout')).toEqual([
-      PERMISSION_DENIED_CHOICE,
+    expect(values('dev', 'Health', 'requestPermissions')).toEqual([
+      PERMISSIONS_DENIED_CHOICE,
       'unsupportedMethod',
-      'workoutNoPermission',
+      'shell:disabled',
     ])
   })
 
-  it('leave out what the shell of a watch does not raise', () => {
+  it('leave out what the shell of a watch does not raise or answer', () => {
     expect(values('watchos', 'Health', 'readHeartRate')).toEqual([
-      PERMISSION_DENIED_CHOICE,
       'unsupportedMethod',
       'readHeartRateFailed',
+      'shell:disabled',
     ])
-    expect(values('wearos', 'Health', 'readHeartRate')).toContain('noHeartRateSensor')
+    expect(values('watchos', 'Health', 'requestPermissions')).not.toContain(
+      PERMISSIONS_DENIED_CHOICE,
+    )
+    expect(values('wearos', 'Health', 'requestPermissions')[0]).toBe(PERMISSIONS_DENIED_CHOICE)
   })
 
-  it('offer a denied permission alone for a plugin without a table', () => {
-    expect(values('dev', 'Haptics', 'play')).toEqual([PERMISSION_DENIED_CHOICE])
+  it('offer NOT_IMPLEMENTED for a plugin of the app only, never for a built-in one', () => {
+    expect(values('dev', 'Haptics', 'play')).toEqual(['shell:notImplemented'])
+    expect(values('wearos', 'Health', 'readHeartRate')).not.toContain('shell:notImplemented')
   })
 
-  it('name the placeholders that need a value, all but {method}', () => {
+  it("give the shell's messages for the plugin, and ask for the platform in the preview only", () => {
+    const shell = (platform: string, plugin: string, method: string, id: string) =>
+      failureChoices(model(platform), plugin, method).find(choice => choice.value === `shell:${id}`)
+    expect(shell('dev', 'Health', 'readHeartRate', 'disabled')).toMatchObject({
+      code: 'DISABLED',
+      message:
+        'Health is disabled: set "capabilities": { "health": true } in wear.config.json and run wear sync',
+      params: [],
+    })
+    expect(shell('dev', 'Haptics', 'play', 'notImplemented')).toMatchObject({
+      code: 'NOT_IMPLEMENTED',
+      message: 'Haptics.{method} is not implemented on {platform}',
+      params: ['platform'],
+    })
+    expect(shell('wearos', 'Haptics', 'play', 'notImplemented')).toMatchObject({
+      message: 'Haptics.{method} is not implemented on wearos',
+      params: [],
+    })
+  })
+
+  it('name the placeholders that need a value, all but those the app fills in', () => {
     const choices = failureChoices(model('dev'), 'Health', 'readHeartRate')
     expect(choices.find(choice => choice.value === 'readHeartRateFailed')?.params).toEqual([
       'reason',
@@ -95,7 +139,7 @@ describe('the failures the form offers', () => {
 })
 
 describe('the methods the form suggests', () => {
-  it('come from the messages of the table and from the calls so far', () => {
+  it('come from the table, the permission requests and the calls so far', () => {
     const calls: BridgeCall[] = [
       { id: '1', plugin: 'Health', method: 'getDailyTotals', pending: false, at: 1 },
       { id: '2', plugin: 'Haptics', method: 'play', pending: false, at: 2 },
@@ -103,6 +147,7 @@ describe('the methods the form suggests', () => {
     expect(answerMethods(model('dev'), calls, 'Health')).toEqual([
       'getDailyTotals',
       'readHeartRate',
+      'requestPermissions',
       'startWorkout',
     ])
     expect(answerMethods(model('dev'), calls, 'Haptics')).toEqual(['play'])
@@ -117,15 +162,18 @@ describe('the command of the form', () => {
     params: { reason: ' sensor busy ' },
     repeat: false,
   }
+  const base = {
+    type: 'setPluginAnswer',
+    plugin: 'Health',
+    method: 'readHeartRate',
+    repeat: false,
+  }
 
   it('sets a failure of the table with its values', () => {
     expect(answerCommand(model('dev'), form)).toEqual({
       ok: true,
       value: {
-        type: 'setPluginAnswer',
-        plugin: 'Health',
-        method: 'readHeartRate',
-        repeat: false,
+        ...base,
         answer: {
           kind: 'failure',
           failure: 'readHeartRateFailed',
@@ -135,17 +183,48 @@ describe('the command of the form', () => {
     })
   })
 
-  it('sets a denied permission until cleared', () => {
+  it('sets a failure of the shell, with the platform the preview asks for', () => {
     expect(
-      answerCommand(model('dev'), { ...form, choice: PERMISSION_DENIED_CHOICE, repeat: true }),
+      answerCommand(model('dev'), {
+        ...form,
+        plugin: 'Haptics',
+        method: 'play',
+        choice: 'shell:notImplemented',
+        params: { platform: 'wearos' },
+      }),
     ).toEqual({
       ok: true,
       value: {
-        type: 'setPluginAnswer',
-        plugin: 'Health',
-        method: 'readHeartRate',
+        ...base,
+        plugin: 'Haptics',
+        method: 'play',
+        answer: { kind: 'shellFailure', failure: 'notImplemented', params: { platform: 'wearos' } },
+      },
+    })
+    expect(
+      answerCommand(model('dev'), { ...form, choice: 'shell:notImplemented', params: {} }),
+    ).toEqual({ ok: false, message: 'Choose an answer for Health.readHeartRate.' })
+    expect(answerCommand(model('watchos'), { ...form, choice: 'shell:disabled' })).toEqual({
+      ok: true,
+      value: { ...base, answer: { kind: 'shellFailure', failure: 'disabled' } },
+    })
+  })
+
+  it('sets every permission denied for a permission request, until cleared', () => {
+    expect(
+      answerCommand(model('dev'), {
+        ...form,
+        method: 'requestPermissions',
+        choice: PERMISSIONS_DENIED_CHOICE,
         repeat: true,
-        answer: { kind: 'permissionDenied' },
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        ...base,
+        method: 'requestPermissions',
+        repeat: true,
+        answer: { kind: 'permissionsDenied' },
       },
     })
   })
@@ -165,8 +244,57 @@ describe('the command of the form', () => {
     })
     expect(answerCommand(model('watchos'), { ...form, choice: 'noHeartRateSensor' })).toEqual({
       ok: false,
-      message: 'Choose a failure of Health.readHeartRate.',
+      message: 'Choose an answer for Health.readHeartRate.',
     })
+  })
+})
+
+describe('what the app reports', () => {
+  it('is read with its descriptions, the shell failures and answers that resolve', () => {
+    const empty: AnswersModel = {
+      reported: false,
+      plugins: [],
+      tables: [],
+      shell: [],
+      active: [],
+    }
+    const tables = readFailureTables(empty, {
+      type: 'failureTables',
+      tables: [
+        {
+          plugin: 'Location',
+          failures: [],
+          capability: 'location',
+          denials: [{ method: 'requestPermissions', platforms: ['watchos', 'wearos'] }],
+        },
+      ],
+      shell: SHELL,
+      plugins: ['Location'],
+      platform: 'dev',
+      at: 1,
+    })
+    expect(tables).toMatchObject({
+      reported: true,
+      tables: [
+        { plugin: 'Location', capability: 'location', denials: [{ method: 'requestPermissions' }] },
+      ],
+      shell: SHELL,
+    })
+    const rule = {
+      plugin: 'Location',
+      method: 'requestPermissions',
+      answer: { kind: 'permissionsDenied' as const },
+      repeat: false,
+    }
+    const answers = readAnswers(tables, {
+      type: 'pluginAnswers',
+      answers: [rule],
+      used: { plugin: 'Location', method: 'requestPermissions' },
+      at: 2,
+    })
+    expect(answers.active).toEqual([rule])
+    expect(answers.used).toEqual({ plugin: 'Location', method: 'requestPermissions', at: 2 })
+    expect(answers.shell).toBe(tables.shell)
   })
 })
 
@@ -174,10 +302,10 @@ describe('an answer the app holds', () => {
   const rule = {
     plugin: 'Health',
     method: 'readHeartRate',
-    answer: { kind: 'permissionDenied' as const },
+    answer: { kind: 'failure' as const, failure: 'heartRateNotGranted' },
     repeat: false,
     code: 'PERMISSION_DENIED',
-    message: 'Health.readHeartRate failed: permission denied',
+    message: 'Health.readHeartRate failed: the heart-rate permission is not granted',
   }
 
   it('reads as one line and is cleared by its plugin and method', () => {
@@ -185,6 +313,14 @@ describe('an answer the app holds', () => {
     expect(describeAnswer({ ...rule, repeat: true })).toBe(
       'Health.readHeartRate: PERMISSION_DENIED, every call until cleared',
     )
+    expect(
+      describeAnswer({
+        plugin: 'Location',
+        method: 'requestPermissions',
+        answer: { kind: 'permissionsDenied' },
+        repeat: false,
+      }),
+    ).toBe('Location.requestPermissions: every permission denied, next call')
     expect(clearAnswerCommand(rule)).toEqual({
       type: 'clearPluginAnswers',
       plugin: 'Health',

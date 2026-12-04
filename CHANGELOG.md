@@ -515,24 +515,32 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   source map and expects the pause at that file and line, the variables of
   the paused function, a step to the next statement, and the app going on
   after resume.
-- The developer tools answer a plugin call with a failure, in the browser
+- The developer tools answer a plugin call as a shell would, in the browser
   preview and in a device session. Under "Answer calls" the Bridge panel
-  picks a plugin, a method, and a failure of the plugin's failure table or a
-  denied permission (`PERMISSION_DENIED`), for the next call or for every
-  call until cleared. The answered call rejects with a `WearError` of that
-  code and message; on a watch the runtime answers the bridge call before it
-  is sent, and in the preview it answers the call of the plugin's API before
-  the development fallback runs. The app checks each answer against its own
-  tables and refuses, with the reason, a plugin it did not register, a
+  picks a plugin, a method and an answer, for the next call or for every
+  call until cleared: every permission denied for a permission request
+  (`requestPermissions` of Health, Location, Motion and Notifications),
+  which resolves with the data the shells send for a denial; a failure of the
+  plugin's failure table, its `PERMISSION_DENIED` failures first; or the
+  shell's own `DISABLED`, and `NOT_IMPLEMENTED` for a plugin of the app,
+  with the shell's messages.
+  A failure rejects with a `WearError` of that code and message. On a watch
+  the runtime answers the bridge call before it is sent; in the preview it
+  answers the call of the plugin's API before the development fallback
+  runs, and a denial is recorded in the fallback. The app checks each
+  answer and refuses, with the reason, a plugin it did not register, a
   failure outside the plugin's table, one only the plugin's JavaScript
   raises, one the platform's shell never raises, a failure of another
-  method, and a placeholder without a value. The developer-tools protocol
-  stays at version 1: it gains the commands `setPluginAnswer`,
-  `clearPluginAnswers` and `requestFailures` and the events `pluginAnswers`
-  and `failureTables`. `registerFailures(table)` in `@wearjs/core` offers a
-  table to the tools; each built-in plugin calls it inside a `__WEAR_DEV__`
-  check, so a release bundle holds neither the tables nor the code that
-  answers calls.
+  method, a placeholder without a value, `DISABLED` for a plugin without a
+  capability, `NOT_IMPLEMENTED` for a built-in plugin, and a denial for a
+  method that is no permission request. The
+  developer-tools protocol stays at version 1: it gains the commands
+  `setPluginAnswer`, `clearPluginAnswers` and `requestFailures` and the
+  events `pluginAnswers` and `failureTables`. `describePlugin(description)`
+  in `@wearjs/core` tells the tools about a plugin (its failure table, its
+  capability and the denials of its permission requests);
+  each built-in plugin calls it inside a `__WEAR_DEV__` check, so a release
+  bundle holds neither the descriptions nor the code that answers calls.
 - A `bridge` response event carries the code of a failure (`code`), and
   `simulated: true` for a call the developer tools answered. The Bridge
   panel shows the code beside the status and before the message, marks an

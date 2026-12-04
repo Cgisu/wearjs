@@ -379,7 +379,14 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     stack: 'keep',
     bundleId: 'keep',
   },
-  failureTables: { type: 'keep', at: 'keep', tables: 'keep', plugins: 'keep', platform: 'keep' },
+  failureTables: {
+    type: 'keep',
+    at: 'keep',
+    tables: 'keep',
+    shell: 'keep',
+    plugins: 'keep',
+    platform: 'keep',
+  },
 }
 
 /**

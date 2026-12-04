@@ -1,7 +1,7 @@
 import {
   WearError,
   createBridgePlugin,
-  registerFailures,
+  describePlugin,
   registerPlugin,
   sourceOfMessage,
 } from '@wearjs/core'
@@ -169,10 +169,13 @@ export const SecureStorage = registerPlugin<SecureStoragePlugin>(
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-// A development build offers the failure table to the developer tools, which
-// can answer a call with one of its failures; a release bundle leaves both out.
+// A development build describes the plugin to the developer tools, which can
+// then answer its calls as a shell would; a release bundle leaves this out.
 if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-  registerFailures(SECURE_STORAGE_FAILURES)
+  describePlugin({
+    failures: SECURE_STORAGE_FAILURES,
+    capability: 'secureStorage',
+  })
 }
 
 export { SECURE_STORAGE_FAILURES }

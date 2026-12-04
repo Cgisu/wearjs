@@ -21,6 +21,7 @@ import type { AnswersModel, BridgeCall, ReportedFailureTable } from './types'
 const str = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 const SITES: readonly FailureSiteName[] = ['watchos', 'wearos', 'dev', 'js']
+const WATCHES: readonly string[] = ['watchos', 'wearos']
 
 const readEntry = (value: unknown): FailureTableEntry | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
@@ -35,38 +36,68 @@ const readEntry = (value: unknown): FailureTableEntry | undefined => {
   return { id, code, message, sites }
 }
 
+const readDenial = (
+  value: unknown,
+): { method: string; platforms: ('watchos' | 'wearos')[] } | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined
+  const denial = value as Record<string, unknown>
+  const method = str(denial.method)
+  if (method === undefined) return undefined
+  const platforms = Array.isArray(denial.platforms)
+    ? denial.platforms.filter((item): item is 'watchos' | 'wearos' => WATCHES.includes(item))
+    : []
+  return { method, platforms }
+}
+
 const readRule = (value: unknown): PluginAnswerRule | undefined => {
   if (typeof value !== 'object' || value === null) return undefined
   const rule = value as Record<string, unknown>
   const plugin = str(rule.plugin)
   const method = str(rule.method)
-  const code = str(rule.code)
-  const message = str(rule.message)
   const answer = rule.answer as PluginAnswerRule['answer'] | undefined
   if (
     plugin === undefined ||
     method === undefined ||
-    code === undefined ||
-    message === undefined ||
     typeof answer !== 'object' ||
     answer === null
   ) {
     return undefined
   }
-  return { plugin, method, answer, repeat: rule.repeat === true, code, message }
+  const code = str(rule.code)
+  const message = str(rule.message)
+  return {
+    plugin,
+    method,
+    answer,
+    repeat: rule.repeat === true,
+    ...(code === undefined ? {} : { code }),
+    ...(message === undefined ? {} : { message }),
+  }
 }
 
 const keepDefined = <T>(list: readonly (T | undefined)[]): T[] =>
   list.filter((item): item is T => item !== undefined)
 
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+
 /** The answers model after a `failureTables` event. */
 export function readFailureTables(model: AnswersModel, event: FailureTablesEvent): AnswersModel {
-  const tables: ReportedFailureTable[] = (Array.isArray(event.tables) ? event.tables : [])
-    .filter(table => typeof table?.plugin === 'string')
-    .map(table => ({
-      plugin: table.plugin,
-      failures: keepDefined((Array.isArray(table.failures) ? table.failures : []).map(readEntry)),
-    }))
+  const tables: ReportedFailureTable[] = listOf(event.tables)
+    .filter(
+      (table): table is Record<string, unknown> =>
+        typeof table === 'object' &&
+        table !== null &&
+        typeof (table as { plugin?: unknown }).plugin === 'string',
+    )
+    .map(table => {
+      const capability = str(table.capability)
+      return {
+        plugin: table.plugin as string,
+        failures: keepDefined(listOf(table.failures).map(readEntry)),
+        ...(capability === undefined ? {} : { capability }),
+        denials: keepDefined(listOf(table.denials).map(readDenial)),
+      }
+    })
   const plugins = Array.isArray(event.plugins)
     ? event.plugins.filter((name): name is string => typeof name === 'string')
     : tables.map(table => table.plugin)
@@ -76,6 +107,7 @@ export function readFailureTables(model: AnswersModel, event: FailureTablesEvent
     platform: str(event.platform),
     plugins,
     tables,
+    shell: keepDefined(listOf(event.shell).map(readEntry)),
   }
 }
 
@@ -86,7 +118,7 @@ export function readAnswers(model: AnswersModel, event: PluginAnswersEvent): Ans
       ? {
           plugin: String(event.used.plugin),
           method: String(event.used.method),
-          code: String(event.used.code),
+          ...(typeof event.used.code === 'string' ? { code: event.used.code } : {}),
           at: event.at,
         }
       : model.used
@@ -96,7 +128,8 @@ export function readAnswers(model: AnswersModel, event: PluginAnswersEvent): Ans
     platform: model.platform,
     plugins: model.plugins,
     tables: model.tables,
-    active: keepDefined((Array.isArray(event.answers) ? event.answers : []).map(readRule)),
+    shell: model.shell,
+    active: keepDefined(listOf(event.answers).map(readRule)),
     ...(used === undefined ? {} : { used }),
     ...(refused === undefined ? {} : { refused }),
   }
@@ -105,11 +138,15 @@ export function readAnswers(model: AnswersModel, event: PluginAnswersEvent): Ans
 const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 const CALL_PREFIX = /^([A-Z][A-Za-z0-9]*)\.([A-Za-z][A-Za-z0-9]*)\b/
 
-/** The placeholders of a failure message that the tools must give a value for: all but `{method}`. */
-export function failureParams(message: string): string[] {
+/**
+ * The placeholders of a failure message that the tools must give a value
+ * for, all but those the app fills in: `{method}`, and for a failure of the
+ * shell `{plugin}` and `{setting}`.
+ */
+export function failureParams(message: string, filled: readonly string[] = ['method']): string[] {
   const names: string[] = []
   for (const match of message.matchAll(PLACEHOLDER)) {
-    if (match[1] !== 'method' && !names.includes(match[1])) names.push(match[1])
+    if (!filled.includes(match[1]) && !names.includes(match[1])) names.push(match[1])
   }
   return names
 }
@@ -120,16 +157,19 @@ export function failureMethod(plugin: string, entry: FailureTableEntry): string 
   return match !== null && match[1] === plugin ? match[2] : undefined
 }
 
-/** The value of the denied-permission choice in the form. */
-export const PERMISSION_DENIED_CHOICE = 'permissionDenied'
+/** The value of the choice that resolves a permission request with every permission denied. */
+export const PERMISSIONS_DENIED_CHOICE = 'permissionsDenied'
+/** The prefix of the values of the shell's failures in the form (`shell:disabled`). */
+export const SHELL_CHOICE_PREFIX = 'shell:'
 
-/** One option of the form's failure list. */
+/** One option of the form's answer list. */
 export interface FailureChoice {
-  /** The table id, or {@link PERMISSION_DENIED_CHOICE}. */
+  /** A table id, `shell:` and a shell failure's id, or {@link PERMISSIONS_DENIED_CHOICE}. */
   readonly value: string
-  readonly code: string
-  /** The message as the table has it, with its placeholders. */
-  readonly message: string
+  /** The code the call rejects with; absent for permissions denied, which resolves. */
+  readonly code?: string
+  /** The message as the table has it, with its placeholders; absent for permissions denied. */
+  readonly message?: string
   /** Placeholders that need a value. */
   readonly params: readonly string[]
   readonly label: string
@@ -138,39 +178,47 @@ export interface FailureChoice {
 const shellSites = (entry: FailureTableEntry): FailureSiteName[] =>
   entry.sites.filter(site => site === 'watchos' || site === 'wearos')
 
+/** Whether the app runs on a watch (a device session), as opposed to the browser preview. */
+const onWatch = (model: AnswersModel): boolean =>
+  model.platform !== undefined && WATCHES.includes(model.platform)
+
 /**
- * The failures the form offers for `plugin.method`: a denied permission, then
- * the table's entries that a shell raises (on a watch, the shell of that
- * platform) and that belong to `method` or to any method.
+ * The answers the form offers for `plugin.method`, in this order: every
+ * permission denied, for a permission request the plugin describes; the
+ * table's `PERMISSION_DENIED` failures; its other failures; and the shell's
+ * `DISABLED` (for a plugin with a capability, a built-in one) and
+ * `NOT_IMPLEMENTED` (for a plugin of the app, without one). A table
+ * entry is offered when a shell raises it (on a watch, the shell of that
+ * platform) and it belongs to `method` or to any method.
  */
 export function failureChoices(
   model: AnswersModel,
   plugin: string,
   method: string,
 ): FailureChoice[] {
-  const choices: FailureChoice[] = [
-    {
-      value: PERMISSION_DENIED_CHOICE,
-      code: 'PERMISSION_DENIED',
-      message: `${plugin}.{method} failed: permission denied`,
-      params: [],
-      label: 'Permission denied (PERMISSION_DENIED)',
-    },
-  ]
+  const name = method.trim()
   const table = model.tables.find(item => item.plugin === plugin)
   const platform = model.platform
+  const choices: FailureChoice[] = []
+  const denial = table?.denials.find(item => item.method === name)
+  if (
+    denial !== undefined &&
+    (!onWatch(model) || (denial.platforms as readonly string[]).includes(platform as string))
+  ) {
+    choices.push({
+      value: PERMISSIONS_DENIED_CHOICE,
+      params: [],
+      label: 'Every permission denied (resolves)',
+    })
+  }
+  const entries: FailureChoice[] = []
   for (const entry of table?.failures ?? []) {
     const shells = shellSites(entry)
     if (shells.length === 0) continue
-    if (
-      platform !== undefined &&
-      platform !== 'dev' &&
-      !shells.includes(platform as FailureSiteName)
-    )
-      continue
+    if (onWatch(model) && !shells.includes(platform as FailureSiteName)) continue
     const own = failureMethod(plugin, entry)
-    if (own !== undefined && method.trim() !== '' && own !== method.trim()) continue
-    choices.push({
+    if (own !== undefined && name !== '' && own !== name) continue
+    entries.push({
       value: entry.id,
       code: entry.code,
       message: entry.message,
@@ -178,12 +226,37 @@ export function failureChoices(
       label: `${entry.id} (${entry.code})`,
     })
   }
+  const denied = entries.filter(entry => entry.code === 'PERMISSION_DENIED')
+  choices.push(...denied, ...entries.filter(entry => entry.code !== 'PERMISSION_DENIED'))
+  for (const entry of model.shell) {
+    if (entry.id === 'disabled' && table?.capability === undefined) continue
+    if (entry.id === 'notImplemented' && table?.capability !== undefined) continue
+    const filled = onWatch(model)
+      ? ['plugin', 'method', 'setting', 'platform']
+      : ['plugin', 'method', 'setting']
+    choices.push({
+      value: `${SHELL_CHOICE_PREFIX}${entry.id}`,
+      code: entry.code,
+      message: entry.message
+        .replace(/\{plugin\}/g, plugin)
+        .replace(
+          /\{setting\}/g,
+          table?.capability === undefined
+            ? '{setting}'
+            : `"capabilities": { "${table.capability}": true }`,
+        )
+        .replace(/\{platform\}/g, onWatch(model) ? (platform as string) : '{platform}'),
+      params: failureParams(entry.message, filled),
+      label: `Shell: ${entry.id} (${entry.code})`,
+    })
+  }
   return choices
 }
 
 /**
- * Method names to suggest for `plugin`: those the table's messages name and
- * those of the plugin's calls so far, sorted.
+ * Method names to suggest for `plugin`: those the table's messages name,
+ * the permission requests it describes, and those of the plugin's calls so
+ * far, sorted.
  */
 export function answerMethods(
   model: AnswersModel,
@@ -196,6 +269,7 @@ export function answerMethods(
     const own = failureMethod(plugin, entry)
     if (own !== undefined && shellSites(entry).length > 0) found.add(own)
   }
+  for (const denial of table?.denials ?? []) found.add(denial.method)
   for (const call of calls) {
     if (call.plugin === plugin && call.method !== '') found.add(call.method)
   }
@@ -223,11 +297,12 @@ export function answerCommand(
     return { ok: false, message: 'Enter the name of a method, for example readHeartRate.' }
   }
   const choice = failureChoices(model, plugin, method).find(item => item.value === form.choice)
-  if (choice === undefined)
-    return { ok: false, message: `Choose a failure of ${plugin}.${method}.` }
+  if (choice === undefined) {
+    return { ok: false, message: `Choose an answer for ${plugin}.${method}.` }
+  }
   const base = { type: 'setPluginAnswer' as const, plugin, method, repeat: form.repeat }
-  if (choice.value === PERMISSION_DENIED_CHOICE) {
-    return { ok: true, value: { ...base, answer: { kind: 'permissionDenied' } } }
+  if (choice.value === PERMISSIONS_DENIED_CHOICE) {
+    return { ok: true, value: { ...base, answer: { kind: 'permissionsDenied' } } }
   }
   const params: Record<string, string> = {}
   for (const name of choice.params) {
@@ -235,15 +310,17 @@ export function answerCommand(
     if (value === '') return { ok: false, message: `Enter a value for {${name}}.` }
     params[name] = value
   }
+  const withParams = choice.params.length > 0 ? { params } : {}
+  if (choice.value.startsWith(SHELL_CHOICE_PREFIX)) {
+    const failure = choice.value.slice(SHELL_CHOICE_PREFIX.length) as 'disabled' | 'notImplemented'
+    return {
+      ok: true,
+      value: { ...base, answer: { kind: 'shellFailure', failure, ...withParams } },
+    }
+  }
   return {
     ok: true,
-    value: {
-      ...base,
-      answer:
-        choice.params.length > 0
-          ? { kind: 'failure', failure: choice.value, params }
-          : { kind: 'failure', failure: choice.value },
-    },
+    value: { ...base, answer: { kind: 'failure', failure: choice.value, ...withParams } },
   }
 }
 
@@ -254,7 +331,10 @@ export function clearAnswerCommand(rule?: PluginAnswerRule): ClearPluginAnswersC
     : { type: 'clearPluginAnswers', plugin: rule.plugin, method: rule.method }
 }
 
+/** What an answer does to a call, in a few words: its code, or every permission denied. */
+export const answerEffect = (code: string | undefined): string => code ?? 'every permission denied'
+
 /** One line for an answer the app holds: `Health.readHeartRate: NATIVE_ERROR, next call`. */
 export function describeAnswer(rule: PluginAnswerRule): string {
-  return `${rule.plugin}.${rule.method}: ${rule.code}, ${rule.repeat ? 'every call until cleared' : 'next call'}`
+  return `${rule.plugin}.${rule.method}: ${answerEffect(rule.code)}, ${rule.repeat ? 'every call until cleared' : 'next call'}`
 }

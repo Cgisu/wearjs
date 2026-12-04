@@ -178,12 +178,23 @@ export class NativeBridge {
           // request is not sent.
           const answer = takeAnswer(plugin, method)
           if (answer !== undefined) {
-            this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, {
-              error: answer.message,
-              code: answer.code,
-              simulated: true,
-            })
-            this.pending.get(callbackId)?.reject(answer)
+            const entry = this.pending.get(callbackId)
+            if (answer.kind === 'reject') {
+              this.traceResponse(plugin, method, callbackId, startedAt, redact, undefined, {
+                error: answer.error.message,
+                code: answer.error.code,
+                simulated: true,
+              })
+              entry?.reject(answer.error)
+            } else {
+              // As a shell's answer arrives: JSON text, read once.
+              const text = JSON.stringify(answer.denial.bridge(args))
+              const data = text === undefined ? undefined : JSON.parse(text)
+              this.traceResponse(plugin, method, callbackId, startedAt, redact, data, {
+                simulated: true,
+              })
+              entry?.resolve(data)
+            }
             return
           }
         }
@@ -290,7 +301,7 @@ export class NativeBridge {
     startedAt: number,
     redact: boolean,
     data?: unknown,
-    failure?: { error: string; code?: string; simulated?: boolean },
+    failure?: { error?: string; code?: string; simulated?: boolean },
   ): void {
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       emitDevtools({

@@ -35,7 +35,13 @@ describe('devtools protocol guards', () => {
         type: 'setPluginAnswer',
         plugin: 'Health',
         method: 'startWorkout',
-        answer: { kind: 'permissionDenied' },
+        answer: { kind: 'permissionsDenied' },
+      },
+      {
+        type: 'setPluginAnswer',
+        plugin: 'Health',
+        method: 'readHeartRate',
+        answer: { kind: 'shellFailure', failure: 'notImplemented', params: { platform: 'wearos' } },
       },
       { type: 'clearPluginAnswers', plugin: 'Health' },
       { type: 'requestFailures' },
@@ -52,7 +58,7 @@ describe('devtools protocol guards', () => {
         simulated: true,
         at: 1,
       },
-      { type: 'failureTables', tables: [], plugins: ['Health'], platform: 'dev', at: 1 },
+      { type: 'failureTables', tables: [], shell: [], plugins: ['Health'], platform: 'dev', at: 1 },
       { type: 'pluginAnswers', answers: [], refused: 'why', at: 1 },
     ]
     commands.forEach(command => expect(isDevtoolsCommand(command)).toBe(true))

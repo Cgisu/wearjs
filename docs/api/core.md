@@ -6,11 +6,11 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerFailures`](#registerfailures), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
-- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PlatformGlobals`](#platformglobals), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
-- Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
+- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
+- Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`ShellPlatform`](#shellplatform), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
 
@@ -72,6 +72,29 @@ export const MOTION_FAILURES = defineFailures('Motion', {
 })
 throw MOTION_FAILURES.error('noSensor', { sensor: 'altitude' })
 ```
+
+### `describePlugin`
+
+```ts
+function describePlugin(description: PluginDescription): void
+```
+
+Tell the developer tools about a plugin: its failure table, the capability
+that turns it on, and the answer of a permission request the user denies.
+The tools then answer the plugin's calls with one of its failures, with a
+failure of the shell, or with every permission denied. A plugin calls this
+at load in development builds:
+
+```ts
+declare const __WEAR_DEV__: unknown
+if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
+  describePlugin({ failures: MY_FAILURES })
+}
+```
+
+Written out in place like this, the check leaves the description out of a
+release bundle. A no-op unless developer tools are enabled; a second
+description of the same plugin replaces the first.
 
 ### `detectPlatform`
 
@@ -212,25 +235,6 @@ function onDevtoolsCommand<T extends DevtoolsCommandType>(
 Handle a command from tools. Returns an unsubscribe. When dev tools are
 disabled the handler is never stored or called.
 
-### `registerFailures`
-
-```ts
-function registerFailures(table: FailureTable<string>): void
-```
-
-Offer the failure table of a plugin to the developer tools, which can then
-answer the plugin's calls with one of its failures. A plugin calls this at
-load in development builds:
-
-```ts
-declare const __WEAR_DEV__: unknown
-if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) registerFailures(MY_FAILURES)
-```
-
-Written out in place like this, the check leaves the table and the call
-out of a release bundle. A no-op unless developer tools are enabled; a
-second table for the same plugin replaces the first.
-
 ### `registerPlugin`
 
 ```ts
@@ -306,7 +310,7 @@ Clear the cached detection so the next `getPlatform()` re-detects.
 function resetPluginAnswers(): void
 ```
 
-Forget every table, plugin and answer, and the command handlers (tests, after `resetDevtools`).
+Forget every description, plugin and answer, and the command handlers (tests, after `resetDevtools`).
 
 ### `setErrorReporter`
 
@@ -695,6 +699,26 @@ The failures of one plugin; see [`defineFailures`](#definefailures).
   starts with (`Motion.startUpdates failed: …`); `plugin` is
   `params.plugin` when given, else the table's plugin.
 
+### `PermissionDenial`
+
+```ts
+interface PermissionDenial {
+  bridge(args: unknown): unknown
+  preview(fallback: unknown, args: unknown): unknown
+  platforms?: readonly ShellPlatform[]
+}
+```
+
+The answer of a permission request that the user denies, for every
+permission the request asks for: the call resolves with the data the
+shells send for a denial, and does not reject.
+
+- `bridge`: The data a shell answers the bridge call with, from the call's arguments.
+- `preview`: In the browser preview: the result of the plugin's call, from its first
+  argument. `fallback` is the object the plugin's development entry made;
+  the plugin records the denial there, so that its later calls agree.
+- `platforms`: The platforms whose shell can answer so; every watch platform when absent.
+
 ### `PlatformGlobals`
 
 ```ts
@@ -711,6 +735,26 @@ bridge object (and may set WEAR_PLATFORM explicitly) before app code runs.
 - `WEAR_PLATFORM`: Explicit override, set by host shells or tests.
 - `WearWatchosBridge`: Apple Watch host bridge injected into QuickJS by the SwiftUI shell.
 - `WearAndroidBridge`: Wear OS host bridge injected into the JS engine by the Compose shell.
+
+### `PluginDescription`
+
+```ts
+interface PluginDescription {
+  failures: FailureTable<string>
+  capability?: string
+  denials?: Readonly<Record<string, PermissionDenial>>
+}
+```
+
+What a plugin tells the developer tools about itself; see [`describePlugin`](#describeplugin).
+
+- `failures`: The plugin's failure table; its `plugin` names the plugin.
+- `capability`: The capability of `wear.config.json` that turns the plugin on, for a
+  plugin the CLI knows (`health`). A shell answers a call of a plugin whose
+  capability is off with `DISABLED`, a message that names this setting, and
+  has a handler for it when the capability is on, so it never answers it
+  with `NOT_IMPLEMENTED`.
+- `denials`: Answers of permission requests the user denies, by method (`requestPermissions`).
 
 ### `PluginListenerHandle`
 
@@ -874,6 +918,14 @@ type PluginImplementations<T> = Partial<Record<WearPlatform, PluginImplementatio
 Map of platform name to implementation. `dev` runs in development and
 tests only: a watch uses its own entry, or the `fallback` option, never
 `dev`.
+
+### `ShellPlatform`
+
+```ts
+type ShellPlatform = 'watchos' | 'wearos'
+```
+
+A watch platform, whose shell answers bridge calls.
 
 ### `WearErrorCode`
 

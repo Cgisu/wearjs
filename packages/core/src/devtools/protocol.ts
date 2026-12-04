@@ -128,11 +128,27 @@ export interface FailureTableEntry {
   sites: FailureSiteName[]
 }
 
-/** The failure tables the app's plugins registered, in answer to `requestFailures`. */
+/** What a plugin told the tools about itself (`describePlugin`). */
+export interface DescribedPlugin {
+  plugin: string
+  /** The plugin's failure table. */
+  failures: FailureTableEntry[]
+  /** The capability of `wear.config.json` that turns the plugin on, for a plugin the CLI knows. */
+  capability?: string
+  /** The permission requests that can be answered with every permission denied, and on which platforms. */
+  denials: { method: string; platforms: ('watchos' | 'wearos')[] }[]
+}
+
+/** The plugins the app described and registered, in answer to `requestFailures`. */
 export interface FailureTablesEvent extends EventBase {
   type: 'failureTables'
-  tables: { plugin: string; failures: FailureTableEntry[] }[]
-  /** The plugins the app registered, with or without a table. */
+  tables: DescribedPlugin[]
+  /**
+   * The failures the shell raises for a call of any plugin (`disabled`,
+   * `notImplemented` of `BRIDGE_FAILURES`), with the shell's messages.
+   */
+  shell: FailureTableEntry[]
+  /** The plugins the app registered, with or without a description. */
   plugins: string[]
   /** The platform the app runs on: `watchos`, `wearos` or `dev` (the browser preview). */
   platform: string
@@ -147,7 +163,18 @@ export type PluginAnswer =
       /** Values for the placeholders of the entry's message; `method` is filled in. */
       params?: Record<string, string | number>
     }
-  | { kind: 'permissionDenied' }
+  | {
+      kind: 'shellFailure'
+      /** `disabled` (`DISABLED`) or `notImplemented` (`NOT_IMPLEMENTED`) of `BRIDGE_FAILURES`. */
+      failure: 'disabled' | 'notImplemented'
+      /**
+       * `platform` (`watchos` or `wearos`) for `notImplemented` in the browser
+       * preview; the plugin, the method and the setting are filled in.
+       */
+      params?: Record<string, string | number>
+    }
+  /** The call resolves as a permission request the user denies, every permission it asks for. */
+  | { kind: 'permissionsDenied' }
 
 /** An answer the app holds for a plugin method. */
 export interface PluginAnswerRule {
@@ -156,9 +183,9 @@ export interface PluginAnswerRule {
   answer: PluginAnswer
   /** `true`: every call until cleared; `false`: the next call only. */
   repeat: boolean
-  /** The code and the message the call rejects with. */
-  code: string
-  message: string
+  /** The code and the message the call rejects with; absent for permissions denied, which resolves. */
+  code?: string
+  message?: string
 }
 
 /**
@@ -171,8 +198,8 @@ export interface PluginAnswersEvent extends EventBase {
   answers: PluginAnswerRule[]
   /** Why the command this event follows was refused; absent when it was applied. */
   refused?: string
-  /** The answer a call has just used, when that is what changed. */
-  used?: { plugin: string; method: string; code: string }
+  /** The answer a call has just used, when that is what changed; `code` when it rejected the call. */
+  used?: { plugin: string; method: string; code?: string }
 }
 
 export interface LogEvent extends EventBase {
@@ -241,14 +268,17 @@ export interface RequestSnapshotCommand {
   type: 'requestSnapshot'
 }
 /**
- * Answer the calls of one plugin method with a failure, instead of the shell
- * on a watch or the development fallback in the browser preview: the next
- * call, or every call until `clearPluginAnswers`. The failure is an entry of
- * the plugin's failure table, or `permissionDenied`. The app answers with
- * `pluginAnswers`, which carries `refused` when it did not apply the command:
- * a plugin it does not know, a failure that is not in the plugin's table, a
- * failure of another method, one the platform's shell never raises, or a
- * placeholder of the message without a value.
+ * Answer the calls of one plugin method, instead of the shell on a watch or
+ * the development fallback in the browser preview: the next call, or every
+ * call until `clearPluginAnswers`. The answer is an entry of the plugin's
+ * failure table, a failure of the shell (`DISABLED`, `NOT_IMPLEMENTED`), or
+ * every permission denied for a permission request the plugin describes. The
+ * app answers with `pluginAnswers`, which carries `refused` when it did not
+ * apply the command: a plugin it does not know, a failure that is not in the
+ * plugin's table, a failure of another method, one the platform's shell never
+ * raises, a placeholder of the message without a value, `DISABLED` for a
+ * plugin without a capability, `NOT_IMPLEMENTED` for a built-in plugin, or
+ * permissions denied for another method.
  */
 export interface SetPluginAnswerCommand {
   type: 'setPluginAnswer'

@@ -18,8 +18,8 @@ import {
 } from '../model'
 import type { BridgeCall, BridgeNativeEvent, PresetChange, PresetRun, SensorPreset } from '../model'
 import {
-  PERMISSION_DENIED_CHOICE,
   answerCommand,
+  answerEffect,
   answerMethods,
   clearAnswerCommand,
   describeAnswer,
@@ -171,7 +171,7 @@ watch(() => snapshot.value.connection.hello?.at, requestFailures)
 
 const answerPlugin = ref('')
 const answerMethod = ref('')
-const answerChoice = ref(PERMISSION_DENIED_CHOICE)
+const answerChoice = ref('')
 const answerParams = ref<Record<string, string>>({})
 const answerRepeat = ref(false)
 const answerProblem = ref('')
@@ -185,12 +185,16 @@ const choices = computed(() =>
     : failureChoices(answers.value, answerPlugin.value, answerMethod.value),
 )
 const chosen = computed(() => choices.value.find(choice => choice.value === answerChoice.value))
-// A choice the list no longer offers falls back to a denied permission.
-watch(choices, list => {
-  if (!list.some(choice => choice.value === answerChoice.value)) {
-    answerChoice.value = PERMISSION_DENIED_CHOICE
-  }
-})
+// A choice the list no longer offers falls back to the first one.
+watch(
+  choices,
+  list => {
+    if (!list.some(choice => choice.value === answerChoice.value)) {
+      answerChoice.value = list[0]?.value ?? ''
+    }
+  },
+  { immediate: true },
+)
 watch(
   answerPlugins,
   list => {
@@ -204,7 +208,11 @@ watch(answerPlugin, () => {
   answerProblem.value = ''
 })
 const chosenMessage = computed(() =>
-  chosen.value?.message.replace(/\{method\}/g, answerMethod.value.trim() || '{method}'),
+  chosen.value === undefined
+    ? undefined
+    : chosen.value.message === undefined
+      ? 'The call resolves with the data the shells send when the user denies every permission asked for.'
+      : chosen.value.message.replace(/\{method\}/g, answerMethod.value.trim() || '{method}'),
 )
 
 // What the app said about the last change: a refusal, the answer a call
@@ -218,7 +226,7 @@ watch(
     if (next.refused !== undefined) {
       answerStatus.value = `Refused by the app: ${next.refused}`
     } else if (next.used !== undefined && next.used !== previous?.used) {
-      answerStatus.value = `${next.used.plugin}.${next.used.method} was answered with ${next.used.code}.`
+      answerStatus.value = `${next.used.plugin}.${next.used.method} was answered with ${answerEffect(next.used.code)}.`
     } else if (next.active !== previous?.active) {
       answerStatus.value =
         next.active.length === 0
@@ -457,9 +465,10 @@ const clearAnswer = (rule?: PluginAnswerRule): void => send(clearAnswerCommand(r
       <section class="answers" :aria-labelledby="`${ids}-answers`">
         <h3 :id="`${ids}-answers`" class="wd-heading">Answer calls</h3>
         <p class="wd-note">
-          A call of the method fails with the failure chosen here, the next call or every call until
-          cleared. It does not reach the shell on a watch, or the development fallback in the
-          preview.
+          A call of the method gets the answer chosen here, the next call or every call until
+          cleared: a failure of the plugin or of the shell, or every permission denied for a
+          permission request. It does not reach the shell on a watch, or the development fallback in
+          the preview.
         </p>
         <p v-if="!answers.reported" class="wd-note">
           The app has not reported its plugins yet. A development build of this wear.js version
@@ -508,12 +517,8 @@ const clearAnswer = (rule?: PluginAnswerRule): void => send(clearAnswerCommand(r
             <option v-for="name in answerMethodNames" :key="name" :value="name"></option>
           </datalist>
           <label class="field data-field">
-            <span>Failure</span>
-            <select
-              v-model="answerChoice"
-              class="wd-input wd-mono"
-              aria-label="Failure to answer with"
-            >
+            <span>Answer</span>
+            <select v-model="answerChoice" class="wd-input wd-mono" aria-label="Answer of the call">
               <option v-for="choice in choices" :key="choice.value" :value="choice.value">
                 {{ choice.label }}
               </option>

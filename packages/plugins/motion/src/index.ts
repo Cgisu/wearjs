@@ -1,10 +1,10 @@
 import {
   EventEmitter,
   createBridgePlugin,
+  describePlugin,
   getPlatform,
   invalidArgument,
   onDevPluginEvent,
-  registerFailures,
   registerPlugin,
   type PermissionState,
   type PluginListenerHandle,
@@ -280,10 +280,23 @@ export const Motion = registerPlugin<MotionPlugin>('Motion', {
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-// A development build offers the failure table to the developer tools, which
-// can answer a call with one of its failures; a release bundle leaves both out.
+// A development build describes the plugin to the developer tools, which can
+// then answer its calls as a shell would; a release bundle leaves this out.
 if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-  registerFailures(MOTION_FAILURES)
+  describePlugin({
+    failures: MOTION_FAILURES,
+    capability: 'motion',
+    denials: {
+      // The shells answer `{ display }`; the plugin reports it as `motion`.
+      requestPermissions: {
+        bridge: () => ({ display: 'denied' }),
+        preview: fallback => {
+          if (fallback instanceof DevMotion) fallback.permission = 'denied'
+          return { motion: 'denied' }
+        },
+      },
+    },
+  })
 }
 
 export { MOTION_FAILURES }

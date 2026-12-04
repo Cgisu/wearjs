@@ -100,7 +100,13 @@ export const compatibilityOf = (protocolVersion: number, schemaVersion: number):
   return { ok: true }
 }
 
-const NO_ANSWERS: AnswersModel = { reported: false, plugins: [], tables: [], active: [] }
+const NO_ANSWERS: AnswersModel = {
+  reported: false,
+  plugins: [],
+  tables: [],
+  shell: [],
+  active: [],
+}
 
 const initial = (): SessionSnapshot => ({
   version: 0,

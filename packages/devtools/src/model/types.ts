@@ -393,10 +393,17 @@ export interface Session {
   ): void
 }
 
-/** One plugin's failure table, as the app reported it. */
+/** What a plugin told the tools about itself, as the app reported it. */
 export interface ReportedFailureTable {
   readonly plugin: string
   readonly failures: readonly FailureTableEntry[]
+  /** The capability of `wear.config.json` that turns the plugin on, for a plugin the CLI knows. */
+  readonly capability?: string
+  /** The permission requests that can be answered with every permission denied, and on which platforms. */
+  readonly denials: readonly {
+    readonly method: string
+    readonly platforms: readonly ('watchos' | 'wearos')[]
+  }[]
 }
 
 /**
@@ -411,15 +418,17 @@ export interface AnswersModel {
   /** The plugins the app registered, with or without a failure table. */
   readonly plugins: readonly string[]
   readonly tables: readonly ReportedFailureTable[]
+  /** The failures the shell raises for a call of any plugin: `disabled` and `notImplemented`. */
+  readonly shell: readonly FailureTableEntry[]
   /** The answers the app holds, in the order they were set. */
   readonly active: readonly PluginAnswerRule[]
   /** Why the app refused the latest command; cleared by the next change it reports. */
   readonly refused?: string
-  /** The latest answer a call used up. */
+  /** The latest answer a call used up; `code` when it rejected the call. */
   readonly used?: {
     readonly plugin: string
     readonly method: string
-    readonly code: string
+    readonly code?: string
     readonly at: number
   }
 }

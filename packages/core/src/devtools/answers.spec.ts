@@ -1,10 +1,16 @@
 import { installFakeHost, removeFakeHosts } from '../../../../test-support/fake-host'
 import { getBridge, resetBridge } from '../bridge'
 import { WearError } from '../errors'
-import { defineFailures } from '../failures'
+import { BRIDGE_FAILURES, defineFailures } from '../failures'
 import { resetPlatform, setPlatform } from '../platform'
 import { registerPlugin } from '../registry'
-import { notePlugin, registerFailures, resetPluginAnswers, takeAnswer } from './answers'
+import {
+  describePlugin,
+  notePlugin,
+  resetPluginAnswers,
+  takeAnswer,
+  type PluginDescription,
+} from './answers'
 import { resetDevtools } from './hook'
 import type { DevtoolsEvent, PluginAnswersEvent } from './protocol'
 
@@ -50,11 +56,42 @@ const SENSOR_FAILURES = defineFailures('Sensor', {
   },
 })
 
+/** The fallback of the Sensor plugin in the preview: its permission state, which a denial records. */
+class DevSensor {
+  permission = 'prompt'
+  read = jest.fn(async () => ({ value: 1 }))
+  requestPermissions = jest.fn(async () => {
+    if (this.permission === 'prompt') this.permission = 'granted'
+    return { sensor: this.permission }
+  })
+}
+
+const SENSOR: PluginDescription = {
+  failures: SENSOR_FAILURES,
+  capability: 'sensor',
+  denials: {
+    requestPermissions: {
+      platforms: ['wearos'],
+      bridge: () => ({ display: 'denied' }),
+      preview: fallback => {
+        if (fallback instanceof DevSensor) fallback.permission = 'denied'
+        return { sensor: 'denied' }
+      },
+    },
+  },
+}
+
 const failure = (id: string, params?: Record<string, string | number>) => ({
   kind: 'failure',
   failure: id,
   ...(params ? { params } : {}),
 })
+const shell = (id: string, params?: Record<string, string | number>) => ({
+  kind: 'shellFailure',
+  failure: id,
+  ...(params ? { params } : {}),
+})
+const DENIED = { kind: 'permissionsDenied' }
 
 afterEach(() => {
   resetPluginAnswers()
@@ -67,7 +104,7 @@ afterEach(() => {
 
 describe('the answers of the developer tools without developer tools', () => {
   it('registers nothing, attaches no hook and answers no call', () => {
-    registerFailures(SENSOR_FAILURES)
+    describePlugin(SENSOR)
     notePlugin('Sensor')
     expect(g.__WEAR_DEVTOOLS__).toBeUndefined()
     expect(takeAnswer('Sensor', 'read')).toBeUndefined()
@@ -81,237 +118,333 @@ describe('the answers of the developer tools', () => {
 
   describe('on a watch', () => {
     let requests: ReturnType<typeof installFakeHost>
-    beforeEach(() => {
-      requests = installFakeHost('watchos')
-      registerFailures(SENSOR_FAILURES)
-    })
+    const onWatch = (platform: 'watchos' | 'wearos'): void => {
+      requests = installFakeHost(platform)
+      describePlugin(SENSOR)
+    }
     const call = (method = 'read', args: unknown = {}) => getBridge().call('Sensor', method, args)
 
-    it('report the tables and the plugins the app registered, on request', () => {
-      notePlugin('Haptics')
-      send({ type: 'requestFailures' })
-      const [tables] = eventsOf('failureTables')
-      expect(tables).toMatchObject({ plugins: ['Sensor', 'Haptics'], platform: 'watchos' })
-      expect(tables.tables).toEqual([
-        {
-          plugin: 'Sensor',
-          failures: expect.arrayContaining([
-            {
-              id: 'readFailed',
-              code: 'NATIVE_ERROR',
-              message: 'Sensor.read failed: {reason}',
-              sites: ['watchos', 'wearos'],
-            },
-          ]),
-        },
-      ])
-      expect(tables.tables[0].failures).toHaveLength(5)
-      expect(lastAnswers().answers).toEqual([])
-    })
+    describe('watchOS', () => {
+      beforeEach(() => onWatch('watchos'))
 
-    it('answer the next call with a failure of the table, which never reaches the shell', async () => {
-      send({
-        type: 'setPluginAnswer',
-        plugin: 'Sensor',
-        method: 'read',
-        answer: failure('readFailed', { reason: 'sensor busy' }),
-      })
-      expect(lastAnswers()).toMatchObject({
-        answers: [
+      it('report what the plugins told the tools, and the shell failures, on request', () => {
+        notePlugin('Haptics')
+        send({ type: 'requestFailures' })
+        const [tables] = eventsOf('failureTables')
+        expect(tables).toMatchObject({ plugins: ['Sensor', 'Haptics'], platform: 'watchos' })
+        expect(tables.tables).toEqual([
           {
             plugin: 'Sensor',
-            method: 'read',
-            repeat: false,
-            code: 'NATIVE_ERROR',
-            message: 'Sensor.read failed: sensor busy',
+            capability: 'sensor',
+            denials: [{ method: 'requestPermissions', platforms: ['wearos'] }],
+            failures: expect.arrayContaining([
+              {
+                id: 'readFailed',
+                code: 'NATIVE_ERROR',
+                message: 'Sensor.read failed: {reason}',
+                sites: ['watchos', 'wearos'],
+              },
+            ]),
           },
-        ],
-      })
-      expect(lastAnswers().refused).toBeUndefined()
-
-      const error = await call().then(
-        () => undefined,
-        (reason: unknown) => reason,
-      )
-      expect(error).toBeInstanceOf(WearError)
-      expect(error).toMatchObject({
-        code: 'NATIVE_ERROR',
-        message: 'Sensor.read failed: sensor busy',
-        plugin: 'Sensor',
-        method: 'read',
-      })
-      expect(requests.filter(request => request.plugin === 'Sensor')).toEqual([])
-      const trace = eventsOf('bridge')
-      expect(trace.map(event => [event.phase, event.code, event.simulated])).toEqual([
-        ['request', undefined, undefined],
-        ['response', 'NATIVE_ERROR', true],
-      ])
-      expect(trace[1].error).toBe('Sensor.read failed: sensor busy')
-      expect(lastAnswers()).toMatchObject({
-        answers: [],
-        used: { plugin: 'Sensor', method: 'read', code: 'NATIVE_ERROR' },
+        ])
+        expect(tables.tables[0].failures).toHaveLength(5)
+        expect(tables.shell).toEqual([
+          { id: 'disabled', ...BRIDGE_FAILURES.specs.disabled, sites: ['watchos', 'wearos'] },
+          {
+            id: 'notImplemented',
+            ...BRIDGE_FAILURES.specs.notImplemented,
+            sites: ['watchos', 'wearos'],
+          },
+        ])
+        expect(lastAnswers().answers).toEqual([])
       })
 
-      // The next call goes to the shell again.
-      void call().catch(() => undefined)
-      expect(requests.map(request => `${request.plugin}.${request.method}`)).toEqual([
-        'Sensor.read',
-      ])
-    })
-
-    it('answer every call until cleared when the answer repeats', async () => {
-      send({
-        type: 'setPluginAnswer',
-        plugin: 'Sensor',
-        method: 'read',
-        answer: failure('notGranted'),
-        repeat: true,
-      })
-      for (let i = 0; i < 3; i++) {
-        await expect(call()).rejects.toMatchObject({
-          code: 'PERMISSION_DENIED',
-          message: 'Sensor.read failed: call requestPermissions first',
+      it('answer the next call with a failure of the table, which never reaches the shell', async () => {
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'read',
+          answer: failure('readFailed', { reason: 'sensor busy' }),
         })
-      }
-      expect(lastAnswers().answers).toHaveLength(1)
-      expect(requests).toEqual([])
+        expect(lastAnswers()).toMatchObject({
+          answers: [
+            {
+              plugin: 'Sensor',
+              method: 'read',
+              repeat: false,
+              code: 'NATIVE_ERROR',
+              message: 'Sensor.read failed: sensor busy',
+            },
+          ],
+        })
+        expect(lastAnswers().refused).toBeUndefined()
 
-      send({ type: 'clearPluginAnswers', plugin: 'Sensor', method: 'read' })
-      expect(lastAnswers().answers).toEqual([])
-      void call().catch(() => undefined)
-      expect(requests).toHaveLength(1)
-    })
+        const error = await call().then(
+          () => undefined,
+          (reason: unknown) => reason,
+        )
+        expect(error).toBeInstanceOf(WearError)
+        expect(error).toMatchObject({
+          code: 'NATIVE_ERROR',
+          message: 'Sensor.read failed: sensor busy',
+          plugin: 'Sensor',
+          method: 'read',
+        })
+        expect(requests.filter(request => request.plugin === 'Sensor')).toEqual([])
+        const trace = eventsOf('bridge')
+        expect(trace.map(event => [event.phase, event.code, event.simulated])).toEqual([
+          ['request', undefined, undefined],
+          ['response', 'NATIVE_ERROR', true],
+        ])
+        expect(trace[1].error).toBe('Sensor.read failed: sensor busy')
+        expect(lastAnswers()).toMatchObject({
+          answers: [],
+          used: { plugin: 'Sensor', method: 'read', code: 'NATIVE_ERROR' },
+        })
 
-    it('answer with a denied permission, for a plugin with or without a table', async () => {
-      notePlugin('Haptics')
-      send({
-        type: 'setPluginAnswer',
-        plugin: 'Haptics',
-        method: 'play',
-        answer: { kind: 'permissionDenied' },
+        // The next call goes to the shell again.
+        void call().catch(() => undefined)
+        expect(requests.map(request => `${request.plugin}.${request.method}`)).toEqual([
+          'Sensor.read',
+        ])
       })
-      await expect(getBridge().call('Haptics', 'play', { type: 'click' })).rejects.toMatchObject({
-        code: 'PERMISSION_DENIED',
-        message: 'Haptics.play failed: permission denied',
-        plugin: 'Haptics',
-        method: 'play',
+
+      it('answer every call until cleared when the answer repeats', async () => {
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'read',
+          answer: failure('notGranted'),
+          repeat: true,
+        })
+        for (let i = 0; i < 3; i++) {
+          await expect(call()).rejects.toMatchObject({
+            code: 'PERMISSION_DENIED',
+            message: 'Sensor.read failed: call requestPermissions first',
+          })
+        }
+        expect(lastAnswers().answers).toHaveLength(1)
+        expect(requests).toEqual([])
+
+        send({ type: 'clearPluginAnswers', plugin: 'Sensor', method: 'read' })
+        expect(lastAnswers().answers).toEqual([])
+        void call().catch(() => undefined)
+        expect(requests).toHaveLength(1)
       })
-      expect(requests).toEqual([])
-    })
 
-    it('keep one answer per method, the latest', async () => {
-      send({
-        type: 'setPluginAnswer',
-        plugin: 'Sensor',
-        method: 'read',
-        answer: failure('notGranted'),
+      it("answer with the shell's DISABLED and NOT_IMPLEMENTED, in the shell's words", async () => {
+        notePlugin('Haptics')
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'read',
+          answer: shell('disabled'),
+        })
+        await expect(call()).rejects.toMatchObject({
+          code: 'DISABLED',
+          message: BRIDGE_FAILURES.error('disabled', {
+            plugin: 'Sensor',
+            setting: '"capabilities": { "sensor": true }',
+          }).message,
+          plugin: 'Sensor',
+          method: 'read',
+        })
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Haptics',
+          method: 'play',
+          answer: shell('notImplemented'),
+        })
+        await expect(getBridge().call('Haptics', 'play', {})).rejects.toMatchObject({
+          code: 'NOT_IMPLEMENTED',
+          message: 'Haptics.play is not implemented on watchos',
+          plugin: 'Haptics',
+          method: 'play',
+        })
+        expect(requests).toEqual([])
       })
-      send({
-        type: 'setPluginAnswer',
-        plugin: 'Sensor',
-        method: 'read',
-        answer: failure('readFailed', { reason: 'later' }),
+
+      it('keep one answer per method, the latest', async () => {
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'read',
+          answer: failure('notGranted'),
+        })
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'read',
+          answer: failure('readFailed', { reason: 'later' }),
+        })
+        expect(lastAnswers().answers.map(answer => answer.message)).toEqual([
+          'Sensor.read failed: later',
+        ])
+        await expect(call()).rejects.toMatchObject({ code: 'NATIVE_ERROR' })
       })
-      expect(lastAnswers().answers.map(answer => answer.message)).toEqual([
-        'Sensor.read failed: later',
-      ])
-      await expect(call()).rejects.toMatchObject({ code: 'NATIVE_ERROR' })
+
+      it('clear the answers of one plugin, or every answer', () => {
+        notePlugin('Haptics')
+        // NOT_IMPLEMENTED answers a plugin of the app; the built-in Sensor gets a failure of its table.
+        const set = (plugin: string, method: string) =>
+          send({
+            type: 'setPluginAnswer',
+            plugin,
+            method,
+            answer: plugin === 'Haptics' ? shell('notImplemented') : failure('notGranted'),
+          })
+        set('Sensor', 'read')
+        set('Sensor', 'start')
+        set('Haptics', 'play')
+        send({ type: 'clearPluginAnswers', plugin: 'Sensor' })
+        expect(lastAnswers().answers.map(answer => `${answer.plugin}.${answer.method}`)).toEqual([
+          'Haptics.play',
+        ])
+        set('Sensor', 'read')
+        send({ type: 'clearPluginAnswers' })
+        expect(lastAnswers().answers).toEqual([])
+      })
+
+      it.each([
+        [
+          'a plugin the app did not register',
+          { plugin: 'Compass', method: 'read', answer: shell('notImplemented') },
+          'The app has not registered a plugin named Compass.',
+        ],
+        [
+          'the render channel',
+          { plugin: 'Ui', method: 'render', answer: shell('notImplemented') },
+          'Ui is the render channel of the runtime, not a plugin; its calls cannot be answered.',
+        ],
+        [
+          'a failure that is not in the table',
+          { plugin: 'Sensor', method: 'read', answer: failure('melted') },
+          'Sensor has no failure "melted" in its failure table.',
+        ],
+        [
+          'a failure only JavaScript raises',
+          { plugin: 'Sensor', method: 'read', answer: failure('needsName') },
+          "Sensor.needsName is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.",
+        ],
+        [
+          'a failure the shell of this platform never raises',
+          { plugin: 'Sensor', method: 'read', answer: failure('noSensor') },
+          'Sensor.noSensor is not raised on watchOS.',
+        ],
+        [
+          'a failure of another method',
+          { plugin: 'Sensor', method: 'start', answer: failure('readFailed', { reason: 'x' }) },
+          'Sensor.readFailed is a failure of Sensor.read, not of Sensor.start.',
+        ],
+        [
+          'a placeholder without a value',
+          { plugin: 'Sensor', method: 'read', answer: failure('readFailed') },
+          'Sensor.readFailed needs a value for {reason}.',
+        ],
+        [
+          'NOT_IMPLEMENTED for a built-in plugin, which has a handler or is DISABLED',
+          { plugin: 'Sensor', method: 'read', answer: shell('notImplemented') },
+          'Sensor is a built-in plugin: a shell answers its calls with its handler or with DISABLED, never with NOT_IMPLEMENTED.',
+        ],
+        [
+          'a shell failure the shell does not have',
+          { plugin: 'Sensor', method: 'read', answer: shell('unsupportedMethod') },
+          'The shell has no failure "unsupportedMethod" that answers a plugin call; it has disabled and notImplemented.',
+        ],
+        [
+          'permissions denied for a method that is no permission request',
+          { plugin: 'Sensor', method: 'read', answer: DENIED },
+          'Sensor.read is not a permission request the plugin describes, so it cannot be answered with permissions denied.',
+        ],
+        [
+          'permissions denied where the platform never answers so',
+          { plugin: 'Sensor', method: 'requestPermissions', answer: DENIED },
+          'Sensor.requestPermissions is not answered with permissions denied on watchOS.',
+        ],
+        [
+          'an answer of no known kind',
+          { plugin: 'Sensor', method: 'read', answer: { kind: 'permissionDenied' } },
+          'The answer is none of a failure of the plugin, a failure of the shell, or permissions denied.',
+        ],
+        [
+          'a command without a method',
+          { plugin: 'Sensor', answer: shell('notImplemented') },
+          'An answer needs a plugin and a method name, for example Health and readHeartRate.',
+        ],
+      ])('refuse %s, and say why', async (_name, command, reason) => {
+        send({ type: 'setPluginAnswer', ...command })
+        expect(lastAnswers()).toMatchObject({ answers: [], refused: reason })
+        void call().catch(() => undefined)
+        expect(requests).toHaveLength(1)
+      })
+
+      it('refuse a failure of a table or DISABLED for a plugin the app did not describe', () => {
+        notePlugin('Haptics')
+        send({ type: 'setPluginAnswer', plugin: 'Haptics', method: 'play', answer: failure('x') })
+        expect(lastAnswers().refused).toBe(
+          'Haptics has no failure table in this app, so only a failure of the shell can answer its calls.',
+        )
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Haptics',
+          method: 'play',
+          answer: shell('disabled'),
+        })
+        expect(lastAnswers().refused).toBe(
+          'Haptics has no capability in wear.config.json, so no shell answers its calls with DISABLED.',
+        )
+      })
     })
 
-    it('clear the answers of one plugin, or every answer', () => {
-      notePlugin('Haptics')
-      const set = (plugin: string, method: string) =>
-        send({ type: 'setPluginAnswer', plugin, method, answer: { kind: 'permissionDenied' } })
-      set('Sensor', 'read')
-      set('Sensor', 'start')
-      set('Haptics', 'play')
-      send({ type: 'clearPluginAnswers', plugin: 'Sensor' })
-      expect(lastAnswers().answers.map(answer => `${answer.plugin}.${answer.method}`)).toEqual([
-        'Haptics.play',
-      ])
-      set('Sensor', 'read')
-      send({ type: 'clearPluginAnswers' })
-      expect(lastAnswers().answers).toEqual([])
-    })
+    describe('Wear OS', () => {
+      beforeEach(() => onWatch('wearos'))
 
-    it.each([
-      [
-        'a plugin the app did not register',
-        { plugin: 'Compass', method: 'read', answer: { kind: 'permissionDenied' } },
-        'The app has not registered a plugin named Compass.',
-      ],
-      [
-        'the render channel',
-        { plugin: 'Ui', method: 'render', answer: { kind: 'permissionDenied' } },
-        'Ui is the render channel of the runtime, not a plugin; its calls cannot be answered.',
-      ],
-      [
-        'a failure that is not in the table',
-        { plugin: 'Sensor', method: 'read', answer: failure('melted') },
-        'Sensor has no failure "melted" in its failure table.',
-      ],
-      [
-        'a failure only JavaScript raises',
-        { plugin: 'Sensor', method: 'read', answer: failure('needsName') },
-        "Sensor.needsName is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.",
-      ],
-      [
-        'a failure the shell of this platform never raises',
-        { plugin: 'Sensor', method: 'read', answer: failure('noSensor') },
-        'Sensor.noSensor is not raised on watchOS.',
-      ],
-      [
-        'a failure of another method',
-        { plugin: 'Sensor', method: 'start', answer: failure('readFailed', { reason: 'x' }) },
-        'Sensor.readFailed is a failure of Sensor.read, not of Sensor.start.',
-      ],
-      [
-        'a placeholder without a value',
-        { plugin: 'Sensor', method: 'read', answer: failure('readFailed') },
-        'Sensor.readFailed needs a value for {reason}.',
-      ],
-      [
-        'an answer of no known kind',
-        { plugin: 'Sensor', method: 'read', answer: { kind: 'ok' } },
-        'The answer is neither a failure of the plugin nor a denied permission.',
-      ],
-      [
-        'a command without a method',
-        { plugin: 'Sensor', answer: { kind: 'permissionDenied' } },
-        'An answer needs a plugin and a method name, for example Health and readHeartRate.',
-      ],
-    ])('refuse %s, and say why', async (_name, command, reason) => {
-      send({ type: 'setPluginAnswer', ...command })
-      expect(lastAnswers()).toMatchObject({ answers: [], refused: reason })
-      void call().catch(() => undefined)
-      expect(requests).toHaveLength(1)
-    })
-
-    it('refuse a failure of a plugin without a table, but take a denied permission', () => {
-      notePlugin('Haptics')
-      send({ type: 'setPluginAnswer', plugin: 'Haptics', method: 'play', answer: failure('x') })
-      expect(lastAnswers().refused).toBe(
-        'Haptics has no failure table in this app, so only a denied permission can answer its calls.',
-      )
+      it('resolve a permission request as the shell answers a denial, without sending it', async () => {
+        send({
+          type: 'setPluginAnswer',
+          plugin: 'Sensor',
+          method: 'requestPermissions',
+          answer: DENIED,
+        })
+        expect(lastAnswers().answers).toEqual([
+          {
+            plugin: 'Sensor',
+            method: 'requestPermissions',
+            answer: DENIED,
+            repeat: false,
+          },
+        ])
+        await expect(call('requestPermissions')).resolves.toEqual({ display: 'denied' })
+        expect(requests).toEqual([])
+        const response = eventsOf('bridge').pop()
+        expect(response).toMatchObject({
+          phase: 'response',
+          data: { display: 'denied' },
+          simulated: true,
+        })
+        expect(response).not.toHaveProperty('error')
+        expect(lastAnswers().used).toEqual({ plugin: 'Sensor', method: 'requestPermissions' })
+      })
     })
   })
 
   describe('in the browser preview', () => {
     beforeEach(() => {
       setPlatform('dev')
-      registerFailures(SENSOR_FAILURES)
+      describePlugin(SENSOR)
     })
 
     const makePlugin = () => {
-      const read = jest.fn(async () => ({ value: 1 }))
+      const fallback = new DevSensor()
       const plugin = registerPlugin<{
         read(options: { secret: string }): Promise<{ value: number }>
-      }>('Sensor', { dev: () => ({ read }) }, { redact: ['read'] })
-      return { plugin, read }
+        requestPermissions(): Promise<{ sensor: string }>
+      }>('Sensor', { dev: () => fallback }, { redact: ['read'] })
+      return { plugin, fallback }
     }
 
     it('answer a call of the plugin API before the development fallback runs', async () => {
-      const { plugin, read } = makePlugin()
+      const { plugin, fallback } = makePlugin()
       send({
         type: 'setPluginAnswer',
         plugin: 'Sensor',
@@ -323,7 +456,7 @@ describe('the answers of the developer tools', () => {
         code: 'PERMISSION_DENIED',
         message: 'Sensor.read failed: call requestPermissions first',
       })
-      expect(read).not.toHaveBeenCalled()
+      expect(fallback.read).not.toHaveBeenCalled()
       const trace = eventsOf('bridge')
       expect(
         trace.map(event => [
@@ -342,7 +475,7 @@ describe('the answers of the developer tools', () => {
 
       // The call after it reaches the fallback, which answers it.
       await expect(plugin.read({ secret: 'token' })).resolves.toEqual({ value: 1 })
-      expect(read).toHaveBeenCalledTimes(1)
+      expect(fallback.read).toHaveBeenCalledTimes(1)
       expect(
         eventsOf('bridge')
           .slice(2)
@@ -362,7 +495,54 @@ describe('the answers of the developer tools', () => {
       await expect(plugin.read({ secret: '' })).rejects.toMatchObject({ code: 'UNAVAILABLE' })
     })
 
-    it('know the plugins the app registered, with or without a table', () => {
+    it('resolve a permission request as denied, and the fallback records the denial', async () => {
+      const { plugin, fallback } = makePlugin()
+      send({
+        type: 'setPluginAnswer',
+        plugin: 'Sensor',
+        method: 'requestPermissions',
+        answer: DENIED,
+      })
+      await expect(plugin.requestPermissions()).resolves.toEqual({ sensor: 'denied' })
+      expect(fallback.requestPermissions).not.toHaveBeenCalled()
+      expect(fallback.permission).toBe('denied')
+      // The fallback's own answer agrees afterwards.
+      await expect(plugin.requestPermissions()).resolves.toEqual({ sensor: 'denied' })
+      expect(eventsOf('bridge')[1]).toMatchObject({
+        phase: 'response',
+        data: { sensor: 'denied' },
+        simulated: true,
+      })
+    })
+
+    it('need the platform for NOT_IMPLEMENTED of a plugin of the app, which the preview does not have', async () => {
+      const greeter = registerPlugin<{ greet(): Promise<string> }>('Greeter', {
+        dev: () => ({ greet: async () => 'hello' }),
+      })
+      send({
+        type: 'setPluginAnswer',
+        plugin: 'Greeter',
+        method: 'greet',
+        answer: shell('notImplemented'),
+      })
+      expect(lastAnswers().refused).toBe(
+        'In the browser preview, notImplemented needs {platform}: watchos or wearos.',
+      )
+      send({
+        type: 'setPluginAnswer',
+        plugin: 'Greeter',
+        method: 'greet',
+        answer: shell('notImplemented', { platform: 'wearos' }),
+      })
+      await expect(greeter.greet()).rejects.toMatchObject({
+        code: 'NOT_IMPLEMENTED',
+        message: 'Greeter.greet is not implemented on wearos',
+        plugin: 'Greeter',
+        method: 'greet',
+      })
+    })
+
+    it('know the plugins the app registered, with or without a description', () => {
       registerPlugin('Haptics', { dev: () => ({ play: async () => undefined }) })
       send({ type: 'requestFailures' })
       expect(eventsOf('failureTables')[0]).toMatchObject({

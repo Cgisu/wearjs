@@ -1,4 +1,4 @@
-import { createBridgePlugin, registerFailures, registerPlugin } from '@wearjs/core'
+import { createBridgePlugin, describePlugin, registerPlugin } from '@wearjs/core'
 import { HAPTICS_FAILURES } from './failures'
 
 /**
@@ -41,10 +41,13 @@ export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
 
-// A development build offers the failure table to the developer tools, which
-// can answer a call with one of its failures; a release bundle leaves both out.
+// A development build describes the plugin to the developer tools, which can
+// then answer its calls as a shell would; a release bundle leaves this out.
 if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
-  registerFailures(HAPTICS_FAILURES)
+  describePlugin({
+    failures: HAPTICS_FAILURES,
+    capability: 'haptics',
+  })
 }
 
 export { HAPTICS_FAILURES }
