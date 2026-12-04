@@ -111,7 +111,7 @@ export const PREVIEW_CSS = `
 .wear-chip .wear-icon-inline { width: 14px; height: 14px; }
 .wear-unsupported { font-size: 11px; color: var(--wear-muted); }
 .wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
-.wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }
+.wear-device .wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }
 
 /* watchOS: rounded-rectangle screen, system font, capsule rows, pill switch. */
 .wear-skin-watchos {

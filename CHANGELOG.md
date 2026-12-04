@@ -1528,6 +1528,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   caller's block, and a debug build stops the process when a block outlives
   the call that lent it. The helper now lets go of the block before it wakes
   the caller.
+- `@wearjs/preview`: the back button draws its chevron centred and at its
+  own size. The general rule for buttons in the device frame outranked the
+  back button's, so the chevron took the screen's font size and its text
+  alignment, which put it at the left edge of the button in the watchOS
+  skin.
 - `@wearjs/cli`: on Wear OS, `Promise.allSettled` gave a rejected entry the
   status `" rejected"`, with a leading space, so a comparison with
   `'rejected'` missed it. The Wear OS shell's `bootstrap.js` wraps the

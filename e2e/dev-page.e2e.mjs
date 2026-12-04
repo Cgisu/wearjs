@@ -127,6 +127,17 @@ await runSuite('dev page and inspector', async suite => {
       async () => /button\s*Finish/.test(await treeText(page)),
       'the tree to list the Finish button of the detail screen',
     )
+    // The back button's own rule outranks the frame's rule for buttons.
+    const backStyle = `(() => {
+      const back = document.querySelector('.wear-device .wear-back')
+      if (!back) return ''
+      const style = getComputedStyle(back)
+      return style.textAlign + ' ' + style.fontSize
+    })()`
+    await page.waitFor(
+      async () => (await page.evaluate(backStyle)) === 'center 20px',
+      'the back button to draw its chevron centred at 20px',
+    )
   })
 
   await suite.step(
