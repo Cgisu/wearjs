@@ -14,6 +14,7 @@ import {
 import { wearShimC, wearShimH } from './platforms/watchos-shim'
 import { buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
+import { wearEngineKt } from './platforms/wearos-kotlin'
 
 /**
  * The watchOS engine's limits, checked by running the shim, the vendored
@@ -333,6 +334,38 @@ static void run_rejections(void *engine) {
   free(first);
 }
 
+/* A chain of promises in which each one waits for the next, a callback that
+ * returns the promise of its own next run, grows until the engine's memory
+ * limit, long before the time limit. QuickJS turns the failed allocation in a
+ * job into a rejection: the entry ends without an error, the rejection is
+ * reported (one or two reports, depending on where the allocation failed),
+ * the chain ends there, its memory comes back and the engine stays usable.
+ * Run in an engine of its own. */
+static void run_memory(void) {
+  void *engine = wear_engine_new();
+  check(engine, "memory-chain-functions",
+        "globalThis.links = 0; function cb() { links++; return Promise.resolve().then(cb) }", NULL);
+  check(engine, "memory-chain", "cb()", NULL);
+  char *first;
+  int count = take_reports(engine, &first);
+  int ok = count >= 1 && first != NULL && strncmp(first, "Unhandled promise rejection: ", 29) == 0;
+  printf("%s memory-chain-reported: %d report(s), first %s\\n", ok ? "ok" : "FAIL", count, first ? first : "(none)");
+  if (!ok) failures++;
+  free(first);
+  check(engine, "memory-chain-ended", "globalThis.before = links", NULL);
+  check(engine, "memory-chain-no-more-links",
+        "if (links !== before || !(links > 1000)) throw new Error('links ' + links + ', before ' + before)", NULL);
+  check(engine, "memory-chain-memory-back",
+        "var a = []; for (var i = 0; i < 200000; i++) a.push({ i: i, s: 'x' + i }); a = null", NULL);
+  /* An entry whose own code runs out of memory fails with the memory message,
+   * the text the Wear OS shell gives, and the engine stays usable. */
+  check(engine, "memory-entry",
+        "var held = []; for (;;) held.push(new Array(100000).join('x') + held.length)",
+        "script failed: out of memory or uncatchable error");
+  check(engine, "memory-entry-then-usable", "if (!(held.length > 10)) throw new Error('held ' + held.length); held = null", NULL);
+  wear_engine_free(engine);
+}
+
 static void *run(void *unused) {
   (void)unused;
   wear_set_host(host);
@@ -357,6 +390,7 @@ static void *run(void *unused) {
   run_host(engine);
   run_rejections(engine);
   wear_engine_free(engine);
+  run_memory();
   return NULL;
 }
 
@@ -485,6 +519,18 @@ const runC = cReason === undefined ? it : it.skip
 const runSwift = swiftReason === undefined ? it : it.skip
 const named = (title: string, reason: string | undefined): string =>
   reason === undefined ? title : `${title} (skipped: ${reason})`
+
+describe('engine memory', () => {
+  it('gives an entry that runs out of memory one text on each platform', () => {
+    const text = 'script failed: out of memory or uncatchable error'
+    expect(wearShimC).toContain(`#define WEAR_MEMORY_MESSAGE "${text}"`)
+    expect(wearShimC).toContain(
+      'strcmp(message, "InternalError: out of memory") == 0 ? WEAR_MEMORY_MESSAGE : message',
+    )
+    expect(wearEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
+    expect(wearShimC).toContain('#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)')
+  })
+})
 
 describe('watchos engine stack', () => {
   it('limits the stack before each evaluation and anchors it on the evaluating thread', () => {

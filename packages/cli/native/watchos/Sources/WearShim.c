@@ -35,6 +35,10 @@ typedef struct {
 /* The error of an entry that reached the time limit, whatever text the engine
  * produced; the Wear OS shell reports the same text. */
 #define WEAR_EVAL_LIMIT_MESSAGE "script exceeded the 10 second execution limit"
+/* The error of an entry that ran out of memory, whatever text the engine
+ * produced; the Wear OS shell reports the same text for a script over its
+ * heap budget. */
+#define WEAR_MEMORY_MESSAGE "script failed: out of memory or uncatchable error"
 /* Stack QuickJS may use below the point where an evaluation starts. Deeper
  * recursion, in a script or in JSON.parse of deeply nested text, fails with a
  * catchable "stack overflow" error instead of ending the process. The shell
@@ -237,7 +241,8 @@ static void wear_enter(WearEngine *engine) {
 /* Turns the exception of a failed entry into a malloc'd message, or returns
  * NULL when result is not an exception. Given JS_EXCEPTION, it reads the
  * exception pending on the context. The exception is freed. Once the deadline
- * has passed the message is the limit message, whatever the engine threw. */
+ * has passed the message is the limit message, whatever the engine threw; the
+ * engine's own out-of-memory error becomes the memory message. */
 static char *wear_take_error(WearEngine *engine, JSValue result) {
   if (!JS_IsException(result)) return NULL;
   JSValue exception = JS_GetException(engine->ctx);
@@ -250,9 +255,9 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
       /* Out-of-memory errors may not stringify; neither may a thrown value
        * whose conversion throws. */
       JS_FreeValue(engine->ctx, JS_GetException(engine->ctx));
-      error = strdup("script failed: out of memory or uncatchable error");
+      error = strdup(WEAR_MEMORY_MESSAGE);
     } else {
-      error = strdup(message);
+      error = strdup(strcmp(message, "InternalError: out of memory") == 0 ? WEAR_MEMORY_MESSAGE : message);
       JS_FreeCString(engine->ctx, message);
     }
   }

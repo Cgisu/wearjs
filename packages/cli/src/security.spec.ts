@@ -70,7 +70,8 @@ describe('wearos engine sandbox and limits', () => {
 
   it('sets a deny-all class shutter and a call depth on every context it makes', () => {
     const declaration =
-      'class WearContextFactory(private val limitNanos: Long = EVAL_LIMIT_NANOS) : ContextFactory()'
+      'class WearContextFactory(\n  private val limitNanos: Long = EVAL_LIMIT_NANOS,\n' +
+      '  private val overBudget: () -> Boolean = WearHeapBudget()::exceeded,\n) : ContextFactory()'
     expect(engine.indexOf(declaration)).toBeGreaterThanOrEqual(0)
     const factory = engine.slice(
       engine.indexOf(declaration),
@@ -90,14 +91,14 @@ describe('wearos engine sandbox and limits', () => {
   })
 
   it('has an instruction-count watchdog that is caught at the evaluation boundary', () => {
-    expect(engine).toContain('class WearContextFactory(private val limitNanos')
+    expect(engine).toContain('class WearContextFactory(\n  private val limitNanos')
     expect(engine).toContain('override fun observeInstructionCount')
     expect(engine).toContain('cx.instructionObserverThreshold = 10000')
     expect(engine).toContain('class WearScriptTimeout(message: String) : Error(message)')
     expect(kt).toContain('contextFactory.enterContext()')
     // Each promise job starts a top call, which checks the same deadline.
     expect(engine).toContain(
-      '  ): Any? {\n    checkDeadline()\n    return super.doTopCall(callable, cx, scope, thisObj, args)',
+      '  ): Any? {\n    checkLimits()\n    return super.doTopCall(callable, cx, scope, thisObj, args)',
     )
     const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
     expect(boundary).toContain('catch (failure: WearScriptTimeout)')
@@ -131,6 +132,30 @@ describe('wearos engine sandbox and limits', () => {
       'catch (failure: RhinoException) {\n    error = failure.message ?: failure.javaClass.simpleName',
     )
     expect(engine).toContain(`const val STACK_OVERFLOW_MESSAGE = "${STACK_OVERFLOW_MESSAGE}"`)
+  })
+
+  it('stops a script over its heap budget where the deadline is checked, as the time limit', () => {
+    const limits = engine.slice(engine.indexOf('private fun checkLimits()'))
+    expect(limits).toContain('if (overBudget()) throw WearScriptMemory()')
+    expect(engine).toContain('class WearScriptMemory : Error(MEMORY_MESSAGE)')
+    // Three quarters of the most the heap may grow to, read after a collection.
+    expect(engine).toContain('val limitBytes: Long = Runtime.getRuntime().maxMemory() / 4 * 3,')
+    expect(engine).toContain('runtime.gc()')
+    const boundary = engine.slice(engine.indexOf('private inline fun wearEnter('))
+    for (const kind of ['WearScriptMemory', 'OutOfMemoryError']) {
+      // The entry, and the drain of the promise jobs that follows it, replace
+      // the context, which drops the queued jobs.
+      expect(boundary).toContain(
+        `catch (failure: ${kind}) {\n    renewContext(factory)\n    return MEMORY_MESSAGE`,
+      )
+      expect(boundary).toContain(
+        `catch (failure: ${kind}) {\n      renewContext(factory)\n      return error ?: MEMORY_MESSAGE`,
+      )
+    }
+    // A rejection whose reason cannot be read for want of memory is reported without it.
+    expect(engine).toContain(
+      'failure is VirtualMachineError && failure !is StackOverflowError && failure !is OutOfMemoryError',
+    )
   })
 
   it('ships JVM tests of the sandbox, the limits and the policy', () => {

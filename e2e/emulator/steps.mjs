@@ -161,7 +161,7 @@ const CORE_STEPS = [
     },
   },
   {
-    name: '18 entries: many awaited calls, an unhandled rejection, a job chain at the limit',
+    name: '18 entries: many awaited calls, an unhandled rejection, a job chain at the limit, a promise chain at the heap budget',
     needs: ['probe app: wear add wearos, wear run wearos'],
     run: async context => {
       const { device } = context
@@ -198,7 +198,37 @@ const CORE_STEPS = [
         'a tap after the chain was stopped',
         15_000,
       )
-      return [many[0], rejection[0], `chain: ${limit[0]}`, 'a tap counted after each']
+      // A chain of promises in which each one waits for the next fills the
+      // heap before the time limit. The heap budget stops the entry with the
+      // memory message; the process lives on and the next entry is answered.
+      const pid = device.pid(projects.probe.applicationId)
+      since = device.now()
+      await device.tapText('Memory')
+      const memory = await context.waitFor(
+        () =>
+          /script failed: out of memory or uncatchable error/.exec(
+            device.logcat(since, 'wear:E *:S'),
+          ),
+        'the memory message in logcat',
+        { timeout: 25_000, interval: 1000 },
+      )
+      const crash = device.logcat(since, 'AndroidRuntime:E *:S')
+      if (/FATAL EXCEPTION/.test(crash)) throw new Error(`the app ended: ${crash.slice(0, 400)}`)
+      if (device.pid(projects.probe.applicationId) !== pid)
+        throw new Error('the process changed after the memory stop')
+      await device.tapText('Ping')
+      await device.waitForText(
+        new RegExp(`pings ${pings + 3}`),
+        'a tap after the memory stop',
+        15_000,
+      )
+      return [
+        many[0],
+        rejection[0],
+        `chain: ${limit[0]}`,
+        `memory: ${memory[0]}, same process`,
+        'a tap counted after each',
+      ]
     },
   },
 ]

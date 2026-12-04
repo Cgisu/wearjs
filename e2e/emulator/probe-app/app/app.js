@@ -183,7 +183,8 @@ const app = defineApp({
     },
 
     // Entries into the script: many awaited calls, a rejection no handler
-    // takes, and promise jobs that queue one another without end.
+    // takes, promise jobs that queue one another without end, and a chain of
+    // promises that fills the heap.
     entries: ({ state, set }) =>
       WScreen({
         title: 'entries',
@@ -217,6 +218,17 @@ const app = defineApp({
               const again = () => {
                 Promise.resolve().then(again)
               }
+              again()
+            },
+          }),
+          WChip({
+            label: 'Memory',
+            onTap: () => {
+              // Never ends either; the callback returns the promise of its own
+              // next run, so each promise waits for the next one and none can
+              // be collected. The heap fills before the deadline, and the
+              // shell's heap budget stops the entry.
+              const again = () => Promise.resolve().then(again)
               again()
             },
           }),

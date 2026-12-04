@@ -13,15 +13,70 @@ import org.mozilla.javascript.Undefined as RhinoUndefined
 /** Thrown from the instruction observer; an Error so script try/catch cannot swallow it. */
 class WearScriptTimeout(message: String) : Error(message)
 
+/** Thrown where the deadline is checked when the script's heap is over its budget; an Error, as [WearScriptTimeout]. */
+class WearScriptMemory : Error(MEMORY_MESSAGE)
+
+/**
+ * The share of the Java heap a script may fill. The script shares the heap
+ * with the rest of the app, and the heap's limit is the device's, so the
+ * script is stopped at [limitBytes], three quarters of the most the heap may
+ * grow to (Runtime.maxMemory), before an allocation anywhere in the app fails.
+ *
+ * The reading of the heap in use counts garbage, so a reading above the
+ * budget is taken again after a garbage collection, and only that second
+ * reading stops the script. Collections are spaced: another one runs once the
+ * heap has grown by half the room between the budget and the most the heap
+ * may hold, or [COLLECTION_INTERVAL_NANOS] after the last one, and until then
+ * the script runs on. A heap that keeps growing is therefore collected, and
+ * the script stopped, before it reaches that most; one allocation larger than
+ * the room left is the case the catch of OutOfMemoryError covers.
+ *
+ * Used on the engine thread only.
+ */
+class WearHeapBudget(
+  val limitBytes: Long = Runtime.getRuntime().maxMemory() / 4 * 3,
+  maxBytes: Long = Runtime.getRuntime().maxMemory(),
+) {
+  private val stepBytes = (maxBytes - limitBytes) / 2
+  private var collected = false
+  private var collectedAt = 0L
+  private var liveBytes = 0L
+
+  /** True when the heap in use, read after a collection, is above [limitBytes]. */
+  fun exceeded(): Boolean {
+    val runtime = Runtime.getRuntime()
+    val used = runtime.totalMemory() - runtime.freeMemory()
+    if (used <= limitBytes) return false
+    val now = System.nanoTime()
+    if (collected && used - liveBytes < stepBytes && now - collectedAt < COLLECTION_INTERVAL_NANOS) {
+      return false
+    }
+    runtime.gc()
+    collected = true
+    collectedAt = now
+    liveBytes = runtime.totalMemory() - runtime.freeMemory()
+    return liveBytes > limitBytes
+  }
+
+  companion object {
+    const val COLLECTION_INTERVAL_NANOS = 500_000_000L
+  }
+}
+
 /**
  * Creates every Rhino context for the JS thread: interpreted mode, ES6, a
  * bound on nested calls, a class shutter that denies every Java class, and an
  * instruction observer and a top-call check that abort an evaluation running
- * past its deadline.
+ * past its deadline or over its heap budget.
  * [limitNanos] is the time one entry into the engine may take; the JVM tests
- * lower it so that a timeout does not take 10 seconds.
+ * lower it so that a timeout does not take 10 seconds. [overBudget] tells
+ * whether the script's heap is over its budget ([WearHeapBudget]); the JVM
+ * tests replace it.
  */
-class WearContextFactory(private val limitNanos: Long = EVAL_LIMIT_NANOS) : ContextFactory() {
+class WearContextFactory(
+  private val limitNanos: Long = EVAL_LIMIT_NANOS,
+  private val overBudget: () -> Boolean = WearHeapBudget()::exceeded,
+) : ContextFactory() {
   @Volatile var deadlineNanos = Long.MAX_VALUE
 
   /**
@@ -56,14 +111,14 @@ class WearContextFactory(private val limitNanos: Long = EVAL_LIMIT_NANOS) : Cont
   }
 
   override fun observeInstructionCount(cx: RhinoContext, instructionCount: Int) {
-    checkDeadline()
+    checkLimits()
   }
 
   // The interpreter adds to the instruction count at a few points only, so a
   // short promise job may never reach the observer, and the loop that runs
   // the jobs is not observed: a job that queues the next one would run without
   // end. Every job's callback starts a top call of its own,
-  // so the deadline of the entry is checked here as well; it is not reset.
+  // so the limits of the entry are checked here as well; they are not reset.
   override fun doTopCall(
     callable: Callable,
     cx: RhinoContext,
@@ -71,14 +126,15 @@ class WearContextFactory(private val limitNanos: Long = EVAL_LIMIT_NANOS) : Cont
     thisObj: Scriptable,
     args: Array<Any?>,
   ): Any? {
-    checkDeadline()
+    checkLimits()
     return super.doTopCall(callable, cx, scope, thisObj, args)
   }
 
-  private fun checkDeadline() {
+  private fun checkLimits() {
     if (System.nanoTime() - deadlineNanos > 0) {
       throw WearScriptTimeout("script exceeded the 10 second execution limit")
     }
+    if (overBudget()) throw WearScriptMemory()
   }
 
   companion object {
@@ -150,6 +206,13 @@ internal fun wearCall(
  * from [factory], which discards its queued jobs. Scopes do not belong to a
  * context: the script's globals stay as they were.
  *
+ * A script over its heap budget is stopped as one past its deadline: the
+ * context is replaced, which drops the jobs the entry queued and lets the
+ * memory only they held be reclaimed, and the entry's error is
+ * [MEMORY_MESSAGE]. An OutOfMemoryError, one allocation larger than the room
+ * the budget leaves, is handled the same way; that allocation never
+ * happened, so the heap is not full.
+ *
  * A job that throws a RhinoException is reported when the entry itself had
  * no error, and the jobs after it still run. Rhino turns an exception thrown
  * by a promise reaction into a rejection of the derived promise, so most
@@ -173,6 +236,12 @@ private inline fun wearEnter(factory: WearContextFactory, body: (RhinoContext) -
   } catch (failure: WearScriptTimeout) {
     renewContext(factory)
     return failure.message ?: "aborted"
+  } catch (failure: WearScriptMemory) {
+    renewContext(factory)
+    return MEMORY_MESSAGE
+  } catch (failure: OutOfMemoryError) {
+    renewContext(factory)
+    return MEMORY_MESSAGE
   } catch (failure: StackOverflowError) {
     renewContext(factory)
     return STACK_OVERFLOW_MESSAGE
@@ -190,6 +259,12 @@ private inline fun wearEnter(factory: WearContextFactory, body: (RhinoContext) -
     } catch (failure: WearScriptTimeout) {
       renewContext(factory)
       return error ?: failure.message ?: "aborted"
+    } catch (failure: WearScriptMemory) {
+      renewContext(factory)
+      return error ?: MEMORY_MESSAGE
+    } catch (failure: OutOfMemoryError) {
+      renewContext(factory)
+      return error ?: MEMORY_MESSAGE
     } catch (failure: StackOverflowError) {
       renewContext(factory)
       return error ?: STACK_OVERFLOW_MESSAGE
@@ -217,7 +292,9 @@ private fun reportRejections(factory: WearContextFactory) {
     val text = try {
       RhinoContext.toString(reason)
     } catch (failure: Throwable) {
-      if (failure is VirtualMachineError && failure !is StackOverflowError) throw failure
+      if (failure is VirtualMachineError && failure !is StackOverflowError && failure !is OutOfMemoryError) {
+        throw failure
+      }
       "(the reason could not be read)"
     }
     report("Unhandled promise rejection: $text")
@@ -232,3 +309,6 @@ private fun renewContext(factory: WearContextFactory) {
 
 /** The error of an evaluation that ran out of Java stack. */
 const val STACK_OVERFLOW_MESSAGE = "__WEAR_TOKEN_STACK_OVERFLOW_MESSAGE__"
+
+/** The error of an entry stopped over its heap budget; the watchOS shim's text for running out of memory. */
+const val MEMORY_MESSAGE = "script failed: out of memory or uncatchable error"

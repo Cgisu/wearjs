@@ -54,7 +54,29 @@ class WearEngineCallTest {
   private fun call(name: String, vararg args: WearArg): String? = wearCall(factory, scope, name, args.toList())
 
   /** Reads a global without entering the engine, so no job runs on the way. */
-  private fun global(name: String): String = RhinoContext.toString(ScriptableObject.getProperty(scope, name))
+  private fun global(name: String): String = global(scope, name)
+
+  private fun global(scope: Scriptable, name: String): String =
+    RhinoContext.toString(ScriptableObject.getProperty(scope, name))
+
+  /**
+   * Runs [body] in a context of [other] with a scope of its own, since a
+   * context checks the limits of the factory that made it; the test's own
+   * context is entered again afterwards.
+   */
+  private fun withFactory(other: WearContextFactory, body: (ScriptableObject) -> Unit) {
+    RhinoContext.exit()
+    try {
+      val scope = other.enterContext().initSafeStandardObjects()
+      try {
+        body(scope)
+      } finally {
+        RhinoContext.exit()
+      }
+    } finally {
+      factory.enterContext()
+    }
+  }
 
   private fun hash(text: String): Int {
     var h = 0
@@ -417,6 +439,72 @@ class WearEngineCallTest {
     assertNull(run("ran = false"))
     assertNotNull(run("Promise.resolve().then(function () { ran = true }); throw new Error('x')"))
     assertEquals("true", global("ran"))
+  }
+
+  /** A chain of promises in which each one waits for the next: none of them can be collected while it grows. */
+  private val chain = "var links = 0; function cb() { links++; return Promise.resolve().then(cb) }"
+
+  @Test
+  fun aScriptOverTheHeapBudgetIsStoppedAndItsJobsAreDropped() {
+    // A budget that finds the heap over it once, at its 5,000th reading.
+    var readings = 0
+    val budget = WearContextFactory(LIMIT_NANOS) { ++readings == 5_000 }
+    withFactory(budget) { scope ->
+      assertNull(wearEvaluate(budget, scope, "$chain; var kept = 'yes'; function after() { got = kept + '!' }", "test.js"))
+      assertEquals(MEMORY_MESSAGE, wearCall(budget, scope, "cb", emptyList()))
+      val links = global(scope, "links")
+      assertTrue(links.toDouble() > 1)
+      // The next entry runs, and the chain's jobs went with the replaced context.
+      assertNull(wearCall(budget, scope, "after", emptyList()))
+      assertEquals("yes!", global(scope, "got"))
+      assertEquals(links, global(scope, "links"))
+    }
+  }
+
+  @Test
+  fun anEarlierErrorOfTheEntryIsKeptOverTheMemoryStop() {
+    var readings = 0
+    val budget = WearContextFactory(LIMIT_NANOS) { ++readings == 5_000 }
+    withFactory(budget) { scope ->
+      assertNull(wearEvaluate(budget, scope, "$chain; function both() { cb(); throw new Error('entry error') }", "test.js"))
+      val error = wearCall(budget, scope, "both", emptyList())
+      assertNotNull(error)
+      assertTrue(error, error!!.contains("entry error"))
+      assertTrue(readings >= 5_000)
+    }
+  }
+
+  @Test
+  fun theChainIsStoppedByTheHeapReadingBeforeTheHeapIsFull() {
+    val runtime = Runtime.getRuntime()
+    runtime.gc()
+    val limit = runtime.totalMemory() - runtime.freeMemory() + 48L * 1024 * 1024
+    // The shell's time limit: the heap budget, not the deadline, ends the entry.
+    val budget = WearContextFactory(overBudget = WearHeapBudget(limit)::exceeded)
+    withFactory(budget) { scope ->
+      assertNull(wearEvaluate(budget, scope, "$chain; function after() { got = 'ok' }", "test.js"))
+      assertEquals(MEMORY_MESSAGE, wearCall(budget, scope, "cb", emptyList()))
+      assertTrue(global(scope, "links").toDouble() > 1000)
+      assertNull(wearCall(budget, scope, "after", emptyList()))
+      assertEquals("ok", global(scope, "got"))
+      // What only the dropped jobs held is reclaimed.
+      runtime.gc()
+      assertTrue(runtime.totalMemory() - runtime.freeMemory() < limit)
+    }
+  }
+
+  @Test
+  fun anAllocationLargerThanAnyHeapIsAnErrorOfTheEntryAndTheNextCallWorks() {
+    // A string of 2^31 - 1 characters needs an array larger than a Java VM allocates.
+    assertNull(run("var kept = 'yes'; function huge() { return 'x'.repeat(2147483647) } function after() { got = kept + '!' }"))
+    assertEquals(MEMORY_MESSAGE, call("huge"))
+    assertNull(call("after"))
+    assertEquals("yes!", global("got"))
+  }
+
+  @Test
+  fun theDefaultBudgetIsThreeQuartersOfTheHeap() {
+    assertEquals(Runtime.getRuntime().maxMemory() / 4 * 3, WearHeapBudget().limitBytes)
   }
 
   @Test

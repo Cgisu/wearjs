@@ -1623,6 +1623,20 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- Wear OS: a script that filled the Java heap ended the app. The engine
+  stopped an entry at its time limit but caught no `OutOfMemoryError`, and a
+  chain of promises in which each one waits for the next can fill the heap
+  before the time limit: the error left the JS thread uncaught and Android
+  ended the process. The shell now checks the heap where it checks the
+  deadline. An entry that takes the heap above three quarters of what the
+  device allows, read again after a garbage collection, is stopped like one
+  that reaches the time limit: the engine's context is replaced, the promise
+  jobs still queued are dropped, the entry's error is
+  `script failed: out of memory or uncatchable error`, and the app keeps
+  running. An `OutOfMemoryError` from one allocation larger than the heap can
+  hold is handled the same way. On watchOS an entry whose own code ran out of
+  the engine's 64 MB reported the engine's `InternalError: out of memory`
+  instead of the documented text; the shim now reports that text there too.
 - `@wearjs/cli`: after a development reload, the first time the app left the
   front ran no `onPause` and saved no snapshot for a relaunch, and the return
   to the front that followed ran no `onResume`. The script ignores the first
