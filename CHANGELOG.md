@@ -456,6 +456,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The Chrome panel does what the dev page's inspector does: it maps stack
+  frames to source files and opens the editor through the dev server behind
+  the page, and follows a device session the page lists, chosen in a Target
+  selector, with the session's events, commands and mapped frames. The
+  extension still requests no permissions: the page makes the requests, and
+  the page's answers come back with the panel's next poll. After a change of
+  target the panel asks for a snapshot when no `hello` arrives.
 - The `wear dev` page lists its device sessions and their relay routes for
   the browser's DevTools panel (`globalThis.__WEAR_DEV_SESSIONS__`); the
   routes and their token stay in the page.

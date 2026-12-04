@@ -208,7 +208,7 @@ The file is JSON:
 }
 ```
 
-`events` are developer-tools protocol events; `frames` holds each position of an error's stack that the dev server answered for, with the source position (`resolved`, or `null` when it had none), so an opened file shows the same mapped frames without a server. A mapped frame opens the editor when the host can: the `wear dev` page asks the dev server, the Visual Studio Code panel opens the project file. These tools open version 1. A file that is not JSON, not a session file, or of another version is refused with one of:
+`events` are developer-tools protocol events; `frames` holds each position of an error's stack that the dev server answered for, with the source position (`resolved`, or `null` when it had none), so an opened file shows the same mapped frames without a server. A mapped frame opens the editor when the host can: the `wear dev` page and the Chrome panel ask the dev server, the Visual Studio Code panel opens the project file. These tools open version 1. A file that is not JSON, not a session file, or of another version is refused with one of:
 
 ```text message
 This file is not a wear.js session file. It is not JSON.
@@ -303,7 +303,13 @@ pnpm build
 2. Choose Load unpacked and select `packages/chrome-extension/dist`.
 3. Open a page with a wear.js app (for example `wear dev`), open DevTools, and choose the `wear.js` panel.
 
-The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. Highlighting and picking work when the tab is a `wear dev` page. Save and Open work as on the page ([Session files](#session-files)); the panel's page also offers Open a session file while the tab has no app. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. Details are in the [package README](../../packages/chrome-extension/README.md).
+The extension is Manifest V3 and requests no permissions, content scripts, or background worker. It reads the inspected tab only through DevTools, and only while DevTools is open. On a `wear dev` page the panel does what the page's inspector does:
+
+- **Source positions and the editor.** An error's frames are mapped to your source files and a project frame opens the editor, as in [Source positions and the editor](#source-positions-and-the-editor). The panel asks the page, and the page asks its dev server, so the extension makes no request of its own. On a page without a dev server the frames keep the text the engine printed, and a click on a frame says "This page cannot open files in an editor. Open the panel on a page served by wear dev."
+- **Device sessions.** While the page lists device sessions, a Target selector above the panel lists them too, labelled as on the page. Choosing one points the panel at that session through the page's relay routes: its events, its commands, and its frames, mapped through the script the session runs. The panel and the page choose their targets separately; highlighting and picking work while both show the same one. When the session ends, the panel returns to the web preview and says so.
+- **Session files.** Save and Open as on the page ([Session files](#session-files)); the panel's page also offers Open a session file while the tab has no app.
+
+Highlighting and picking work when the tab is a `wear dev` page. The panel follows the DevTools theme, also when it changes while the panel is open. On a page without a wear.js app it says "No wear.js app on this page. Open a page served by wear dev." with a link to this guide, and it comes back to that text about three seconds after the tab navigates to such a page. Details are in the [package README](../../packages/chrome-extension/README.md).
 
 ## Visual Studio Code extension
 

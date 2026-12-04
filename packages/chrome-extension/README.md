@@ -4,8 +4,11 @@ The wear.js inspector as a panel in the browser's own DevTools, for any tab
 whose page exposes the developer-tools hook (`globalThis.__WEAR_DEVTOOLS__`):
 a page served by `wear dev`, or a documentation page with a live example. The
 panel runs the same UI as `@wearjs/devtools` (Tree, State, Navigation, Bridge,
-Console, Performance). A session can be saved to a file and a saved one
-opened, also from the panel's empty page.
+Console, Performance). On a `wear dev` page it also does what the page's own
+inspector does: stack frames are mapped to source files, a project frame opens
+the editor, and a device session the page lists can be followed. A session
+can be saved to a file and a saved one opened, also from the panel's empty
+page.
 
 This package is private: it is built and loaded unpacked, and not published to
 npm.
@@ -63,7 +66,13 @@ built icons into `e2e/.store/`, which git ignores.
   Content Security Policy (`script-src 'self'`).
 - Page side, it adds one global, `__wearDevtoolsBridge`. It reads
   `__WEAR_DEVTOOLS__` (events, commands) and, when present, `__WEAR_PAGE__`
-  (highlight and pick in the preview). Nothing else on the page is touched.
+  (highlight and pick in the preview, mapping stack frames, opening the
+  editor) and `__WEAR_DEV_SESSIONS__` (the device sessions a `wear dev` page
+  lists and their relay routes). Nothing else on the page is touched.
+- It makes no network request of its own. On a `wear dev` page, the page
+  makes the requests its own inspector makes, to its own dev server: mapping
+  positions, opening a file in the editor, and the event stream and commands
+  of a followed device session. The routes and their token stay in the page.
 - Save and Open use the browser's download and file chooser; a file is read
   only when the developer chooses it, and written only when they save.
 
@@ -81,6 +90,23 @@ of `package.json`), instead of the inspector. After three polls in a row without
 the hook, counted from a navigation, the explanation comes back; the inspector
 shows again when an app appears.
 
+`inspectedWindow.eval` returns JSON values, and its documentation does not say
+that it waits for a promise, so the page's answers to the panel's questions
+(the source positions of frames, the outcome of opening the editor) wait in
+the bridge and come back with the next poll, which the panel asks for at once. A question without an answer
+within 15 seconds counts as none.
+
+While a `wear dev` page lists device sessions (`__WEAR_DEV_SESSIONS__`), a
+Target selector above the inspector lists them as the page labels them. The
+choice is the panel's own: the bridge drops what it queued, stops reading the
+hook and opens the session's event stream in the page (buffered events first);
+commands go to the session's command route, and frames are mapped through the
+script the session's latest `hello` names. When the app on the device starts
+its script again (the session's `connectedAt` changes), the panel starts over
+and reads the session from its start; when the session is gone, it returns to
+the page's app and says so. Highlight and pick act only while the page shows
+the same target as the panel.
+
 The panel follows the DevTools theme: `chrome.devtools.panels.themeName` when it
 opens, then `chrome.devtools.panels.setThemeChangeHandler` while it is open.
 
@@ -93,12 +119,12 @@ open at once: each reads the hook independently.
 
 ## Layout
 
-| Path                   | Role                                                         |
-| ---------------------- | ------------------------------------------------------------ |
-| `src/adapter.ts`       | The `HostAdapter`, with the extension API injected           |
-| `src/bridge.ts`        | The page-side code and the expressions the adapter evaluates |
-| `src/panel.ts`         | Panel entry: waits for events, then mounts the inspector     |
-| `src/devtools-page.ts` | DevTools page entry: creates the panel                       |
-| `src/build/`           | Manifest, icons, zip writer and the build function           |
-| `store/`               | Store listing kit and the promo tile template                |
-| `scripts/build.mjs`    | Command-line entry for the build                             |
+| Path                   | Role                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `src/adapter.ts`       | The `HostAdapter`, with the extension API injected                                              |
+| `src/bridge.ts`        | The page-side code and the expressions the adapter evaluates                                    |
+| `src/panel.ts`         | Panel entry: waits for events, then mounts the inspector; the target selector and session files |
+| `src/devtools-page.ts` | DevTools page entry: creates the panel                                                          |
+| `src/build/`           | Manifest, icons, zip writer and the build function                                              |
+| `store/`               | Store listing kit and the promo tile template                                                   |
+| `scripts/build.mjs`    | Command-line entry for the build                                                                |

@@ -30,6 +30,12 @@ describe('the panel page', () => {
     expect(empty).toContain('<button id="wear-open" type="button">Open a session file</button>')
   })
 
+  it('has a target selector for device sessions, hidden until the page lists one', () => {
+    expect(panelHtml()).toContain(
+      '<div id="wear-targets" hidden>\n<label for="wear-target">Target</label>\n<select id="wear-target"></select>\n</div>',
+    )
+  })
+
   it('escapes the link and carries no inline script or style', () => {
     const html = panelHtml('https://x.test/"><script>')
     expect(html).not.toContain('"><script>')

@@ -1,8 +1,8 @@
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import type { HostAdapter, SavedFile } from '@wearjs/devtools/host'
 import type { SessionFile, SessionFileInfo, SessionFileResult } from '@wearjs/devtools/model'
-import { createExtensionAdapter } from './adapter'
-import type { EvalException, ExtensionApi } from './adapter'
+import { createExtensionAdapter, sessionLabel } from './adapter'
+import type { DeviceSession, EvalException, ExtensionApi } from './adapter'
 
 interface ChromeDevtools {
   inspectedWindow: {
@@ -44,7 +44,12 @@ const element = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const note = element('wear-note')
 const empty = element('wear-empty')
 const root = element('wear-root')
+const targets = element('wear-targets')
+const targetSelect = element<HTMLSelectElement>('wear-target')
 const openButton = element<HTMLButtonElement>('wear-open')
+
+/** The selector's entry for the app in the page, as on the dev page. */
+const PAGE_TARGET_LABEL = 'Web preview'
 
 const devtools = chrome.devtools
 const api: ExtensionApi = {
@@ -75,6 +80,22 @@ const showInspector = (): void => {
   root.hidden = !shown
 }
 
+const renderTargets = (sessions: readonly DeviceSession[], selected: string | null): void => {
+  targetSelect.textContent = ''
+  const options = [
+    { value: '', label: PAGE_TARGET_LABEL },
+    ...sessions.map(session => ({ value: session.id, label: sessionLabel(session) })),
+  ]
+  for (const item of options) {
+    const option = document.createElement('option')
+    option.value = item.value
+    option.textContent = item.label
+    targetSelect.appendChild(option)
+  }
+  targetSelect.value = selected ?? ''
+  targets.hidden = sessions.length === 0
+}
+
 const adapter = createExtensionAdapter({
   api,
   onReset() {
@@ -88,6 +109,18 @@ const adapter = createExtensionAdapter({
     present = next
     showInspector()
   },
+  // The device sessions of a dev page: the panel follows one like the page does.
+  onTargets: renderTargets,
+  onTargetLost(session) {
+    showNote(
+      `${session ? sessionLabel(session) : 'The device'} disconnected, showing the web preview.`,
+    )
+  },
+})
+
+targetSelect.addEventListener('change', () => {
+  showNote(null)
+  adapter.attach(targetSelect.value === '' ? null : targetSelect.value)
 })
 
 // The page around the inspector (the explanation) follows the DevTools theme too.

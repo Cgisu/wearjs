@@ -1,8 +1,8 @@
 import * as vm from 'vm'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
-import { chromeThemeScheme, createExtensionAdapter } from './adapter'
+import { chromeThemeScheme, createExtensionAdapter, sessionLabel } from './adapter'
 import type { EvalException, ExtensionApi } from './adapter'
-import { BRIDGE_GLOBAL, QUEUE_LIMIT } from './bridge'
+import { BRIDGE_GLOBAL, NO_EDITOR_MESSAGE, QUEUE_LIMIT } from './bridge'
 
 const event = (n: number): DevtoolsEvent => ({
   type: 'log',
@@ -419,5 +419,270 @@ describe('presence of an app', () => {
     expect(t.seen).toEqual([true])
     t.tick(1000)
     expect(t.seen).toEqual([true, false])
+  })
+})
+
+/** Let the page's promise jobs run. */
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) {
+    await Promise.resolve()
+  }
+}
+
+describe('source positions and the editor through the page', () => {
+  const pageWithServer = `
+    globalThis.__WEAR_PAGE__ = {
+      asked: [], opened: [], device: [],
+      resolveFrames: function (positions) {
+        this.asked.push(positions);
+        return Promise.resolve(positions.map(function (p) {
+          return p.line === 1 ? { file: 'app/app.js', line: 12, column: 5, name: 'onTap', inProject: true } : null;
+        }));
+      },
+      resolveDeviceFrames: function (session, positions, script) {
+        this.device.push({ session: session, script: script, positions: positions });
+        return Promise.resolve(positions.map(function () { return { file: 'app/app.js', line: 3, inProject: true }; }));
+      },
+      openInEditor: function (file, line, column) {
+        this.opened.push([file, line, column]);
+        return Promise.resolve(file === 'missing.js' ? { message: 'No editor is set up.' } : undefined);
+      }
+    };`
+
+  it('maps frames of the page app through the dev page and keeps the order of the answer', async () => {
+    const t = setup()
+    t.connect()
+    t.page.install()
+    t.page.run(pageWithServer)
+    t.tick(1)
+    const answer = t.adapter.resolveFrames?.([
+      { file: 'http://h/__wear/app.js', line: 1, column: 2 },
+      { file: 'http://h/__wear/app.js', line: 9, column: 2 },
+    ])
+    await flush()
+    t.tick(250)
+    await expect(answer).resolves.toEqual([
+      { file: 'app/app.js', line: 12, column: 5, name: 'onTap', inProject: true },
+      null,
+    ])
+    expect(t.page.run<unknown[]>('__WEAR_PAGE__.asked')).toEqual([
+      [
+        { file: 'http://h/__wear/app.js', line: 1, column: 2 },
+        { file: 'http://h/__wear/app.js', line: 9, column: 2 },
+      ],
+    ])
+  })
+
+  it('leaves frames as printed on a page that cannot map them', async () => {
+    const t = setup()
+    t.connect()
+    t.page.install()
+    t.tick(1)
+    const answer = t.adapter.resolveFrames?.([{ file: 'http://h/app.js', line: 1, column: 1 }])
+    await flush()
+    t.tick(250)
+    await expect(answer).resolves.toEqual([undefined])
+  })
+
+  it('opens the editor through the dev page and passes its message on', async () => {
+    const t = setup()
+    t.connect()
+    t.page.install()
+    t.page.run(pageWithServer)
+    t.tick(1)
+    const opened = t.adapter.openInEditor?.('app/app.js', 12, 5)
+    const refused = t.adapter.openInEditor?.('missing.js', 1)
+    await flush()
+    t.tick(250)
+    await expect(opened).resolves.toBeUndefined()
+    await expect(refused).resolves.toEqual({ message: 'No editor is set up.' })
+    expect(t.page.run<unknown[]>('__WEAR_PAGE__.opened')).toEqual([
+      ['app/app.js', 12, 5],
+      ['missing.js', 1, undefined],
+    ])
+  })
+
+  it('says why on a page without a dev server, and after the page went away', async () => {
+    const t = setup()
+    const connection = t.connect()
+    t.page.install()
+    t.tick(1)
+    const answer = t.adapter.openInEditor?.('app/app.js', 1)
+    await flush()
+    t.tick(250)
+    await expect(answer).resolves.toEqual({ message: NO_EDITOR_MESSAGE })
+    connection.disconnect()
+    await expect(t.adapter.openInEditor?.('app/app.js', 1)).resolves.toEqual({
+      message: NO_EDITOR_MESSAGE,
+    })
+  })
+})
+
+describe('device sessions through the dev page', () => {
+  /** The dev page's session list and relay, with a fake EventSource and fetch. */
+  const devicePage = `
+    globalThis.sources = [];
+    globalThis.posts = [];
+    globalThis.EventSource = function (url) {
+      this.url = url; this.closed = false; sources.push(this);
+      this.close = function () { this.closed = true; };
+    };
+    globalThis.fetch = function (url, init) { posts.push({ url: url, init: init }); return Promise.resolve({ ok: true }); };
+    globalThis.listed = [{ id: 's1', platform: 'wearos', name: 'Pixel Watch', status: 'connected', connectedAt: 1 }];
+    globalThis.__WEAR_DEV_SESSIONS__ = {
+      list: function () { return listed.slice(); },
+      eventsUrl: function (id) { return '/events?token=t&session=' + id; },
+      commandsUrl: function (id) { return '/commands?token=t&session=' + id; }
+    };
+    globalThis.deliver = function (event) {
+      var source = sources[sources.length - 1];
+      source.onmessage({ data: JSON.stringify(event) });
+    };`
+
+  const deviceSetup = () => {
+    const page = createPage()
+    const navigated = new Set<(url: string) => void>()
+    const api: ExtensionApi = {
+      eval(expression, callback) {
+        callback(page.eval(expression), { isError: false, isException: false })
+      },
+      onNavigated: {
+        addListener: l => void navigated.add(l),
+        removeListener: l => void navigated.delete(l),
+      },
+    }
+    const events: DevtoolsEvent[] = []
+    const resets: number[] = []
+    const targets: [string[], string | null][] = []
+    const lost: (string | undefined)[] = []
+    const adapter = createExtensionAdapter({
+      api,
+      onReset: () => resets.push(1),
+      onTargets: (sessions, selected) => targets.push([sessions.map(s => s.id), selected]),
+      onTargetLost: session => lost.push(session?.name),
+    })
+    const connection = adapter.connect(e => events.push(e))
+    page.install()
+    page.installPage()
+    page.run(devicePage)
+    jest.advanceTimersByTime(1)
+    return { page, adapter, connection, events, resets, targets, lost, navigated }
+  }
+
+  it('lists the sessions of the page and labels them as the page does', () => {
+    const t = deviceSetup()
+    expect(t.targets).toEqual([[['s1'], null]])
+    expect(
+      sessionLabel({ id: 's1', platform: 'wearos', name: 'Pixel Watch', status: 'connected' }),
+    ).toBe('wearos · Pixel Watch (connected)')
+    expect(sessionLabel({ id: 's2', platform: 'watchos', status: 'idle' })).toBe(
+      'watchos · s2 (idle)',
+    )
+  })
+
+  it('follows a session: its events instead of the page app, commands to its relay', async () => {
+    const t = deviceSetup()
+    t.page.emit(event(1))
+    t.adapter.attach('s1')
+    expect(t.resets).toEqual([1])
+    expect(t.targets[t.targets.length - 1]).toEqual([['s1'], 's1'])
+    jest.advanceTimersByTime(250)
+    expect(t.page.run<string>('sources[0].url')).toBe('/events?token=t&session=s1')
+    t.page.run(
+      "deliver({ type: 'hello', platform: 'wearos', protocolVersion: 1, schemaVersion: 1, bundleId: 'b7', at: 5 })",
+    )
+    t.page.emit(event(6))
+    jest.advanceTimersByTime(1000)
+    expect(t.events.map(e => [e.type, e.at])).toEqual([['hello', 5]])
+
+    t.connection.send({ type: 'back' })
+    const posts = t.page.run<{ url: string; init: { body: string } }[]>('posts')
+    const back = posts.find(post => JSON.parse(post.init.body).type === 'back')
+    expect(back?.url).toBe('/commands?token=t&session=s1')
+    expect(JSON.parse(back?.init.body ?? '')).toEqual({ type: 'back' })
+    expect(t.page.run<unknown[]>('__WEAR_DEVTOOLS__.sent')).toEqual([])
+
+    // Frames of the session's script are mapped through it, with the script of its hello.
+    t.page.run(
+      '__WEAR_PAGE__.resolveDeviceFrames = function (s, p, script) { __WEAR_PAGE__.deviceAsk = [s, script, p]; return Promise.resolve([null]) }',
+    )
+    const answer = t.adapter.resolveFrames?.([{ file: 'app.js', line: 4 }])
+    await flush()
+    jest.advanceTimersByTime(250)
+    await expect(answer).resolves.toEqual([null])
+    expect(t.page.run<unknown[]>('__WEAR_PAGE__.deviceAsk')).toEqual([
+      's1',
+      'b7',
+      [{ file: 'app.js', line: 4 }],
+    ])
+  })
+
+  it('outlines and picks only while the page shows the same target', () => {
+    const t = deviceSetup()
+    const picked: string[] = []
+    t.adapter.onPreviewSelect?.(p => picked.push(p))
+    t.adapter.attach('s1')
+    jest.advanceTimersByTime(250)
+    t.adapter.highlight?.('body.1')
+    expect(t.page.run<string[]>('__WEAR_PAGE__.marks')).toEqual([])
+    t.page.run('__WEAR_PAGE__.pick("body.2")')
+    t.page.run("__WEAR_PAGE__.target = { kind: 'device', session: { id: 's1' } }")
+    t.adapter.highlight?.('body.3')
+    t.page.run('__WEAR_PAGE__.pick("body.4")')
+    jest.advanceTimersByTime(1000)
+    expect(t.page.run<string[]>('__WEAR_PAGE__.marks')).toEqual(['body.3'])
+    expect(picked).toEqual(['body.4'])
+  })
+
+  it('asks for a snapshot when no hello comes after a change of target', () => {
+    const t = deviceSetup()
+    // The device says hello at once: nothing is asked.
+    t.adapter.attach('s1')
+    t.page.run(
+      "deliver({ type: 'hello', platform: 'wearos', protocolVersion: 1, schemaVersion: 1, at: 5 })",
+    )
+    jest.advanceTimersByTime(1000)
+    const asked = () =>
+      t.page
+        .run<{ init: { body: string } }[]>('posts')
+        .filter(post => JSON.parse(post.init.body).type === 'requestSnapshot')
+    expect(asked()).toEqual([])
+    // Back to the page: its hook replays a buffer without a hello, so the panel asks.
+    t.adapter.attach(null)
+    jest.advanceTimersByTime(1000)
+    expect(t.page.run<unknown[]>('__WEAR_DEVTOOLS__.sent')).toEqual([{ type: 'requestSnapshot' }])
+    // The session list goes out again after a change of target.
+    t.page.run('__wearDevtoolsBridge.follow(null)')
+    expect(
+      t.page.run<string>('JSON.parse(__wearDevtoolsBridge.drain()).sessions.map(s => s.id).join()'),
+    ).toBe('s1')
+  })
+
+  it('starts over when the app on the device starts again, and returns to the page when it is gone', () => {
+    const t = deviceSetup()
+    t.adapter.attach('s1')
+    jest.advanceTimersByTime(250)
+    t.page.run('listed[0].connectedAt = 2')
+    jest.advanceTimersByTime(1000)
+    expect(t.resets).toEqual([1, 1])
+    expect(t.page.run<number>('sources.length')).toBe(2)
+    expect(t.page.run<boolean>('sources[0].closed')).toBe(true)
+
+    t.page.run('listed.length = 0')
+    jest.advanceTimersByTime(1000)
+    expect(t.lost).toEqual(['Pixel Watch'])
+    expect(t.resets).toEqual([1, 1, 1])
+    expect(t.targets[t.targets.length - 1]).toEqual([[], null])
+    expect(t.page.run<boolean>('sources[1].closed')).toBe(true)
+    t.page.emit(event(9))
+    jest.advanceTimersByTime(1000)
+    expect(t.events.map(e => e.at)).toContain(9)
+  })
+
+  it('forgets the sessions after a navigation', () => {
+    const t = deviceSetup()
+    t.adapter.attach('s1')
+    t.navigated.forEach(listener => listener('http://other/'))
+    expect(t.targets[t.targets.length - 1]).toEqual([[], null])
   })
 })

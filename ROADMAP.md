@@ -477,7 +477,8 @@ of the following hold.
     and Save inside the page that the editor frames.
   - **The same inspector in every host.** The Chrome panel maps stack
     frames, opens the editor and attaches to a device session, as the dev
-    page does.
+    page does. In place, checked in a browser with a simulated DevTools
+    channel. Remaining: a run in Chrome's own DevTools.
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):

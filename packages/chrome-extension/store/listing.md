@@ -42,14 +42,14 @@ Panels:
 - State: the app state and each named store, with the changed keys and a timeline of changes with diffs. A value can be edited and an earlier snapshot restored.
 - Navigation: the screen stack with its parameters and the history of changes. It can go back or open a screen with JSON parameters.
 - Bridge: plugin calls with arguments, results and durations, and plugin events. Ready-made sensor events (a heart rate ramp, a short walk, steps, button presses and more) and custom events try the app's handlers without a watch.
-- Console: console output and errors with their stacks, with level and text filters and repeated entries collapsed.
+- Console: console output and errors with their stacks, with level and text filters and repeated entries collapsed. On a wear dev page, stack frames point at the source files and open them in the editor.
 - Performance: render counts, payload size and render time as charts, with warnings for large payloads, slow renders and slow plugin calls.
 
-A session can be saved to a file and opened again later, with the app's data left out unless you include it.
+On a wear dev page that lists apps running on a watch, simulator or emulator, the panel can follow one of them, as the page does. A session can be saved to a file and opened again later, with the app's data left out unless you include it.
 
 The panel follows the DevTools light or dark theme.
 
-Privacy: the extension requests no permissions. It reads only the inspected tab, only while its DevTools window is open, and only through the DevTools API. It has no content scripts and no background worker, loads no remote code, collects no data and sends nothing over the network. A session is written to a file only when you save it, and a file is read only when you open it.
+Privacy: the extension requests no permissions. It reads only the inspected tab, only while its DevTools window is open, and only through the DevTools API. It has no content scripts and no background worker, loads no remote code, collects no data and sends nothing over the network itself; on a wear dev page it asks the page to make the requests the page's own inspector makes to its local dev server. A session is written to a file only when you save it, and a file is read only when you open it.
 
 wear.js is released under the MIT license.
 ```
@@ -70,10 +70,7 @@ The screenshots show the extension's panel page, built from
 `packages/chrome-extension/dist` and served with its extension-page policy,
 inspecting `examples/tempo` in `wear dev`: Tree with a selected node,
 State with the timeline of the `run` store, Bridge with the heart rate ramp
-running, Console with an error and its stack, and Performance. The
-extension's Console does not map frames to source files; the `wear dev` page
-does (its host resolves them through the dev server), as
-`dev-page/light/04-console.png` shows.
+running, Console with an error and its stack, and Performance.
 `chrome/dark/` holds the same views in the dark theme, and `dev-page/` the
 `wear dev` page with the preview beside the inspector. Images have square
 corners and no padding. The promo tile is drawn from
@@ -128,7 +125,7 @@ The wear.js Inspector extension does not collect, store or transmit personal dat
 
 It requests no browser permissions. It runs only inside Chrome DevTools, for the tab whose DevTools is open, and reads that tab only while DevTools is open. What it shows (the render tree, state, navigation, plugin calls, logs and performance figures of a wear.js app in development) stays in the memory of the DevTools panel and is discarded when DevTools closes. When you save a session, it is written to a file you choose on your computer, and nowhere else; a file is read only when you open it.
 
-The extension makes no network requests of its own, loads no remote code and contains no analytics or advertising.
+The extension makes no network requests of its own, loads no remote code and contains no analytics or advertising. On a page served by the wear.js development server, it asks that page to make the requests the page's own inspector makes to that local server.
 
 The only link that leaves the panel is the link to the wear.js developer tools guide, opened in a new tab when you click it.
 
