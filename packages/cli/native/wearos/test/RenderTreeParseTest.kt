@@ -465,6 +465,96 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun parsesRowsAndWhatTheyCannotHold() {
+    val payload = parse(RenderTreeCases.rowNodes)
+    assertEquals(
+      listOf("k:controls", "i:1", "i:2", "i:3", "i:4"),
+      identified(payload.body).map { it.identity },
+    )
+    val controls = payload.nodes[0] as BodyNode.Row
+    assertEquals("large", controls.gap)
+    assertEquals("top", controls.align)
+    assertEquals("start", controls.arrange)
+    assertEquals(listOf("k:pause", "i:1", "k:end"), identified(controls.body).map { it.identity })
+    val end = controls.body[2].node as BodyNode.Button
+    assertEquals("k:controls/end#onTap", end.onTap)
+    assertEquals("destructive", end.role)
+    assertEquals("stop", end.icon)
+    assertTrue(end.iconOnly)
+    assertTrue(isGlyphButton(controls.body[0].node))
+    // The primary action inside a row is found.
+    assertEquals("k:controls/end#onTap", RenderModel.primaryActionOf(payload.body)?.onTap)
+    val drawn = { index: Int ->
+      layoutChildren("row", identified((payload.nodes[index] as BodyNode.Row).body)).map { it.node.typeName }
+    }
+    assertEquals(listOf("button", "spacer", "button"), drawn(0))
+    assertEquals(listOf("metric", "toggle in row", "image in row"), drawn(1))
+    // After its third node besides spacers, one placeholder stands for the rest.
+    assertEquals(listOf("text", "spacer", "text", "text", "2 more nodes in row"), drawn(2))
+    // Three buttons when one shows its label: the third is refused.
+    assertEquals(listOf("button", "button", "button in row"), drawn(3))
+    assertEquals(listOf("stack", "image"), drawn(4))
+    val last = payload.nodes[4] as BodyNode.Row
+    assertNull(last.gap)
+    assertNull(last.align)
+    assertNull(last.arrange)
+    val inner = last.body[0].node as BodyNode.Stack
+    assertEquals(
+      listOf("text", "button in stack", "image"),
+      layoutChildren("stack", identified(inner.body), inRow = true).map { it.node.typeName },
+    )
+  }
+
+  @Test
+  fun parsesTheLayoutScreens() {
+    val payload = parse(RenderTreeCases.layoutScreens)
+    assertEquals(
+      listOf("row", "progressRing", "row", "stack", "row", "row", "row", "card"),
+      payload.nodes.map { it.typeName },
+    )
+    assertEquals(
+      listOf("i:0", "i:1", "k:controls", "i:3", "k:transport", "i:5", "i:6", "i:7"),
+      identified(payload.body).map { it.identity },
+    )
+    assertEquals("k:transport/play#onTap", RenderModel.primaryActionOf(payload.body)?.onTap)
+    for (node in payload.nodes) {
+      if (node is BodyNode.Row) {
+        assertEquals(
+          node.body.map { it.node.typeName },
+          layoutChildren("row", identified(node.body)).map { it.node.typeName },
+        )
+      }
+    }
+    val status = (payload.nodes[7] as BodyNode.Card).nodes[0] as BodyNode.Row
+    assertEquals("small", status.gap)
+    assertEquals("start", status.arrange)
+    assertEquals(listOf("icon", "text", "spacer", "text"), status.body.map { it.node.typeName })
+  }
+
+  @Test
+  fun rowPlanFollowsTheSharedTable() {
+    val cases = org.json.JSONArray(RenderTreeCases.rowPlans)
+    assertTrue(cases.length() > 10)
+    for (index in 0 until cases.length()) {
+      val entry = cases.getJSONObject(index)
+      val childrenJson = entry.getJSONArray("children")
+      val children = (0 until childrenJson.length()).map {
+        val child = childrenJson.getJSONObject(it)
+        RowChild(child.optDouble("width", 0.0), child.optBoolean("spacer", false))
+      }
+      val plan = rowPlan(entry.getDouble("width"), entry.getDouble("gap"), entry.getString("arrange"), children)
+      val expected = if (entry.isNull("slots")) {
+        null
+      } else {
+        val slots = entry.getJSONArray("slots")
+        (0 until slots.length()).map { slots.getJSONArray(it).let { slot -> listOf(slot.getDouble(0), slot.getDouble(1)) } }
+      }
+      assertEquals(entry.getString("name"), expected, plan?.map { listOf(it.x, it.width) })
+    }
+    assertEquals(listOf(RowSlot(0.0, 100.0)), rowPlan(100.0, 4.0, null, listOf(RowChild(30.0, false))))
+  }
+
+  @Test
   fun malformedJsonParsesToNull() {
     assertNull(RenderPayload.parse(RenderTreeCases.notJson))
     assertNull(RenderPayload.parse(RenderTreeCases.emptyObject))

@@ -104,9 +104,15 @@ interface Scope {
    */
   path: string | null
   seen: Map<string, true>
+  /** True for the body of a row and of a stack inside a row. */
+  inRow: boolean
 }
 
-const newScope = (path: string | null): Scope => ({ path, seen: new Map<string, true>() })
+const newScope = (path: string | null, inRow = false): Scope => ({
+  path,
+  seen: new Map<string, true>(),
+  inRow,
+})
 
 /**
  * The key a node keeps: a string of 1 to 64 characters not yet taken in its
@@ -196,10 +202,11 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
       if (!isContainer(node)) {
         return node
       }
-      reportContainment(node, walk)
+      reportContainment(node, scope.inRow, walk)
       // Recurse so nested children register their handlers too.
       const inner = newScope(
         key !== undefined && scope.path !== null ? `${scope.path}${escapeKey(key)}/` : null,
+        scope.inRow || node.type === 'row',
       )
       return { ...node, body: node.body.map(child => serializeNode(child, inner, walk)) }
     }
@@ -210,21 +217,21 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
 type AuthoredContainer = Extract<AuthoredBodyNode, { body: AuthoredBodyNode[] }>
 
 /** The node types that hold a body of child nodes. */
-const CONTAINER_TYPES: readonly string[] = ['card', 'stack']
+const CONTAINER_TYPES: readonly string[] = ['card', 'stack', 'row']
 
 const isContainer = (node: AuthoredBodyNode): node is AuthoredContainer =>
   CONTAINER_TYPES.indexOf(node.type) >= 0
 
 /**
- * Reports the first broken containment rule of a screen (a stack that holds a
- * card, for example). The node is sent as it is; each renderer draws the
+ * Reports the first broken containment rule of a screen (a row that holds a
+ * toggle, for example). `inRow` is true for the containers below a row. The node is sent as it is; each renderer draws the
  * refused child as its placeholder.
  */
-const reportContainment = (node: AuthoredContainer, walk: Walk): void => {
+const reportContainment = (node: AuthoredContainer, inRow: boolean, walk: Walk): void => {
   if (walk.refused) {
     return
   }
-  const problems = containmentProblems(node.type, Array.isArray(node.body) ? node.body : [])
+  const problems = containmentProblems(node.type, Array.isArray(node.body) ? node.body : [], inRow)
   if (problems.length > 0) {
     walk.refused = true
     reportError(new Error(`in ${walk.which}, ${problems[0].message}`), 'render')

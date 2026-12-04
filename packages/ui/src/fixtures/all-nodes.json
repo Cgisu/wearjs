@@ -95,6 +95,25 @@
           { "type": "text", "value": "Grouped", "role": "caption", "color": "muted" },
           { "type": "metric", "label": "Pace", "value": "5:26", "unit": "/km" }
         ]
+      },
+      {
+        "type": "row",
+        "key": "controls",
+        "gap": "large",
+        "align": "top",
+        "arrange": "center",
+        "body": [
+          {
+            "type": "button",
+            "label": "Pause",
+            "icon": "pause",
+            "iconOnly": true,
+            "onTap": "k:controls/pause#onTap",
+            "key": "pause"
+          },
+          { "type": "spacer" },
+          { "type": "metric", "label": "Lap", "value": "3" }
+        ]
       }
     ]
   },

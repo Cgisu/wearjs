@@ -30,7 +30,10 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(items.first?.icon, "home")
     XCTAssertEqual(onSelect, "h1")
 
-    guard case let .button(_, onTap, role, icon, primaryAction) = body[3] else { return XCTFail("button") }
+    guard case let .button(_, onTap, role, icon, primaryAction, iconOnly) = body[3] else {
+      return XCTFail("button")
+    }
+    XCTAssertFalse(iconOnly)
     XCTAssertEqual(onTap, "h2")
     XCTAssertEqual(role, "primary")
     XCTAssertEqual(icon, "play")
@@ -183,9 +186,9 @@ final class RenderTreeDecodeTests: XCTestCase {
   private func primaryAction(in body: [KeyedNode]) -> String? {
     for keyed in body {
       switch keyed.node {
-      case let .button(_, onTap, _, _, primaryAction) where primaryAction:
+      case let .button(_, onTap, _, _, primaryAction, _) where primaryAction:
         return onTap
-      case let .card(nested), let .stack(nested, _, _):
+      case let .card(nested), let .stack(nested, _, _), let .row(nested, _, _, _):
         if let found = primaryAction(in: nested) { return found }
       default:
         break
@@ -196,7 +199,9 @@ final class RenderTreeDecodeTests: XCTestCase {
 
   func testThePrimaryActionIsFoundAlsoInsideACard() throws {
     let payload = try decode(RenderTreeCases.primaryActionInCard)
-    guard case let .button(_, _, _, _, plain) = payload.screen.body[0].node else { return XCTFail("button") }
+    guard case let .button(_, _, _, _, plain, _) = payload.screen.body[0].node else {
+      return XCTFail("button")
+    }
     XCTAssertFalse(plain)
     XCTAssertEqual(primaryAction(in: payload.screen.body), "h2")
     let none = try decode(RenderTreeCases.noPrimaryAction)
@@ -212,7 +217,9 @@ final class RenderTreeDecodeTests: XCTestCase {
     // The name is not validated by the decoder; the renderer shows it as unsupported.
     guard case let .icon(newName, _, _) = body[1] else { return XCTFail("icon") }
     XCTAssertEqual(newName, "somethingNew")
-    guard case let .button(_, _, _, buttonIcon, primaryAction) = body[2] else { return XCTFail("button") }
+    guard case let .button(_, _, _, buttonIcon, primaryAction, _) = body[2] else {
+      return XCTFail("button")
+    }
     XCTAssertNil(buttonIcon)
     XCTAssertFalse(primaryAction)
     guard case let .list(items, _) = body[3] else { return XCTFail("list") }
@@ -415,6 +422,95 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(plain.count, 1)
     XCTAssertNil(plainGap)
     XCTAssertNil(plainAlign)
+  }
+
+  func testParsesRowsAndWhatTheyCannotHold() throws {
+    let body = try decode(RenderTreeCases.rowNodes).screen.body
+    XCTAssertEqual(identified(body).map { $0.identity }, ["k:controls", "i:1", "i:2", "i:3", "i:4"])
+    guard case let .row(controls, gap, align, arrange) = body[0].node else { return XCTFail("row") }
+    XCTAssertEqual(gap, "large")
+    XCTAssertEqual(align, "top")
+    XCTAssertEqual(arrange, "start")
+    XCTAssertEqual(identified(controls).map { $0.identity }, ["k:pause", "i:1", "k:end"])
+    guard case let .button(_, onTap, role, icon, _, iconOnly) = controls[2].node else {
+      return XCTFail("button")
+    }
+    XCTAssertEqual(onTap, "k:controls/end#onTap")
+    XCTAssertEqual(role, "destructive")
+    XCTAssertEqual(icon, "stop")
+    XCTAssertTrue(iconOnly)
+    XCTAssertTrue(isGlyphButton(controls[0].node))
+    // The primary action inside a row is found.
+    XCTAssertEqual(primaryAction(in: body), "k:controls/end#onTap")
+    let drawn = { (index: Int) -> [String] in
+      guard case let .row(children, _, _, _) = body[index].node else { return [] }
+      return layoutChildren("row", identified(children)).map { $0.node.typeName }
+    }
+    XCTAssertEqual(drawn(0), ["button", "spacer", "button"])
+    XCTAssertEqual(drawn(1), ["metric", "toggle in row", "image in row"])
+    // After its third node besides spacers, one placeholder stands for the rest.
+    XCTAssertEqual(drawn(2), ["text", "spacer", "text", "text", "2 more nodes in row"])
+    // Three buttons when one shows its label: the third is refused.
+    XCTAssertEqual(drawn(3), ["button", "button", "button in row"])
+    XCTAssertEqual(drawn(4), ["stack", "image"])
+    guard case let .row(last, nil, nil, nil) = body[4].node,
+      case let .stack(inner, _, _) = last[0].node
+    else { return XCTFail("stack in a row") }
+    XCTAssertEqual(
+      layoutChildren("stack", identified(inner), inRow: true).map { $0.node.typeName },
+      ["text", "button in stack", "image"])
+  }
+
+  func testParsesTheLayoutScreens() throws {
+    let payload = try decode(RenderTreeCases.layoutScreens)
+    let body = payload.screen.body
+    XCTAssertEqual(
+      body.map { $0.node.typeName },
+      ["row", "progressRing", "row", "stack", "row", "row", "row", "card"])
+    XCTAssertEqual(
+      identified(body).map { $0.identity },
+      ["i:0", "i:1", "k:controls", "i:3", "k:transport", "i:5", "i:6", "i:7"])
+    XCTAssertEqual(primaryAction(in: body), "k:transport/play#onTap")
+    for entry in body {
+      if case let .row(children, _, _, _) = entry.node {
+        XCTAssertEqual(
+          layoutChildren("row", identified(children)).map { $0.node.typeName },
+          children.map { $0.node.typeName })
+      }
+    }
+    guard case let .card(cardBody) = body[7].node, case let .row(status, gap, _, arrange) = cardBody[0].node
+    else { return XCTFail("row in a card") }
+    XCTAssertEqual(gap, "small")
+    XCTAssertEqual(arrange, "start")
+    XCTAssertEqual(status.map { $0.node.typeName }, ["icon", "text", "spacer", "text"])
+  }
+
+  private struct RowPlanCase: Decodable {
+    struct Child: Decodable {
+      let width: Double?
+      let spacer: Bool?
+    }
+    let name: String
+    let width: Double
+    let gap: Double
+    let arrange: String
+    let children: [Child]
+    let slots: [[Double]]?
+  }
+
+  func testRowPlanFollowsTheSharedTable() throws {
+    let cases = try JSONDecoder().decode([RowPlanCase].self, from: Data(RenderTreeCases.rowPlans.utf8))
+    XCTAssertGreaterThan(cases.count, 10)
+    for entry in cases {
+      let plan = rowPlan(
+        width: entry.width, gap: entry.gap, arrange: entry.arrange,
+        children: entry.children.map { RowChild(width: $0.width ?? 0, spacer: $0.spacer ?? false) })
+      XCTAssertEqual(
+        plan?.map { [$0.x, $0.width] }, entry.slots, entry.name)
+    }
+    XCTAssertEqual(
+      rowPlan(width: 100, gap: 4, arrange: nil, children: [RowChild(width: 30, spacer: false)]),
+      [RowSlot(x: 0, width: 100)])
   }
 
   /// The Kotlin parser returns null here; the Swift decoder throws, and the

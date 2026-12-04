@@ -26,6 +26,8 @@ sealed class BodyNode {
     val icon: String? = null,
     /** The screen's primary action: the first multifunction button runs it. */
     val primaryAction: Boolean = false,
+    /** Draw the glyph of [icon] alone; the label stays the content description. */
+    val iconOnly: Boolean = false,
   ) :
     BodyNode()
   data class ProgressRing(val value: Double, val label: String?, val color: String?) : BodyNode()
@@ -34,6 +36,9 @@ sealed class BodyNode {
   data class Card(val body: List<KeyedNode>) : BodyNode()
   /** Children top to bottom as one group; `gap` and `align` are tokens, null when omitted. */
   data class Stack(val body: List<KeyedNode>, val gap: String?, val align: String?) : BodyNode()
+  /** Children side by side, or top to bottom when they do not fit; the props are tokens, null when omitted. */
+  data class Row(val body: List<KeyedNode>, val gap: String?, val align: String?, val arrange: String?) :
+    BodyNode()
   data class SectionHeader(val label: String) : BodyNode()
   object Divider : BodyNode()
   data class Icon(val name: String, val color: String?, val size: String?) : BodyNode()
@@ -82,6 +87,7 @@ sealed class BodyNode {
       is Toggle -> "toggle"
       is Card -> "card"
       is Stack -> "stack"
+      is Row -> "row"
       is SectionHeader -> "sectionHeader"
       Divider -> "divider"
       is Icon -> "icon"
@@ -138,24 +144,123 @@ fun identified(body: List<KeyedNode>): List<IdentifiedNode> =
 
 /**
  * What the layout containers hold, the rules of the render-tree schema
- * (`layout.ts` of @wearjs/ui). A stack holds every node except the ones it
- * refuses.
+ * (`layout.ts` of @wearjs/ui). A row holds the listed types, at most
+ * [ROW_MAX_NODES] of them besides spacers, and an image only with a height; a
+ * stack holds every node except the ones it refuses, and inside a row only
+ * the listed leaves.
  */
 object Containment {
+  val ROW_HOLDS = setOf("text", "metric", "icon", "image", "progressRing", "button", "spacer", "stack")
   val STACK_REFUSES = setOf("stack", "card", "list")
+  val STACK_IN_ROW_HOLDS = setOf("text", "metric", "icon", "image", "progressRing")
+  const val ROW_MAX_NODES = 3
+  const val ROW_MAX_LABELLED_BUTTONS = 2
 }
 
+/** A button drawn as its glyph alone: iconOnly with an icon. */
+fun isGlyphButton(node: BodyNode): Boolean = node is BodyNode.Button && node.iconOnly && node.icon != null
+
+/** An image has a width of its own only with a height. */
+private fun lacksHeight(node: BodyNode): Boolean = node is BodyNode.Image && node.height == null
+
 /**
- * The children a container draws, in order, under their identities: a child
- * the container cannot hold becomes an unknown node named "<type> in <container>",
- * which the screen draws as unsupported. A container without rules (a card)
- * draws every child.
+ * The children a container draws, in order, under their identities. A child
+ * the container cannot hold becomes an unknown node named
+ * "<type> in <container>", which the screen draws as unsupported: in a row a
+ * type the row does not hold, an image without a height, and a button after
+ * the second when one of the row's buttons shows its label. A row of more
+ * than [Containment.ROW_MAX_NODES] nodes besides spacers draws its first ones
+ * and, in place of the next, one unknown node "<n> more nodes in row" that
+ * stands for the rest. [inRow] is true for a stack inside a row. A container
+ * without rules (a card) draws every child.
  */
-fun layoutChildren(container: String, body: List<IdentifiedNode>): List<IdentifiedNode> {
-  if (container != "stack") return body
-  return body.map { child ->
+fun layoutChildren(container: String, body: List<IdentifiedNode>, inRow: Boolean = false): List<IdentifiedNode> {
+  val row = container == "row"
+  if (!row && container != "stack") return body
+  val buttons = body.filter { it.node is BodyNode.Button }
+  val labelled = row && buttons.size > Containment.ROW_MAX_LABELLED_BUTTONS &&
+    buttons.any { !isGlyphButton(it.node) }
+  val drawn = mutableListOf<IdentifiedNode>()
+  var nodes = 0
+  var buttonCount = 0
+  for ((index, child) in body.withIndex()) {
     val type = child.node.typeName
-    if (type in Containment.STACK_REFUSES) IdentifiedNode(child.identity, BodyNode.Unknown("$type in stack")) else child
+    if (row && type != "spacer") {
+      nodes += 1
+      if (nodes > Containment.ROW_MAX_NODES) {
+        val rest = body.drop(index).count { it.node.typeName != "spacer" }
+        val named = "$rest more " + (if (rest == 1) "node" else "nodes") + " in row"
+        drawn.add(IdentifiedNode(child.identity, BodyNode.Unknown(named)))
+        break
+      }
+    }
+    var refused = when {
+      row -> type !in Containment.ROW_HOLDS || lacksHeight(child.node)
+      inRow -> type !in Containment.STACK_IN_ROW_HOLDS || lacksHeight(child.node)
+      else -> type in Containment.STACK_REFUSES
+    }
+    if (child.node is BodyNode.Button) {
+      buttonCount += 1
+      if (labelled && buttonCount > Containment.ROW_MAX_LABELLED_BUTTONS) refused = true
+    }
+    drawn.add(if (refused) IdentifiedNode(child.identity, BodyNode.Unknown("$type in $container")) else child)
+  }
+  return drawn
+}
+
+/** A child of a row for its plan: the width it takes on one line in its compact form, or a spacer, which has none. */
+data class RowChild(val width: Double, val spacer: Boolean)
+
+/** Where a child of a row goes: its offset from the row's start edge and its width. */
+data class RowSlot(val x: Double, val width: Double)
+
+/**
+ * The row layout rule, the same in every renderer (`rowPlan` of
+ * @wearjs/preview and of the watchOS shell, tested with the same table).
+ * `equal` (the default, and any unknown value): the row fits when the widest
+ * child fits one share, the width less the gaps divided among the children,
+ * spacers counted; each child gets its share. `start`, `center`, `end`: the
+ * row fits when the natural widths and one gap between each two nodes that
+ * are not spacers fit; each child gets its own width, the spacers share what
+ * is left (a spacer adds no gap of its own), and without a spacer the group
+ * sits at the start, the centre or the end. Half a unit of excess still fits, so a
+ * measurement rounded up does not stack a row. Null when the row does not fit
+ * and is drawn top to bottom.
+ */
+fun rowPlan(width: Double, gap: Double, arrange: String?, children: List<RowChild>): List<RowSlot>? {
+  if (children.isEmpty()) return emptyList()
+  val tolerance = 0.5
+  val gaps = gap * (children.size - 1)
+  return when (arrange) {
+    "start", "center", "end" -> {
+      val nodes = children.filter { !it.spacer }
+      val used = nodes.sumOf { it.width } + gap * maxOf(nodes.size - 1, 0)
+      if (used > width + tolerance) return null
+      val free = maxOf(0.0, width - used)
+      val spacers = children.size - nodes.size
+      var x = when {
+        spacers > 0 -> 0.0
+        arrange == "center" -> free / 2
+        arrange == "end" -> free
+        else -> 0.0
+      }
+      var placed = false
+      children.map { child ->
+        if (child.spacer) {
+          RowSlot(x, free / spacers).also { x += free / spacers }
+        } else {
+          if (placed) x += gap
+          placed = true
+          RowSlot(x, child.width).also { x += child.width }
+        }
+      }
+    }
+    else -> {
+      val share = (width - gaps) / children.size
+      val widest = children.filter { !it.spacer }.maxOfOrNull { it.width } ?: 0.0
+      if (share < 0 || widest > share + tolerance) return null
+      children.indices.map { RowSlot(it * (share + gap), share) }
+    }
   }
 }
 
@@ -403,6 +508,7 @@ data class RenderPayload(
         node.optString("role", null),
         node.optString("icon", null),
         node.optBoolean("primaryAction", false),
+        node.optBoolean("iconOnly", false),
       )
       "progressRing" -> BodyNode.ProgressRing(
         node.getDouble("value"),
@@ -420,6 +526,12 @@ data class RenderPayload(
         parseBody(node.getJSONArray("body")),
         node.optString("gap", null),
         node.optString("align", null),
+      )
+      "row" -> BodyNode.Row(
+        parseBody(node.getJSONArray("body")),
+        node.optString("gap", null),
+        node.optString("align", null),
+        node.optString("arrange", null),
       )
       "sectionHeader" -> BodyNode.SectionHeader(node.getString("label"))
       "divider" -> BodyNode.Divider
@@ -572,13 +684,14 @@ class RenderModel {
     fun mismatchText(debuggable: Boolean, debugText: String): String =
       if (debuggable) debugText else CANNOT_START
 
-    /** The button marked as the primary action, also inside a card or a stack. */
+    /** The button marked as the primary action, also inside a card, a stack or a row. */
     fun primaryActionOf(body: List<KeyedNode>): BodyNode.Button? {
       for (keyed in body) {
         when (val node = keyed.node) {
           is BodyNode.Button -> if (node.primaryAction) return node
           is BodyNode.Card -> primaryActionOf(node.body)?.let { return it }
           is BodyNode.Stack -> primaryActionOf(node.body)?.let { return it }
+          is BodyNode.Row -> primaryActionOf(node.body)?.let { return it }
           else -> {}
         }
       }

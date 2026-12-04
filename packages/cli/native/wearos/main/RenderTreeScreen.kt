@@ -28,7 +28,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
@@ -64,6 +68,8 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 // Brand palette — the single green accent shared with the wear.js site.
 private val BrandGreen = Color(0xFF4DF08C)
@@ -179,7 +185,7 @@ private object BundledImages {
  * are clamped so a malformed payload cannot size a view beyond them.
  */
 @Composable
-private fun BundledImage(node: BodyNode.Image) {
+private fun BundledImage(node: BodyNode.Image, inRow: Boolean = false) {
   val context = LocalContext.current
   val widthPx = context.resources.displayMetrics.widthPixels
   val debuggable =
@@ -198,6 +204,11 @@ private fun BundledImage(node: BodyNode.Image) {
   val height = node.height
   val sized = if (height == null) {
     Modifier.fillMaxWidth()
+  } else if (inRow && bitmap.height > 0) {
+    // In a row the box is as wide as the picture at its height, which is the
+    // width the row lays it out by; a row holds an image only with a height.
+    val boxHeight = height.coerceIn(16, 200)
+    Modifier.size((boxHeight * bitmap.width.toFloat() / bitmap.height).dp, boxHeight.dp)
   } else {
     Modifier.fillMaxWidth().height(height.coerceIn(16, 200).dp)
   }
@@ -379,9 +390,17 @@ private fun ListEntryChip(
 private data class NodePlace(
   /** "start", "center" or "end": where the node sits across the width, and how its lines of text align. */
   val align: String = "center",
-  /** In a stack the group's gap spaces the nodes, so a text adds no padding of its own. */
+  /** In a stack or a row the group's gap spaces the nodes, so a text adds no padding of its own. */
   val grouped: Boolean = false,
+  /** Inside a row: the compact form, at the width the row gives, without fillMaxWidth. */
+  val inRow: Boolean = false,
+  /** In a row of three nodes: a round button takes the small size. */
+  val crowded: Boolean = false,
 )
+
+/** The full width of a list item, a card or a stack; inside a row the row gives the width. */
+private fun Modifier.fillWidthOutsideRow(place: NodePlace): Modifier =
+  if (place.inRow) this else fillMaxWidth()
 
 /** The place of a node at the top of a screen or in a card. */
 private val FullWidth = NodePlace()
@@ -420,6 +439,7 @@ private fun sendsActions(node: BodyNode): Boolean = when (node) {
   is BodyNode.Stepper, is BodyNode.Chip -> true
   is BodyNode.Card -> node.body.any { sendsActions(it.node) }
   is BodyNode.Stack -> node.body.any { sendsActions(it.node) }
+  is BodyNode.Row -> node.body.any { sendsActions(it.node) }
   else -> false
 }
 
@@ -601,15 +621,209 @@ private fun StackGroup(
   model: RenderModel,
   theme: Map<String, String>,
   renderId: Int?,
+  inRow: Boolean,
 ) {
-  val place = NodePlace(align = alignToken(node.align), grouped = true)
+  val place = NodePlace(align = alignToken(node.align), grouped = true, inRow = inRow)
   val merged = if (sendsActions(node)) Modifier else Modifier.semantics(mergeDescendants = true) {}
   Column(
     horizontalAlignment = horizontalOf(place.align),
     verticalArrangement = Arrangement.spacedBy(gapDp(node.gap)),
-    modifier = Modifier.fillMaxWidth().then(merged),
+    modifier = Modifier.fillWidthOutsideRow(place).then(merged),
   ) {
-    RenderNodes(layoutChildren("stack", identified(node.body)), model, theme, renderId, place)
+    RenderNodes(layoutChildren("stack", identified(node.body), inRow), model, theme, renderId, place)
+  }
+}
+
+/** Marks the spacers among the children of a row for its layout. */
+private const val ROW_SPACER = "wear:row-spacer"
+
+/**
+ * A row: its children side by side when they fit on one line, top to bottom
+ * otherwise. A child the row cannot hold is drawn as unsupported, and the
+ * children after the third, spacers not counted, as one unsupported
+ * placeholder. The layout
+ * (Layout, developer.android.com/develop/ui/compose/layouts/custom) applies
+ * rowPlan to the maximum intrinsic width of each child, its width on one line,
+ * which is queried before the child is measured, once
+ * (developer.android.com/develop/ui/compose/layouts/intrinsic-measurements).
+ * When the row fits, each child is offered its slot and centred in it, and
+ * `align` places it across the row's height; otherwise the children are placed
+ * top to bottom at the full width, `gap` apart, without the spacers, on the
+ * side of the arrangement. One set of children serves both arrangements.
+ * placeRelative mirrors the
+ * positions in a right-to-left layout. The children are drawn in their
+ * compact forms. A row without a control is read by TalkBack as one element;
+ * one with a control keeps each child as its own element, in order.
+ */
+@Composable
+private fun RowGroup(
+  node: BodyNode.Row,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+) {
+  val children = layoutChildren("row", identified(node.body))
+  val place = NodePlace(
+    grouped = true,
+    inRow = true,
+    crowded = children.count { it.node !is BodyNode.Spacer } >= Containment.ROW_MAX_NODES,
+  )
+  val gap = with(LocalDensity.current) { gapDp(node.gap).roundToPx() }
+  val merged = if (sendsActions(node)) Modifier else Modifier.semantics(mergeDescendants = true) {}
+  Layout(
+    content = {
+      children.forEach { (identity, child) ->
+        key(identity) {
+          if (child is BodyNode.Spacer) {
+            Box(Modifier.layoutId(ROW_SPACER))
+          } else {
+            Box { RenderNodeContent(child, model, theme, renderId, place) }
+          }
+        }
+      }
+    },
+    modifier = Modifier.fillMaxWidth().then(merged),
+  ) { measurables, constraints ->
+    val spacers = measurables.map { it.layoutId == ROW_SPACER }
+    val natural = measurables.mapIndexed { index, child ->
+      if (spacers[index]) 0 else child.maxIntrinsicWidth(Constraints.Infinity)
+    }
+    val width = if (constraints.hasBoundedWidth) {
+      constraints.maxWidth
+    } else {
+      natural.sum() + gap * maxOf(0, measurables.size - 1)
+    }
+    val slots = rowPlan(
+      width.toDouble(),
+      gap.toDouble(),
+      node.arrange,
+      natural.mapIndexed { index, oneLine -> RowChild(oneLine.toDouble(), spacers[index]) },
+    )
+    if (slots != null) {
+      val placeables = measurables.mapIndexed { index, child ->
+        child.measure(
+          if (spacers[index]) {
+            Constraints.fixed(0, 0)
+          } else {
+            Constraints(maxWidth = ceil(slots[index].width).toInt(), maxHeight = constraints.maxHeight)
+          }
+        )
+      }
+      val height = placeables.maxOfOrNull { it.height } ?: 0
+      layout(width, height) {
+        placeables.forEachIndexed { index, placeable ->
+          if (spacers[index]) return@forEachIndexed
+          val x = slots[index].x + (slots[index].width - placeable.width) / 2
+          val y = when (node.align) {
+            "top" -> 0
+            "bottom" -> height - placeable.height
+            else -> (height - placeable.height) / 2
+          }
+          placeable.placeRelative(x.roundToInt(), y)
+        }
+      }
+    } else {
+      val placeables = measurables.mapIndexed { index, child ->
+        child.measure(
+          if (spacers[index]) {
+            Constraints.fixed(0, 0)
+          } else {
+            Constraints(maxWidth = width, maxHeight = constraints.maxHeight)
+          }
+        )
+      }
+      val drawn = placeables.filterIndexed { index, _ -> !spacers[index] }
+      val height = drawn.sumOf { it.height } + gap * maxOf(0, drawn.size - 1)
+      layout(width, height) {
+        var y = 0
+        drawn.forEach { placeable ->
+          val x = when (node.arrange) {
+            "start" -> 0
+            "end" -> width - placeable.width
+            else -> (width - placeable.width) / 2
+          }
+          placeable.placeRelative(x, y)
+          y += placeable.height + gap
+        }
+      }
+    }
+  }
+}
+
+/** The colours of a chip for a button role. */
+@Composable
+private fun chipColors(role: String?, theme: Map<String, String>) = when (role) {
+  "primary" -> ChipDefaults.primaryChipColors()
+  "destructive" -> ChipDefaults.primaryChipColors(
+    backgroundColor = glanceColor("critical", theme),
+    contentColor = Color.Black,
+    iconColor = Color.Black,
+  )
+  else -> ChipDefaults.secondaryChipColors()
+}
+
+/** The colours of a round button for a button role. */
+@Composable
+private fun roundButtonColors(role: String?, theme: Map<String, String>) = when (role) {
+  "primary" -> ButtonDefaults.primaryButtonColors()
+  "destructive" -> ButtonDefaults.primaryButtonColors(
+    backgroundColor = glanceColor("critical", theme),
+    contentColor = Color.Black,
+  )
+  else -> ButtonDefaults.secondaryButtonColors()
+}
+
+/**
+ * A button. With iconOnly and an icon this shell knows: the round Button of
+ * Wear Material, Wear's control for a single icon, with the glyph and the
+ * label as its content description, at the default size, or the small size in
+ * a row of three (ButtonDefaults, developer.android.com/reference/kotlin/androidx/wear/compose/material/ButtonDefaults).
+ * Otherwise inside a row: a CompactChip with the label after the glyph.
+ * Elsewhere: a full-width chip, Wear's control for an action with a text
+ * label, and the counterpart of the full-width watchOS button.
+ */
+@Composable
+private fun ButtonNode(
+  node: BodyNode.Button,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+  place: NodePlace,
+) {
+  // A name this shell does not know leaves the button without a glyph, and
+  // an icon-only button with its label.
+  val vector = iconVector(node.icon)
+  when {
+    node.iconOnly && vector != null -> Button(
+      onClick = { model.send(node.onTap, null, renderId) },
+      colors = roundButtonColors(node.role, theme),
+      modifier = Modifier
+        .size(if (place.crowded) ButtonDefaults.SmallButtonSize else ButtonDefaults.DefaultButtonSize)
+        .semantics { contentDescription = node.label }
+        .testTag("wear-button:" + node.label),
+    ) { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
+    place.inRow -> CompactChip(
+      onClick = { model.send(node.onTap, null, renderId) },
+      colors = chipColors(node.role, theme),
+      modifier = Modifier.testTag("wear-button:" + node.label),
+      icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
+      label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    )
+    else -> Chip(
+      onClick = { model.send(node.onTap, null, renderId) },
+      colors = chipColors(node.role, theme),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+      icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
+      label = {
+        Text(
+          node.label,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    )
   }
 }
 
@@ -632,7 +846,7 @@ private fun RenderNodeContent(
       },
       color = glanceColor(node.color, theme),
       textAlign = textAlignOf(place.align),
-      modifier = Modifier.fillMaxWidth().padding(vertical = if (place.grouped) 0.dp else 4.dp),
+      modifier = Modifier.fillWidthOutsideRow(place).padding(vertical = if (place.grouped) 0.dp else 4.dp),
     )
     is BodyNode.Metric -> MetricTile(node, theme, place)
     // Entries of a list inside a card, each composed under its identity.
@@ -642,35 +856,7 @@ private fun RenderNodeContent(
         key(identities[index]) { ListEntryChip(node, entry, model, renderId) }
       }
     }
-    // A full-width chip, Wear's control for an action with a text label, and
-    // the counterpart of the full-width watchOS button; Button is the round
-    // control for a single icon.
-    is BodyNode.Button -> Chip(
-      onClick = { model.send(node.onTap, null, renderId) },
-      colors = when (node.role) {
-        "primary" -> ChipDefaults.primaryChipColors()
-        "destructive" -> ChipDefaults.primaryChipColors(
-          backgroundColor = glanceColor("critical", theme),
-          contentColor = Color.Black,
-          iconColor = Color.Black,
-        )
-        else -> ChipDefaults.secondaryChipColors()
-      },
-      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-      // A name this shell does not know leaves the button without a glyph.
-      icon = iconVector(node.icon)?.let { vector ->
-        { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
-      },
-      label = {
-        Text(
-          node.label,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      },
-    )
+    is BodyNode.Button -> ButtonNode(node, model, theme, renderId, place)
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
     is BodyNode.Toggle -> ToggleChip(
@@ -699,7 +885,8 @@ private fun RenderNodeContent(
     ) {
       RenderNodes(identified(node.body), model, theme, renderId)
     }
-    is BodyNode.Stack -> StackGroup(node, model, theme, renderId)
+    is BodyNode.Stack -> StackGroup(node, model, theme, renderId, place.inRow)
+    is BodyNode.Row -> RowGroup(node, model, theme, renderId)
     is BodyNode.SectionHeader -> Text(
       text = node.label.uppercase(),
       style = MaterialTheme.typography.caption2,
@@ -723,13 +910,13 @@ private fun RenderNodeContent(
             "end" -> Alignment.CenterEnd
             else -> Alignment.Center
           },
-          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+          modifier = Modifier.fillWidthOutsideRow(place).padding(vertical = 4.dp),
         ) {
           GlyphIcon(vector, node.name, glanceColor(node.color, theme), iconSize(node.size))
         }
       }
     }
-    is BodyNode.Image -> BundledImage(node)
+    is BodyNode.Image -> BundledImage(node, place.inRow)
     is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
     is BodyNode.Stepper -> StepperRow(node, model, renderId)
     is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)
@@ -746,7 +933,7 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
   Column(
     horizontalAlignment = horizontalOf(place.align),
     // Label, value and unit are read as one item.
-    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
+    modifier = Modifier.fillWidthOutsideRow(place).padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
   ) {
     Text(
       text = node.label.uppercase(),
@@ -756,7 +943,9 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
     Row(verticalAlignment = Alignment.Bottom) {
       Text(
         text = node.value,
-        style = MaterialTheme.typography.display2,
+        // In a row, title1. The row plan cases (render-tree-cases.ts) hold
+        // the widths, computed from the platform's fonts, behind the choice.
+        style = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2,
         color = glanceColor(node.color, theme),
       )
       node.unit?.let {

@@ -1,6 +1,7 @@
 import type { ActionPayload, RenderPayload } from '@wearjs/ui'
 import { PREVIEW_CSS } from './css'
 import { BACK_HANDLER, renderPreview } from './render'
+import { rowPlan } from './layout'
 import type { PreviewOptions } from './devices'
 import type { PreviewAction, PreviewNode } from './vnode'
 
@@ -98,6 +99,45 @@ const build = (
   return el
 }
 
+const ARRANGEMENTS = ['start', 'center', 'end']
+
+/**
+ * Decides, as each shell does at layout time, whether a row fits on one line:
+ * rowPlan over the width of each child on one line, measured with the row
+ * laid out side by side and every child at its own width (`wear-row-measure`).
+ * A row that does not fit is drawn top to bottom (`wear-row-stacked`).
+ */
+const planRow = (row: HTMLElement): void => {
+  row.classList.remove('wear-row-stacked')
+  row.classList.add('wear-row-measure')
+  const children = Array.from(row.children).map(child => ({
+    width: child.getBoundingClientRect().width,
+    spacer: child.classList.contains('wear-spacer'),
+  }))
+  row.classList.remove('wear-row-measure')
+  const style = row.ownerDocument.defaultView?.getComputedStyle(row)
+  const gap = parseFloat(style?.columnGap ?? '') || 0
+  const arrange = ARRANGEMENTS.find(name => row.classList.contains(`wear-arrange-${name}`))
+  if (!rowPlan(row.clientWidth, gap, arrange, children)) {
+    row.classList.add('wear-row-stacked')
+  }
+}
+
+/** Plans every row of a frame, and a row again when a picture in it has loaded. */
+const planRows = (frame: Element): void => {
+  const rows = frame.querySelectorAll('.wear-layout-row')
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as HTMLElement
+    planRow(row)
+    const images = row.querySelectorAll('img')
+    for (let j = 0; j < images.length; j++) {
+      if (!images[j].complete) {
+        images[j].addEventListener('load', () => planRow(row), { once: true })
+      }
+    }
+  }
+}
+
 /** Draw payloads into `container` with a device frame, back affordance and Escape-to-go-back. */
 export const mountPreview = (container: HTMLElement, options: PreviewOptions): PreviewHandle => {
   const doc = container.ownerDocument
@@ -161,6 +201,7 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     const focused = active && root.contains(active) ? active.getAttribute('data-wear-focus') : null
     root.textContent = ''
     root.appendChild(frame)
+    planRows(frame)
     if (focused) {
       const candidates = root.querySelectorAll('[data-wear-focus]')
       for (let i = 0; i < candidates.length; i++) {

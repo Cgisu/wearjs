@@ -125,6 +125,37 @@ export const PREVIEW_CSS = `
 .wear-stack.wear-align-end > .wear-metric { align-items: flex-end; }
 .wear-stack > .wear-icon { align-self: auto; }
 .wear-stack:not(.wear-align-center) > .wear-ring { margin-left: 0; margin-right: 0; }
+.wear-layout-row { display: flex; flex-direction: row; align-items: center; width: 100%; }
+.wear-layout-row > * { flex: none; min-width: 0; }
+.wear-layout-row > .wear-spacer { flex: 1 1 0; }
+.wear-layout-row.wear-gap-small:not(.wear-arrange-equal) > .wear-spacer { margin-left: -4px; }
+.wear-layout-row.wear-gap-medium:not(.wear-arrange-equal) > .wear-spacer { margin-left: -8px; }
+.wear-layout-row.wear-gap-large:not(.wear-arrange-equal) > .wear-spacer { margin-left: -12px; }
+.wear-layout-row.wear-arrange-start { justify-content: flex-start; }
+.wear-layout-row.wear-arrange-center { justify-content: center; }
+.wear-layout-row.wear-arrange-end { justify-content: flex-end; }
+.wear-layout-row.wear-arrange-equal { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
+.wear-layout-row.wear-align-top { align-items: start; }
+.wear-layout-row.wear-align-center { align-items: center; }
+.wear-layout-row.wear-align-bottom { align-items: end; }
+.wear-layout-row > .wear-button { width: auto; }
+.wear-layout-row.wear-arrange-equal > .wear-button { width: 100%; }
+.wear-layout-row > .wear-image { width: auto; max-width: none; }
+.wear-layout-row > .wear-ring { margin: 6px 0; }
+.wear-layout-row > .wear-icon { align-self: auto; }
+.wear-layout-row > .wear-text { white-space: nowrap; }
+.wear-layout-row .wear-metric-value { font-size: 24px; }
+.wear-layout-row > .wear-stack { width: auto; }
+.wear-button-glyph { padding: 9px; }
+.wear-layout-row.wear-row-stacked { display: flex; flex-direction: column; align-items: center; }
+.wear-layout-row.wear-row-stacked.wear-arrange-start { align-items: flex-start; }
+.wear-layout-row.wear-row-stacked.wear-arrange-end { align-items: flex-end; }
+.wear-layout-row.wear-row-stacked > .wear-spacer { display: none; }
+.wear-layout-row.wear-row-stacked > .wear-text { white-space: normal; }
+.wear-layout-row.wear-row-measure { display: flex; flex-direction: row; }
+.wear-layout-row.wear-row-measure > * { flex: none; }
+.wear-layout-row.wear-row-measure > :is(.wear-text, .wear-button, .wear-metric, .wear-stack, .wear-unsupported) { width: max-content; max-width: none; }
+.wear-layout-row.wear-row-measure > .wear-spacer { width: 0; }
 .wear-update-message { font-size: 12px; text-align: center; padding: 24px 18px; }
 .wear-device .wear-back { position: absolute; z-index: 2; width: 28px; height: 28px; border-radius: 50%; background: rgba(60, 60, 64, 0.85); font-size: 20px; line-height: 26px; text-align: center; padding: 0; }
 

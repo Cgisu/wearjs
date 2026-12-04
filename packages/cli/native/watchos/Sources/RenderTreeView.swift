@@ -127,6 +127,9 @@ private struct BundledImageView: View {
   let height: Double?
   let fit: String?
   let radius: Double?
+  /// In a row the box is as wide as the picture at its height, which is the
+  /// width the row lays it out by; a row holds an image only with a height.
+  var inRow = false
 
   var body: some View {
     if let image = BundledImages.shared.image(for: src) {
@@ -143,7 +146,12 @@ private struct BundledImageView: View {
 
   @ViewBuilder
   private func framed(_ image: UIImage) -> some View {
-    if let height = height {
+    if inRow, let height = height, image.size.height > 0 {
+      let boxHeight = min(max(height, 16), 200)
+      Image(uiImage: image)
+        .resizable()
+        .frame(width: boxHeight * image.size.width / image.size.height, height: boxHeight)
+    } else if let height = height {
       Color.clear
         .frame(maxWidth: .infinity)
         .frame(height: min(max(height, 16), 200))
@@ -607,6 +615,19 @@ private struct StepperRow: View {
   }
 }
 
+/// A button inside a row is a capsule.
+private struct CapsuleInRow: ViewModifier {
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    if enabled {
+      content.buttonBorderShape(.capsule)
+    } else {
+      content
+    }
+  }
+}
+
 /// The screen's primary action answers Double Tap: handGestureShortcut is
 /// watchOS 11 and later (developer.apple.com/documentation/watchOS-Apps/enabling-double-tap),
 /// so older watches keep the plain button.
@@ -670,6 +691,9 @@ private struct ChipRow: View {
 /// Where a node is drawn: at the full width of a list row or a card, or in a
 /// stack that places it across the width by its alignment.
 private struct WearPlace {
+  /// Inside a row: the compact form, at the width the row gives, without the
+  /// full-width frame a node has elsewhere.
+  var inRow = false
   /// Where the node sits across the width.
   var align: HorizontalAlignment = .center
   /// How the lines of a text align; the system's leading default outside a stack.
@@ -720,7 +744,7 @@ private func textAlignment(_ align: String?) -> TextAlignment {
 private func sendsActions(_ node: BodyNode) -> Bool {
   switch node {
   case .list, .button, .toggle, .slider, .stepper, .chip: return true
-  case let .card(children), let .stack(children, _, _):
+  case let .card(children), let .stack(children, _, _), let .row(children, _, _, _):
     return children.contains { sendsActions($0.node) }
   default: return false
   }
@@ -737,18 +761,167 @@ private struct StackGroup: View {
   let align: String?
   let model: RenderModel
   let renderId: Int
+  @Environment(\.wearPlace) private var place
 
   var body: some View {
     let alignment = stackAlignment(align)
     VStack(alignment: alignment, spacing: gapPoints(gap)) {
       BodyNodes(
-        nodes: layoutChildren("stack", identified(children)), model: model, renderId: renderId)
+        nodes: layoutChildren("stack", identified(children), inRow: place.inRow), model: model,
+        renderId: renderId)
     }
     .environment(
-      \.wearPlace, WearPlace(align: alignment, textAlignment: textAlignment(align)))
-    .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+      \.wearPlace,
+      WearPlace(inRow: place.inRow, align: alignment, textAlignment: textAlignment(align)))
+    .modifier(FullWidth(enabled: !place.inRow, alignment: alignment))
     .accessibilityElement(children: children.contains { sendsActions($0.node) } ? .contain : .combine)
   }
+}
+
+/// The full width of a list row, a card or a stack, with the node placed by
+/// `alignment`; inside a row the row gives the width.
+private struct FullWidth: ViewModifier {
+  let enabled: Bool
+  var alignment: HorizontalAlignment = .center
+
+  func body(content: Content) -> some View {
+    if enabled {
+      content.frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+    } else {
+      content
+    }
+  }
+}
+
+/// Marks the spacers among the subviews of a row.
+private struct RowSpacerKey: LayoutValueKey {
+  static let defaultValue = false
+}
+
+/// A row's layout (Layout, watchOS 9.0, developer.apple.com/documentation/swiftui/layout):
+/// rowPlan over the ideal width of each child, which is its width on one line
+/// (a subview asked with an unspecified proposal returns its ideal size,
+/// developer.apple.com/documentation/swiftui/proposedviewsize/unspecified).
+/// When the row fits, each child is offered its slot and centred in it, and
+/// `align` places it across the row's height; otherwise the children are
+/// placed top to bottom at the full width, `gap` apart, without the spacers,
+/// on the side of the arrangement. One set of subviews serves both
+/// arrangements. Positions are for a left-to-right layout; SwiftUI mirrors them in a right-to-left one
+/// (developer.apple.com/documentation/swiftui/layoutsubviews/layoutdirection).
+private struct RowLayout: Layout {
+  let gap: CGFloat
+  let arrange: String?
+  let align: String?
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    arrangement(width: proposal.width, subviews: subviews).size
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let frames = arrangement(width: bounds.width, subviews: subviews).frames
+    for (index, frame) in frames.enumerated() {
+      subviews[index].place(
+        at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+        proposal: ProposedViewSize(width: frame.width, height: frame.height))
+    }
+  }
+
+  /// The size of the row and the frame of each subview, for a proposed width;
+  /// without one the row is as wide as its children on one line.
+  private func arrangement(width proposed: CGFloat?, subviews: Subviews) -> (
+    size: CGSize, frames: [CGRect]
+  ) {
+    let spacers = subviews.map { $0[RowSpacerKey.self] }
+    let natural = subviews.indices.map { index -> CGFloat in
+      spacers[index] ? 0 : subviews[index].sizeThatFits(.unspecified).width
+    }
+    let oneLine = natural.reduce(0, +) + gap * CGFloat(max(subviews.count - 1, 0))
+    let width = proposed.flatMap { $0.isFinite ? $0 : nil } ?? oneLine
+    let children = subviews.indices.map { RowChild(width: Double(natural[$0]), spacer: spacers[$0]) }
+    if let slots = rowPlan(width: Double(width), gap: Double(gap), arrange: arrange, children: children) {
+      let sizes = subviews.indices.map { index -> CGSize in
+        spacers[index]
+          ? .zero
+          : subviews[index].sizeThatFits(
+            ProposedViewSize(width: CGFloat(slots[index].width), height: nil))
+      }
+      let height = sizes.map { $0.height }.max() ?? 0
+      let frames = subviews.indices.map { index -> CGRect in
+        let slot = slots[index]
+        let size = sizes[index]
+        let childWidth = min(size.width, CGFloat(slot.width))
+        let y: CGFloat
+        switch align {
+        case "top": y = 0
+        case "bottom": y = height - size.height
+        default: y = (height - size.height) / 2
+        }
+        return CGRect(
+          x: CGFloat(slot.x) + (CGFloat(slot.width) - childWidth) / 2, y: y, width: childWidth,
+          height: size.height)
+      }
+      return (CGSize(width: width, height: height), frames)
+    }
+    var frames: [CGRect] = []
+    var y: CGFloat = 0
+    var placed = false
+    for index in subviews.indices {
+      if spacers[index] {
+        frames.append(CGRect(x: 0, y: y, width: 0, height: 0))
+        continue
+      }
+      if placed { y += gap }
+      placed = true
+      let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+      let childWidth = min(size.width, width)
+      let x: CGFloat
+      switch arrange {
+      case "start": x = 0
+      case "end": x = width - childWidth
+      default: x = (width - childWidth) / 2
+      }
+      frames.append(CGRect(x: x, y: y, width: childWidth, height: size.height))
+      y += size.height
+    }
+    return (CGSize(width: width, height: y), frames)
+  }
+}
+
+/// A row: its children side by side when they fit on one line, top to bottom
+/// otherwise (RowLayout). A child the row cannot hold is drawn as unsupported,
+/// and the children after the third, spacers not counted, as one unsupported
+/// placeholder. A
+/// spacer is flexible space. The children are drawn in their compact forms. A
+/// row without a control is read by VoiceOver as one element; one with a
+/// control keeps each child as its own element, in order.
+private struct RowGroup: View {
+  let children: [KeyedNode]
+  let gap: String?
+  let align: String?
+  let arrange: String?
+  let model: RenderModel
+  let renderId: Int
+
+  var body: some View {
+    RowLayout(gap: gapPoints(gap), arrange: arrange, align: align) {
+      ForEach(layoutChildren("row", identified(children)), id: \.identity) { child in
+        if isSpacer(child.node) {
+          Color.clear.frame(width: 0, height: 0).layoutValue(key: RowSpacerKey.self, value: true)
+        } else {
+          NodeView(node: child.node, model: model, renderId: renderId)
+        }
+      }
+    }
+    .environment(\.wearPlace, WearPlace(inRow: true))
+    .accessibilityElement(children: children.contains { sendsActions($0.node) } ? .contain : .combine)
+  }
+}
+
+private func isSpacer(_ node: BodyNode) -> Bool {
+  if case .spacer = node { return true }
+  return false
 }
 
 /// The nodes of a container's body, in order: consecutive chips as one row,
@@ -793,15 +966,17 @@ private struct NodeView: View {
           .font(.caption2)
           .foregroundStyle(.secondary)
         HStack(alignment: .lastTextBaseline, spacing: 2) {
+          // In a row, title2. The row plan cases (render-tree-cases.ts) hold
+          // the widths, computed from the platform's fonts, behind the choice.
           Text(value)
-            .font(.system(.largeTitle, design: .rounded).weight(.semibold))
+            .font(.system(place.inRow ? .title2 : .largeTitle, design: .rounded).weight(.semibold))
             .foregroundStyle(style(for: color))
           if let unit = unit {
             Text(unit).font(.caption).foregroundStyle(.secondary)
           }
         }
       }
-      .frame(maxWidth: .infinity, alignment: Alignment(horizontal: place.align, vertical: .center))
+      .modifier(FullWidth(enabled: !place.inRow, alignment: place.align))
       .padding(.vertical, 2)
       // Label, value and unit are read as one item.
       .accessibilityElement(children: .combine)
@@ -813,21 +988,33 @@ private struct NodeView: View {
           ListItemButton(item: entry.item, onSelect: onSelect, model: model, renderId: renderId)
         }
       }
-    case let .button(label, onTap, role, icon, primaryAction):
+    case let .button(label, onTap, role, icon, primaryAction, iconOnly):
       Button(role: role == "destructive" ? .destructive : nil) {
         model.send(handlerId: onTap, renderId: renderId)
       } label: {
-        HStack(spacing: 6) {
-          if let name = icon, let symbol = symbolName(for: name) {
-            IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+        // The glyph alone only when the payload asks for it and this shell
+        // knows the icon; otherwise the label, after the glyph if there is one.
+        if iconOnly, let name = icon, let symbol = symbolName(for: name) {
+          IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+            .frame(maxWidth: .infinity)
+        } else {
+          HStack(spacing: 6) {
+            if let name = icon, let symbol = symbolName(for: name) {
+              IconGlyph(symbol: symbol, name: name, pointSize: inlineIconSize, decorative: true)
+            }
+            Text(label).fontWeight(.medium).lineLimit(place.inRow ? 1 : nil)
           }
-          Text(label).fontWeight(.medium)
+          .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
       }
       // Explicit, because a button in a list row would otherwise take the
       // row's style and lose its own background.
       .buttonStyle(.bordered)
+      // Inline buttons are capsules (developer.apple.com/design/human-interface-guidelines/buttons);
+      // buttonBorderShape is watchOS 8.0.
+      .modifier(CapsuleInRow(enabled: place.inRow))
+      // The label is the name VoiceOver reads, also when only the glyph is drawn.
+      .accessibilityLabel(label)
       // The roles take the theme's accent and critical colours, as on Wear OS.
       .tint(
         role == "primary"
@@ -854,6 +1041,9 @@ private struct NodeView: View {
       .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
     case let .stack(children, gap, align):
       StackGroup(children: children, gap: gap, align: align, model: model, renderId: renderId)
+    case let .row(children, gap, align, arrange):
+      RowGroup(
+        children: children, gap: gap, align: align, arrange: arrange, model: model, renderId: renderId)
     case let .toggle(label, value, onChange):
       Toggle(
         label,
@@ -876,12 +1066,13 @@ private struct NodeView: View {
       if let symbol = symbolName(for: name) {
         IconGlyph(symbol: symbol, name: name, pointSize: iconPointSize(size))
           .foregroundStyle(style(for: color))
-          .frame(maxWidth: .infinity, alignment: Alignment(horizontal: place.align, vertical: .center))
+          .modifier(FullWidth(enabled: !place.inRow, alignment: place.align))
       } else {
         Text("unsupported: icon \(name)").font(.caption2).foregroundStyle(.secondary)
       }
     case let .image(src, alt, height, fit, radius):
-      BundledImageView(src: src, alt: alt, height: height, fit: fit, radius: radius)
+      BundledImageView(
+        src: src, alt: alt, height: height, fit: fit, radius: radius, inRow: place.inRow)
     case let .slider(value, lower, upper, step, label, color, onChange):
       SliderRow(
         grid: StepGrid.slider(min: lower, max: upper, step: step), value: value, label: label,

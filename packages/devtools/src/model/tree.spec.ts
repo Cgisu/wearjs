@@ -150,6 +150,7 @@ describe('outline of all-nodes.json', () => {
       'body.13',
       'body.14',
       'body.15',
+      'body.k:controls.body.k:pause',
     ])
   })
 

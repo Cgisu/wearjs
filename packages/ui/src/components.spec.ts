@@ -10,9 +10,11 @@ import {
   WImage,
   WText,
   WStack,
+  WRow,
+  WSpacer,
   defineGlance,
 } from './components'
-import { icon, image, stack } from './builders'
+import { icon, image, row, stack } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -58,6 +60,38 @@ describe('WStack', () => {
       key: 'group',
     })
     expect(WStack({ body: [] })).toEqual({ type: 'stack', body: [] })
+  })
+})
+
+describe('WRow', () => {
+  it('is the row builder, passing its tokens and its key', () => {
+    expect(WRow).toBe(row)
+    const tap = (): void => undefined
+    expect(
+      WRow({
+        key: 'controls',
+        gap: 'large',
+        align: 'top',
+        arrange: 'start',
+        body: [
+          WButton({ label: 'Pause', icon: 'pause', iconOnly: true, onTap: tap }),
+          WSpacer(),
+          WText('1:30'),
+        ],
+      }),
+    ).toEqual({
+      type: 'row',
+      key: 'controls',
+      gap: 'large',
+      align: 'top',
+      arrange: 'start',
+      body: [
+        { type: 'button', label: 'Pause', icon: 'pause', iconOnly: true, onTap: tap },
+        { type: 'spacer' },
+        { type: 'text', value: '1:30' },
+      ],
+    })
+    expect(WRow({ body: [] })).toEqual({ type: 'row', body: [] })
   })
 })
 

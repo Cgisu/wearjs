@@ -509,6 +509,32 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   as text; `--no-color` and `NO_COLOR` turn colour off.
 - The logo, as SVG files for light and dark backgrounds, in
   `docs/assets/logo/`.
+- `@wearjs/ui`: the `row` node (`WRow`) places nodes side by side. `gap`,
+  `align` (`top`, `center`, `bottom`) and `arrange` (`equal`, `start`,
+  `center`, `end`) are names; a `WSpacer` in a row takes the width its
+  neighbours leave. A row whose nodes do not fit its width is drawn top to
+  bottom: each renderer decides at layout time with the same rule
+  (`rowPlan`), from the width each node takes on one line. A row holds at most three nodes besides
+  spacers (text, metric, icon, image with a height, progress ring, button,
+  spacer, and a stack of those leaves), and three buttons only when each is
+  drawn as its glyph alone. Inside a row a metric's value is smaller (title2
+  on watchOS, title1 on Wear OS), a button that shows its label is compact,
+  and an image is as wide as its picture at its height. A spacer adds no gap
+  of its own. A broken rule is reported as for a stack, and the
+  renderers draw the refused node as `unsupported`, and the nodes after the
+  third as one `unsupported` placeholder. In a row a button fills its share
+  of the width on watchOS and keeps its own width on Wear OS, at the small
+  round size in a row of three; the node reference records these
+  differences. On watchOS the row is a SwiftUI `Layout`, on Wear OS a
+  Compose `Layout` over the children's maximum intrinsic widths, and in the
+  preview a measured pass after each draw. A row without a control is one
+  element for VoiceOver and TalkBack. The schema version stays 1.
+- `@wearjs/ui`: `iconOnly` on the button node draws the glyph of its `icon`
+  without the label, which stays the name assistive technology reads; on
+  Wear OS it is the round button of Wear Material, at the small size in a
+  row of three. It needs `icon` (`validatePayload` reports it otherwise),
+  and a renderer that does not know the icon draws the label. A button is
+  drawn as its glyph alone only with the prop.
 - `@wearjs/ui`: the `stack` node (`WStack`) places nodes top to bottom as
   one group, without the surface of a card. `gap` (`none`, `small`,
   `medium`, `large`) and `align` (`start`, `center`, `end`) are names that

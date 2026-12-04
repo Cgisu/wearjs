@@ -8,6 +8,14 @@ export { ICONS, ICON_NAMES } from './icons'
 export type { IconMapping } from './icons'
 export { IMAGE_SRC_PATTERN } from './image'
 export { validatePayload } from './validate'
-export { STACK_REFUSES, containmentProblems } from './layout'
+export {
+  ROW_HOLDS,
+  ROW_MAX_LABELLED_BUTTONS,
+  ROW_MAX_NODES,
+  STACK_IN_ROW_HOLDS,
+  STACK_REFUSES,
+  containmentProblems,
+  isGlyphButton,
+} from './layout'
 export type { ContainmentProblem } from './layout'
 export { renderReference } from './reference'

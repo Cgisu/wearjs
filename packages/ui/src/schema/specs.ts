@@ -6,6 +6,8 @@ import {
   GLANCE_COLORS,
   ICON_SIZES,
   IMAGE_FITS,
+  ROW_ALIGNMENTS,
+  ROW_ARRANGEMENTS,
   STACK_ALIGNMENTS,
   TEXT_ROLES,
 } from './nodes'
@@ -196,6 +198,17 @@ export const NODE_SPECS = {
         required: false,
         doc: "The screen's primary action, at most one per screen: Double Tap on watchOS 11 and later, the first multifunction button on Wear OS.",
       },
+      iconOnly: {
+        kind: 'boolean',
+        required: false,
+        doc: 'Draw the glyph of icon alone; the label stays the name VoiceOver and TalkBack read. Needs icon; a renderer that does not know the icon draws the label. False when omitted, in a row too.',
+      },
+    },
+    differences: {
+      watchos:
+        'A button drawn as its glyph alone is a bordered button as wide as one with a label: the full width outside a row, its share inside one.',
+      wearos:
+        'A button drawn as its glyph alone is the round button of Wear Material, centred, outside a row as inside one.',
     },
   },
   progressRing: {
@@ -221,7 +234,8 @@ export const NODE_SPECS = {
     },
   },
   spacer: {
-    summary: 'Flexible empty space between nodes.',
+    summary:
+      'Flexible empty space between nodes. In a row it takes the width its neighbours leave and pushes them apart; a row drawn top to bottom leaves it out.',
     builder: 'spacer',
     component: 'WSpacer',
     interactive: false,
@@ -256,7 +270,7 @@ export const NODE_SPECS = {
   },
   stack: {
     summary:
-      "Child nodes top to bottom as one group, without a card's surface. At the top of a screen it is one row of the screen's list. It holds every body node except a stack, a card and a list.",
+      "Child nodes top to bottom as one group, without a card's surface. At the top of a screen it is one row of the screen's list. It holds every body node except a stack, a card and a list; inside a row, only text, metric, icon, image with a height and progressRing.",
     builder: 'stack',
     component: 'WStack',
     interactive: false,
@@ -265,7 +279,7 @@ export const NODE_SPECS = {
       body: {
         kind: 'nodes',
         required: true,
-        doc: 'Child nodes of the stack, top to bottom. A stack, a card or a list among them is reported and drawn as unsupported.',
+        doc: 'Child nodes of the stack, top to bottom. A stack, a card or a list among them is reported and drawn as unsupported, and inside a row any node other than text, metric, icon, image with a height and progressRing.',
       },
       gap: {
         kind: 'enum',
@@ -283,6 +297,45 @@ export const NODE_SPECS = {
     differences: {
       watchos:
         'Consecutive chips in a stack form a row that scrolls sideways from the leading edge, whatever the align of the stack.',
+    },
+  },
+  row: {
+    summary:
+      "Child nodes side by side, or top to bottom when they do not fit on one line; each renderer decides from the natural widths of the children. At the top of a screen it is one row of the screen's list. It holds at most three nodes besides spacers: text, metric (drawn smaller), icon, image with a height, progressRing, button, spacer and a stack of those leaves.",
+    builder: 'row',
+    component: 'WRow',
+    interactive: false,
+    container: true,
+    props: {
+      body: {
+        kind: 'nodes',
+        required: true,
+        doc: 'Child nodes, from the start edge. A node the row cannot hold is reported and drawn as unsupported, and a row of more than three nodes besides spacers is reported and draws its first three and one unsupported placeholder for the rest. Three buttons fit only when each is drawn as its glyph alone (iconOnly).',
+      },
+      gap: {
+        kind: 'enum',
+        required: false,
+        values: GAPS,
+        doc: 'Space between the children, a name each renderer maps to its own spacing; medium when omitted.',
+      },
+      align: {
+        kind: 'enum',
+        required: false,
+        values: ROW_ALIGNMENTS,
+        doc: "Where the children sit across the row's height: top, center or bottom; center when omitted.",
+      },
+      arrange: {
+        kind: 'enum',
+        required: false,
+        values: ROW_ARRANGEMENTS,
+        doc: 'How the row gives out its width: equal shares, each child centred in its share (the default), or each child at its own width with the group at the start, the center or the end. Spacers take the width that is left. Start and end follow the layout direction.',
+      },
+    },
+    differences: {
+      watchos:
+        'A button in a row is a capsule that fills its share of the width when the row gives out equal shares.',
+      wearos:
+        'A button in a row keeps its own width: a compact chip with its label, or a round button when drawn as its glyph alone, at the small size in a row of three nodes.',
     },
   },
   sectionHeader: {

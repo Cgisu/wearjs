@@ -48,6 +48,15 @@ at app and screen level (below).
   (`canEnter` allows, blocks, or redirects with a type-checked target).
 - **Schema v2, first wave** ✅ — `toggle`, `sectionHeader`, `divider`, `card`
   landed schema → DSL → renderers, joining the v1 seven.
+- **Layout nodes** — in place: `row` and `stack`, with alignment, spacing
+  and arrangement given as named tokens and no pixel values; a row whose
+  nodes do not fit its width is drawn top to bottom, by one rule each
+  renderer applies at layout time. What a row and a stack hold is checked
+  by the validator, the serializer and the renderers. Remaining: a tap on a
+  glyph button inside a row on each platform, drawing on a physical watch,
+  content in the lower part of a small round screen reaching the edge (the
+  ends of a row, a start-aligned stack in a row drawn top to bottom), and
+  the showcase app's screens on rows.
 - **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
   simulator when needed, installs, and launches; on Wear OS it installs and
   launches on a connected device or emulator. With `--device` it builds
@@ -257,10 +266,6 @@ around it. In order:
 - **`picker` node** — one value chosen from a list or a range by turning
   the crown or the bezel, drawn by the system's own picker on each
   platform.
-- **Layout nodes** — a row and a stack that place nodes side by side or in a
-  group, with alignment and spacing given as named tokens. No pixel values
-  and no free styling: the renderers keep the platform's type scale,
-  spacing and scrolling.
 - **JSX as a second syntax** — a screen written in JSX produces the same
   tree as the `W*` builders, with the same types and the same explicit
   state. Nothing else changes: there is no second component model.

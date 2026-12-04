@@ -16,6 +16,7 @@ function checkProp(
   value: unknown,
   path: string,
   problems: string[],
+  inRow = false,
 ): void {
   switch (spec.kind) {
     case 'string':
@@ -62,7 +63,7 @@ function checkProp(
         problems.push(`${path}: expected array, got ${describe(value)}`)
         return
       }
-      value.forEach((child, index) => checkNode(child, `${path}[${index}]`, false, problems))
+      value.forEach((child, index) => checkNode(child, `${path}[${index}]`, false, problems, inRow))
       checkUnique(
         value.map(child => (isRecord(child) ? child.key : undefined)),
         index => `${path}[${index}].key`,
@@ -119,11 +120,13 @@ function checkUnique(
   })
 }
 
+/** `inRow` is true for the props of a row and of the nodes below one. */
 function checkProps(
   specs: Readonly<Record<string, PropSpec>>,
   source: Record<string, unknown>,
   path: string,
   problems: string[],
+  inRow = false,
 ): void {
   for (const [name, spec] of Object.entries(specs)) {
     const value = source[name]
@@ -132,11 +135,18 @@ function checkProps(
       if (spec.required) problems.push(`${at}: required`)
       continue
     }
-    checkProp(spec, value, at, problems)
+    checkProp(spec, value, at, problems, inRow)
   }
 }
 
-function checkNode(node: unknown, path: string, isRoot: boolean, problems: string[]): void {
+/** `inRow` is true for a node below a row. */
+function checkNode(
+  node: unknown,
+  path: string,
+  isRoot: boolean,
+  problems: string[],
+  inRow = false,
+): void {
   if (!isRecord(node)) {
     problems.push(`${path}: expected object, got ${describe(node)}`)
     return
@@ -155,13 +165,16 @@ function checkNode(node: unknown, path: string, isRoot: boolean, problems: strin
     checkProps(COMMON_NODE_PROPS, node, path, problems)
   }
   const before = problems.length
-  checkProps(NODE_SPECS[type].props, node, path, problems)
+  checkProps(NODE_SPECS[type].props, node, path, problems, inRow || type === 'row')
   // The cross-prop rules need every number to be valid on its own first.
   if (problems.length === before && (type === 'slider' || type === 'stepper')) {
     checkRange(type, node, path, problems)
   }
+  if (type === 'button' && node.iconOnly === true && node.icon === undefined) {
+    problems.push(`${path}.icon: required with iconOnly`)
+  }
   if (Array.isArray(node.body)) {
-    checkContainment(type, node.body, `${path}.body`, problems)
+    checkContainment(type, node.body, `${path}.body`, inRow, problems)
   }
 }
 
@@ -169,14 +182,21 @@ function checkNode(node: unknown, path: string, isRoot: boolean, problems: strin
  * The rules of what a layout container holds (`layout.ts`). A child of an
  * unknown type is reported as unknown, not again as refused.
  */
-function checkContainment(type: string, body: unknown[], path: string, problems: string[]): void {
-  for (const problem of containmentProblems(type, body)) {
+function checkContainment(
+  type: string,
+  body: unknown[],
+  path: string,
+  inRow: boolean,
+  problems: string[],
+): void {
+  for (const problem of containmentProblems(type, body, inRow)) {
     if (problem.index === undefined) {
       problems.push(`${path}: ${problem.message}`)
       continue
     }
     const child = body[problem.index]
-    if (problem.prop === 'type' && !(isRecord(child) && hasSpec(String(child.type)))) {
+    const type = isRecord(child) ? String(child.type) : ''
+    if (problem.prop === 'type' && (!hasSpec(type) || type === 'screen')) {
       continue
     }
     problems.push(`${path}[${problem.index}].${problem.prop}: ${problem.message}`)

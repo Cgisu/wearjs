@@ -8,6 +8,7 @@ import {
   list,
   metric,
   progressRing,
+  row,
   screen,
   sectionHeader,
   slider,
@@ -33,7 +34,10 @@ export const WText = text
 export const WMetric = metric
 /** Tappable rows; `onSelect` receives the id of the row the user chose. */
 export const WList = list
-/** A button; `onTap` runs when it is tapped. `primaryAction` gives it a hardware button. */
+/**
+ * A button; `onTap` runs when it is tapped. `primaryAction` gives it a
+ * hardware button, and `iconOnly` draws its `icon` without the label.
+ */
 export const WButton = button
 /** A ring that fills from 0 to 1; values outside that range are clamped. */
 export const WProgressRing = progressRing
@@ -49,6 +53,12 @@ export const WCard = card
  * and a list.
  */
 export const WStack = stack
+/**
+ * Nodes side by side, or top to bottom when they do not fit on one line, with
+ * a `gap`, an `align` and an `arrange` given by name. At most three nodes
+ * besides spacers; a `WSpacer` in a row pushes its neighbours apart.
+ */
+export const WRow = row
 /** A heading above a group of rows: the label first, then an optional `{ key }`. */
 export const WSectionHeader = sectionHeader
 /** A thin line between two groups. */

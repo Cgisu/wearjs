@@ -11,6 +11,7 @@ import {
   list,
   metric,
   progressRing,
+  row,
   screen,
   sectionHeader,
   slider,
@@ -482,6 +483,107 @@ describe('containment', () => {
       new HandlerRegistry(),
     )
     expect(reported).toEqual([])
+  })
+
+  it('reports a node a row cannot hold, and draws the rest', () => {
+    const toggled = serializeScreen(
+      screen({
+        title: 'Run',
+        body: [
+          row({
+            body: [
+              metric({ label: 'Pace', value: '5:26' }),
+              toggle({ label: 'T', value: true, onChange: noop }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(messages()).toEqual(['in screen "Run", a row cannot hold "toggle"'])
+    expect((toggled.body[0] as { body: BodyNode[] }).body[1]).toMatchObject({
+      type: 'toggle',
+      onChange: 'h1',
+    })
+  })
+
+  it.each([
+    [
+      'four nodes',
+      [text('a'), spacer(), text('b'), text('c'), text('d')],
+      'a row holds at most 3 nodes besides spacers, got 4',
+    ],
+    [
+      'three buttons when one shows its label',
+      [
+        button({ label: 'A', icon: 'play', iconOnly: true, onTap: noop }),
+        button({ label: 'B', icon: 'pause', onTap: noop }),
+        button({ label: 'C', icon: 'stop', iconOnly: true, onTap: noop }),
+      ],
+      'a row holds at most 2 buttons when one shows its label, got 3',
+    ],
+    [
+      'an image without a height',
+      [image({ src: 'assets/a.png' })],
+      'required for an image in a row',
+    ],
+    [
+      'a stack of a button',
+      [stack({ body: [text('a'), button({ label: 'B', onTap: noop })] })],
+      'a stack inside a row cannot hold "button"',
+    ],
+  ])('reports a row of %s', (_name, body, message) => {
+    serializeScreen(screen({ title: 'Row', body: [row({ body })] }), new HandlerRegistry())
+    expect(messages()).toEqual([`in screen "Row", ${message}`])
+  })
+
+  it('reports nothing for rows of the nodes they hold', () => {
+    serializeScreen(
+      screen({
+        body: [
+          row({
+            body: [
+              button({ label: 'A', icon: 'play', iconOnly: true, onTap: noop }),
+              button({ label: 'B', icon: 'pause', iconOnly: true, onTap: noop }),
+              button({ label: 'C', icon: 'stop', iconOnly: true, onTap: noop }),
+            ],
+          }),
+          row({
+            arrange: 'start',
+            body: [
+              progressRing({ value: 0.5 }),
+              stack({ body: [text('Move'), metric({ label: 'kcal', value: 420 })] }),
+              image({ src: 'assets/a.png', height: 32 }),
+            ],
+          }),
+          stack({ body: [row({ body: [text('In a stack')] })] }),
+          card({ body: [row({ body: [icon({ name: 'timer' }), text('In a card'), spacer()] })] }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect(reported).toEqual([])
+  })
+
+  it('gives the handlers in a keyed row ids from its key path', () => {
+    const tree = serializeScreen(
+      screen({
+        body: [
+          row({
+            key: 'controls',
+            body: [
+              button({ key: 'pause', label: 'Pause', icon: 'pause', iconOnly: true, onTap: noop }),
+              button({ key: 'end', label: 'End', icon: 'stop', iconOnly: true, onTap: noop }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    expect((tree.body[0] as { body: { onTap: string }[] }).body.map(b => b.onTap)).toEqual([
+      'k:controls/pause#onTap',
+      'k:controls/end#onTap',
+    ])
   })
 
   it('names an untitled screen in the report', () => {

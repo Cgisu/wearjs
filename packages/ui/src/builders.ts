@@ -15,6 +15,9 @@ import type {
   ListNode,
   MetricNode,
   ProgressRingNode,
+  RowAlignment,
+  RowArrangement,
+  RowNode,
   ScreenNode,
   SectionHeaderNode,
   SliderNode,
@@ -73,6 +76,11 @@ export interface AuthoredStack extends Omit<StackNode, 'body'> {
   body: AuthoredBodyNode[]
 }
 
+/** A row whose children are authored nodes (serialized recursively). */
+export interface AuthoredRow extends Omit<RowNode, 'body'> {
+  body: AuthoredBodyNode[]
+}
+
 export type AuthoredBodyNode =
   | TextNode
   | MetricNode
@@ -83,6 +91,7 @@ export type AuthoredBodyNode =
   | AuthoredToggle
   | AuthoredCard
   | AuthoredStack
+  | AuthoredRow
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -170,6 +179,7 @@ export const button = (props: {
   role?: 'primary' | 'destructive'
   icon?: IconName
   primaryAction?: boolean
+  iconOnly?: boolean
   key?: string
 }): AuthoredButton => withText<AuthoredButton>({ type: 'button', ...props }, ['label', 'key'])
 
@@ -223,6 +233,19 @@ export const stack = (props: {
   align?: StackAlignment
   key?: string
 }): AuthoredStack => withText<AuthoredStack>({ type: 'stack', ...props }, ['key'])
+
+/**
+ * Children side by side, or top to bottom when they do not fit on one line.
+ * At most three nodes besides spacers; a node a row cannot hold is reported
+ * once per screen and drawn as unsupported.
+ */
+export const row = (props: {
+  body: AuthoredBodyNode[]
+  gap?: Gap
+  align?: RowAlignment
+  arrange?: RowArrangement
+  key?: string
+}): AuthoredRow => withText<AuthoredRow>({ type: 'row', ...props }, ['key'])
 
 export const sectionHeader = (label: string, props: { key?: string } = {}): SectionHeaderNode => ({
   type: 'sectionHeader',

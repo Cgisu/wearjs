@@ -115,7 +115,7 @@ let renders = model.$payload.sink { payload in
   guard let payload = payload else { return }
   var buttons: [[String: String]] = []
   for entry in payload.screen.body {
-    if case let .button(label, onTap, _, _, _) = entry.node {
+    if case let .button(label, onTap, _, _, _, _) = entry.node {
       buttons.append(["label": label, "onTap": onTap])
     }
   }

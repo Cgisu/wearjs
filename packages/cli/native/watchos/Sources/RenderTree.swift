@@ -155,12 +155,14 @@ enum BodyNode: Codable {
   case text(value: String, role: String?, color: String?)
   case metric(label: String, value: String, unit: String?, color: String?)
   case list(items: [ListItem], onSelect: String?)
-  case button(label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool)
+  case button(
+    label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool, iconOnly: Bool)
   case progressRing(value: Double, label: String?, color: String?)
   case spacer
   case toggle(label: String, value: Bool, onChange: String)
   case card(body: [KeyedNode])
   case stack(body: [KeyedNode], gap: String?, align: String?)
+  case row(body: [KeyedNode], gap: String?, align: String?, arrange: String?)
   case sectionHeader(label: String)
   case divider
   case icon(name: String, color: String?, size: String?)
@@ -178,7 +180,7 @@ enum BodyNode: Codable {
     case type, value, role, color, label, unit, items, onSelect, onTap, onChange, body, name, size, icon
     case src, alt, height, fit, radius
     case min, max, step, selected, primaryAction
-    case gap, align
+    case gap, align, arrange, iconOnly
   }
 
   init(from decoder: Decoder) throws {
@@ -209,7 +211,8 @@ enum BodyNode: Codable {
         onTap: try container.decode(String.self, forKey: .onTap),
         role: try container.decodeIfPresent(String.self, forKey: .role),
         icon: try container.decodeIfPresent(String.self, forKey: .icon),
-        primaryAction: try container.decodeIfPresent(Bool.self, forKey: .primaryAction) ?? false
+        primaryAction: try container.decodeIfPresent(Bool.self, forKey: .primaryAction) ?? false,
+        iconOnly: try container.decodeIfPresent(Bool.self, forKey: .iconOnly) ?? false
       )
     case "progressRing":
       self = .progressRing(
@@ -232,6 +235,13 @@ enum BodyNode: Codable {
         body: try container.decode([KeyedNode].self, forKey: .body),
         gap: try container.decodeIfPresent(String.self, forKey: .gap),
         align: try container.decodeIfPresent(String.self, forKey: .align)
+      )
+    case "row":
+      self = .row(
+        body: try container.decode([KeyedNode].self, forKey: .body),
+        gap: try container.decodeIfPresent(String.self, forKey: .gap),
+        align: try container.decodeIfPresent(String.self, forKey: .align),
+        arrange: try container.decodeIfPresent(String.self, forKey: .arrange)
       )
     case "sectionHeader":
       self = .sectionHeader(label: try container.decode(String.self, forKey: .label))
@@ -299,6 +309,7 @@ enum BodyNode: Codable {
     case .toggle: return "toggle"
     case .card: return "card"
     case .stack: return "stack"
+    case .row: return "row"
     case .sectionHeader: return "sectionHeader"
     case .divider: return "divider"
     case .icon: return "icon"
@@ -312,22 +323,144 @@ enum BodyNode: Codable {
 }
 
 /// What the layout containers hold, the rules of the render-tree schema
-/// (`layout.ts` of @wearjs/ui). A stack holds every node except the ones it
-/// refuses.
+/// (`layout.ts` of @wearjs/ui). A row holds the listed types, at most
+/// rowMaxNodes of them besides spacers, and an image only with a height; a
+/// stack holds every node except the ones it refuses, and inside a row only
+/// the listed leaves.
 enum Containment {
+  static let rowHolds: Set<String> = [
+    "text", "metric", "icon", "image", "progressRing", "button", "spacer", "stack",
+  ]
   static let stackRefuses: Set<String> = ["stack", "card", "list"]
+  static let stackInRowHolds: Set<String> = ["text", "metric", "icon", "image", "progressRing"]
+  static let rowMaxNodes = 3
+  static let rowMaxLabelledButtons = 2
 }
 
-/// The children a container draws, in order, under their identities: a child
-/// the container cannot hold becomes an unknown node named "<type> in <container>",
-/// which the view draws as unsupported. A container without rules (a card)
-/// draws every child.
-func layoutChildren(_ container: String, _ body: [IdentifiedNode]) -> [IdentifiedNode] {
-  guard container == "stack" else { return body }
-  return body.map { child in
+/// A button drawn as its glyph alone: iconOnly with an icon.
+func isGlyphButton(_ node: BodyNode) -> Bool {
+  if case let .button(_, _, _, icon, _, iconOnly) = node { return iconOnly && icon != nil }
+  return false
+}
+
+private func isButton(_ node: BodyNode) -> Bool {
+  if case .button = node { return true }
+  return false
+}
+
+/// An image has a width of its own only with a height.
+private func lacksHeight(_ node: BodyNode) -> Bool {
+  if case let .image(_, _, height, _, _) = node { return height == nil }
+  return false
+}
+
+/// The children a container draws, in order, under their identities. A child
+/// the container cannot hold becomes an unknown node named
+/// "<type> in <container>", which the view draws as unsupported: in a row a
+/// type the row does not hold, an image without a height, and a button after
+/// the second when one of the row's buttons shows its label. A row of more
+/// than rowMaxNodes nodes besides spacers draws its first ones and, in place
+/// of the next, one unknown node "<n> more nodes in row" that stands for the
+/// rest. `inRow` is true for a stack inside a row. A container without rules
+/// (a card) draws every child.
+func layoutChildren(_ container: String, _ body: [IdentifiedNode], inRow: Bool = false)
+  -> [IdentifiedNode]
+{
+  let row = container == "row"
+  guard row || container == "stack" else { return body }
+  let buttons = body.filter { isButton($0.node) }
+  let labelled =
+    row && buttons.count > Containment.rowMaxLabelledButtons
+    && buttons.contains { !isGlyphButton($0.node) }
+  var drawn: [IdentifiedNode] = []
+  var nodes = 0
+  var buttonCount = 0
+  for (index, child) in body.enumerated() {
     let type = child.node.typeName
-    guard Containment.stackRefuses.contains(type) else { return child }
-    return IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in stack"))
+    if row && type != "spacer" {
+      nodes += 1
+      if nodes > Containment.rowMaxNodes {
+        let rest = body[index...].filter { $0.node.typeName != "spacer" }.count
+        let named = "\(rest) more \(rest == 1 ? "node" : "nodes") in row"
+        drawn.append(IdentifiedNode(identity: child.identity, node: .unknown(type: named)))
+        break
+      }
+    }
+    var refused: Bool
+    if row {
+      refused = !Containment.rowHolds.contains(type) || lacksHeight(child.node)
+    } else if inRow {
+      refused = !Containment.stackInRowHolds.contains(type) || lacksHeight(child.node)
+    } else {
+      refused = Containment.stackRefuses.contains(type)
+    }
+    if isButton(child.node) {
+      buttonCount += 1
+      if labelled && buttonCount > Containment.rowMaxLabelledButtons { refused = true }
+    }
+    drawn.append(
+      refused
+        ? IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in " + container))
+        : child)
+  }
+  return drawn
+}
+
+/// A child of a row for its plan: the width it takes on one line in its
+/// compact form, or a spacer, which has none.
+struct RowChild {
+  let width: Double
+  let spacer: Bool
+}
+
+/// Where a child of a row goes: its offset from the row's start edge and its width.
+struct RowSlot: Equatable {
+  let x: Double
+  let width: Double
+}
+
+/// The row layout rule, the same in every renderer (`rowPlan` of
+/// @wearjs/preview and of the Wear OS shell, tested with the same table).
+/// `equal` (the default, and any unknown value): the row fits when the widest
+/// child fits one share, the width less the gaps divided among the children,
+/// spacers counted; each child gets its share. `start`, `center`, `end`: the
+/// row fits when the natural widths and one gap between each two nodes that
+/// are not spacers fit; each child gets its own width, the spacers share what
+/// is left (a spacer adds no gap of its own), and without a spacer the group
+/// sits at the start, the centre or the end. Half a point of excess still fits,
+/// so a measurement rounded up does not stack a row. Nil when the row does
+/// not fit and is drawn top to bottom.
+func rowPlan(width: Double, gap: Double, arrange: String?, children: [RowChild]) -> [RowSlot]? {
+  if children.isEmpty { return [] }
+  let tolerance = 0.5
+  let gaps = gap * Double(children.count - 1)
+  switch arrange {
+  case "start", "center", "end":
+    let nodes = children.filter { !$0.spacer }
+    let used = nodes.reduce(0) { $0 + $1.width } + gap * Double(Swift.max(nodes.count - 1, 0))
+    if used > width + tolerance { return nil }
+    let free = Swift.max(0, width - used)
+    let spacers = children.count - nodes.count
+    var x = spacers > 0 ? 0 : arrange == "center" ? free / 2 : arrange == "end" ? free : 0
+    var slots: [RowSlot] = []
+    var placed = false
+    for child in children {
+      if child.spacer {
+        slots.append(RowSlot(x: x, width: free / Double(spacers)))
+        x += free / Double(spacers)
+      } else {
+        if placed { x += gap }
+        slots.append(RowSlot(x: x, width: child.width))
+        x += child.width
+        placed = true
+      }
+    }
+    return slots
+  default:
+    let share = (width - gaps) / Double(children.count)
+    let widest = children.filter { !$0.spacer }.map { $0.width }.max() ?? 0
+    if share < 0 || widest > share + tolerance { return nil }
+    return children.indices.map { RowSlot(x: Double($0) * (share + gap), width: share) }
   }
 }
 

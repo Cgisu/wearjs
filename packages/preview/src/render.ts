@@ -23,6 +23,8 @@ const ICON_SIZES: readonly string[] = ['small', 'medium', 'large']
 const IMAGE_FITS: readonly string[] = ['contain', 'cover']
 const GAPS: readonly string[] = ['none', 'small', 'medium', 'large']
 const STACK_ALIGNMENTS: readonly string[] = ['start', 'center', 'end']
+const ROW_ALIGNMENTS: readonly string[] = ['top', 'center', 'bottom']
+const ROW_ARRANGEMENTS: readonly string[] = ['equal', 'start', 'center', 'end']
 
 /**
  * The rule for an image `src`. A copy of `IMAGE_SRC_PATTERN` from the schema,
@@ -153,9 +155,14 @@ const renderImage = (
 }
 
 type NodeOf<T extends BodyNode['type']> = Extract<BodyNode, { type: T }>
-/** What a renderer needs besides the node: the URL prefix of bundled images, when there is one. */
+/**
+ * What a renderer needs besides the node: the URL prefix of bundled images,
+ * when there is one, and whether the node is inside a row, where it is drawn
+ * in its compact form.
+ */
 interface Context {
   assetBase?: string
+  inRow?: boolean
 }
 type Renderers = {
   [T in BodyNode['type']]: (n: NodeOf<T>, path: string, ctx: Context) => PreviewNode
@@ -270,7 +277,7 @@ const renderChildren = (
   let row: PreviewNode | undefined
   const list = Array.isArray(nodes) ? nodes : []
   const segments = bodySegments(list)
-  layoutChildren(container, list).forEach(({ index, node: child, refused }) => {
+  layoutChildren(container, list, ctx.inRow === true).forEach(({ index, node: child, refused }) => {
     const { segment, key } = segments[index]
     const childPath = `${path}.${segment}`
     const rendered =
@@ -452,21 +459,29 @@ const RENDERERS: Renderers = {
   list: renderList,
   button: (n, path) => {
     const leading = inlineGlyph(n.icon)
+    // The glyph alone only with iconOnly and a glyph the preview can draw; the
+    // label stays the accessible name.
+    const glyphOnly = n.iconOnly === true && leading.length > 0
     const classes = [
       'wear-button',
       `wear-button-${pick(n.role, BUTTON_ROLES, 'default')}`,
       ...(n.primaryAction === true ? ['wear-primary-action'] : []),
+      ...(leading.length > 0 ? ['wear-button-icon'] : []),
+      ...(glyphOnly ? ['wear-button-glyph'] : []),
     ]
-    return node('button', leading.length > 0 ? [...classes, 'wear-button-icon'] : classes, path, {
+    return node('button', classes, path, {
       attrs: {
         type: 'button',
+        ...(glyphOnly ? { 'aria-label': str(n.label) } : {}),
         ...(n.primaryAction === true
           ? { title: 'Primary action: Double Tap on watchOS, the multifunction button on Wear OS' }
           : {}),
       },
-      ...(leading.length > 0
-        ? { children: [...leading, node('span', [], '', { text: str(n.label) })] }
-        : { text: str(n.label) }),
+      ...(glyphOnly
+        ? { children: leading }
+        : leading.length > 0
+          ? { children: [...leading, node('span', [], '', { text: str(n.label) })] }
+          : { text: str(n.label) }),
       action: { handlerId: str(n.onTap) },
     })
   },
@@ -484,6 +499,21 @@ const RENDERERS: Renderers = {
       ],
       path,
       { children: renderChildren(n.body, `${path}.body`, ctx, 'stack') },
+    ),
+  // The children side by side; after the frame is in the page, the DOM mount
+  // runs rowPlan over their measured widths and draws a row that does not fit
+  // top to bottom (`wear-row-stacked`).
+  row: (n, path, ctx) =>
+    node(
+      'div',
+      [
+        'wear-layout-row',
+        `wear-gap-${pick(n.gap, GAPS, 'medium')}`,
+        `wear-align-${pick(n.align, ROW_ALIGNMENTS, 'center')}`,
+        `wear-arrange-${pick(n.arrange, ROW_ARRANGEMENTS, 'equal')}`,
+      ],
+      path,
+      { children: renderChildren(n.body, `${path}.body`, { ...ctx, inRow: true }, 'row') },
     ),
   toggle: (n, path) =>
     node('button', ['wear-toggle', n.value ? 'wear-on' : 'wear-off'], path, {

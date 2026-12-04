@@ -99,6 +99,7 @@ export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: P
   toggle: p => `${text(p.label)} (${p.value ? 'on' : 'off'})`,
   card: p => count(p.body, 'child', 'children'),
   stack: p => count(p.body, 'child', 'children'),
+  row: p => count(p.body, 'child', 'children'),
   sectionHeader: p => text(p.label),
   divider: () => '',
   icon: p => text(p.name),

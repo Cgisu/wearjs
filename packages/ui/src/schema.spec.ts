@@ -10,6 +10,7 @@ import {
   list,
   metric,
   progressRing,
+  row,
   screen,
   sectionHeader,
   slider,
@@ -123,12 +124,130 @@ describe('golden fixtures', () => {
               metric({ label: 'Pace', value: '5:26', unit: '/km' }),
             ],
           }),
+          row({
+            key: 'controls',
+            gap: 'large',
+            align: 'top',
+            arrange: 'center',
+            body: [
+              button({ label: 'Pause', icon: 'pause', iconOnly: true, onTap: noop, key: 'pause' }),
+              spacer(),
+              metric({ label: 'Lap', value: 3 }),
+            ],
+          }),
         ],
       }),
       registry,
     )
     const payload = renderPayload(tree, true, 4, 1)
     expect(JSON.parse(JSON.stringify(payload))).toEqual(readFixture('all-nodes.json'))
+  })
+
+  it('the DSL serializes the layout screens of the guide exactly to layouts.json', () => {
+    const noop = (): void => undefined
+    const glyph = (key: string, label: string, name: 'pause' | 'stop' | 'play') =>
+      button({ key, label, icon: name, iconOnly: true, onTap: noop })
+    const tree = serializeScreen(
+      screen({
+        title: 'Layout',
+        body: [
+          row({
+            body: [
+              metric({ label: 'Pace', value: '5:26', unit: '/km', color: 'accent' }),
+              metric({ label: 'Heart', value: 148, unit: 'bpm', color: 'critical' }),
+            ],
+          }),
+          progressRing({ value: 0.4, label: '12:30', color: 'accent' }),
+          row({
+            key: 'controls',
+            body: [
+              glyph('pause', 'Pause', 'pause'),
+              button({
+                key: 'end',
+                label: 'End',
+                icon: 'stop',
+                iconOnly: true,
+                role: 'destructive',
+                onTap: noop,
+              }),
+            ],
+          }),
+          stack({
+            gap: 'small',
+            body: [
+              text('Night Drive', { role: 'title' }),
+              text('The Lanterns', { role: 'caption', color: 'muted' }),
+            ],
+          }),
+          row({
+            key: 'transport',
+            body: [
+              button({
+                key: 'prev',
+                label: 'Previous',
+                icon: 'chevron-left',
+                iconOnly: true,
+                onTap: noop,
+              }),
+              button({
+                key: 'play',
+                label: 'Play',
+                icon: 'play',
+                iconOnly: true,
+                role: 'primary',
+                primaryAction: true,
+                onTap: noop,
+              }),
+              button({
+                key: 'next',
+                label: 'Next',
+                icon: 'chevron-right',
+                iconOnly: true,
+                onTap: noop,
+              }),
+            ],
+          }),
+          row({
+            arrange: 'start',
+            body: [text('Distance', { color: 'muted' }), spacer(), text('5.2 km')],
+          }),
+          row({
+            arrange: 'start',
+            gap: 'large',
+            body: [
+              progressRing({ value: 0.65, color: 'positive' }),
+              stack({
+                align: 'start',
+                gap: 'none',
+                body: [
+                  text('Move', { role: 'caption', color: 'muted' }),
+                  text('420 / 650', { role: 'title' }),
+                  text('kcal', { role: 'caption', color: 'muted' }),
+                ],
+              }),
+            ],
+          }),
+          card({
+            body: [
+              row({
+                arrange: 'start',
+                gap: 'small',
+                body: [
+                  icon({ name: 'timer', size: 'small', color: 'accent' }),
+                  text('Interval 3 of 8'),
+                  spacer(),
+                  text('1:30', { color: 'muted' }),
+                ],
+              }),
+              progressRing({ value: 0.4 }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    const payload = renderPayload(tree, false, 1, 0)
+    expect(JSON.parse(JSON.stringify(payload))).toEqual(readFixture('layouts.json'))
   })
 
   it.each(fixtureNames)('%s passes validatePayload', name => {
@@ -309,6 +428,101 @@ describe('validatePayload', () => {
           ]),
         ),
       ).toEqual([])
+    })
+
+    it('reports what a row cannot hold, with the path first', () => {
+      const button = (label: string, iconOnly?: boolean) => ({
+        type: 'button',
+        label,
+        icon: 'play',
+        onTap: 'h1',
+        ...(iconOnly === undefined ? {} : { iconOnly }),
+      })
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'row', body: [{ type: 'toggle', label: 'T', value: true, onChange: 'h1' }] },
+            {
+              type: 'row',
+              body: [
+                { type: 'text', value: 'a' },
+                { type: 'spacer' },
+                { type: 'text', value: 'b' },
+                { type: 'text', value: 'c' },
+                { type: 'text', value: 'd' },
+              ],
+            },
+            { type: 'row', body: [button('A', true), button('B'), button('C', true)] },
+            { type: 'row', body: [{ type: 'image', src: 'assets/a.png' }] },
+            {
+              type: 'row',
+              body: [
+                {
+                  type: 'stack',
+                  body: [
+                    { type: 'button', label: 'B', onTap: 'h1' },
+                    { type: 'image', src: 'assets/a.png' },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'row',
+              body: [
+                { type: 'row', body: [] },
+                { type: 'card', body: [] },
+              ],
+            },
+          ]),
+        ),
+      ).toEqual([
+        'screen.body[0].body[0].type: a row cannot hold "toggle"',
+        'screen.body[1].body: a row holds at most 3 nodes besides spacers, got 4',
+        'screen.body[2].body: a row holds at most 2 buttons when one shows its label, got 3',
+        'screen.body[3].body[0].height: required for an image in a row',
+        'screen.body[4].body[0].body[0].type: a stack inside a row cannot hold "button"',
+        'screen.body[4].body[0].body[1].height: required for an image in a row',
+        'screen.body[5].body[0].type: a row cannot hold "row"',
+        'screen.body[5].body[1].type: a row cannot hold "card"',
+      ])
+    })
+
+    it('accepts three glyph buttons, a stack of leaves and a row in a stack or a card', () => {
+      expect(
+        validatePayload(
+          withBody([
+            {
+              type: 'row',
+              gap: 'none',
+              align: 'bottom',
+              arrange: 'end',
+              body: ['A', 'B', 'C'].map(label => ({
+                type: 'button',
+                label,
+                icon: 'play',
+                iconOnly: true,
+                onTap: 'h1',
+              })),
+            },
+            {
+              type: 'row',
+              body: [
+                { type: 'image', src: 'assets/a.png', height: 24 },
+                { type: 'spacer' },
+                { type: 'stack', body: [{ type: 'metric', label: 'L', value: '1' }] },
+              ],
+            },
+            { type: 'stack', body: [{ type: 'row', body: [] }] },
+            { type: 'card', body: [{ type: 'row', body: [{ type: 'icon', name: 'timer' }] }] },
+          ]),
+        ),
+      ).toEqual([])
+    })
+
+    it('needs an icon for a button drawn as its icon alone', () => {
+      expect(
+        validatePayload(withBody([{ type: 'button', label: 'Go', onTap: 'h1', iconOnly: true }])),
+      ).toEqual(['screen.body[0].icon: required with iconOnly'])
     })
 
     it('reports a child of an unknown type once, as unknown', () => {

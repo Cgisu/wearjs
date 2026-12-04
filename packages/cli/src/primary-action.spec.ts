@@ -11,7 +11,7 @@ import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
 describe('watchOS primary action', () => {
   it('decodes the prop with false as the default', () => {
     expect(renderTreeSwift).toContain(
-      'case button(label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool)',
+      'label: String, onTap: String, role: String?, icon: String?, primaryAction: Bool, iconOnly: Bool)',
     )
     expect(renderTreeSwift).toContain(
       'primaryAction: try container.decodeIfPresent(Bool.self, forKey: .primaryAction) ?? false',
@@ -20,7 +20,7 @@ describe('watchOS primary action', () => {
 
   it('gives Double Tap to the button on watchOS 11 and later only', () => {
     expect(renderTreeViewSwift).toContain(
-      'case let .button(label, onTap, role, icon, primaryAction):',
+      'case let .button(label, onTap, role, icon, primaryAction, iconOnly):',
     )
     expect(renderTreeViewSwift).toContain(
       '.modifier(PrimaryActionShortcut(enabled: primaryAction))',
@@ -50,6 +50,7 @@ describe('Wear OS primary action', () => {
     expect(model).toContain('fun runPrimaryAction(): Boolean {')
     expect(model).toContain('send(button.onTap, null, shown.renderId)')
     expect(model).toContain('is BodyNode.Card -> primaryActionOf(node.body)?.let { return it }')
+    expect(model).toContain('is BodyNode.Row -> primaryActionOf(node.body)?.let { return it }')
   })
 
   it('tests the parse and the lookup on the JVM', () => {

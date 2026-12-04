@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "screen": {
+    "type": "screen",
+    "title": "Layout",
+    "body": [
+      {
+        "type": "row",
+        "body": [
+          { "type": "metric", "label": "Pace", "value": "5:26", "unit": "/km", "color": "accent" },
+          { "type": "metric", "label": "Heart", "value": "148", "unit": "bpm", "color": "critical" }
+        ]
+      },
+      { "type": "progressRing", "value": 0.4, "label": "12:30", "color": "accent" },
+      {
+        "type": "row",
+        "key": "controls",
+        "body": [
+          {
+            "type": "button",
+            "key": "pause",
+            "label": "Pause",
+            "icon": "pause",
+            "iconOnly": true,
+            "onTap": "k:controls/pause#onTap"
+          },
+          {
+            "type": "button",
+            "key": "end",
+            "label": "End",
+            "icon": "stop",
+            "iconOnly": true,
+            "role": "destructive",
+            "onTap": "k:controls/end#onTap"
+          }
+        ]
+      },
+      {
+        "type": "stack",
+        "gap": "small",
+        "body": [
+          { "type": "text", "value": "Night Drive", "role": "title" },
+          { "type": "text", "value": "The Lanterns", "role": "caption", "color": "muted" }
+        ]
+      },
+      {
+        "type": "row",
+        "key": "transport",
+        "body": [
+          {
+            "type": "button",
+            "key": "prev",
+            "label": "Previous",
+            "icon": "chevron-left",
+            "iconOnly": true,
+            "onTap": "k:transport/prev#onTap"
+          },
+          {
+            "type": "button",
+            "key": "play",
+            "label": "Play",
+            "icon": "play",
+            "iconOnly": true,
+            "role": "primary",
+            "primaryAction": true,
+            "onTap": "k:transport/play#onTap"
+          },
+          {
+            "type": "button",
+            "key": "next",
+            "label": "Next",
+            "icon": "chevron-right",
+            "iconOnly": true,
+            "onTap": "k:transport/next#onTap"
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "arrange": "start",
+        "body": [
+          { "type": "text", "value": "Distance", "color": "muted" },
+          { "type": "spacer" },
+          { "type": "text", "value": "5.2 km" }
+        ]
+      },
+      {
+        "type": "row",
+        "arrange": "start",
+        "gap": "large",
+        "body": [
+          { "type": "progressRing", "value": 0.65, "color": "positive" },
+          {
+            "type": "stack",
+            "align": "start",
+            "gap": "none",
+            "body": [
+              { "type": "text", "value": "Move", "role": "caption", "color": "muted" },
+              { "type": "text", "value": "420 / 650", "role": "title" },
+              { "type": "text", "value": "kcal", "role": "caption", "color": "muted" }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "card",
+        "body": [
+          {
+            "type": "row",
+            "arrange": "start",
+            "gap": "small",
+            "body": [
+              { "type": "icon", "name": "timer", "size": "small", "color": "accent" },
+              { "type": "text", "value": "Interval 3 of 8" },
+              { "type": "spacer" },
+              { "type": "text", "value": "1:30", "color": "muted" }
+            ]
+          },
+          { "type": "progressRing", "value": 0.4 }
+        ]
+      }
+    ]
+  },
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0
+}

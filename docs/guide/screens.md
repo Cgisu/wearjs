@@ -157,6 +157,12 @@ render. Choose the action people use most on that screen. Without a
 primary action, Double Tap scrolls the screen, so leave it off screens
 whose content people scroll through.
 
+`iconOnly: true` draws the glyph of `icon` without the label; the label
+stays the name VoiceOver and TalkBack read. It needs `icon`, and a renderer
+that does not know the icon draws the label. A button is drawn this way only
+with the prop, in a [row](#row) too. On Wear OS it is the round button of
+Wear Material; on watchOS a bordered button with the glyph.
+
 ### progressRing
 
 `value` is a number from 0 to 1; the component clamps values outside that range. `label` and `color` are optional.
@@ -180,7 +186,7 @@ defineApp({
 
 ### spacer
 
-Flexible empty space; it takes no arguments besides an optional `{ key }` (see [Keys](#keys)).
+Flexible empty space; it takes no arguments besides an optional `{ key }` (see [Keys](#keys)). In a [row](#row) it takes the width its neighbours leave.
 
 ```js
 // run
@@ -282,6 +288,62 @@ defineApp({
   },
 }).start()
 // expect: Stack
+```
+
+### row
+
+Nodes side by side. `gap` is the space between them (`none`, `small`, `medium` or `large`; `medium` when omitted), `align` places them across the row's height (`top`, `center` or `bottom`; `center` when omitted), and `arrange` gives out the width: `equal` (the default) gives each node an equal share and centres it in its share; `start`, `center` and `end` give each node its own width and place the group at the start, the centre or the end. A `WSpacer` in a row takes the width its neighbours leave and pushes them apart. `start` and `end`, and the order of the nodes, follow the layout direction.
+
+A row whose nodes do not fit on one line is drawn top to bottom, in the same order and with the same gap, without its spacers. Each renderer decides that when it lays the screen out, from the width each node takes on one line, so the same row can fit on one watch and not on another, or stop fitting when the user chooses a larger text size. There is no width to give.
+
+A row holds at most three nodes besides spacers: `text`, `metric`, `icon`, `image` with a `height`, `progressRing`, `button`, `spacer`, and a `stack` of `text`, `metric`, `icon`, `image` with a `height` and `progressRing`. Three buttons fit only when each has `iconOnly`; otherwise two. Inside a row a metric's value is drawn smaller, in the title2 style on watchOS and title1 on Wear OS, and an image is as wide as its picture at its height. A button in a row differs by platform: on watchOS it is a capsule that fills its share of the width when the row gives out equal shares; on Wear OS it keeps its own width, a compact chip with its label or a round button when drawn as its glyph, at the small size in a row of three nodes. A node a row cannot hold is reported once per screen and drawn as an `unsupported` placeholder, and a row of more than three nodes besides spacers is reported the same way and draws its first three and one placeholder for the rest. A row at the top of a screen is one row of the screen's list, with one identity across renders; a card or a stack can hold a row, a row cannot hold one.
+
+```js
+// run
+import { defineApp, WScreen, WRow, WButton, WMetric, WText, WSpacer } from '@wearjs/ui'
+
+defineApp({
+  state: { running: true },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Row',
+        body: [
+          WRow({
+            body: [
+              WMetric({ label: 'Pace', value: '5:26', unit: '/km' }),
+              WMetric({ label: 'Heart', value: 148, unit: 'bpm', color: 'critical' }),
+            ],
+          }),
+          WRow({
+            arrange: 'start',
+            body: [WText('Distance', { color: 'muted' }), WSpacer(), WText('5.2 km')],
+          }),
+          WRow({
+            key: 'controls',
+            body: [
+              WButton({
+                key: 'pause',
+                label: state.running ? 'Pause' : 'Resume',
+                icon: state.running ? 'pause' : 'play',
+                iconOnly: true,
+                onTap: () => set({ running: !state.running }),
+              }),
+              WButton({
+                key: 'end',
+                label: 'End',
+                icon: 'stop',
+                iconOnly: true,
+                role: 'destructive',
+                onTap: () => set({ running: false }),
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Row
 ```
 
 ### sectionHeader

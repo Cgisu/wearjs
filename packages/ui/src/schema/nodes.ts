@@ -60,6 +60,19 @@ export type Gap = (typeof GAPS)[number]
 export const STACK_ALIGNMENTS = ['start', 'center', 'end'] as const
 export type StackAlignment = (typeof STACK_ALIGNMENTS)[number]
 
+/** Where the children of a row sit across its height. */
+export const ROW_ALIGNMENTS = ['top', 'center', 'bottom'] as const
+export type RowAlignment = (typeof ROW_ALIGNMENTS)[number]
+
+/**
+ * How a row gives out its width: `equal` shares in equal parts, each child
+ * centred in its share; `start`, `center` and `end` give each child its own
+ * width and place the group at the start, the centre or the end. `start` and
+ * `end` follow the layout direction.
+ */
+export const ROW_ARRANGEMENTS = ['equal', 'start', 'center', 'end'] as const
+export type RowArrangement = (typeof ROW_ARRANGEMENTS)[number]
+
 /** Props every body node may carry. */
 export interface NodeBase {
   /**
@@ -118,6 +131,12 @@ export interface ButtonNode extends NodeBase {
    * the first multifunction button (`KEYCODE_STEM_1`) on Wear OS.
    */
   primaryAction?: boolean
+  /**
+   * Draw the glyph of `icon` alone; the label stays the name assistive
+   * technology reads. Needs `icon`. A renderer that does not know the icon
+   * draws the label. False when omitted, in a row too.
+   */
+  iconOnly?: boolean
 }
 
 export interface ProgressRingNode extends NodeBase {
@@ -142,7 +161,8 @@ export interface CardNode extends NodeBase {
 /**
  * Children top to bottom as one group, without the surface of a card. A stack
  * at the top of a screen is one row of the screen's list. It holds every body
- * node except a stack, a card and a list (see `layout.ts`).
+ * node except a stack, a card and a list; inside a row, only the nodes a row
+ * draws side by side (see `layout.ts`).
  */
 export interface StackNode extends NodeBase {
   type: 'stack'
@@ -152,6 +172,26 @@ export interface StackNode extends NodeBase {
   gap?: Gap
   /** Where the children sit across the width; `center` when omitted. */
   align?: StackAlignment
+}
+
+/**
+ * Children side by side, or top to bottom when they do not fit on one line
+ * (`rowPlan` in each renderer). A row at the top of a screen is one row of the
+ * screen's list. It holds at most three nodes besides spacers (a row of more
+ * draws the first three and one `unsupported` placeholder for the rest), a
+ * spacer is flexible space, and a metric is drawn smaller (see
+ * `layout.ts`).
+ */
+export interface RowNode extends NodeBase {
+  type: 'row'
+  /** Child nodes, from the start edge. */
+  body: BodyNode[]
+  /** Space between the children; `medium` when omitted. */
+  gap?: Gap
+  /** Where the children sit across the row's height; `center` when omitted. */
+  align?: RowAlignment
+  /** How the row gives out its width; `equal` when omitted. */
+  arrange?: RowArrangement
 }
 
 /** An on/off switch row. */
@@ -274,6 +314,7 @@ export type BodyNode =
   | ToggleNode
   | CardNode
   | StackNode
+  | RowNode
   | SectionHeaderNode
   | DividerNode
   | IconNode

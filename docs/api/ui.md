@@ -6,11 +6,11 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 ## Contents
 
-- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
+- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -135,11 +135,13 @@ function WButton(props: {
   role?: 'primary' | 'destructive'
   icon?: IconName
   primaryAction?: boolean
+  iconOnly?: boolean
   key?: string
 }): AuthoredButton
 ```
 
-A button; `onTap` runs when it is tapped. `primaryAction` gives it a hardware button.
+A button; `onTap` runs when it is tapped. `primaryAction` gives it a
+hardware button, and `iconOnly` draws its `icon` without the label.
 
 ### `WCard`
 
@@ -235,6 +237,22 @@ function WProgressRing(props: {
 ```
 
 A ring that fills from 0 to 1; values outside that range are clamped.
+
+### `WRow`
+
+```ts
+function WRow(props: {
+  body: AuthoredBodyNode[]
+  gap?: Gap
+  align?: RowAlignment
+  arrange?: RowArrangement
+  key?: string
+}): AuthoredRow
+```
+
+Nodes side by side, or top to bottom when they do not fit on one line, with
+a `gap`, an `align` and an `arrange` given by name. At most three nodes
+besides spacers; a `WSpacer` in a row pushes its neighbours apart.
 
 ### `WScreen`
 
@@ -430,6 +448,25 @@ const MAX_SNAPSHOT_BYTES: number
 
 The largest snapshot the runtime saves, in bytes of UTF-8.
 
+### `ROW_ALIGNMENTS`
+
+```ts
+const ROW_ALIGNMENTS: readonly ['top', 'center', 'bottom']
+```
+
+Where the children of a row sit across its height.
+
+### `ROW_ARRANGEMENTS`
+
+```ts
+const ROW_ARRANGEMENTS: readonly ['equal', 'start', 'center', 'end']
+```
+
+How a row gives out its width: `equal` shares in equal parts, each child
+centred in its share; `start`, `center` and `end` give each child its own
+width and place the group at the start, the centre or the end. `start` and
+`end` follow the layout direction.
+
 ### `SCHEMA_VERSION`
 
 ```ts
@@ -547,6 +584,16 @@ interface AuthoredList extends Omit<ListNode, 'onSelect'> {
 }
 ```
 
+### `AuthoredRow`
+
+```ts
+interface AuthoredRow extends Omit<RowNode, 'body'> {
+  body: AuthoredBodyNode[]
+}
+```
+
+A row whose children are authored nodes (serialized recursively).
+
 ### `AuthoredScreen`
 
 ```ts
@@ -599,6 +646,7 @@ interface ButtonNode extends NodeBase {
   role?: ButtonRole
   icon?: IconName
   primaryAction?: boolean
+  iconOnly?: boolean
 }
 ```
 
@@ -607,6 +655,9 @@ interface ButtonNode extends NodeBase {
 - `primaryAction`: The screen's primary action, at most one per screen: Double Tap triggers
   it on watchOS 11 and later (Apple Watch Series 9, Ultra 2 and later), and
   the first multifunction button (`KEYCODE_STEM_1`) on Wear OS.
+- `iconOnly`: Draw the glyph of `icon` alone; the label stays the name assistive
+  technology reads. Needs `icon`. A renderer that does not know the icon
+  draws the label. False when omitted, in a row too.
 
 ### `CardNode`
 
@@ -824,6 +875,30 @@ interface RestoreOptions {
 
 - `maxAgeSeconds`: How long after the app was left a relaunch still returns to it. Default 600.
 
+### `RowNode`
+
+```ts
+interface RowNode extends NodeBase {
+  type: 'row'
+  body: BodyNode[]
+  gap?: Gap
+  align?: RowAlignment
+  arrange?: RowArrangement
+}
+```
+
+Children side by side, or top to bottom when they do not fit on one line
+(`rowPlan` in each renderer). A row at the top of a screen is one row of the
+screen's list. It holds at most three nodes besides spacers (a row of more
+draws the first three and one `unsupported` placeholder for the rest), a
+spacer is flexible space, and a metric is drawn smaller (see
+`layout.ts`).
+
+- `body`: Child nodes, from the start edge.
+- `gap`: Space between the children; `medium` when omitted.
+- `align`: Where the children sit across the row's height; `center` when omitted.
+- `arrange`: How the row gives out its width; `equal` when omitted.
+
 ### `ScreenContext`
 
 ```ts
@@ -941,7 +1016,8 @@ interface StackNode extends NodeBase {
 
 Children top to bottom as one group, without the surface of a card. A stack
 at the top of a screen is one row of the screen's list. It holds every body
-node except a stack, a card and a list (see `layout.ts`).
+node except a stack, a card and a list; inside a row, only the nodes a row
+draws side by side (see `layout.ts`).
 
 - `body`: Child nodes, top to bottom.
 - `gap`: Space between the children; `medium` when omitted.
@@ -1059,6 +1135,7 @@ type AuthoredBodyNode =
   | AuthoredToggle
   | AuthoredCard
   | AuthoredStack
+  | AuthoredRow
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -1081,6 +1158,7 @@ type BodyNode =
   | ToggleNode
   | CardNode
   | StackNode
+  | RowNode
   | SectionHeaderNode
   | DividerNode
   | IconNode
@@ -1188,6 +1266,18 @@ navigation. `home` is required — it is the root screen.
       detail: { workout: string }
     }
     defineApp<State, Routes>({ ... })
+
+### `RowAlignment`
+
+```ts
+type RowAlignment = (typeof ROW_ALIGNMENTS)[number]
+```
+
+### `RowArrangement`
+
+```ts
+type RowArrangement = (typeof ROW_ARRANGEMENTS)[number]
+```
 
 ### `Screen`
 
