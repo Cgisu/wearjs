@@ -7,6 +7,7 @@ import type {
   GeneratedFile,
   PlatformContext,
   PlatformDefinition,
+  RunQueryDeps,
   TargetOptions,
 } from './types'
 import {
@@ -616,6 +617,35 @@ const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
   ]).flatMap(item => item.files)
 }
 
+/**
+ * The app that shows a booted simulator, and what to tell the user about it.
+ * Xcode up to 26 has Simulator.app inside the developer directory. Xcode 27
+ * has no such app: simulators are shown by Device Hub, which sits beside the
+ * developer directory and lists the simulator for the user to choose. Without
+ * either the simulator still runs, without a window.
+ */
+export const simulatorViewer = async (
+  deps: RunQueryDeps,
+): Promise<{ app: string; note?: string } | undefined> => {
+  const selected = await deps.capture('xcode-select', ['-p'])
+  const developer = selected.code === 0 ? selected.stdout.trim() : ''
+  if (developer === '') {
+    return undefined
+  }
+  const simulatorApp = path.posix.join(developer, 'Applications/Simulator.app')
+  if ((await deps.capture('test', ['-d', simulatorApp])).code === 0) {
+    return { app: simulatorApp }
+  }
+  const deviceHub = path.posix.join(path.posix.dirname(developer), 'Applications/DeviceHub.app')
+  if ((await deps.capture('test', ['-d', deviceHub])).code === 0) {
+    return {
+      app: deviceHub,
+      note: 'Device Hub lists the simulator: choose it there to see its screen.',
+    }
+  }
+  return undefined
+}
+
 export const watchosPlatform: PlatformDefinition = {
   name: 'watchos',
   displayName: 'Apple watchOS',
@@ -855,8 +885,11 @@ export const watchosPlatform: PlatformDefinition = {
     if (simulator.state !== 'Booted') {
       specs.push({ command: 'xcrun', args: ['simctl', 'boot', simulator.udid] })
     }
+    const viewer = await simulatorViewer(deps)
+    if (viewer) {
+      specs.push({ command: 'open', args: [viewer.app] })
+    }
     specs.push(
-      { command: 'open', args: ['-a', 'Simulator'] },
       {
         command: 'xcrun',
         args: [
@@ -878,6 +911,9 @@ export const watchosPlatform: PlatformDefinition = {
           }
         : { command: 'xcrun', args: ['simctl', 'launch', simulator.udid, bundleId] },
     )
+    specs[specs.length - 1].note = viewer
+      ? viewer.note
+      : `The app runs on the simulator "${simulator.name}", which has no window: this Xcode has neither Simulator nor Device Hub at its usual place.`
     return specs
   },
   releaseSummary: ctx => [

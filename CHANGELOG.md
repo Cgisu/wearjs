@@ -1105,6 +1105,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: `wear run watchos` and `wear dev --target watchos` stopped
+  on a simulator with Xcode 27, where the step `open -a Simulator` finds no
+  such app. The step now opens the app the selected Xcode has for showing a
+  simulator, by its path: Simulator.app in the developer directory, or
+  Device Hub beside it, with a line that says to choose the simulator
+  there. Where neither exists the app is still installed and launched, and
+  the command says that the simulator has no window.
 - `@wearjs/cli`: the documented `gradle wrapper --gradle-version 8.7` failed
   on a generated Wear OS project, because the wrapper task refuses a
   properties file that carries `distributionSha256Sum` when the command

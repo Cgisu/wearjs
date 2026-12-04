@@ -528,6 +528,7 @@ const simctlJson = (state: string) =>
   })
 
 describe('vendor commands', () => {
+  const XCODE_DEVELOPER = '/Applications/Xcode.app/Contents/Developer'
   const okDeps = (captured: Record<string, string> = {}) => {
     const calls: { command: string; args: string[]; cwd?: string }[] = []
     return {
@@ -540,7 +541,13 @@ describe('vendor commands', () => {
         },
         checker: () => true,
         hostPlatform: 'darwin' as const,
-        capture: async (command: string) => ({ code: 0, stdout: captured[command] ?? '' }),
+        // The developer directory of an Xcode that has Simulator.app, unless a test says otherwise.
+        capture: async (command: string, args: string[] = []) => {
+          const key = `${command} ${args.join(' ')}`
+          if (key in captured) return { code: Number(captured[key]), stdout: '' }
+          const fallback = command === 'xcode-select' ? `${XCODE_DEVELOPER}\n` : ''
+          return { code: 0, stdout: captured[command] ?? fallback }
+        },
         freeDiskGb: () => 100,
       },
     }
@@ -585,6 +592,52 @@ describe('vendor commands', () => {
     ])
     const launch = calls.filter(c => c.command === 'xcrun')[1]
     expect(launch.args).toEqual(['simctl', 'launch', 'WATCH-1', 'com.example.mywatch.watchkitapp'])
+  })
+
+  it('run watchos opens Simulator where the Xcode has it, by its path', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = okDeps({ xcrun: simctlJson('Booted') })
+
+    const { notes } = await runPlatform(dir, 'watchos', deps)
+    expect(calls.find(c => c.command === 'open')!.args).toEqual([
+      `${XCODE_DEVELOPER}/Applications/Simulator.app`,
+    ])
+    expect(notes).toEqual([])
+  })
+
+  it('run watchos opens Device Hub where the Xcode has no Simulator app, and says how to see the screen', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'watchos')
+    const { calls, deps } = okDeps({
+      xcrun: simctlJson('Booted'),
+      [`test -d ${XCODE_DEVELOPER}/Applications/Simulator.app`]: '1',
+    })
+
+    const { notes } = await runPlatform(dir, 'watchos', deps)
+    expect(calls.find(c => c.command === 'open')!.args).toEqual([
+      '/Applications/Xcode.app/Contents/Applications/DeviceHub.app',
+    ])
+    expect(notes).toEqual(['Device Hub lists the simulator: choose it there to see its screen.'])
+  })
+
+  it('run watchos still installs and launches where the Xcode has neither app, and says there is no window', async () => {
+    const dir = makeProject()
+    selfContainedApp(dir)
+    addPlatform(dir, 'watchos')
+    const { deps } = okDeps({
+      xcrun: simctlJson('Booted'),
+      [`test -d ${XCODE_DEVELOPER}/Applications/Simulator.app`]: '1',
+      'test -d /Applications/Xcode.app/Contents/Applications/DeviceHub.app': '1',
+    })
+
+    const { executed, notes } = await runPlatform(dir, 'watchos', deps)
+    expect(executed.map(c => c.command)).toEqual(['xcodegen', 'xcodebuild', 'xcrun', 'xcrun'])
+    expect(notes).toEqual([
+      'The app runs on the simulator "Apple Watch Series 11 (46mm)", which has no window: this Xcode has neither Simulator nor Device Hub at its usual place.',
+    ])
   })
 
   it('run watchos boots a shutdown simulator first and fails without one', async () => {

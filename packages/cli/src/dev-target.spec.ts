@@ -447,6 +447,9 @@ describe('wear dev --target watchos', () => {
     hostPlatform: 'darwin',
     capture: async (command, args, options) => {
       captures.push({ command, args, cwd: options?.cwd })
+      if (command === 'xcode-select') {
+        return { code: 0, stdout: '/Applications/Xcode.app/Contents/Developer\n' }
+      }
       if (args.includes('simctl')) {
         return { code: 0, stdout: SIMULATORS }
       }
@@ -528,7 +531,7 @@ describe('wear dev --target watchos', () => {
         expect(commands.map(command => command.slice(0, 3).join(' '))).toEqual([
           'xcodegen generate',
           'xcodebuild -project DevApp.xcodeproj',
-          'open -a Simulator',
+          'open /Applications/Xcode.app/Contents/Developer/Applications/Simulator.app',
           'xcrun simctl install',
           'xcrun simctl launch',
         ])
