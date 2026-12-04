@@ -410,6 +410,36 @@ describe('number controls and chips in the guide', () => {
   })
 })
 
+describe('the layout screens in the guide', () => {
+  const example = (title: string): string => {
+    const fence = runBlocks.find(block => block.code.includes(`// expect: ${title}`))
+    if (!fence) throw new Error(`no run block expects ${title}`)
+    return fence.code
+  }
+
+  it('keeps the handler ids of the buttons in a keyed row across renders', async () => {
+    await withProgram({ 'block.js': example('Run') }, 'block.js', ({ host }) => {
+      const controls = (): Json => host.last.screen.body[2]
+      expect(controls().body.map((button: Json) => button.onTap)).toEqual([
+        'k:controls/pause#onTap',
+        'k:controls/end#onTap',
+      ])
+      host.send('k:controls/pause#onTap')
+      expect(controls().body[0]).toMatchObject({ label: 'Resume', icon: 'play', iconOnly: true })
+    })
+  })
+
+  it('names each line of the summary by the key given to the component', async () => {
+    await withProgram({ 'block.js': example('Summary') }, 'block.js', ({ host }) => {
+      expect(host.last.screen.body.map((line: Json) => [line.type, line.key])).toEqual([
+        ['row', 'distance'],
+        ['row', 'time'],
+        ['row', 'pace'],
+      ])
+    })
+  })
+})
+
 /* ------------------------------------------------------------------ */
 /* The tutorial                                                        */
 /* ------------------------------------------------------------------ */

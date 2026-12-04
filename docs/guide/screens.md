@@ -559,6 +559,213 @@ defineApp({
 // expect: Chip
 ```
 
+## Laying out a screen
+
+Outside a layout node, each node takes the width of the screen, one under the other. A [row](#row) puts nodes side by side and a [stack](#stack) groups them top to bottom; both take names for their spacing and alignment and no sizes, so each renderer keeps its own type scale, spacing and scrolling.
+
+A run in progress: pace beside heart rate, and the pause and end controls as glyphs.
+
+```js
+// run
+import { defineApp, WScreen, WRow, WMetric, WProgressRing, WButton } from '@wearjs/ui'
+
+defineApp({
+  state: { pace: '5:26', bpm: 148, done: 0.4, clock: '12:30', running: true },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Run',
+        body: [
+          WRow({
+            body: [
+              WMetric({ label: 'Pace', value: state.pace, unit: '/km', color: 'accent' }),
+              WMetric({ label: 'Heart', value: state.bpm, unit: 'bpm', color: 'critical' }),
+            ],
+          }),
+          WProgressRing({ value: state.done, label: state.clock, color: 'accent' }),
+          WRow({
+            key: 'controls',
+            body: [
+              WButton({
+                key: 'pause',
+                label: state.running ? 'Pause' : 'Resume',
+                icon: state.running ? 'pause' : 'play',
+                iconOnly: true,
+                onTap: () => set({ running: !state.running }),
+              }),
+              WButton({
+                key: 'end',
+                label: 'End',
+                icon: 'stop',
+                iconOnly: true,
+                role: 'destructive',
+                onTap: () => set({ running: false }),
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Run
+```
+
+A summary: each label at the start of its line and its value at the end. The spacer takes the width between them.
+
+```js
+// run
+import { defineApp, defineGlance, WScreen, WRow, WText, WSpacer } from '@wearjs/ui'
+
+const Line = defineGlance({
+  render: ({ label, value }) =>
+    WRow({ arrange: 'start', body: [WText(label, { color: 'muted' }), WSpacer(), WText(value)] }),
+})
+
+defineApp({
+  state: {},
+  screens: {
+    home: () =>
+      WScreen({
+        title: 'Summary',
+        body: [
+          Line({ key: 'distance', label: 'Distance', value: '5.2 km' }),
+          Line({ key: 'time', label: 'Time', value: '28:14' }),
+          Line({ key: 'pace', label: 'Pace', value: '5:26 /km' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Summary
+```
+
+Playback: a title and an artist as one group, and three transport buttons. Three buttons fit in a row only as glyphs.
+
+```js
+// run
+import { defineApp, WScreen, WStack, WRow, WText, WButton } from '@wearjs/ui'
+
+defineApp({
+  state: { title: 'Night Drive', artist: 'The Lanterns', playing: false, track: 1 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Now playing',
+        body: [
+          WStack({
+            gap: 'small',
+            body: [
+              WText(state.title, { role: 'title' }),
+              WText(state.artist, { role: 'caption', color: 'muted' }),
+            ],
+          }),
+          WRow({
+            key: 'transport',
+            body: [
+              WButton({
+                key: 'previous',
+                label: 'Previous',
+                icon: 'chevron-left',
+                iconOnly: true,
+                onTap: () => set({ track: state.track - 1 }),
+              }),
+              WButton({
+                key: 'play',
+                label: state.playing ? 'Pause' : 'Play',
+                icon: state.playing ? 'pause' : 'play',
+                iconOnly: true,
+                role: 'primary',
+                primaryAction: true,
+                onTap: () => set({ playing: !state.playing }),
+              }),
+              WButton({
+                key: 'next',
+                label: 'Next',
+                icon: 'chevron-right',
+                iconOnly: true,
+                onTap: () => set({ track: state.track + 1 }),
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Now playing
+```
+
+A goal: the ring at the start and its figures beside it, aligned to the start.
+
+```js
+// run
+import { defineApp, WScreen, WRow, WStack, WProgressRing, WText } from '@wearjs/ui'
+
+defineApp({
+  state: { kcal: 420, goal: 650 },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: 'Move',
+        body: [
+          WRow({
+            arrange: 'start',
+            gap: 'large',
+            body: [
+              WProgressRing({ value: state.kcal / state.goal, color: 'positive' }),
+              WStack({
+                align: 'start',
+                gap: 'none',
+                body: [
+                  WText('Move', { role: 'caption', color: 'muted' }),
+                  WText(`${state.kcal} / ${state.goal}`, { role: 'title' }),
+                  WText('kcal', { role: 'caption', color: 'muted' }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Move
+```
+
+A status line inside a card: a glyph and a text together, and a time at the far end.
+
+```js
+// run
+import { defineApp, WScreen, WCard, WRow, WIcon, WText, WSpacer, WProgressRing } from '@wearjs/ui'
+
+defineApp({
+  state: { interval: 3, of: 8, left: '1:30', done: 0.4 },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: 'Interval',
+        body: [
+          WCard({
+            body: [
+              WRow({
+                arrange: 'start',
+                gap: 'small',
+                body: [
+                  WIcon({ name: 'timer', size: 'small', color: 'accent' }),
+                  WText(`Interval ${state.interval} of ${state.of}`),
+                  WSpacer(),
+                  WText(state.left, { color: 'muted' }),
+                ],
+              }),
+              WProgressRing({ value: state.done }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Interval
+```
+
+Each renderer measures a row when it lays the screen out, so the same row can fit on one watch and be drawn top to bottom on a smaller one, or when the user chooses a larger text size. Two buttons that show their labels suit a screen that does not scroll; on a screen that scrolls, give each its own line or draw them as glyphs.
+
 ## The render payload
 
 What the host receives for a screen is plain JSON. A shell that gets a payload whose `version` is newer than it supports draws a message to run `wear sync` instead of a partial screen.
@@ -620,9 +827,9 @@ defineApp({
 // expect: Laps
 ```
 
-- A keyed button, toggle, slider, stepper, chip or list gets a handler id made from its key instead of a number counted from the top of the screen: `k:add#onTap` above becomes `k:controls/add#onTap` because its card is keyed too. A node inserted above it leaves its props unchanged, so the payload changes only where the screen did. Below a card without a key, handler ids stay numbered.
+- A keyed button, toggle, slider, stepper, chip or list gets a handler id made from its key instead of a number counted from the top of the screen: `k:add#onTap` above becomes `k:controls/add#onTap` because its card is keyed too. A node inserted above it leaves its props unchanged, so the payload changes only where the screen did. Below a card, a stack or a row without a key, handler ids stay numbered; a keyed stack or row extends the path as a keyed card does.
 - The inspector and the browser preview address a keyed node by its key (`body.k:controls.body.k:add`) instead of its position, so a selected node stays selected when nodes are inserted above it. The preview writes the key on the element as `data-wear-key`.
-- A key is unique among the nodes of one body; the same key may appear in different cards. A repeated key, an empty one or one longer than 64 characters is left out of the payload, the node keeps a numbered handler id, and the first such key of a render is reported:
+- A key is unique among the nodes of one body; the same key may appear in different cards, stacks and rows. A repeated key, an empty one or one longer than 64 characters is left out of the payload, the node keeps a numbered handler id, and the first such key of a render is reported:
 
 ```text message
 duplicate key "<key>" in <screen>
