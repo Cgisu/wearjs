@@ -1,0 +1,60 @@
+{
+  "name": "@wearjs/testing",
+  "version": "0.1.0-alpha.1",
+  "description": "wear.js testing kit: scenarios that drive a watch app on Node, in a test runner or with wear test",
+  "license": "MIT",
+  "author": "Isaias Mehari Ghebrehiwet",
+  "homepage": "https://github.com/cgisu/wearjs#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cgisu/wearjs.git",
+    "directory": "packages/testing"
+  },
+  "bugs": {
+    "url": "https://github.com/cgisu/wearjs/issues"
+  },
+  "keywords": [
+    "smartwatch",
+    "testing",
+    "wearjs",
+    "watchos",
+    "wear-os"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "module": "dist/esm/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "module": "./dist/esm/index.js",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@wearjs/cli": "workspace:^",
+    "@wearjs/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@wearjs/cli": "workspace:^",
+    "@wearjs/core": "workspace:^"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

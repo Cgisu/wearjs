@@ -8,4 +8,5 @@ packages:
   - 'packages/vscode-extension'
   - 'packages/cli'
   - 'packages/create-wear'
+  - 'packages/testing'
   - 'packages/plugins/*'

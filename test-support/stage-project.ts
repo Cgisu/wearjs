@@ -22,14 +22,14 @@ export interface StageOptions {
   source?: string
   /** Files to write, by path relative to the project. */
   files?: Record<string, string>
-  /** Packages to stage besides the runtime packages and the source's own. */
+  /** Packages to stage besides the runtime packages, `@wearjs/testing` and the source's own. */
   packages?: readonly string[]
 }
 
 /** A new temporary project; the caller removes it. */
 export function stageProject(options: StageOptions = {}): string {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-stage-'))
-  const names = new Set(['@wearjs/core', '@wearjs/wearx', '@wearjs/ui'])
+  const names = new Set(['@wearjs/core', '@wearjs/wearx', '@wearjs/ui', '@wearjs/testing'])
   if (options.source !== undefined) {
     const from = path.join(ROOT, options.source)
     fs.cpSync(from, project, {

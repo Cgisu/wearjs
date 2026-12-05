@@ -17,6 +17,8 @@ const moduleNameMapper = {
   '^@wearjs/devtools$': '<rootDir>/packages/devtools/src/ui',
   '^@wearjs/devtools/model$': '<rootDir>/packages/devtools/src/model',
   '^@wearjs/devtools/host$': '<rootDir>/packages/devtools/src/host',
+  '^@wearjs/testing$': '<rootDir>/packages/testing/src',
+  '^@wearjs/testing/node$': '<rootDir>/packages/testing/src/node',
   // The editor provides `vscode` at run time; tests use a hand-written stub.
   '^vscode$': '<rootDir>/packages/vscode-extension/test/vscode.ts',
   // node16 builds use explicit .js extensions; map them back to .ts sources.
@@ -58,7 +60,11 @@ const examplesProject = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/examples/**/*.spec.ts'],
   transform,
-  moduleNameMapper: { ...moduleNameMapper, ...pluginMapper },
+  moduleNameMapper: {
+    ...moduleNameMapper,
+    '^@wearjs/cli$': '<rootDir>/packages/cli/src',
+    ...pluginMapper,
+  },
 }
 
 /** @type {import('jest').Config} */
@@ -84,6 +90,14 @@ module.exports = {
       moduleNameMapper: { ...moduleNameMapper, '^@wearjs/cli$': '<rootDir>/packages/cli/src' },
     },
     project('plugins', ['plugins']),
+    {
+      ...project('testing', ['testing']),
+      moduleNameMapper: {
+        ...moduleNameMapper,
+        '^@wearjs/cli$': '<rootDir>/packages/cli/src',
+        ...pluginMapper,
+      },
+    },
     docsProject,
     examplesProject,
   ],

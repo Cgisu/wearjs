@@ -23,6 +23,8 @@
       "@wearjs/devtools/model": ["./packages/devtools/src/model"],
       "@wearjs/devtools/host": ["./packages/devtools/src/host"],
       "@wearjs/cli": ["./packages/cli/src"],
+      "@wearjs/testing": ["./packages/testing/src"],
+      "@wearjs/testing/node": ["./packages/testing/src/node"],
       "@wearjs/plugin-*/failures": ["./packages/plugins/*/src/failures"],
       "@wearjs/plugin-*": ["./packages/plugins/*/src"]
     }

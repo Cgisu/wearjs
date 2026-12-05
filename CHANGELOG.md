@@ -486,6 +486,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/testing`, a new package: `scenario` defines the scenario of a
+  scenario file, which runs inside the watch engine beside the app, and `ok`,
+  `fail`, `hold` and `raw` build the answers of plugin calls. `fail(TABLE, id,
+params?)` answers with an entry of a plugin's failure table, checked with
+  `failureAnswer` for the call's plugin, method and platform. Its Node entry,
+  `@wearjs/testing/node`, has `launch()`, which runs the app in a test
+  runner's process and drives it with the same step object, and
+  `runScenarioFile` and `scenarioFiles`. It needs `@wearjs/cli` and
+  `@wearjs/core` of its version.
 - Each plugin package exports its failure table as `<package>/failures`
   (`@wearjs/plugin-health/failures`): the table and nothing that registers
   the plugin, so a scenario that runs beside the app can import it. A spec

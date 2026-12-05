@@ -297,9 +297,11 @@ const PROTOTYPES: Record<string, object> = {
   Uint8Array: Uint8Array.prototype,
 }
 
-/** The source files bundled into every watch app. */
+/** The source files bundled into every watch app, and into a scenario file of one. */
 const runtimeSources = (): string[] => {
-  const roots = ['core', 'wearx', 'ui'].map(name => path.join(ROOT, 'packages', name, 'src'))
+  const roots = ['core', 'wearx', 'ui', 'testing'].map(name =>
+    path.join(ROOT, 'packages', name, 'src'),
+  )
   const plugins = path.join(ROOT, 'packages', 'plugins')
   for (const name of fs.readdirSync(plugins)) {
     const src = path.join(plugins, name, 'src')
@@ -310,7 +312,12 @@ const runtimeSources = (): string[] => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) walk(full)
-      else if (/\.ts$/.test(entry.name) && !/\.(spec|type-test|d)\.ts$/.test(entry.name)) {
+      else if (
+        /\.ts$/.test(entry.name) &&
+        !/\.(spec|type-test|d)\.ts$/.test(entry.name) &&
+        // The Node entry of @wearjs/testing never reaches an engine.
+        full !== path.join(ROOT, 'packages', 'testing', 'src', 'node.ts')
+      ) {
         files.push(full)
       }
     }

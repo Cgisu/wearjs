@@ -234,13 +234,16 @@ export default [
   {
     // The runtime packages are bundled into every watch app; what the watch
     // engines lack (packages/cli/src/engine-facts.ts) is off limits there.
+    // The main entry of @wearjs/testing runs in the engines too, inside a
+    // scenario file; its Node entry does not.
     files: [
       'packages/core/src/**/*.ts',
       'packages/wearx/src/**/*.ts',
       'packages/ui/src/**/*.ts',
       'packages/plugins/*/src/**/*.ts',
+      'packages/testing/src/**/*.ts',
     ],
-    ignores: ['**/*.spec.ts', '**/*.type-test.ts'],
+    ignores: ['**/*.spec.ts', '**/*.type-test.ts', 'packages/testing/src/node.ts'],
     rules: engineRules(),
   },
   {
