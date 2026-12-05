@@ -9,18 +9,18 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The model: no Android classes, so it runs in plain JVM tests (org.json only). */
 export const wearSignInModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/sign-in/wearos/WearSignInModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('sign-in', 'wearos/WearSignInModel.kt'), packageName)
 
 export const wearSignInModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/sign-in/wearos/tests/WearSignInModelTest.kt'),
+    readRepoPluginFile('sign-in', 'wearos/tests/WearSignInModelTest.kt'),
     packageName,
   )
 
 /** The source behind the `SignIn` handler: Credential Manager and RemoteAuthClient. */
 export const wearSignInKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/sign-in/wearos/WearSignInSource.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('sign-in', 'wearos/WearSignInSource.kt'), packageName)

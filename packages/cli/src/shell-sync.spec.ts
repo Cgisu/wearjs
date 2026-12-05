@@ -9,11 +9,12 @@ import { getPlatformDefinition } from './platforms'
 import { SHELL_FINGERPRINT_PATH } from './platforms/shell-fingerprint'
 import { syncProject } from './commands/sync'
 import { CONFIG_FILE, loadConfig, writeConfig } from './config'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { installWorkspacePlugins, workspacePlugins } from '../test/workspace-plugins'
 
 const makeProject = (appId = 'com.example.mywatch', appName = 'My Watch App'): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-shell-'))
   initProject({ projectDir: dir, appName, appId })
+  installWorkspacePlugins(dir)
   fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
   return dir
 }

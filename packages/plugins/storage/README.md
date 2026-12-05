@@ -1,8 +1,9 @@
 # @wearjs/plugin-storage
 
 Key-value storage: UserDefaults on watchOS, SharedPreferences on Wear OS,
-in-memory in dev. Each shell registers the native handler by default
-(`capabilities.storage`).
+in-memory in dev. With this package in the app's `dependencies`, each shell
+registers the native handler by default (`capabilities.storage`); the
+handler is in the package's `native/` folder.
 
 ```ts
 import { Storage } from '@wearjs/plugin-storage'

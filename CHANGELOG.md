@@ -231,6 +231,21 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - Wear OS: `WearRuntime` no longer has `signInActivity` or `buttonKey`.
   Migration: app-owned code reads `runtime.activity` and adds a key hook with
   `runtime.onKeyDown`.
+- `@wearjs/cli`: a built-in plugin's native code, and what it adds to the
+  manifest, the Gradle scripts and `project.yml`, come from its installed
+  package. The commands that generate a shell read the plugins from the
+  project's `dependencies` in `package.json` (not `devDependencies`, not
+  the dependencies of a dependency), through `node_modules`. A plugin is
+  generated when its package is installed and its capability is on.
+  `capabilities.haptics` and `capabilities.storage` default to on only when
+  `@wearjs/plugin-haptics` and `@wearjs/plugin-storage` are dependencies, so
+  a project made by `wear init` no longer gets the Haptics and Storage
+  handlers or the `VIBRATE` permission. A plugin package that `package.json`
+  lists but that is not installed, or that is of another release than the
+  CLI, stops the command with what to install. Migration: add the plugin
+  packages the app uses to `dependencies` at the version of the CLI
+  (`npm install @wearjs/plugin-haptics@<version>`), install, and run
+  `wear sync`.
 
 ### Changed
 
@@ -456,6 +471,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Each built-in plugin package carries its native half: `native/watchos/`
+  and `native/wearos/` (sources, tests and resources) and `wear-plugin.json`,
+  the descriptor of what the plugin adds to a project, which its
+  `package.json` names under `"wearjs": { "plugin": "./wear-plugin.json" }`.
+  The CLI reads the descriptor as data and copies the files; it runs no code
+  of a package. The descriptor format is closed: a key the CLI does not know,
+  a missing field or a file outside the package stops the command and names
+  the package. The CLI still describes and checks the built-in capabilities
+  and their configuration keys when a package is not installed.
 - In the browser preview the Bridge panel lists every call of a plugin's
   API, as on a watch: its arguments, its result or its failure and code,
   and its duration, marked "fallback" because the development fallback
@@ -555,7 +579,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   `--no-install`, and `--yes` for every default; `--app-name` and `--app-id`
   keep working. In a script, a pipe or a CI job nothing is asked, and the
   defaults install the dependencies and generate the project of every
-  watch. Ctrl+C stops it and names the files already written. A chosen
+  watch. Without the install, a project with plugins gets no watch project,
+  since the CLI reads the plugins' native code from `node_modules`: the
+  closing lines name the install and then `wear add` for each chosen watch.
+  Ctrl+C stops it and names the files already written. A chosen
   plugin becomes a dependency and its capability is turned on; health,
   motion, location and sessions stay off, because their texts are the
   developer's to write: the closing lines name the keys of

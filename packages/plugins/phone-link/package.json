@@ -33,8 +33,13 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "native",
+    "wear-plugin.json"
   ],
+  "wearjs": {
+    "plugin": "./wear-plugin.json"
+  },
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.esm.json",

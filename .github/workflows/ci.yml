@@ -98,10 +98,11 @@ jobs:
 
   wearos-shell:
     # The generated Wear OS project must pass its native render-tree parser
-    # tests and compile, with the default configuration and with every
-    # capability on (.github/fixtures/all-capabilities), so the code each
-    # capability adds is compiled and its JVM tests run; macOS runners cover the
-    # watchOS shell in a later lane.
+    # tests and compile, for the starter (no plugin package) and with every
+    # built-in plugin package installed and every capability on
+    # (.github/fixtures/all-capabilities), so the code each capability adds is
+    # compiled and its JVM tests run; macOS runners cover the watchOS shell in
+    # a later lane.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -140,8 +141,10 @@ jobs:
         run: |
           mkdir -p /tmp/allcaps && cd /tmp/allcaps
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          # Every built-in plugin package: a capability's native code comes from its package.
           npm install --no-audit --no-fund \
-            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui \
+            $GITHUB_WORKSPACE/packages/plugins/*
           # Every capability, the usage descriptions and session texts, network.allow,
           # and a google-services.json of a project that does not exist.
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/wear.config.json .
@@ -230,8 +233,10 @@ jobs:
         run: |
           mkdir -p /tmp/allcaps && cd /tmp/allcaps
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          # Every built-in plugin package: a capability's native code comes from its package.
           npm install --no-audit --no-fund \
-            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui \
+            $GITHUB_WORKSPACE/packages/plugins/*
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/wear.config.json .
           cp $GITHUB_WORKSPACE/.github/fixtures/all-capabilities/google-services.json .
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos

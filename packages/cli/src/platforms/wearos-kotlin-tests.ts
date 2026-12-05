@@ -8,7 +8,12 @@ import { IMAGE_SRC_CASES } from '../assets'
 import { pathIcons } from './icon-table'
 import { continuedLines, RENDER_TREE_CASES, type RenderTreeCaseId } from './render-tree-cases'
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
+import {
+  readNativeFile,
+  readRepoPluginFile,
+  renderNativeFile,
+  withKotlinPackage,
+} from './native-files'
 
 /** A Kotlin string literal for a path of the image rule table ($ and non-ASCII characters escaped). */
 const kotlinLiteral = (text: string): string =>
@@ -91,7 +96,7 @@ export const devChannelTestKt = (packageName: string = SHELL_PACKAGE): string =>
  */
 export const secureEnvelopeTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/secure-storage/wearos/tests/SecureEnvelopeTest.kt'),
+    readRepoPluginFile('secure-storage', 'wearos/tests/SecureEnvelopeTest.kt'),
     packageName,
   )
 

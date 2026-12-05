@@ -6,16 +6,16 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The session state, its JSON shapes, the clock conversions and the state file; org.json and java.io only. */
 export const wearSessionModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/sessions/wearos/WearSessionModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('sessions', 'wearos/WearSessionModel.kt'), packageName)
 
 /** JVM tests of the model. */
 export const wearSessionModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/sessions/wearos/tests/WearSessionModelTest.kt'),
+    readRepoPluginFile('sessions', 'wearos/tests/WearSessionModelTest.kt'),
     packageName,
   )
 
@@ -25,4 +25,4 @@ export const wearSessionModelTestKt = (packageName: string = SHELL_PACKAGE): str
  * sets the callback that carries events to the script.
  */
 export const wearSessionsKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/sessions/wearos/WearSessions.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('sessions', 'wearos/WearSessions.kt'), packageName)

@@ -40,6 +40,11 @@ defaults. The command stops, and creates nothing, when the directory argument is
 when the directory is not empty, or when the id is not reverse-DNS. Ctrl+C stops it and says
 which files were already written.
 
+The project of a watch needs the installed plugin packages, whose native code the CLI reads from
+`node_modules`. Without the install and with at least one plugin, as with `--yes --no-install`,
+no watch project is generated, and the closing lines name the install and then `wear add` for
+each chosen watch.
+
 ## What it writes
 
 | File               | Content                                                                                                                               |

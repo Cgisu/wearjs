@@ -8,8 +8,7 @@ import {
   readNativeFile,
   withKotlinPackage,
 } from './native-files'
-import { descriptorNativeFiles } from '../plugins/contributions'
-import { pluginFilePath } from '../plugins/resolved'
+import { readPluginFile } from '../plugins/resolved'
 import { workspacePlugins } from '../../test/workspace-plugins'
 
 const text = (...lines: string[]): string => lines.join('\n')
@@ -115,29 +114,13 @@ describe('the real files', () => {
     }
   })
 
-  it('are each read by a generator or named by a plugin descriptor, and every path named exists', () => {
-    const plugins = workspacePlugins()
-    const relative = (file: string): string =>
-      path.relative(NATIVE_DIR, file).split(path.sep).join('/')
-    const named = new Set<string>(plugins.flatMap(descriptorNativeFiles).map(relative))
-    const modules = [
-      ...fs
-        .readdirSync(__dirname)
-        .filter(module => module.endsWith('.ts') && !module.endsWith('.spec.ts'))
-        .map(module => path.join(__dirname, module)),
-      path.join(__dirname, '..', 'plugins', 'resolved.ts'),
-    ]
-    for (const module of modules) {
-      const source = fs.readFileSync(module, 'utf8')
+  it('are each read by a generator, and every path named exists', () => {
+    const named = new Set<string>()
+    for (const module of fs.readdirSync(__dirname)) {
+      if (!module.endsWith('.ts') || module.endsWith('.spec.ts')) continue
+      const source = fs.readFileSync(path.join(__dirname, module), 'utf8')
       for (const match of source.matchAll(/(?:readNativeFile|renderNativeFile)\(\s*'([^']+)'/g)) {
         named.add(match[1])
-      }
-      // A plugin file the CLI reads by name (the phone link's codec), for each plugin that has it.
-      for (const match of source.matchAll(/'(native\/[^']+)'/g)) {
-        for (const plugin of plugins) {
-          const file = pluginFilePath(plugin, match[1])
-          if (fs.existsSync(file)) named.add(relative(file))
-        }
       }
     }
     const files = all('').filter(name => name !== 'README.md')
@@ -156,5 +139,46 @@ describe('the real files', () => {
     expect(withKotlinPackage('package wearjs.shell\n\nclass A\n', 'com.example.a')).toBe(
       'package com.example.a\n\nclass A\n',
     )
+  })
+})
+
+describe('the files of the built-in plugin packages', () => {
+  const files = workspacePlugins().flatMap(plugin => {
+    const { watchos, wearos } = plugin.descriptor
+    return [
+      ...watchos.sources,
+      ...(watchos.tests ?? []),
+      ...wearos.sources,
+      ...(wearos.tests ?? []),
+      ...(wearos.resources ?? []),
+    ].map(file => ({ plugin, from: file.from }))
+  })
+
+  it('use only well-formed directives and tokens', () => {
+    for (const { plugin, from } of files) {
+      const source = readPluginFile(plugin, from)
+      for (const line of source.split('\n')) {
+        if (line.includes('#wear')) {
+          expect([from, line]).toEqual([
+            from,
+            expect.stringMatching(
+              /^(\/\/#wear (if [!\w| ]+|else|end)|<!--#wear (if [!\w| ]+|else|end) -->)$/,
+            ),
+          ])
+        }
+      }
+      for (const match of source.matchAll(TOKEN_PATTERN)) {
+        expect(match[1]).toMatch(/^[A-Z][A-Z0-9_]*$/)
+      }
+    }
+  })
+
+  it('declare the Kotlin shell package on their first line', () => {
+    for (const { plugin, from } of files.filter(file => file.from.endsWith('.kt'))) {
+      expect([from, readPluginFile(plugin, from).split('\n')[0]]).toEqual([
+        from,
+        'package wearjs.shell',
+      ])
+    }
   })
 })

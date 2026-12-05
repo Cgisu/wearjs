@@ -7,7 +7,12 @@
 
 import { IMAGE_SRC_PATTERN } from '../assets'
 import { pathIconProperty, pathIcons } from './icon-table'
-import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
+import {
+  readNativeFile,
+  readRepoPluginFile,
+  renderNativeFile,
+  withKotlinPackage,
+} from './native-files'
 
 /** Package of every generated Wear OS source; independent of the application id. */
 export const SHELL_PACKAGE = 'wearjs.shell'
@@ -113,7 +118,7 @@ export const renderTreeScreenKt = (packageName: string = SHELL_PACKAGE): string 
  * another version.
  */
 export const secureEnvelopeKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/secure-storage/wearos/SecureEnvelope.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('secure-storage', 'wearos/SecureEnvelope.kt'), packageName)
 
 /**
  * The Android Keystore side of the SecureStorage plugin: one AES-256-GCM key
@@ -121,7 +126,7 @@ export const secureEnvelopeKt = (packageName: string = SHELL_PACKAGE): string =>
  * (developer.android.com/privacy-and-security/keystore). Needs a device.
  */
 export const keystoreCipherKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/secure-storage/wearos/KeystoreCipher.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('secure-storage', 'wearos/KeystoreCipher.kt'), packageName)
 
 /**
  * The snapshot a JS app saved for a relaunch: the decisions (age, version and

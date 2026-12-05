@@ -4,17 +4,17 @@ import { applyDirectives, applyTokens, TOKEN_PATTERN } from '../platforms/native
 import type { WearPluginDescriptor } from './descriptor'
 
 /**
- * A plugin of a project as the CLI found it: the package, the folder its
- * files are read from, and its descriptor. The generators take the plugins
- * from the platform context and read every plugin file through this module,
- * so `generate` stays a function of the context alone.
+ * A plugin of a project as discovery found it (discover.ts): the package, its
+ * folder, and its descriptor. The generators take the plugins from the
+ * platform context and read every plugin file through this module, so
+ * `generate` stays a function of the context alone.
  */
 export interface ResolvedPlugin {
   /** The npm package name. */
   readonly package: string
   /** The version the package declares. */
   readonly version: string
-  /** The folder the descriptor's `from` paths are read from. */
+  /** The package folder, symbolic links resolved; the descriptor's `from` paths are relative to it. */
   readonly dir: string
   /**
    * A plugin of the CLI's built-in table at the CLI's version. Only such a
@@ -25,15 +25,17 @@ export interface ResolvedPlugin {
 }
 
 /**
- * The file a descriptor names (`native/watchos/WearHealth.swift`). The
- * built-in plugins' files are in the CLI's `native/plugins/<folder>/`, which
- * holds what a package's `native/` folder holds.
+ * The file a descriptor names (`native/watchos/WearHealth.swift`), in the
+ * package. Discovery has checked that every named file lies inside it.
  */
-export const pluginFilePath = (plugin: ResolvedPlugin, from: string): string => {
-  if (!from.startsWith('native/')) {
+export const pluginFilePath = (
+  plugin: Pick<ResolvedPlugin, 'package' | 'dir'>,
+  from: string,
+): string => {
+  if (!from.startsWith('native/') || from.split('/').some(part => part === '..' || part === '.')) {
     throw new Error(`${plugin.package}: "${from}" is not under the plugin's native/ folder`)
   }
-  return path.join(plugin.dir, ...from.slice('native/'.length).split('/'))
+  return path.join(plugin.dir, ...from.split('/'))
 }
 
 const cache = new Map<string, string>()

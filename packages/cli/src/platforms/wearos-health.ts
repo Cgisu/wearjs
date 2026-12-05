@@ -6,19 +6,19 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** Names, permissions by API level, value shapes and the workout state machine; no Android classes beyond org.json. */
 export const wearHealthModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/health/wearos/WearHealthModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('health', 'wearos/WearHealthModel.kt'), packageName)
 
 /** Health Services source and the workout foreground service. */
 export const wearHealthKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/health/wearos/WearHealth.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('health', 'wearos/WearHealth.kt'), packageName)
 
 /** JVM tests of the model. */
 export const wearHealthModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/health/wearos/tests/WearHealthModelTest.kt'),
+    readRepoPluginFile('health', 'wearos/tests/WearHealthModelTest.kt'),
     packageName,
   )

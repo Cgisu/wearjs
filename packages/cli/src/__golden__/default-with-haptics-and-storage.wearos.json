@@ -1,0 +1,53 @@
+{
+  "project": {
+    ".gitignore": "b93d6ec15a2c392a3135da054105a7f1f0b72aeb3254eb7d21cde67537898397",
+    "app/build.gradle": "d18e6a20c11013ea6f7e94225232944b1cfaace9c3f7253f53d48b7e002c098a",
+    "app/src/main/AndroidManifest.xml": "7782e46e6846a5c8038d6c4c6029572730eae963b2904360df9a17efd4e07bcf",
+    "app/src/main/res/drawable/ic_launcher_foreground.xml": "0a558be321a70d355ff35daf2607aad47e4057d754a8ab0c86149f2a90ded578",
+    "app/src/main/res/drawable/splash_screen.xml": "0bf766b68f215cee19faa726f4207d00a00e5db58ca438130999f23edb62b7d8",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "dfe8d39ecc5035b615774796a0f031d234bea9eef612d1cbf2881ac1da55d604",
+    "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml": "dfe8d39ecc5035b615774796a0f031d234bea9eef612d1cbf2881ac1da55d604",
+    "app/src/main/res/values/ic_launcher_background.xml": "52d7455ac55b35d54b559b234242ea3d1e46ba4a314112c03943397d3627d0d9",
+    "app/src/main/res/values/themes.xml": "8615dd8e385ca26d4238d2ef50fe136ff5a90746db06467a8c540e31de1bce25",
+    "build.gradle": "aa4d262764637997adb2e6fda24f843c11b7d242237fe833575138ad39744bcf",
+    "gradle.properties": "9bdb0af42adc990597c40867c6e4b9e0a50721a81264e2cbb146bfb0f16ada34",
+    "gradle/wrapper/gradle-wrapper.properties": "4948a7663887ba7199d544add2d90e0c27951475b3e27f80fa174f02aca41ba9",
+    "settings.gradle": "a09f66a54a16c031bd8fd43cc6df96bfb5394784c15ab36fda7a5d9480ba8f41"
+  },
+  "sources": {
+    "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "8ebde236b31af94a3273f59e68efe6c2c7806e5104b513cb3e9f857a649b3d88",
+    "app/src/debug/java/wearjs/shell/WearDevChannel.kt": "45eaf02d03fcb8c63debcb70491cf8889f26fd2e9db627c3877408d822c1291a",
+    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "dff9cceb0a1012015cb40e056ac4dc1f43bcfc49d16825b6eb90cd41f6f72843",
+    "app/src/main/assets/bootstrap.js": "7a153a2e17e1f142ad2cccd14a0109f89d169218e001a57df3015ac933ee2cd9",
+    "app/src/main/java/wearjs/app/AppPlugins.kt": "0134ad227f5f01d6825382d7d535853b60ff5abd18ae90273bad8fd3b348ae45",
+    "app/src/main/java/wearjs/shell/MainActivity.kt": "018303f5dc8c588cbbe11c6e493235ea4dafa1af9878ef4b93316f5010896e7a",
+    "app/src/main/java/wearjs/shell/RenderModel.kt": "774d4b4148d74a90ce0a40632169746240d17cc0ca9f48f0efc138304ca58758",
+    "app/src/main/java/wearjs/shell/RenderTreeScreen.kt": "1b31ed3e0b99117831c5af3cad5075415ec916a02ca5c39ec3ce7f4c0d956d3f",
+    "app/src/main/java/wearjs/shell/WearBridgeTypes.kt": "963c28df87bb8da34fd7bd534a208d17480e13fc365c3dc1011dae4e4f36a807",
+    "app/src/main/java/wearjs/shell/WearEngine.kt": "bf4d30af234493ddad6b7b3b8b4c7404ef22fe24314d2e451768f891d0c1c21d",
+    "app/src/main/java/wearjs/shell/WearGenerated.kt": "3c954fd928664e2f88242e39c12885e1565131af41128ada4ec12a1f0138659d",
+    "app/src/main/java/wearjs/shell/WearHapticsPlugin.kt": "ea82c4d1f60235767bd60b4641d1922c9b353706d4af6f825187ab6ae685d7b1",
+    "app/src/main/java/wearjs/shell/WearIconTable.kt": "2c5ee1d38d697f03ac8cef632f54f9e70cebb5b948582c6a0f23c60c087aae84",
+    "app/src/main/java/wearjs/shell/WearIcons.kt": "5dfce3d44ce75b1d7700227b126b4002b33e2101cdee8aa866f981a248c5af08",
+    "app/src/main/java/wearjs/shell/WearPlugins.kt": "c85bf84808315fec4521f304c1b6b0283012886968e6077bb9b7f7ddf83637ca",
+    "app/src/main/java/wearjs/shell/WearPolicy.kt": "835edddc00c4204e0f9b1dcf93d1f0e62efb49092d6776faacf8c19a4cb019bd",
+    "app/src/main/java/wearjs/shell/WearRuntime.kt": "3e24f410d88de7629452258222c76e83f60c1e37f9bc3de38c09122db089a848",
+    "app/src/main/java/wearjs/shell/WearSnapshot.kt": "91201cfde403d977cfcb3bdc20fe3130af20b00c1117d6b60092a5d24537a1b2",
+    "app/src/main/java/wearjs/shell/WearStoragePlugin.kt": "a4138deec92dbd79cff7ad83bcb3ef58ebf0248c80bc24b58ec3f64e797b756f",
+    "app/src/release/java/wearjs/shell/WearDevChannel.kt": "6f6d0346c7ee8274733345ac2aba4b0749f907af261f38013c508bb97e2678f7",
+    "app/src/test/java/wearjs/shell/RenderTreeCases.kt": "8cb25d771d8d397a0e6e77344a392e5d05c65d2466c1c34cbcdd4127d419fcf0",
+    "app/src/test/java/wearjs/shell/RenderTreeParseTest.kt": "63dacf47a1959bf2d34ffc2cee1d4e08dfb4359fc1ea7d91455f65d6cdfa5ba1",
+    "app/src/test/java/wearjs/shell/WearBundleSmokeTest.kt": "95fd076905eb12420edb688cf2d6462431e5a50f42c5a423cabc402bc2bc4279",
+    "app/src/test/java/wearjs/shell/WearEngineCallTest.kt": "315e982b6e695b019d2eac16369655c6affd499be05e217a743d87dcbc470d55",
+    "app/src/test/java/wearjs/shell/WearEngineTest.kt": "45a70334ef8b94d38e5a23a5786a7667eb3587d6dfa3ae0201242409086ff5b0",
+    "app/src/test/java/wearjs/shell/WearIconsTest.kt": "a2ae8f060012c65c5b199111b70c6e1e0bbec04da75b6944de8e474ffadf3f03",
+    "app/src/test/java/wearjs/shell/WearPolicyTest.kt": "06b26f138bd11724bff5a90d420e0ca2cf920a74205a9dd2d59e975003c229fb",
+    "app/src/test/java/wearjs/shell/WearSnapshotTest.kt": "300a41515aed77854bc33e215e9e53923d75dad7e84ceeaa01be4c49eac26fcb",
+    "app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt": "c193abb49a45e74840b3c636e56f4ad4c0150e1839e3780f72e9f22b1e0cdd28"
+  },
+  "flags": {
+    "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "scaffold",
+    "app/src/main/java/wearjs/app/AppPlugins.kt": "scaffold",
+    "gradle/wrapper/gradle-wrapper.properties": "toolRewrites"
+  }
+}

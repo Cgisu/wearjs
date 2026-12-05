@@ -6,24 +6,21 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The Gradle plugin that reads google-services.json (maven.google.com, com.google.gms:google-services). */
 export const GOOGLE_SERVICES_PLUGIN_VERSION = '4.6.0'
-
-/** The Firebase BoM, which the notifications plugin's descriptor declares. */
-export { FIREBASE_BOM_VERSION } from '../plugins/builtin/notifications'
 
 /** Where the shell keeps the Firebase client configuration, inside the app module. */
 export const GOOGLE_SERVICES_TARGET = 'app/google-services.json'
 
 /** Pure: org.json and java.io only, so JVM tests cover it. */
 export const wearPushModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/notifications/wearos/WearPushModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('notifications', 'wearos/WearPushModel.kt'), packageName)
 
 export const wearPushModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/notifications/wearos/tests/WearPushModelTest.kt'),
+    readRepoPluginFile('notifications', 'wearos/tests/WearPushModelTest.kt'),
     packageName,
   )
 
@@ -33,4 +30,4 @@ export const wearPushModelTestKt = (packageName: string = SHELL_PACKAGE): string
  * waits, and every call completes once.
  */
 export const wearPushKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/notifications/wearos/WearPush.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('notifications', 'wearos/WearPush.kt'), packageName)

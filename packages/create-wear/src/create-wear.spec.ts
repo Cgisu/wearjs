@@ -5,7 +5,7 @@ import * as path from 'path'
 import { PassThrough } from 'stream'
 import { buildSync } from 'esbuild'
 import * as ts from 'typescript'
-import { DESCRIPTION, cliVersion, resolveAppEntry, validateConfig } from '@wearjs/cli'
+import { DESCRIPTION, addPlatform, cliVersion, resolveAppEntry, validateConfig } from '@wearjs/cli'
 import { Screen } from '../../cli/test/screen'
 import { typecheckProject } from '../../cli/test/typecheck'
 import {
@@ -442,6 +442,20 @@ describe('creating a project', () => {
         cwd,
       ).map(line => line.command),
     ).toEqual(['npm install', 'npm run dev', 'npx wear add watchos', 'npx wear doctor'])
+    expect(
+      nextLines(
+        { directory: '.', projectDir: cwd },
+        { platforms: [], installed: false, pending: ['watchos', 'wearos'] },
+        'yarn',
+        cwd,
+      ),
+    ).toEqual([
+      { command: 'yarn install', note: 'install the dependencies' },
+      { command: 'yarn wear add watchos', note: 'the Apple Watch project, after the install' },
+      { command: 'yarn wear add wearos', note: 'the Wear OS project, after the install' },
+      { command: 'yarn dev', note: 'preview and inspector in the browser' },
+      { command: 'yarn wear doctor', note: 'check the toolchains' },
+    ])
     expect(packageManagerFrom('pnpm/10.12.4 npm/? node/v22.22.0 darwin arm64')).toBe('pnpm')
     expect(packageManagerFrom('yarn/4.5.0 npm/? node/v22.0.0')).toBe('yarn')
     expect(packageManagerFrom('bun/1.2.0')).toBe('bun')
@@ -594,7 +608,7 @@ describe('main without a terminal', () => {
 
   it('reports a failed install and a failed project, and exits 1', async () => {
     const cwd = makeDir()
-    const { code, out } = await run(['bad', '--platforms', 'wearos'], cwd, {
+    const { code, out } = await run(['bad', '--platforms', 'wearos', '--plugins', 'none'], cwd, {
       run: async () => ({ code: 1, output: 'npm error 404 Not Found\nnpm error @wearjs/core\n' }),
       addPlatform: () => {
         throw new Error('Unknown platform "wearos".')
@@ -603,7 +617,7 @@ describe('main without a terminal', () => {
     expect(code).toBe(1)
     expect(out).toEqual([
       `wear.js ${version}`,
-      'create  bad (TypeScript; wearos; haptics, storage)',
+      'create  bad (TypeScript; wearos; no plugins)',
       'ok      project files (6)',
       'error   dependencies: npm install failed (exit 1)',
       '        npm error 404 Not Found',
@@ -611,6 +625,39 @@ describe('main without a terminal', () => {
       'error   platforms/wearos: Unknown platform "wearos".',
       'failed  2 steps failed',
     ])
+  })
+
+  // The watch projects read the plugins' native code from node_modules, so
+  // without the install the flow leaves them to `wear add`. The steps are the
+  // real ones: a call of the CLI's addPlatform would stop on the project.
+  it('leaves the watch projects of a project with plugins to wear add after the install', async () => {
+    const cwd = makeDir()
+    const out: string[] = []
+    const err: string[] = []
+    const code = await main(
+      ['my-app', '--yes', '--no-install'],
+      { out: l => out.push(l), err: l => err.push(l), cwd },
+      {
+        deps: {
+          run: async () => {
+            throw new Error('no install in this test')
+          },
+          checker: () => true,
+        },
+      },
+    )
+    expect({ code, err }).toEqual({ code: 0, err: [] })
+    expect(out).toEqual([
+      `wear.js ${version}`,
+      'create  my-app (TypeScript; watchos, wearos; haptics, storage)',
+      'ok      project files (6)',
+      'done    cd my-app && npm install && npx wear add watchos && npx wear add wearos && npm run dev',
+    ])
+    const projectDir = path.join(cwd, 'my-app')
+    expect(fs.existsSync(path.join(projectDir, 'platforms'))).toBe(false)
+    expect(() => addPlatform(projectDir, 'watchos')).toThrow(
+      /dependencies are not installed in a node_modules folder/,
+    )
   })
 
   it('stops on Ctrl+C during the install and says what was written', async () => {
@@ -768,6 +815,34 @@ describe('main in a terminal', () => {
       '@wearjs/plugin-health',
       '@wearjs/plugin-speech',
     ])
+  })
+
+  it('names the install and then wear add for each watch when nothing was installed', async () => {
+    const cwd = makeDir()
+    const t = terminal()
+    const fake = fakeDeps()
+    const code = await main(
+      ['tempo', '--yes', '--no-install'],
+      { ...t.io, cwd },
+      { deps: fake.deps },
+    )
+    expect(code).toBe(0)
+    const next = (command: string, note: string): string => `   ${command.padEnd(23)}${note}`
+    expect(t.screen.text()).toEqual([
+      ...banner,
+      '●  Creating tempo',
+      '│  ✔ Project files        6 files',
+      '└  Ready',
+      '',
+      '   Next',
+      '   cd tempo',
+      next('npm install', 'install the dependencies'),
+      next('npx wear add watchos', 'the Apple Watch project, after the install'),
+      next('npx wear add wearos', 'the Wear OS project, after the install'),
+      next('npm run dev', 'preview and inspector in the browser'),
+      next('npx wear doctor', 'check the toolchains'),
+    ])
+    expect(fake.calls).toEqual([])
   })
 
   it('asks only what the flags leave open', async () => {

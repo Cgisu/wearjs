@@ -26,6 +26,7 @@ import {
   syncProject,
 } from './commands/sync'
 import { classLowering, WEAR_LOWERING_HELPERS } from './lowering'
+import { installWorkspacePlugins } from '../test/workspace-plugins'
 
 // Nothing here needs a package's `dist`: the preview page is built from the sources.
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
@@ -111,6 +112,7 @@ const LIBRARY_SOURCE = [
 const makeApp = (): string => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-device-frames-')))
   initProject({ projectDir: dir, appName: 'Device Frames', appId: 'com.example.deviceframes' })
+  installWorkspacePlugins(dir)
   fs.writeFileSync(path.join(dir, 'app/app.js'), APP_SOURCE)
   fs.writeFileSync(path.join(dir, 'app/util.js'), UTIL_SOURCE)
   fs.mkdirSync(path.join(dir, 'node_modules/fakelib'), { recursive: true })

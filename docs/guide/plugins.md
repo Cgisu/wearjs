@@ -107,7 +107,7 @@ Plugins with permissions (Health, Motion, Location, Notifications) have `checkPe
 
 ## Haptics
 
-`@wearjs/plugin-haptics`: `Haptics.play({ type })` with `success`, `warning`, `failure`, `click`, `start`, or `stop`. These map to `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS. The handler is in each shell when `capabilities.haptics` is on (the default), and on Wear OS that capability adds the `VIBRATE` permission. The development fallback records the types it was asked to play.
+`@wearjs/plugin-haptics`: `Haptics.play({ type })` with `success`, `warning`, `failure`, `click`, `start`, or `stop`. These map to `WKHapticType` on watchOS and predefined `VibrationEffect`s on Wear OS. The handler is in each shell when the package is a dependency and `capabilities.haptics` is on (the default), and on Wear OS that capability adds the `VIBRATE` permission. The development fallback records the types it was asked to play.
 
 ```js
 // run
@@ -134,7 +134,7 @@ defineApp({
 
 ## Storage
 
-`@wearjs/plugin-storage` keeps string values under string keys: UserDefaults on watchOS, SharedPreferences on Wear OS, and memory in development. The handler is in each shell when `capabilities.storage` is on (the default); with it on, the generated watchOS project also carries the privacy manifest entry that declares the UserDefaults use.
+`@wearjs/plugin-storage` keeps string values under string keys: UserDefaults on watchOS, SharedPreferences on Wear OS, and memory in development. The handler is in each shell when the package is a dependency and `capabilities.storage` is on (the default); with it on, the generated watchOS project also carries the privacy manifest entry that declares the UserDefaults use.
 
 | Call                  | Result                                        |
 | --------------------- | --------------------------------------------- |
@@ -646,12 +646,16 @@ The native contract is in the [package README](../../packages/plugins/attestatio
 
 ## Capabilities
 
-Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability.
+Each built-in plugin that needs a native handler is gated by a flag in `wear.config.json`. A handler, and any permission it needs, is generated only for an enabled capability whose package is installed.
+
+A plugin package carries its native half: its Swift and Kotlin sources, their tests and resources under `native/`, and `wear-plugin.json`, the descriptor of what it adds to a project (sources, permissions, manifest entries, Gradle dependencies, `Info.plist` keys, entitlements). `wear sync` finds the plugins among the `dependencies` of the project's `package.json`, as installed in `node_modules`; `devDependencies` and the dependencies of a dependency are not looked at. It reads the descriptor as data and copies the files, and runs no code of the package. A plugin package of another version than the CLI stops the sync, as mixed `@wearjs` versions do.
+
+`haptics` and `storage` are on by default when their packages are dependencies. A project without `@wearjs/plugin-haptics` and `@wearjs/plugin-storage`, such as the one `wear init` writes, has neither handler and no `VIBRATE` permission until the packages are added.
 
 | Key                          | Default | Effect when on                                                                                                                                                                                       |
 | ---------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission.                                                                                                                                       |
-| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest.                                                                                                                      |
+| `capabilities.haptics`       | `true`  | The haptics handler; on Wear OS also the `VIBRATE` permission. The default holds when `@wearjs/plugin-haptics` is a dependency.                                                                      |
+| `capabilities.storage`       | `true`  | The storage handler; on watchOS the UserDefaults entry in the privacy manifest. The default holds when `@wearjs/plugin-storage` is a dependency.                                                     |
 | `capabilities.health`        | `false` | The health handler with HealthKit (entitlement, usage descriptions, background mode) on watchOS and Health Services (dependency, workout service, permissions for the target API) on Wear OS.        |
 | `capabilities.secureStorage` | `false` | The secure-storage handler; on Wear OS also the backup rules that exclude its values file.                                                                                                           |
 | `capabilities.phoneLink`     | `false` | The phone-link handler and a companion phone app: an iPhone app that embeds the watch app on watchOS, and a `phone` module with the same application id and signing on Wear OS.                      |

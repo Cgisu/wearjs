@@ -119,6 +119,34 @@ export const renderNativeFile = (file: string, options: NativeOptions = {}): str
   applyTokens(file, applyDirectives(file, readNativeFile(file), options.flags), options.tokens)
 
 /**
+ * The plugin packages of this repository (`packages/plugins/`), beside the
+ * CLI's package. A project's plugin files are read from the plugins found in
+ * the project (plugins/discover.ts); the modules here that load a built-in
+ * plugin's file by name, for the specs, read it from its package folder.
+ */
+export const REPO_PLUGINS_DIR = path.join(__dirname, '..', '..', '..', 'plugins')
+
+/** A file of a built-in plugin package of this repository: `readRepoPluginFile('motion', 'watchos/WearMotion.swift')`. */
+export const readRepoPluginFile = (folder: string, file: string): string =>
+  fs
+    .readFileSync(path.join(REPO_PLUGINS_DIR, folder, 'native', ...file.split('/')), 'utf8')
+    .replace(/\r\n?/g, '\n')
+
+/** The same file with its directives and tokens applied. */
+export const renderRepoPluginFile = (
+  folder: string,
+  file: string,
+  options: NativeOptions = {},
+): string => {
+  const name = `${folder}/native/${file}`
+  return applyTokens(
+    name,
+    applyDirectives(name, readRepoPluginFile(folder, file), options.flags),
+    options.tokens,
+  )
+}
+
+/**
  * A Kotlin source whose first line is `package wearjs.shell`, declared for
  * another package when the caller asks for one. The generators always use
  * the stored package; specs pass others.

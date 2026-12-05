@@ -66,7 +66,7 @@ import {
   phoneThemesXml,
   phoneWearPhoneLinkKt,
   phoneWearXml,
-  WEARABLE_VERSION,
+  wearableVersion,
   wearPhoneLinkCodecKt,
   wearPhoneLinkCodecTestKt,
 } from './wearos-phonelink'
@@ -79,7 +79,6 @@ import type {
   WearosContribution,
 } from '../plugins/descriptor'
 import { FRAGMENT_VERSION, SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
-import { HEALTH } from '../plugins/builtin/health'
 import {
   configText,
   contributions,
@@ -241,18 +240,6 @@ export const ACTIVITY_CONFIG_CHANGES = [
 const BACKUP_RULES = 'wear_backup_rules'
 const EXTRACTION_RULES = 'wear_data_extraction_rules'
 
-// The libraries of the plugins are declared in their descriptors.
-export { GUAVA_VERSION, HEALTH_SERVICES_VERSION } from '../plugins/builtin/health'
-export { PLAY_SERVICES_LOCATION_VERSION } from '../plugins/builtin/location'
-export { WEAR_INPUT_VERSION } from '../plugins/builtin/buttons'
-export { WEAR_ONGOING_VERSION } from '../plugins/builtin/sessions'
-export {
-  CREDENTIALS_VERSION,
-  GOOGLE_ID_VERSION,
-  WEAR_PHONE_INTERACTIONS_VERSION,
-} from '../plugins/builtin/sign-in'
-export { PLAY_INTEGRITY_VERSION } from '../plugins/builtin/attestation'
-
 /**
  * Kotlin Gradle plugin and Compose compiler plugin version. Kotlin 2.1.x is
  * supported by Android Gradle Plugin 8.6 and Gradle 8.7
@@ -271,15 +258,16 @@ const whenContext = (ctx: PlatformContext): WhenContext => ({
 type PermissionSpec = NonNullable<WearosContribution['permissions']>[number]
 
 /**
- * The manifest entries of the health capability for a target API level, from
- * its descriptor: BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36,
+ * The manifest entries of the health plugin for a target API level, from its
+ * descriptor: BODY_SENSORS up to API 35 and READ_HEART_RATE from API 36,
  * ACTIVITY_RECOGNITION for steps and energy, and the foreground service
  * permissions a workout needs.
  */
 export const healthManifestPermissions = (
+  health: Pick<ResolvedPlugin, 'descriptor'>,
   targetSdk: number,
 ): { name: string; maxSdkVersion?: number }[] =>
-  (HEALTH.wearos.permissions as readonly PermissionSpec[])
+  (health.descriptor.wearos?.permissions ?? [])
     .filter(permission =>
       holds(permission.when, {
         capabilities: { ...DEFAULT_CAPABILITIES, health: true },
@@ -830,7 +818,7 @@ androidComponents {
  */
 export const phoneVersionCode = (build: number): number => PHONE_VERSION_CODE_BASE + build
 
-const phoneBuildGradle = (ctx: PlatformContext): string => {
+const phoneBuildGradle = (ctx: PlatformContext, plugin: ResolvedPlugin): string => {
   const applicationId = applicationIdFor(ctx)
   const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 35
   const versionName = ctx.config.version ?? '1.0.0'
@@ -885,7 +873,7 @@ dependencies {
   implementation platform('androidx.compose:compose-bom:${PHONE_COMPOSE_BOM}')
   implementation 'androidx.activity:activity-compose:1.9.3'
   implementation 'androidx.compose.material3:material3'
-  implementation 'com.google.android.gms:play-services-wearable:${WEARABLE_VERSION}'
+  implementation 'com.google.android.gms:play-services-wearable:${wearableVersion(plugin)}'
   // See the watch module: play-services-base brings an old Fragment.
   implementation 'androidx.fragment:fragment:${FRAGMENT_VERSION}'
 
@@ -910,7 +898,7 @@ const phoneModuleFiles = (
   const testDir = `phone/src/test/java/${packagePath}`
   const resDir = 'phone/src/main/res'
   return [
-    { path: 'phone/build.gradle', content: phoneBuildGradle(ctx) },
+    { path: 'phone/build.gradle', content: phoneBuildGradle(ctx, plugin) },
     {
       path: 'phone/src/main/AndroidManifest.xml',
       content: phoneManifestXml(xmlAttr(ctx.config.appName)),

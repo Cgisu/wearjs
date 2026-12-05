@@ -8,8 +8,8 @@ import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities } from '../platforms/capabilities'
-import { BUILTIN_PLUGINS, cliPlugins, pluginCapability, pluginSlug } from '../plugins/builtin'
-import type { WearPluginDescriptor } from '../plugins/descriptor'
+import { BUILTIN_PLUGINS, pluginCapability, pluginSlug } from '../plugins/builtin'
+import type { EmbeddedDescriptor } from '../plugins/builtin'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
 import { cliVersion as runningCliVersion } from '../version'
@@ -131,7 +131,7 @@ export const PROMPT_SUBJECTS: Readonly<Record<string, string>> = {
 
 /** The watchOS prompt texts the built-in plugins require, with the capability that requires each. */
 export const PROMPT_KEYS = BUILTIN_PLUGINS.flatMap(plugin =>
-  ((plugin.descriptor as WearPluginDescriptor).config ?? []).flatMap(key => {
+  ((plugin.descriptor as EmbeddedDescriptor).config ?? []).flatMap(key => {
     const name = key.path.replace(/^watchos\./, '')
     return key.requiredMessage !== undefined &&
       key.path.startsWith('watchos.') &&
@@ -291,7 +291,12 @@ export function reviewConfig(input: ReviewInput): Finding[] {
   }
 
   // Capabilities against the project's dependencies.
-  const resolved = resolveCapabilities(config, cliPlugins())
+  // A default holds for a plugin package the project lists; without a
+  // readable package.json every built-in default is taken.
+  const resolved = resolveCapabilities(
+    config,
+    dependencies === undefined ? BUILTIN_PLUGINS : dependencies.map(name => ({ package: name })),
+  )
   if (dependencies !== undefined) {
     for (const { capability, pkg, slug: key } of PLUGIN_CHECKS) {
       const has = dependencies.includes(pkg)

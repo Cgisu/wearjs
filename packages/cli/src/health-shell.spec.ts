@@ -8,7 +8,11 @@ import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
 import { CONFIG_SPEC, configJsonSchema } from './config-spec'
 import { getPlatformDefinition } from './platforms'
 import { healthManifestPermissions } from './platforms/wearos'
-import { workspacePlugins } from '../test/workspace-plugins'
+import {
+  installWorkspacePlugins,
+  workspacePlugins,
+  workspacePluginsOf,
+} from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const SHARE = 'A reads your heart rate and energy during a workout.'
@@ -327,10 +331,13 @@ describe('health capability on, Wear OS', () => {
     expect(at(35)).not.toContain('maxSdkVersion')
     expect(at(36)).toContain('android.permission.BODY_SENSORS" android:maxSdkVersion="35" />')
     expect(at(36)).toContain('android.permission.health.READ_HEART_RATE" />')
-    expect(healthManifestPermissions(34).map(p => p.name)).not.toContain(
+    const [health] = workspacePluginsOf('@wearjs/plugin-health')
+    expect(healthManifestPermissions(health, 34).map(p => p.name)).not.toContain(
       'android.permission.health.READ_HEART_RATE',
     )
-    expect(healthManifestPermissions(36).find(p => p.name.endsWith('BODY_SENSORS'))).toEqual({
+    expect(
+      healthManifestPermissions(health, 36).find(p => p.name.endsWith('BODY_SENSORS')),
+    ).toEqual({
       name: 'android.permission.BODY_SENSORS',
       maxSdkVersion: 35,
     })
@@ -475,6 +482,7 @@ describe('health capability through add and sync', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-health-'))
     initProject({ projectDir: dir, appName: 'Health App', appId: 'com.example.healthapp' })
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+    installWorkspacePlugins(dir)
     return dir
   }
   const read = (dir: string, file: string): string =>

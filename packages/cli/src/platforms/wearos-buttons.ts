@@ -7,18 +7,18 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The model: no Android classes, so it runs in plain JVM tests (org.json only). */
 export const wearButtonsModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/buttons/wearos/WearButtonsModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('buttons', 'wearos/WearButtonsModel.kt'), packageName)
 
 export const wearButtonsModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/buttons/wearos/tests/WearButtonsModelTest.kt'),
+    readRepoPluginFile('buttons', 'wearos/tests/WearButtonsModelTest.kt'),
     packageName,
   )
 
 /** The source behind the \`Buttons\` handler. */
 export const wearButtonsKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/buttons/wearos/WearButtonsSource.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('buttons', 'wearos/WearButtonsSource.kt'), packageName)

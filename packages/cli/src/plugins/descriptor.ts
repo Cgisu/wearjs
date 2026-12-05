@@ -1,19 +1,24 @@
 /**
- * The plugin descriptor: what a plugin adds to a generated project, as data.
- * The CLI renders the project files (manifest, Gradle scripts, `project.yml`,
- * entitlements, privacy manifest) and the file lists of each shell from it,
- * and derives the capability tables from it. Every field is data; there is no
- * expression language and no verbatim project-file text.
+ * The plugin descriptor, `wear-plugin.json` in a plugin package: what the
+ * plugin adds to a generated project, as data. The CLI renders the project
+ * files (manifest, Gradle scripts, `project.yml`, entitlements, privacy
+ * manifest) and the file lists of each shell from it, and derives the
+ * capability tables from it. Every field is data; there is no expression
+ * language and no verbatim project-file text.
  *
- * The built-in descriptors are TypeScript constants in `builtin/`. The native
- * paths they name (`from`) are relative to the plugin's own folder, whose
- * `native/` is `packages/cli/native/plugins/<folder>/` for now.
+ * A package names its descriptor in its package.json (`"wearjs": { "plugin":
+ * "./wear-plugin.json" }`); the native paths the descriptor names (`from`)
+ * are relative to the package. `validate.ts` checks a descriptor against these
+ * types and the rules they cannot carry. Any object other than a condition
+ * may also carry `$comment`, a note for the reader that the CLI ignores.
  */
 
 /** Format of a descriptor. */
 export type DescriptorFormat = 1
 
 export interface WearPluginDescriptor {
+  /** Location of the JSON Schema, for editors; the CLI ignores it. */
+  readonly $schema?: string
   readonly descriptor: DescriptorFormat
   /**
    * The plugin's name on the bridge (`registerPlugin('Health', …)`),
@@ -26,12 +31,9 @@ export interface WearPluginDescriptor {
   readonly js: JsLinkage
   readonly watchos?: WatchosContribution
   readonly wearos?: WearosContribution
-  /**
-   * Values of the configuration the plugin's native sources read, in the
-   * generated constants file; from the bridge-contract step on.
-   */
+  /** Values of the configuration the plugin's native sources read, in the generated constants file. */
   readonly constants?: readonly ConstantSpec[]
-  /** Findings of `wear doctor`; evaluated from the descriptor-file step on. */
+  /** Findings of `wear doctor`. */
   readonly doctor?: readonly DoctorRule[]
 }
 
@@ -107,7 +109,7 @@ export interface JsLinkage {
   readonly api: string
   /** Export that is the development fallback class (`DevHealth`), when the package has one. */
   readonly dev?: string
-  /** Export that is the failure table (`HEALTH_FAILURES`); from the bridge-contract step on. */
+  /** Export that is the failure table (`HEALTH_FAILURES`). */
   readonly failures?: string
 }
 
@@ -128,12 +130,12 @@ export type PlistValue = boolean | string | readonly string[] | ConfigRef
 export type HostFeatureRequest<F extends string> = F | { readonly feature: F; readonly when: When }
 
 export interface WatchosContribution {
-  /** Swift type with `static func register(_ runtime: WearRuntime)`; from the registration step on. */
-  readonly plugin?: string
-  /** The type also has `static func launch()`; from the registration step on. */
+  /** Swift type with `static func register(_ runtime: WearRuntime)`. */
+  readonly plugin: string
+  /** The type also has `static func launch()`, called when the app process starts. */
   readonly launch?: boolean
   /** Copied to `Sources/<basename>`. */
-  readonly sources?: readonly NativeFile[]
+  readonly sources: readonly NativeFile[]
   /** Foundation-only sources that the unit-test target also compiles. */
   readonly testable?: readonly NativeFile[]
   /** Copied to `UnitTests/<basename>`. */
@@ -162,10 +164,10 @@ export interface WatchosContribution {
 }
 
 export interface WearosContribution {
-  /** Kotlin object with `fun register(runtime: WearRuntime)`; from the registration step on. */
-  readonly plugin?: string
+  /** Kotlin object with `fun register(runtime: WearRuntime)`, fully qualified. */
+  readonly plugin: string
   /** Copied to `app/src/main/java/wearjs/shell/<basename>`. */
-  readonly sources?: readonly NativeFile[]
+  readonly sources: readonly NativeFile[]
   /** Copied to `app/src/test/java/wearjs/shell/<basename>`. */
   readonly tests?: readonly NativeFile[]
   /** `to` is under `app/src/main/res/`. */

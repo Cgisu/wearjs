@@ -1,9 +1,12 @@
 # Shell sources
 
-The Swift, Kotlin, C, JavaScript and resource files the CLI writes into a
-generated watchOS or Wear OS project. `src/platforms/*.ts` reads them through
-`src/platforms/native-files.ts` and decides which ones a project gets and
-where they go; the files themselves are the code.
+The Swift, Kotlin, C, JavaScript and resource files of the shells, which the
+CLI writes into a generated watchOS or Wear OS project. `src/platforms/*.ts`
+reads them through `src/platforms/native-files.ts` and decides which ones a
+project gets and where they go; the files themselves are the code. A
+plugin's native files are in its own package (`packages/plugins/<name>/native/`
+in this repository), and the CLI reads them from the package the project has
+installed.
 
 ## Layout
 
@@ -20,7 +23,6 @@ where they go; the files themselves are the code.
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |
 | `wearos/phone/` | the phone module of the phone link | `phone/src/main/` |
 | `shared/` | `bootstrap.js` and the developer-tools transport, both engines | `Resources/`, `app/src/main/assets/`, or embedded |
-| `plugins/<name>/watchos/`, `plugins/<name>/wearos/` | each plugin's sources, tests (`tests/`) and resources (`res/`), generated only with its capability | as above |
 
 ## Generated sources
 
@@ -63,7 +65,11 @@ Project files (`project.yml`, the manifests, the Gradle scripts, the
 entitlements and privacy manifests, the asset catalogs, the ignore files)
 are written by the TypeScript generators (`src/platforms/watchos.ts`,
 `src/platforms/wearos.ts`). What a plugin adds to them comes from its
-descriptor, data in `src/plugins/builtin/<name>.ts`:
+descriptor, `wear-plugin.json` in the plugin package, which the package
+names in its package.json (`"wearjs": { "plugin": "./wear-plugin.json" }`).
+`wear sync` finds the plugins among the project's `dependencies`
+(`src/plugins/discover.ts`) and checks each descriptor
+(`src/plugins/validate.ts`):
 
 - `capabilities` and `config`: its keys in `wear.config.json`, which the
   configuration spec and type take, and the message when a key it needs is
@@ -77,8 +83,8 @@ descriptor, data in `src/plugins/builtin/<name>.ts`:
 - `hostFeatures`: parts of the shell the CLI implements for one plugin
   (`companionApp`, `phoneModule`, `googleServices`, `backupExclusion`).
 
-A descriptor names its files as `native/<platform>/…`, which is
-`plugins/<name>/<platform>/…` here. An entry applies when its plugin is on
+A descriptor names its files as `native/<platform>/…` inside its package.
+An entry applies when its plugin is on
 and its `when` holds: a capability of the plugin, a configuration value, the
 Wear OS target API level, or `not`, `all`, `any` of these. The shell's own
 entries (`src/plugins/builtin/shell.ts`) come first in each list; the
@@ -87,10 +93,12 @@ that keeps the generated files as they were written by hand. A permission
 two plugins declare is written once; a Gradle line two plugins declare is
 written by each.
 
-To change what a plugin adds to a project, change its descriptor, run the
-golden spec, and add an entry to the list's table in `order.ts` when the
-plugin contributes to a list for the first time (`src/plugins/builtin.spec.ts`
-fails until it is there).
+To change what a plugin adds to a project, change its `wear-plugin.json`,
+run `pnpm reference` (the CLI embeds the capabilities and configuration keys
+of the built-in descriptors in `src/plugins/builtin.generated.ts`, so it can
+describe them without the package installed), run the golden spec, and add an
+entry to the list's table in `order.ts` when the plugin contributes to a list
+for the first time (`src/plugins/builtin.spec.ts` fails until it is there).
 
 ## Directives and tokens
 
@@ -111,12 +119,16 @@ a generated project:
   The condition is one key, `!key`, or keys joined by `||`; blocks nest, so
   a block inside another needs both. XML files use `<!--#wear if key -->`.
   The keys are the capability keys of `wear.config.json` (`push` turns
-  `notifications` on). A key the caller does not pass is an error.
+  `notifications` on). A key the caller does not pass is an error. In a
+  built-in plugin's files the keys are the plugin's own capabilities (the
+  push parts of the notifications plugin).
 
 - **Named tokens** `__WEAR_TOKEN_<NAME>__` are replaced with text computed in
   TypeScript: values the CLI also uses (routes, limits, environment names,
   the bridge version in `bootstrap.js`) and text generated from tables (the
   vectors of the Wear OS path icons). A token without a value is an error.
+  In a built-in plugin's files a token stands for another file of the same
+  plugin (the phone link's codec, `src/plugins/resolved.ts`).
 
 A Kotlin file declares `package wearjs.shell` (or `wearjs.app`,
 `wearjs.phone`) on its first line; the generators keep it. The watch app's

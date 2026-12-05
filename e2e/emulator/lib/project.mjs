@@ -47,6 +47,7 @@ export function createProject(
 ) {
   const dir = path.join(scratch, name)
   if (reuse && fs.existsSync(path.join(dir, 'platforms/wearos'))) {
+    listPlugins(dir)
     if (probe) copyProbe(dir)
     return { ...describe(dir), reused: true }
   }
@@ -58,8 +59,27 @@ export function createProject(
   for (const [link, from] of Object.entries(LINKS)) {
     fs.symlinkSync(path.join(repoRoot, from), path.join(scope, link), 'dir')
   }
+  listPlugins(dir)
   if (probe) copyProbe(dir)
   return describe(dir)
+}
+
+/**
+ * The linked plugin packages as dependencies in the project's package.json,
+ * as an app that uses them lists them: `wear sync` reads a plugin's native
+ * code from the packages among the dependencies.
+ */
+function listPlugins(dir) {
+  const file = path.join(dir, 'package.json')
+  const manifest = fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, 'utf8'))
+    : { name: path.basename(dir), private: true }
+  for (const [link, from] of Object.entries(LINKS)) {
+    if (!link.startsWith('plugin-')) continue
+    const own = JSON.parse(fs.readFileSync(path.join(repoRoot, from, 'package.json'), 'utf8'))
+    manifest.dependencies = { ...manifest.dependencies, [own.name]: own.version }
+  }
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
 function copyProbe(dir) {

@@ -8,18 +8,18 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The model: no Android classes, so it runs in plain JVM tests (org.json only). */
 export const wearSpeechModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/speech/wearos/WearSpeechModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('speech', 'wearos/WearSpeechModel.kt'), packageName)
 
 export const wearSpeechModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/speech/wearos/tests/WearSpeechModelTest.kt'),
+    readRepoPluginFile('speech', 'wearos/tests/WearSpeechModelTest.kt'),
     packageName,
   )
 
 /** The source behind the `Speech` handler: TextToSpeech, AudioTrack tones and audio focus. */
 export const wearSpeechKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/speech/wearos/WearSpeechSource.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('speech', 'wearos/WearSpeechSource.kt'), packageName)

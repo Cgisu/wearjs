@@ -1,12 +1,11 @@
 import { code, markdownTable } from './markdown'
-import { BUILTIN_CAPABILITIES, type CapabilityKey } from './plugins/builtin'
-import { HEALTH } from './plugins/builtin/health'
-import { LOCATION } from './plugins/builtin/location'
-import { MOTION } from './plugins/builtin/motion'
-import { NOTIFICATIONS } from './plugins/builtin/notifications'
-import { SESSIONS } from './plugins/builtin/sessions'
-import { SIGN_IN } from './plugins/builtin/sign-in'
-import type { ConfigKeySpec, WearPluginDescriptor } from './plugins/descriptor'
+import {
+  BUILTIN_CAPABILITIES,
+  type CapabilityKey,
+  type EmbeddedDescriptor,
+} from './plugins/builtin'
+import { BUILTIN_DESCRIPTORS } from './plugins/builtin.generated'
+import type { ConfigKeySpec } from './plugins/descriptor'
 
 /**
  * `wear.config.json` described as data. The JSON Schema, the generated
@@ -15,7 +14,9 @@ import type { ConfigKeySpec, WearPluginDescriptor } from './plugins/descriptor'
  * and `WearConfig` disagree. Plain data with no dependency on the generators.
  *
  * The capability flags and the keys a plugin reads come from the built-in
- * plugin descriptors (plugins/builtin.ts); this tree places them.
+ * plugin descriptors, embedded from the plugin packages (plugins/builtin.ts),
+ * so they are described and checked whether a package is installed or not;
+ * this tree places them.
  */
 
 export type FieldType = 'string' | 'integer' | 'boolean' | 'object' | 'string[]'
@@ -50,7 +51,7 @@ type PluginField<C> = {
 }
 
 /** The spec entry of a key a built-in plugin declares. */
-const pluginKey = <D extends WearPluginDescriptor, const P extends string>(
+const pluginKey = <D extends EmbeddedDescriptor, const P extends string>(
   descriptor: D,
   path: P & ConfigPathsOf<D>,
 ): PluginField<Extract<ConfigKeysOf<D>, { readonly path: P }>> => {
@@ -61,6 +62,13 @@ const pluginKey = <D extends WearPluginDescriptor, const P extends string>(
     Object.entries(entry).filter(([key]) => !omitted.has(key as keyof ConfigKeySpec)),
   ) as PluginField<Extract<ConfigKeysOf<D>, { readonly path: P }>>
 }
+
+const HEALTH = BUILTIN_DESCRIPTORS.health.descriptor
+const LOCATION = BUILTIN_DESCRIPTORS.location.descriptor
+const MOTION = BUILTIN_DESCRIPTORS.motion.descriptor
+const NOTIFICATIONS = BUILTIN_DESCRIPTORS.notifications.descriptor
+const SESSIONS = BUILTIN_DESCRIPTORS.sessions.descriptor
+const SIGN_IN = BUILTIN_DESCRIPTORS['sign-in'].descriptor
 
 /** The flag of a built-in capability: off unless its descriptor says otherwise. */
 interface CapabilityField {

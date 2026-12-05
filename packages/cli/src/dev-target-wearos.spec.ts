@@ -16,6 +16,7 @@ import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { DEV_CONFIG, devConfigShellCommand } from './platforms/wearos-devchannel'
 import { GRADLE_WRAPPER_ARGS } from './platforms/wearos'
+import { installWorkspacePlugins } from '../test/workspace-plugins'
 
 const PREVIEW_ENTRY = path.resolve(__dirname, '../../preview/src/index.ts')
 const WAIT = 20000
@@ -43,6 +44,7 @@ describe('the generated Wear OS shell', () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-wearos-shell-'))
     initProject({ projectDir: dir, appName: 'Dev', appId: APP_ID })
+    installWorkspacePlugins(dir)
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
   })
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))

@@ -7,18 +7,18 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The model: no Android classes, so it runs in plain JVM tests (org.json only). */
 export const wearLocationModelKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/location/wearos/WearLocationModel.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('location', 'wearos/WearLocationModel.kt'), packageName)
 
 export const wearLocationModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/location/wearos/tests/WearLocationModelTest.kt'),
+    readRepoPluginFile('location', 'wearos/tests/WearLocationModelTest.kt'),
     packageName,
   )
 
 /** The fused location provider source: permission, one-shot fixes, updates that follow the app's phase. */
 export const wearLocationKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/location/wearos/WearLocationSource.kt'), packageName)
+  withKotlinPackage(readRepoPluginFile('location', 'wearos/WearLocationSource.kt'), packageName)

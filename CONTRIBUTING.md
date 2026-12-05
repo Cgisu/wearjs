@@ -23,7 +23,9 @@ Node 20+ and pnpm 10+ required. `wear doctor` (from
   real files under `native/` (see its README); QuickJS is vendored under
   `assets/quickjs` (see PROVENANCE.md)
 - `packages/plugins/*` — cross-platform plugin packages (bridge-first; the
-  README method table is the native handler spec)
+  README method table is the native handler spec). Each carries its native
+  half under `native/` and `wear-plugin.json`, the descriptor of what it adds
+  to a project; after changing a descriptor, run `pnpm reference`
 
 ## Workflow
 

@@ -1,0 +1,30 @@
+{
+  "descriptor": 1,
+  "name": "Buttons",
+  "capabilities": [
+    {
+      "key": "buttons",
+      "description": "Presses of the watch's multifunction buttons through @wearjs/plugin-buttons, while the script listens. On Wear OS it adds androidx.wear:wear-input; watchOS gives apps no hardware buttons."
+    }
+  ],
+  "js": { "api": "Buttons", "dev": "DevButtons" },
+  "watchos": {
+    "plugin": "WearButtonsPlugin",
+    "sources": [{ "from": "native/watchos/WearButtonsPlugin.swift" }]
+  },
+  "wearos": {
+    "plugin": "wearjs.shell.WearButtonsPlugin",
+    "sources": [
+      { "from": "native/wearos/WearButtonsPlugin.kt" },
+      { "from": "native/wearos/WearButtonsModel.kt" },
+      { "from": "native/wearos/WearButtonsSource.kt" }
+    ],
+    "tests": [{ "from": "native/wearos/tests/WearButtonsModelTest.kt" }],
+    "dependencies": [
+      {
+        "notation": "androidx.wear:wear-input:1.2.0",
+        "comment": "Buttons plugin: which multifunction buttons the watch has, and where."
+      }
+    ]
+  }
+}

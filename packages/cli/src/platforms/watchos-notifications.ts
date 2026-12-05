@@ -6,9 +6,9 @@
  * launches the app arrives before the view starts the runtime.
  */
 
-import { renderNativeFile } from './native-files'
+import { renderRepoPluginFile } from './native-files'
 
 export const wearNotificationsSwift = (push: boolean): string =>
-  renderNativeFile('plugins/notifications/watchos/WearNotifications.swift', {
+  renderRepoPluginFile('notifications', 'watchos/WearNotifications.swift', {
     flags: { push: Boolean(push) },
   })

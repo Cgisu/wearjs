@@ -1,7 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { loadConfig } from '../config'
-import { cliPlugins } from '../plugins/builtin'
+import { discoverPlugins } from '../plugins/discover'
 import { applyShell } from './shell'
 import { getPlatformDefinition, PlatformContext, PlatformDefinition } from '../platforms'
 
@@ -15,7 +15,7 @@ export const platformContext = (
   projectDir,
   config: loadConfig(projectDir),
   platformDir: platformDirFor(projectDir, definition.name),
-  plugins: cliPlugins(),
+  plugins: discoverPlugins(projectDir),
 })
 
 export interface AddResult {

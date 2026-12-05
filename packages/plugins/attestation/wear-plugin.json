@@ -1,0 +1,39 @@
+{
+  "descriptor": 1,
+  "name": "Attestation",
+  "capabilities": [
+    {
+      "key": "attestation",
+      "description": "Evidence for the app's own server through @wearjs/plugin-attestation; nothing is verified on the watch. On watchOS App Attest keys, attestations and assertions and DeviceCheck tokens (DeviceCheck framework, no entitlement); on Wear OS Play Integrity standard requests (com.google.android.play:integrity)."
+    }
+  ],
+  "js": { "api": "Attestation", "dev": "DevAttestation" },
+  "watchos": {
+    "$comment": "No entitlement: the app uses the sandbox App Attest service in development and the production service once distributed.",
+    "plugin": "WearAttestationPlugin",
+    "sources": [
+      { "from": "native/watchos/WearAttestationPlugin.swift" },
+      { "from": "native/watchos/WearAttestation.swift" }
+    ]
+  },
+  "wearos": {
+    "plugin": "wearjs.shell.WearAttestationPlugin",
+    "sources": [
+      { "from": "native/wearos/WearAttestationPlugin.kt" },
+      { "from": "native/wearos/WearAttestationModel.kt" },
+      { "from": "native/wearos/WearAttestationSource.kt" }
+    ],
+    "tests": [{ "from": "native/wearos/tests/WearAttestationModelTest.kt" }],
+    "dependencies": [
+      {
+        "$comment": "Play Integrity library: standard requests.",
+        "notation": "com.google.android.play:integrity:1.6.0",
+        "comment": "Attestation plugin: Play Integrity standard requests (a token provider,\nthen one token for each request the app's server protects)."
+      },
+      {
+        "notation": "androidx.fragment:fragment:1.8.5",
+        "comment": "play-services-basement brings Fragment 1.1.0, which release lint rejects next\nto Activity 1.9 (InvalidFragmentVersionForActivityResult)."
+      }
+    ]
+  }
+}

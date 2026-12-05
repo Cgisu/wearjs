@@ -14,7 +14,7 @@ import {
   NO_PHONE_NOTE,
   phoneVersionCode,
 } from './platforms/wearos'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { installWorkspacePlugins, workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withPhone = { ...base, capabilities: { phoneLink: true } }
@@ -520,6 +520,7 @@ describe('phoneLink run plan on Wear OS', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-phonelink-run-'))
     initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+    installWorkspacePlugins(dir)
     if (flag) writeConfig(dir, { ...loadConfig(dir), capabilities: { phoneLink: true } })
     addPlatform(dir, 'wearos')
     return dir
@@ -629,6 +630,7 @@ describe('phoneLink capability through add and sync', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-phonelink-'))
     initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+    installWorkspacePlugins(dir)
     return dir
   }
   const exists = (dir: string, file: string): boolean =>

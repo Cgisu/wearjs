@@ -1,7 +1,8 @@
 # @wearjs/plugin-haptics
 
-Haptic feedback on the watch. Each shell registers the native handler by
-default (`capabilities.haptics`).
+Haptic feedback on the watch. With this package in the app's
+`dependencies`, each shell registers the native handler by default
+(`capabilities.haptics`); the handler is in the package's `native/` folder.
 
 ```ts
 import { Haptics } from '@wearjs/plugin-haptics'

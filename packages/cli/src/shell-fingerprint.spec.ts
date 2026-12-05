@@ -15,13 +15,14 @@ import {
   shellFingerprint,
 } from './platforms/shell-fingerprint'
 import { encodePng } from './platforms/icon'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { installWorkspacePlugins, workspacePlugins } from '../test/workspace-plugins'
 
 const sha256 = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
 
 const makeProject = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-fingerprint-'))
   initProject({ projectDir: dir, appName: 'Fingerprint', appId: 'com.example.fingerprint' })
+  installWorkspacePlugins(dir)
   return dir
 }
 

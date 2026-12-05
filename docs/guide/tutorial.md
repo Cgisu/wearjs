@@ -289,7 +289,7 @@ The Finish handler writes the store and goes back. The two changes reach the scr
 
 ## Step 5: storage
 
-`@wearjs/plugin-storage` keeps strings under keys. `whenever` saves the list when it changes, and `restore` loads it. Calling `restore` from the home screen's `onEnter` means the screen is drawn first and draws again when the saved list arrives. Storage is on by default (`capabilities.storage`), so `wear.config.json` does not change.
+`@wearjs/plugin-storage` keeps strings under keys. `whenever` saves the list when it changes, and `restore` loads it. Calling `restore` from the home screen's `onEnter` means the screen is drawn first and draws again when the saved list arrives. Storage is on by default when its package is a dependency (`capabilities.storage`), so `wear.config.json` does not change.
 
 ```js file=app/store.js
 import { createStore } from '@wearjs/wearx'

@@ -6,6 +6,6 @@
  * JavaScript side converts it.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
-export const wearMotionSwift = readNativeFile('plugins/motion/watchos/WearMotion.swift')
+export const wearMotionSwift = readRepoPluginFile('motion', 'watchos/WearMotion.swift')

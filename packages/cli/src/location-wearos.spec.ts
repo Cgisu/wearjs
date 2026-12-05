@@ -1,5 +1,4 @@
 import { getPlatformDefinition } from './platforms'
-import { PLAY_SERVICES_LOCATION_VERSION } from './platforms/wearos'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
@@ -94,9 +93,8 @@ describe('location capability on, Wear OS', () => {
   })
 
   it('depends on the fused location provider', () => {
-    expect(PLAY_SERVICES_LOCATION_VERSION).toBe('21.3.0')
     expect(text(files, GRADLE)).toContain(
-      `implementation 'com.google.android.gms:play-services-location:${PLAY_SERVICES_LOCATION_VERSION}'`,
+      "implementation 'com.google.android.gms:play-services-location:21.3.0'",
     )
     expect(text(files, GRADLE)).not.toContain('kotlinx-coroutines-play-services')
   })

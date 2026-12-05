@@ -1,5 +1,4 @@
 import { getPlatformDefinition } from './platforms'
-import { WEAR_INPUT_VERSION } from './platforms/wearos'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
@@ -69,9 +68,8 @@ describe('buttons capability on, Wear OS', () => {
     }
     expect(files.some(f => f.path === `${TESTS}WearButtonsModelTest.kt`)).toBe(true)
     expect(text(files, 'app/build.gradle')).toContain(
-      `implementation 'androidx.wear:wear-input:${WEAR_INPUT_VERSION}'`,
+      "implementation 'androidx.wear:wear-input:1.2.0'",
     )
-    expect(WEAR_INPUT_VERSION).toBe('1.2.0')
   })
 
   it('registers the handler from its own file and detaches it with the activity', () => {

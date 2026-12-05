@@ -18,7 +18,21 @@ import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-fi
 export const PHONE_PACKAGE = 'wearjs.phone'
 
 /** The Data Layer client library, which the phone-link plugin's descriptor declares. */
-export { WEARABLE_VERSION } from '../plugins/builtin/phone-link'
+const WEARABLE = 'com.google.android.gms:play-services-wearable'
+
+/**
+ * The version of the Data Layer client library the plugin's descriptor
+ * declares for the watch app; the phone module builds with the same one.
+ */
+export const wearableVersion = (plugin: Pick<ResolvedPlugin, 'descriptor' | 'package'>): string => {
+  const notation = plugin.descriptor.wearos?.dependencies?.find(dependency =>
+    dependency.notation.startsWith(`${WEARABLE}:`),
+  )?.notation
+  if (notation === undefined) {
+    throw new Error(`${plugin.package} declares no ${WEARABLE} dependency for the phone module`)
+  }
+  return notation.slice(WEARABLE.length + 1)
+}
 
 /** Compose BOM of the phone module (Compose 1.7 line, built with Kotlin 1.9). */
 export const PHONE_COMPOSE_BOM = '2024.10.01'

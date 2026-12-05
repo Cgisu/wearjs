@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_SPEC, specAt } from '../config-spec'
@@ -9,28 +10,75 @@ import {
 } from '../platforms/capabilities'
 import {
   BUILTIN_CAPABILITIES,
+  BUILTIN_PACKAGES,
   BUILTIN_PLUGINS,
   pluginCapability,
   pluginSlug,
   type BuiltinPlugin,
 } from './builtin'
-import { NOTIFICATIONS } from './builtin/notifications'
+import { BUILTIN_DESCRIPTORS } from './builtin.generated'
 import { descriptorNativeFiles, entryGroup } from './contributions'
 import type { WearPluginDescriptor, When } from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
 import { pluginFilePath, readPluginFile } from './resolved'
-import { workspacePlugins } from '../../test/workspace-plugins'
+import { COMMENT } from './validate'
+import { PLUGINS_DIR, workspacePlugins } from '../../test/workspace-plugins'
 
 /**
- * The built-in descriptors are data the CLI renders project files and its
- * capability tables from. These checks hold them to the rules a descriptor
- * file will be validated against, and to the code and packages they describe.
+ * The built-in descriptors are the `wear-plugin.json` files of the plugin
+ * packages, which the CLI renders project files from, and the part of them it
+ * embeds (builtin.generated.ts), which its capability tables are derived
+ * from. These checks hold them to the code and packages they describe.
  */
 
-const PLUGINS_DIR = path.join(__dirname, '..', '..', '..', 'plugins')
-
 const plugins: readonly BuiltinPlugin[] = BUILTIN_PLUGINS
+/** The descriptor files, read and checked the way discovery reads them. */
+const files = workspacePlugins()
 const ALL_KEYS = BUILTIN_CAPABILITIES.map(capability => capability.key as string)
+
+/** A value without its notes for the reader. */
+const withoutComments = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutComments)
+    : typeof value === 'object' && value !== null
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([key]) => key !== COMMENT)
+            .map(([key, item]) => [key, withoutComments(item)]),
+        )
+      : value
+
+/** The embedded part of each descriptor file, as builtin.generated.ts holds it. */
+const embedded = (): Record<string, BuiltinPlugin> =>
+  Object.fromEntries(
+    files.map(plugin => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { $schema, watchos, wearos, ...rest } = plugin.descriptor
+      return [
+        pluginSlug(plugin),
+        {
+          package: plugin.package,
+          descriptor: withoutComments(rest) as BuiltinPlugin['descriptor'],
+        },
+      ]
+    }),
+  )
+
+/** Formats TypeScript with the repository's prettier configuration (an ES module, so in a child process). */
+const formatTs = (file: string, text: string): string =>
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import * as prettier from 'prettier'
+      let input = ''
+      for await (const chunk of process.stdin) input += chunk
+      const options = (await prettier.resolveConfig(${JSON.stringify(file)})) ?? {}
+      process.stdout.write(await prettier.format(input, { ...options, filepath: ${JSON.stringify(file)} }))`,
+    ],
+    { cwd: path.join(__dirname, '..', '..', '..', '..'), input: text, encoding: 'utf8' },
+  )
 
 /** Every condition anywhere in a descriptor: the values of its `when` and `requiredWhen` keys. */
 const conditions = (descriptor: WearPluginDescriptor): When[] => {
@@ -134,7 +182,7 @@ describe('the built-in plugin table', () => {
   })
 
   it('has conditions that name only what the descriptor declares', () => {
-    for (const plugin of plugins) {
+    for (const plugin of files) {
       const { descriptor } = plugin
       const own = descriptor.capabilities.map(c => c.key as string)
       const keys = (descriptor.config ?? []).map(key => key.path as string)
@@ -150,7 +198,7 @@ describe('the built-in plugin table', () => {
         expect([descriptor.name, leaf, known]).toEqual([descriptor.name, leaf, true])
       }
     }
-    expect(conditions(NOTIFICATIONS).length).toBeGreaterThan(0)
+    expect(conditions(BUILTIN_DESCRIPTORS.notifications.descriptor).length).toBeGreaterThan(0)
   })
 
   it('has configuration keys under the platform sections, with a requirement where a message is given', () => {
@@ -163,7 +211,7 @@ describe('the built-in plugin table', () => {
   })
 
   it('has comments that an XML comment and a Gradle line comment can hold', () => {
-    const comments = plugins.flatMap(({ descriptor }) =>
+    const comments = files.flatMap(({ descriptor }) =>
       [
         ...(descriptor.wearos?.permissions ?? []),
         ...(descriptor.wearos?.queries ?? []),
@@ -188,7 +236,7 @@ describe('the order tables of the project-file lists', () => {
   })
 
   it('have a place for every capability a built-in plugin lists entries under', () => {
-    for (const plugin of plugins) {
+    for (const plugin of files) {
       for (const [list, items] of listEntries(plugin.descriptor)) {
         for (const item of items) {
           const group = entryGroup(plugin.descriptor, (item as { when?: When }).when)
@@ -205,7 +253,7 @@ describe('the order tables of the project-file lists', () => {
   it('name no capability that has no entries in the list', () => {
     for (const [list, order] of Object.entries(LIST_ORDER) as [ListName, readonly string[]][]) {
       const groups = new Set(
-        plugins.flatMap(plugin =>
+        files.flatMap(plugin =>
           (listEntries(plugin.descriptor).find(([name]) => name === list)?.[1] ?? []).map(item =>
             entryGroup(plugin.descriptor, (item as { when?: When }).when),
           ),
@@ -213,7 +261,7 @@ describe('the order tables of the project-file lists', () => {
       )
       // The file lists also hold the host features' files, which have their own requests.
       const hosts = new Set(
-        plugins.flatMap(plugin =>
+        files.flatMap(plugin =>
           [
             ...(list === 'watchosFiles' ? (plugin.descriptor.watchos?.hostFeatures ?? []) : []),
             ...(list === 'wearosFiles' ? (plugin.descriptor.wearos?.hostFeatures ?? []) : []),
@@ -227,19 +275,85 @@ describe('the order tables of the project-file lists', () => {
   })
 })
 
+describe('the descriptor files of the plugin packages', () => {
+  it('are named by each package and published with its native folder', () => {
+    for (const name of BUILTIN_PACKAGES) {
+      const dir = path.join(PLUGINS_DIR, pluginSlug({ package: name }))
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as {
+        files: string[]
+        wearjs: { plugin: string }
+      }
+      expect([name, manifest.wearjs, manifest.files]).toEqual([
+        name,
+        { plugin: './wear-plugin.json' },
+        ['dist', 'native', 'wear-plugin.json'],
+      ])
+    }
+    expect(files.map(plugin => plugin.package)).toEqual([...BUILTIN_PACKAGES])
+  })
+
+  it('match the embedded reference data (UPDATE_REFERENCE=1 rewrites builtin.generated.ts)', () => {
+    const data = embedded()
+    if (process.env.UPDATE_REFERENCE === '1') {
+      const file = path.join(__dirname, 'builtin.generated.ts')
+      const text = `/**
+ * Generated by \`pnpm reference\` from the wear-plugin.json of each built-in
+ * plugin package, in the order of the built-in table: the part of each
+ * descriptor the CLI carries itself (builtin.ts). plugins/builtin.spec.ts
+ * compares it with the files.
+ */
+export const BUILTIN_DESCRIPTORS = ${JSON.stringify(data, null, 2)} as const
+`
+      fs.writeFileSync(file, formatTs(file, text))
+    }
+    expect(JSON.parse(JSON.stringify(BUILTIN_DESCRIPTORS))).toEqual(data)
+    expect(Object.keys(BUILTIN_DESCRIPTORS)).toEqual(
+      BUILTIN_PACKAGES.map(name => pluginSlug({ package: name })),
+    )
+  })
+})
+
 describe('the native files of the descriptors', () => {
-  it('exist in the plugin folder', () => {
-    for (const plugin of workspacePlugins()) {
+  it('exist in the plugin package', () => {
+    for (const plugin of files) {
       for (const file of descriptorNativeFiles(plugin)) {
-        expect(file.startsWith(`${plugin.dir}${path.sep}`)).toBe(true)
+        expect(file.startsWith(`${plugin.dir}${path.sep}native${path.sep}`)).toBe(true)
         expect([file, fs.existsSync(file)]).toEqual([file, true])
       }
     }
-    expect(() => pluginFilePath(workspacePlugins()[0], 'watchos/X.swift')).toThrow('native/')
+    expect(() => pluginFilePath(files[0], 'watchos/X.swift')).toThrow('native/')
+    expect(() => pluginFilePath(files[0], 'native/../package.json')).toThrow('native/')
+  })
+
+  it('are all a package has in its native folder, apart from the files the CLI reads by name', () => {
+    // The phone link's watch source embeds its codec, which the CLI also
+    // copies into the iPhone and phone sides.
+    const byName = new Set(
+      fs
+        .readdirSync(path.join(__dirname, '..', 'platforms'))
+        .filter(module => module.endsWith('.ts') && !module.endsWith('.spec.ts'))
+        .map(module => path.join(__dirname, '..', 'platforms', module))
+        .concat(path.join(__dirname, 'resolved.ts'))
+        .flatMap(module => [...fs.readFileSync(module, 'utf8').matchAll(/'(native\/[^']+)'/g)])
+        .map(match => match[1]),
+    )
+    const all = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+        const full = path.join(dir, entry.name)
+        return entry.isDirectory() ? all(full) : [full]
+      })
+    for (const plugin of files) {
+      const named = new Set(descriptorNativeFiles(plugin))
+      for (const from of byName) {
+        if (fs.existsSync(pluginFilePath(plugin, from))) named.add(pluginFilePath(plugin, from))
+      }
+      const unnamed = all(path.join(plugin.dir, 'native')).filter(file => !named.has(file))
+      expect([plugin.package, unnamed]).toEqual([plugin.package, []])
+    }
   })
 
   it('declare the class of each manifest component in the plugin sources', () => {
-    for (const plugin of workspacePlugins()) {
+    for (const plugin of files) {
       const sources = (plugin.descriptor.wearos?.sources ?? [])
         .map(file => readPluginFile(plugin, file.from))
         .join('\n')
@@ -294,6 +408,18 @@ describe('the tables derived from the descriptors', () => {
       workspacePlugins(),
     )
     expect([pushed.push, pushed.notifications]).toEqual([true, true])
+  })
+
+  it('take a default only for a plugin package the project has', () => {
+    const minimal = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+    const none = resolveCapabilities(minimal, [])
+    expect([none.haptics, none.storage]).toEqual([false, false])
+    const storageOnly = resolveCapabilities(minimal, [{ package: '@wearjs/plugin-storage' }])
+    expect([storageOnly.haptics, storageOnly.storage]).toEqual([false, true])
+    // A flag the configuration sets is taken as it is.
+    expect(resolveCapabilities({ ...minimal, capabilities: { haptics: true } }, []).haptics).toBe(
+      true,
+    )
   })
 
   it('map every plugin that is off to its own capability', () => {

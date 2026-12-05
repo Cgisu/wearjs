@@ -9,8 +9,9 @@
  * nothing in this file prints them, and nothing is verified here.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
-export const wearAttestationSwift = readNativeFile(
-  'plugins/attestation/watchos/WearAttestation.swift',
+export const wearAttestationSwift = readRepoPluginFile(
+  'attestation',
+  'watchos/WearAttestation.swift',
 )

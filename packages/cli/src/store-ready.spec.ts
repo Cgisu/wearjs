@@ -10,10 +10,12 @@ import { getPlatformDefinition } from './platforms'
 import { crc32, defaultIconPng, encodePng, inspectPng } from './platforms/icon'
 import { GRADLE_WRAPPER_ARGS, gradleSteps } from './platforms/wearos'
 import { spawnPlan } from './exec'
+import { installWorkspacePlugins } from '../test/workspace-plugins'
 
 const makeProject = (change?: (c: ReturnType<typeof loadConfig>) => void): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-store-'))
   initProject({ projectDir: dir, appName: 'My Watch App', appId: 'com.example.mywatch' })
+  installWorkspacePlugins(dir)
   fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
   if (change) {
     const config = loadConfig(dir)

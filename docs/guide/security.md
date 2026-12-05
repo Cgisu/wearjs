@@ -30,7 +30,7 @@ A wildcard `*.example.org` matches subdomains and not `example.org` itself. List
 
 ## Capabilities
 
-A native handler, and the permission or manifest entry it needs, is generated only for an enabled capability. A call to a plugin whose capability is off fails; it does not fall back to anything.
+A native handler, and the permission or manifest entry it needs, is generated only for an enabled capability whose plugin package is a dependency of the project. A call to a plugin whose capability is off fails; it does not fall back to anything. The defaults of `haptics` and `storage` hold only when their packages are dependencies.
 
 | Capability                   | Default | What it adds to the generated projects                                                                                                                                                        |
 | ---------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

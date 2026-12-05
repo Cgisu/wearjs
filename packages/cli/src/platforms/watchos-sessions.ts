@@ -5,6 +5,6 @@
  * runtime: the session outlives a replaced script.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
-export const wearSessionsSwift = readNativeFile('plugins/sessions/watchos/WearSessions.swift')
+export const wearSessionsSwift = readRepoPluginFile('sessions', 'watchos/WearSessions.swift')

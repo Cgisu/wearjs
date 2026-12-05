@@ -5,10 +5,10 @@
  * macOS driver; the source holds HealthKit itself.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
 /** Names, units, value shapes and the workout state machine; no HealthKit. */
-export const wearHealthModelSwift = readNativeFile('plugins/health/watchos/WearHealthModel.swift')
+export const wearHealthModelSwift = readRepoPluginFile('health', 'watchos/WearHealthModel.swift')
 
 /** HealthKit authorization, workout session and builder, anchored queries, recovery. */
-export const wearHealthSwift = readNativeFile('plugins/health/watchos/WearHealth.swift')
+export const wearHealthSwift = readRepoPluginFile('health', 'watchos/WearHealth.swift')

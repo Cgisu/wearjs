@@ -7,7 +7,7 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, renderRepoPluginFile, withKotlinPackage } from './native-files'
 
 /**
  * The pending list, the notification JSON and the buffer of chosen actions.
@@ -15,14 +15,14 @@ import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-fi
  */
 export const wearNotificationsStoreKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/notifications/wearos/WearNotificationsStore.kt'),
+    readRepoPluginFile('notifications', 'wearos/WearNotificationsStore.kt'),
     packageName,
   )
 
 /** JVM tests of the store and the buffer. */
 export const wearNotificationsStoreTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/notifications/wearos/tests/WearNotificationsStoreTest.kt'),
+    readRepoPluginFile('notifications', 'wearos/tests/WearNotificationsStoreTest.kt'),
     packageName,
   )
 
@@ -32,7 +32,7 @@ export const wearNotificationsStoreTestKt = (packageName: string = SHELL_PACKAGE
  */
 export const wearNotificationsKt = (packageName: string = SHELL_PACKAGE, push = false): string =>
   withKotlinPackage(
-    renderNativeFile('plugins/notifications/wearos/WearNotifications.kt', {
+    renderRepoPluginFile('notifications', 'wearos/WearNotifications.kt', {
       flags: { push: Boolean(push) },
     }),
     packageName,

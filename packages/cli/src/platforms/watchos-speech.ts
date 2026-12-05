@@ -6,6 +6,6 @@
  * playback, mode voicePrompt, ducking other audio.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
-export const wearSpeechSwift = readNativeFile('plugins/speech/watchos/WearSpeech.swift')
+export const wearSpeechSwift = readRepoPluginFile('speech', 'watchos/WearSpeech.swift')

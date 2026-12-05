@@ -18,7 +18,7 @@ import type { UnloweredClass } from '../lowering'
 import { getPlatformDefinition } from '../platforms'
 import { resolveCapabilities } from '../platforms/capabilities'
 import type { ShellCapabilities } from '../platforms/capabilities'
-import { cliPlugins } from '../plugins/builtin'
+import { discoverPlugins } from '../plugins/discover'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
 import { applyShell, writeIfChanged } from './shell'
 
@@ -86,7 +86,7 @@ export const bundleDefine = (
 /** The capabilities a development bundle declares, or none when the project has no valid config. */
 export function devCapabilities(projectDir: string): ShellCapabilities | undefined {
   try {
-    return resolveCapabilities(loadConfig(projectDir), cliPlugins())
+    return resolveCapabilities(loadConfig(projectDir), discoverPlugins(projectDir))
   } catch {
     return undefined
   }

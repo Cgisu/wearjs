@@ -9,24 +9,24 @@
  */
 
 import { SHELL_PACKAGE } from './wearos-kotlin'
-import { readNativeFile, withKotlinPackage } from './native-files'
+import { readRepoPluginFile, withKotlinPackage } from './native-files'
 
 /** The model: no Android classes, so it runs in plain JVM tests (org.json only). */
 export const wearAttestationModelKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/attestation/wearos/WearAttestationModel.kt'),
+    readRepoPluginFile('attestation', 'wearos/WearAttestationModel.kt'),
     packageName,
   )
 
 export const wearAttestationModelTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/attestation/wearos/tests/WearAttestationModelTest.kt'),
+    readRepoPluginFile('attestation', 'wearos/tests/WearAttestationModelTest.kt'),
     packageName,
   )
 
 /** The source behind the `Attestation` handler: Play Integrity standard requests. */
 export const wearAttestationKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(
-    readNativeFile('plugins/attestation/wearos/WearAttestationSource.kt'),
+    readRepoPluginFile('attestation', 'wearos/WearAttestationSource.kt'),
     packageName,
   )

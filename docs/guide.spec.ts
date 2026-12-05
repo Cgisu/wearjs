@@ -643,16 +643,37 @@ describe('tutorial', () => {
 /* The example through the ES5 pipeline                                */
 /* ------------------------------------------------------------------ */
 
-/** Copy a package's sources so the bundler resolves it without a build. */
+/**
+ * Copy a package's sources so the bundler resolves it without a build. A
+ * plugin package also keeps its version, its descriptor and its native
+ * folder, which `wear sync` reads.
+ */
 function stagePackage(project: string, name: string, from: string): void {
   const target = path.join(project, 'node_modules', '@wearjs', name)
   fs.cpSync(path.join(ROOT, 'packages', from, 'src'), target, {
     recursive: true,
     filter: source => !/\.(spec|type-test)\.ts$/.test(source),
   })
+  const source = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'packages', from, 'package.json'), 'utf8'),
+  ) as { version: string; wearjs?: { plugin: string } }
+  if (source.wearjs !== undefined) {
+    fs.cpSync(path.join(ROOT, 'packages', from, 'native'), path.join(target, 'native'), {
+      recursive: true,
+    })
+    fs.copyFileSync(
+      path.join(ROOT, 'packages', from, 'wear-plugin.json'),
+      path.join(target, 'wear-plugin.json'),
+    )
+  }
   fs.writeFileSync(
     path.join(target, 'package.json'),
-    JSON.stringify({ name: `@wearjs/${name}`, version: '0.0.0', main: 'index.ts' }),
+    JSON.stringify({
+      name: `@wearjs/${name}`,
+      version: source.wearjs === undefined ? '0.0.0' : source.version,
+      main: 'index.ts',
+      ...(source.wearjs === undefined ? {} : { wearjs: source.wearjs }),
+    }),
   )
 }
 
@@ -1508,9 +1529,14 @@ function messageCorpus(): string {
         ? listFiles(root, file => /\.(ts|vue)$/.test(file) && !/\.(spec|type-test)\.ts$/.test(file))
         : [],
     ),
-    // The shells' sources, as real files.
-    ...listFiles(path.join(ROOT, 'packages', 'cli', 'native'), file =>
-      /\.(swift|kt|c|h|js|xml)$/.test(file),
+    // The shells' sources and the plugins' native sources, as real files.
+    ...[
+      path.join(ROOT, 'packages', 'cli', 'native'),
+      ...fs
+        .readdirSync(path.join(ROOT, 'packages', 'plugins'))
+        .map(name => path.join(ROOT, 'packages', 'plugins', name, 'native')),
+    ].flatMap(root =>
+      fs.existsSync(root) ? listFiles(root, file => /\.(swift|kt|c|h|js|xml)$/.test(file)) : [],
     ),
   ]
   return files

@@ -5,7 +5,9 @@ import * as path from 'path'
 import type { WearConfig } from './config'
 import { getPlatformDefinition, PLATFORM_NAMES, type GeneratedFile } from './platforms'
 import { encodePng } from './platforms/icon'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { BUILTIN_PACKAGES, pluginSlug } from './plugins/builtin'
+import { discoverPlugins } from './plugins/discover'
+import { PLUGINS_DIR } from '../test/workspace-plugins'
 
 /**
  * Golden maps of the shell generators: for each configuration of the matrix
@@ -18,6 +20,11 @@ import { workspacePlugins } from '../test/workspace-plugins'
  * else (project specs, manifests, Gradle scripts, property lists, resources,
  * images, ignore files). `flags` lists the files that are not plain managed
  * files (scaffold, toolRewrites).
+ *
+ * Each project is generated the way `wear sync` generates it: its plugins are
+ * discovered from its package.json and node_modules, where the built-in plugin
+ * packages of the repository are installed (all of them unless a
+ * configuration says otherwise).
  */
 
 const GOLDEN_DIR = path.join(__dirname, '__golden__')
@@ -82,6 +89,8 @@ const base = (): WearConfig => {
 }
 
 interface Setup {
+  /** The plugin packages in the project's dependencies; every built-in one when absent. */
+  packages?: readonly string[]
   /** Files written into the project directory before generating. */
   projectFiles?: Record<string, string | Buffer>
   /** Files written into each platform directory before generating. */
@@ -104,7 +113,14 @@ const opaqueIcon = (): Buffer => encodePng(1024, 1024, Buffer.alloc(1024 * 1024 
 const smallImage = (): Buffer => encodePng(2, 2, Buffer.alloc(2 * 2 * 3, 0x80))
 
 const CONFIGURATIONS: Configuration[] = [
-  { name: 'default', config: base() },
+  // The starter as `wear init` writes it, without a plugin package: no
+  // haptics or storage handler and no VIBRATE permission.
+  { name: 'default', config: base(), packages: [] },
+  {
+    name: 'default-with-haptics-and-storage',
+    config: base(),
+    packages: ['@wearjs/plugin-haptics', '@wearjs/plugin-storage'],
+  },
   { name: 'all-capabilities', config: fixtureConfig() },
   // Each capability alone (push turns notifications on by itself). The
   // single-key cases also reach the cross cases: motion and sessions without
@@ -228,9 +244,29 @@ const writeAll = (dir: string, files: Record<string, string | Buffer> | undefine
   }
 }
 
+/** Lists the packages in the project's package.json and links each into its node_modules. */
+const installPackages = (projectDir: string, packages: readonly string[]): void => {
+  const dependencies: Record<string, string> = {}
+  for (const name of packages) {
+    const source = path.join(PLUGINS_DIR, pluginSlug({ package: name }))
+    const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8')) as {
+      version: string
+    }
+    dependencies[name] = manifest.version
+    const target = path.join(projectDir, 'node_modules', ...name.split('/'))
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.symlinkSync(source, target, 'dir')
+  }
+  fs.writeFileSync(
+    path.join(projectDir, 'package.json'),
+    `${JSON.stringify({ name: 'golden', private: true, dependencies }, null, 2)}\n`,
+  )
+}
+
 const generate = (configuration: Configuration, platform: string): GeneratedFile[] => {
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-golden-'))
   try {
+    installPackages(projectDir, configuration.packages ?? BUILTIN_PACKAGES)
     fs.copyFileSync(
       path.join(FIXTURE_DIR, 'google-services.json'),
       path.join(projectDir, 'google-services.json'),
@@ -240,7 +276,7 @@ const generate = (configuration: Configuration, platform: string): GeneratedFile
     fs.mkdirSync(platformDir, { recursive: true })
     writeAll(platformDir, configuration.platformFiles)
     return getPlatformDefinition(platform).generate({
-      plugins: workspacePlugins(),
+      plugins: discoverPlugins(projectDir),
       projectDir,
       config: configuration.config,
       platformDir,
@@ -305,7 +341,7 @@ describe('golden maps of the generated shells', () => {
 
   it('generates the same output twice', () => {
     for (const platform of PLATFORM_NAMES) {
-      const configuration = CONFIGURATIONS[1]
+      const configuration = CONFIGURATIONS.find(c => c.name === 'all-capabilities') as Configuration
       expect(goldenMap(generate(configuration, platform))).toEqual(
         goldenMap(generate(configuration, platform)),
       )

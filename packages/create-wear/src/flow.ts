@@ -222,19 +222,31 @@ async function answer(
 const quoteDir = (directory: string): string =>
   /[\s"'$`\\]/.test(directory) ? `"${directory.replace(/(["$`\\])/g, '\\$1')}"` : directory
 
-/** The commands to run next, each with what it does. */
+/**
+ * The commands to run next, each with what it does. `pending` are the chosen
+ * watches whose project waits for the install.
+ */
 export function nextLines(
   project: { directory: string; projectDir: string },
-  done: { platforms: readonly PlatformName[]; installed: boolean },
+  done: {
+    platforms: readonly PlatformName[]
+    installed: boolean
+    pending?: readonly PlatformName[]
+  },
   pm: PackageManager,
   cwd: string = process.cwd(),
 ): { command: string; note: string }[] {
   const wear = WEAR_BIN[pm]
+  const pending = done.pending ?? []
   return [
     ...(path.resolve(project.projectDir) === path.resolve(cwd)
       ? []
       : [{ command: `cd ${quoteDir(project.directory)}`, note: '' }]),
     ...(done.installed ? [] : [{ command: `${pm} install`, note: 'install the dependencies' }]),
+    ...pending.map(name => ({
+      command: `${wear} add ${name}`,
+      note: `the ${WATCHES[name].project}, after the install`,
+    })),
     { command: runScript(pm, 'dev'), note: 'preview and inspector in the browser' },
     ...(done.platforms.includes('watchos')
       ? [{ command: `${wear} run watchos`, note: 'simulator or your Apple Watch' }]
@@ -242,7 +254,7 @@ export function nextLines(
     ...(done.platforms.includes('wearos')
       ? [{ command: `${wear} run wearos`, note: 'emulator or your watch' }]
       : []),
-    ...(done.platforms.length === 0
+    ...(done.platforms.length === 0 && pending.length === 0
       ? [{ command: `${wear} add watchos`, note: 'or wearos: the project of a watch' }]
       : []),
     { command: `${wear} doctor`, note: 'check the toolchains' },
@@ -422,8 +434,12 @@ export async function main(
       }
     }
 
+    // The CLI reads the plugins' native code from node_modules: without the
+    // install, a project with plugins gets its watch projects from
+    // `wear add` afterwards, which the closing lines name.
+    const generating = installed || answers.plugins.length === 0
     const generated: PlatformName[] = []
-    for (const name of answers.platforms) {
+    for (const name of generating ? answers.platforms : []) {
       const folder = `platforms/${name}`
       try {
         deps.addPlatform(result.projectDir, name)
@@ -469,7 +485,12 @@ export async function main(
       }
     }
 
-    const next = nextLines(result, { platforms: generated, installed }, pm, cwd)
+    const next = nextLines(
+      result,
+      { platforms: generated, installed, pending: generating ? [] : answers.platforms },
+      pm,
+      cwd,
+    )
     if (!fancy) {
       io.out(
         failures > 0

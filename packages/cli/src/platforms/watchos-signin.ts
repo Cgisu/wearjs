@@ -6,7 +6,7 @@
  * on the watch. Results carry credentials; nothing in this file prints them.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
 /**
  * The source is the same for every project: whether Sign in with Apple is on
@@ -14,4 +14,4 @@ import { readNativeFile } from './native-files'
  * (`WearGenerated.SignIn.appleEnabled`, shell-constants.ts).
  */
 export const wearSignInSwift = (): string =>
-  readNativeFile('plugins/sign-in/watchos/WearSignIn.swift')
+  readRepoPluginFile('sign-in', 'watchos/WearSignIn.swift')

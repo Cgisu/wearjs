@@ -9,7 +9,7 @@ import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
 import { PHONE_LINK_FAILURES } from '../../plugins/phone-link/src/failures'
 import { pickPhysicalPhone, parseDevicectlDevices } from './platforms/watchos-device'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { installWorkspacePlugins, workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withLink = { ...base, capabilities: { phoneLink: true } }
@@ -387,6 +387,7 @@ describe('wear run watchos --device with the phone link', () => {
     try {
       initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
       fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      installWorkspacePlugins(dir)
       const config = loadConfig(dir)
       writeConfig(dir, {
         ...config,
@@ -421,6 +422,7 @@ describe('phone link through add and sync, watchOS', () => {
     try {
       initProject({ projectDir: dir, appName: 'Phone App', appId: 'com.example.phoneapp' })
       fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      installWorkspacePlugins(dir)
       addPlatform(dir, 'watchos')
       expect(exists('Sources/WearPhoneLink.swift')).toBe(false)
       expect(exists('Companion')).toBe(false)

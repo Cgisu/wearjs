@@ -8,6 +8,6 @@
  * requestLocation, whose internal timeout would conflict with timeoutMs.
  */
 
-import { readNativeFile } from './native-files'
+import { readRepoPluginFile } from './native-files'
 
-export const wearLocationSwift = readNativeFile('plugins/location/watchos/WearLocation.swift')
+export const wearLocationSwift = readRepoPluginFile('location', 'watchos/WearLocation.swift')

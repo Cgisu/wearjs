@@ -8,7 +8,7 @@ import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
 import { CONFIG_SPEC, configJsonSchema } from './config-spec'
 import { getPlatformDefinition } from './platforms'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { installWorkspacePlugins, workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
@@ -279,6 +279,7 @@ describe('secureStorage capability', () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-secure-'))
       initProject({ projectDir: dir, appName: 'My Watch App', appId: 'com.example.mywatch' })
       fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log("x")\n')
+      installWorkspacePlugins(dir)
       return dir
     }
     const setFlag = (dir: string, value: boolean): void => {

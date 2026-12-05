@@ -39,8 +39,11 @@ export interface ExtractedSites {
   unreadable: { file: string; line: number }[]
 }
 
-/** The root of the native sources of the shells and of the built-in plugins. */
+/** The root of the native sources of the shells. */
 export const NATIVE_ROOT = path.join(__dirname, '..', 'packages', 'cli', 'native')
+
+/** The folder of the built-in plugin packages; each has its native sources in `native/`. */
+export const PLUGINS_ROOT = path.join(__dirname, '..', 'packages', 'plugins')
 
 /** A table message with each `{name}` placeholder shown as `…`. */
 export const normalizeTemplate = (message: string): string =>
@@ -344,13 +347,17 @@ export function runtimeSources(root = NATIVE_ROOT): ContractSource[] {
 }
 
 /**
- * The sources of plugin `dir` (`packages/cli/native/plugins/<dir>`), and the
+ * The sources of plugin `dir` (`packages/plugins/<dir>/native`), and the
  * runtime files, which hold the handlers of the plugins built into the
  * runtime.
  */
-export function pluginSources(dir: string, root = NATIVE_ROOT): ContractSource[] {
+export function pluginSources(
+  dir: string,
+  root = NATIVE_ROOT,
+  plugins = PLUGINS_ROOT,
+): ContractSource[] {
   const own = (['watchos', 'wearos'] as const).flatMap(platform =>
-    nativeFiles(path.join(root, 'plugins', dir, platform)).map(file => ({
+    nativeFiles(path.join(plugins, dir, 'native', platform)).map(file => ({
       platform,
       file,
       scope: 'plugin' as const,
@@ -412,7 +419,9 @@ export function checkNativeSites(
     const language: NativeLanguage = source.file.endsWith('.swift') ? 'swift' : 'kotlin'
     const name = source.file.startsWith(NATIVE_ROOT + path.sep)
       ? path.relative(NATIVE_ROOT, source.file)
-      : source.file
+      : source.file.startsWith(PLUGINS_ROOT + path.sep)
+        ? path.relative(PLUGINS_ROOT, source.file)
+        : source.file
     const extracted = extractSites(read(source.file), language, name)
     for (const site of extracted.unreadable) {
       problems.push(`${site.file}:${site.line}: a failure without a code and one message literal`)
