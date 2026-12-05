@@ -5,6 +5,7 @@ import type { PreviewHandle } from './dom'
 import { initialSizes } from './compare'
 import type { PageStorage, SkinSizes } from './compare'
 import { BACK_HANDLER } from './render'
+import type { NetworkPolicy } from './network'
 
 /** The page parts the lifecycle source reads; `document` satisfies it. */
 export interface VisibilitySource {
@@ -189,6 +190,12 @@ export interface PreviewPageOptions {
    * page's own entry in `localStorage`.
    */
   storage?: PageStorage
+  /**
+   * Apply the shells' network policy to the app's `fetch`: `network.allow`
+   * of the project, normalized. `wear dev` sets it; without it the app's
+   * `fetch` is the browser's.
+   */
+  network?: NetworkPolicy
 }
 
 export type PanelMode = 'console' | 'none'
@@ -202,6 +209,19 @@ export interface NormalizedPageOptions {
   assetBase?: string
   maxEntries: number
   panel: PanelMode
+  network?: NetworkPolicy
+}
+
+/** The policy of `options.network` when it is one: a list of host names and, optionally, a positive body limit. */
+export const networkPolicyOf = (value: unknown): NetworkPolicy | undefined => {
+  if (!isRecord(value) || !Array.isArray(value.allow)) {
+    return undefined
+  }
+  const allow = value.allow.filter((entry): entry is string => typeof entry === 'string')
+  const max = value.maxBodyBytes
+  return typeof max === 'number' && Number.isFinite(max) && max > 0
+    ? { allow, maxBodyBytes: Math.floor(max) }
+    : { allow }
 }
 
 /**
@@ -523,6 +543,7 @@ export const normalizePageOptions = (
       ? saved.size
       : defaultSize(skin)
   const max = options.maxEntries
+  const network = networkPolicyOf(options.network)
   return {
     skin,
     size,
@@ -531,6 +552,7 @@ export const normalizePageOptions = (
     assetBase: typeof options.assetBase === 'string' ? options.assetBase : undefined,
     maxEntries: typeof max === 'number' && max >= 1 ? Math.floor(max) : DEFAULT_MAX_ENTRIES,
     panel: options.panel === 'none' ? 'none' : 'console',
+    ...(network ? { network } : {}),
   }
 }
 

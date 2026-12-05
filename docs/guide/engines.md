@@ -122,7 +122,7 @@ A watch engine cannot parse the bundle; nothing was written.
 | `WEAR_PLATFORM`, and the platform's bridge object                               | `watchos` or `wearos`, and `WearWatchosBridge` or `WearAndroidBridge`, which `@wearjs/core` uses to detect the platform and to post bridge requests. The bridge object has `version`, the bridge protocol the shell speaks (`WEAR_VERSIONS.bridge` of the release that generated the shell), `postMessage(callbackId, plugin, method, argsJson)`, and `incompatible(protocol, scriptVersion)` ([Plugins](plugins.md#the-bridge)). |
 | `__wearTimerFire`, `__wearFetchDone`, `__wearRestore`                           | The functions the shell calls when a timer fires, when a `fetch` completes, and with the snapshot it kept for a relaunch, before the app runs. The app does not call them.                                                                                                                                                                                                                                                        |
 
-In development builds the runtime hook wraps the `console` methods that exist, so their output also reaches the inspector. Release builds leave `console` untouched. `fetch` follows the [network policy](configuration.md#network-policy).
+In development builds the runtime hook wraps the `console` methods that exist and the global `fetch`, so their output and the app's requests also reach the inspector. Release builds leave `console` and `fetch` untouched. `fetch` follows the [network policy](configuration.md#network-policy).
 
 ## How the shell calls the script
 

@@ -39,6 +39,10 @@ const CONNECTED: Record<PanelId, EmptyState> = {
     title: 'Plugin calls appear here, with arguments, results and durations.',
     step: 'Use a feature of the app that calls a plugin, such as haptics or storage.',
   },
+  requests: {
+    title: 'Fetch calls appear here, with status, timing and refusals by the network policy.',
+    step: 'Use a screen of the app that loads data with fetch.',
+  },
   console: {
     title: 'Logs and errors from the app appear here.',
     step: 'Call console.log in the app, or use a screen that logs.',

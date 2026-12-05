@@ -91,6 +91,14 @@ export {
 } from './bridge'
 export type { CallFilter, CallStatus } from './bridge'
 export {
+  filterRequests,
+  requestFailureCount,
+  requestStatus,
+  requestStatusText,
+  shortUrl,
+} from './requests'
+export type { RequestFilter, RequestKind, RequestStatus } from './requests'
+export {
   createPresetRunner,
   createPresetUsage,
   presetCommand,
@@ -147,6 +155,7 @@ export {
   sessionFileInfo,
   sessionFileName,
   shapeOf,
+  urlWithoutAppData,
   withoutAppData,
 } from './session-file'
 export type {

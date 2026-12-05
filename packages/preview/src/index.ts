@@ -16,6 +16,16 @@ export { createPreviewPage } from './page'
 export type { PreviewPage, SourceLocation, StatusKind } from './page'
 export { PAGE_CSS } from './page-css'
 export {
+  LOOPBACK_HOSTS,
+  MAX_FETCH_BODY_BYTES,
+  NETWORK_POLICY_PREFIX,
+  createPolicyFetch,
+  fetchLimitMessage,
+  hostAllowed,
+  networkViolation,
+} from './network'
+export type { NetworkPolicy } from './network'
+export {
   COMPARE_KEY,
   comparePanes,
   initialSizes,

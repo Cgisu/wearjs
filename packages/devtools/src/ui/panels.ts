@@ -5,6 +5,7 @@ import BridgePanel from './BridgePanel.vue'
 import ConsolePanel from './ConsolePanel.vue'
 import NavigationPanel from './NavigationPanel.vue'
 import PerformancePanel from './PerformancePanel.vue'
+import RequestsPanel from './RequestsPanel.vue'
 import StatePanel from './StatePanel.vue'
 import TreePanel from './TreePanel.vue'
 
@@ -21,6 +22,7 @@ const COMPONENTS: Record<PanelId, Component> = {
   state: StatePanel,
   navigation: NavigationPanel,
   bridge: BridgePanel,
+  requests: RequestsPanel,
   console: ConsolePanel,
   performance: PerformancePanel,
 }

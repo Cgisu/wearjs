@@ -8,6 +8,7 @@ import {
   type DevtoolsGlobalHook,
 } from './protocol'
 import { utf8Length } from '../utf8'
+import { captureFetch, restoreFetch } from './requests'
 
 declare const __WEAR_DEV__: unknown
 /** Declared by the first line of a development bundle built for a device. */
@@ -456,6 +457,7 @@ function attach(): void {
     host.__WEAR_DEVTOOLS__ = api
   }
   captureConsole()
+  captureFetch(publish)
   connectTransport()
 }
 
@@ -586,6 +588,7 @@ export function resetDevtools(): void {
   handlers.clear()
   reportingFailure = false
   restoreConsole()
+  restoreFetch()
   disconnectTransport()
   delete (globalThis as { __WEAR_DEVTOOLS__?: unknown }).__WEAR_DEVTOOLS__
 }

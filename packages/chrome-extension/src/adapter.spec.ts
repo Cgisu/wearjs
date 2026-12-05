@@ -617,6 +617,23 @@ describe('device sessions through the dev page', () => {
     ])
   })
 
+  it("sends a session's commands through the dev page's own fetch when the page offers it", () => {
+    const t = deviceSetup()
+    // The dev page's global fetch is the app's; the page lists its own beside the sessions.
+    t.page.run(
+      'globalThis.ownPosts = []; __WEAR_DEV_SESSIONS__.fetch = function (url, init) { ownPosts.push({ url: url, init: init }); return Promise.resolve({ ok: true }); };',
+    )
+    t.adapter.attach('s1')
+    jest.advanceTimersByTime(250)
+    t.connection.send({ type: 'back' })
+    const own = t.page.run<{ url: string; init: { body: string } }[]>('ownPosts')
+    expect(own.map(post => [post.url, JSON.parse(post.init.body).type])).toContainEqual([
+      '/commands?token=t&session=s1',
+      'back',
+    ])
+    expect(t.page.run<unknown[]>('posts')).toEqual([])
+  })
+
   it('outlines and picks only while the page shows the same target', () => {
     const t = deviceSetup()
     const picked: string[] = []

@@ -175,6 +175,11 @@ page.setStatus('ready', 'ok')
   change of the page's visibility. `log` and
   `error` lines are posted as JSON to `logUrl`, at most one request per 250 ms
   with a bounded queue.
+- With `network` (`{ allow, maxBodyBytes? }`), the global `fetch` becomes
+  the app's: `createPolicyFetch` applies the shells' network policy to it,
+  with their messages, and `page.fetch` is the browser's own, which the page
+  uses for its own requests and gives to its tools. `networkViolation`,
+  `hostAllowed` and `fetchLimitMessage` are the policy's pure parts.
 - Device sessions: when the dev server relays a device (a simulator, an
   emulator or a watch), a `sessions` message carries the list and the toolbar
   shows a target selector, only while the list is not empty. The choice is

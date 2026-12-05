@@ -13,6 +13,7 @@ import type { PageStorage, PairedPreview, SkinSizes } from './compare'
 import { mountPreview } from './dom'
 import type { PreviewHandle } from './dom'
 import { createPreviewHost } from './host'
+import { createPolicyFetch } from './network'
 import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
 import type { PageColorScheme } from './page-theme'
 import {
@@ -142,6 +143,12 @@ export interface PreviewPage {
    * `message` when the server says it cannot (no editor is set up).
    */
   openInEditor(file: string, line: number, column?: number): Promise<{ message?: string } | void>
+  /**
+   * The browser's own `fetch`, for the page's tools (the inspector's relay
+   * routes): the global `fetch` is the app's, with the network policy, and
+   * the runtime lists its calls as the app's requests.
+   */
+  readonly fetch?: typeof fetch
   destroy(): void
 }
 
@@ -221,11 +228,23 @@ const writeStored = (value: { skin: Skin; size: DeviceSizeName; sizes: SkinSizes
  * Build the development preview page inside `root`: a toolbar, the preview
  * stage and a console panel (or, with `panel: 'none'`, an empty `panelRoot`). It also injects `globalThis.__WEAR_HOST__`, so an
  * app bundle loaded afterwards renders into the page without code changes.
+ * With `network`, the global `fetch` becomes the app's: it applies the shells'
+ * network policy (`createPolicyFetch`), and the page keeps the browser's own
+ * for itself and its tools (`PreviewPage.fetch`).
  */
 export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOptions): PreviewPage => {
   const doc = root.ownerDocument
   const win = doc.defaultView as Window & typeof globalThis
   const config = normalizePageOptions(options, readStored())
+  // The browser's own fetch, for the page and the tools: the global one is the
+  // app's, which a development build traces as the app's requests.
+  const pageFetch: typeof win.fetch | undefined =
+    typeof win.fetch === 'function' ? win.fetch.bind(win) : undefined
+  const appFetch =
+    pageFetch && config.network ? createPolicyFetch(pageFetch, config.network) : undefined
+  if (appFetch) {
+    win.fetch = appFetch
+  }
   const storage = options?.storage ?? ownStorage()
   let skin = config.skin
   let size = config.size
@@ -428,7 +447,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     flushTimer = undefined
     const session = config.session
     const batch = forward.drain()
-    if (!session || batch.length === 0 || typeof win.fetch !== 'function') {
+    if (!session || batch.length === 0 || !pageFetch) {
       return
     }
     lastFlush = Date.now()
@@ -439,14 +458,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         : entry,
     )
     for (const part of chunkEntries(body)) {
-      win
-        .fetch(session.logUrl, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(part),
-          keepalive: true,
-        })
-        .catch(() => undefined)
+      pageFetch(session.logUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(part),
+        keepalive: true,
+      }).catch(() => undefined)
     }
   }
 
@@ -497,23 +514,22 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     for (let from = 0; from < wanted.length; from += MAX_FRAMES) {
       const group = wanted.slice(from, from + MAX_FRAMES)
       const none = (): void => group.forEach(item => item.settle(null))
-      if (!session?.resolveUrl || session.buildId === undefined) {
+      if (!session?.resolveUrl || session.buildId === undefined || !pageFetch) {
         none()
         continue
       }
-      win
-        .fetch(session.resolveUrl, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            build: session.buildId,
-            frames: group.map(({ position }) => ({
-              url: position.file,
-              line: position.line,
-              column: position.column,
-            })),
-          }),
-        })
+      pageFetch(session.resolveUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          build: session.buildId,
+          frames: group.map(({ position }) => ({
+            url: position.file,
+            line: position.line,
+            column: position.column,
+          })),
+        }),
+      })
         .then(response => (response.ok ? response.json() : null))
         .then((answer: { frames?: unknown } | null) => {
           const frames = Array.isArray(answer?.frames) ? (answer?.frames as unknown[]) : []
@@ -529,7 +545,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         if (
           !session?.resolveUrl ||
           session.buildId === undefined ||
-          typeof win.fetch !== 'function' ||
+          !pageFetch ||
           !isBundleUrl(position.file, win.location.origin)
         ) {
           return Promise.resolve(null)
@@ -566,14 +582,14 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   ): Promise<(SourceLocation | null)[]> => {
     const url = config.session?.resolveUrl
     const none = positions.map(() => null)
-    if (!url || typeof win.fetch !== 'function') {
+    if (!url || !pageFetch) {
       return none
     }
     const answers: (SourceLocation | null)[] = []
     for (let from = 0; from < positions.length; from += MAX_FRAMES) {
       const group = positions.slice(from, from + MAX_FRAMES)
       try {
-        const response = await win.fetch(url, {
+        const response = await pageFetch(url, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(deviceResolveBody(session, script, group)),
@@ -594,11 +610,11 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     column?: number,
   ): Promise<{ message?: string } | void> => {
     const session = config.session
-    if (!session?.openUrl || typeof win.fetch !== 'function') {
+    if (!session?.openUrl || !pageFetch) {
       return { message: 'This page is not connected to a dev server that can open files.' }
     }
     try {
-      const response = await win.fetch(session.openUrl, {
+      const response = await pageFetch(session.openUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ file, line, ...(column === undefined ? {} : { column }) }),
@@ -718,14 +734,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
       sendWaitingCommand()
       return
     }
-    if (typeof win.fetch === 'function') {
-      win
-        .fetch(route.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(command),
-        })
-        .catch(() => undefined)
+    if (pageFetch) {
+      pageFetch(route.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(command),
+      }).catch(() => undefined)
     }
   }
   win.addEventListener('load', sendWaitingCommand)
@@ -1027,8 +1041,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     resolveFrames,
     resolveDeviceFrames,
     openInEditor,
+    fetch: pageFetch,
     destroy() {
       destroyed = true
+      if (appFetch && win.fetch === appFetch && pageFetch) {
+        win.fetch = pageFetch
+      }
       if (resolveTimer !== undefined) {
         clearTimeout(resolveTimer)
       }

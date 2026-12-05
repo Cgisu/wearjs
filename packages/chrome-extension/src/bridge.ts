@@ -141,9 +141,11 @@ const BRIDGE_SOURCE = `(function (opts) {
     };
     b.sendDevice = function (command) {
       var relay = b.relay();
-      if (!relay || typeof g.fetch !== 'function') { return; }
+      // The dev page's own fetch: its global one is the app's.
+      var send = relay && typeof relay.fetch === 'function' ? relay.fetch : g.fetch;
+      if (!relay || typeof send !== 'function') { return; }
       try {
-        g.fetch(relay.commandsUrl(b.target), {
+        send(relay.commandsUrl(b.target), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(command)

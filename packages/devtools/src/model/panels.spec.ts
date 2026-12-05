@@ -2,18 +2,28 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { PANEL_META } from './panels'
 import { createSession } from './session'
+import { DEFAULT_THRESHOLDS } from './thresholds'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 
 describe('panel registry', () => {
   it('lists the panels in tab order with unique ids', () => {
     const ids = PANEL_META.map(panel => panel.id)
-    expect(ids).toEqual(['tree', 'state', 'navigation', 'bridge', 'console', 'performance'])
+    expect(ids).toEqual([
+      'tree',
+      'state',
+      'navigation',
+      'bridge',
+      'requests',
+      'console',
+      'performance',
+    ])
     expect(new Set(ids).size).toBe(ids.length)
     expect(PANEL_META.map(panel => panel.title)).toEqual([
       'Tree',
       'State',
       'Navigation',
       'Bridge',
+      'Requests',
       'Console',
       'Performance',
     ])
@@ -24,6 +34,37 @@ describe('panel registry', () => {
     const body = source.slice(source.indexOf('const COMPONENTS'), source.indexOf('};'))
     const ids = Array.from(body.matchAll(/^\s+(\w+): \w+Panel,$/gm), match => match[1])
     expect(ids).toEqual(PANEL_META.map(panel => panel.id))
+  })
+
+  it('counts the failed and refused requests in the badge of the Requests panel', () => {
+    const session = createSession()
+    session.pushAll([
+      { type: 'request', phase: 'request', id: 1, method: 'GET', url: 'https://a.test/', at: 1 },
+      {
+        type: 'request',
+        phase: 'response',
+        id: 1,
+        method: 'GET',
+        url: 'https://a.test/',
+        status: 500,
+        at: 2,
+      },
+      { type: 'request', phase: 'request', id: 2, method: 'GET', url: 'https://b.test/', at: 3 },
+      {
+        type: 'request',
+        phase: 'response',
+        id: 2,
+        method: 'GET',
+        url: 'https://b.test/',
+        error: 'blocked by network policy: host b.test is not in network.allow',
+        code: 'BLOCKED',
+        refused: 'host b.test is not in network.allow',
+        at: 4,
+      },
+      { type: 'request', phase: 'request', id: 3, method: 'GET', url: 'https://a.test/x', at: 5 },
+    ] satisfies DevtoolsEvent[])
+    const requests = PANEL_META.find(panel => panel.id === 'requests')
+    expect(requests?.badge?.(session.snapshot, DEFAULT_THRESHOLDS)).toBe(1)
   })
 
   it('counts bridge errors and performance warnings in the badges', () => {

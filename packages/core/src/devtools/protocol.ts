@@ -202,6 +202,50 @@ export interface PluginAnswersEvent extends EventBase {
   used?: { plugin: string; method: string; code?: string }
 }
 
+/**
+ * A `fetch` call of the app, traced around the global `fetch` in a
+ * development build: a `request` when the call is made, then one `response`
+ * when it settles, with the status or the failure. A refusal of the network
+ * policy is a failure whose message starts with `blocked by network policy: `.
+ * Response bodies are not carried, only their size.
+ */
+export interface RequestEvent extends EventBase {
+  type: 'request'
+  phase: 'request' | 'response'
+  /** Pairs a response with its request; counts from 1 in each script. */
+  id: number
+  method: string
+  /** The URL as the app passed it. */
+  url: string
+  /**
+   * On a request: the headers the app set, as text. The values of
+   * `Authorization`, `Cookie` and `Proxy-Authorization` are `[redacted]`.
+   */
+  headers?: Record<string, string>
+  /**
+   * On a request: a text body, at most its first 2000 characters, or the kind
+   * of another body in brackets (`[Blob]`). A watch sends a text body only.
+   */
+  body?: string
+  /** On a request with a text body: its size in UTF-8 bytes. */
+  requestBytes?: number
+  /** On a response: the HTTP status. Absent on a failure. */
+  status?: number
+  /** On a response: the size of its body in bytes. */
+  responseBytes?: number
+  /** On a response: the time from the call to the answer, in milliseconds. */
+  durationMs?: number
+  /** On a failure: the message the call rejected with, as the app sees it. */
+  error?: string
+  /**
+   * On a failure: its kind, read from the message: one of
+   * `FETCH_FAILURE_CODES` of `@wearjs/core/devtools`.
+   */
+  code?: string
+  /** On a refusal of the network policy: the reason (`host api.example.org is not in network.allow`). */
+  refused?: string
+}
+
 export interface LogEvent extends EventBase {
   type: 'log'
   level: 'debug' | 'info' | 'warn' | 'error'
@@ -225,6 +269,7 @@ export type DevtoolsEvent =
   | NavigationEvent
   | StateEvent
   | BridgeEvent
+  | RequestEvent
   | LogEvent
   | ErrorEvent
   | FailureTablesEvent

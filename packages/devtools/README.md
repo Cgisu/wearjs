@@ -128,16 +128,17 @@ and per-platform support for one node.
 
 ## Panels
 
-The tabs, in order: Tree, State, Navigation, Bridge, Console, Performance.
+The tabs, in order: Tree, State, Navigation, Bridge, Requests, Console, Performance.
 
-| Panel       | Shows                                                                                                                             | Sends                                                                                                             |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Tree        | The outline of the latest render with a filter and warning marks, schema details for a node                                       | `dispatchAction` for a node's handler                                                                             |
-| State       | App state and each named store as a value tree, changed keys, a timeline with diffs                                               | `setState` / `patchStore` (edit a leaf, restore a snapshot)                                                       |
-| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)                                       | `back`, `navigate` (screen id and JSON params)                                                                    |
-| Bridge      | Plugin calls (filtered by plugin, text and failure code, arguments, result), native events, slow calls, presets, answers to calls | `emitPluginEvent` (presets, sequences, custom events), `setPluginAnswer`, `clearPluginAnswers`, `requestFailures` |
-| Console     | Log and error entries, with stacks                                                                                                | none                                                                                                              |
-| Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                                                | none                                                                                                              |
+| Panel       | Shows                                                                                                                                  | Sends                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Tree        | The outline of the latest render with a filter and warning marks, schema details for a node                                            | `dispatchAction` for a node's handler                                                                             |
+| State       | App state and each named store as a value tree, changed keys, a timeline with diffs                                                    | `setState` / `patchStore` (edit a leaf, restore a snapshot)                                                       |
+| Navigation  | The stack from root to top with params, the history with reasons (a blocked one stands out)                                            | `back`, `navigate` (screen id and JSON params)                                                                    |
+| Bridge      | Plugin calls (filtered by plugin, text and failure code, arguments, result), native events, slow calls, presets, answers to calls      | `emitPluginEvent` (presets, sequences, custom events), `setPluginAnswer`, `clearPluginAnswers`, `requestFailures` |
+| Requests    | The app's `fetch` calls (filtered by kind and text): status, sizes, duration, refusals of the network policy, request headers and body | none                                                                                                              |
+| Console     | Log and error entries, with stacks                                                                                                     | none                                                                                                              |
+| Performance | Render figures, payload and render-time charts, warnings, the slowest bridge calls                                                     | none                                                                                                              |
 
 A panel never keeps an optimistic copy: after a command it shows what the app
 reports next. An empty panel says what will appear there and one next step
@@ -185,7 +186,7 @@ session, the latest snapshot, the adapter, `send` and the thresholds. Pass
 The model also holds every computation the panels use, so it is tested in Node:
 `flattenValue` (rows of a value tree, with caps on children and depth),
 `diffState`, `smallestPartial`, `parseLeafInput`, `navigateCommand`,
-`emitEventCommand`, `filterCalls`, `isSlowPending`, `slowestCalls`,
+`emitEventCommand`, `filterCalls`, `isSlowPending`, `slowestCalls`, `filterRequests`,
 `performanceWarnings`, `renderChart`, and for the sensor presets
 `SENSOR_PRESETS`, `presetGroups` (order and marks from the capabilities and
 platform of the app's `hello`) and `createPresetRunner` (one timed sequence
@@ -216,11 +217,14 @@ the session, read-only, until Close file. The file:
 `withoutAppData` replaces the app's data by its shape (`shapeOf`: strings
 `[removed]`, numbers 0, booleans false, keys and lengths kept): the state and
 store values, the text and control values of screens (node keys and list row
-ids get stand-ins), navigation params, action values, and the arguments and
-data of plugin calls and events. `pluginAnswers` events (the answers the
+ids get stand-ins), navigation params, action values, the arguments and
+data of plugin calls and events, and the headers and body of a `fetch` call,
+with the values of its URL's query, its fragment and its credentials
+(`urlWithoutAppData`). `pluginAnswers` events (the answers the
 tools give to plugin calls) are left out; `hello`, `log`, `error` and
 `failureTables` events stay, and so do a bridge response's failure message,
-`code` and `simulated`. Every field of every protocol event has a rule in
+`code` and `simulated`, and a request's method, host and path, status,
+sizes, failure message, kind and the network policy's reason. Every field of every protocol event has a rule in
 `EVENT_FIELD_RULES`; a field without one is left out, and
 `session-file.spec.ts` reads `protocol.ts` and fails while a field has no
 rule. An event of an unknown type keeps only `type` and `at`. Its comment and

@@ -51,6 +51,9 @@ const bucketOf = (
       return event.phase === 'event'
         ? { name: 'bridge:event', limit: limits.bridge }
         : { name: 'bridge:call', limit: limits.bridge * 2 }
+    case 'request':
+      // A call is a request and a response.
+      return { name: 'request', limit: limits.requests * 2 }
     case 'log':
     case 'error':
       return { name: 'console', limit: limits.console }
@@ -131,6 +134,22 @@ export function createEventLog(limits: SessionLimits): EventLog {
             ),
           )
           buckets.delete('bridge:event')
+          break
+        }
+        case 'requests': {
+          // The model keeps the calls that are still pending.
+          const calls = buckets.get('request') ?? []
+          const answered = new Set(
+            calls
+              .filter(held => held.event.phase === 'response')
+              .map(held => String(held.event.id)),
+          )
+          buckets.set(
+            'request',
+            calls.filter(
+              held => held.event.phase === 'request' && !answered.has(String(held.event.id)),
+            ),
+          )
           break
         }
         case 'performance':

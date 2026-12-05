@@ -524,6 +524,34 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   a missing field or a file outside the package stops the command and names
   the package. The CLI still describes and checks the built-in capabilities
   and their configuration keys when a package is not installed.
+- The inspector has a Requests panel: the app's `fetch` calls with method,
+  URL, status, response size and duration, and a failure with its message
+  and a kind read from it (`BLOCKED`, `TOO_MANY_REDIRECTS`, `TOO_LARGE`,
+  `INVALID_URL`, `NETWORK_ERROR`); a refusal of the network policy is marked
+  with the policy's reason. The selected call shows its request headers,
+  with `Authorization`, `Cookie` and `Proxy-Authorization` as `[redacted]`,
+  and its body up to 2000 characters; the response body is not carried. In a
+  development build the runtime hook wraps the global `fetch` and publishes
+  the new `request` event of the developer-tools protocol (a `request` and a
+  `response` phase, paired by `id`); the protocol number stays 1. The shells
+  are not changed: a spec runs a development bundle after the shells'
+  `bootstrap.js` on a Wear OS host, and a release bundle holds none of it.
+  `@wearjs/core/devtools` exports `FETCH_FAILURE_CODES`, `fetchFailure`,
+  `NETWORK_POLICY_PREFIX` and
+  `MAX_REQUEST_BODY_TEXT`. A session file without app data keeps a
+  request's method, host, path, status, sizes, failure and reason, and
+  replaces its headers, body and the values of its URL's query by their
+  shape (`urlWithoutAppData`).
+- The browser preview applies `network.allow` of `wear.config.json` to the
+  app's `fetch` as a debug build of a shell does, with the shells' messages:
+  HTTPS only, plain HTTP to `localhost`, `127.0.0.1` and `::1`, a host the
+  list names, a URL with a host, the URL a redirect ended at, and a response
+  body of at most 8 MB. `wear dev` puts the normalized list in the page,
+  read at each load. The page, the inspector's relay routes and the Chrome
+  panel's device commands use the browser's own `fetch`
+  (`PreviewPage.fetch`), so they are neither refused nor listed as the
+  app's. `@wearjs/preview` exports `createPolicyFetch`, `networkViolation`,
+  `hostAllowed`, `fetchLimitMessage` and their constants.
 - In the browser preview a reload after a source edit keeps the app's place
   when the app has `restore`. Before every reload for a new build the page
   tells the app that it leaves the front, so the app's `onPause` runs, with

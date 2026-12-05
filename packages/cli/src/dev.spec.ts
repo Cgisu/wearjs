@@ -168,6 +168,28 @@ describe('wear dev', () => {
     expect(lines.some(line => line.includes(server.url))).toBe(true)
   })
 
+  it('gives the page network.allow of wear.config.json, read again at each load', async () => {
+    const configOf = (html: string): { network?: { allow: string[] } } => {
+      const match = /<script type="application\/json" id="wear-config">(.*?)<\/script>/.exec(html)
+      return JSON.parse(match?.[1] ?? 'null')
+    }
+    expect(configOf((await request(server, '/')).body).network).toEqual({ allow: [] })
+    const file = path.join(dir, 'wear.config.json')
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ ...config, network: { allow: [' API.example.com', '*.example.org'] } }),
+    )
+    expect(configOf((await request(server, '/')).body).network).toEqual({
+      allow: ['api.example.com', '*.example.org'],
+    })
+    fs.writeFileSync(file, JSON.stringify({ ...config, network: { allow: ['https://x.test'] } }))
+    expect(configOf((await request(server, '/')).body).network).toEqual({ allow: [] })
+    // The relay routes of the inspector and the browser extension use the page's own fetch.
+    const client = await request(server, '/__wear/client.js')
+    expect(client.body).toContain('fetch: page.fetch')
+  })
+
   it('serves the inspector assets and wires them into the page and the client', async () => {
     const page = await request(server, '/')
     expect(page.body).toContain('<link rel="stylesheet" href="/__wear/devtools.css">')

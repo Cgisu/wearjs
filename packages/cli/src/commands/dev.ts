@@ -27,6 +27,8 @@ import {
 } from './dev-frames'
 import type { DeviceFrameResolver, FramePosition, FrameResolver } from './dev-frames'
 import { WEAR_VERSIONS } from '@wearjs/core'
+import { loadConfig } from '../config'
+import { normalizeAllowList } from '../network-policy'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
@@ -243,6 +245,20 @@ const cleanLogText = (text: string): string => {
 
 /** The line the dev server prints for the page URL; editors parse it, so its form is stable. */
 export const DEV_URL_PREFIX = 'wear dev: '
+/**
+ * The network policy the page applies to the app's `fetch`: `network.allow`
+ * of `wear.config.json`, normalized, read again at each load of the page. A
+ * configuration that cannot be read gives an empty list, which allows every
+ * HTTPS host.
+ */
+const pageNetwork = (projectDir: string): { allow: string[] } => {
+  try {
+    return { allow: normalizeAllowList(loadConfig(projectDir).network?.allow) }
+  } catch {
+    return { allow: [] }
+  }
+}
+
 /** The line printed with `--embed`; editors parse it, so its form is stable. */
 export const EMBED_URL_PREFIX = 'embed: '
 /** The line printed with `--devices`: `device: <base url> <token>`; clients parse it. */
@@ -354,6 +370,8 @@ if (tools && typeof tools.mountDevtools === 'function') {
     const base = tools.createRelayAdapter(Object.assign({
       eventsUrl: sessionUrl(relay.eventsUrl, target.session.id),
       commandsUrl: sessionUrl(relay.commandsUrl, target.session.id),
+      // The global fetch is the app's (network policy, listed as its requests).
+      fetch: page.fetch,
       // Frames of the app's script are mapped and opened through the dev server.
       openInEditor: (file, line, column) => page.openInEditor(file, line, column),
       resolveFrames: positions => page.resolveDeviceFrames(target.session.id, positions, script),
@@ -406,6 +424,8 @@ if (tools && typeof tools.mountDevtools === 'function') {
       list: () => listed.slice(),
       eventsUrl: id => sessionUrl(relayRoutes.eventsUrl, id),
       commandsUrl: id => sessionUrl(relayRoutes.commandsUrl, id),
+      // The browser's own fetch for the relay routes: the global one is the app's.
+      fetch: page.fetch,
     }
   }
   try {
@@ -1232,6 +1252,7 @@ export async function startDevServer(
                 skin,
                 size: options.size,
                 assetBase: ASSET_BASE,
+                network: pageNetwork(projectDir),
                 session: {
                   eventsUrl: `${ROUTE.events}?token=${token}`,
                   logUrl: `${ROUTE.log}?token=${token}`,

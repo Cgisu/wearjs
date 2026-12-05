@@ -429,7 +429,7 @@ of the following hold.
   performance. It attaches to the browser preview or, through the dev
   server, to an app running on a simulator, emulator, or watch.
 
-  In place: the session model, the host adapter, the six panels
+  In place: the session model, the host adapter, the seven panels
   (`@wearjs/devtools`), the web host (`wear dev` serves the inspector
   beside the preview), and the Chrome extension, which still needs a check
   in a browser's own DevTools and a store listing, and the VS Code
@@ -486,7 +486,14 @@ of the following hold.
     script reload still starts fresh and a relaunch after it restores.
   - **Requests.** A view of `fetch` calls with status, timing and refusals
     by the network policy; the preview applies `network.allow` as a shell
-    does.
+    does. In place: the Requests panel lists each call from the script's
+    side, in the preview and in a development build on a watch, with no
+    change to the shells, and the preview applies `network.allow` and a
+    debug build's rules with the shells' messages; the core specs, a
+    development bundle run on a Wear OS host and a browser check cover
+    them. A browser follows redirects without showing them to the page, so
+    the preview checks where they ended, not each hop. Remaining: the panel
+    in a device session with a real watch.
   - **Sessions as files.** A session can be saved and opened again, with
     app data left out unless the developer includes it. In place: Save and
     Open in the `wear dev` page and the Chrome panel, checked in a browser,

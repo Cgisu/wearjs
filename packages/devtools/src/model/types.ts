@@ -312,6 +312,42 @@ export interface BridgeModel {
   readonly pending: number
 }
 
+/** One `fetch` call of the app, from its `request` and `response` events. */
+export interface RequestEntry {
+  /** Unique in the session; the app's own id (`callId`) starts again after a reload. */
+  readonly key: number
+  /** The id the app gave the call, which pairs its response with it. */
+  readonly callId: number
+  readonly method: string
+  /** The URL as the app passed it. */
+  readonly url: string
+  /** The headers the app set, credentials as `[redacted]`. */
+  readonly headers?: Readonly<Record<string, string>>
+  /** A text body, at most its first 2000 characters, or the kind of another body (`[Blob]`). */
+  readonly body?: string
+  /** The size of a text body in UTF-8 bytes. */
+  readonly requestBytes?: number
+  /** The HTTP status; absent while pending and on a failure. */
+  readonly status?: number
+  readonly responseBytes?: number
+  readonly durationMs?: number
+  /** The message the call rejected with. */
+  readonly error?: string
+  /** The kind of the failure (`BLOCKED`, `TOO_LARGE`, …), read from its message. */
+  readonly code?: string
+  /** Why the network policy refused the call. */
+  readonly refused?: string
+  readonly pending: boolean
+  readonly at: number
+}
+
+export interface RequestsModel {
+  /** Oldest first. */
+  readonly entries: readonly RequestEntry[]
+  /** Calls without a response yet. */
+  readonly pending: number
+}
+
 export interface PerformanceStats {
   /** Renders since the session started or was last cleared. */
   readonly renderCount: number
@@ -340,13 +376,15 @@ export interface SessionSnapshot {
   readonly navigation: NavigationState
   readonly state: StateModel
   readonly bridge: BridgeModel
+  /** The app's `fetch` calls. */
+  readonly requests: RequestsModel
   readonly performance: PerformanceStats
   /** What the app reported about the answers the tools give to plugin calls. */
   readonly answers: AnswersModel
 }
 
 export type SessionSection =
-  'renders' | 'console' | 'actions' | 'navigation' | 'state' | 'bridge' | 'performance'
+  'renders' | 'console' | 'actions' | 'navigation' | 'state' | 'bridge' | 'requests' | 'performance'
 
 export interface SessionLimits {
   readonly renders: number
@@ -357,6 +395,8 @@ export interface SessionLimits {
   readonly state: number
   /** Calls, and separately native events. */
   readonly bridge: number
+  /** `fetch` calls. */
+  readonly requests: number
 }
 
 export interface SessionOptions {

@@ -86,6 +86,8 @@ The [VS Code extension](developer-tools.md#visual-studio-code-extension) ships a
 
 A blocked request rejects the `fetch` promise with `blocked by network policy: <reason>`, where the reason is `only https URLs are allowed`, `host <host> is not in network.allow`, `URL has no host`, or `redirect has no URL`.
 
+The browser preview of `wear dev` applies the same rules to the app's `fetch`, with the same messages, except the parts a browser does not show a page, such as each redirect hop ([The network policy in the preview](developer-tools.md#the-network-policy-in-the-preview)). The inspector's Requests panel lists each call with its status, or with the policy's reason when it was refused.
+
 ```json wear.config.json fragment
 { "network": { "allow": ["api.example.com", "*.example.org"] } }
 ```

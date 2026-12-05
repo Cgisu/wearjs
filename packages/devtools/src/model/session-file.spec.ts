@@ -23,6 +23,7 @@ import {
   SESSION_FILE_VERSION,
   sessionFileName,
   shapeOf,
+  urlWithoutAppData,
   withoutAppData,
 } from './session-file'
 import type { SessionFile } from './session-file'
@@ -148,6 +149,29 @@ function sampleSession(): Session {
       at: 12,
     },
     { type: 'fetch', url: `https://example.com/${SECRET}`, status: 200, at: 13 },
+    {
+      type: 'request',
+      phase: 'request',
+      id: 1,
+      method: 'POST',
+      url: `https://${SECRET}:pw@api.example.com/v1/items?user=${SECRET}&page=2&${SECRET}#${SECRET}`,
+      headers: { 'Content-Type': 'application/json', 'X-User': SECRET },
+      body: `{"name":"${SECRET}"}`,
+      requestBytes: 22,
+      at: 14,
+    },
+    {
+      type: 'request',
+      phase: 'response',
+      id: 1,
+      method: 'POST',
+      url: `https://${SECRET}:pw@api.example.com/v1/items?user=${SECRET}&page=2&${SECRET}#${SECRET}`,
+      error: 'blocked by network policy: host api.example.com is not in network.allow',
+      code: 'BLOCKED',
+      refused: 'host api.example.com is not in network.allow',
+      durationMs: 1,
+      at: 15,
+    },
   ])
   // The host answered for the frames: the first maps to the project, the second has no source.
   const entry = session.snapshot.console.entries[1]
@@ -206,6 +230,8 @@ describe('session events', () => {
       'log',
       'error',
       'fetch',
+      'request',
+      'request',
     ])
   })
 
@@ -281,16 +307,26 @@ describe('session events', () => {
       callbackId: 'c9',
       at: 21,
     })
+    session.push({
+      type: 'request',
+      phase: 'request',
+      id: 9,
+      method: 'GET',
+      url: 'https://api.example.com/slow',
+      at: 22,
+    })
     session.clear('console')
     session.clear('renders')
     session.clear('actions')
     session.clear('bridge')
     session.clear('navigation')
     session.clear('state')
+    session.clear('requests')
     const types = session
       .events()
       .map(
-        event => `${event.type}:${String(event.renderId ?? event.callbackId ?? event.scope ?? '')}`,
+        event =>
+          `${event.type}:${String(event.renderId ?? event.callbackId ?? event.scope ?? event.id ?? '')}`,
       )
     expect(types).toEqual([
       'hello:',
@@ -300,6 +336,7 @@ describe('session events', () => {
       'fetch:',
       'render:5',
       'bridge:c9',
+      'request:9',
     ])
     session.reset()
     expect(session.events()).toEqual([])
@@ -328,6 +365,7 @@ describe('session files', () => {
     expect(opened.navigation).toEqual(live.navigation)
     expect(opened.state).toEqual(live.state)
     expect(opened.bridge).toEqual(live.bridge)
+    expect(opened.requests).toEqual(live.requests)
     expect(opened.actions).toEqual(live.actions)
     expect(opened.unknownEvents).toBe(live.unknownEvents)
     // Errors keep the source positions the host had found.
@@ -415,6 +453,45 @@ describe('session files', () => {
       code: 'PERMISSION_DENIED',
     })
     expect(eventOf(file, 'bridge', 3)).toMatchObject({ event: 'heartRate', data: { bpm: 0 } })
+  })
+
+  it('replaces the headers, the body and the query values of a request by their shape', () => {
+    const file = createSessionFile(sampleSession(), { now: SAVED })
+    const url = `https://${REMOVED_TEXT}@api.example.com/v1/items?user=${REMOVED_TEXT}&page=${REMOVED_TEXT}&${REMOVED_TEXT}#${REMOVED_TEXT}`
+    expect(eventOf(file, 'request', 0)).toEqual({
+      type: 'request',
+      phase: 'request',
+      id: 1,
+      method: 'POST',
+      url,
+      headers: { 'Content-Type': REMOVED_TEXT, 'X-User': REMOVED_TEXT },
+      body: REMOVED_TEXT,
+      requestBytes: 22,
+      at: 14,
+    })
+    // The failure, its kind and the policy's reason stay.
+    expect(eventOf(file, 'request', 1)).toEqual({
+      type: 'request',
+      phase: 'response',
+      id: 1,
+      method: 'POST',
+      url,
+      error: 'blocked by network policy: host api.example.com is not in network.allow',
+      code: 'BLOCKED',
+      refused: 'host api.example.com is not in network.allow',
+      durationMs: 1,
+      at: 15,
+    })
+  })
+
+  it('keeps the scheme, host, port and path of a URL and the names of its query', () => {
+    expect(urlWithoutAppData('https://api.example.com:8443/v1/a?x=1&y=&=z&&w')).toBe(
+      `https://api.example.com:8443/v1/a?x=${REMOVED_TEXT}&y=${REMOVED_TEXT}&${REMOVED_TEXT}&&${REMOVED_TEXT}`,
+    )
+    expect(urlWithoutAppData('https://api.example.com/plain')).toBe('https://api.example.com/plain')
+    expect(urlWithoutAppData('https://api.example.com/a?#')).toBe('https://api.example.com/a?#')
+    expect(urlWithoutAppData('/relative?token=t')).toBe(`/relative?token=${REMOVED_TEXT}`)
+    expect(urlWithoutAppData(42)).toBe(0)
   })
 
   it('leaves the answers to plugin calls out, and keeps the failure tables and the marks of a call', () => {

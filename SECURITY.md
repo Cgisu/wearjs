@@ -79,7 +79,10 @@ Notes for researchers:
   non-exportable Android Keystore key on Wear OS, with the values file
   excluded from backup and device transfer. It does not protect against a
   compromised device, and a debug build with the developer tools attached
-  shows bridge arguments, including stored values, in the inspector.
+  shows bridge arguments, including stored values, in the inspector, and
+  the URL, the headers and the first 2000 characters of the body of each
+  `fetch` call, with the values of `Authorization`, `Cookie` and
+  `Proxy-Authorization` left out.
 - The vendored QuickJS version and checksum are recorded in
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
   vendoring a patched release. The generated Wear OS project pins the Gradle

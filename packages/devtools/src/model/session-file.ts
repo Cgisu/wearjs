@@ -304,9 +304,11 @@ function redactPayload(payload: unknown, aliases: Aliases): unknown {
  * - `screen`: a render payload, reduced by the schema (see `withoutAppData`);
  * - `stack`: the navigation stack, its screen ids kept and its params shaped;
  * - `handler`: a handler id, its keys replaced by their stand-ins;
- * - `row`: an action value, the stand-in of the row it names or its shape.
+ * - `row`: an action value, the stand-in of the row it names or its shape;
+ * - `url`: a request URL, its query values, fragment and credentials
+ *   replaced (`urlWithoutAppData`).
  */
-export type FieldRule = 'keep' | 'shape' | 'screen' | 'stack' | 'handler' | 'row'
+export type FieldRule = 'keep' | 'shape' | 'screen' | 'stack' | 'handler' | 'row' | 'url'
 
 /**
  * The rule for every field of every event type of the developer-tools
@@ -369,6 +371,23 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     fallback: 'keep',
     durationMs: 'keep',
   },
+  request: {
+    type: 'keep',
+    at: 'keep',
+    phase: 'keep',
+    id: 'keep',
+    method: 'keep',
+    url: 'url',
+    headers: 'shape',
+    body: 'shape',
+    requestBytes: 'keep',
+    status: 'keep',
+    responseBytes: 'keep',
+    durationMs: 'keep',
+    error: 'keep',
+    code: 'keep',
+    refused: 'keep',
+  },
   log: { type: 'keep', at: 'keep', level: 'keep', message: 'keep' },
   error: {
     type: 'keep',
@@ -395,6 +414,43 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
  * messages: a shape of them would show answers nobody set.
  */
 export const LEFT_OUT_EVENT_TYPES: ReadonlySet<string> = new Set(['pluginAnswers'])
+
+/**
+ * A request URL without the app's data: the scheme, host, port and path stay;
+ * each query value, a query item without a name, the fragment and the
+ * credentials before the host become `[removed]`; the query's names stay.
+ * Anything but a string becomes its shape.
+ */
+export function urlWithoutAppData(value: unknown): unknown {
+  if (typeof value !== 'string') {
+    return shapeOf(value)
+  }
+  let rest = value
+  let fragment = ''
+  const hash = rest.indexOf('#')
+  if (hash !== -1) {
+    fragment = hash === rest.length - 1 ? '#' : `#${REMOVED_TEXT}`
+    rest = rest.slice(0, hash)
+  }
+  let query = ''
+  const mark = rest.indexOf('?')
+  if (mark !== -1) {
+    const items = rest
+      .slice(mark + 1)
+      .split('&')
+      .map(item => {
+        if (item === '') {
+          return item
+        }
+        const equals = item.indexOf('=')
+        return equals <= 0 ? REMOVED_TEXT : `${item.slice(0, equals)}=${REMOVED_TEXT}`
+      })
+    query = `?${items.join('&')}`
+    rest = rest.slice(0, mark)
+  }
+  rest = rest.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, `$1${REMOVED_TEXT}@`)
+  return rest + query + fragment
+}
 
 /** A navigation stack: each entry's screen id kept, its params shaped, nothing else. */
 const redactStack = (value: unknown): unknown =>
@@ -424,6 +480,8 @@ function redactField(rule: FieldRule, value: unknown, aliases: Aliases): unknown
     case 'row':
       // A tapped row keeps its stand-in, so the action still names its row.
       return aliases.knownRow(value) ?? shapeOf(value)
+    case 'url':
+      return urlWithoutAppData(value)
   }
 }
 
@@ -474,6 +532,10 @@ function redactEvent(
  *   failure message and code, and the marks of a call the tools answered
  *   (`simulated`) and of one the development fallback answered (`fallback`)
  *   stay.
+ * - `request`: the headers and the body of a `fetch` call become their
+ *   shape, and so do the query values of its URL (`urlWithoutAppData`); the
+ *   method, the scheme, host and path, the status, the sizes, the timings,
+ *   the failure message and code, and the policy's reason stay.
  * - `pluginAnswers`, the answers the tools give to plugin calls, is left out.
  * - `hello`, `log`, `error` and `failureTables` stay as they are: log text,
  *   error messages and failure messages are the developer's own diagnostics,
@@ -667,7 +729,7 @@ export function savedAtText(savedAt: string): string {
 
 /** Shown under Save while app data is left out. */
 export const APP_DATA_REMOVED_NOTE =
-  'App data is replaced by its shape: state and store values, the text and values on screens, navigation params, action values, and the arguments and results of plugin calls. Log lines, error messages and the failure messages of plugin calls are kept as the app wrote them.'
+  'App data is replaced by its shape: state and store values, the text and values on screens, navigation params, action values, the arguments and results of plugin calls, and the headers, bodies and query values of requests. Log lines, error messages and the failure messages of plugin calls and requests are kept as the app wrote them.'
 
 /** Shown under Save while app data is included. */
 export const APP_DATA_INCLUDED_NOTE =

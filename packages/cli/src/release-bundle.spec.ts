@@ -4,6 +4,7 @@ import * as path from 'path'
 import * as vm from 'vm'
 import { initProject } from './commands/init'
 import { buildDeviceBundle } from './commands/sync'
+import { makeBootstrapJs } from './platforms/shell-bootstrap'
 
 /**
  * A release bundle carries none of the developer-tools code: not the hook,
@@ -42,6 +43,9 @@ const MARKERS = [
   'failureTables',
   // The JSON conversion of events.
   '[Circular]',
+  // The trace of the app's fetch calls.
+  'TOO_MANY_REDIRECTS',
+  'proxy-authorization',
 ]
 
 /** Text of the CommonJS build that the staged packages offer beside the sources. */
@@ -381,5 +385,115 @@ describe("the tools' answers to plugin calls", () => {
       data: { granted: [], daily: [] },
       simulated: true,
     })
+  })
+})
+
+/**
+ * The app's fetch calls in a development bundle on a watch: the bundle, lowered
+ * to ES5, runs after the shell's bootstrap.js, whose fetch goes to the shell
+ * through `__wearHost` and settles through `__wearFetchDone`. The hook lists
+ * each call from the script's side, with no change to the shell.
+ */
+const FETCHING_APP = `
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+globalThis.outcomes = []
+globalThis.load = url =>
+  fetch(url, { headers: { Authorization: 'Bearer secret', Accept: 'application/json' } }).then(
+    response => response.text().then(text => globalThis.outcomes.push(response.status + ' ' + text)),
+    error => globalThis.outcomes.push('rejected: ' + error.message),
+  )
+defineApp({ state: {}, screens: { home: () => WScreen({ title: 'Data', body: [WText('-')] }) } }).start()
+`
+
+describe('fetch in a development bundle on a watch', () => {
+  it('lists each call with its status, or with the refusal the shell gave', async () => {
+    const entry = path.join(project, 'app/fetching.js')
+    fs.writeFileSync(entry, FETCHING_APP)
+    const bundle = buildDeviceBundle(project, { dev: true, entry })
+    expect(bundle).not.toMatch(/=>/)
+    const requests: { id: number; url: string }[] = []
+    const quiet = (): undefined => undefined
+    const context: Record<string, any> = {
+      __wearHost: (op: string, payload: string) => {
+        if (op === 'fetch') requests.push(JSON.parse(payload))
+      },
+      __wearDevtoolsTransport: { post: quiet },
+    }
+    context.globalThis = context
+    vm.runInNewContext(makeBootstrapJs('wearos'), context)
+    vm.runInNewContext(bundle, context)
+    const events: AnyEvent[] = []
+    context.__WEAR_DEVTOOLS__.subscribe((event: AnyEvent) => {
+      if (event.type === 'request') events.push(event)
+    })
+    const flush = (): Promise<void> => new Promise(resolve => setImmediate(resolve))
+
+    const first = context.load('https://api.example.com/items?page=2')
+    context.__wearFetchDone(requests[0].id, 200, '{"items":[]}', '')
+    await first
+    await flush()
+    const second = context.load('https://evil.test/')
+    context.__wearFetchDone(
+      requests[1].id,
+      0,
+      '',
+      'blocked by network policy: host evil.test is not in network.allow',
+    )
+    await second
+    await flush()
+
+    expect(context.outcomes).toEqual([
+      '200 {"items":[]}',
+      'rejected: blocked by network policy: host evil.test is not in network.allow',
+    ])
+    expect(requests[0]).toMatchObject({
+      url: 'https://api.example.com/items?page=2',
+      method: 'GET',
+      headers: { Authorization: 'Bearer secret', Accept: 'application/json' },
+    })
+    const shown = events.map(event => {
+      const { at, durationMs, ...rest } = event
+      expect(typeof at).toBe('number')
+      if (rest.phase === 'response') expect(typeof durationMs).toBe('number')
+      return rest
+    })
+    expect(shown).toEqual([
+      {
+        type: 'request',
+        phase: 'request',
+        id: 1,
+        method: 'GET',
+        url: 'https://api.example.com/items?page=2',
+        headers: { Authorization: '[redacted]', Accept: 'application/json' },
+      },
+      {
+        type: 'request',
+        phase: 'response',
+        id: 1,
+        method: 'GET',
+        url: 'https://api.example.com/items?page=2',
+        status: 200,
+        responseBytes: 12,
+      },
+      {
+        type: 'request',
+        phase: 'request',
+        id: 2,
+        method: 'GET',
+        url: 'https://evil.test/',
+        headers: { Authorization: '[redacted]', Accept: 'application/json' },
+      },
+      {
+        type: 'request',
+        phase: 'response',
+        id: 2,
+        method: 'GET',
+        url: 'https://evil.test/',
+        error: 'blocked by network policy: host evil.test is not in network.allow',
+        code: 'BLOCKED',
+        refused: 'host evil.test is not in network.allow',
+      },
+    ])
   })
 })

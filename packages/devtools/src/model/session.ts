@@ -8,6 +8,7 @@ import type {
   NavigationEvent,
   PluginAnswersEvent,
   RenderEvent,
+  RequestEvent,
   StateEvent,
 } from '@wearjs/core/devtools'
 import { DEVTOOLS_PROTOCOL_VERSION } from '@wearjs/core/devtools'
@@ -29,6 +30,8 @@ import type {
   NavigationState,
   PerformanceStats,
   RenderSummary,
+  RequestEntry,
+  RequestsModel,
   Session,
   SessionLimits,
   SessionOptions,
@@ -46,6 +49,7 @@ export const DEFAULT_LIMITS: SessionLimits = {
   navigation: 100,
   state: 100,
   bridge: 200,
+  requests: 200,
 }
 
 const num = (value: unknown, fallback = 0): number =>
@@ -121,6 +125,7 @@ const initial = (): SessionSnapshot => ({
   navigation: { stack: [], history: [] },
   state: { app: null, stores: [] },
   bridge: { calls: [], events: [], pending: 0 },
+  requests: { entries: [], pending: 0 },
   performance: EMPTY_PERFORMANCE,
   answers: NO_ANSWERS,
 })
@@ -418,6 +423,79 @@ export function createSession(options: SessionOptions = {}): Session {
     return { bridge: model }
   }
 
+  // A response settles the latest pending request with its id; one whose
+  // request is no longer held is listed on its own.
+  const onRequest = (event: RequestEvent): Partial<SessionSnapshot> => {
+    const current = snapshot.requests
+    const callId = num(event.id)
+    const text = (value: unknown): string | undefined =>
+      typeof value === 'string' && value !== '' ? value : undefined
+    const count = (value: unknown): number | undefined =>
+      typeof value === 'number' && isFinite(value) ? value : undefined
+    let entries: RequestEntry[]
+    if (event.phase === 'request') {
+      const body = typeof event.body === 'string' ? event.body : undefined
+      const requestBytes = count(event.requestBytes)
+      const entry: RequestEntry = {
+        key: ++nextId,
+        callId,
+        method: str(event.method, 'GET'),
+        url: str(event.url),
+        ...(headersOf(event.headers) ?? {}),
+        ...(body === undefined ? {} : { body }),
+        ...(requestBytes === undefined ? {} : { requestBytes }),
+        pending: true,
+        at: event.at,
+      }
+      entries = append(current.entries, entry, limits.requests)
+    } else if (event.phase === 'response') {
+      const index = findLastIndex(
+        current.entries,
+        entry => entry.callId === callId && entry.pending,
+      )
+      const base: RequestEntry =
+        index === -1
+          ? {
+              key: ++nextId,
+              callId,
+              method: str(event.method, 'GET'),
+              url: str(event.url),
+              pending: true,
+              at: event.at,
+            }
+          : current.entries[index]
+      const error = text(event.error)
+      const status = count(event.status)
+      const responseBytes = count(event.responseBytes)
+      const durationMs = count(event.durationMs)
+      const code = text(event.code)
+      const refused = text(event.refused)
+      const settled: RequestEntry = {
+        ...base,
+        pending: false,
+        ...(status === undefined || error !== undefined ? {} : { status }),
+        ...(responseBytes === undefined || error !== undefined ? {} : { responseBytes }),
+        ...(durationMs === undefined ? {} : { durationMs }),
+        ...(error === undefined ? {} : { error }),
+        ...(error === undefined || code === undefined ? {} : { code }),
+        ...(error === undefined || refused === undefined ? {} : { refused }),
+      }
+      if (index === -1) {
+        entries = append(current.entries, settled, limits.requests)
+      } else {
+        entries = current.entries.slice()
+        entries[index] = settled
+      }
+    } else {
+      return {}
+    }
+    const requests: RequestsModel = {
+      entries,
+      pending: entries.filter(entry => entry.pending).length,
+    }
+    return { requests }
+  }
+
   const apply = (event: unknown): void => {
     log.add(event)
     const known = isEventShape(event)
@@ -454,6 +532,9 @@ export function createSession(options: SessionOptions = {}): Session {
           break
         case 'bridge':
           part = onBridge(event as BridgeEvent)
+          break
+        case 'request':
+          part = onRequest(event as RequestEvent)
           break
         case 'log':
           part = onLog(event as LogEvent)
@@ -563,6 +644,11 @@ export function createSession(options: SessionOptions = {}): Session {
           update({ bridge: { calls, events: [], pending: calls.length } })
           break
         }
+        case 'requests': {
+          const entries = snapshot.requests.entries.filter(entry => entry.pending)
+          update({ requests: { entries, pending: entries.length } })
+          break
+        }
         case 'performance':
           renderTimes = []
           totalBytes = 0
@@ -582,6 +668,7 @@ const KNOWN_TYPES = new Set([
   'navigation',
   'state',
   'bridge',
+  'request',
   'log',
   'error',
   'failureTables',
@@ -596,6 +683,20 @@ function isEventShape(value: unknown): value is { type: string; at: number } {
   return (
     typeof event.type === 'string' && KNOWN_TYPES.has(event.type) && typeof event.at === 'number'
   )
+}
+
+/** The headers of a request event as text, when it carries any. */
+function headersOf(value: unknown): { headers: Record<string, string> } | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+  const headers: Record<string, string> = {}
+  for (const [name, item] of Object.entries(value)) {
+    if (typeof item === 'string') {
+      headers[name] = item
+    }
+  }
+  return Object.keys(headers).length > 0 ? { headers } : undefined
 }
 
 function findLastIndex<T>(list: readonly T[], test: (item: T) => boolean): number {

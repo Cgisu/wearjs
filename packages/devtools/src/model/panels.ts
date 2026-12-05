@@ -1,5 +1,6 @@
 import { bridgeErrorCount } from './bridge'
 import { performanceWarnings } from './performance'
+import { requestFailureCount } from './requests'
 import { DEFAULT_THRESHOLDS } from './thresholds'
 import type { Thresholds } from './thresholds'
 import type { SessionSnapshot } from './types'
@@ -27,6 +28,11 @@ export const PANEL_META = [
     id: 'bridge',
     title: 'Bridge',
     badge: snapshot => bridgeErrorCount(snapshot.bridge.calls),
+  },
+  {
+    id: 'requests',
+    title: 'Requests',
+    badge: snapshot => requestFailureCount(snapshot.requests.entries),
   },
   {
     id: 'console',
