@@ -1925,6 +1925,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: after a protocol mismatch, the development build of each
+  shell sent two `error` events: its own `incompatible <protocol> protocol`
+  event and the uncaught error the script throws because of the mismatch.
+  It sends its own event only. Generated output changes, and so does the
+  shell fingerprint.
 - The Wear OS emulator check ran at whatever font scale the emulator had,
   and a larger scale left there by an earlier run wraps the lines the steps
   read and moves the chips below them. The check now sets the font scale to

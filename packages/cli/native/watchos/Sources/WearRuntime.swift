@@ -495,7 +495,11 @@ final class WearRuntime {
     if let message = message {
 #if DEBUG
       print("[wear js error] \(message)")
-      postErrorEvent(context: context ?? "uncaught error in \(label)", message: message)
+      // After a protocol mismatch the shell's event of the mismatch stands for
+      // the error the script throws because of it (handleIncompatible).
+      if !incompatible {
+        postErrorEvent(context: context ?? "uncaught error in \(label)", message: message)
+      }
 #else
       // Release builds print no script-provided text.
       print("[wear js error] in \(label)")

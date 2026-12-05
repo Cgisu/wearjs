@@ -185,7 +185,9 @@ describe('wearos engine sandbox and limits', () => {
     )
     expect(kt).toContain(
       'if (error != null) {\n      android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))\n' +
-        '      if (debuggable) postErrorEvent(context ?: "uncaught error in $label", error)\n    }',
+        "      // After a protocol mismatch the shell's event of the mismatch stands for\n" +
+        '      // the error the script throws because of it (handleIncompatible).\n' +
+        '      if (debuggable && !incompatible) postErrorEvent(context ?: "uncaught error in $label", error)\n    }',
     )
     expect(kt).toContain(
       'android.util.Log.e("wear", WearLogPolicy.unhandledRejection(debuggable, report))',
@@ -228,7 +230,12 @@ describe('watchos fetch bodies and logging', () => {
       'case "console":\n      // Script console output reaches standard output in debug builds only.\n#if DEBUG\n      print("[wear js] \\(payload)")\n#endif\n',
     )
     expect(swift).toContain(
-      '#if DEBUG\n      print("[wear js error] \\(message)")\n      postErrorEvent(context: context ?? "uncaught error in \\(label)", message: message)\n#else\n      // Release builds print no script-provided text.\n      print("[wear js error] in \\(label)")\n#endif\n',
+      '#if DEBUG\n      print("[wear js error] \\(message)")\n' +
+        "      // After a protocol mismatch the shell's event of the mismatch stands for\n" +
+        '      // the error the script throws because of it (handleIncompatible).\n' +
+        '      if !incompatible {\n' +
+        '        postErrorEvent(context: context ?? "uncaught error in \\(label)", message: message)\n' +
+        '      }\n#else\n      // Release builds print no script-provided text.\n      print("[wear js error] in \\(label)")\n#endif\n',
     )
     expect(swift).toContain(
       '#if DEBUG\n    print("[wear js error] \\(message)")\n    postErrorEvent(context: "unhandled promise rejection", message: message)\n#else\n    print("[wear js error] unhandled promise rejection")\n#endif\n',

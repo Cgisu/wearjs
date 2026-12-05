@@ -472,6 +472,7 @@ describe('watchos runtime executed on the host', () => {
   let reloadRenamed: Run = { lines: [], status: null }
   let brokenReload: Run = { lines: [], status: null }
   let brokenLaunch: Run = { lines: [], status: null }
+  let bridgeMismatch: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -702,6 +703,21 @@ describe('watchos runtime executed on the host', () => {
       shimObject,
       "throw new Error('broken at load')\n",
       4,
+      'tap',
+      undefined,
+      consoleChannel,
+    )
+    // A script of another bridge protocol: the shell's bridge object is made
+    // to declare another version, so the first use of the bridge tells the
+    // shell and throws.
+    bridgeMismatch = runHost(
+      path.join(dir, 'bridge-mismatch'),
+      shimObject,
+      bundle(
+        'bridge-mismatch.js',
+        "import { getBridge } from '@wearjs/core'\nglobalThis.WearWatchosBridge.version = 1\ngetBridge()\n",
+      ),
+      10,
       'tap',
       undefined,
       consoleChannel,
@@ -965,6 +981,21 @@ describe('watchos runtime executed on the host', () => {
     ])
     expect(reloadEvents(brokenReload)).toContain('render Reload failed @0')
   })
+
+  runIt(
+    named("a protocol mismatch sends the shell's event and not the error that follows it"),
+    () => {
+      expect(bridgeMismatch.lines).toContainEqual(
+        expect.stringContaining('[host incompatible] {"protocol":"bridge"'),
+      )
+      expect(errorEvents(bridgeMismatch)).toEqual([
+        {
+          context: 'incompatible bridge protocol',
+          message: expect.stringContaining('bridge protocol') as unknown,
+        },
+      ])
+    },
+  )
 
   runIt(named('an error of the script while it loads is sent as an error event'), () => {
     expect(errorEvents(brokenLaunch)).toEqual([

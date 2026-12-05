@@ -485,7 +485,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     }
     if (error != null) {
       android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))
-      if (debuggable) postErrorEvent(context ?: "uncaught error in $label", error)
+      // After a protocol mismatch the shell's event of the mismatch stands for
+      // the error the script throws because of it (handleIncompatible).
+      if (debuggable && !incompatible) postErrorEvent(context ?: "uncaught error in $label", error)
     }
     return error
   }
