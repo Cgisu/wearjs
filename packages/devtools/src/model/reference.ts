@@ -35,15 +35,28 @@ export function platformDifferences(type: string): readonly PlatformDifference[]
 export const isKnownNodeType = (type: string): boolean =>
   Object.prototype.hasOwnProperty.call(SPECS, type)
 
-const propReference = (name: string, spec: PropSpec): PropReference => ({
-  name,
-  kind: spec.kind,
-  required: spec.required,
-  doc: spec.doc,
-  values: spec.values,
-  range: spec.range,
-  handler: spec.kind === 'handler',
-})
+/** `watchOS (SwiftUI)` → `watchOS` */
+const platformName = (title: string): string => title.replace(/\s*\(.*\)$/, '')
+
+const propReference = (name: string, spec: PropSpec): PropReference => {
+  const honoured = spec.platforms
+  return {
+    name,
+    kind: spec.kind,
+    required: spec.required,
+    doc: spec.doc,
+    values: spec.values,
+    range: spec.range,
+    handler: spec.kind === 'handler',
+    ...(honoured
+      ? {
+          platforms: PLATFORMS.filter(item => honoured.includes(item.platform)).map(item =>
+            platformName(item.title),
+          ),
+        }
+      : {}),
+  }
+}
 
 const propReferences = (props: Readonly<Record<string, PropSpec>>): PropReference[] =>
   Object.keys(props).map(name => propReference(name, props[name]))

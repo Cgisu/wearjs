@@ -15,7 +15,13 @@ export {
   numberText,
 } from './tree'
 export type { TreeFilterOptions, TreeFilterResult, VisibleNode } from './tree'
-export { nodeWarnings, structureWarning, treeWarnings, warningSummary } from './warnings'
+export {
+  nodeWarnings,
+  platformPropWarnings,
+  structureWarning,
+  treeWarnings,
+  warningSummary,
+} from './warnings'
 export { isColorScheme, resolveColorScheme, themeAttributes } from './theme'
 export type { ColorScheme, SystemPreference, ThemeAttributes } from './theme'
 export { commandsAllowed, emptyState, treeShown, WAITING_STATE } from './empty'

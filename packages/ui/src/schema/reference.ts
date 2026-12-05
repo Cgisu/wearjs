@@ -33,12 +33,30 @@ const kindCell = (spec: PropSpec | EnvelopeProp): string => {
   return `${spec.kind}${values}${range}${whole}${pattern}`
 }
 
+/**
+ * The sentence that follows the description of a prop that only some
+ * platforms honour, for example `Honoured on Wear OS only.`; empty for a prop
+ * every platform honours.
+ */
+export const platformNote = (spec: PropSpec | EnvelopeProp): string => {
+  const platforms = 'platforms' in spec ? spec.platforms : undefined
+  if (platforms === undefined) {
+    return ''
+  }
+  const names = (Object.keys(PLATFORM_NAMES) as Platform[])
+    .filter(platform => platforms.includes(platform))
+    .map(platform => PLATFORM_NAMES[platform])
+  return names.length === Object.keys(PLATFORM_NAMES).length
+    ? ''
+    : ` Honoured on ${names.join(' and ')} only.`
+}
+
 const propRows = (props: Readonly<Record<string, PropSpec | EnvelopeProp>>): string[][] =>
   Object.entries(props).map(([name, spec]) => [
     code(name),
     kindCell(spec),
     spec.required ? 'yes' : 'no',
-    spec.doc,
+    `${spec.doc}${platformNote(spec)}`,
   ])
 
 const PROP_HEADER = ['Prop', 'Kind', 'Required', 'Description']

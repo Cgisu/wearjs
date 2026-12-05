@@ -44,6 +44,13 @@ export interface PropSpec {
   readonly pattern?: string
   /** For `items` props: the props of each element. */
   readonly itemProps?: Readonly<Record<string, PropSpec>>
+  /**
+   * The platforms whose renderers honour the prop; every platform's when
+   * absent. A renderer of a platform left out does not decode the prop, the
+   * generated reference names the platforms beside it, and the inspector
+   * warns when a node sets it.
+   */
+  readonly platforms?: readonly Platform[]
 }
 
 export interface NodeSpec {

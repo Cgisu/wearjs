@@ -64,6 +64,8 @@ export interface PropReference {
   readonly values?: readonly string[]
   readonly range?: readonly [number, number]
   readonly handler: boolean
+  /** The names of the platforms that honour the prop, when some do not (`['Wear OS']`). */
+  readonly platforms?: readonly string[]
 }
 
 /** Reference data for one node type, from the schema. */
@@ -96,6 +98,8 @@ export interface PropDetail {
   readonly required?: boolean
   readonly handler: boolean
   readonly unknown: boolean
+  /** The names of the platforms that honour the prop, when some do not. */
+  readonly platforms?: readonly string[]
 }
 
 /** What the UI shows beside a selected node. */

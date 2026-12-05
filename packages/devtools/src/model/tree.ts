@@ -449,6 +449,7 @@ export function describeNode(node: TreeNode): NodeDetails {
         required: prop.required,
         handler: prop.handler,
         unknown: false,
+        ...(prop.platforms ? { platforms: prop.platforms } : {}),
       })
     }
   }

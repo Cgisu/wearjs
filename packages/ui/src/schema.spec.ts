@@ -810,6 +810,19 @@ describe('differences between the platforms', () => {
     }
     expect(NODE_SPECS.stack.differences.watchos).toContain('chips')
   })
+
+  it('name, for a prop some platforms do not honour, a part of the platforms', () => {
+    const all = Object.keys(PLATFORM_NAMES)
+    for (const spec of Object.values(NODE_SPECS) as NodeSpec[]) {
+      const props: PropSpec[] = Object.values(spec.props)
+      for (const prop of [...props, ...props.flatMap(p => Object.values(p.itemProps ?? {}))]) {
+        if (prop.platforms === undefined) continue
+        expect(prop.platforms.length).toBeGreaterThan(0)
+        expect(prop.platforms.length).toBeLessThan(all.length)
+        for (const platform of prop.platforms) expect(all).toContain(platform)
+      }
+    }
+  })
 })
 
 describe('schema bundle isolation', () => {

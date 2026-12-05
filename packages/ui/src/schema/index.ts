@@ -18,4 +18,4 @@ export {
   isGlyphButton,
 } from './layout'
 export type { ContainmentProblem } from './layout'
-export { renderReference } from './reference'
+export { platformNote, renderReference } from './reference'

@@ -1,14 +1,16 @@
 import { COMMON_NODE_PROPS, NODE_KEY_MAX_LENGTH, NODE_SPECS } from '@wearjs/ui/schema'
-import type { PropSpec } from '@wearjs/ui/schema'
+import type { Platform, PropSpec } from '@wearjs/ui/schema'
 import { renderTreeSwift } from './platforms/watchos-swift'
 import { renderModelKt } from './platforms/wearos-kotlin'
 
 /**
  * Renderer parity: every node and prop in the schema specs must be decoded by
  * every native renderer, and the renderers must not handle node types the specs
- * do not know. The checks read the generated Swift decoder and Kotlin parser
- * as text, so adding a node or prop to the specs without renderer support
- * fails here.
+ * do not know. A prop whose spec names the platforms that honour it
+ * (`platforms`) is decoded by the renderers of those platforms and by no
+ * other. The checks read the generated Swift decoder and Kotlin parser as
+ * text, so adding a node or prop to the specs without renderer support fails
+ * here.
  */
 
 /**
@@ -83,6 +85,10 @@ const nodeTypes = Object.keys(NODE_SPECS).filter(type => type !== 'screen')
 const gapped = (side: keyof typeof KNOWN_GAPS, key: string): boolean =>
   KNOWN_GAPS[side].includes(key)
 
+/** Whether the renderer of a platform is to decode a prop: every platform's when the spec names none. */
+const honours = (spec: PropSpec, platform: Platform): boolean =>
+  spec.platforms === undefined || spec.platforms.includes(platform)
+
 describe('renderer parity', () => {
   it('finds the decoders it inspects', () => {
     expect(swiftBranches.size).toBeGreaterThan(0)
@@ -98,22 +104,28 @@ describe('renderer parity', () => {
     })
   })
 
-  it.each(entries)('%s.%s is decoded by the Swift renderer', (type, prop, spec) => {
-    if (gapped('swift', type) || gapped('swift', `${type}.${prop}`)) return
-    expect(swiftReadsProp(swiftBranches.get(type) ?? '', prop)).toBe(true)
-    for (const item of Object.keys(spec.itemProps ?? {})) {
-      expect(swiftReadsItemProp(item)).toBe(true)
-    }
-  })
+  it.each(entries)(
+    '%s.%s is decoded by the Swift renderer where watchOS honours it',
+    (type, prop, spec) => {
+      if (gapped('swift', type) || gapped('swift', `${type}.${prop}`)) return
+      expect(swiftReadsProp(swiftBranches.get(type) ?? '', prop)).toBe(honours(spec, 'watchos'))
+      for (const item of Object.keys(spec.itemProps ?? {})) {
+        expect(swiftReadsItemProp(item)).toBe(true)
+      }
+    },
+  )
 
-  it.each(entries)('%s.%s is read by the Kotlin renderer', (type, prop, spec) => {
-    if (gapped('kotlin', type) || gapped('kotlin', `${type}.${prop}`)) return
-    const branch = kotlinBranches.get(type) ?? ''
-    expect(kotlinReadsProp(branch, prop)).toBe(true)
-    for (const item of Object.keys(spec.itemProps ?? {})) {
-      expect(kotlinReadsItemProp(branch, item)).toBe(true)
-    }
-  })
+  it.each(entries)(
+    '%s.%s is read by the Kotlin renderer where Wear OS honours it',
+    (type, prop, spec) => {
+      if (gapped('kotlin', type) || gapped('kotlin', `${type}.${prop}`)) return
+      const branch = kotlinBranches.get(type) ?? ''
+      expect(kotlinReadsProp(branch, prop)).toBe(honours(spec, 'wearos'))
+      for (const item of Object.keys(spec.itemProps ?? {})) {
+        expect(kotlinReadsItemProp(branch, item)).toBe(true)
+      }
+    },
+  )
 
   it('handles no node type the specs do not define', () => {
     const known = new Set(nodeTypes)

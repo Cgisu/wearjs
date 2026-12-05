@@ -2,8 +2,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { NODE_SPECS } from '@wearjs/ui/schema'
 import { buildTree, describeNode, findNode } from './tree'
-import { nodeWarnings, treeWarnings, warningSummary } from './warnings'
-import type { TreeNode } from './types'
+import { nodeReference } from './reference'
+import { nodeWarnings, platformPropWarnings, treeWarnings, warningSummary } from './warnings'
+import type { NodeReference, TreeNode } from './types'
 
 const allNodes = JSON.parse(
   fs.readFileSync(
@@ -33,6 +34,26 @@ describe('node warnings', () => {
         message: '"gauge" is not in the render-tree schema: watchOS and Wear OS do not draw it.',
       },
     ])
+  })
+
+  it('marks a set prop that the schema records as honoured on some platforms only', () => {
+    const toggle = nodeReference('toggle') as NodeReference
+    const reference: NodeReference = {
+      ...toggle,
+      props: toggle.props.map(prop =>
+        prop.name === 'value' ? { ...prop, platforms: ['Wear OS'] } : prop,
+      ),
+    }
+    expect(platformPropWarnings(reference, { label: 'A', value: true })).toEqual([
+      {
+        kind: 'platform',
+        prop: 'value',
+        message: '"value" is honoured on Wear OS only; watchOS ignores it.',
+      },
+    ])
+    expect(platformPropWarnings(reference, { label: 'A', value: false })).toEqual([])
+    expect(platformPropWarnings(reference, { label: 'A' })).toEqual([])
+    expect(platformPropWarnings(toggle, { label: 'A', value: true })).toEqual([])
   })
 
   it('marks a prop the schema does not have', () => {

@@ -147,6 +147,9 @@ const outcomeTone = computed(() =>
             <td class="name">
               <span class="wd-mono">{{ prop.name }}</span>
               <span v-if="prop.unknown" class="flag">unknown</span>
+              <span v-if="prop.platforms" class="flag"
+                >{{ prop.platforms.join(' and ') }} only</span
+              >
               <span v-if="prop.doc" class="doc">{{ prop.doc }}</span>
             </td>
             <td class="value wd-mono">{{ formatValue(prop.value) }}</td>

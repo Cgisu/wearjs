@@ -610,6 +610,12 @@ params?)` answers with an entry of a plugin's failure table, checked with
   once, and a simulated `workout` event becomes the state `getWorkout()`
   answers. The Wear OS emulator check has a step that pauses and resumes a
   synthetic workout and reads `getWorkout()` before, during and after it.
+- `@wearjs/ui/schema`: a prop spec can name the platforms whose renderers
+  honour it (`platforms`, by `Platform`). The generated reference adds the
+  platforms after the prop's description, the inspector shows them beside
+  the prop in a node's details and warns when a node sets the prop, and the
+  renderer parity spec expects the prop in the decoders of those platforms
+  only.
 - `wear-plugins.lock.json`: `wear sync` records in the project what the
   enabled plugins from packages outside the built-in table can add (the
   version, permissions, features, queries, services and receivers,

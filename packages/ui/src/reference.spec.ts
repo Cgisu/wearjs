@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { renderReference } from './schema'
+import { platformNote, renderReference } from './schema'
+import type { PropSpec } from './schema'
 
 const readmePath = path.join(__dirname, '..', 'README.md')
 const START = '<!-- reference:start -->'
@@ -37,5 +38,13 @@ describe('generated reference', () => {
     ]) {
       expect(reference).toContain(heading)
     }
+  })
+
+  it('names the platforms that honour a prop when some do not', () => {
+    const prop: PropSpec = { kind: 'boolean', required: false, doc: 'A prop.' }
+    expect(platformNote(prop)).toBe('')
+    expect(platformNote({ ...prop, platforms: ['wearos'] })).toBe(' Honoured on Wear OS only.')
+    expect(platformNote({ ...prop, platforms: ['watchos'] })).toBe(' Honoured on watchOS only.')
+    expect(platformNote({ ...prop, platforms: ['wearos', 'watchos'] })).toBe('')
   })
 })

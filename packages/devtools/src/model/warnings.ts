@@ -1,6 +1,6 @@
 import type { ContainmentProblem } from '@wearjs/ui/schema'
 import { nodeReference, platformSupport } from './reference'
-import type { NodeWarning, PlatformSupport, TreeNode } from './types'
+import type { NodeReference, NodeWarning, PlatformSupport, TreeNode } from './types'
 
 /** `watchOS (SwiftUI)` → `watchOS` */
 const platformName = (support: PlatformSupport): string => support.title.replace(/\s*\(.*\)$/, '')
@@ -32,6 +32,37 @@ export function structureWarning(problem: ContainmentProblem): NodeWarning {
     ...(problem.prop === 'body' ? {} : { prop: problem.prop }),
     message: drawn,
   }
+}
+
+/**
+ * The props a node sets that the renderers of some platforms do not honour,
+ * as the schema records them (`platforms` of a prop spec): one warning per
+ * prop, naming the platforms that ignore it.
+ */
+export function platformPropWarnings(
+  reference: NodeReference,
+  props: Readonly<Record<string, unknown>>,
+): NodeWarning[] {
+  const all = platformSupport(reference.type).map(platformName)
+  const warnings: NodeWarning[] = []
+  for (const prop of reference.props) {
+    const value = props[prop.name]
+    if (!prop.platforms || value === undefined || value === null || value === false) {
+      continue
+    }
+    const ignoring = all.filter(name => prop.platforms?.indexOf(name) === -1)
+    if (ignoring.length === 0) {
+      continue
+    }
+    warnings.push({
+      kind: 'platform',
+      prop: prop.name,
+      message: `"${prop.name}" is honoured on ${joinNames(prop.platforms)} only; ${joinNames(ignoring)} ${
+        ignoring.length === 1 ? 'ignores' : 'ignore'
+      } it.`,
+    })
+  }
+  return warnings
 }
 
 /**
@@ -84,6 +115,7 @@ export function nodeWarnings(node: TreeNode): NodeWarning[] {
       })
     }
   }
+  warnings.push(...platformPropWarnings(reference, node.props))
   const label = specs.get('label')
   if (reference.interactive && label?.kind === 'string' && blank(node.props.label)) {
     warnings.push({
