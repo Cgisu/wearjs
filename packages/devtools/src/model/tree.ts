@@ -127,6 +127,7 @@ export const LABEL_RULES: Record<
   stepper: p => `${numberText(p.value)}${p.unit === undefined ? '' : ` ${text(p.unit)}`}`,
   chip: p => `${text(p.label)}${p.selected === true ? ' (selected)' : ''}`,
   picker: p => `${text(p.label)}: ${pickerValueText(p)}`,
+  pickerGroup: p => `${text(p.label)}: ${count(p.body, 'picker')}`,
   image: p => text(p.alt) || text(p.src).slice(text(p.src).lastIndexOf('/') + 1),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
   pickerOption: p => text(p.label),

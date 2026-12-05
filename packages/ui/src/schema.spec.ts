@@ -10,6 +10,7 @@ import {
   list,
   metric,
   picker,
+  pickerGroup,
   progressRing,
   row,
   screen,
@@ -157,6 +158,15 @@ describe('golden fixtures', () => {
             wrap: true,
             value: 5,
             onChange: noop,
+          }),
+          pickerGroup({
+            key: 'time',
+            label: 'Duration',
+            separator: ':',
+            body: [
+              picker({ key: 'h', label: 'Hours', min: 0, max: 23, value: 1, onChange: noop }),
+              picker({ key: 'm', label: 'Minutes', min: 0, max: 59, value: 30, onChange: noop }),
+            ],
           }),
         ],
       }),
@@ -671,6 +681,21 @@ describe('validatePayload', () => {
       ])
       expect(problems({ options: [sports[0], sports[0]], value: 'run' })).toEqual([
         'screen.body[0].options[1].id: duplicate of screen.body[0].options[0].id',
+      ])
+    })
+
+    it('reports what a picker group cannot hold, and a group of more than three', () => {
+      const payload = valid()
+      const p = { type: 'picker', label: 'P', min: 0, max: 9, value: '0', onChange: 'h1' }
+      payload.screen.body = [
+        { type: 'pickerGroup', label: 'G', separator: ':', body: [p, p, p] },
+        { type: 'pickerGroup', label: 'G', body: [p, { type: 'text', value: 'x' }, p, p] },
+        { type: 'pickerGroup', label: 'G', separator: '', body: [] },
+      ]
+      expect(validatePayload(payload)).toEqual([
+        'screen.body[1].body[1].type: a picker group cannot hold "text"',
+        'screen.body[1].body: a picker group holds at most 3 pickers, got 4',
+        'screen.body[2].separator: "" does not match ^[\\s\\S]{1,3}$',
       ])
     })
 

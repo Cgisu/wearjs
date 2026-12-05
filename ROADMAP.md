@@ -64,7 +64,9 @@ at app and screen level (below).
   back and the swipe. The surface's back, swipe and rotary input are
   checked on a Wear OS emulator, and the wheels of the sheet, tapped and
   turned with the Digital Crown, on a watchOS simulator. Remaining: the
-  sheet on a physical watch; hours, minutes and seconds as a picker group.
+  sheet on a physical watch.
+  A picker group places up to three pickers side by side for a value in
+  parts, such as hours, minutes and seconds, and opens them together.
 - **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
   simulator when needed, installs, and launches; on Wear OS it installs and
   launches on a connected device or emulator. With `--device` it builds

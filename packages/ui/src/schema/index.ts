@@ -9,6 +9,8 @@ export type { IconMapping } from './icons'
 export { IMAGE_SRC_PATTERN } from './image'
 export { PICKER_MAX_OPTIONS, PICKER_MAX_VALUES, validatePayload } from './validate'
 export {
+  PICKER_GROUP_HOLDS,
+  PICKER_GROUP_MAX_NODES,
   ROW_HOLDS,
   ROW_MAX_LABELLED_BUTTONS,
   ROW_MAX_NODES,

@@ -531,6 +531,27 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(layoutChildren("row", identified(children)).map { $0.node.typeName }, ["picker in row"])
   }
 
+  func testParsesPickerGroups() throws {
+    let body = try decode(RenderTreeCases.pickerGroups).screen.body
+    guard case let .pickerGroup(label, separator, time) = body[0].node else {
+      return XCTFail("picker group")
+    }
+    XCTAssertEqual(label, "Duration")
+    XCTAssertEqual(separator, ":")
+    XCTAssertEqual(identified(time).map { $0.identity }, ["k:h", "k:m", "k:s"])
+    guard case let .picker(_, _, _, _, _, _, _, _, onChange) = time[1].node else {
+      return XCTFail("picker in a group")
+    }
+    XCTAssertEqual(onChange, "k:time/m#onChange")
+    guard case let .pickerGroup(_, none, pace) = body[1].node else { return XCTFail("pace") }
+    XCTAssertNil(none)
+    XCTAssertEqual(
+      layoutChildren("pickerGroup", identified(pace)).map { $0.node.typeName },
+      ["text in pickerGroup", "picker", "picker", "2 more nodes in pickerGroup"])
+    guard case let .pickerGroup(_, _, empty) = body[2].node else { return XCTFail("empty group") }
+    XCTAssertTrue(empty.isEmpty)
+  }
+
   /// The table is read with JSONSerialization: its lists pair an index with a text.
   func testPickerColumnsFollowTheSharedTable() throws {
     let table = try XCTUnwrap(

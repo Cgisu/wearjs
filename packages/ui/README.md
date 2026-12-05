@@ -83,6 +83,7 @@ repository root to regenerate this section.
 | `stepper`       | `WStepper`       | Raise or lower a number one step at a time, showing the value.                                                                                                                                                                                                                                                                                                          |
 | `chip`          | `WChip`          | A compact pill that is tapped, optionally selected. Consecutive chips form one row that scrolls sideways on watchOS and wraps on Wear OS.                                                                                                                                                                                                                               |
 | `picker`        | `WPicker`        | One value chosen from a list of options, or a number from min to max on a grid of whole steps, with the platform's picker. A picker takes one form only.                                                                                                                                                                                                                |
+| `pickerGroup`   | `WPickerGroup`   | Pickers side by side that choose the parts of one value, such as hours, minutes and seconds: at most three pickers, each with its own value and handler.                                                                                                                                                                                                                |
 
 ### Props of every node
 
@@ -333,6 +334,23 @@ How the platforms draw it differently:
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | watchOS  | A field with the label and the value; a tap opens SwiftUI's wheel picker in a sheet, with no focus handling and no crown handler of the shell's own, and its confirm button sends the action. The sheet's close button closes it without one. The shell does not read wrap. |
 | Wear OS  | A field with the label and the value; a tap opens the picker on a surface of its own, and its confirm button sends the action. Back and the swipe close the surface without one.                                                                                            |
+
+### `pickerGroup`
+
+Pickers side by side that choose the parts of one value, such as hours, minutes and seconds: at most three pickers, each with its own value and handler. Not interactive. Holds child nodes.
+
+| Prop        | Kind            | Required | Description                                                                                                                                                                                                       |
+| ----------- | --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`     | string          | yes      | Names the value the pickers choose together: shown above them and read by VoiceOver and TalkBack.                                                                                                                 |
+| `separator` | string, pattern | no       | Text drawn between two pickers, 1 to 3 characters, such as a colon.                                                                                                                                               |
+| `body`      | nodes           | yes      | The pickers, from the start edge. Any other node is reported and drawn as unsupported, and a group of more than three pickers is reported and draws its first three and one unsupported placeholder for the rest. |
+
+How the platforms draw it differently:
+
+| Platform | Difference                                                                                                                                                                                                                               |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| watchOS  | One field with the label and the values; a tap opens the wheels side by side in a sheet, and its confirm button sends one action for each picker whose value changed. The sheet's close button sends none.                               |
+| Wear OS  | One field with the label and the values; a tap opens the pickers together on a surface of their own, the row of pickers centred and the first one selected, and its confirm button sends one action for each picker whose value changed. |
 
 ### Semantic colors
 

@@ -8,6 +8,7 @@ import {
   list,
   metric,
   picker,
+  pickerGroup,
   progressRing,
   row,
   screen,
@@ -87,6 +88,12 @@ export const WChip = chip
  * `onChange` receives a number on the grid. `label` names the value.
  */
 export const WPicker = picker
+/**
+ * Pickers side by side that choose the parts of one value, such as hours,
+ * minutes and seconds, with a `separator` between them: at most three, each
+ * with its own value and `onChange`. `label` names the value.
+ */
+export const WPickerGroup = pickerGroup
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

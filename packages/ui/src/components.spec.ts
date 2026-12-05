@@ -13,9 +13,10 @@ import {
   WRow,
   WSpacer,
   WPicker,
+  WPickerGroup,
   defineGlance,
 } from './components'
-import { icon, image, picker, row, stack } from './builders'
+import { icon, image, picker, pickerGroup, row, stack } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -136,6 +137,23 @@ describe('WPicker', () => {
       value: '5',
       onChange: choose,
     })
+  })
+})
+
+describe('WPickerGroup', () => {
+  it('is the picker group builder, holding pickers', () => {
+    expect(WPickerGroup).toBe(pickerGroup)
+    const set = (): void => undefined
+    const hours = WPicker({ key: 'h', label: 'Hours', min: 0, max: 23, value: 1, onChange: set })
+    expect(WPickerGroup({ key: 'time', label: 'Duration', separator: ':', body: [hours] })).toEqual(
+      {
+        type: 'pickerGroup',
+        key: 'time',
+        label: 'Duration',
+        separator: ':',
+        body: [hours],
+      },
+    )
   })
 })
 

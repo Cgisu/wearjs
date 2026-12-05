@@ -54,6 +54,15 @@ export const STACK_IN_ROW_HOLDS: readonly string[] = [
   'progressRing',
 ]
 
+/** The node types a picker group holds: pickers. */
+export const PICKER_GROUP_HOLDS: readonly string[] = ['picker']
+
+/**
+ * The most pickers a picker group holds. A group of more draws these and one
+ * `unsupported` placeholder that stands for the rest.
+ */
+export const PICKER_GROUP_MAX_NODES = 3
+
 /** One broken rule in the body of a container. */
 export interface ContainmentProblem {
   /** The position of the child the problem is about; absent for the body as a whole. */
@@ -85,8 +94,9 @@ const lacksHeight = (node: unknown, type: string): boolean =>
 /**
  * The broken rules of a container's body, in the order of its children, then
  * those of the body as a whole. `container` is the type of the node that
- * holds `body`, and `inRow` is true for a stack inside a row. A container
- * without rules (a screen, a card) has none.
+ * holds `body`, and `inRow` is true for a stack inside a row. A picker group
+ * holds pickers only, at most three. A container without rules (a screen, a
+ * card) has none.
  */
 export function containmentProblems(
   container: string,
@@ -94,6 +104,21 @@ export function containmentProblems(
   inRow = false,
 ): ContainmentProblem[] {
   const problems: ContainmentProblem[] = []
+  if (container === 'pickerGroup') {
+    body.forEach((child, index) => {
+      const type = typeOf(child)
+      if (type !== undefined && PICKER_GROUP_HOLDS.indexOf(type) < 0) {
+        problems.push({ index, prop: 'type', message: `a picker group cannot hold "${type}"` })
+      }
+    })
+    if (body.length > PICKER_GROUP_MAX_NODES) {
+      problems.push({
+        prop: 'body',
+        message: `a picker group holds at most ${PICKER_GROUP_MAX_NODES} pickers, got ${body.length}`,
+      })
+    }
+    return problems
+  }
   const row = container === 'row'
   if (!row && container !== 'stack') {
     return problems

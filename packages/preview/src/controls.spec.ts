@@ -400,6 +400,41 @@ describe('picker', () => {
     expect(textOf(byClass(tree, 'wear-unsupported')[0])).toBe('unsupported: picker in row')
   })
 
+  it('draws a picker group as one field and one surface', () => {
+    const group = {
+      type: 'pickerGroup',
+      key: 'time',
+      label: 'Duration',
+      separator: ':',
+      body: [
+        { ...minutes, key: 'm', value: '5' },
+        { type: 'text', value: 'x' },
+        { ...minutes, key: 's', wrap: false, value: '30' },
+      ],
+    }
+    for (const skin of ['watchos', 'wearos'] as const) {
+      const tree = draw([group], skin)
+      const [field] = byClass(tree, 'wear-picker-field')
+      expect(field.opens).toBe('body.k:time')
+      const [row] = byClass(field, 'wear-picker-group-row')
+      expect(row.children.map(child => child.classes[0])).toEqual([
+        'wear-picker',
+        'wear-picker-separator',
+        'wear-unsupported',
+        'wear-picker-separator',
+        'wear-picker',
+      ])
+      expect(textOf(field)).toContain('05 min')
+      expect(byClass(tree, 'wear-wheel')).toHaveLength(0)
+      const open = renderPreview(withBody([group]), { skin }, { surface: 'body.k:time' })
+      const wheels = byClass(byClass(open, 'wear-surface')[0], 'wear-wheel')
+      expect(wheels.map(wheel => [wheel.wheel?.id, wheel.wheel?.wrap])).toEqual([
+        ['surface:body.k:time.body.k:m', skin === 'wearos'],
+        ['surface:body.k:time.body.k:s', false],
+      ])
+    }
+  })
+
   it('has styles for the wheel, the field and the surface', () => {
     for (const cls of [
       '.wear-wheel ',

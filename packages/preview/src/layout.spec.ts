@@ -2,6 +2,8 @@ import type { RenderPayload } from '@wearjs/ui'
 import * as schema from '@wearjs/ui/schema'
 import { renderPreview, type PreviewNode } from './index'
 import {
+  PICKER_GROUP_HOLDS,
+  PICKER_GROUP_MAX_NODES,
   ROW_HOLDS,
   ROW_MAX_LABELLED_BUTTONS,
   ROW_MAX_NODES,
@@ -25,6 +27,8 @@ describe('containment lists', () => {
     expect(STACK_IN_ROW_HOLDS).toEqual(schema.STACK_IN_ROW_HOLDS)
     expect(ROW_MAX_NODES).toBe(schema.ROW_MAX_NODES)
     expect(ROW_MAX_LABELLED_BUTTONS).toBe(schema.ROW_MAX_LABELLED_BUTTONS)
+    expect(PICKER_GROUP_HOLDS).toEqual(schema.PICKER_GROUP_HOLDS)
+    expect(PICKER_GROUP_MAX_NODES).toBe(schema.PICKER_GROUP_MAX_NODES)
   })
 })
 

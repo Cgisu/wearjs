@@ -184,6 +184,28 @@ final class PickerCrownUITests: XCTestCase {
     return ids.indices.filter { before[$0] != after[$0] }
   }
 
+  /// A group's surface: each wheel tapped and turned in an order that moves
+  /// the tap away from the wheel turned before (the second, the third, the
+  /// first and the second again; the second, the first and the second for
+  /// two wheels). Confirm then sends one action for each wheel whose value
+  /// changed.
+  func testATapGivesEachWheelOfAGroupTheCrown() throws {
+    let (app, start) = try launch()
+    let open = openSurface(app, wheels: 2 ... 3)
+    try XCTSkipUnless(open != nil, "no picker group has two wheels or more")
+    let ids = open!.1
+    let initial = read(app, ids)
+    for i in ids.count == 3 ? [1, 2, 0, 1] : [1, 0, 1] {
+      XCTAssertEqual(tapAndTurn(app, ids, i), [i], "a turn after a tap on \(ids[i]) changed another wheel or none")
+    }
+    let final = read(app, ids)
+    let changed = ids.indices.filter { initial[$0] != final[$0] }.count
+    byId(app, "wear-picker-confirm").tap()
+    sleep(2)
+    XCTAssertTrue(surfaceWheels(app).isEmpty, "confirm left the surface open")
+    XCTAssertEqual(countNow(app), start + changed, "confirm sent more or fewer actions than wheels changed")
+  }
+
   /// A picker on its own: a tap on its wheel and a turn of the crown change
   /// it, and confirm sends one action. Opened again, a turn and the sheet's
   /// close button send none and leave the field as it was.

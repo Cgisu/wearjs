@@ -1,5 +1,10 @@
 import { PICKER_MAX_VALUES as PREVIEW_MAX_VALUES, pickerColumn } from '@wearjs/preview'
-import { NODE_SPECS, PICKER_MAX_VALUES } from '@wearjs/ui/schema'
+import {
+  NODE_SPECS,
+  PICKER_GROUP_HOLDS,
+  PICKER_GROUP_MAX_NODES,
+  PICKER_MAX_VALUES,
+} from '@wearjs/ui/schema'
 import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
 import { renderTreeSwift, renderTreeViewSwift } from './platforms/watchos-swift'
 import { renderInteractionUITestsSwift } from './platforms/watchos-swift-tests'
@@ -57,6 +62,67 @@ describe('the values of a picker', () => {
     expect(PREVIEW_MAX_VALUES).toBe(PICKER_MAX_VALUES)
     expect(swiftTree).toContain(`static let maxValues = ${PICKER_MAX_VALUES}`)
     expect(kotlinModel).toContain(`const val MAX_VALUES = ${PICKER_MAX_VALUES}`)
+  })
+})
+
+describe('the picker group in the native renderers', () => {
+  const quoted = (list: string): string[] => [...list.matchAll(/"([^"]*)"/g)].map(m => m[1]).sort()
+
+  it('holds pickers, at most as many as the schema allows', () => {
+    const swiftHolds = swiftTree.match(/static let pickerGroupHolds: Set<String> = \[([^\]]*)\]/)
+    const kotlinHolds = kotlinModel.match(/val PICKER_GROUP_HOLDS = setOf\(([^)]*)\)/)
+    expect(quoted(swiftHolds?.[1] ?? '')).toEqual([...PICKER_GROUP_HOLDS].sort())
+    expect(quoted(kotlinHolds?.[1] ?? '')).toEqual([...PICKER_GROUP_HOLDS].sort())
+    expect(swiftTree).toContain(`static let pickerGroupMaxNodes = ${PICKER_GROUP_MAX_NODES}`)
+    expect(kotlinModel).toContain(`const val PICKER_GROUP_MAX_NODES = ${PICKER_GROUP_MAX_NODES}`)
+  })
+
+  it('draws the children a group cannot hold as unsupported on Wear OS, under its field', () => {
+    const field = between(
+      kotlinScreen,
+      'private fun PickerGroupField(',
+      'private fun PickerGroupSurface(',
+    )
+    expect(field).toContain('RenderModel.groupUnsupported(node).forEach { type ->')
+    expect(field).toContain('Text(text = "unsupported: " + type')
+    expect(field).toContain('RenderModel.groupFieldText(node)')
+  })
+
+  it('opens the pickers of a group together on watchOS, from one field', () => {
+    const group = between(
+      swiftView,
+      'private struct PickerGroupField: View {',
+      'private struct PickerSurface: View {',
+    )
+    expect(group).toContain('layoutChildren("pickerGroup", identified(children))')
+    expect(group).toContain('shown: parts.shown.joined(separator: separator ?? " ")')
+    expect(group).toContain('if column.count > 0 {')
+    // The children a group cannot hold are drawn as unsupported, under its field.
+    expect(group).toContain('ForEach(parts.others, id: \\.identity) { child in')
+    const surface = between(
+      swiftView,
+      'private struct PickerSurface: View {',
+      '/// A button inside a row',
+    )
+    expect(surface).toContain('Text(separator)')
+    const test = renderInteractionUITestsSwift
+    expect(test).toContain('func testATapGivesEachWheelOfAGroupTheCrown()')
+    // Each wheel is tapped and turned in turn, away from the wheel turned before.
+    expect(test).toContain('for i in ids.count == 3 ? [1, 2, 0, 1] : [1, 0, 1] {')
+    expect(test).toContain('XCTAssertEqual(countNow(app), start + changed')
+  })
+
+  it('opens the Wear Material PickerGroup on a surface, and confirm sends an action per changed picker', () => {
+    const surface = between(kotlinScreen, 'private fun PickerGroupSurface(', '/**')
+    expect(kotlinScreen).toContain('import androidx.wear.compose.material.PickerGroup\n')
+    expect(surface).toContain('PickerGroupItem(')
+    expect(surface).toContain('val separator: (@Composable (Int) -> Unit)? = if (text == null) {')
+    expect(surface).toContain('autoCenter = false,')
+    expect(surface).toContain('.height(SurfacePickerHeight)')
+    expect(surface).toContain(
+      'columns[index].sends(states[index].selectedOption, picker.value)?.let {',
+    )
+    expect(kotlinScreen).toContain('is BodyNode.PickerGroup -> PickerGroupField(node, model)')
   })
 })
 
@@ -152,15 +218,15 @@ describe('the picker on Wear OS', () => {
 
   it('draws the Wear Material Picker on the surface, repeating its values with wrap', () => {
     expect(kotlinScreen).toContain('import androidx.wear.compose.material.Picker\n')
-    expect(surface).toContain(
-      'PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)',
-    )
+    const state = between(kotlinScreen, 'private fun rememberSurfacePickerState(', '/**')
+    expect(surface).toContain('val state = rememberSurfacePickerState(open, node, column)')
+    expect(state).toContain('PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)')
     expect(surface).toContain(
       'Picker(\n      state = state,\n      contentDescription = node.label,',
     )
     // The state is the surface's own: a payload does not reset it.
-    expect(surface).toContain('remember(open, node.wrap)')
-    expect(surface).not.toContain('rememberSaveable')
+    expect(state).toContain('remember(open, node.wrap)')
+    expect(state).not.toContain('rememberSaveable')
   })
 
   it('sends one action on confirm, only for a changed value, and closes the surface', () => {
@@ -171,8 +237,9 @@ describe('the picker on Wear OS', () => {
     expect(surface).toContain('.testTag("wear-picker-confirm")')
   })
 
-  it('opens a surface only for a picker with values', () => {
-    expect(kotlinModel).toContain('node is BodyNode.Picker && PickerColumn.of(node).count > 0')
+  it('opens a surface only for a picker with values, or a group with such a picker', () => {
+    expect(kotlinModel).toContain('is BodyNode.Picker -> PickerColumn.of(node).count > 0')
+    expect(kotlinModel).toContain('is BodyNode.PickerGroup -> groupPickers(node).isNotEmpty()')
     expect(kotlinModel).toContain(
       'open?.takeIf { it.depth == next.level && opensSurface(nodeAt(next.body, it.path)) }',
     )

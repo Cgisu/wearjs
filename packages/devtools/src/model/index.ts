@@ -153,6 +153,7 @@ export {
   LEFT_OUT_EVENT_TYPES,
   parseSessionFile,
   readSessionFile,
+  REMOVED_SEPARATOR,
   REMOVED_TEXT,
   savedAtText,
   serializeSessionFile,

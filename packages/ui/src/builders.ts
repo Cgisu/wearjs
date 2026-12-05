@@ -14,6 +14,7 @@ import type {
   ListItem,
   ListNode,
   MetricNode,
+  PickerGroupNode,
   PickerNode,
   PickerOption,
   ProgressRingNode,
@@ -77,6 +78,11 @@ export interface AuthoredChip extends Omit<ChipNode, 'onTap'> {
  */
 export interface AuthoredPicker extends Omit<PickerNode, 'onChange'> {
   onChange: OptionChangeHandler | NumberChangeHandler
+}
+
+/** A picker group whose pickers are authored nodes (serialized recursively). */
+export interface AuthoredPickerGroup extends Omit<PickerGroupNode, 'body'> {
+  body: AuthoredBodyNode[]
 }
 
 /** The props every picker takes. */
@@ -148,6 +154,7 @@ export type AuthoredBodyNode =
   | AuthoredStepper
   | AuthoredChip
   | AuthoredPicker
+  | AuthoredPickerGroup
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -389,5 +396,18 @@ export const picker = (props: PickerProps): AuthoredPicker => {
   }
   return withText<AuthoredPicker>(node, ['label', 'unit', 'key'])
 }
+
+/**
+ * Pickers side by side that choose the parts of one value, with `separator`
+ * between them: at most three. Any other node in the body is reported once
+ * per screen and drawn as unsupported.
+ */
+export const pickerGroup = (props: {
+  label: string
+  separator?: string
+  body: AuthoredPicker[]
+  key?: string
+}): AuthoredPickerGroup =>
+  withText<AuthoredPickerGroup>({ type: 'pickerGroup', ...props }, ['label', 'separator', 'key'])
 
 export type BodyNodes = BodyNode[]

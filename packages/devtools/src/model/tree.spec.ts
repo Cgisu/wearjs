@@ -168,6 +168,8 @@ describe('outline of all-nodes.json', () => {
       'body.k:sport.options.0',
       'body.k:sport.options.1',
       'body.k:minutes',
+      'body.k:time.body.k:h',
+      'body.k:time.body.k:m',
     ])
   })
 
@@ -246,6 +248,16 @@ describe('outline of all-nodes.json', () => {
     })
     expect(option.action).not.toHaveProperty('input')
     expect(nodeReference(PICKER_OPTION_TYPE)?.props.map(prop => prop.name)).toEqual(['id', 'label'])
+  })
+
+  it('labels a picker group by its label and the number of its pickers', () => {
+    expect(at('body.k:time').label).toBe('Duration: 2 pickers')
+    expect(at('body.k:time').action).toBeUndefined()
+    expect(at('body.k:time.body.k:m').action).toMatchObject({
+      handlerId: 'k:time/m#onChange',
+      value: '31',
+      input: { min: 0, max: 59, step: 1 },
+    })
   })
 
   it('gives the range form of a picker a number input and a suggested value', () => {

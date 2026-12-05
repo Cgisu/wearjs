@@ -9,6 +9,7 @@ export type {
   AuthoredStepper,
   AuthoredChip,
   AuthoredPicker,
+  AuthoredPickerGroup,
   AuthoredStack,
   AuthoredRow,
   SelectHandler,
@@ -50,6 +51,7 @@ export {
   WStepper,
   WChip,
   WPicker,
+  WPickerGroup,
   defineGlance,
 } from './components'
 export type { GlanceOptions } from './components'

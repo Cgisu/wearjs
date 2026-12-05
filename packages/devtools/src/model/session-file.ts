@@ -10,6 +10,11 @@ export const SESSION_FILE_FORMAT = 'wearjs-session'
 export const SESSION_FILE_VERSION = 1
 /** What a text of the app becomes in a session saved without app data. */
 export const REMOVED_TEXT = '[removed]'
+/**
+ * What the separator of a picker group becomes in a session saved without
+ * app data: one character, so the payload stays valid (1 to 3 characters).
+ */
+export const REMOVED_SEPARATOR = '-'
 /** The end of the file name these tools suggest for a session file. */
 export const SESSION_FILE_SUFFIX = '.wear-session.json'
 
@@ -239,6 +244,11 @@ function redactProp(
         return Array.isArray(owner.options)
           ? aliases.row(value)
           : numberText(typeof owner.min === 'number' ? owner.min : 0)
+      }
+      // The separator of a picker group is a text of the app, with a length
+      // the schema bounds: it becomes one fixed character.
+      if (name === 'separator' && owner.type === 'pickerGroup') {
+        return REMOVED_SEPARATOR
       }
       // An image's asset path names a file of the app, not data of its user.
       return spec.pattern === IMAGE_SRC_PATTERN ? value : REMOVED_TEXT
@@ -528,7 +538,8 @@ function redactEvent(
  * - `render`: on the screen every text becomes `[removed]` (titles, labels,
  *   values, units, details, alternative texts); a control's `value` becomes
  *   the lowest value it allows (a toggle's becomes false, a picker's the
- *   stand-in of its option or its lowest number as text); node keys and
+ *   stand-in of its option or its lowest number as text, the separator of a
+ *   picker group becomes `-`); node keys and
  *   list row ids become stand-ins (`key-1`, `row-1`), the same for the same
  *   value throughout the file, also where a key is part of a handler id
  *   (`k:key-1/key-2#onTap`). Node types, positional handler ids (`h3`),

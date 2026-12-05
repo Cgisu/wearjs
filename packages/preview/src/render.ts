@@ -176,8 +176,10 @@ interface Context {
   skin?: Skin
   /** The payload path of the picker whose surface is open. */
   surface?: string
-  /** Where the picker of the open surface is put when the walk finds it. */
-  found?: { node?: NodeOf<'picker'> }
+  /** Where the picker or picker group of the open surface is put when the walk finds it. */
+  found?: { node?: NodeOf<'picker'> | NodeOf<'pickerGroup'> }
+  /** True for the pickers of a picker group, whose field shows their values. */
+  inGroup?: boolean
 }
 type Renderers = {
   [T in BodyNode['type']]: (n: NodeOf<T>, path: string, ctx: Context) => PreviewNode
@@ -501,13 +503,20 @@ const wheelNode = (n: NodeOf<'picker'>, id: string, wrap: boolean): PreviewNode 
 /**
  * A picker: a field with the label and the value, and a click opens the
  * picker on a surface over the screen (`renderSurface`), as each shell does.
- * A picker without values cannot be opened.
+ * A picker without values cannot be opened. A picker of a group is its value
+ * in the group's field.
  */
 const renderPicker = (n: NodeOf<'picker'>, path: string, ctx: Context): PreviewNode => {
   const column = pickerColumn(n)
   const name = str(n.label)
   const index = column.indexOf(n.value) ?? 0
   const shown = column.count > 0 ? column.text(index) : ''
+  if (ctx.inGroup) {
+    return node('span', ['wear-picker', 'wear-picker-in-group'], path, {
+      attrs: { role: 'group', 'aria-label': name },
+      children: [node('span', ['wear-picker-value'], '', { text: shown })],
+    })
+  }
   if (ctx.surface === path && ctx.found && column.count > 0) {
     ctx.found.node = n
   }
@@ -522,6 +531,55 @@ const renderPicker = (n: NodeOf<'picker'>, path: string, ctx: Context): PreviewN
       node('span', ['wear-picker-field-value'], '', { text: shown }),
     ],
     ...(column.count > 0 ? { opens: path } : {}),
+  })
+}
+
+/** The pickers of a group with their paths, as the renderers draw them: pickers with values only. */
+const groupPickers = (n: NodeOf<'pickerGroup'>, path: string): [NodeOf<'picker'>, string][] => {
+  const list = Array.isArray(n.body) ? n.body : []
+  const segments = bodySegments(list)
+  const out: [NodeOf<'picker'>, string][] = []
+  layoutChildren('pickerGroup', list).forEach(({ index, node: child, refused }) => {
+    const picker = child as NodeOf<'picker'>
+    if (refused === undefined && pickerColumn(picker).count > 0) {
+      out.push([picker, `${path}.body.${segments[index].segment}`])
+    }
+  })
+  return out
+}
+
+/** The text between the pickers of a group. */
+const separatorNode = (n: NodeOf<'pickerGroup'>): PreviewNode =>
+  node('span', ['wear-picker-separator'], '', {
+    attrs: { 'aria-hidden': 'true' },
+    text: n.separator === undefined ? ' ' : str(n.separator),
+  })
+
+/** The children of a picker group with the separator between each two. */
+const withSeparators = (n: NodeOf<'pickerGroup'>, children: PreviewNode[]): PreviewNode[] =>
+  children.flatMap((child, index) => (index === 0 ? [child] : [separatorNode(n), child]))
+
+/**
+ * A picker group: one field with its label and each picker's value, with the
+ * separator between them, and a click opens the pickers together on a
+ * surface (`renderGroupSurface`).
+ */
+const renderPickerGroup = (n: NodeOf<'pickerGroup'>, path: string, ctx: Context): PreviewNode => {
+  const name = str(n.label)
+  const children = renderChildren(n.body, `${path}.body`, { ...ctx, inGroup: true }, 'pickerGroup')
+  const row = node('div', ['wear-picker-group-row'], '', { children: withSeparators(n, children) })
+  const pickers = groupPickers(n, path)
+  if (ctx.surface === path && ctx.found && pickers.length > 0) {
+    ctx.found.node = n
+  }
+  return node('button', ['wear-picker-field', 'wear-picker-group'], path, {
+    attrs: {
+      type: 'button',
+      'aria-label': name,
+      ...(pickers.length > 0 ? {} : { disabled: '' }),
+    },
+    children: [node('span', ['wear-picker-field-label'], '', { text: name }), row],
+    ...(pickers.length > 0 ? { opens: path } : {}),
   })
 }
 
@@ -558,6 +616,27 @@ const surfaceNode = (
       }),
     ],
   })
+
+/**
+ * The surface of an open picker group: a wheel per picker with the separator
+ * between them, and a confirm button that sends one action for each wheel
+ * that does not rest on its payload's value. In the Wear OS skin each wheel
+ * repeats its values with its own `wrap`; the watchOS shell does not read it.
+ */
+const renderGroupSurface = (n: NodeOf<'pickerGroup'>, path: string, skin?: Skin): PreviewNode =>
+  surfaceNode(
+    str(n.label),
+    path,
+    skin,
+    node('div', ['wear-picker-group-row'], '', {
+      children: withSeparators(
+        n,
+        groupPickers(n, path).map(([picker, childPath]) =>
+          wheelNode(picker, `surface:${childPath}`, skin === 'wearos' && picker.wrap === true),
+        ),
+      ),
+    }),
+  )
 
 /**
  * The surface of an open picker: the wheel and a confirm button that sends the
@@ -678,6 +757,7 @@ const RENDERERS: Renderers = {
   stepper: renderStepper,
   chip: renderChip,
   picker: renderPicker,
+  pickerGroup: renderPickerGroup,
 }
 
 const renderBody = (value: unknown, path: string, ctx: Context): PreviewNode => {
@@ -745,7 +825,7 @@ export const renderPreview = (
     content.push(node('h1', ['wear-title'], '', { text: screen.title }))
   }
   const skin: Skin = options.skin === 'wearos' ? 'wearos' : 'watchos'
-  const found: { node?: NodeOf<'picker'> } = {}
+  const found: { node?: NodeOf<'picker'> | NodeOf<'pickerGroup'> } = {}
   content.push(
     node('div', ['wear-body'], '', {
       children: renderChildren(screen?.body, 'body', {
@@ -769,7 +849,11 @@ export const renderPreview = (
   }
   children.push(node('div', ['wear-screen'], 'screen', { children: content }))
   if (found.node && state.surface !== undefined) {
-    children.push(renderSurface(found.node, state.surface, skin))
+    children.push(
+      found.node.type === 'pickerGroup'
+        ? renderGroupSurface(found.node, state.surface, skin)
+        : renderSurface(found.node, state.surface, skin),
+    )
   }
   return frame(children)
 }

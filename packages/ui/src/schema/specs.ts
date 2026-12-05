@@ -618,6 +618,38 @@ export const NODE_SPECS = {
         'A field with the label and the value; a tap opens the picker on a surface of its own, and its confirm button sends the action. Back and the swipe close the surface without one.',
     },
   },
+  pickerGroup: {
+    summary:
+      'Pickers side by side that choose the parts of one value, such as hours, minutes and seconds: at most three pickers, each with its own value and handler.',
+    builder: 'pickerGroup',
+    component: 'WPickerGroup',
+    interactive: false,
+    container: true,
+    props: {
+      label: {
+        kind: 'string',
+        required: true,
+        doc: 'Names the value the pickers choose together: shown above them and read by VoiceOver and TalkBack.',
+      },
+      separator: {
+        kind: 'string',
+        required: false,
+        pattern: '^[\\s\\S]{1,3}$',
+        doc: 'Text drawn between two pickers, 1 to 3 characters, such as a colon.',
+      },
+      body: {
+        kind: 'nodes',
+        required: true,
+        doc: 'The pickers, from the start edge. Any other node is reported and drawn as unsupported, and a group of more than three pickers is reported and draws its first three and one unsupported placeholder for the rest.',
+      },
+    },
+    differences: {
+      watchos:
+        "One field with the label and the values; a tap opens the wheels side by side in a sheet, and its confirm button sends one action for each picker whose value changed. The sheet's close button sends none.",
+      wearos:
+        'One field with the label and the values; a tap opens the pickers together on a surface of their own, the row of pickers centred and the first one selected, and its confirm button sends one action for each picker whose value changed.',
+    },
+  },
 } as const satisfies Record<string, NodeSpec>
 
 export type NodeTypeName = keyof typeof NODE_SPECS

@@ -610,6 +610,18 @@ params?)` answers with an entry of a plugin's failure table, checked with
   once, and a simulated `workout` event becomes the state `getWorkout()`
   answers. The Wear OS emulator check has a step that pauses and resumes a
   synthetic workout and reads `getWorkout()` before, during and after it.
+- `@wearjs/ui`: the `pickerGroup` node (`WPickerGroup`) places up to three
+  pickers side by side that choose the parts of one value, such as hours,
+  minutes and seconds, with a `separator` between them; `label` names the
+  value. Each picker keeps its own value, handler and label. One field
+  shows the values, and a tap opens the pickers together, whose confirm
+  button sends one action for each picker whose value changed: on watchOS
+  the wheels side by side in a sheet, on Wear OS the Wear Material
+  `PickerGroup` on a surface, with the row of pickers centred. A group holds pickers only: another node, and
+  the pickers after the third, are reported and drawn as `unsupported`
+  (`containmentProblems`, `PICKER_GROUP_HOLDS`, `PICKER_GROUP_MAX_NODES`). A
+  keyed group extends the key path of its pickers' handler ids. The preview
+  draws one field and one surface in each skin. The schema version stays 1.
 - `@wearjs/ui`: the `picker` node (`WPicker`) chooses one value with the
   platform's picker: one of `options` (`{ id, label }`, 1 to
   100), whose `onChange` receives the option id, or a number from `min` to

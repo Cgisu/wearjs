@@ -121,6 +121,14 @@ export const PREVIEW_CSS = `
 .wear-surface-label { font-size: 12px; color: var(--wear-muted); }
 .wear-device .wear-surface-confirm { width: 36px; height: 36px; border-radius: 50%; padding: 0; text-align: center; font-size: 18px; line-height: 36px; background: var(--wear-accent); color: #04120a; }
 .wear-device .wear-surface-close { position: absolute; top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 50%; padding: 0; text-align: center; font-size: 18px; line-height: 28px; background: rgba(60, 60, 64, 0.85); }
+.wear-picker-group { display: flex; flex-direction: column; width: 100%; padding: 4px 0; text-align: left; }
+.wear-picker-group-row { display: flex; align-items: center; gap: 2px; width: 100%; }
+.wear-picker-group-row > .wear-picker-in-group { flex: 1 1 0; min-width: 0; padding: 0; }
+.wear-picker-separator { flex: none; font-size: 18px; font-weight: 600; }
+.wear-picker-field.wear-picker-group .wear-picker-group-row { justify-content: center; font-size: 12px; color: var(--wear-muted); }
+.wear-picker-field.wear-picker-group .wear-picker-in-group { flex: none; }
+.wear-surface .wear-picker-group-row { justify-content: center; }
+.wear-surface .wear-picker-group-row > .wear-wheel { flex: 1 1 0; min-width: 0; }
 .wear-chip-row { display: flex; gap: 6px; }
 .wear-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 6px 12px; border-radius: 999px; background: var(--wear-fill); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .wear-chip-selected { background: var(--wear-accent); color: #04120a; }
@@ -200,6 +208,7 @@ export const PREVIEW_CSS = `
 .wear-skin-watchos .wear-picker-field-label { font-size: 11px; color: var(--wear-muted); }
 .wear-skin-watchos.wear-device .wear-surface-confirm { width: 100%; border-radius: 999px; background: var(--wear-fill); color: inherit; }
 .wear-skin-watchos .wear-picker-field-value { font-size: 15px; font-weight: 600; color: inherit; }
+.wear-skin-watchos .wear-picker-field.wear-picker-group .wear-picker-group-row { justify-content: flex-start; font-size: 15px; font-weight: 600; color: inherit; }
 
 /* Wear OS: round screen, Roboto-style stack, chips, centered content. */
 .wear-skin-wearos {

@@ -618,8 +618,9 @@ private struct StepperRow: View {
 /// The height of a picker's wheel.
 private let pickerWheelHeight: CGFloat = 84
 
-/// A wheel of a picker's surface: the picker's identity (its handler id), its
-/// label, its values, the payload's value, and how a choice is sent.
+/// A wheel of a picker's surface: the picker's identity (in its group, or its
+/// handler id on its own), its label, its values, the payload's value, and
+/// how a choice is sent.
 private struct SurfaceWheel {
   let identity: String
   let label: String
@@ -634,9 +635,9 @@ private func pickerShown(_ column: PickerColumn, _ value: String) -> String {
   column.count == 0 ? "" : column.text(at: column.index(of: value) ?? 0)
 }
 
-/// The field of a picker in the screen: a button with the label and, under
-/// it, the value the payload holds. A tap opens the surface (PickerSurface)
-/// in a sheet (sheet(isPresented:onDismiss:content:),
+/// The field of a picker, or of a picker group, in the screen: a button with
+/// the label and, under it, the value the payload holds. A tap opens the
+/// surface (PickerSurface) in a sheet (sheet(isPresented:onDismiss:content:),
 /// watchOS 6.0+,
 /// developer.apple.com/documentation/swiftui/view/sheet(ispresented:ondismiss:content:)).
 /// A field without a wheel cannot be opened.
@@ -644,6 +645,7 @@ private struct PickerField: View {
   let label: String
   let shown: String
   let wheels: [SurfaceWheel]
+  let separator: String?
   @State private var open = false
 
   var body: some View {
@@ -659,14 +661,65 @@ private struct PickerField: View {
     .disabled(wheels.isEmpty)
     .accessibilityIdentifier("wear-picker:" + label)
     .sheet(isPresented: $open) {
-      PickerSurface(label: label, wheels: wheels) { open = false }
+      PickerSurface(label: label, wheels: wheels, separator: separator) { open = false }
     }
   }
 }
 
-/// The surface of a picker, in the sheet its field opens: the label, the
-/// wheel and a confirm button. Each wheel is SwiftUI's Picker in the wheel
-/// style (Picker and WheelPickerStyle, watchOS 6.0+,
+/// A picker group in the screen: one field with the group's label and the
+/// value each picker shows, joined by the separator (a space without one; a
+/// picker without values keeps its place with an empty part), and under it
+/// each child the group cannot hold, drawn as unsupported. Its surface has a
+/// wheel for each picker with values.
+private struct PickerGroupField: View {
+  let label: String
+  let separator: String?
+  let children: [KeyedNode]
+  let model: RenderModel
+  let renderId: Int
+
+  var body: some View {
+    let parts = pickers()
+    VStack(alignment: .leading, spacing: 2) {
+      PickerField(
+        label: label, shown: parts.shown.joined(separator: separator ?? " "), wheels: parts.wheels,
+        separator: separator)
+      ForEach(parts.others, id: \.identity) { child in
+        NodeView(node: child.node, model: model, renderId: renderId)
+      }
+    }
+  }
+
+  private func pickers() -> (shown: [String], wheels: [SurfaceWheel], others: [IdentifiedNode]) {
+    var shown: [String] = []
+    var wheels: [SurfaceWheel] = []
+    var others: [IdentifiedNode] = []
+    for child in layoutChildren("pickerGroup", identified(children)) {
+      guard
+        case let .picker(name, options, lower, upper, step, minDigits, unit, value, onChange) =
+          child.node
+      else {
+        others.append(child)
+        continue
+      }
+      let column = PickerColumn(
+        options: options, min: lower, max: upper, step: step, minDigits: minDigits, unit: unit)
+      shown.append(pickerShown(column, value))
+      if column.count > 0 {
+        wheels.append(
+          SurfaceWheel(
+            identity: child.identity, label: name, column: column, value: value,
+            send: { model.send(handlerId: onChange, value: $0, renderId: renderId) }))
+      }
+    }
+    return (shown, wheels, others)
+  }
+}
+
+/// The surface of a picker or a picker group, in the sheet its field opens:
+/// the label, the wheels side by side with the separator between them, and a
+/// confirm button. Each wheel is SwiftUI's Picker in the wheel style (Picker
+/// and WheelPickerStyle, watchOS 6.0+,
 /// developer.apple.com/documentation/swiftui/pickerstyle/wheel) over the
 /// indices of its values (PickerColumn), its label kept as the accessible
 /// name (labelsHidden,
@@ -682,13 +735,15 @@ private struct PickerField: View {
 private struct PickerSurface: View {
   let label: String
   let wheels: [SurfaceWheel]
+  let separator: String?
   let close: () -> Void
   /// The value of each wheel, by the wheel's identity; set once per opening.
   @State private var chosen: [String: String]
 
-  init(label: String, wheels: [SurfaceWheel], close: @escaping () -> Void) {
+  init(label: String, wheels: [SurfaceWheel], separator: String?, close: @escaping () -> Void) {
     self.label = label
     self.wheels = wheels
+    self.separator = separator
     self.close = close
     _chosen = State(
       initialValue: Dictionary(
@@ -700,6 +755,9 @@ private struct PickerSurface: View {
       Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
       HStack(spacing: 2) {
         ForEach(wheels, id: \.identity) { wheel in
+          if wheel.identity != wheels.first?.identity, let separator = separator {
+            Text(separator).font(.title3).fontWeight(.semibold).accessibilityHidden(true)
+          }
           Picker(
             wheel.label,
             selection: Binding(
@@ -870,7 +928,8 @@ private func textAlignment(_ align: String?) -> TextAlignment {
 private func sendsActions(_ node: BodyNode) -> Bool {
   switch node {
   case .list, .button, .toggle, .slider, .stepper, .chip, .picker: return true
-  case let .card(children), let .stack(children, _, _), let .row(children, _, _, _):
+  case let .card(children), let .stack(children, _, _), let .row(children, _, _, _),
+    let .pickerGroup(_, _, children):
     return children.contains { sendsActions($0.node) }
   default: return false
   }
@@ -1227,7 +1286,11 @@ private struct NodeView: View {
             SurfaceWheel(
               identity: onChange, label: label, column: column, value: value,
               send: { model.send(handlerId: onChange, value: $0, renderId: renderId) })
-          ])
+          ],
+        separator: nil)
+    case let .pickerGroup(label, separator, children):
+      PickerGroupField(
+        label: label, separator: separator, children: children, model: model, renderId: renderId)
     case let .unknown(type):
       Text("unsupported: \(type)").font(.caption2).foregroundStyle(.secondary)
     }

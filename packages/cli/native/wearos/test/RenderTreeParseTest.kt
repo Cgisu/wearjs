@@ -617,6 +617,47 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun parsesPickerGroups() {
+    val payload = parse(RenderTreeCases.pickerGroups)
+    val time = payload.nodes[0] as BodyNode.PickerGroup
+    assertEquals("Duration", time.label)
+    assertEquals(":", time.separator)
+    assertEquals(listOf("k:h", "k:m", "k:s"), identified(time.body).map { it.identity })
+    assertEquals("k:time/m#onChange", (time.body[1].node as BodyNode.Picker).onChange)
+    assertTrue((time.body[1].node as BodyNode.Picker).wrap)
+    val pace = payload.nodes[1] as BodyNode.PickerGroup
+    assertNull(pace.separator)
+    assertEquals(
+      listOf("text in pickerGroup", "picker", "picker", "2 more nodes in pickerGroup"),
+      layoutChildren("pickerGroup", identified(pace.body)).map { it.node.typeName },
+    )
+    // The surface of a group holds its pickers with values; a group without any has none.
+    assertEquals(listOf("k:h", "k:m", "k:s"), RenderModel.groupPickers(time).map { it.first })
+    assertEquals(listOf("i:1", "i:2"), RenderModel.groupPickers(pace).map { it.first })
+    assertTrue(RenderModel.opensSurface(time))
+    assertFalse(RenderModel.opensSurface(payload.nodes[2]))
+    assertEquals(time.body[2].node, RenderModel.nodeAt(payload.body, listOf("k:time", "k:s")))
+    // The field shows the values joined by the separator, and draws the
+    // children the group cannot hold as unsupported; a picker without values
+    // keeps its place.
+    assertEquals("1:30:00", RenderModel.groupFieldText(time))
+    assertEquals(emptyList<String>(), RenderModel.groupUnsupported(time))
+    assertEquals("5 0", RenderModel.groupFieldText(pace))
+    assertEquals(
+      listOf("text in pickerGroup", "2 more nodes in pickerGroup"),
+      RenderModel.groupUnsupported(pace),
+    )
+    val hours = time.body[0].node as BodyNode.Picker
+    val withEmpty = BodyNode.PickerGroup(
+      "Empty part",
+      ":",
+      listOf(KeyedNode(null, hours), KeyedNode(null, hours.copy(min = null, max = null, options = emptyList()))),
+    )
+    assertEquals("1:", RenderModel.groupFieldText(withEmpty))
+    assertEquals(listOf("i:0"), RenderModel.groupPickers(withEmpty).map { it.first })
+  }
+
+  @Test
   fun pickerColumnsFollowTheSharedTable() {
     val table = org.json.JSONArray(RenderTreeCases.pickerColumns)
     assertTrue(table.length() > 5)

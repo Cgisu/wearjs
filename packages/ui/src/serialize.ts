@@ -244,7 +244,7 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
 type AuthoredContainer = Extract<AuthoredBodyNode, { body: AuthoredBodyNode[] }>
 
 /** The node types that hold a body of child nodes. */
-const CONTAINER_TYPES: readonly string[] = ['card', 'stack', 'row']
+const CONTAINER_TYPES: readonly string[] = ['card', 'stack', 'row', 'pickerGroup']
 
 const isContainer = (node: AuthoredBodyNode): node is AuthoredContainer =>
   CONTAINER_TYPES.indexOf(node.type) >= 0

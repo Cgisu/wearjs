@@ -89,6 +89,8 @@ sealed class BodyNode {
     val wrap: Boolean,
     val onChange: String,
   ) : BodyNode()
+  /** Pickers side by side that choose the parts of one value, [separator] between them. */
+  data class PickerGroup(val label: String, val separator: String?, val body: List<KeyedNode>) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 
   /** The node's type as the payload names it. */
@@ -112,6 +114,7 @@ sealed class BodyNode {
       is Stepper -> "stepper"
       is Chip -> "chip"
       is Picker -> "picker"
+      is PickerGroup -> "pickerGroup"
       is Unknown -> type
     }
 }
@@ -172,6 +175,8 @@ object Containment {
   val STACK_IN_ROW_HOLDS = setOf("text", "metric", "icon", "image", "progressRing")
   const val ROW_MAX_NODES = 3
   const val ROW_MAX_LABELLED_BUTTONS = 2
+  val PICKER_GROUP_HOLDS = setOf("picker")
+  const val PICKER_GROUP_MAX_NODES = 3
 }
 
 /** A button drawn as its glyph alone: iconOnly with an icon. */
@@ -188,10 +193,25 @@ private fun lacksHeight(node: BodyNode): Boolean = node is BodyNode.Image && nod
  * the second when one of the row's buttons shows its label. A row of more
  * than [Containment.ROW_MAX_NODES] nodes besides spacers draws its first ones
  * and, in place of the next, one unknown node "<n> more nodes in row" that
- * stands for the rest. [inRow] is true for a stack inside a row. A container
- * without rules (a card) draws every child.
+ * stands for the rest. [inRow] is true for a stack inside a row. A picker
+ * group draws its pickers, any other child as unsupported, and after its third
+ * child one placeholder "<n> more nodes in pickerGroup". A container without
+ * rules (a card) draws every child.
  */
 fun layoutChildren(container: String, body: List<IdentifiedNode>, inRow: Boolean = false): List<IdentifiedNode> {
+  if (container == "pickerGroup") {
+    val drawn = mutableListOf<IdentifiedNode>()
+    for ((index, child) in body.withIndex()) {
+      if (index == Containment.PICKER_GROUP_MAX_NODES) {
+        val rest = body.size - index
+        drawn.add(IdentifiedNode(child.identity, BodyNode.Unknown("$rest more " + (if (rest == 1) "node" else "nodes") + " in pickerGroup")))
+        break
+      }
+      val type = child.node.typeName
+      drawn.add(if (type in Containment.PICKER_GROUP_HOLDS) child else IdentifiedNode(child.identity, BodyNode.Unknown("$type in pickerGroup")))
+    }
+    return drawn
+  }
   val row = container == "row"
   if (!row && container != "stack") return body
   val buttons = body.filter { it.node is BodyNode.Button }
@@ -678,6 +698,11 @@ data class RenderPayload(
         node.optBoolean("wrap", false),
         node.getString("onChange"),
       )
+      "pickerGroup" -> BodyNode.PickerGroup(
+        node.getString("label"),
+        node.optString("separator", null),
+        parseBody(node.getJSONArray("body")),
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
@@ -847,6 +872,7 @@ class RenderModel {
       is BodyNode.Card -> node.body
       is BodyNode.Stack -> node.body
       is BodyNode.Row -> node.body
+      is BodyNode.PickerGroup -> node.body
       else -> null
     }
 
@@ -858,9 +884,43 @@ class RenderModel {
     fun surfaceAfter(open: OpenSurface?, next: RenderPayload): OpenSurface? =
       open?.takeIf { it.depth == next.level && opensSurface(nodeAt(next.body, it.path)) }
 
-    /** Whether a node is drawn on a surface of its own when it is opened: a picker with values. */
-    fun opensSurface(node: BodyNode?): Boolean =
-      node is BodyNode.Picker && PickerColumn.of(node).count > 0
+    /**
+     * Whether a node is drawn on a surface of its own when it is opened: a
+     * picker with values, or a picker group with such a picker.
+     */
+    fun opensSurface(node: BodyNode?): Boolean = when (node) {
+      is BodyNode.Picker -> PickerColumn.of(node).count > 0
+      is BodyNode.PickerGroup -> groupPickers(node).isNotEmpty()
+      else -> false
+    }
+
+    /**
+     * The text of a picker group's field: the value each picker it draws
+     * shows, joined by the separator (a space without one). A picker without
+     * values keeps its place with an empty part; a child the group cannot
+     * hold has no part ([groupUnsupported]).
+     */
+    fun groupFieldText(group: BodyNode.PickerGroup): String =
+      layoutChildren("pickerGroup", identified(group.body)).mapNotNull { (_, node) ->
+        (node as? BodyNode.Picker)?.let { picker ->
+          val column = PickerColumn.of(picker)
+          if (column.count == 0) "" else column.text(column.indexOf(picker.value) ?: 0)
+        }
+      }.joinToString(group.separator ?: " ")
+
+    /**
+     * The children of a picker group drawn as unsupported, by the names
+     * [layoutChildren] gives them ("text in pickerGroup", "2 more nodes in
+     * pickerGroup").
+     */
+    fun groupUnsupported(group: BodyNode.PickerGroup): List<String> =
+      layoutChildren("pickerGroup", identified(group.body)).mapNotNull { (it.node as? BodyNode.Unknown)?.type }
+
+    /** The pickers a group draws on its surface: the ones it holds that have values, under their identities. */
+    fun groupPickers(group: BodyNode.PickerGroup): List<Pair<String, BodyNode.Picker>> =
+      layoutChildren("pickerGroup", identified(group.body)).mapNotNull { (identity, node) ->
+        (node as? BodyNode.Picker)?.takeIf { PickerColumn.of(it).count > 0 }?.let { identity to it }
+      }
 
     /** The button marked as the primary action, also inside a card, a stack or a row. */
     fun primaryActionOf(body: List<KeyedNode>): BodyNode.Button? {

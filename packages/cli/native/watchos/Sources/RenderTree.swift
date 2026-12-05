@@ -184,6 +184,7 @@ enum BodyNode: Codable {
   case picker(
     label: String, options: [PickerOption]?, min: Double?, max: Double?, step: Double?,
     minDigits: Int?, unit: String?, value: String, onChange: String)
+  case pickerGroup(label: String, separator: String?, body: [KeyedNode])
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
@@ -191,7 +192,7 @@ enum BodyNode: Codable {
     case src, alt, height, fit, radius
     case min, max, step, selected, primaryAction
     case gap, align, arrange, iconOnly
-    case options, minDigits
+    case options, minDigits, separator
   }
 
   init(from decoder: Decoder) throws {
@@ -311,6 +312,12 @@ enum BodyNode: Codable {
         value: try container.decode(String.self, forKey: .value),
         onChange: try container.decode(String.self, forKey: .onChange)
       )
+    case "pickerGroup":
+      self = .pickerGroup(
+        label: try container.decode(String.self, forKey: .label),
+        separator: try container.decodeIfPresent(String.self, forKey: .separator),
+        body: try container.decode([KeyedNode].self, forKey: .body)
+      )
     default:
       self = .unknown(type: type)
     }
@@ -341,6 +348,7 @@ enum BodyNode: Codable {
     case .stepper: return "stepper"
     case .chip: return "chip"
     case .picker: return "picker"
+    case .pickerGroup: return "pickerGroup"
     case let .unknown(type): return type
     }
   }
@@ -359,6 +367,8 @@ enum Containment {
   static let stackInRowHolds: Set<String> = ["text", "metric", "icon", "image", "progressRing"]
   static let rowMaxNodes = 3
   static let rowMaxLabelledButtons = 2
+  static let pickerGroupHolds: Set<String> = ["picker"]
+  static let pickerGroupMaxNodes = 3
 }
 
 /// A button drawn as its glyph alone: iconOnly with an icon.
@@ -385,11 +395,29 @@ private func lacksHeight(_ node: BodyNode) -> Bool {
 /// the second when one of the row's buttons shows its label. A row of more
 /// than rowMaxNodes nodes besides spacers draws its first ones and, in place
 /// of the next, one unknown node "<n> more nodes in row" that stands for the
-/// rest. `inRow` is true for a stack inside a row. A container without rules
-/// (a card) draws every child.
+/// rest. `inRow` is true for a stack inside a row. A picker group draws its
+/// pickers, any other child as unsupported, and after its third child one
+/// placeholder "<n> more nodes in pickerGroup". A container without rules (a
+/// card) draws every child.
 func layoutChildren(_ container: String, _ body: [IdentifiedNode], inRow: Bool = false)
   -> [IdentifiedNode]
 {
+  if container == "pickerGroup" {
+    var drawn: [IdentifiedNode] = []
+    for (index, child) in body.enumerated() {
+      if index == Containment.pickerGroupMaxNodes {
+        let rest = body.count - index
+        let named = "\(rest) more \(rest == 1 ? "node" : "nodes") in pickerGroup"
+        drawn.append(IdentifiedNode(identity: child.identity, node: .unknown(type: named)))
+        break
+      }
+      let type = child.node.typeName
+      drawn.append(
+        Containment.pickerGroupHolds.contains(type)
+          ? child : IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in pickerGroup")))
+    }
+    return drawn
+  }
   let row = container == "row"
   guard row || container == "stack" else { return body }
   let buttons = body.filter { isButton($0.node) }

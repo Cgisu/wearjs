@@ -72,7 +72,10 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Picker
+import androidx.wear.compose.material.PickerGroup
+import androidx.wear.compose.material.PickerGroupItem
 import androidx.wear.compose.material.PickerState
+import androidx.wear.compose.material.rememberPickerGroupState
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
@@ -332,6 +335,8 @@ private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: Rend
   MaterialTheme(colors = themedColors(payload.theme), typography = contentDirection) {
     if (node is BodyNode.Picker && RenderModel.opensSurface(node)) {
       PickerSurface(node, open, payload.renderId, model)
+    } else if (node is BodyNode.PickerGroup && RenderModel.opensSurface(node)) {
+      PickerGroupSurface(node, open, payload.renderId, model)
     } else {
       LaunchedEffect(open) { model.closeSurface() }
     }
@@ -356,6 +361,141 @@ private fun PickerField(node: BodyNode.Picker, model: RenderModel) {
     label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     secondaryLabel = { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
   )
+}
+
+/**
+ * The state of a picker on an open surface, made once per opening and picker
+ * and not saved, so a payload that arrives while the surface is open leaves
+ * the picker where the user has it; when the values change, it keeps the
+ * chosen value by id or by number.
+ */
+@Composable
+private fun rememberSurfacePickerState(open: OpenSurface, node: BodyNode.Picker, column: PickerColumn): PickerState {
+  val state = remember(open, node.wrap) {
+    PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)
+  }
+  var shownColumn by remember(open) { mutableStateOf(column) }
+  LaunchedEffect(column) {
+    if (column != shownColumn) {
+      val held = shownColumn.value(state.selectedOption.coerceIn(0, shownColumn.count - 1))
+      if (state.numberOfOptions != column.count) state.numberOfOptions = column.count
+      state.scrollToOption(column.indexOf(held) ?: 0)
+      shownColumn = column
+    }
+  }
+  return state
+}
+
+/**
+ * The field of a picker group in the screen: a full-width Chip with the
+ * group's label and, as its secondary label, the value each picker shows,
+ * with the separator between them (a picker without values keeps its place
+ * empty). A tap opens the group's surface with the first picker selected.
+ * Under the Chip, each child the group cannot hold is drawn as unsupported,
+ * as on watchOS and in the preview.
+ */
+@Composable
+private fun PickerGroupField(node: BodyNode.PickerGroup, model: RenderModel) {
+  val path = LocalNodePath.current
+  val pickers = RenderModel.groupPickers(node)
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Chip(
+      onClick = { model.openSurface(path) },
+      enabled = pickers.isNotEmpty(),
+      colors = ChipDefaults.secondaryChipColors(),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
+      label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+      secondaryLabel = {
+        Text(RenderModel.groupFieldText(node), maxLines = 1, overflow = TextOverflow.Ellipsis)
+      },
+    )
+    RenderModel.groupUnsupported(node).forEach { type ->
+      Text(text = "unsupported: " + type, style = MaterialTheme.typography.caption3)
+    }
+  }
+}
+
+/**
+ * The surface of an open picker group: its label, the Wear Material
+ * PickerGroup (androidx.wear.compose:compose-material 1.4.0) with one item
+ * per picker and the separator between them, and a confirm button
+ * (PickerGroup,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material/PickerGroup.composable).
+ * The surface opens with the first picker selected and the row of pickers
+ * centred on the screen, laid out as a single picker's surface is. Confirm
+ * sends one action for each picker whose resting value is not the payload's,
+ * with the handlers and render of the latest payload of the level, and closes
+ * the surface.
+ */
+@Composable
+private fun PickerGroupSurface(node: BodyNode.PickerGroup, open: OpenSurface, renderId: Int, model: RenderModel) {
+  val pickers = RenderModel.groupPickers(node)
+  val columns = pickers.map { (_, picker) -> PickerColumn.of(picker) }
+  val states = pickers.mapIndexed { index, (identity, picker) ->
+    key(identity) { rememberSurfacePickerState(open, picker, columns[index]) }
+  }
+  val groupState = rememberPickerGroupState()
+  val text = node.separator
+  val separator: (@Composable (Int) -> Unit)? = if (text == null) {
+    null
+  } else {
+    { _ -> Text(text, style = MaterialTheme.typography.display3, color = MaterialTheme.colors.onBackground) }
+  }
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+    modifier = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
+  ) {
+    Text(
+      text = node.label,
+      style = MaterialTheme.typography.caption1,
+      color = MaterialTheme.colors.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
+    )
+    PickerGroup(
+      *pickers.mapIndexed { index, (_, picker) ->
+        PickerGroupItem(
+          pickerState = states[index],
+          contentDescription = picker.label,
+          option = { optionIndex, _ ->
+            Text(
+              text = columns[index].text(optionIndex.coerceIn(0, columns[index].count - 1)),
+              style = MaterialTheme.typography.display3,
+              color = MaterialTheme.colors.onBackground,
+              maxLines = 1,
+            )
+          },
+        )
+      }.toTypedArray(),
+      pickerGroupState = groupState,
+      // The whole row centred, not the selected picker: the shell's choice for
+      // a group of at most three short pickers.
+      autoCenter = false,
+      separator = separator,
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(SurfacePickerHeight)
+        .clipToBounds()
+        .testTag("wear-picker-surface:" + node.label),
+    )
+    Spacer(Modifier.height(4.dp))
+    Button(
+      onClick = {
+        pickers.forEachIndexed { index, (_, picker) ->
+          columns[index].sends(states[index].selectedOption, picker.value)?.let {
+            model.send(picker.onChange, it, renderId)
+          }
+        }
+        model.closeSurface()
+      },
+      colors = ButtonDefaults.primaryButtonColors(),
+      modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
+    ) {
+      iconVector("check")?.let { GlyphIcon(it, "check", null, InlineIconSize, decorative = true) }
+    }
+  }
 }
 
 /**
@@ -386,18 +526,7 @@ private val SurfacePickerHeight = 92.dp
 @Composable
 private fun PickerSurface(node: BodyNode.Picker, open: OpenSurface, renderId: Int, model: RenderModel) {
   val column = PickerColumn.of(node)
-  val state = remember(open, node.wrap) {
-    PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)
-  }
-  var shownColumn by remember(open) { mutableStateOf(column) }
-  LaunchedEffect(column) {
-    if (column != shownColumn) {
-      val held = shownColumn.value(state.selectedOption.coerceIn(0, shownColumn.count - 1))
-      if (state.numberOfOptions != column.count) state.numberOfOptions = column.count
-      state.scrollToOption(column.indexOf(held) ?: 0)
-      shownColumn = column
-    }
-  }
+  val state = rememberSurfacePickerState(open, node, column)
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
@@ -619,6 +748,7 @@ private fun sendsActions(node: BodyNode): Boolean = when (node) {
   is BodyNode.Card -> node.body.any { sendsActions(it.node) }
   is BodyNode.Stack -> node.body.any { sendsActions(it.node) }
   is BodyNode.Row -> node.body.any { sendsActions(it.node) }
+  is BodyNode.PickerGroup -> node.body.any { sendsActions(it.node) }
   else -> false
 }
 
@@ -1108,6 +1238,7 @@ private fun RenderNodeContent(
     is BodyNode.Stepper -> StepperRow(node, model, renderId)
     is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)
     is BodyNode.Picker -> PickerField(node, model)
+    is BodyNode.PickerGroup -> PickerGroupField(node, model)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

@@ -36,6 +36,12 @@ export const STACK_IN_ROW_HOLDS: readonly string[] = [
   'progressRing',
 ]
 
+/** The node types a picker group holds. */
+export const PICKER_GROUP_HOLDS: readonly string[] = ['picker']
+
+/** The most pickers a picker group draws. */
+export const PICKER_GROUP_MAX_NODES = 3
+
 const propOf = (node: unknown, name: string): unknown =>
   typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[name] : undefined
 
@@ -67,13 +73,37 @@ export interface LaidOutChild {
  * row's buttons shows its label), and a row of more than three nodes
  * besides spacers draws the first three and, at the place of the fourth, one
  * placeholder that stands for the rest. `inRow` is true for a stack inside a
- * row. A container without rules (the screen, a card) draws every child.
+ * row. A picker group draws its pickers and, after its third child, one
+ * placeholder for the rest. A container without rules (the screen, a card)
+ * draws every child.
  */
 export const layoutChildren = (
   container: string,
   nodes: readonly unknown[],
   inRow = false,
 ): LaidOutChild[] => {
+  if (container === 'pickerGroup') {
+    const out: LaidOutChild[] = []
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index]
+      if (index === PICKER_GROUP_MAX_NODES) {
+        const rest = nodes.length - index
+        out.push({
+          index,
+          node,
+          refused: `${rest} more ${rest === 1 ? 'node' : 'nodes'} in pickerGroup`,
+        })
+        break
+      }
+      const type = typeOf(node)
+      out.push(
+        PICKER_GROUP_HOLDS.includes(type)
+          ? { index, node }
+          : { index, node, refused: `${type} in pickerGroup` },
+      )
+    }
+    return out
+  }
   const row = container === 'row'
   if (!row && container !== 'stack') {
     return nodes.map((node, index) => ({ index, node }))

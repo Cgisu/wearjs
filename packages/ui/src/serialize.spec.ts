@@ -11,6 +11,7 @@ import {
   list,
   metric,
   picker,
+  pickerGroup,
   progressRing,
   row,
   screen,
@@ -676,6 +677,60 @@ describe('picker', () => {
     expect((tree.body[0] as { body: { onChange: string }[] }).body[0].onChange).toBe(
       'k:timer/m#onChange',
     )
+  })
+})
+
+describe('picker group', () => {
+  it('gives the pickers of a keyed group handler ids from its key path, each its own', () => {
+    const registry = new HandlerRegistry()
+    const hours = jest.fn()
+    const minutes = jest.fn()
+    const tree = serializeScreen(
+      screen({
+        body: [
+          pickerGroup({
+            key: 'time',
+            label: 'Duration',
+            separator: ':',
+            body: [
+              picker({ key: 'h', label: 'Hours', min: 0, max: 23, value: 1, onChange: hours }),
+              picker({ key: 'm', label: 'Minutes', min: 0, max: 59, value: 30, onChange: minutes }),
+            ],
+          }),
+        ],
+      }),
+      registry,
+    )
+    const group = tree.body[0] as { body: { onChange: string }[] }
+    expect(group.body.map(node => node.onChange)).toEqual([
+      'k:time/h#onChange',
+      'k:time/m#onChange',
+    ])
+    registry.dispatch('k:time/m#onChange', '45')
+    expect(minutes).toHaveBeenCalledWith(45)
+    expect(hours).not.toHaveBeenCalled()
+  })
+
+  it('reports a node the group cannot hold, once per screen', () => {
+    const reported: string[] = []
+    setErrorReporter(error => reported.push((error as Error).message))
+    serializeScreen(
+      screen({
+        title: 'Timer',
+        body: [
+          pickerGroup({
+            label: 'Duration',
+            body: [
+              text('h') as never,
+              picker({ label: 'M', min: 0, max: 9, value: 0, onChange: jest.fn() }),
+            ],
+          }),
+        ],
+      }),
+      new HandlerRegistry(),
+    )
+    setErrorReporter()
+    expect(reported).toEqual(['in screen "Timer", a picker group cannot hold "text"'])
   })
 })
 

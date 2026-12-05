@@ -342,6 +342,22 @@ export interface PickerNode extends NodeBase {
   onChange: string
 }
 
+/**
+ * Pickers side by side that choose the parts of one value, such as hours,
+ * minutes and seconds: at most three pickers, with `separator` between them.
+ * Each renderer draws one field that opens them together: watchOS in a
+ * sheet, Wear OS on a surface. Each picker keeps its own value and handler.
+ */
+export interface PickerGroupNode extends NodeBase {
+  type: 'pickerGroup'
+  /** Names the value the pickers choose together. */
+  label: string
+  /** Text drawn between two pickers, 1 to 3 characters, such as `:`. */
+  separator?: string
+  /** The pickers, from the start edge; any other node is drawn as unsupported. */
+  body: BodyNode[]
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -361,6 +377,7 @@ export type BodyNode =
   | StepperNode
   | ChipNode
   | PickerNode
+  | PickerGroupNode
 
 export interface ScreenNode {
   type: 'screen'

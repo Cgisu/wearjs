@@ -138,6 +138,32 @@
         "wrap": true,
         "value": "5",
         "onChange": "k:minutes#onChange"
+      },
+      {
+        "type": "pickerGroup",
+        "key": "time",
+        "label": "Duration",
+        "separator": ":",
+        "body": [
+          {
+            "type": "picker",
+            "key": "h",
+            "label": "Hours",
+            "min": 0,
+            "max": 23,
+            "value": "1",
+            "onChange": "k:time/h#onChange"
+          },
+          {
+            "type": "picker",
+            "key": "m",
+            "label": "Minutes",
+            "min": 0,
+            "max": 59,
+            "value": "30",
+            "onChange": "k:time/m#onChange"
+          }
+        ]
       }
     ]
   },

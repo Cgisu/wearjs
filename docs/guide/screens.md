@@ -575,7 +575,7 @@ One action is sent per choice, not one per value the user passes. The screen sho
 
 `wrap: true` says the values form a cycle, such as minutes or a compass. The Wear OS shell passes it to the picker as `repeatItems`, which repeats the values. The watchOS shell does not read it, and the node reference records the prop as Wear OS only.
 
-A row cannot hold a picker.
+A row cannot hold a picker. Hours, minutes and seconds go in a picker group.
 
 Store the value in the handler: the field shows the value the app holds, so a handler that does not store it leaves the field on the old value. A handler that builds its update from the state of an older render can undo the change before it. Write one field per handler, as below.
 
@@ -619,6 +619,70 @@ defineApp({
   },
 }).start()
 // expect: Picker
+```
+
+### pickerGroup
+
+Pickers side by side that choose the parts of one value, such as hours, minutes and seconds. `label` names the value and is required, `separator` is drawn between each two pickers (1 to 3 characters, such as `:`), and `body` holds the pickers: at most three. Each picker keeps its own `value`, `onChange` and `label`, which VoiceOver and TalkBack read for its wheel. A group holds pickers only; any other node is reported and drawn as unsupported, and so are the pickers after the third.
+
+The screen shows one field with the label and the values joined by the separator. A tap opens the pickers together, side by side, with a confirm button. Confirm sends one action for each picker whose value changed; closing the pickers sends none.
+
+- **watchOS:** the wheels in a sheet, which its close button closes.
+- **Wear OS:** the pickers on a surface, the row of pickers centred and the first one selected. The shell uses the library's `PickerGroup`: a tap on another picker selects it, and the selected picker takes the rotary input. Back or a swipe closes the surface.
+
+Write one field per handler: confirm sends the actions of a group one after another, each to the handlers of the same render.
+
+```js
+// run
+import { defineApp, WScreen, WPicker, WPickerGroup } from '@wearjs/ui'
+
+defineApp({
+  state: { hours: 0, minutes: 25, seconds: 0 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Timer',
+        body: [
+          WPickerGroup({
+            key: 'time',
+            label: 'Duration',
+            separator: ':',
+            body: [
+              WPicker({
+                key: 'h',
+                label: 'Hours',
+                min: 0,
+                max: 23,
+                value: state.hours,
+                onChange: hours => set({ hours }),
+              }),
+              WPicker({
+                key: 'm',
+                label: 'Minutes',
+                min: 0,
+                max: 59,
+                minDigits: 2,
+                wrap: true,
+                value: state.minutes,
+                onChange: minutes => set({ minutes }),
+              }),
+              WPicker({
+                key: 's',
+                label: 'Seconds',
+                min: 0,
+                max: 59,
+                minDigits: 2,
+                wrap: true,
+                value: state.seconds,
+                onChange: seconds => set({ seconds }),
+              }),
+            ],
+          }),
+        ],
+      }),
+  },
+}).start()
+// expect: Timer
 ```
 
 ## Laying out a screen

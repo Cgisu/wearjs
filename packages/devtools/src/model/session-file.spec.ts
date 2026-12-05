@@ -17,6 +17,7 @@ import {
   LEFT_OUT_EVENT_TYPES,
   parseSessionFile,
   readSessionFile,
+  REMOVED_SEPARATOR,
   REMOVED_TEXT,
   serializeSessionFile,
   SESSION_FILE_FORMAT,
@@ -659,6 +660,8 @@ describe('session files', () => {
     })
     expect(sport.options.map(option => option.id)).toContain(sport.value)
     expect(sport.value).not.toBe('swim')
+    // A group keeps its structure; its separator becomes one fixed character.
+    expect(byType('pickerGroup')).toMatchObject({ label: REMOVED_TEXT, separator: '-' })
     expect(byType('picker', 1)).toMatchObject({
       label: REMOVED_TEXT,
       min: 0,
@@ -668,6 +671,34 @@ describe('session files', () => {
       wrap: true,
       value: '0',
     })
+  })
+
+  it('replaces the separator of a picker group by one fixed character', () => {
+    const picker = { type: 'picker', label: 'H', min: 0, max: 23, value: '1', onChange: 'h1' }
+    const [render] = withoutAppData([
+      {
+        type: 'render',
+        screenId: 's',
+        renderId: 1,
+        depth: 0,
+        payload: {
+          version: 1,
+          canGoBack: false,
+          renderId: 1,
+          depth: 0,
+          screen: {
+            type: 'screen',
+            body: [{ type: 'pickerGroup', label: 'Time', separator: 'h', body: [picker, picker] }],
+          },
+        },
+        durationMs: 0,
+        bytes: 0,
+        at: 1,
+      },
+    ])
+    const group = (render.payload as { screen: { body: Record<string, unknown>[] } }).screen.body[0]
+    expect(group.separator).toBe(REMOVED_SEPARATOR)
+    expect(validatePayload(render.payload)).toEqual([])
   })
 
   it.each(['all-nodes.json', 'workouts-home.json'])(
