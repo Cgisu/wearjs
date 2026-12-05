@@ -1,5 +1,5 @@
 import { WearError } from '../errors'
-import { BRIDGE_FAILURES, type FailureTable } from '../failures'
+import { BRIDGE_FAILURES, failureAnswer, type FailureTable } from '../failures'
 import { getPlatform } from '../platform'
 import { emitDevtools, onDevtoolsCommand } from './hook'
 import type {
@@ -163,9 +163,6 @@ const descriptionOf = (plugin: string): PluginDescription | undefined => {
   return undefined
 }
 
-const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
-const CALL_PREFIX = /^([A-Z][A-Za-z0-9]*)\.([A-Za-z][A-Za-z0-9]*)\b/
-
 const PLATFORM_NAMES: Record<string, string> = { watchos: 'watchOS', wearos: 'Wear OS' }
 
 /** The failures of the shell that answer a call of any plugin, from `BRIDGE_FAILURES`. */
@@ -242,21 +239,6 @@ const paramsOf = (value: unknown): Record<string, string | number> => {
   return given
 }
 
-/** The placeholders of `message` that `params` has no value for. */
-const missingParams = (message: string, params: Record<string, string | number>): string[] => {
-  const missing: string[] = []
-  message.replace(PLACEHOLDER, (whole: string, name: string) => {
-    if (!Object.prototype.hasOwnProperty.call(params, name) && missing.indexOf(name) < 0) {
-      missing.push(name)
-    }
-    return whole
-  })
-  return missing
-}
-
-const needs = (what: string, missing: string[]): string =>
-  `${what} needs a value for ${missing.map(name => `{${name}}`).join(', ')}.`
-
 /** A failure of the plugin's own table: an entry a shell raises, of this method. */
 function tableRule(
   plugin: string,
@@ -270,26 +252,15 @@ function tableRule(
   }
   const table = description.failures
   const id = answer.failure
-  if (!Object.prototype.hasOwnProperty.call(table.specs, id)) {
-    return `${plugin} has no failure "${id}" in its failure table.`
-  }
-  const spec = table.specs[id]
-  const shells = spec.sites.filter(site => site === 'watchos' || site === 'wearos')
-  if (shells.length === 0) {
-    return `${plugin}.${id} is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.`
-  }
-  const platform = getPlatform()
-  if (platform !== 'dev' && shells.indexOf(platform) < 0) {
-    return `${plugin}.${id} is not raised on ${PLATFORM_NAMES[platform] ?? platform}.`
-  }
-  const fixed = CALL_PREFIX.exec(spec.message)
-  if (fixed !== null && fixed[1] === plugin && fixed[2] !== method) {
-    return `${plugin}.${id} is a failure of ${plugin}.${fixed[2]}, not of ${plugin}.${method}.`
-  }
   const given = paramsOf(answer.params)
+  const checked = failureAnswer(table, id, {
+    plugin,
+    method,
+    platform: getPlatform(),
+    params: given,
+  })
+  if ('refused' in checked) return checked.refused
   const params: Record<string, string | number> = { ...given, method }
-  const missing = missingParams(spec.message, params)
-  if (missing.length > 0) return needs(`${plugin}.${id}`, missing)
   return {
     plugin,
     method,

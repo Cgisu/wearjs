@@ -486,6 +486,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/core`: `failureAnswer(table, id, { plugin, method, platform, params })`
+  gives the error a call rejects with when a shell answers it with an entry of
+  a plugin's failure table, or the reason no shell answers that call so: an
+  entry of another plugin or another method, one the platform's shell does
+  not raise, one only the plugin's JavaScript raises, or a placeholder
+  without a value. The developer tools' plugin answers check with it.
 - `@wearjs/cli`: `composeMaps` makes one source map of the two a development
   device bundle has, the lowering's and esbuild's, with the sources' content,
   so a script run on the development machine can carry one map inline;

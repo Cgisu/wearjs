@@ -1,4 +1,5 @@
 import { WearError, sourceOfMessage, type BridgeErrorCode } from './errors'
+import type { WearPlatform } from './types'
 
 /** Defined by the CLI: `true` in development bundles, `false` in release bundles. */
 declare const __WEAR_DEV__: unknown
@@ -97,6 +98,85 @@ export function defineFailures<K extends string>(
       return new WearError(message, spec.code, source)
     },
   }
+}
+
+const CALL_PREFIX = /^([A-Z][A-Za-z0-9]*)\.([A-Za-z][A-Za-z0-9]*)\b/
+
+const PLATFORM_NAMES: Record<string, string> = { watchos: 'watchOS', wearos: 'Wear OS' }
+
+/** The placeholders of `message` that `params` has no value for. */
+const missingParams = (
+  message: string,
+  params: Readonly<Record<string, string | number>>,
+): string[] => {
+  const missing: string[] = []
+  message.replace(PLACEHOLDER, (whole: string, name: string) => {
+    if (!Object.prototype.hasOwnProperty.call(params, name) && missing.indexOf(name) < 0) {
+      missing.push(name)
+    }
+    return whole
+  })
+  return missing
+}
+
+/** A call that a failure of a table is to answer; see {@link failureAnswer}. */
+export interface AnsweredCall {
+  /** The plugin name on the bridge (`Health`). */
+  plugin: string
+  /** The bridge method (`readHeartRate`). */
+  method: string
+  /** The platform whose shell answers; `dev` for the browser preview, which accepts every shell. */
+  platform: WearPlatform
+  /** Values of the message's placeholders; `{method}` is the call's method. */
+  params?: Readonly<Record<string, string | number>>
+}
+
+/**
+ * The failure `id` of `table` as the answer of a call, as a shell would give
+ * it: the error the call rejects with, or the reason no shell answers the
+ * call so. The entry must be in the table, of the call's plugin, raised by a
+ * shell (not only by the plugin's JavaScript or its development fallback),
+ * by the shell of `platform`, and of the call's method when its message names
+ * one; each placeholder of its message needs a value. The developer tools
+ * check the answers they are asked to give with it, and so does a testing
+ * kit that answers plugin calls from failure tables.
+ */
+export function failureAnswer(
+  table: FailureTable<string>,
+  id: string,
+  call: AnsweredCall,
+): { error: WearError } | { refused: string } {
+  const { plugin, method, platform } = call
+  if (table.plugin !== plugin) {
+    return { refused: `${table.plugin}.${id} is a failure of ${table.plugin}, not of ${plugin}.` }
+  }
+  if (!Object.prototype.hasOwnProperty.call(table.specs, id)) {
+    return { refused: `${plugin} has no failure "${id}" in its failure table.` }
+  }
+  const spec = table.specs[id]
+  const shells = spec.sites.filter(site => site === 'watchos' || site === 'wearos')
+  if (shells.length === 0) {
+    return {
+      refused: `${plugin}.${id} is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.`,
+    }
+  }
+  if (platform !== 'dev' && shells.indexOf(platform) < 0) {
+    return { refused: `${plugin}.${id} is not raised on ${PLATFORM_NAMES[platform] ?? platform}.` }
+  }
+  const fixed = CALL_PREFIX.exec(spec.message)
+  if (fixed !== null && fixed[1] === plugin && fixed[2] !== method) {
+    return {
+      refused: `${plugin}.${id} is a failure of ${plugin}.${fixed[2]}, not of ${plugin}.${method}.`,
+    }
+  }
+  const params: Record<string, string | number> = { ...(call.params ?? {}), method }
+  const missing = missingParams(spec.message, params)
+  if (missing.length > 0) {
+    return {
+      refused: `${plugin}.${id} needs a value for ${missing.map(name => `{${name}}`).join(', ')}.`,
+    }
+  }
+  return { error: table.error(id, params) }
 }
 
 /**

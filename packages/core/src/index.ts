@@ -12,8 +12,8 @@ export {
   sourceOfMessage,
 } from './errors'
 export type { BridgeErrorCode, WearErrorCode, WearErrorSource } from './errors'
-export { BRIDGE_FAILURES, defineFailures, formatFailure } from './failures'
-export type { FailureSite, FailureSpec, FailureTable } from './failures'
+export { BRIDGE_FAILURES, defineFailures, failureAnswer, formatFailure } from './failures'
+export type { AnsweredCall, FailureSite, FailureSpec, FailureTable } from './failures'
 export { WEAR_VERSIONS } from './versions'
 export { detectPlatform, getPlatform, setPlatform, resetPlatform, isWatch } from './platform'
 export type { PlatformGlobals } from './platform'

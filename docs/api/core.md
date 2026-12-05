@@ -6,10 +6,10 @@ This page lists what `packages/core/src/index.ts` exports, with the signatures a
 
 ## Contents
 
-- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
+- Functions: [`createBridgePlugin`](#createbridgeplugin), [`createNativeBridge`](#createnativebridge), [`defineFailures`](#definefailures), [`describePlugin`](#describeplugin), [`detectPlatform`](#detectplatform), [`devtoolsEnabled`](#devtoolsenabled), [`emitDevtools`](#emitdevtools), [`failureAnswer`](#failureanswer), [`formatFailure`](#formatfailure), [`getBridge`](#getbridge), [`getBridgeInfo`](#getbridgeinfo), [`getPlatform`](#getplatform), [`invalidArgument`](#invalidargument), [`isBridgeErrorCode`](#isbridgeerrorcode), [`isWatch`](#iswatch), [`isWearErrorCode`](#iswearerrorcode), [`isWearPlatform`](#iswearplatform), [`onDevPluginEvent`](#ondevpluginevent), [`onDevtoolsCommand`](#ondevtoolscommand), [`registerPlugin`](#registerplugin), [`reportError`](#reporterror), [`resetBridge`](#resetbridge), [`resetDevPluginEvents`](#resetdevpluginevents), [`resetPlatform`](#resetplatform), [`resetPluginAnswers`](#resetpluginanswers), [`setErrorReporter`](#seterrorreporter), [`setPlatform`](#setplatform), [`sourceOfMessage`](#sourceofmessage), [`utf8Length`](#utf8length)
 - Classes: [`BridgeNotFoundError`](#bridgenotfounderror), [`EventEmitter`](#eventemitter), [`NativeBridge`](#nativebridge), [`UnimplementedError`](#unimplementederror), [`WearError`](#wearerror)
 - Constants: [`BRIDGE_ERROR_CODES`](#bridge_error_codes), [`BRIDGE_FAILURES`](#bridge_failures), [`BRIDGE_VERSION`](#bridge_version), [`LOCAL_ERROR_CODES`](#local_error_codes), [`REDACTED`](#redacted), [`WEAR_ERROR_CODES`](#wear_error_codes), [`WEAR_PLATFORMS`](#wear_platforms), [`WEAR_VERSIONS`](#wear_versions)
-- Interfaces: [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
+- Interfaces: [`AnsweredCall`](#answeredcall), [`BridgeCallOptions`](#bridgecalloptions), [`BridgeGlobals`](#bridgeglobals), [`BridgeHost`](#bridgehost), [`BridgeInfo`](#bridgeinfo), [`BridgePlugin`](#bridgeplugin), [`BridgeTransport`](#bridgetransport), [`FailureSpec`](#failurespec), [`FailureTable`](#failuretable), [`PermissionDenial`](#permissiondenial), [`PlatformGlobals`](#platformglobals), [`PluginDescription`](#plugindescription), [`PluginListenerHandle`](#pluginlistenerhandle), [`PullQueue`](#pullqueue), [`PullQueueOptions`](#pullqueueoptions), [`RegisterPluginOptions`](#registerpluginoptions), [`WearErrorSource`](#wearerrorsource)
 - Types: [`BridgeErrorCode`](#bridgeerrorcode), [`DevPluginEventReceiver`](#devplugineventreceiver), [`ErrorReporter`](#errorreporter), [`EventListener`](#eventlistener), [`FailureSite`](#failuresite), [`NativeResponseHandler`](#nativeresponsehandler), [`PermissionState`](#permissionstate), [`PluginImplementation`](#pluginimplementation), [`PluginImplementations`](#pluginimplementations), [`ShellPlatform`](#shellplatform), [`WearErrorCode`](#wearerrorcode), [`WearPlatform`](#wearplatform)
 
 ## Functions
@@ -128,6 +128,25 @@ function emitDevtools(event: DevtoolsEventInput): void
 ```
 
 Publish an event to tools. A no-op unless dev tools are enabled; never throws.
+
+### `failureAnswer`
+
+```ts
+function failureAnswer(
+  table: FailureTable<string>,
+  id: string,
+  call: AnsweredCall,
+): { error: WearError } | { refused: string }
+```
+
+The failure `id` of `table` as the answer of a call, as a shell would give
+it: the error the call rejects with, or the reason no shell answers the
+call so. The entry must be in the table, of the call's plugin, raised by a
+shell (not only by the plugin's JavaScript or its development fallback),
+by the shell of `platform`, and of the call's method when its message names
+one; each placeholder of its message needs a value. The developer tools
+check the answers they are asked to give with it, and so does a testing
+kit that answers plugin calls from failure tables.
 
 ### `formatFailure`
 
@@ -571,6 +590,24 @@ app and its tools, work together only when their numbers are equal.
   device hello.
 
 ## Interfaces
+
+### `AnsweredCall`
+
+```ts
+interface AnsweredCall {
+  plugin: string
+  method: string
+  platform: WearPlatform
+  params?: Readonly<Record<string, string | number>>
+}
+```
+
+A call that a failure of a table is to answer; see [`failureAnswer`](#failureanswer).
+
+- `plugin`: The plugin name on the bridge (`Health`).
+- `method`: The bridge method (`readHeartRate`).
+- `platform`: The platform whose shell answers; `dev` for the browser preview, which accepts every shell.
+- `params`: Values of the message's placeholders; `{method}` is the call's method.
 
 ### `BridgeCallOptions`
 

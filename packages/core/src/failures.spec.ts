@@ -8,7 +8,7 @@ import {
   type ContractSource,
 } from '../../../test-support/failure-contract'
 import { WearError } from './errors'
-import { BRIDGE_FAILURES, defineFailures, formatFailure } from './failures'
+import { BRIDGE_FAILURES, defineFailures, failureAnswer, formatFailure } from './failures'
 
 const TABLE = defineFailures('Motion', {
   noSensor: {
@@ -228,5 +228,83 @@ describe('BRIDGE_FAILURES', () => {
         problem.replace(path.join(__dirname, '..', '..', '..'), ''),
       ),
     ).toEqual([])
+  })
+})
+
+describe('failureAnswer', () => {
+  const SENSOR = defineFailures('Sensor', {
+    noSensor: {
+      code: 'UNAVAILABLE',
+      message: 'Sensor.read failed: this watch has no {kind} sensor',
+      sites: ['wearos', 'dev'],
+    },
+    anyMethod: {
+      code: 'NOT_IMPLEMENTED',
+      message: 'Sensor.{method} is not supported',
+      sites: ['watchos', 'wearos'],
+    },
+    checked: {
+      code: 'INVALID_ARGUMENT',
+      message: 'Sensor.read failed: the interval must be positive',
+      sites: ['js'],
+    },
+    preview: {
+      code: 'UNAVAILABLE',
+      message: 'Sensor.read failed: no sensor in the preview',
+      sites: ['dev'],
+    },
+  })
+  const call = (method: string, platform: 'watchos' | 'wearos' | 'dev', params = {}) => ({
+    plugin: 'Sensor',
+    method,
+    platform,
+    params,
+  })
+
+  it('gives the error a shell of the platform answers with', () => {
+    const answer = failureAnswer(SENSOR, 'noSensor', call('read', 'wearos', { kind: 'heart-rate' }))
+    expect('error' in answer && answer.error).toMatchObject({
+      code: 'UNAVAILABLE',
+      message: 'Sensor.read failed: this watch has no heart-rate sensor',
+      plugin: 'Sensor',
+      method: 'read',
+    })
+    const any = failureAnswer(SENSOR, 'anyMethod', call('stop', 'watchos'))
+    expect('error' in any && any.error.message).toBe('Sensor.stop is not supported')
+  })
+
+  it('refuses a failure no shell of the platform raises, with the reason', () => {
+    expect(failureAnswer(SENSOR, 'noSensor', call('read', 'watchos', { kind: 'x' }))).toEqual({
+      refused: 'Sensor.noSensor is not raised on watchOS.',
+    })
+    expect(failureAnswer(SENSOR, 'checked', call('read', 'wearos'))).toEqual({
+      refused:
+        "Sensor.checked is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.",
+    })
+    expect(failureAnswer(SENSOR, 'preview', call('read', 'dev'))).toEqual({
+      refused:
+        "Sensor.preview is raised by the plugin's JavaScript, not by a shell, so it cannot answer a call.",
+    })
+  })
+
+  it('refuses an entry of another method, another plugin or none, and a missing value', () => {
+    expect(failureAnswer(SENSOR, 'noSensor', call('stop', 'wearos', { kind: 'x' }))).toEqual({
+      refused: 'Sensor.noSensor is a failure of Sensor.read, not of Sensor.stop.',
+    })
+    expect(
+      failureAnswer(SENSOR, 'noSensor', { ...call('read', 'wearos'), plugin: 'Health' }),
+    ).toEqual({
+      refused: 'Sensor.noSensor is a failure of Sensor, not of Health.',
+    })
+    expect(failureAnswer(SENSOR, 'missing', call('read', 'wearos'))).toEqual({
+      refused: 'Sensor has no failure "missing" in its failure table.',
+    })
+    expect(failureAnswer(SENSOR, 'noSensor', call('read', 'wearos'))).toEqual({
+      refused: 'Sensor.noSensor needs a value for {kind}.',
+    })
+  })
+
+  it('accepts any shell in the browser preview', () => {
+    expect('error' in failureAnswer(SENSOR, 'anyMethod', call('read', 'dev'))).toBe(true)
   })
 })
