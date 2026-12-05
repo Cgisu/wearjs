@@ -162,6 +162,21 @@ Send a push notification to the app on a watch through APNs or Firebase.
 | `--project <dir>`       |           | project directory (default: WEAR_PROJECT, else the nearest one above) |
 | `--dry-run`             |           | print the request without sending it or reading the key               |
 
+### `wear test [files...]`
+
+Run the app's scenario files on Node, once for each platform.
+
+| Argument     | Description                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------ |
+| `[files...]` | scenario files; by default each file of the app folder whose name ends in .scenario.js or .scenario.ts |
+
+| Option                  | Default | Description                                                                |
+| ----------------------- | ------- | -------------------------------------------------------------------------- |
+| `--platform <platform>` |         | one platform instead of each: watchos or wearos                            |
+| `--bundle <bundle>`     |         | the bundle every scenario runs: dev (the default) or release               |
+| `--update`              |         | rewrite the stored snapshots                                               |
+| `--json`                |         | print one result object per scenario and platform as JSON and nothing else |
+
 ### `wear doctor`
 
 Check platform toolchains and review the project configuration.

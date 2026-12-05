@@ -10,6 +10,7 @@ import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
 import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
+import { runTests } from './commands/test'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
@@ -60,6 +61,8 @@ export {
 export type { Finding, FindingLevel, ReviewInput, UnknownKeyInput } from './commands/doctor-config'
 export { checkBundle, formatBundleCheck, problemFromMessage } from './commands/check'
 export type { BundleCheck, BundleProblem } from './commands/check'
+export { runTests } from './commands/test'
+export type { TestCommandOptions, TestRun } from './commands/test'
 export {
   defaultPlatforms,
   findProject,
@@ -443,6 +446,33 @@ export function buildProgram(cwd = process.cwd()): Command {
       if (options.dryRun) lines.forEach(line => log.info(line))
       else lines.forEach(line => log.success(line))
     })
+
+  program
+    .command('test')
+    .description("Run the app's scenario files on Node, once for each platform")
+    .argument(
+      '[files...]',
+      'scenario files; by default each file of the app folder whose name ends in .scenario.js or .scenario.ts',
+    )
+    .option('--platform <platform>', 'one platform instead of each: watchos or wearos')
+    .option('--bundle <bundle>', 'the bundle every scenario runs: dev (the default) or release')
+    .option('--update', 'rewrite the stored snapshots')
+    .option('--json', 'print one result object per scenario and platform as JSON and nothing else')
+    .action(
+      (
+        files: string[],
+        options: { platform?: string; bundle?: string; update?: boolean; json?: boolean },
+      ) => {
+        const ci = process.env.CI
+        const run = runTests(cwd, {
+          files,
+          ...options,
+          ci: ci !== undefined && ci !== '' && ci !== 'false' && ci !== '0',
+        })
+        run.lines.forEach(line => log.info(line))
+        if (run.exitCode !== 0) process.exitCode = run.exitCode
+      },
+    )
 
   program
     .command('doctor')

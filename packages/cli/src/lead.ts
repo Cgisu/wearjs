@@ -19,6 +19,7 @@ export const TILE_COMMANDS: readonly string[] = [
   'doctor',
   'devices',
   'push',
+  'test',
 ]
 
 /** Flags whose output a program reads, or that print the help or the version alone. */

@@ -486,6 +486,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear test [files…]` runs the app's scenario files
+  (`<appDir>/**/*.scenario.js` and `.ts`) on Node, once for each platform the
+  project has added, in UTC unless a scenario names a time zone. It prints a
+  line per scenario and platform, and for a failure the message, the screen
+  as text and the last plugin calls, and exits with 1 when one fails.
+  `--platform` runs one platform, `--bundle` the development or the release
+  bundle, `--update` rewrites the stored snapshots, and `--json` prints the
+  results as JSON. With `CI` set, a missing snapshot fails.
 - `@wearjs/testing`, a new package: `scenario` defines the scenario of a
   scenario file, which runs inside the watch engine beside the app, and `ok`,
   `fail`, `hold` and `raw` build the answers of plugin calls. `fail(TABLE, id,
