@@ -90,12 +90,7 @@
   }
 
   // One argument of a conformance.call: its kind in the first two characters.
-  function encode(value) {
-    if (value === undefined) return 'u:'
-    if (typeof value === 'boolean') return value ? 'b:1' : 'b:0'
-    if (typeof value === 'number') return 'n:' + String(value)
-    return 's:' + String(value)
-  }
+  var encode = global.__wearTrace.encode
 
   // Asks the harness to call the global `name` with the arguments that follow.
   function call(name) {

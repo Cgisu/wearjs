@@ -493,6 +493,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/cli` ships `testing/recorder.js`, the recorder of a development
+  script. In front of a development bundle that has the developer-tools
+  transport, it records each entry that the shell makes (the call and its
+  arguments), the clock values it read, the number of random numbers it
+  drew, and digests of what it sent out (plugin calls, timers, requests,
+  console lines), and posts the records as `record` events. The answer to a
+  call with `redact` is recorded as a stand-in of the same shape. While it
+  records, `Date` and `Math.random` are replaced; the `Date` behaves as the
+  engine's in every other way (`instanceof`, parsing, the prototype).
+  `testing/trace.js` holds the digest and the encoding of arguments that the
+  recorder and the scripted shell share.
 - `@wearjs/core/devtools` declares the `record` event (`RecordEvent`:
   `{ type, at, seq, part?, of?, text }`), a record of a recording of a
   development script, whole or in parts, and `isRecordEvent` checks one. The
