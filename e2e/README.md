@@ -136,8 +136,10 @@ attached, because `wear run` and `wear dev` install on the first emulator and
 take no serial; `--serial` only confirms which one that is. A physical device
 may be attached as well: the check never addresses it and refuses to run on a
 device that is not an emulator (by its serial and its `ro.kernel.qemu`
-property) or not a watch. It keeps the screen on while it runs and restores
-the timeout, the font scale and Health Services' sensor providers afterwards.
+property) or not a watch. It keeps the screen on and the font scale at 1.0
+while it runs, the scale the steps that read text are written for, and
+restores the timeout, the font scale and Health Services' sensor providers
+afterwards.
 A full run takes about 15 minutes, most of it Gradle and waits for timers.
 
 Options: `--scratch <dir>` puts the projects there instead of a new temporary

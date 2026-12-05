@@ -1904,6 +1904,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- The Wear OS emulator check ran at whatever font scale the emulator had,
+  and a larger scale left there by an earlier run wraps the lines the steps
+  read and moves the chips below them. The check now sets the font scale to
+  1.0 when it starts and puts back the value it found when it ends.
 - `@wearjs/cli`: an error thrown by a timer callback was logged with its
   message only. The shells' `bootstrap.js` logs it as `console.error` logs an
   error: `timer error:` followed by its name, its message and its stack.

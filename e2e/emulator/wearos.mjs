@@ -52,6 +52,9 @@ console.log(`# scratch projects in ${scratch}`)
 
 const runner = createRunner({ only })
 runner.cleanup(device.stayAwake())
+const restoreFontScale = device.defaultFontScale()
+runner.cleanup(restoreFontScale)
+console.log(`# font scale 1.0 for the run (found ${restoreFontScale.found})`)
 if (!keep) runner.cleanup(() => fs.rmSync(scratch, { recursive: true, force: true }))
 
 const context = {

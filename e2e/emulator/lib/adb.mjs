@@ -142,6 +142,26 @@ export class Device {
     }
   }
 
+  /**
+   * Sets the font scale to 1.0, the scale the steps that read text from the
+   * screen are written for: a larger one wraps a line and moves the nodes
+   * below it. Returns the function that puts back the value it found, with
+   * that value as its `found`.
+   */
+  defaultFontScale() {
+    const found = this.shell('settings get system font_scale').trim()
+    this.shell('settings put system font_scale 1.0')
+    const restore = () => {
+      if (/^\d+(\.\d+)?$/.test(found)) {
+        this.shell(`settings put system font_scale ${found}`, { allowFail: true })
+      } else {
+        this.shell('settings delete system font_scale', { allowFail: true })
+      }
+    }
+    restore.found = found
+    return restore
+  }
+
   wake() {
     this.shell('input keyevent KEYCODE_WAKEUP', { allowFail: true })
   }
