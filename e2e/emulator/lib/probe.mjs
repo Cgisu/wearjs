@@ -54,6 +54,18 @@ export async function tapAndRead(device, label, pattern, description, timeout = 
   return device.waitForText(pattern, description ?? `the outcome of ${label}`, timeout)
 }
 
+/**
+ * As `tapAndRead`, with the outcome read at the top of the screen. The
+ * outcome line is the first line of a probe screen; when a long outcome has
+ * pushed the chip below the edge, reaching the chip scrolls the list, and the
+ * line is then above the screen and out of the dump.
+ */
+export async function tapAndReadAtTop(device, label, pattern, description, timeout = 20_000) {
+  await device.tapText(label)
+  await device.scrollToTop()
+  return device.waitForText(pattern, description ?? `the outcome of ${label}`, timeout)
+}
+
 /** A shell command run as the app (`run-as`, debug builds only). */
 export function runAs(device, applicationId, command) {
   return device.shell(`run-as ${applicationId} ${command}`, { allowFail: true })

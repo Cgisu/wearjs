@@ -1909,6 +1909,14 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   error: `timer error:` followed by its name, its message and its stack.
   Generated output changes, and so does the shell fingerprint: a development
   build made before refuses reloads until it is built again.
+- The fetch step of the Wear OS emulator check (7) could time out while the
+  app showed the right refusal. The refusal of a host outside
+  `network.allow` takes several lines, more with a larger font scale, and
+  can push the Redirect chip below the edge; reaching the chip scrolled the
+  list, and the outcome line at the top of the screen was then outside the
+  screen dump the step waited on. The step now reads each outcome with the
+  list back at its top, and the outcome it waits for after Redirect is not
+  the refusal shown before it.
 - `@wearjs/cli`: a Wear OS app was laid out left to right in a right-to-left
   language. The generated manifest now declares `android:supportsRtl`, so
   rows, stacks and the screen follow the layout direction of the watch's
