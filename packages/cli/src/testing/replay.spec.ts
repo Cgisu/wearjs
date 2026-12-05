@@ -1,0 +1,394 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { createRecordings, recordingForm, RECORDINGS_DIR } from '../commands/dev-record'
+import { starterAppJs } from '../commands/init'
+import { runReplay } from '../commands/replay'
+import { buildDeviceBundleDetailed } from '../commands/sync'
+import { devTransportScript } from '../platforms/dev-transport-script'
+import { makeBootstrapJs } from '../platforms/shell-bootstrap'
+import { APPS, stageApp } from '../../conformance/inputs'
+import { testRunConfig } from './config'
+import { runInNode } from './node-harness'
+import {
+  describeEntry,
+  describeOp,
+  readRecording,
+  replayExitCode,
+  replayRecording,
+  replayReport,
+  timeZoneFor,
+  type Recording,
+  type RecordingHeader,
+  type RecordLine,
+  withGaps,
+} from './replay'
+
+/**
+ * Replays of a recording of the starter app that the Node harness makes:
+ * the driver plays the shell for the recording form of the development
+ * bundle (testing/recorder.js in front of it) and the transcript ends with
+ * the records. Changed copies of the recording check the report.
+ */
+
+const TESTING = path.resolve(__dirname, '..', '..', 'testing')
+const CONFORMANCE = path.resolve(__dirname, '..', '..', 'conformance')
+
+type Entry = Exclude<RecordLine, { gap: [number, number] }>
+
+let work: string
+let project: string
+let base: Recording
+
+const copy = (recording: Recording): Recording => JSON.parse(JSON.stringify(recording)) as Recording
+
+const entryAt = (recording: Recording, index: number): Entry => recording.records[index] as Entry
+
+const run = (recording: Recording, strict = false) => {
+  const result = replayRecording(recording, { strict })
+  return { result, lines: replayReport(recording, result), exitCode: replayExitCode(result) }
+}
+
+beforeAll(() => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-replay-'))
+  const starter = APPS.find((app: { name: string }) => app.name === 'starter')
+  const staged = stageApp(work, starter, starterAppJs) as { project: string; entry: string }
+  project = staged.project
+  const built = buildDeviceBundleDetailed(project, { dev: true, entry: staged.entry })
+  const form = recordingForm(built, project)
+  const result = runInNode({
+    id: 'starter.record',
+    engine: 'quickjs',
+    setup: [
+      ['bootstrap.js', makeBootstrapJs('watchos')],
+      ['transport.js', devTransportScript],
+      ['trace.js', fs.readFileSync(path.join(TESTING, 'trace.js'), 'utf8')],
+      ['driver.js', fs.readFileSync(path.join(TESTING, 'driver.js'), 'utf8')],
+      ['config.js', `__conformanceConfig(${JSON.stringify(testRunConfig(project))})\n`],
+      ['scenario.js', fs.readFileSync(path.join(CONFORMANCE, 'scenarios', 'starter.js'), 'utf8')],
+    ],
+    app: [['bundle.js', form.code]],
+  })
+  expect(result.status === 'done' ? 'done' : result.text).toBe('done')
+  const transcript = JSON.parse(result.text) as Record<string, unknown>[]
+  const [texts] = transcript
+    .filter(entry => 'recording' in entry)
+    .map(entry => entry.recording as string[])
+  const [header, ...records] = texts.map(text => JSON.parse(text) as unknown)
+  base = {
+    name: '2026-12-04-0905-apple-watch',
+    dir: '',
+    header: header as RecordingHeader,
+    records: records as RecordLine[],
+    bootstrap: makeBootstrapJs('watchos'),
+    app: form.files['app.js'],
+  }
+}, 60_000)
+
+afterAll(() => {
+  fs.rmSync(work, { recursive: true, force: true })
+})
+
+describe('a replay of a recording', () => {
+  it('runs every entry again with no difference', () => {
+    const { result, lines, exitCode } = run(base)
+    expect(result).toEqual({ entries: base.records.length, stopped: null, differences: [] })
+    expect(exitCode).toBe(0)
+    expect(lines).toEqual([
+      `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries, lowered script)`,
+      `no difference in ${base.records.length} entries.`,
+    ])
+  })
+
+  it('stops at a record that did not arrive, as a gap', () => {
+    const changed = copy(base)
+    changed.records.splice(3, 1)
+    const { result, lines, exitCode } = run(changed)
+    expect(result).toEqual({
+      entries: 3,
+      stopped: 3,
+      differences: [{ entry: 3, kind: 'gap', from: 3, to: 3 }],
+    })
+    expect(exitCode).toBe(3)
+    expect(lines.slice(1)).toEqual([
+      'entry 3  the recording has a gap: entry 3 did not arrive',
+      'stopped at entry 3.',
+    ])
+    // A missing first entry stops it before the app's next entry.
+    const start = copy(base)
+    start.records.shift()
+    expect(run(start).result).toEqual({
+      entries: 0,
+      stopped: 0,
+      differences: [{ entry: 0, kind: 'gap', from: 0, to: 0 }],
+    })
+    // A gap the dev server marked stops it the same way.
+    const marked = copy(base)
+    marked.records.splice(3, 2, { gap: [3, 4] })
+    const gap = run(marked)
+    expect(gap.result).toMatchObject({
+      stopped: 3,
+      differences: [{ entry: 3, kind: 'gap', from: 3, to: 4 }],
+    })
+    expect(gap.lines[1]).toBe('entry 3  the recording has a gap: entries 3 to 4 did not arrive')
+  })
+
+  it('stops at the entry whose input changed, and says what each side did', () => {
+    const changed = copy(base)
+    // The first tap on a row of the list: the app is told of another handler,
+    // which it does not know, so it does not navigate.
+    const index = changed.records.findIndex(
+      record => 'enter' in record && record.enter?.[2] === 's:action',
+    )
+    const entry = entryAt(changed, index)
+    const action = JSON.parse(entry.enter![3].slice(2)) as Record<string, unknown>
+    entry.enter![3] = `s:${JSON.stringify({ ...action, handlerId: 'h-none' })}`
+    const { result, lines, exitCode } = run(changed)
+    expect(result.stopped).toBe(index)
+    expect(result.differences[0]).toMatchObject({ entry: index, kind: 'identity' })
+    expect(exitCode).toBe(3)
+    expect(lines[1]).toBe(`entry ${index}  __wearNativeEvent Ui action`)
+    expect(lines[2]).toMatch(/^ {13}the watch then /)
+    expect(lines[3]).toMatch(/^ {13}the replay /)
+    expect(lines[lines.length - 1]).toBe(`stopped at entry ${index}.`)
+  })
+
+  it('locates an edited source in the render it changed, and goes on', () => {
+    const changed = copy(base)
+    changed.app = changed.app.replace('Pool Swim', 'Pool Swimming')
+    expect(changed.app).not.toBe(base.app)
+    const { result, lines, exitCode } = run(changed)
+    expect(result.stopped).toBeNull()
+    expect(result.differences.length).toBeGreaterThan(0)
+    for (const difference of result.differences) {
+      expect(difference.kind).toBe('digest')
+      expect((difference as { op: string[] }).op.slice(0, 3)).toEqual(['bridge', 'Ui', 'render'])
+    }
+    expect(exitCode).toBe(1)
+    const first = result.differences[0] as { entry: number; op: string[] }
+    expect(lines[1]).toBe(`entry ${first.entry}  render differs (${first.op[3]})`)
+
+    // With the session's events, the report shows the first line that differs.
+    const data = (first as { data?: string }).data!
+    changed.events = [
+      {
+        type: 'bridge',
+        phase: 'request',
+        plugin: 'Ui',
+        method: 'render',
+        callbackId: first.op[3],
+        args: JSON.parse(data.replace('Pool Swimming', 'Pool Swim')),
+        at: 1,
+      },
+    ]
+    const shown = replayReport(changed, result)
+    expect(shown[2]).toMatch(/^ {13}watch: {2}.*Pool Swim/)
+    expect(shown[2]).not.toMatch(/Pool Swimming/)
+    expect(shown[3]).toMatch(/^ {13}replay: .*Pool Swimming/)
+    // With strict, the first difference stops it.
+    expect(run(changed, true).result.stopped).toBe(first.entry)
+  })
+
+  it('lists an extra read of the clock and goes on', () => {
+    const changed = copy(base)
+    const index = changed.records.findIndex(
+      record => 'clock' in record && (record.clock?.length ?? 0) > 1,
+    )
+    const entry = entryAt(changed, index)
+    entry.clock = entry.clock!.slice(0, -1)
+    const { result, lines, exitCode } = run(changed)
+    expect(result.stopped).toBeNull()
+    expect(result.differences).toEqual([
+      { entry: index, kind: 'clock', watch: entry.clock.length, replay: entry.clock.length + 1 },
+    ])
+    expect(exitCode).toBe(1)
+    expect(lines[1]).toBe(
+      `entry ${index}  read the clock ${entry.clock.length + 1} times; on the watch ${entry.clock.length}`,
+    )
+    expect(lines[2]).toBe(`1 difference in ${base.records.length} entries.`)
+  })
+
+  it('lists a different number of draws and an error the replay did not raise', () => {
+    const changed = copy(base)
+    const first = entryAt(changed, 0)
+    first.random = (first.random ?? 0) + 1
+    first.flags = ['error']
+    const { result } = run(changed)
+    expect(result.differences).toEqual([
+      { entry: 0, kind: 'random', watch: first.random, replay: first.random - 1 },
+      { entry: 0, kind: 'error', watch: true, replay: false },
+    ])
+    expect(replayReport(changed, result).slice(1, 3)).toEqual([
+      `entry 0  drew ${first.random - 1} random numbers; on the watch ${first.random}`,
+      'entry 0  the watch reported an error that the replay did not raise',
+    ])
+  })
+})
+
+describe('the records of a replay', () => {
+  it('marks entries that did not arrive as a gap, and drops a repeated entry', () => {
+    expect(withGaps([{ n: 0 }, { n: 2 }, { n: 2 }, { gap: [3, 4] }, { n: 5 }, { n: 7 }])).toEqual([
+      { n: 0 },
+      { gap: [1, 1] },
+      { n: 2 },
+      { gap: [3, 4] },
+      { n: 5 },
+      { gap: [6, 6] },
+      { n: 7 },
+    ])
+  })
+})
+
+describe('the words of a report', () => {
+  it('names an entry by its call', () => {
+    expect(describeEntry({ n: 0 })).toBe('the app script')
+    expect(describeEntry({ n: 1, enter: ['__wearTimerFire', 'n:7'] })).toBe('__wearTimerFire 7')
+    expect(
+      describeEntry({ n: 2, enter: ['__wearNativeEvent', 's:Health', 's:sample', 's:{}'] }),
+    ).toBe('__wearNativeEvent Health sample')
+    expect(
+      describeEntry({ n: 3, enter: ['__wearNativeResponse', 's:Health.read.3', 's:{}'] }),
+    ).toBe('__wearNativeResponse Health.read.3')
+    expect(describeEntry({ n: 4, enter: ['__wearDevtoolsCommand', 's:{"type":"navigate"}'] })).toBe(
+      '__wearDevtoolsCommand navigate',
+    )
+  })
+
+  it('says what an operation did', () => {
+    expect(describeOp(['bridge', 'Health', 'stopUpdates', 'Health.stopUpdates.7', 'ab'])).toBe(
+      'called Health.stopUpdates (Health.stopUpdates.7)',
+    )
+    expect(describeOp(['timer.set', 9, 1000, false])).toBe('set timer 9 (1000 ms)')
+    expect(describeOp(['timer.set', 9, 50, true])).toBe('set timer 9 (50 ms, repeating)')
+    expect(describeOp(['timer.clear', 9])).toBe('cleared timer 9')
+    expect(describeOp(['fetch', 2, 'GET', 'https://example.com/a', 'ab'])).toBe(
+      'requested GET https://example.com/a',
+    )
+    expect(describeOp(['console', 'warn', 'ab'])).toBe('wrote a warn line')
+    expect(describeOp(['console', 'error', 'ab'])).toBe('wrote an error line')
+    expect(describeOp(['incompatible', 'bridge'])).toBe('reported an incompatible bridge protocol')
+    expect(describeOp(null)).toBe('did nothing more')
+  })
+
+  it('finds a zone of whole hours for an offset', () => {
+    expect(timeZoneFor(0)).toBe('Etc/GMT')
+    expect(timeZoneFor(60)).toBe('Etc/GMT+1')
+    expect(timeZoneFor(-240)).toBe('Etc/GMT-4')
+    expect(timeZoneFor(-330)).toBeUndefined()
+    expect(timeZoneFor(-900)).toBeUndefined()
+  })
+})
+
+describe('wear replay', () => {
+  let dir: string
+  const write = (name: string, recording: Recording): string => {
+    const folder = path.join(dir, RECORDINGS_DIR, name)
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(path.join(folder, 'header.json'), JSON.stringify(recording.header))
+    fs.writeFileSync(
+      path.join(folder, 'records.jsonl'),
+      recording.records.map(record => `${JSON.stringify(record)}\n`).join(''),
+    )
+    fs.writeFileSync(path.join(folder, 'bootstrap.js'), recording.bootstrap)
+    fs.writeFileSync(path.join(folder, 'app.js'), recording.app)
+    return folder
+  }
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-replay-cli-'))
+  })
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  it('replays the newest recording, with the time zone of the watch', () => {
+    const zone = new Date(base.header.startedAt).getTimezoneOffset() === 60 ? 120 : 60
+    write('2026-12-04-0905-apple-watch', { ...base, header: { ...base.header, zone } })
+    const older = copy(base)
+    older.records.splice(2, 1)
+    write('2026-12-03-1100-apple-watch', older)
+    const zones: string[] = []
+    const replayed = runReplay(dir, { setTimeZone: name => zones.push(name) })
+    expect(replayed.exitCode).toBe(0)
+    expect(zones).toEqual([timeZoneFor(zone)])
+    expect(replayed.lines[replayed.lines.length - 1]).toBe(
+      `no difference in ${base.records.length} entries.`,
+    )
+    // By name, the older one: it has a gap.
+    const named = runReplay(dir, {
+      recording: '2026-12-03-1100-apple-watch',
+      setTimeZone: () => {},
+    })
+    expect(named.exitCode).toBe(3)
+    expect(named.lines[named.lines.length - 1]).toBe('stopped at entry 2.')
+  })
+
+  it('says when the zone of the watch has no zone of whole hours here', () => {
+    write('2026-12-04-0905-apple-watch', { ...base, header: { ...base.header, zone: -330 } })
+    const replayed = runReplay(dir, { setTimeZone: () => {} })
+    expect(replayed.lines[0]).toBe(
+      "The watch's time zone was UTC+05:30, which no zone of whole hours matches; the replay runs in this machine's zone, so local times can differ.",
+    )
+  })
+
+  it('lists the recordings, newest first', () => {
+    expect(runReplay(dir, { list: true }).lines).toEqual([
+      `No recordings in ${RECORDINGS_DIR}/. Record one with "wear dev --target <platform> --record".`,
+    ])
+    write('2026-12-03-1100-apple-watch', base)
+    write('2026-12-04-0905-apple-watch', base)
+    fs.writeFileSync(
+      path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-apple-watch', 'events.jsonl'),
+      '',
+    )
+    expect(runReplay(dir, { list: true }).lines).toEqual([
+      `2026-12-04-0905-apple-watch  watchos  ${base.records.length} entries  with events`,
+      `2026-12-03-1100-apple-watch  watchos  ${base.records.length} entries`,
+    ])
+  })
+
+  it('refuses a missing recording and a folder that is not one', () => {
+    expect(() => runReplay(dir)).toThrow(
+      `No recordings in ${RECORDINGS_DIR}/. Record one with "wear dev --target <platform> --record".`,
+    )
+    expect(() => runReplay(dir, { recording: 'nope' })).toThrow(
+      'No recording "nope". "wear replay --list" lists the recordings of the project.',
+    )
+    const folder = write('2026-12-04-0905-apple-watch', base)
+    fs.rmSync(path.join(folder, 'app.js'))
+    expect(() => readRecording(folder)).toThrow(
+      '2026-12-04-0905-apple-watch is not a recording: app.js is missing.',
+    )
+  })
+
+  it('reads a folder that the dev server wrote', () => {
+    const recordings = createRecordings({
+      projectDir: dir,
+      appData: false,
+      cliVersion: '0.0.0',
+      out: () => {},
+      now: () => new Date(2026, 11, 4, 9, 5),
+    })
+    const built = buildDeviceBundleDetailed(project, { dev: true })
+    const form = recordingForm(built, project)
+    recordings.keep(form)
+    const session = {
+      id: 's1',
+      platform: 'watchos',
+      name: 'Apple Watch',
+      protocolVersion: 1,
+      connectedAt: 1,
+      lastSeenAt: 1,
+      status: 'connected' as const,
+    }
+    const texts = [
+      JSON.stringify({ ...base.header, bundleId: form.contentId }),
+      ...base.records.map(record => JSON.stringify(record)),
+    ]
+    texts.forEach((text, seq) => recordings.record(session, { type: 'record', at: 1, seq, text }))
+    recordings.close()
+    const replayed = runReplay(dir, { setTimeZone: () => {} })
+    expect(replayed.lines[replayed.lines.length - 1]).toBe(
+      `no difference in ${base.records.length} entries.`,
+    )
+    expect(replayed.exitCode).toBe(0)
+  })
+})

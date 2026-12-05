@@ -253,5 +253,6 @@ module.exports = {
   expectedFile,
   writeExpected,
   stagePackage,
+  stageApp,
   LIMIT_MS,
 }

@@ -11,6 +11,7 @@ import { startDevTarget } from './commands/dev-target'
 import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
 import { runTests, runTestsOnDevice } from './commands/test'
+import { runReplay } from './commands/replay'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
@@ -519,6 +520,23 @@ export function buildProgram(cwd = process.cwd()): Command {
         if (run.exitCode !== 0) process.exitCode = run.exitCode
       },
     )
+
+  program
+    .command('replay')
+    .description(
+      'Run a recording of wear dev --record again under Node and report where it differs from the watch',
+    )
+    .argument(
+      '[recording]',
+      'a folder name under .wear/recordings/, or the path of a recording; default: the newest',
+    )
+    .option('--list', 'list the recordings of the project, newest first')
+    .option('--strict', 'stop at the first difference of any kind')
+    .action((recording: string | undefined, options: { list?: boolean; strict?: boolean }) => {
+      const run = runReplay(cwd, { recording, list: options.list, strict: options.strict })
+      run.lines.forEach(line => log.info(line))
+      if (run.exitCode !== 0) process.exitCode = run.exitCode
+    })
 
   program
     .command('doctor')

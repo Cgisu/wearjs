@@ -1,9 +1,9 @@
 // What a scripted run reads instead of the machine: a Date whose current
 // time is a virtual clock, and a seeded generator for Math.random; and what
 // a recording keeps of a call into the script and of an operation it sends
-// out. It runs inside the engine under test, before driver.js, and in a
-// recording on the watch, before recorder.js. It is ES5 so that it runs
-// unchanged in QuickJS, in Rhino and in Node.
+// out; and a render as text. It runs inside the engine under test, before
+// driver.js, and in a recording on the watch, before recorder.js. It is ES5
+// so that it runs unchanged in QuickJS, in Rhino and in Node.
 ;(function (global) {
   'use strict'
 
@@ -150,6 +150,112 @@
     }
   }
 
+  var has = function (object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key)
+  }
+  var isArray = function (value) {
+    return Object.prototype.toString.call(value) === '[object Array]'
+  }
+
+  var INDENT = '  '
+
+  function repeat(text, count) {
+    var out = ''
+    for (var i = 0; i < count; i++) out += text
+    return out
+  }
+
+  function scalar(value) {
+    return typeof value === 'string' ? JSON.stringify(value) : String(value)
+  }
+
+  function isNodeList(value) {
+    if (!isArray(value) || value.length === 0) return false
+    for (var i = 0; i < value.length; i++) {
+      if (value[i] === null || typeof value[i] !== 'object' || typeof value[i].type !== 'string') {
+        return false
+      }
+    }
+    return true
+  }
+
+  function isHandler(name, value) {
+    return typeof value === 'string' && /^on[A-Z]/.test(name)
+  }
+
+  // The props of `item` after the ones `skip` names, as ` name=value`; a
+  // handler prints as its name, without its id.
+  function props(item, skip) {
+    var out = ''
+    for (var name in item) {
+      if (!has(item, name) || skip[name]) continue
+      var value = item[name]
+      if (value === undefined) continue
+      if (isHandler(name, value)) out += ' ' + name
+      else if (value === null || typeof value !== 'object') out += ' ' + name + '=' + scalar(value)
+      else out += ' ' + name + '=' + JSON.stringify(value)
+    }
+    return out
+  }
+
+  function printNodes(nodes, depth, lines) {
+    for (var i = 0; i < nodes.length; i++) printNode(nodes[i], depth, lines)
+  }
+
+  function printNode(node, depth, lines) {
+    var named =
+      typeof node.title === 'string' ? 'title' : typeof node.label === 'string' ? 'label' : ''
+    var line = repeat(INDENT, depth) + node.type
+    if (typeof node.key === 'string') line += ' #' + node.key
+    if (named !== '') line += ' ' + JSON.stringify(node[named])
+    var skip = { type: true, key: true }
+    if (named !== '') skip[named] = true
+    var children = []
+    var rows = null
+    for (var name in node) {
+      if (!has(node, name) || skip[name]) continue
+      if (isNodeList(node[name])) {
+        children.push(node[name])
+        skip[name] = true
+      } else if (name === 'items' && isArray(node[name])) {
+        rows = node[name]
+        skip[name] = true
+      }
+    }
+    lines.push(line + props(node, skip))
+    if (rows !== null) {
+      for (var r = 0; r < rows.length; r++) {
+        var row = rows[r]
+        lines.push(
+          repeat(INDENT, depth + 1) +
+            '- ' +
+            row.id +
+            (typeof row.label === 'string' ? ' ' + JSON.stringify(row.label) : '') +
+            props(row, { id: true, label: true }),
+        )
+      }
+    }
+    for (var c = 0; c < children.length; c++) printNodes(children[c], depth + 1, lines)
+  }
+
+  // A render as text, one node per line, independent of the schema: the
+  // type, `#key`, the title or label, every other prop as name=value in the
+  // order of the payload, a handler by its name only; children indented,
+  // a list row as `- <id>`. The render id is left out, the theme too unless
+  // `options.theme`.
+  function treeText(render, options) {
+    var screen = render.screen
+    var head = 'screen'
+    if (typeof screen.title === 'string') head += ' ' + JSON.stringify(screen.title)
+    head += ' depth=' + render.depth
+    if (render.canGoBack) head += ' back'
+    var lines = [head]
+    if (options && options.theme && render.theme)
+      lines.push(INDENT + 'theme ' + JSON.stringify(render.theme))
+    printNodes(screen.body || [], 1, lines)
+    return lines.join('\n')
+  }
+
   global.__wearTrace = {
     virtualDate: virtualDate,
     seededRandom: seededRandom,
@@ -157,5 +263,6 @@
     digest: digest,
     ascii: ascii,
     operation: operation,
+    treeText: treeText,
   }
 })(globalThis)

@@ -29,6 +29,10 @@
   var plugins = []
   // The transcript, and the run's state that a restart carries over.
   var transcript = []
+  // The records of a recording, per script start, and the parts of a record
+  // that are still arriving (devtoolsBatch).
+  var recordings = []
+  var recordParts = []
   var stepIndex = 0
   var now = 0
   var kept = {}
@@ -250,104 +254,8 @@
     return out
   }
 
-  var INDENT = '  '
-
-  function repeat(text, count) {
-    var out = ''
-    for (var i = 0; i < count; i++) out += text
-    return out
-  }
-
-  function scalar(value) {
-    return typeof value === 'string' ? JSON.stringify(value) : String(value)
-  }
-
-  function isNodeList(value) {
-    if (!isArray(value) || value.length === 0) return false
-    for (var i = 0; i < value.length; i++) {
-      if (value[i] === null || typeof value[i] !== 'object' || typeof value[i].type !== 'string') {
-        return false
-      }
-    }
-    return true
-  }
-
-  function isHandler(name, value) {
-    return typeof value === 'string' && /^on[A-Z]/.test(name)
-  }
-
-  // The props of `item` after the ones `skip` names, as ` name=value`; a
-  // handler prints as its name, without its id.
-  function props(item, skip) {
-    var out = ''
-    for (var name in item) {
-      if (!has(item, name) || skip[name]) continue
-      var value = item[name]
-      if (value === undefined) continue
-      if (isHandler(name, value)) out += ' ' + name
-      else if (value === null || typeof value !== 'object') out += ' ' + name + '=' + scalar(value)
-      else out += ' ' + name + '=' + JSON.stringify(value)
-    }
-    return out
-  }
-
-  function printNodes(nodes, depth, lines) {
-    for (var i = 0; i < nodes.length; i++) printNode(nodes[i], depth, lines)
-  }
-
-  function printNode(node, depth, lines) {
-    var named =
-      typeof node.title === 'string' ? 'title' : typeof node.label === 'string' ? 'label' : ''
-    var line = repeat(INDENT, depth) + node.type
-    if (typeof node.key === 'string') line += ' #' + node.key
-    if (named !== '') line += ' ' + JSON.stringify(node[named])
-    var skip = { type: true, key: true }
-    if (named !== '') skip[named] = true
-    var children = []
-    var rows = null
-    for (var name in node) {
-      if (!has(node, name) || skip[name]) continue
-      if (isNodeList(node[name])) {
-        children.push(node[name])
-        skip[name] = true
-      } else if (name === 'items' && isArray(node[name])) {
-        rows = node[name]
-        skip[name] = true
-      }
-    }
-    lines.push(line + props(node, skip))
-    if (rows !== null) {
-      for (var r = 0; r < rows.length; r++) {
-        var row = rows[r]
-        lines.push(
-          repeat(INDENT, depth + 1) +
-            '- ' +
-            row.id +
-            (typeof row.label === 'string' ? ' ' + JSON.stringify(row.label) : '') +
-            props(row, { id: true, label: true }),
-        )
-      }
-    }
-    for (var c = 0; c < children.length; c++) printNodes(children[c], depth + 1, lines)
-  }
-
-  // A render as text, one node per line, independent of the schema: the
-  // type, `#key`, the title or label, every other prop as name=value in the
-  // order of the payload, a handler by its name only; children indented,
-  // a list row as `- <id>`. The render id is left out, the theme too unless
-  // `options.theme`.
-  function treeText(render, options) {
-    var screen = render.screen
-    var head = 'screen'
-    if (typeof screen.title === 'string') head += ' ' + JSON.stringify(screen.title)
-    head += ' depth=' + render.depth
-    if (render.canGoBack) head += ' back'
-    var lines = [head]
-    if (options && options.theme && render.theme)
-      lines.push(INDENT + 'theme ' + JSON.stringify(render.theme))
-    printNodes(screen.body || [], 1, lines)
-    return lines.join('\n')
-  }
+  // A render as text (trace.js).
+  var treeText = global.__wearTrace.treeText
 
   /* ---------------------------------------------------------------- */
   /* Answers                                                            */
@@ -533,12 +441,58 @@
     )
   }
 
+  // A batch of the developer tools. The records of a recording (an app
+  // script that carries testing/recorder.js) are kept apart, one list of
+  // record texts per script start, and join the transcript at its end.
   function devtoolsBatch(json) {
     var events = JSON.parse(json)
-    batches.push(events)
+    var others = []
     var types = []
-    for (var i = 0; i < events.length; i++) types.push(events[i].type)
+    for (var i = 0; i < events.length; i++) {
+      if (events[i].type === 'record') {
+        noteRecord(events[i])
+      } else {
+        others.push(events[i])
+        types.push(events[i].type)
+      }
+    }
+    if (others.length === 0) return
+    batches.push(others)
     record({ devtools: types })
+  }
+
+  // A stored transcript holds nothing of the machine that made it: a
+  // header keeps the offset 0 for its time zone, and "bundle" for the id of
+  // the bundle, which the paths of the build's source map go into.
+  function noteRecord(event) {
+    var text = event.text
+    if (event.of !== undefined) {
+      recordParts.push(text)
+      if (recordParts.length < event.of) return
+      text = recordParts.join('')
+      recordParts = []
+    }
+    if (event.seq === 0) {
+      var header = JSON.parse(text)
+      header.zone = 0
+      if (typeof header.bundleId === 'string') header.bundleId = 'bundle'
+      text = JSON.stringify(header)
+      recordings.push([])
+    }
+    if (recordings.length === 0) recordings.push([])
+    recordings[recordings.length - 1].push(text)
+  }
+
+  // The harness's own turns are no entries of the recorded script.
+  function pauseRecorder() {
+    var recorder = global.__wearRecorder
+    if (recorder !== undefined) recorder.pause()
+  }
+
+  // The records that wait, and the entry that runs, join the recording.
+  function flushRecorder() {
+    var recorder = global.__wearRecorder
+    if (recorder !== undefined) recorder.flush(devtoolsBatch)
   }
 
   // The first line of a console text: the rest of an error's is its stack,
@@ -550,6 +504,7 @@
 
   global.__conformanceHost = function (op, a, b, c, d) {
     queued = 0
+    pauseRecorder()
     if (op === 'bridge') {
       bridge(a, b, c, d)
     } else if (op === 'timer.set') {
@@ -646,6 +601,7 @@
   // next step, or ends the run with the transcript.
   global.__conformanceIdle = function () {
     queued = 0
+    pauseRecorder()
     listen()
     var due = dueTimer()
     if (due !== undefined) {
@@ -745,6 +701,8 @@
     var plain = []
     for (var name in handWritten) if (has(handWritten, name)) plain.push(name)
     if (plain.length > 0) record({ notFromTable: plain })
+    flushRecorder()
+    for (var r = 0; r < recordings.length; r++) record({ recording: recordings[r] })
     host('conformance.done', serialize(transcript))
   }
 
@@ -792,6 +750,7 @@
   // A restarted engine takes the run over from the one before it.
   global.__conformanceResume = function (json) {
     var state = JSON.parse(json)
+    recordings = state.recordings || []
     transcript = state.transcript
     stepIndex = state.stepIndex
     now = state.now
@@ -861,9 +820,11 @@
   }
 
   function relaunch() {
+    flushRecorder()
     host(
       'conformance.restart',
       JSON.stringify({
+        recordings: recordings,
         transcript: transcript.concat([{ restart: true }]),
         stepIndex: stepIndex,
         now: now,

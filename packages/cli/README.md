@@ -181,6 +181,19 @@ Run the app's scenario files on Node, once for each platform.
 | `--engine <engine>`     |         | also run each scenario in a watch engine, against Node's transcript: quickjs or rhino                       |
 | `--target <platform>`   |         | also run each scenario in the app on a simulator or emulator (watchos \| wearos), against Node's transcript |
 
+### `wear replay [recording]`
+
+Run a recording of wear dev --record again under Node and report where it differs from the watch.
+
+| Argument      | Description                                                                            |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `[recording]` | a folder name under .wear/recordings/, or the path of a recording; default: the newest |
+
+| Option     | Default | Description                                      |
+| ---------- | ------- | ------------------------------------------------ |
+| `--list`   |         | list the recordings of the project, newest first |
+| `--strict` |         | stop at the first difference of any kind         |
+
 ### `wear doctor`
 
 Check platform toolchains and review the project configuration.

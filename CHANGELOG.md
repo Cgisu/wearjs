@@ -493,6 +493,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear replay [recording]` runs a recording of `wear dev --record` again
+  under Node: the stored `bootstrap.js` and the lowered `app.js` that the
+  watch ran, each entry with the arguments, clock values and random draws it
+  had on the watch, in the watch's time zone when a zone of whole hours
+  matches it. The report names each entry where the replay differs. A gap,
+  or a call other than the watch's, stops the replay at that entry and says
+  what the watch and the replay did next. A different digest of a render, a
+  call, a request or a console line is listed, with the first line that
+  differs when the recording has the session's events; so is a different
+  number of clock reads or random draws, an error or a thrown call.
+  `--strict` stops at the first difference of any kind and `--list` lists
+  the recordings. The exit status is 0 without a difference, 1 with listed
+  differences and 3 when the replay stopped.
 - `wear dev --record`, with `--target` or `--devices`, records each script
   start of a device session to `.wear/recordings/<date>-<time>-<device>/`:
   `header.json`, `records.jsonl`, the shell's `bootstrap.js`, and the script
