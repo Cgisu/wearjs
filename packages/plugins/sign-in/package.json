@@ -32,6 +32,11 @@
       "types": "./dist/index.d.ts",
       "module": "./dist/esm/index.js",
       "default": "./dist/index.js"
+    },
+    "./failures": {
+      "types": "./dist/failures.d.ts",
+      "module": "./dist/esm/failures.js",
+      "default": "./dist/failures.js"
     }
   },
   "files": [

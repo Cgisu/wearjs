@@ -61,6 +61,13 @@ capture again.
 `wear sync`. Off a watch, `DevButtons` lists the buttons set in `buttons`
 and `press` delivers a press.
 
+## Failure table
+
+`BUTTONS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-buttons/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(BUTTONS_FAILURES, id)`.
+
 ## License
 
 MIT

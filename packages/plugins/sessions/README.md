@@ -122,6 +122,13 @@ Rejections: `Sessions.start failed: the app must be in front`,
 watch, `DevSessions` keeps the session in memory; `expire()` and
 `finish(reason)` stand in for the platform.
 
+## Failure table
+
+`SESSIONS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-sessions/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(SESSIONS_FAILURES, id)`.
+
 ## License
 
 MIT

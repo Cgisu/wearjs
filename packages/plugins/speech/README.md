@@ -152,6 +152,13 @@ itself after `msPerCharacter` (50 ms) per character divided by the rate,
 or at once through `finish()`; `spoken` and `cues` record what was asked
 for, and `availability` sets what `getAvailability` answers.
 
+## Failure table
+
+`SPEECH_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-speech/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(SPEECH_FAILURES, id)`.
+
 ## License
 
 MIT

@@ -31,6 +31,12 @@ const project = (displayName, roots) => ({
   moduleNameMapper,
 })
 
+// A plugin package and its failure table (`@wearjs/plugin-health/failures`).
+const pluginMapper = {
+  '^@wearjs/plugin-([^/]*)/failures$': '<rootDir>/packages/plugins/$1/src/failures',
+  '^@wearjs/plugin-([^/]*)$': '<rootDir>/packages/plugins/$1/src',
+}
+
 // The guide runs its examples against the workspace sources and checks its
 // links, commands and configuration against the CLI.
 const docsProject = {
@@ -41,7 +47,7 @@ const docsProject = {
   moduleNameMapper: {
     ...moduleNameMapper,
     '^@wearjs/cli$': '<rootDir>/packages/cli/src',
-    '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
+    ...pluginMapper,
   },
 }
 
@@ -52,10 +58,7 @@ const examplesProject = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/examples/**/*.spec.ts'],
   transform,
-  moduleNameMapper: {
-    ...moduleNameMapper,
-    '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
-  },
+  moduleNameMapper: { ...moduleNameMapper, ...pluginMapper },
 }
 
 /** @type {import('jest').Config} */
@@ -71,10 +74,7 @@ module.exports = {
     {
       ...project('devtools', ['devtools']),
       // The sensor presets are checked against the plugins' development fallbacks.
-      moduleNameMapper: {
-        ...moduleNameMapper,
-        '^@wearjs/plugin-(.*)$': '<rootDir>/packages/plugins/$1/src',
-      },
+      moduleNameMapper: { ...moduleNameMapper, ...pluginMapper },
     },
     project('chrome-extension', ['chrome-extension']),
     project('vscode-extension', ['vscode-extension']),

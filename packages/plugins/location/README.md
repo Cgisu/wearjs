@@ -136,6 +136,13 @@ in `wear.config.json`, then `wear sync`. Off a watch, `DevLocation` grants on
 request, returns a fixed position, records running updates, and `emit`
 delivers events.
 
+## Failure table
+
+`LOCATION_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-location/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(LOCATION_FAILURES, id)`.
+
 ## License
 
 MIT

@@ -278,6 +278,13 @@ returns afterwards is ignored.
 reject with one of the native messages (`cancelled`, `noCredential`,
 `notSetUp`, `phoneUnreachable`), and `emit('revoked')` delivers the event.
 
+## Failure table
+
+`SIGN_IN_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-sign-in/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(SIGN_IN_FAILURES, id)`.
+
 ## License
 
 MIT

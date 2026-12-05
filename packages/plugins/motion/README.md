@@ -107,6 +107,13 @@ permission behaves as on a watch: `requestPermissions` answers a `prompt`
 with `answer` (default `granted`) and leaves a decided one; set `permission`
 to start from any state.
 
+## Failure table
+
+`MOTION_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-motion/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(MOTION_FAILURES, id)`.
+
 ## License
 
 MIT

@@ -121,6 +121,13 @@ A watch app already published without a companion is a different case: on
 watchOS, adding an iPhone app to a watch-only app in the store is not a
 plain update. `wear doctor` reports it.
 
+## Failure table
+
+`PHONE_LINK_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-phone-link/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(PHONE_LINK_FAILURES, id)`.
+
 ## License
 
 MIT

@@ -22,6 +22,13 @@ The dev fallback records plays for tests.
 | ------ | ---------------------------- | ------ |
 | `play` | `{ "type": "<HapticType>" }` | —      |
 
+## Failure table
+
+`HAPTICS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-haptics/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(HAPTICS_FAILURES, id)`.
+
 ## License
 
 MIT

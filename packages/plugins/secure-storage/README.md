@@ -112,6 +112,13 @@ Plugin name `SecureStorage`.
 Each handler completes exactly once. `keys` is sorted again in JavaScript, so
 the order is the same on every platform.
 
+## Failure table
+
+`SECURE_STORAGE_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-secure-storage/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(SECURE_STORAGE_FAILURES, id)`.
+
 ## License
 
 MIT

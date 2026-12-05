@@ -486,6 +486,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Each plugin package exports its failure table as `<package>/failures`
+  (`@wearjs/plugin-health/failures`): the table and nothing that registers
+  the plugin, so a scenario that runs beside the app can import it. A spec
+  bundles every table for a watch engine and checks that the bundle defines
+  no global beyond the lowering helpers every device bundle declares.
 - `@wearjs/cli`: the scripted shell of the conformance runs
   (`testing/driver.js`) runs the scenarios of an app. A step may be `async`
   and await its actions, each of which settles when the app is idle: nothing

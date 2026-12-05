@@ -216,6 +216,13 @@ fallback work everywhere: `DevNotifications` records what was shown, keeps
 scheduled ones pending until `deliver()`, and `choose(id, actionId)`
 simulates the user.
 
+## Failure table
+
+`NOTIFICATIONS_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-notifications/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(NOTIFICATIONS_FAILURES, id)`.
+
 ## License
 
 MIT

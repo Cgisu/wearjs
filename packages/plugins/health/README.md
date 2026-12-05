@@ -221,6 +221,13 @@ Generated shell sources are overwritten by `wear sync`; the app-owned
 handler registered there replaces the generated one. Off a watch, the JS API
 and its dev fallback work everywhere, including a simulated sample stream.
 
+## Failure table
+
+`HEALTH_FAILURES` holds every failure of the plugin, with its code and where it is raised. The
+package exports it, and so does `@wearjs/plugin-health/failures`, which holds the table and
+nothing that registers the plugin. A scenario of `@wearjs/testing` answers a call with one of
+its entries: `fail(HEALTH_FAILURES, id)`.
+
 ## License
 
 MIT
