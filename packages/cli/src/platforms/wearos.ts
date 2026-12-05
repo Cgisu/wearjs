@@ -15,7 +15,12 @@ import type {
 } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
-import { DEFAULT_CAPABILITIES, pluginFlags, resolveCapabilities } from './capabilities'
+import {
+  DEFAULT_CAPABILITIES,
+  pluginFlags,
+  requirePluginPackages,
+  resolveCapabilities,
+} from './capabilities'
 import {
   APP_PACKAGE,
   appPluginsKt,
@@ -72,6 +77,7 @@ import {
 } from './wearos-phonelink'
 import { readNativeFile } from './native-files'
 import { readPluginFile, renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
+import { cliVersion } from '../version'
 import type {
   ComponentSpec,
   GradleDependency,
@@ -1045,6 +1051,8 @@ export const wearosPlatform: PlatformDefinition = {
   docsUrl: 'https://developer.android.com/training/wearables/get-started/creating',
   appAssetDir: 'app/src/main/assets/app',
   generate: ctx => {
+    // A capability the configuration turns on needs its plugin package.
+    requirePluginPackages(ctx.config, ctx.plugins, cliVersion())
     const context = whenContext(ctx)
     const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
     const sourceDir = `app/src/main/java/${packagePath}`

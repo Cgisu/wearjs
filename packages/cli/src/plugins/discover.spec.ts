@@ -1,6 +1,8 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { getPlatformDefinition } from '../platforms'
+import { requirePluginPackages } from '../platforms/capabilities'
 import { cliVersion } from '../version'
 import {
   discoverPlugins,
@@ -9,7 +11,11 @@ import {
   readPluginPackage,
   sameRelease,
 } from './discover'
-import { installWorkspacePlugins } from '../../test/workspace-plugins'
+import {
+  installWorkspacePlugins,
+  workspacePlugins,
+  workspacePluginsOf,
+} from '../../test/workspace-plugins'
 
 const project = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'wear-discover-'))
 
@@ -100,6 +106,33 @@ describe('the plugins of a project', () => {
       `@wearjs/plugin-haptics@0.0.1 is installed, and this CLI is ${cliVersion()}`,
     )
     expect(() => discoverPlugins(dir)).toThrow(`npm install @wearjs/plugin-haptics@${cliVersion()}`)
+  })
+
+  it('must include the package of every capability the configuration turns on', () => {
+    const config = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
+    const health = { ...config, capabilities: { health: true } }
+    expect(() =>
+      requirePluginPackages(health, workspacePluginsOf('@wearjs/plugin-haptics'), '1.2.3'),
+    ).toThrow(
+      "capabilities.health needs @wearjs/plugin-health in the project's dependencies: npm install @wearjs/plugin-health@1.2.3",
+    )
+    expect(() => requirePluginPackages(health, workspacePlugins(), '1.2.3')).not.toThrow()
+    // A default asks for nothing: it holds only when the package is there.
+    expect(() => requirePluginPackages(config, [], '1.2.3')).not.toThrow()
+    const pushed = { ...config, capabilities: { push: true } }
+    expect(() => requirePluginPackages(pushed, [], '1.2.3')).toThrow(
+      'capabilities.push needs @wearjs/plugin-notifications',
+    )
+    for (const platform of ['watchos', 'wearos'] as const) {
+      expect(() =>
+        getPlatformDefinition(platform).generate({
+          projectDir: '/p',
+          platformDir: `/p/platforms/${platform}`,
+          config: { ...config, capabilities: { motion: true } },
+          plugins: [],
+        }),
+      ).toThrow(`capabilities.motion needs @wearjs/plugin-motion in the project's dependencies`)
+    }
   })
 
   it('compare versions by the release rule', () => {

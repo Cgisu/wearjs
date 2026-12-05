@@ -40,7 +40,7 @@ import { withShellFingerprint } from './shell-fingerprint'
 import { wearPluginsSwift } from './shell-registry'
 import { companionAppSwift, companionPhoneLinkSwift } from './watchos-phonelink'
 import { requireHealthUsageDescriptions, type WearConfig } from '../config'
-import { pluginFlags, resolveCapabilities } from './capabilities'
+import { pluginFlags, requirePluginPackages, resolveCapabilities } from './capabilities'
 import type { NativeFile, PlistValue } from '../plugins/descriptor'
 import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
@@ -61,6 +61,7 @@ import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './mar
 import { makeBootstrapJs } from './shell-bootstrap'
 import { resolveIcon } from './icon'
 import { releaseCommands } from './watchos-release'
+import { cliVersion } from '../version'
 
 export const targetName = (ctx: PlatformContext): string =>
   ctx.config.appName.replace(/[^a-zA-Z0-9]/g, '') || 'App'
@@ -661,9 +662,11 @@ export const watchosPlatform: PlatformDefinition = {
   hosts: ['darwin'],
   docsUrl: 'https://developer.apple.com/documentation/watchos-apps',
   appAssetDir: 'app',
-  generate: ctx =>
+  generate: ctx => {
+    // A capability the configuration turns on needs its plugin package.
+    requirePluginPackages(ctx.config, ctx.plugins, cliVersion())
     // The fingerprint file comes last: it is computed from every file before it.
-    withShellFingerprint(
+    return withShellFingerprint(
       'watchos',
       withGeneratedMarkers([
         { path: 'project.yml', content: projectYml(ctx) },
@@ -739,7 +742,8 @@ export const watchosPlatform: PlatformDefinition = {
           content: `*.xcodeproj/\nInfo.plist\n${DEBUG_INFO_PLIST}\n${WATCH_ENTITLEMENTS}\nbuild/\n${DEVICE_BUILD_DIR}/\nDerivedData/\nxcuserdata/\n.wear/orig/\n`,
         },
       ]),
-    ),
+    )
+  },
   buildCommands: (ctx, options: TargetOptions = {}) => {
     const name = targetName(ctx)
     if (options.release) {

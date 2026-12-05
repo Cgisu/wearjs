@@ -97,12 +97,15 @@ describe('reviewConfig', () => {
   })
 
   describe('capabilities and plugins', () => {
-    it('warns when health or secureStorage is on without its plugin', () => {
+    it('is a problem when health or secureStorage is on without its plugin', () => {
       const findings = review({
         config: { capabilities: { health: true, secureStorage: true } },
         dependencies: [],
       })
-      expect(find(findings, 'capability-without-plugin-health')).toMatchObject({ level: 'warning' })
+      expect(find(findings, 'capability-without-plugin-health')).toMatchObject({ level: 'problem' })
+      expect(find(findings, 'capability-without-plugin-health').message).toBe(
+        'capabilities.health needs @wearjs/plugin-health in the project\'s dependencies: npm install @wearjs/plugin-health@0.2.0. "wear sync" stops until it is there: the plugin\'s native code is in the package.',
+      )
       expect(find(findings, 'capability-without-plugin-health').fix).toContain(
         '@wearjs/plugin-health',
       )
@@ -116,6 +119,20 @@ describe('reviewConfig', () => {
       expect(
         review({ config: { capabilities: { haptics: true, storage: true } } }).map(f => f.id),
       ).toEqual(['capability-without-plugin-haptics', 'capability-without-plugin-storage'])
+    })
+
+    it('names push for the notifications package, and counts a package in devDependencies only as missing', () => {
+      const pushed = review({ config: { capabilities: { push: true } }, dependencies: [] })
+      expect(find(pushed, 'capability-without-plugin-notifications').path).toEqual([
+        'capabilities',
+        'push',
+      ])
+      const dev = review({
+        config: { capabilities: { health: true } },
+        dependencies: ['@wearjs/plugin-health'],
+        devDependencies: ['@wearjs/plugin-health'],
+      })
+      expect(find(dev, 'capability-without-plugin-health').level).toBe('problem')
     })
 
     it('does not warn when the capability is explicitly false or the plugin is present', () => {
@@ -820,12 +837,14 @@ describe('wear doctor', () => {
     const { lines } = run()
     const section = lines.slice(lines.indexOf('Configuration'))
     const headings = section.filter(line => /^(Problems|Warnings|Notes) \(\d+\)$/.test(line))
-    expect(headings).toEqual(['Problems (1)', 'Warnings (2)', 'Notes (2)'])
+    expect(headings).toEqual(['Problems (2)', 'Warnings (1)', 'Notes (2)'])
     const fixes = section.filter(line => line.trimStart().startsWith('fix: '))
     expect(fixes).toHaveLength(5)
-    expect(section[section.indexOf('Problems (1)') + 1]).toContain(
-      '[plugin-without-capability-secure-storage]',
-    )
+    const problems = section
+      .slice(section.indexOf('Problems (2)') + 1, section.indexOf('Warnings (1)'))
+      .join('\n')
+    expect(problems).toContain('[capability-without-plugin-health]')
+    expect(problems).toContain('[plugin-without-capability-secure-storage]')
   })
 
   it('exits 1 for a problem finding only', () => {
@@ -967,7 +986,7 @@ describe('wear doctor', () => {
   })
 
   it('reads dependencies and tracked files from the project, with git injected or real', () => {
-    writeProject(COMPLETE, { devDependencies: { '@wearjs/plugin-health': '*' } })
+    writeProject(COMPLETE, { dependencies: { '@wearjs/plugin-health': '*' } })
     expect(run().lines.join('\n')).toContain('[plugin-without-capability-health]')
     // Real git: not a repository gives no rule, a tracked keystore gives the problem.
     const real = (): string[] =>

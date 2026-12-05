@@ -1,4 +1,4 @@
-import type { WearConfig } from '../config'
+import { ConfigError, type WearConfig } from '../config'
 import { BUILTIN_CAPABILITIES, type CapabilityKey } from '../plugins/builtin'
 import type { ResolvedPlugin } from '../plugins/resolved'
 
@@ -39,6 +39,37 @@ export const resolveCapabilities = (
     }
   }
   return resolved
+}
+
+/**
+ * The message when the configuration turns a built-in capability on and the
+ * project does not have its plugin package, whose native code the shell needs.
+ */
+export const missingPluginMessage = (key: string, pkg: string, version: string): string =>
+  `capabilities.${key} needs ${pkg} in the project's dependencies: npm install ${pkg}@${version}`
+
+/**
+ * Stops when the configuration sets a built-in capability to true and the
+ * project's plugins (the platform context's) do not include its package.
+ * `version` is the CLI's, the version of the package to install.
+ */
+export const requirePluginPackages = (
+  config: WearConfig,
+  plugins: readonly Pick<ResolvedPlugin, 'package'>[],
+  version: string,
+): void => {
+  const present = new Set(plugins.map(plugin => plugin.package))
+  for (const { key, plugin } of BUILTIN_CAPABILITIES) {
+    if (config.capabilities?.[key] === true && !present.has(plugin.package)) {
+      throw new ConfigError(
+        missingPluginMessage(key, plugin.package, version),
+        ['capabilities', key],
+        {
+          fix: `Add ${plugin.package} to the dependencies in package.json and install it, or set "capabilities.${key}" to false in wear.config.json.`,
+        },
+      )
+    }
+  }
 }
 
 /**

@@ -7,8 +7,13 @@ import type { UsageDescriptionKey } from '../config'
 import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
-import { resolveCapabilities } from '../platforms/capabilities'
-import { BUILTIN_PLUGINS, pluginCapability, pluginSlug } from '../plugins/builtin'
+import { missingPluginMessage, resolveCapabilities } from '../platforms/capabilities'
+import {
+  BUILTIN_CAPABILITIES,
+  BUILTIN_PLUGINS,
+  pluginCapability,
+  pluginSlug,
+} from '../plugins/builtin'
 import type { EmbeddedDescriptor } from '../plugins/builtin'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
@@ -290,30 +295,37 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     )
   }
 
-  // Capabilities against the project's dependencies.
-  // A default holds for a plugin package the project lists; without a
-  // readable package.json every built-in default is taken.
+  // Capabilities against the project's dependencies. A default holds for a
+  // plugin package the project lists in `dependencies`, where "wear sync"
+  // reads the plugins; without a readable package.json every built-in
+  // default is taken.
+  const devOnly = new Set(input.devDependencies ?? [])
   const resolved = resolveCapabilities(
     config,
-    dependencies === undefined ? BUILTIN_PLUGINS : dependencies.map(name => ({ package: name })),
+    dependencies === undefined
+      ? BUILTIN_PLUGINS
+      : dependencies.filter(name => !devOnly.has(name)).map(name => ({ package: name })),
   )
   if (dependencies !== undefined) {
     for (const { capability, pkg, slug: key } of PLUGIN_CHECKS) {
-      const has = dependencies.includes(pkg)
-      // haptics and storage are on by default; only an explicit true is a decision.
-      const explicitOn = config.capabilities?.[capability] === true
-      if (resolved[capability] && !has && explicitOn) {
+      const has = dependencies.includes(pkg) && !devOnly.has(pkg)
+      // A default holds only with the package; only an explicit true asks for
+      // it, through any capability of the plugin (push is the notifications').
+      const explicit = BUILTIN_CAPABILITIES.find(
+        entry => entry.plugin.package === pkg && config.capabilities?.[entry.key] === true,
+      )?.key
+      if (!has && explicit !== undefined) {
         add(
           `capability-without-plugin-${key}`,
-          'warning',
-          `capabilities.${capability} is true but ${pkg} is not in package.json, so the app ships a handler${capability === 'health' ? ' and permissions' : ''} it does not use.`,
-          `Add ${pkg} to the dependencies, or set "capabilities.${capability}" to false in wear.config.json.`,
-          ['capabilities', capability],
+          'problem',
+          `${missingPluginMessage(explicit, pkg, input.cliVersion)}. "wear sync" stops until it is there: the plugin's native code is in the package.`,
+          `Add ${pkg} to the dependencies, or set "capabilities.${explicit}" to false in wear.config.json.`,
+          ['capabilities', explicit],
           undefined,
           [
             {
-              title: `Turn off capabilities.${capability}`,
-              edits: [{ path: ['capabilities', capability], value: false }],
+              title: `Turn off capabilities.${explicit}`,
+              edits: [{ path: ['capabilities', explicit], value: false }],
             },
             {
               title: `Add ${pkg} to package.json`,

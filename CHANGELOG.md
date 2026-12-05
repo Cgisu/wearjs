@@ -246,6 +246,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   packages the app uses to `dependencies` at the version of the CLI
   (`npm install @wearjs/plugin-haptics@<version>`), install, and run
   `wear sync`.
+- `@wearjs/cli`: a capability that `wear.config.json` sets to `true` needs
+  its plugin package in the project's `dependencies`; without it the commands
+  that generate a shell stop with a message that names the key and the
+  package to install (`npm install <package>@<version>`). `wear doctor`
+  reports `capability-without-plugin-<name>` as a problem instead of a
+  warning, names the key that is set (`capabilities.push` for the
+  notifications package), and counts a package listed only in
+  `devDependencies` as missing. Migration: add the package to `dependencies`,
+  or set the capability to `false`.
 
 ### Changed
 
