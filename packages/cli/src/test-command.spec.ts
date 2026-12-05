@@ -111,6 +111,22 @@ __scenario({ name: 'state', steps: [function (t) { t.state() }] })
     )
   })
 
+  it('refuses an unknown engine, an engine of another platform, and Rhino without the Wear OS project', () => {
+    expect(() => runTests(project, { engine: 'v8' })).toThrow(
+      '--engine is one of quickjs, rhino, not "v8"',
+    )
+    expect(() => runTests(project, { engine: 'rhino', platform: 'watchos' })).toThrow(
+      '--engine rhino runs the scenarios of wearos, not of watchos',
+    )
+    expect(runTests(project, { engine: 'rhino' })).toEqual({
+      lines: [
+        '--engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first',
+      ],
+      exitCode: 2,
+      results: [],
+    })
+  })
+
   it('is a command of the program with its flags', () => {
     const command = buildProgram(project).commands.find(candidate => candidate.name() === 'test')
     expect(command?.options.map(option => option.long)).toEqual([
@@ -118,6 +134,7 @@ __scenario({ name: 'state', steps: [function (t) { t.state() }] })
       '--bundle',
       '--update',
       '--json',
+      '--engine',
     ])
   })
 })

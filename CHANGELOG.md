@@ -493,6 +493,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear test --engine quickjs|rhino` runs each scenario on Node and then in
+  a watch engine: QuickJS, compiled from the watchOS shell's
+  engine code with Xcode's clang, or Rhino, in a JVM test that Gradle runs in
+  a copy of `platforms/wearos`. A scenario passes in the engine when its
+  transcript there equals the one on Node; a difference prints as the
+  entries that differ. When the engine cannot run, the command says why and
+  exits with 2.
 - `examples/workouts` and `examples/tempo` have scenario files and a `test`
   script; the `examples` tests run them, and the guide's tests drive Tempo
   through `launch()` of `@wearjs/testing/node` on each platform.

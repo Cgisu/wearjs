@@ -459,16 +459,27 @@ export function buildProgram(cwd = process.cwd()): Command {
     .option('--bundle <bundle>', 'the bundle every scenario runs: dev (the default) or release')
     .option('--update', 'rewrite the stored snapshots')
     .option('--json', 'print one result object per scenario and platform as JSON and nothing else')
+    .option(
+      '--engine <engine>',
+      "also run each scenario in a watch engine, against Node's transcript: quickjs or rhino",
+    )
     .action(
       (
         files: string[],
-        options: { platform?: string; bundle?: string; update?: boolean; json?: boolean },
+        options: {
+          platform?: string
+          bundle?: string
+          update?: boolean
+          json?: boolean
+          engine?: string
+        },
       ) => {
         const ci = process.env.CI
         const run = runTests(cwd, {
           files,
           ...options,
           ci: ci !== undefined && ci !== '' && ci !== 'false' && ci !== '0',
+          log: options.json ? undefined : line => log.step(line),
         })
         run.lines.forEach(line => log.info(line))
         if (run.exitCode !== 0) process.exitCode = run.exitCode

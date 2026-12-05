@@ -170,12 +170,13 @@ Run the app's scenario files on Node, once for each platform.
 | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `[files...]` | scenario files; by default each file of the app folder whose name ends in .scenario.js or .scenario.ts |
 
-| Option                  | Default | Description                                                                |
-| ----------------------- | ------- | -------------------------------------------------------------------------- |
-| `--platform <platform>` |         | one platform instead of each: watchos or wearos                            |
-| `--bundle <bundle>`     |         | the bundle every scenario runs: dev (the default) or release               |
-| `--update`              |         | rewrite the stored snapshots                                               |
-| `--json`                |         | print one result object per scenario and platform as JSON and nothing else |
+| Option                  | Default | Description                                                                           |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `--platform <platform>` |         | one platform instead of each: watchos or wearos                                       |
+| `--bundle <bundle>`     |         | the bundle every scenario runs: dev (the default) or release                          |
+| `--update`              |         | rewrite the stored snapshots                                                          |
+| `--json`                |         | print one result object per scenario and platform as JSON and nothing else            |
+| `--engine <engine>`     |         | also run each scenario in a watch engine, against Node's transcript: quickjs or rhino |
 
 ### `wear doctor`
 

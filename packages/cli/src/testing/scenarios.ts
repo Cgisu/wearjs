@@ -8,6 +8,7 @@ import { PLATFORM_ENGINES, formatEngineFinding, type EngineName } from '../engin
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
 import { composeMaps, inlineSourceMapComment } from '../source-map'
 import { configScript, testRunConfig } from './config'
+import type { TestEngine } from './engines'
 import { NodeRun, type RunFile, type RunOutcome } from './node-harness'
 
 /** A platform a scenario runs for. */
@@ -171,6 +172,18 @@ export interface ScenarioResult {
   unused: string[]
   /** The calls answered with a failure that is not from a failure table. */
   notFromTable: string[]
+  /** A run in a watch engine (`wear test --engine`); absent for a run on Node. */
+  engine?: TestEngine
+}
+
+/** What a run on Node evaluated, for a run of the same scenario elsewhere. */
+export interface RunRecord {
+  setup: RunFile[]
+  app: RunFile[]
+  /** The time zone the scenario names, if any. */
+  timeZone?: string
+  /** The transcript text of the run on Node. */
+  text: string
 }
 
 /** Options of a run of scenario files. */
@@ -199,7 +212,10 @@ export function runScenario(
   projectDir: string,
   file: string,
   platform: TestPlatform,
-  options: Pick<ScenarioRunOptions, 'bundle'> = {},
+  options: Pick<ScenarioRunOptions, 'bundle'> & {
+    /** Called with what a passing run evaluated. */
+    collect?: (record: RunRecord) => void
+  } = {},
 ): ScenarioResult {
   const engine = PLATFORM_ENGINES[platform]
   const relative = path.relative(projectDir, file).split(path.sep).join('/')
@@ -216,10 +232,13 @@ export function runScenario(
   let plan: Plan | null = null
   const zone = process.env.TZ
   let outcome: RunOutcome
+  let setup: RunFile[] = []
+  let app: RunFile[] = []
   try {
+    setup = [...setupFiles(projectDir, platform), scenarioBundle(projectDir, file, engine)]
     const run = new NodeRun({
       id: relative,
-      setup: [...setupFiles(projectDir, platform), scenarioBundle(projectDir, file, engine)],
+      setup,
       app: [],
       engine,
       appFor: context => {
@@ -230,7 +249,8 @@ export function runScenario(
           )
         }
         if (plan.timeZone !== undefined) process.env.TZ = plan.timeZone
-        return plan.skipped ? [] : [appBundle(projectDir, options.bundle ?? plan.bundle, engine)]
+        app = plan.skipped ? [] : [appBundle(projectDir, options.bundle ?? plan.bundle, engine)]
+        return app
       },
     })
     run.start()
@@ -284,6 +304,12 @@ export function runScenario(
       message: `the app threw: ${outcome.errors[0].split('\n')[0]}`,
     }
   }
+  options.collect?.({
+    setup,
+    app,
+    timeZone: (plan as Plan | null)?.timeZone,
+    text: outcome.text,
+  })
   return result
 }
 

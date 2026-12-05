@@ -210,6 +210,7 @@ wear test [files…]
 | `--bundle <bundle>`     | The bundle every scenario runs, `dev` or `release`, over its own.           |
 | `--update`              | Rewrite the stored snapshots.                                               |
 | `--json`                | Print one result object per scenario and platform as JSON and nothing else. |
+| `--engine <engine>`     | Also run each scenario in a watch engine, `quickjs` or `rhino` (below).     |
 
 Without files it runs every scenario file under the app folder. It prints one line per scenario and platform, `pass`, `fail` or `skip` (a platform the scenario does not name), and for a failure the step and the message, the screen as text at that moment, and the last plugin calls:
 
@@ -230,4 +231,24 @@ The exit code is 1 when a scenario fails, and when the project has no scenario f
 
 ## What a run on Node shows
 
-A run shows the app's logic against the bridge as the shells speak it, on the lowered script the watches run, with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `findLast` fails a Wear OS run. `Symbol.asyncIterator` is the exception: the language does not let a script remove it, so it stays on a Wear OS run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. `wear test` runs on Node and does not cover the native side; the shells' interaction tests do.
+A run shows the app's logic against the bridge as the shells speak it, on the lowered script the watches run, with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `findLast` fails a Wear OS run. `Symbol.asyncIterator` is the exception: the language does not let a script remove it, so it stays on a Wear OS run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. A run on Node does not cover the native side; the shells' interaction tests do.
+
+## In a watch engine
+
+`wear test --engine quickjs` runs each scenario on Node for watchOS and then in QuickJS, compiled from the watchOS shell's engine code with Xcode's clang on macOS. `wear test --engine rhino` runs each scenario on Node for Wear OS and then in Rhino, in a JVM test that Gradle runs in a copy of `platforms/wearos`; the project needs `wear add wearos`. A scenario passes in the engine when its transcript there (the renders, the plugin calls, the requests, the warnings and errors, in their order) equals the one on Node. A difference prints as the entries that differ, the one on Node first:
+
+```text
+pass  app/app.scenario.js  watchOS  a workout opens its detail screen
+fail  app/app.scenario.js  watchOS, QuickJS  a workout opens its detail screen
+      the transcript in QuickJS differs from the one on Node:
+      - {"console":"warn: Cannot read properties of null (reading 'x')"}
+      + {"console":"warn: cannot read property 'x' of null"}
+```
+
+A scenario that fails or is skipped on Node does not run in the engine. When the engine cannot run on the machine, `wear test` says why and exits with 2:
+
+```text message
+--engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first
+```
+
+A run in an engine shows the engine itself: its parser, its library and how it formats numbers, dates and text, with the stack size of the watchOS shell's engine thread for QuickJS. It does not show the watch's build of the engine, the shells' memory limits, or the native side.
