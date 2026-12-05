@@ -7,14 +7,10 @@ import { getPlatformDefinition } from './platforms'
 import { DEV_BUNDLE_MARKER } from './platforms/marker'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { APP_YML, releaseBundleCheckScript } from './platforms/watchos'
-import { wearMotionSwift } from './platforms/watchos-motion'
-import { wearNotificationsSwift } from './platforms/watchos-notifications'
+import { readRepoPluginFile, renderRepoPluginFile } from './platforms/native-files'
 import { renderTreeViewSwift, wearRuntimeSwift } from './platforms/watchos-swift'
 import { ACTIVITY_CONFIG_CHANGES, APP_GRADLE, APP_MANIFEST } from './platforms/wearos'
-import { wearHealthKt } from './platforms/wearos-health'
 import { mainActivityKt, wearEngineKt, wearRuntimeKt } from './platforms/wearos-kotlin'
-import { wearMotionKt } from './platforms/wearos-motion'
-import { wearSessionsKt } from './platforms/wearos-sessions'
 import { bundleIdLine } from './commands/sync'
 import { STORAGE_FAILURES } from '../../plugins/storage/src/failures'
 import { workspacePlugins } from '../test/workspace-plugins'
@@ -112,7 +108,9 @@ describe('storage', () => {
   })
 
   it('keeps the shell own keys out of the prefix that Storage.clear() removes', () => {
-    const swift = wearNotificationsSwift(false)
+    const swift = renderRepoPluginFile('notifications', 'watchos/WearNotifications.swift', {
+      flags: { push: false },
+    })
     expect(swift).toContain('static let categoriesKey = "wearjs.notifications.categories"')
     // The key under "wear." of an earlier unreleased shell is neither written
     // nor migrated any more, so the shell has no key inside the app's prefix.
@@ -205,7 +203,7 @@ describe('the Wear OS runtime lifetime', () => {
     expect(shutdown).toContain('    for (hook in shutdownHooks) hook()\n')
     expect(shutdown).toContain('    activity = null\n')
     expect(shutdown).toContain('    permissionPrompt = null\n')
-    expect(wearSessionsKt()).toContain(
+    expect(readRepoPluginFile('sessions', 'wearos/WearSessions.kt')).toContain(
       'if (WearSessionHost.emit === emit) WearSessionHost.emit = null',
     )
   })
@@ -225,14 +223,16 @@ describe('bundled images', () => {
 
 describe('native permission checks', () => {
   it('reads the motion permission without asking, on each platform', () => {
-    expect(wearMotionSwift).toContain(
+    expect(readRepoPluginFile('motion', 'watchos/WearMotion.swift')).toContain(
       'case "checkPermissions":\n        complete(.json(Self.json(["display": Self.display(CMPedometer.authorizationStatus())])))',
     )
-    expect(wearMotionKt()).toContain('"checkPermissions" -> complete(WearResult.json(display()))')
+    expect(readRepoPluginFile('motion', 'wearos/WearMotion.kt')).toContain(
+      '"checkPermissions" -> complete(WearResult.json(display()))',
+    )
   })
 
   it('reports every health permission by name on Wear OS', () => {
-    const kotlin = wearHealthKt()
+    const kotlin = readRepoPluginFile('health', 'wearos/WearHealth.kt')
     expect(kotlin).toContain('"checkPermissions" -> complete(WearResult.json(checkPermissions()))')
     expect(kotlin).toContain('askedPrefs.edit().putStringSet("asked", asked() + missing).apply()')
   })

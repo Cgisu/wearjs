@@ -4,7 +4,7 @@ import { allowEntryProblem, hostAllowed, normalizeAllowList } from './network-po
 import { getPlatformDefinition } from './platforms'
 import { MAX_FETCH_BODY_BYTES, wearPolicySwift } from './platforms/watchos-policy'
 import { wearShimC } from './platforms/watchos-shim'
-import { wearSignInSwift } from './platforms/watchos-signin'
+import { readRepoPluginFile } from './platforms/native-files'
 import {
   MAX_INTERPRETER_DEPTH,
   STACK_OVERFLOW_MESSAGE,
@@ -235,7 +235,7 @@ describe('watchos fetch bodies and logging', () => {
 
 describe('sign-in hosts', () => {
   it('holds the watchOS authorization URL to network.allow', () => {
-    const swift = wearSignInSwift()
+    const swift = readRepoPluginFile('sign-in', 'watchos/WearSignIn.swift')
     expect(swift).toContain('if let reason = wearAllowListViolation(url) {')
     expect(swift).toContain('complete(.fail(.invalidArgument, "SignIn.signInWithWeb: \\(reason)"))')
     expect(swift.indexOf('wearAllowListViolation(url)')).toBeLessThan(
