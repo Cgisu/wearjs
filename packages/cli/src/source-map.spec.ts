@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { build } from 'esbuild'
 import { createDeviceFrameResolver } from './commands/dev-frames'
+import { starterAppJs } from './commands/init'
 import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from './commands/sync'
 import {
   composeMaps,
@@ -12,6 +13,7 @@ import {
   inlineSourceMapComment,
   parseSourceMap,
 } from './source-map'
+import { APPS, stageApp } from '../conformance/inputs'
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
@@ -262,6 +264,47 @@ describe('encodeVlq', () => {
   })
 })
 
+/**
+ * Composes the two maps of the development device bundle of `dir` and asks
+ * the composed map, and the device frame resolver, about every position the
+ * lowering's map has a segment at. Both must give the same line and column
+ * and, for a file of the project, the same file. Returns how many positions
+ * both answered, and the composed map.
+ */
+function compareWithResolver(
+  dir: string,
+  entry?: string,
+): { checked: number; composed: NonNullable<ReturnType<typeof composeMaps>> } {
+  const built = buildDeviceBundleDetailed(dir, { dev: true, ...(entry ? { entry } : {}) })
+  const composed = composeMaps(built.maps!.lowering, built.maps!.bundle, {
+    lineOffset: BUNDLE_ID_LINES,
+  })!
+  const map = parseSourceMap(composed)!
+  const resolver = createDeviceFrameResolver({ code: built.code, maps: built.maps! }, dir)
+  const lowering = parseSourceMap(built.maps!.lowering)!
+  const lines = built.code.split('\n')
+  let checked = 0
+  for (let line = BUNDLE_ID_LINES + 1; line <= lines.length; line++) {
+    for (const step of lowering.onLine(line - BUNDLE_ID_LINES)) {
+      const [resolved] = resolver.resolve([{ file: 'app.js', line, column: step.generatedColumn }])
+      const found = map.lookup(line, step.generatedColumn)
+      expect({ line, column: step.generatedColumn, found: found && found.line }).toEqual({
+        line,
+        column: step.generatedColumn,
+        found: resolved ? resolved.line : undefined,
+      })
+      if (resolved && found) {
+        expect(found.column).toBe(resolved.column)
+        if (resolved.inProject) {
+          expect(found.source).toBe(resolved.file)
+        }
+        checked++
+      }
+    }
+  }
+  return { checked, composed }
+}
+
 describe('composeMaps', () => {
   // The outer map: line 1 column 1 to line 1 column 5 of the middle text,
   // column 11 to line 2 column 1, column 21 to line 9 (which the inner map
@@ -361,34 +404,36 @@ describe('composeMaps', () => {
     afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
 
     it('answers every position of the lowered text as the device frame resolver does', () => {
-      const build = buildDeviceBundleDetailed(dir, { dev: true })
-      const composed = composeMaps(build.maps!.lowering, build.maps!.bundle, {
-        lineOffset: BUNDLE_ID_LINES,
-      })!
-      const map = parseSourceMap(composed)!
-      const resolver = createDeviceFrameResolver({ code: build.code, maps: build.maps! }, dir)
-      const lowering = parseSourceMap(build.maps!.lowering)!
-      const lines = build.code.split('\n')
-      let checked = 0
-      for (let line = BUNDLE_ID_LINES + 1; line <= lines.length; line++) {
-        for (const step of lowering.onLine(line - BUNDLE_ID_LINES)) {
-          const [resolved] = resolver.resolve([
-            { file: 'app.js', line, column: step.generatedColumn },
-          ])
-          const found = map.lookup(line, step.generatedColumn)
-          expect({ line, column: step.generatedColumn, found: found && found.line }).toEqual({
-            line,
-            column: step.generatedColumn,
-            found: resolved ? resolved.line : undefined,
-          })
-          if (resolved && found) {
-            expect([found.source, found.column]).toEqual([resolved.file, resolved.column])
-            checked++
-          }
-        }
-      }
+      const { checked, composed } = compareWithResolver(dir)
       expect(checked).toBeGreaterThan(20)
       expect(composed.sources).toEqual(expect.arrayContaining(['app/app.ts', 'app/counter.ts']))
     })
   })
+})
+
+describe('composeMaps on the development bundles of the examples', () => {
+  let work: string
+
+  beforeAll(() => {
+    // Real paths: esbuild writes the map's sources relative to the real folder.
+    work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-compose-examples-')))
+  })
+
+  afterAll(() => fs.rmSync(work, { recursive: true, force: true }))
+
+  it.each(['workouts', 'tempo'])(
+    'answers every position of %s as the resolver does',
+    name => {
+      const app = APPS.find((candidate: { name: string }) => candidate.name === name)
+      const { project, entry } = stageApp(work, app, starterAppJs) as {
+        project: string
+        entry: string
+      }
+      const { checked, composed } = compareWithResolver(project, entry)
+      expect(checked).toBeGreaterThan(500)
+      // The app's own files come through under their project paths.
+      expect(composed.sources.some(source => source.startsWith('app/'))).toBe(true)
+    },
+    120_000,
+  )
 })
