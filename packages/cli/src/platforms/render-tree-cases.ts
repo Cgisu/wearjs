@@ -16,6 +16,12 @@
  * to half units, and the row widths of the screens (a 192 pt list row on the
  * 46 mm watch, 168 pt inside a card; a 207 dp and a 172 dp list row on 227 dp
  * and 192 dp round screens, 183 dp and 148 dp inside a card).
+ * `pickerColumns` is not a payload either: it is the table of a picker's
+ * values (`PickerColumn` in each shell, `pickerColumn` of the preview): for a
+ * picker node, how many values it has, the text shown and the action value
+ * at an index, the index of a payload value (null when the value is not
+ * found), and the value a choice sends from a resting index, or null when it
+ * is the payload's own.
  */
 /**
  * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
@@ -291,6 +297,40 @@ export const RENDER_TREE_CASES = {
   {"name": "Wear OS 192 dp round: the interval line does not fit the 148 dp inside of a card", "width": 148, "gap": 4, "arrange": "start", "children": [{"width": 16}, {"width": 100}, {"spacer": true}, {"width": 31.5}], "slots": null},
   {"name": "an empty row", "width": 100, "gap": 8, "arrange": "equal", "children": [], "slots": []},
   {"name": "a row of one spacer", "width": 100, "gap": 8, "arrange": "start", "children": [{"spacer": true}], "slots": [[0, 100]]}
+]`,
+  pickerForms: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"title": "Pickers", "body": [
+    {"type": "picker", "key": "sport", "label": "Sport", "options": [
+      {"id": "run", "label": "Run"},
+      {"id": "swim", "label": "Swim"},
+      {"id": "row", "label": "Row"}
+    ], "value": "swim", "onChange": "k:sport#onChange"},
+    {"type": "picker", "key": "minutes", "label": "Minutes", "min": 0, "max": 59, "minDigits": 2, "unit": "min", "wrap": true, "value": "5", "onChange": "k:minutes#onChange"},
+    {"type": "picker", "label": "Weight", "min": 40, "max": 120.5, "step": 0.5, "value": "72.5", "onChange": "h1"},
+    {"type": "picker", "label": "Lap", "options": [{"id": "a", "label": "A"}], "value": "gone", "onChange": "h2"},
+    {"type": "card", "key": "level", "body": [
+      {"type": "picker", "key": "value", "label": "Level", "min": 1, "max": 1, "value": "1", "onChange": "k:level/value#onChange"}
+    ]},
+    {"type": "row", "body": [
+      {"type": "picker", "label": "In a row", "min": 0, "max": 9, "value": "0", "onChange": "h3"}
+    ]}
+  ]}
+}`,
+  pickerColumns: `[
+  {"name": "options: labels are shown and ids are sent", "picker": {"type": "picker", "label": "Sport", "options": [{"id": "run", "label": "Run"}, {"id": "swim", "label": "Swim"}, {"id": "row", "label": "Row"}], "value": "swim", "onChange": "h1"}, "count": 3, "texts": [[0, "Run"], [2, "Row"]], "values": [[1, "swim"]], "indexOf": [["swim", 1], ["walk", null], ["", null]], "sends": [[1, "swim", null], [2, "swim", "row"], [0, "walk", "run"]]},
+  {"name": "options: none", "picker": {"type": "picker", "label": "Empty", "options": [], "value": "a", "onChange": "h1"}, "count": 0, "texts": [], "values": [], "indexOf": [["a", null]], "sends": []},
+  {"name": "range: padded to two digits, with the unit after the value", "picker": {"type": "picker", "label": "Minutes", "min": 0, "max": 59, "minDigits": 2, "unit": "min", "value": "5", "onChange": "h1"}, "count": 60, "texts": [[0, "00 min"], [5, "05 min"], [59, "59 min"]], "values": [[5, "5"], [59, "59"]], "indexOf": [["5", 5], ["59", 59], ["60", 59], ["-1", 0], ["4.6", 5], ["05", null], ["five", null], ["1e1", null]], "sends": [[5, "5", null], [6, "5", "6"], [0, "05", "0"]]},
+  {"name": "range: a step of 0.5 sends plain decimals", "picker": {"type": "picker", "label": "Weight", "min": 40, "max": 120.5, "step": 0.5, "value": "72.5", "onChange": "h1"}, "count": 162, "texts": [[0, "40"], [65, "72.5"], [161, "120.5"]], "values": [[1, "40.5"], [65, "72.5"]], "indexOf": [["72.5", 65], ["72.4", 65], ["72.74", 65]], "sends": [[65, "72.5", null], [66, "72.5", "73"]]},
+  {"name": "range: a step that does not divide the range ends below max", "picker": {"type": "picker", "label": "Sets", "min": 0, "max": 10, "step": 3, "value": "9", "onChange": "h1"}, "count": 4, "texts": [[3, "9"]], "values": [[2, "6"]], "indexOf": [["10", 3], ["9", 3]], "sends": [[3, "9", null]]},
+  {"name": "range: the padding keeps the sign and the decimals", "picker": {"type": "picker", "label": "Offset", "min": -5, "max": 5, "step": 0.5, "minDigits": 2, "value": "0", "onChange": "h1"}, "count": 21, "texts": [[0, "-05"], [9, "-00.5"], [10, "00"], [11, "00.5"], [20, "05"]], "values": [[9, "-0.5"], [10, "0"]], "indexOf": [["0", 10], ["-0.5", 9]], "sends": [[9, "0", "-0.5"]]},
+  {"name": "range: four digits", "picker": {"type": "picker", "label": "Year part", "min": 0, "max": 2000, "step": 250, "minDigits": 4, "value": "250", "onChange": "h1"}, "count": 9, "texts": [[1, "0250"], [8, "2000"]], "values": [[1, "250"]], "indexOf": [["250", 1]], "sends": []},
+  {"name": "range: one value", "picker": {"type": "picker", "label": "Level", "min": 1, "max": 1, "value": "1", "onChange": "h1"}, "count": 1, "texts": [[0, "1"]], "values": [[0, "1"]], "indexOf": [["1", 0], ["2", 0]], "sends": [[0, "1", null]]},
+  {"name": "range: max below min has the one value min", "picker": {"type": "picker", "label": "Broken", "min": 5, "max": 1, "value": "5", "onChange": "h1"}, "count": 1, "texts": [[0, "5"]], "values": [[0, "5"]], "indexOf": [["5", 0]], "sends": []},
+  {"name": "range: at most 1000 values are drawn", "picker": {"type": "picker", "label": "Steps", "min": 0, "max": 5000, "value": "0", "onChange": "h1"}, "count": 1000, "texts": [[999, "999"]], "values": [[999, "999"]], "indexOf": [["4000", 999]], "sends": []}
 ]`,
   minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
   withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,
