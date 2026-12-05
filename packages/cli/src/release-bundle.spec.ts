@@ -2,8 +2,9 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
+import { recordingForm } from './commands/dev-record'
 import { initProject } from './commands/init'
-import { buildDeviceBundle } from './commands/sync'
+import { buildDeviceBundle, buildDeviceBundleDetailed } from './commands/sync'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 
 /**
@@ -47,6 +48,13 @@ const MARKERS = [
   'TOO_MANY_REDIRECTS',
   'proxy-authorization',
 ]
+
+/**
+ * Text that only the recorder of `wear dev --record` contains
+ * (testing/trace.js and testing/recorder.js): the dev server puts it in
+ * front of a development bundle, and no build of the CLI does.
+ */
+const RECORDER_MARKERS = ['__wearRecorder', '__wearTrace', 'virtualDate']
 
 /** Text of the CommonJS build that the staged packages offer beside the sources. */
 const COMMONJS_MARKER = 'staged CommonJS build'
@@ -164,6 +172,15 @@ describe('a release bundle', () => {
     expect(bundle).not.toContain(COMMONJS_MARKER)
   })
 
+  it('holds no text of the recorder, and no recording is made of it', () => {
+    for (const marker of RECORDER_MARKERS) {
+      expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: false })
+    }
+    expect(() => recordingForm(buildDeviceBundleDetailed(project), project)).toThrow(
+      'a recording needs a development build',
+    )
+  })
+
   it('is still ES5 and runs the app', () => {
     expect(bundle).not.toMatch(/=>/)
     expect(bundle).not.toMatch(/\bclass\s/)
@@ -184,6 +201,16 @@ describe('a development bundle', () => {
       expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: true })
     }
     expect(bundle).not.toContain(COMMONJS_MARKER)
+  })
+
+  it('holds the recorder only in the form that wear dev --record sends', () => {
+    for (const marker of RECORDER_MARKERS) {
+      expect({ marker, found: bundle.includes(marker) }).toEqual({ marker, found: false })
+    }
+    const form = recordingForm(buildDeviceBundleDetailed(project, { dev: true }), project)
+    for (const marker of RECORDER_MARKERS) {
+      expect({ marker, found: form.code.includes(marker) }).toEqual({ marker, found: true })
+    }
   })
 
   it('exposes the hook from load and reports the app', () => {

@@ -7,7 +7,7 @@ import { runReplay } from '../commands/replay'
 import { buildDeviceBundleDetailed } from '../commands/sync'
 import { devTransportScript } from '../platforms/dev-transport-script'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
-import { APPS, stageApp } from '../../conformance/inputs'
+import { APPS, stageApp, stagePackage } from '../../conformance/inputs'
 import { testRunConfig } from './config'
 import { runInNode } from './node-harness'
 import {
@@ -222,6 +222,178 @@ describe('a replay of a recording', () => {
       `entry 0  drew ${first.random - 1} random numbers; on the watch ${first.random}`,
       'entry 0  the watch reported an error that the replay did not raise',
     ])
+  })
+})
+
+describe('a value read with redact', () => {
+  // The value a plugin answers to a call with `redact`, which no file of a
+  // recording may hold unless the app shows it and the recording includes
+  // the app's data.
+  const CANARY = 'canary-7f3e1c'
+  const session = {
+    id: 's1',
+    platform: 'watchos',
+    name: 'Apple Watch',
+    protocolVersion: 1,
+    connectedAt: 1,
+    lastSeenAt: 1,
+    status: 'connected' as const,
+  }
+
+  /** Records an app that reads the value (and shows it, with `show`) to a folder as wear dev does. */
+  const recordVault = (show: boolean, appData: boolean) => {
+    const dir = fs.mkdtempSync(path.join(work, 'vault-'))
+    fs.mkdirSync(path.join(dir, 'app'))
+    fs.writeFileSync(
+      path.join(dir, 'wear.config.json'),
+      JSON.stringify({ appId: 'com.example.vault', appName: 'Vault', appDir: 'app' }),
+    )
+    fs.writeFileSync(
+      path.join(dir, 'app', 'app.js'),
+      [
+        "import { getBridge } from '@wearjs/core'",
+        "import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'",
+        'const app = defineApp({',
+        "  state: { token: '' },",
+        '  screens: {',
+        '    home: ({ set, navigate }) =>',
+        "      WScreen({ title: 'Home', body: [WButton({ label: 'Open', onTap: () =>",
+        "        getBridge().call('Vault', 'read', { key: 'k' }, { redact: true }).then(data => {",
+        show ? '          set({ token: data.token })' : '',
+        "          navigate('next')",
+        '        }) })] }),',
+        `    next: ({ state }) => WScreen({ title: 'Next', body: [WText(${show ? 'state.token' : "'opened'"})] }),`,
+        '  },',
+        '})',
+        'app.start()',
+      ].join('\n'),
+    )
+    for (const name of ['@wearjs/core', '@wearjs/wearx', '@wearjs/ui']) stagePackage(dir, name)
+    const built = buildDeviceBundleDetailed(dir, {
+      dev: true,
+      entry: path.join(dir, 'app', 'app.js'),
+    })
+    const form = recordingForm(built, dir)
+    const scenario = `__scenario({
+      name: 'vault',
+      plugins: { 'Vault.read': { ok: { token: ${JSON.stringify(CANARY)} } } },
+      steps: [
+        function (t) { t.tap(t.find('button')) },
+        // The hook posts its events on a timer.
+        function (t) { t.advance(100) },
+        function (t) {
+          t.expect(t.render().screen.title === 'Next', 'the next screen')
+          t.note('events', t.devtools())
+        },
+      ],
+    })\n`
+    const result = runInNode({
+      id: 'vault.record',
+      engine: 'quickjs',
+      setup: [
+        ['bootstrap.js', makeBootstrapJs('watchos')],
+        ['transport.js', devTransportScript],
+        ['trace.js', fs.readFileSync(path.join(TESTING, 'trace.js'), 'utf8')],
+        ['driver.js', fs.readFileSync(path.join(TESTING, 'driver.js'), 'utf8')],
+        ['config.js', `__conformanceConfig(${JSON.stringify(testRunConfig(dir))})\n`],
+        ['scenario.js', scenario],
+      ],
+      app: [['bundle.js', form.code]],
+    })
+    expect(result.status === 'done' ? 'done' : result.text).toBe('done')
+    const transcript = JSON.parse(result.text) as Record<string, unknown>[]
+    const texts = transcript.find(entry => 'recording' in entry)!.recording as string[]
+    const events = (transcript.find(entry => 'events' in entry)!.events as unknown[][]).flat()
+    // The folder, as the dev server writes it from the session's posts.
+    const recordings = createRecordings({
+      projectDir: dir,
+      appData,
+      cliVersion: '0.0.0',
+      out: () => {},
+      now: () => new Date(2026, 11, 4, 9, 5),
+    })
+    recordings.keep(form)
+    // The driver keeps the bundle id out of its transcript; the watch posts it.
+    const header = { ...(JSON.parse(texts[0]) as object), bundleId: form.contentId }
+    const posted = [JSON.stringify(header), ...texts.slice(1)]
+    posted.forEach((text, seq) => recordings.record(session, { type: 'record', at: 1, seq, text }))
+    for (const event of events) recordings.event(session, event as Record<string, unknown>)
+    recordings.close()
+    return { folder: path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-apple-watch') }
+  }
+
+  const read = (folder: string, file: string): string =>
+    fs.readFileSync(path.join(folder, file), 'utf8')
+
+  it('is left out of the records and the bridge events, and the replay reaches the next screen', () => {
+    const { folder } = recordVault(false, true)
+    expect(read(folder, 'records.jsonl')).not.toContain(CANARY)
+    const events = read(folder, 'events.jsonl')
+      .split('\n')
+      .filter(line => line !== '')
+      .map(line => JSON.parse(line) as Record<string, unknown>)
+    const bridge = events.filter(event => event.type === 'bridge' && event.plugin === 'Vault')
+    expect(bridge.map(event => event.phase)).toEqual(['request', 'response'])
+    expect(JSON.stringify(bridge)).not.toContain(CANARY)
+    expect(read(folder, 'events.jsonl')).not.toContain(CANARY)
+    const recording = readRecording(folder)
+    const result = replayRecording(recording)
+    expect(result).toEqual({ entries: recording.records.length, stopped: null, differences: [] })
+  })
+
+  it('is in the events of an app that shows it, and in no file without the app data', () => {
+    const shown = recordVault(true, true)
+    expect(read(shown.folder, 'records.jsonl')).not.toContain(CANARY)
+    expect(read(shown.folder, 'events.jsonl')).toContain(CANARY)
+    // The replay draws the next screen with the stand-in: the render differs, and it goes on.
+    const recording = readRecording(shown.folder)
+    const result = replayRecording(recording)
+    expect(result.stopped).toBeNull()
+    expect(result.differences).toHaveLength(1)
+    const [render] = result.differences as { kind: string; op: string[]; data: string }[]
+    expect(render.kind).toBe('digest')
+    expect(render.op.slice(0, 3)).toEqual(['bridge', 'Ui', 'render'])
+    expect(render.data).toContain('"title":"Next"')
+    expect(render.data).toContain('[redacted]')
+
+    const left = recordVault(true, false)
+    expect(fs.readdirSync(left.folder).sort()).toEqual([
+      'app.js',
+      'app.js.map',
+      'app.stage1.js',
+      'bootstrap.js',
+      'header.json',
+      'records.jsonl',
+    ])
+    for (const file of fs.readdirSync(left.folder)) {
+      expect(`${file}: ${read(left.folder, file).includes(CANARY)}`).toBe(`${file}: false`)
+    }
+  })
+
+  it('stops the replay at the answer that changed', () => {
+    const { folder } = recordVault(false, false)
+    const recording = readRecording(folder)
+    const index = recording.records.findIndex(
+      record =>
+        'enter' in record &&
+        record.enter?.[0] === '__wearNativeResponse' &&
+        (record.enter[1] ?? '').startsWith('s:Vault.read.'),
+    )
+    expect(index).toBeGreaterThan(0)
+    const entry = recording.records[index] as Entry
+    entry.enter = [entry.enter![0], entry.enter![1], 's:', 's:NOT_FOUND', 's:no such key']
+    const result = replayRecording(recording)
+    expect(result.stopped).toBe(index)
+    // The rejection that the watch did not have is reported on the console.
+    expect(result.differences[0]).toMatchObject({ entry: index, kind: 'identity' })
+    expect((result.differences[0] as { replay: string[] }).replay.slice(0, 2)).toEqual([
+      'console',
+      'error',
+    ])
+    const lines = replayReport(recording, result)
+    expect(lines[1]).toMatch(new RegExp(`^entry ${index}  __wearNativeResponse Vault\\.read\\.`))
+    expect(lines[2]).toMatch(/^ {13}the watch then called Ui\.render /)
+    expect(lines[3]).toBe(`${' '.repeat(13)}the replay wrote an error line`)
   })
 })
 

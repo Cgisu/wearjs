@@ -100,8 +100,8 @@ const stageApp = (work, app, starterAppJs) => {
 
 /**
  * Builds the inputs. `tools` holds the CLI's `buildDeviceBundleDetailed`,
- * `makeBootstrapJs`, `devTransportScript`, `starterAppJs` and
- * `testRunConfig`; `work` is an empty temporary folder.
+ * `makeBootstrapJs`, `devTransportScript`, `starterAppJs`, `testRunConfig`,
+ * `recordingForm` and `recorderScript`; `work` is an empty temporary folder.
  */
 function prepareRuns(tools, work) {
   const runs = []
@@ -117,8 +117,22 @@ function prepareRuns(tools, work) {
     const config = `__conformanceConfig(${JSON.stringify(tools.testRunConfig(project))})\n`
     for (const bundle of BUNDLES) {
       const dev = bundle === 'dev'
-      const code = tools.buildDeviceBundleDetailed(project, { dev, entry }).code
-      runs.push({ id: `${app.name}.${bundle}`, dev, scenario, config, bundle: code })
+      const built = tools.buildDeviceBundleDetailed(project, { dev, entry })
+      runs.push({ id: `${app.name}.${bundle}`, dev, scenario, config, bundle: built.code })
+      // The recording form of the development bundle (wear dev --record):
+      // the driver plays the shell, and the transcript ends with the
+      // recording, which a replay in Node runs again (replay.js).
+      if (dev) {
+        const form = tools.recordingForm(built, project)
+        runs.push({
+          id: `${app.name}.record`,
+          dev,
+          scenario,
+          config,
+          bundle: form.code,
+          replay: form.files['app.js'],
+        })
+      }
     }
   }
   // The semantics fixture, through the stages of a device bundle.
@@ -128,6 +142,8 @@ function prepareRuns(tools, work) {
   return {
     trace: read(path.join('..', 'testing', 'trace.js')),
     driver: read(path.join('..', 'testing', 'driver.js')),
+    recorder: tools.recorderScript(),
+    dates: read('dates.js'),
     probes: read('probes.js'),
     limits: { scenario: read('limits/scenario.js'), app: read('limits/app.js') },
     semantics,
@@ -159,6 +175,21 @@ function runFiles(prepared, platform) {
     )
     out.push({ id: run.id, setup, app: [['bundle.js', run.bundle]] })
   }
+  // The Date a recording installs, against what the engine's Date does.
+  out.push({
+    id: 'dates',
+    setup: [
+      ['bootstrap.js', prepared.bootstrap[platform]],
+      ['transport.js', prepared.transport],
+      ['trace.js', prepared.trace],
+      ['driver.js', prepared.driver],
+      ['scenario.js', "__scenario({ name: 'dates', steps: [] })\n"],
+    ],
+    app: [
+      ['recorder.js', prepared.recorder],
+      ['dates.js', prepared.dates],
+    ],
+  })
   out.push({
     id: 'facts',
     setup: [

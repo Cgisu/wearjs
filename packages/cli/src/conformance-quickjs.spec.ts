@@ -5,6 +5,7 @@ import * as path from 'path'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
 import { buildQuickJsProgram, nativeUnavailable } from './native-build'
+import { recorderScript, recordingForm } from './commands/dev-record'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { JS_THREAD_STACK_BYTES } from './platforms/watchos-policy'
@@ -37,6 +38,8 @@ const tools = {
   devTransportScript,
   starterAppJs,
   testRunConfig,
+  recordingForm,
+  recorderScript,
 }
 
 const reason = nativeUnavailable([['--find', 'clang']])
@@ -119,9 +122,14 @@ describe('engine conformance in QuickJS', () => {
     if (work) fs.rmSync(work, { recursive: true, force: true })
   })
 
-  const appRuns = ['starter', 'workouts', 'tempo', 'contract', 'kit'].flatMap(app =>
-    ['release', 'dev'].map(bundle => `${app}.${bundle}`),
-  )
+  // With the record runs, the recording side of the round trip (its replay
+  // runs in Node, conformance.spec.ts), and the Date a recording installs.
+  const appRuns = [
+    ...['starter', 'workouts', 'tempo', 'contract', 'kit'].flatMap(app =>
+      ['release', 'dev', 'record'].map(bundle => `${app}.${bundle}`),
+    ),
+    'dates',
+  ]
 
   runIt.each(appRuns.map(id => [named(id), id]))(
     '%s: each bootstrap gives the stored transcript, optimised and not',

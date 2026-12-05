@@ -1,0 +1,165 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  {
+    "tree": "screen \"Contract\" depth=0\n  metric \"Count\" value=\"0\"\n  button \"Add\" onTap\n  button \"Same\" onTap\n  list onSelect\n    - one \"One\"\n    - two \"Two\""
+  },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  {
+    "clock": {
+      "now": 1767323045000,
+      "iso": "2026-01-02T03:04:05.000Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 379229
+    }
+  },
+  { "stepNow": 1767323045000 },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "state",
+      "action",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  {
+    "clock": {
+      "now": 1767323046500,
+      "iso": "2026-01-02T03:04:06.500Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 504770
+    }
+  },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "first" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "then" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "then" } },
+  { "call": "Contract.never" },
+  {
+    "devtools": [
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  { "held": { "late": true } },
+  {
+    "snapshot": "home",
+    "tree": "screen \"Contract\" depth=0\n  metric \"Count\" value=\"1\"\n  button \"Add\" onTap\n  button \"Same\" onTap\n  list onSelect\n    - one \"One\"\n    - two \"Two\""
+  },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  {
+    "clock": {
+      "now": 1767323046600,
+      "iso": "2026-01-02T03:04:06.600Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 423982
+    }
+  },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "texts": [] },
+  {
+    "recording": [
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":50271532,\"restore\":null}",
+      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"b7ff8e3b\"]]}",
+      "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":2,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h1\\\",\\\"renderId\\\":1}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"94f79205\"]]}",
+      "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":4,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"clock\\\"}\"],\"clock\":[1767323045000,0,0,0,0,0,0,0,0],\"random\":1,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.3\",\"bf98fd2f\"]]}",
+      "{\"n\":5,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.3\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":6,\"enter\":[\"__wearTimerFire\",\"n:1\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":7,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"clock\\\"}\"],\"clock\":[1767323046500,0,0,0,0,0,0,0,0],\"random\":1,\"ops\":[[\"timer.set\",3,100,false],[\"bridge\",\"Contract\",\"report\",\"Contract.report.4\",\"98e15c92\"]]}",
+      "{\"n\":8,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.4\",\"s:{}\"],\"clock\":[1767323046500,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":9,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"resolve\\\"}\"],\"clock\":[1767323046500,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"echo\",\"Contract.echo.5\",\"fe33f4d4\"]]}",
+      "{\"n\":10,\"enter\":[\"__wearNativeResponse\",\"s:Contract.echo.5\",\"s:{\\\"echoed\\\":\\\"first\\\"}\"],\"clock\":[1767323046500,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.6\",\"dd9a2fb3\"]]}",
+      "{\"n\":11,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.6\",\"s:{}\"],\"clock\":[1767323046500,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":12,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"resolve\\\"}\"],\"clock\":[1767323046500,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"echo\",\"Contract.echo.7\",\"fe33f4d4\"]]}",
+      "{\"n\":13,\"enter\":[\"__wearNativeResponse\",\"s:Contract.echo.7\",\"s:{\\\"echoed\\\":\\\"then\\\"}\"],\"clock\":[1767323046500,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.8\",\"00628f3a\"]]}",
+      "{\"n\":14,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.8\",\"s:{}\"],\"clock\":[1767323046500,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":15,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"resolve\\\"}\"],\"clock\":[1767323046500,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"echo\",\"Contract.echo.9\",\"fe33f4d4\"]]}",
+      "{\"n\":16,\"enter\":[\"__wearNativeResponse\",\"s:Contract.echo.9\",\"s:{\\\"echoed\\\":\\\"then\\\"}\"],\"clock\":[1767323046500,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.10\",\"00628f3a\"]]}",
+      "{\"n\":17,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.10\",\"s:{}\"],\"clock\":[1767323046500,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":18,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"held\\\"}\"],\"clock\":[1767323046500,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"never\",\"Contract.never.11\",\"5465b825\"]]}",
+      "{\"n\":19,\"enter\":[\"__wearTimerFire\",\"n:3\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":20,\"enter\":[\"__wearNativeResponse\",\"s:Contract.never.11\",\"s:{\\\"late\\\":true}\"],\"clock\":[1767323046600,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",4,100,false],[\"bridge\",\"Contract\",\"report\",\"Contract.report.12\",\"2d6811c2\"]]}",
+      "{\"n\":21,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.12\",\"s:{}\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":22,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h3\\\",\\\"renderId\\\":2,\\\"value\\\":\\\"two\\\"}\"],\"clock\":[1767323046600,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",5,0,false],[\"timer.clear\",5],[\"bridge\",\"Ui\",\"render\",\"Ui.render.13\",\"02e8948b\"]]}",
+      "{\"n\":23,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.13\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":24,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323046600],\"random\":0,\"ops\":[]}",
+      "{\"n\":25,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"background\\\"}\"],\"clock\":[1767323046600,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"saveSnapshot\",\"Ui.saveSnapshot.14\",\"ad4fd2d6\"]]}",
+      "{\"n\":26,\"enter\":[\"__wearNativeResponse\",\"s:Ui.saveSnapshot.14\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}"
+    ]
+  },
+  {
+    "recording": [
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"rhino\",\"bundleId\":\"bundle\",\"startedAt\":1767323046600,\"zone\":0,\"seed\":266108690,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"two\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"two\"}}],\"maxAgeSeconds\":600}}",
+      "{\"n\":0,\"clock\":[1767323046600,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"b5100411\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"cf7c9c4a\"]]}",
+      "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":3,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"clock\\\"}\"],\"clock\":[1767323046600,0,0,0,0,0,0,0,0],\"random\":1,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.3\",\"f99869ab\"]]}",
+      "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.3\",\"s:{}\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":5,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"__back\\\",\\\"renderId\\\":2}\"],\"clock\":[1767323046600,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.4\",\"6a36763c\"]]}",
+      "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.4\",\"u:\"],\"clock\":[1767323046600,0],\"random\":0,\"ops\":[]}"
+    ]
+  }
+]

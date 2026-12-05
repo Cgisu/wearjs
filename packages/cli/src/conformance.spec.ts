@@ -7,10 +7,12 @@ import { failureAnswer, type FailureTable } from '@wearjs/core'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
 import { ENGINE_FACTS, PLATFORM_ENGINES, type EngineFact, type EngineName } from './engine-facts'
+import { recorderScript, recordingForm } from './commands/dev-record'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { testRunConfig } from './testing/config'
 import { runInNode, type RunInput, type RunResult } from './testing/node-harness'
+import { replayRecording, type RecordingHeader, type RecordLine } from './testing/replay'
 import {
   expectedFile,
   PLATFORMS,
@@ -35,6 +37,8 @@ const tools = {
   devTransportScript,
   starterAppJs,
   testRunConfig,
+  recordingForm,
+  recorderScript,
 }
 
 /** A transcript entry with one key, `name`, as the probes note it. */
@@ -74,10 +78,15 @@ describe('engine conformance in Node', () => {
   let work = ''
   let inputs: Record<'watchos' | 'wearos', RunInput[]>
   const results = new Map<string, RunResult>()
+  // The app.js a recording stores, by the id of its record run.
+  const replayApps = new Map<string, string>()
 
   beforeAll(() => {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
     const prepared = prepareRuns(tools, work)
+    for (const run of prepared.runs as { id: string; replay?: string }[]) {
+      if (run.replay !== undefined) replayApps.set(run.id, run.replay)
+    }
     // Each run lacks in Node what the engine of its platform lacks.
     const withEngine = (platform: 'watchos' | 'wearos'): RunInput[] =>
       runFiles(prepared, platform).map((run: RunInput) => ({
@@ -103,9 +112,12 @@ describe('engine conformance in Node', () => {
     if (work) fs.rmSync(work, { recursive: true, force: true })
   })
 
-  const appRuns = ['starter', 'workouts', 'tempo', 'contract', 'kit'].flatMap(app =>
-    ['release', 'dev'].map(bundle => `${app}.${bundle}`),
-  )
+  const apps = ['starter', 'workouts', 'tempo', 'contract', 'kit']
+  const recordRuns = apps.map(app => `${app}.record`)
+  const appRuns = [
+    ...apps.flatMap(app => ['release', 'dev', 'record'].map(bundle => `${app}.${bundle}`)),
+    'dates',
+  ]
 
   it.each(appRuns)(
     '%s: the transcript of each bootstrap equals the stored one (UPDATE_REFERENCE=1 rewrites it)',
@@ -136,6 +148,46 @@ describe('engine conformance in Node', () => {
       }
     },
   )
+
+  // The round trip: the recording that the stored transcript of a record run
+  // ends with (each engine's lane makes the same one) replays in Node with
+  // no difference, script start after script start.
+  it.each(recordRuns)('%s: the stored recording replays in Node without a difference', id => {
+    for (const platform of PLATFORMS as ('watchos' | 'wearos')[]) {
+      const stored = JSON.parse(
+        fs.readFileSync(expectedFile(id, 'quickjs', platform), 'utf8'),
+      ) as Record<string, unknown>[]
+      const segments = stored
+        .filter(entry => 'recording' in entry)
+        .map(entry => entry.recording as string[])
+      expect({ platform, recorded: segments.length > 0 }).toEqual({ platform, recorded: true })
+      segments.forEach((texts, segment) => {
+        const [header, ...records] = texts.map(text => JSON.parse(text) as unknown)
+        const result = replayRecording({
+          name: `${id}.${platform}.${segment}`,
+          dir: '',
+          header: header as RecordingHeader,
+          records: records as RecordLine[],
+          bootstrap: makeBootstrapJs(platform),
+          app: replayApps.get(id)!,
+        })
+        expect({ platform, segment, ...result }).toEqual({
+          platform,
+          segment,
+          entries: records.length,
+          stopped: null,
+          differences: [],
+        })
+      })
+    }
+  })
+
+  it("finds the Date of a recording to behave as the engine's Date with each bootstrap", () => {
+    for (const platform of PLATFORMS) {
+      const stored = JSON.parse(fs.readFileSync(expectedFile('dates', 'quickjs', platform), 'utf8'))
+      expect(stored).toContainEqual({ console: 'warn: dates: as the engine' })
+    }
+  })
 
   it('answers plugin calls with failures as their tables give them to each shell', () => {
     // The failure table of each plugin package, by the plugin's name on the bridge.

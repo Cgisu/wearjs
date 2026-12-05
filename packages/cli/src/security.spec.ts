@@ -319,6 +319,61 @@ describe('the Wear OS development channel', () => {
   })
 })
 
+/**
+ * The text of a Swift file that a release build compiles: the lines outside
+ * `#if DEBUG` branches (the `#else` branch of one is release code).
+ */
+const outsideDebug = (text: string): string => {
+  const kept: string[] = []
+  // For each open #if, whether its current branch is debug code.
+  const open: boolean[] = []
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim()
+    if (/^#if\b/.test(trimmed)) open.push(trimmed === '#if DEBUG')
+    else if (/^#(else|elseif)\b/.test(trimmed)) open[open.length - 1] = false
+    else if (trimmed === '#endif') open.pop()
+    else if (!open.includes(true)) kept.push(line)
+  }
+  return kept.join('\n')
+}
+
+describe('recordings in a release build', () => {
+  // The recorder is script text that the dev server sends with a reload
+  // (wear dev --record); the shells carry none of it, and only their debug
+  // code takes a reload.
+  const RECORDER = /__wearRecorder|__wearTrace|virtualDate/
+  const RELOAD = /restartScript|device\/bundle|X-Wear-Bundle|"reload"/
+  const all = { watchos: generate('watchos'), wearos: generate('wearos') }
+
+  it('has no text of the recorder in any generated file', () => {
+    for (const files of Object.values(all)) {
+      for (const file of files) {
+        expect(`${file.path}: ${RECORDER.test(file.content.toString())}`).toBe(
+          `${file.path}: false`,
+        )
+      }
+    }
+  })
+
+  it('has no reload route in the release source sets', () => {
+    const swift = all.watchos.filter(file => file.path.endsWith('.swift'))
+    expect(swift.some(file => RELOAD.test(file.content.toString()))).toBe(true)
+    expect(outsideDebug('a\n#if DEBUG\nb\n#if os(watchOS)\nc\n#endif\n#else\nd\n#endif\ne')).toBe(
+      'a\nd\ne',
+    )
+    for (const file of swift) {
+      const text = outsideDebug(file.content.toString())
+      expect(`${file.path}: ${RELOAD.test(text)}`).toBe(`${file.path}: false`)
+    }
+    const kotlin = all.wearos.filter(file => file.path.endsWith('.kt'))
+    expect(kotlin.some(file => RELOAD.test(file.content.toString()))).toBe(true)
+    for (const file of kotlin) {
+      if (/\/src\/(debug|testDebug|androidTestDebug)\//.test(file.path)) continue
+      expect(`${file.path}: ${RELOAD.test(file.content.toString())}`).toBe(`${file.path}: false`)
+    }
+  })
+})
+
 describe('the Gradle wrapper', () => {
   it('pins the distribution checksum gradle.org publishes for Gradle 8.7', () => {
     const properties = fileContent(generate('wearos'), 'gradle/wrapper/gradle-wrapper.properties')

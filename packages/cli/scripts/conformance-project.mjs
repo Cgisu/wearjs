@@ -57,6 +57,8 @@ const tools = {
     .devTransportScript,
   starterAppJs: require(path.join(cli, 'dist', 'commands', 'init.js')).starterAppJs,
   testRunConfig: require(path.join(cli, 'dist', 'testing', 'config.js')).testRunConfig,
+  recordingForm: require(path.join(cli, 'dist', 'commands', 'dev-record.js')).recordingForm,
+  recorderScript: require(path.join(cli, 'dist', 'commands', 'dev-record.js')).recorderScript,
 }
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
