@@ -480,6 +480,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/cli`: `composeMaps` makes one source map of the two a development
+  device bundle has, the lowering's and esbuild's, with the sources' content,
+  so a script run on the development machine can carry one map inline;
+  `encodeVlq` and `inlineSourceMapComment` write it. A spec checks every
+  segment of the composed map of a bundle against the answers of the device
+  frame resolver.
 - `@wearjs/core`: the bridge events of a call made with `redact`, on a watch
   and in the browser preview, carry `redacted: true` on the request and on the
   response, so a tool tells an argument or a result that was withheld from one

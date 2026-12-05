@@ -2,7 +2,16 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { build } from 'esbuild'
-import { decodeVlq, extractInlineSourceMap, parseSourceMap } from './source-map'
+import { createDeviceFrameResolver } from './commands/dev-frames'
+import { BUNDLE_ID_LINES, buildDeviceBundleDetailed } from './commands/sync'
+import {
+  composeMaps,
+  decodeVlq,
+  encodeVlq,
+  extractInlineSourceMap,
+  inlineSourceMapComment,
+  parseSourceMap,
+} from './source-map'
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
@@ -241,5 +250,145 @@ describe('against esbuild', () => {
       line: 2,
     })
     expect(map?.contentOf('app/helper.js')).toContain('HELPER_MARKER')
+  })
+})
+
+describe('encodeVlq', () => {
+  it('writes what decodeVlq reads, as the hand encoder does', () => {
+    const values = [0, 1, -1, 15, -16, 511, -512, 65535, -65536, 2 ** 24, -(2 ** 24), 2 ** 31]
+    expect(decodeVlq(encodeVlq(values))).toEqual(values)
+    expect(encodeVlq([0, 0, 16, 1])).toBe('AAgBC')
+    expect(encodeVlq([1000, -1000, 123456])).toBe(vlq(1000, -1000, 123456))
+  })
+})
+
+describe('composeMaps', () => {
+  // The outer map: line 1 column 1 to line 1 column 5 of the middle text,
+  // column 11 to line 2 column 1, column 21 to line 9 (which the inner map
+  // does not cover); line 2 column 1 to line 2 column 3.
+  const outer = JSON.stringify({
+    version: 3,
+    sources: ['middle.js'],
+    names: ['outerName'],
+    mappings: `${vlq(0, 0, 0, 4, 0)},${vlq(10, 0, 1, -4)},${vlq(10, 0, 7, 0)};${vlq(0, 0, -7, 2)}`,
+  })
+  // The inner map: the middle text to two sources.
+  const inner = JSON.stringify({
+    version: 3,
+    sources: ['a.ts', 'b.ts'],
+    sourcesContent: ['const alpha = 1', null],
+    names: ['alpha'],
+    mappings: `${vlq(4, 0, 2, 6, 0)};${vlq(0, 1, 2, -6)}`,
+  })
+
+  it('points each segment of the outer map where the inner map points', () => {
+    const composed = composeMaps(outer, inner)!
+    const map = parseSourceMap(composed)!
+    expect(map.lookup(1, 1)).toEqual({ source: 'a.ts', line: 3, column: 7, name: 'alpha' })
+    expect(map.lookup(1, 11)).toEqual({ source: 'b.ts', line: 5, column: 1 })
+    expect(map.lookup(2, 1)).toEqual({ source: 'b.ts', line: 5, column: 1 })
+  })
+
+  it('leaves out a segment the inner map does not cover', () => {
+    const map = parseSourceMap(composeMaps(outer, inner)!)!
+    expect(map.onLine(1).map(segment => segment.generatedColumn)).toEqual([1, 11])
+    // The segment before it covers the column now.
+    expect(map.lookup(1, 25)).toEqual({ source: 'b.ts', line: 5, column: 1 })
+  })
+
+  it('puts empty lines first and keeps the sources content it has', () => {
+    const composed = composeMaps(outer, inner, { lineOffset: 2 })!
+    const map = parseSourceMap(composed)!
+    expect(map.onLine(1)).toEqual([])
+    expect(map.onLine(2)).toEqual([])
+    expect(map.lookup(3, 1)).toMatchObject({ source: 'a.ts', line: 3 })
+    expect(composed.sourcesContent).toEqual(['const alpha = 1', null])
+    expect(map.contentOf('a.ts')).toBe('const alpha = 1')
+  })
+
+  it('has no answer for a map it cannot read', () => {
+    expect(composeMaps('{}', inner)).toBeUndefined()
+    expect(composeMaps(outer, '{"version":2}')).toBeUndefined()
+  })
+
+  it('carries the map inline at the end of a script', () => {
+    const composed = composeMaps(outer, inner)!
+    const comment = inlineSourceMapComment(composed)
+    expect(JSON.parse(extractInlineSourceMap(`var a = 1\n${comment}\n`)!)).toEqual(composed)
+  })
+
+  describe('on a development device bundle', () => {
+    let dir: string
+
+    beforeAll(() => {
+      // Real paths: esbuild writes the map's sources relative to the real folder.
+      dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-compose-')))
+      fs.mkdirSync(path.join(dir, 'app'))
+      fs.writeFileSync(
+        path.join(dir, 'wear.config.json'),
+        JSON.stringify({ appId: 'com.example.maps', appName: 'Maps', appDir: 'app' }),
+      )
+      fs.writeFileSync(
+        path.join(dir, 'app/app.ts'),
+        [
+          "import { Counter, later } from './counter'",
+          '',
+          'const counter = new Counter(2)',
+          'const { total = 0, ...rest } = { total: counter.add(3), extra: [1, 2] }',
+          'later(total).then(value => console.log(value, rest))',
+          '',
+        ].join('\n'),
+      )
+      fs.writeFileSync(
+        path.join(dir, 'app/counter.ts'),
+        [
+          'export class Counter {',
+          '  constructor(private start: number) {}',
+          '  add(by = 1): number {',
+          '    return this.start + by',
+          '  }',
+          '}',
+          '',
+          'export async function later(value: number): Promise<number> {',
+          '  await Promise.resolve()',
+          '  return [...[value]].length + value',
+          '}',
+          '',
+        ].join('\n'),
+      )
+    })
+
+    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+    it('answers every position of the lowered text as the device frame resolver does', () => {
+      const build = buildDeviceBundleDetailed(dir, { dev: true })
+      const composed = composeMaps(build.maps!.lowering, build.maps!.bundle, {
+        lineOffset: BUNDLE_ID_LINES,
+      })!
+      const map = parseSourceMap(composed)!
+      const resolver = createDeviceFrameResolver({ code: build.code, maps: build.maps! }, dir)
+      const lowering = parseSourceMap(build.maps!.lowering)!
+      const lines = build.code.split('\n')
+      let checked = 0
+      for (let line = BUNDLE_ID_LINES + 1; line <= lines.length; line++) {
+        for (const step of lowering.onLine(line - BUNDLE_ID_LINES)) {
+          const [resolved] = resolver.resolve([
+            { file: 'app.js', line, column: step.generatedColumn },
+          ])
+          const found = map.lookup(line, step.generatedColumn)
+          expect({ line, column: step.generatedColumn, found: found && found.line }).toEqual({
+            line,
+            column: step.generatedColumn,
+            found: resolved ? resolved.line : undefined,
+          })
+          if (resolved && found) {
+            expect([found.source, found.column]).toEqual([resolved.file, resolved.column])
+            checked++
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(20)
+      expect(composed.sources).toEqual(expect.arrayContaining(['app/app.ts', 'app/counter.ts']))
+    })
   })
 })

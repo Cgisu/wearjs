@@ -245,3 +245,142 @@ export const extractInlineSourceMap = (code: string): string | undefined => {
   const match = INLINE_MAP.exec(code.slice(start))
   return match ? Buffer.from(match[1], 'base64').toString('utf8') : undefined
 }
+
+/** The base64 VLQ text of `values`, one segment: the inverse of {@link decodeVlq}. */
+export const encodeVlq = (values: readonly number[]): string => {
+  let out = ''
+  for (const value of values) {
+    // The lowest bit is the sign. Arithmetic, not shifts, so a value above
+    // 2 ** 30 keeps its bits.
+    let rest = value < 0 ? -value * 2 + 1 : value * 2
+    do {
+      let digit = rest % 32
+      rest = Math.floor(rest / 32)
+      if (rest > 0) {
+        digit += CONTINUATION
+      }
+      out += BASE64[digit]
+    } while (rest > 0)
+  }
+  return out
+}
+
+/** A source map v3 as JSON writes it. */
+export interface EncodedSourceMap {
+  version: 3
+  sources: string[]
+  sourcesContent?: (string | null)[]
+  names: string[]
+  mappings: string
+}
+
+/** One mapped segment of a generated line, with 0-based columns and lines as the format counts. */
+interface Segment {
+  generatedColumn: number
+  source: number
+  line: number
+  column: number
+  name?: number
+}
+
+/** The `mappings` text of `lines`, each a list of segments in column order. */
+const encodeMappings = (lines: readonly (readonly Segment[])[]): string => {
+  let source = 0
+  let line = 0
+  let column = 0
+  let name = 0
+  return lines
+    .map(segments => {
+      let generatedColumn = 0
+      return segments
+        .map(segment => {
+          const fields = [
+            segment.generatedColumn - generatedColumn,
+            segment.source - source,
+            segment.line - line,
+            segment.column - column,
+          ]
+          generatedColumn = segment.generatedColumn
+          source = segment.source
+          line = segment.line
+          column = segment.column
+          if (segment.name !== undefined) {
+            fields.push(segment.name - name)
+            name = segment.name
+          }
+          return encodeVlq(fields)
+        })
+        .join(',')
+    })
+    .join(';')
+}
+
+/**
+ * One map from two stages: `outer` maps the final text to an intermediate
+ * one, `inner` maps that intermediate text to the sources (the lowering's map
+ * and esbuild's map of a development device bundle). Every segment of
+ * `outer` whose position `inner` covers becomes a segment of the result,
+ * which points where `inner` points, with `inner`'s name; a segment that
+ * `inner` does not cover is left out. `lineOffset` empty lines come first,
+ * for lines a script carries in front of the text `outer` describes. Each
+ * source keeps `inner`'s content when `inner` has it. Undefined when either
+ * map cannot be read.
+ */
+export function composeMaps(
+  outer: string | object,
+  inner: string | object,
+  options: { lineOffset?: number } = {},
+): EncodedSourceMap | undefined {
+  const first = parseSourceMap(outer)
+  const second = parseSourceMap(inner)
+  if (first === undefined || second === undefined) {
+    return undefined
+  }
+  const raw = (typeof outer === 'string' ? JSON.parse(outer) : outer) as RawMap
+  const lineCount = (raw.mappings as string).split(';').length
+  const sources: string[] = []
+  const names: string[] = []
+  const indexIn = (list: string[], value: string): number => {
+    const at = list.indexOf(value)
+    if (at >= 0) {
+      return at
+    }
+    list.push(value)
+    return list.length - 1
+  }
+  const lines: Segment[][] = []
+  for (let i = 0; i < (options.lineOffset ?? 0); i++) {
+    lines.push([])
+  }
+  for (let line = 1; line <= lineCount; line++) {
+    const segments: Segment[] = []
+    for (const step of first.onLine(line)) {
+      const original = second.lookup(step.line, step.column)
+      if (original === undefined) {
+        continue
+      }
+      segments.push({
+        generatedColumn: step.generatedColumn - 1,
+        source: indexIn(sources, original.source),
+        line: original.line - 1,
+        column: original.column - 1,
+        ...(original.name === undefined ? {} : { name: indexIn(names, original.name) }),
+      })
+    }
+    lines.push(segments)
+  }
+  const contents = sources.map(source => second.contentOf(source) ?? null)
+  return {
+    version: 3,
+    sources,
+    ...(contents.some(content => content !== null) ? { sourcesContent: contents } : {}),
+    names,
+    mappings: encodeMappings(lines),
+  }
+}
+
+/** The comment that carries `map` inline at the end of a script. */
+export const inlineSourceMapComment = (map: object): string =>
+  `//# sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(
+    JSON.stringify(map),
+  ).toString('base64')}`
