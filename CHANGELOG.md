@@ -486,6 +486,25 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/cli`: the scripted shell of the conformance runs
+  (`testing/driver.js`) runs the scenarios of an app. A step may be `async`
+  and await its actions, each of which settles when the app is idle: nothing
+  queued and no timer due. `Date` reads a virtual clock in each form that
+  reads the current time, and `Math.random` is a seeded generator
+  (`testing/trace.js`), each with a fixed default. The step object reads the
+  app's state from the developer-tools hook (`state`, `store`), finds nodes
+  (`get`, `find`, `all`, `text`), prints the screen as text, one node per line
+  (`tree`, `snapshot`), compares values and names the first difference
+  (`equal`), keeps data across a relaunch (`keep`, `kept`), answers a call
+  that a `hold` answer keeps waiting (`answer`), and sends commands of the
+  developer tools (`navigate`, `command`). Answers are strict: a plugin call
+  or a request without an answer fails the run, naming its key; a plugin
+  whose capability is off is answered with the shell's `DISABLED`; a failure
+  written by hand is refused for a plugin of a package; and a run lists the
+  answers no call used. On Node the context lacks what the engine of the
+  platform lacks (`ENGINE_FACTS`). `runScenarioFiles` runs a project's
+  scenario files and stores their snapshots, and `launchApp` runs the app for
+  a test runner to drive.
 - `@wearjs/core`: `failureAnswer(table, id, { plugin, method, platform, params })`
   gives the error a call rejects with when a shell answers it with an entry of
   a plugin's failure table, or the reason no shell answers that call so: an

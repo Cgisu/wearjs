@@ -61,6 +61,23 @@ export type { Finding, FindingLevel, ReviewInput, UnknownKeyInput } from './comm
 export { checkBundle, formatBundleCheck, problemFromMessage } from './commands/check'
 export type { BundleCheck, BundleProblem } from './commands/check'
 export {
+  defaultPlatforms,
+  findProject,
+  findScenarioFiles,
+  runScenario,
+  runScenarioFiles,
+  SCENARIO_FILE,
+  TEST_PLATFORMS,
+} from './testing/scenarios'
+export type {
+  BundleKind,
+  ScenarioResult,
+  ScenarioRunOptions,
+  TestPlatform,
+} from './testing/scenarios'
+export { launchApp, LaunchedApp } from './testing/launch'
+export type { LaunchOptions } from './testing/launch'
+export {
   buildPlatform,
   runPlatform,
   openPlatform,

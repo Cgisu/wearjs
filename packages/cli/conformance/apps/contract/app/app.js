@@ -68,6 +68,24 @@ const cases = {
       () => report('timeout', 'resolved'),
       error => report('timeout', describe(error)),
     ),
+  // A call that waits for its answer as long as the shell takes.
+  held: () =>
+    bridge.call('Contract', 'never').then(
+      data => report('held', data),
+      error => report('held', describe(error)),
+    ),
+  // The time and the random numbers the app reads: Date in each of its forms
+  // that reads the current time, and Math.random.
+  clock: () =>
+    report('clock', {
+      now: Date.now(),
+      iso: new Date().toISOString(),
+      same: new Date(Date.now()).getTime() === Date.now(),
+      isDate: new Date() instanceof Date,
+      called: typeof Date(),
+      parsed: Date.parse('2026-01-02T03:04:05Z'),
+      random: Math.round(Math.random() * 1e6),
+    }),
   // A plugin with only a development implementation cannot be used on a watch.
   devOnly: () => {
     try {

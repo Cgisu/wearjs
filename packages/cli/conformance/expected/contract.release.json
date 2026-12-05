@@ -134,5 +134,6 @@
     "title": "Contract",
     "nodes": ["metric", "button", "button", "list"]
   },
-  { "countAfterRestore": "1" }
+  { "countAfterRestore": "1" },
+  { "notFromTable": ["Contract.fail", "Contract.unknownCode"] }
 ]

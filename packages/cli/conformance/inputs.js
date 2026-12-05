@@ -12,12 +12,18 @@ const path = require('path')
 const HERE = __dirname
 const ROOT = path.resolve(HERE, '..', '..', '..')
 
-/** The apps of the conformance set. `source` is a folder of the repository, or `starter`. */
+/**
+ * The runs of the conformance set: an app and its scenario,
+ * `scenarios/<name>.js`, or a TypeScript scenario (`scenario`) that goes
+ * through the stages of a device bundle. `source` is a folder of the
+ * repository, or `starter`.
+ */
 const APPS = [
   { name: 'starter', source: 'starter' },
   { name: 'workouts', source: 'examples/workouts' },
   { name: 'tempo', source: 'examples/tempo' },
   { name: 'contract', source: 'packages/cli/conformance/apps/contract' },
+  { name: 'kit', source: 'packages/cli/conformance/apps/contract', scenario: 'kit.ts' },
 ]
 
 const BUNDLES = ['release', 'dev']
@@ -30,16 +36,32 @@ const packageFolder = name => {
   return short.startsWith('plugin-') ? path.join('plugins', short.slice('plugin-'.length)) : short
 }
 
-/** Copies a package's sources into the project's node_modules, so the bundler needs no build. */
+/**
+ * Copies a package's sources into the project's node_modules, so the
+ * bundler needs no build. A plugin package also keeps its version, its
+ * descriptor and its native folder, which the CLI reads to know the
+ * project's plugins.
+ */
 const stagePackage = (project, name) => {
+  const from = path.join(ROOT, 'packages', packageFolder(name))
   const target = path.join(project, 'node_modules', name)
-  fs.cpSync(path.join(ROOT, 'packages', packageFolder(name), 'src'), target, {
+  fs.cpSync(path.join(from, 'src'), target, {
     recursive: true,
     filter: source => !/\.(spec|type-test)\.ts$/.test(source),
   })
+  const source = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8'))
+  if (source.wearjs !== undefined) {
+    fs.cpSync(path.join(from, 'native'), path.join(target, 'native'), { recursive: true })
+    fs.copyFileSync(path.join(from, 'wear-plugin.json'), path.join(target, 'wear-plugin.json'))
+  }
   fs.writeFileSync(
     path.join(target, 'package.json'),
-    JSON.stringify({ name, version: '0.0.0', main: 'index.ts' }),
+    JSON.stringify({
+      name,
+      version: source.wearjs === undefined ? '0.0.0' : source.version,
+      main: 'index.ts',
+      ...(source.wearjs === undefined ? {} : { wearjs: source.wearjs }),
+    }),
   )
 }
 
@@ -78,18 +100,25 @@ const stageApp = (work, app, starterAppJs) => {
 
 /**
  * Builds the inputs. `tools` holds the CLI's `buildDeviceBundleDetailed`,
- * `makeBootstrapJs`, `devTransportScript` and `starterAppJs`;
- * `work` is an empty temporary folder.
+ * `makeBootstrapJs`, `devTransportScript`, `starterAppJs` and
+ * `testRunConfig`; `work` is an empty temporary folder.
  */
 function prepareRuns(tools, work) {
   const runs = []
   for (const app of APPS) {
     const { project, entry } = stageApp(work, app, tools.starterAppJs)
-    const scenario = read(path.join('scenarios', `${app.name}.js`))
+    const scenario =
+      app.scenario === undefined
+        ? read(path.join('scenarios', `${app.name}.js`))
+        : tools.buildDeviceBundleDetailed(project, {
+            entry: path.join(HERE, 'scenarios', app.scenario),
+          }).code
+    // The project's plugins, on or off, as the shells know them.
+    const config = `__conformanceConfig(${JSON.stringify(tools.testRunConfig(project))})\n`
     for (const bundle of BUNDLES) {
       const dev = bundle === 'dev'
       const code = tools.buildDeviceBundleDetailed(project, { dev, entry }).code
-      runs.push({ id: `${app.name}.${bundle}`, dev, scenario, bundle: code })
+      runs.push({ id: `${app.name}.${bundle}`, dev, scenario, config, bundle: code })
     }
   }
   // The semantics fixture, through the stages of a device bundle.
@@ -97,6 +126,7 @@ function prepareRuns(tools, work) {
     entry: path.join(HERE, 'semantics.ts'),
   }).code
   return {
+    trace: read(path.join('..', 'testing', 'trace.js')),
     driver: read(path.join('..', 'testing', 'driver.js')),
     probes: read('probes.js'),
     limits: { scenario: read('limits/scenario.js'), app: read('limits/app.js') },
@@ -121,13 +151,19 @@ function runFiles(prepared, platform) {
   for (const run of prepared.runs) {
     const setup = [['bootstrap.js', prepared.bootstrap[platform]]]
     if (run.dev) setup.push(['transport.js', prepared.transport])
-    setup.push(['driver.js', prepared.driver], ['scenario.js', run.scenario])
+    setup.push(
+      ['trace.js', prepared.trace],
+      ['driver.js', prepared.driver],
+      ['config.js', run.config],
+      ['scenario.js', run.scenario],
+    )
     out.push({ id: run.id, setup, app: [['bundle.js', run.bundle]] })
   }
   out.push({
     id: 'facts',
     setup: [
       ['bootstrap.js', prepared.bootstrap[platform]],
+      ['trace.js', prepared.trace],
       ['driver.js', prepared.driver],
       ['probes.js', prepared.probes],
     ],
@@ -139,6 +175,7 @@ function runFiles(prepared, platform) {
     id: 'limits',
     setup: [
       ['bootstrap.js', prepared.bootstrap[platform]],
+      ['trace.js', prepared.trace],
       ['driver.js', prepared.driver],
       ['scenario.js', prepared.limits.scenario],
     ],
@@ -215,5 +252,6 @@ module.exports = {
   writeRuns,
   expectedFile,
   writeExpected,
+  stagePackage,
   LIMIT_MS,
 }

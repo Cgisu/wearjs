@@ -172,10 +172,17 @@ const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=[^\r\n]*\s*$/
  * starts with one line that declares its content id, which the app reports in
  * its developer-tools events so tools know which maps belong to the script.
  * A release bundle is the same text as ever and has neither.
+ * `minify: false` leaves a release bundle unminified: the lowered text, as
+ * a scenario file of a test run is evaluated.
  */
 export function buildDeviceBundleDetailed(
   projectDir: string,
-  options: { dev?: boolean; entry?: string; engines?: readonly EngineName[] } = {},
+  options: {
+    dev?: boolean
+    entry?: string
+    engines?: readonly EngineName[]
+    minify?: boolean
+  } = {},
 ): DeviceBundleBuild {
   const entry = options.entry ?? resolveAppEntry(projectDir)
   const dev = Boolean(options.dev)
@@ -247,6 +254,9 @@ export function buildDeviceBundleDetailed(
   // builds reach; minifying removes the empty `if (false)` branches that
   // remain. Development bundles stay readable so error positions are useful.
   if (!maps) {
+    if (options.minify === false) {
+      return { code: lowered, warnings: bundle.warnings, ...engine }
+    }
     return {
       code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,
       warnings: bundle.warnings,

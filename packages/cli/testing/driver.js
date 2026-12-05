@@ -1,34 +1,64 @@
 /* global __wearHost */
-// The scripted shell of the conformance runs. It runs inside the engine under
-// test, after bootstrap.js and before the scenario and the app bundle, and is
-// ES5 so that it runs unchanged in QuickJS, in Rhino and in Node.
+// The scripted shell of a run: the conformance runs, and the scenarios of an
+// app. It runs inside the engine under test, after bootstrap.js and trace.js
+// and before the scenario and the app bundle, and is ES5 so that it runs
+// unchanged in QuickJS, in Rhino and in Node.
 //
 // A harness hands it every host operation the script makes
 // (__conformanceHost), calls __conformanceIdle when nothing is queued, and
 // performs the calls the driver asks for with `conformance.call`, through
 // the engine's production call path. The driver answers plugin calls from
-// the scenario's tables, runs timers on virtual time, runs the scenario's
-// steps one at a time and builds the transcript.
+// the scenario's tables, runs timers and the clock on virtual time, runs the
+// scenario's steps one at a time and builds the transcript.
+//
+// A step may return a promise: each action of `t` returns one that settles
+// when the app is idle (nothing queued, no timer due), and the step's next
+// statement runs as a promise job of that turn. A run from a test runner is
+// `external`: it has no steps, and the driver tells the harness when the
+// app is idle (`conformance.idle`) instead of ending the run.
 ;(function (global) {
   'use strict'
 
+  // The clock and the seed of a scenario that names neither: 2026-01-01T00:00Z.
+  var DEFAULT_CLOCK = 1767225600000
+  var DEFAULT_SEED = 1
+
+  var EngineDate = global.Date
   var scenario = null
+  // The project's plugins, from the run's configuration (__conformanceConfig).
+  var plugins = []
   // The transcript, and the run's state that a restart carries over.
   var transcript = []
   var stepIndex = 0
   var now = 0
+  var kept = {}
+  var used = {}
+  var handWritten = {}
+  var answerCounts = {}
+  // The virtual clock's start, and the generator behind Math.random.
+  var clock = DEFAULT_CLOCK
+  var generator = null
   // What the steps read.
   var renders = []
   var calls = []
+  var fetches = []
   var batches = []
   var consoleLines = []
   var errors = []
   var snapshot = null
+  // The developer-tools hook of a development bundle, and the state it reported.
+  var hook = null
+  var appState
+  var stores = {}
   // Timers of the bootstrap, by id: when each is due, in virtual milliseconds.
   var timers = {}
   var timerOrder = 0
   // Host operations this engine entry queued.
   var queued = 0
+  // The step whose promise has not settled yet.
+  var waiting = null
+  // The actions that wait for the app to be idle.
+  var idleWaiters = []
 
   var has = function (object, key) {
     return Object.prototype.hasOwnProperty.call(object, key)
@@ -76,9 +106,26 @@
     transcript.push(entry)
   }
 
+  // Ends the run. The second payload is what a report shows beside the
+  // message: the screen as text and the last calls.
   function fail(message) {
-    host('conformance.fail', message)
+    var last = []
+    for (var i = Math.max(0, calls.length - 5); i < calls.length; i++) {
+      last.push(calls[i].plugin + '.' + calls[i].method + ' ' + show(calls[i].args, 120))
+    }
+    var tree = ''
+    try {
+      var render = lastRender()
+      if (render) tree = treeText(render, {})
+    } catch (error) {
+      tree = 'the screen cannot be printed: ' + String(error)
+    }
+    host('conformance.fail', message, JSON.stringify({ tree: tree, calls: last }))
   }
+
+  /* ---------------------------------------------------------------- */
+  /* The render tree                                                    */
+  /* ---------------------------------------------------------------- */
 
   // The types of the nodes under `value`, in document order.
   function nodeTypes(value, out) {
@@ -94,29 +141,220 @@
     return out
   }
 
-  // The first node of `value`, in document order, of `type` that `predicate` accepts.
-  function findNode(value, type, predicate) {
-    if (value === null || typeof value !== 'object') return undefined
+  // Every node of `value` of `type` that `accept` takes, in document order.
+  function collect(value, type, accept, out, first) {
+    if (value === null || typeof value !== 'object') return out
     if (isArray(value)) {
       for (var i = 0; i < value.length; i++) {
-        var found = findNode(value[i], type, predicate)
-        if (found !== undefined) return found
+        collect(value[i], type, accept, out, first)
+        if (first && out.length > 0) return out
       }
-      return undefined
+      return out
     }
-    if (value.type === type && (!predicate || predicate(value))) return value
+    if (value.type === type && accept(value)) {
+      out.push(value)
+      if (first) return out
+    }
     for (var key in value) {
       if (has(value, key) && key !== 'type') {
-        var inner = findNode(value[key], type, predicate)
-        if (inner !== undefined) return inner
+        collect(value[key], type, accept, out, first)
+        if (first && out.length > 0) return out
       }
     }
+    return out
+  }
+
+  // The name a node is known by: its label, or its title, or a text's value.
+  function nameOf(node) {
+    if (typeof node.label === 'string') return node.label
+    if (typeof node.title === 'string') return node.title
+    if (node.type === 'text' && typeof node.value === 'string') return node.value
     return undefined
+  }
+
+  // What `get`, `find` and `all` take after the type: nothing, a name, a
+  // key as `#key`, an object of props, or a function.
+  function matcher(match) {
+    if (match === undefined) {
+      return function () {
+        return true
+      }
+    }
+    if (typeof match === 'function') return match
+    if (typeof match === 'string') {
+      if (match.charAt(0) === '#') {
+        return function (node) {
+          return node.key === match.slice(1)
+        }
+      }
+      return function (node) {
+        return nameOf(node) === match
+      }
+    }
+    return function (node) {
+      for (var key in match) {
+        if (has(match, key) && JSON.stringify(node[key]) !== JSON.stringify(match[key])) {
+          return false
+        }
+      }
+      return true
+    }
+  }
+
+  function describeMatch(match) {
+    if (match === undefined) return ''
+    if (typeof match === 'string')
+      return ' ' + (match.charAt(0) === '#' ? match : JSON.stringify(match))
+    if (typeof match === 'function') return ' that the function accepts'
+    return ' with ' + JSON.stringify(match)
   }
 
   function lastRender() {
     return renders[renders.length - 1]
   }
+
+  function screenBody() {
+    var last = lastRender()
+    return last ? last.screen.body : []
+  }
+
+  function screenName() {
+    var last = lastRender()
+    if (!last) return 'no screen yet'
+    return typeof last.screen.title === 'string'
+      ? 'screen ' + JSON.stringify(last.screen.title)
+      : 'the screen'
+  }
+
+  function get(type, match) {
+    var found = collect(screenBody(), type, matcher(match), [], true)
+    if (found.length > 0) return found[0]
+    var others = collect(screenBody(), type, matcher(undefined), [], false)
+    var names = []
+    for (var i = 0; i < others.length; i++) {
+      var name = nameOf(others[i])
+      names.push(name === undefined ? '(unnamed)' : JSON.stringify(name))
+    }
+    throw new Error(
+      'no ' +
+        type +
+        describeMatch(match) +
+        ' on ' +
+        screenName() +
+        (names.length > 0 ? ' (' + type + ' there: ' + names.join(', ') + ')' : ' (none there)'),
+    )
+  }
+
+  // The values of the text nodes on the screen, in document order.
+  function texts() {
+    var found = collect(screenBody(), 'text', matcher(undefined), [], false)
+    var out = []
+    for (var i = 0; i < found.length; i++) out.push(found[i].value)
+    return out
+  }
+
+  var INDENT = '  '
+
+  function repeat(text, count) {
+    var out = ''
+    for (var i = 0; i < count; i++) out += text
+    return out
+  }
+
+  function scalar(value) {
+    return typeof value === 'string' ? JSON.stringify(value) : String(value)
+  }
+
+  function isNodeList(value) {
+    if (!isArray(value) || value.length === 0) return false
+    for (var i = 0; i < value.length; i++) {
+      if (value[i] === null || typeof value[i] !== 'object' || typeof value[i].type !== 'string') {
+        return false
+      }
+    }
+    return true
+  }
+
+  function isHandler(name, value) {
+    return typeof value === 'string' && /^on[A-Z]/.test(name)
+  }
+
+  // The props of `item` after the ones `skip` names, as ` name=value`; a
+  // handler prints as its name, without its id.
+  function props(item, skip) {
+    var out = ''
+    for (var name in item) {
+      if (!has(item, name) || skip[name]) continue
+      var value = item[name]
+      if (value === undefined) continue
+      if (isHandler(name, value)) out += ' ' + name
+      else if (value === null || typeof value !== 'object') out += ' ' + name + '=' + scalar(value)
+      else out += ' ' + name + '=' + JSON.stringify(value)
+    }
+    return out
+  }
+
+  function printNodes(nodes, depth, lines) {
+    for (var i = 0; i < nodes.length; i++) printNode(nodes[i], depth, lines)
+  }
+
+  function printNode(node, depth, lines) {
+    var named =
+      typeof node.title === 'string' ? 'title' : typeof node.label === 'string' ? 'label' : ''
+    var line = repeat(INDENT, depth) + node.type
+    if (typeof node.key === 'string') line += ' #' + node.key
+    if (named !== '') line += ' ' + JSON.stringify(node[named])
+    var skip = { type: true, key: true }
+    if (named !== '') skip[named] = true
+    var children = []
+    var rows = null
+    for (var name in node) {
+      if (!has(node, name) || skip[name]) continue
+      if (isNodeList(node[name])) {
+        children.push(node[name])
+        skip[name] = true
+      } else if (name === 'items' && isArray(node[name])) {
+        rows = node[name]
+        skip[name] = true
+      }
+    }
+    lines.push(line + props(node, skip))
+    if (rows !== null) {
+      for (var r = 0; r < rows.length; r++) {
+        var row = rows[r]
+        lines.push(
+          repeat(INDENT, depth + 1) +
+            '- ' +
+            row.id +
+            (typeof row.label === 'string' ? ' ' + JSON.stringify(row.label) : '') +
+            props(row, { id: true, label: true }),
+        )
+      }
+    }
+    for (var c = 0; c < children.length; c++) printNodes(children[c], depth + 1, lines)
+  }
+
+  // A render as text, one node per line, independent of the schema: the
+  // type, `#key`, the title or label, every other prop as name=value in the
+  // order of the payload, a handler by its name only; children indented,
+  // a list row as `- <id>`. The render id is left out, the theme too unless
+  // `options.theme`.
+  function treeText(render, options) {
+    var screen = render.screen
+    var head = 'screen'
+    if (typeof screen.title === 'string') head += ' ' + JSON.stringify(screen.title)
+    head += ' depth=' + render.depth
+    if (render.canGoBack) head += ' back'
+    var lines = [head]
+    if (options && options.theme && render.theme)
+      lines.push(INDENT + 'theme ' + JSON.stringify(render.theme))
+    printNodes(screen.body || [], 1, lines)
+    return lines.join('\n')
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Answers                                                            */
+  /* ---------------------------------------------------------------- */
 
   function respond(callbackId, data) {
     call('__wearNativeResponse', callbackId, data === undefined ? undefined : JSON.stringify(data))
@@ -126,25 +364,114 @@
     call('__wearNativeResponse', callbackId, undefined, code, message)
   }
 
-  // What a shell answers for a plugin whose capability is off.
-  function disabled(plugin) {
+  // The plugin of the project named `name` on the bridge, if any.
+  function pluginOf(name) {
+    for (var i = 0; i < plugins.length; i++) if (plugins[i].name === name) return plugins[i]
+    return undefined
+  }
+
+  // Whether a plugin's capability is on: the scenario's `capabilities`, else the project's.
+  function isOn(plugin) {
     var settings = (scenario && scenario.capabilities) || {}
-    var key = has(settings, plugin) ? settings[plugin] : plugin
-    return {
-      fail: [
-        'DISABLED',
-        plugin +
-          ' is disabled: set "capabilities": { "' +
-          key +
-          '": true } in wear.config.json and run wear sync',
-      ],
-    }
+    return has(settings, plugin.capability) ? settings[plugin.capability] === true : plugin.on
   }
 
   function recordCall(key) {
     var quiet = (scenario && scenario.unrecorded) || []
     for (var i = 0; i < quiet.length; i++) if (quiet[i] === key) return
     record({ call: key })
+  }
+
+  // The answer of a call from the scenario's tables, checked; undefined when
+  // the run fails instead.
+  function answerOf(entry, argsJson) {
+    var key = entry.plugin + '.' + entry.method
+    var tables = (scenario && scenario.plugins) || {}
+    if (!has(tables, key)) {
+      var plugin = pluginOf(entry.plugin)
+      if (plugin !== undefined && !isOn(plugin)) {
+        // What a shell answers for a plugin whose capability is off.
+        return {
+          fail: [
+            'DISABLED',
+            entry.plugin +
+              ' is disabled: set ' +
+              plugin.setting +
+              ' in wear.config.json and run wear sync',
+          ],
+        }
+      }
+      fail(
+        'the scenario has no answer for ' +
+          key +
+          "; add it to `plugins`, for example `'" +
+          key +
+          "': ok()`",
+      )
+      return undefined
+    }
+    used[key] = true
+    var answer = tables[key]
+    if (isArray(answer)) {
+      // One answer per call, the last one repeated.
+      var count = answerCounts[key] || 0
+      answerCounts[key] = count + 1
+      answer = answer[Math.min(count, answer.length - 1)]
+    }
+    try {
+      if (typeof answer === 'function') answer = answer(entry.args, api, argsJson)
+      return checked(answer, entry.plugin, entry.method)
+    } catch (error) {
+      fail(
+        'the answer for ' + key + ': ' + (error && error.message ? error.message : String(error)),
+      )
+      return undefined
+    }
+  }
+
+  // An answer as the shell would give it. A failure of a table
+  // (`{ failure }`) is resolved by the scenario's `resolve`; a failure
+  // written by hand (`{ fail: [code, message] }` without `table`) is for a
+  // plugin of the app only, as a plugin of a package has a failure table.
+  function checked(answer, plugin, method) {
+    var key = plugin + '.' + method
+    if (answer !== null && typeof answer === 'object' && answer.failure !== undefined) {
+      if (!scenario || typeof scenario.resolve !== 'function') {
+        throw new Error('a failure of a table needs the scenario() of @wearjs/testing')
+      }
+      answer = scenario.resolve(answer, plugin, method)
+    }
+    if (answer !== null && typeof answer === 'object' && answer.fail && !answer.table) {
+      var known = pluginOf(plugin)
+      if (known !== undefined && known.package) {
+        throw new Error(
+          'a failure written by hand; ' +
+            plugin +
+            ' is a plugin of ' +
+            known.package +
+            ', so answer it with an entry of its failure table (' +
+            known.package +
+            '/failures)',
+        )
+      }
+      handWritten[key] = true
+    }
+    return answer
+  }
+
+  function deliver(entry, answer) {
+    if (answer && answer.hold) {
+      entry.held = true
+      return
+    }
+    if (answer && answer.raw !== undefined) {
+      // Data text as it is, JSON or not.
+      call('__wearNativeResponse', entry.id, answer.raw)
+    } else if (answer && answer.fail) {
+      respondFailure(entry.id, answer.fail[0], answer.fail[1])
+    } else {
+      respond(entry.id, answer ? answer.ok : undefined)
+    }
   }
 
   function bridge(callbackId, plugin, method, argsJson) {
@@ -155,7 +482,8 @@
     } catch (error) {
       args = { unparsed: String(error) }
     }
-    calls.push({ plugin: plugin, method: method, args: args })
+    var entry = { plugin: plugin, method: method, args: args, id: callbackId }
+    calls.push(entry)
     if (plugin === 'Ui') {
       if (method === 'render') {
         renders.push(args)
@@ -174,30 +502,28 @@
       return
     }
     recordCall(key)
-    var tables = (scenario && scenario.plugins) || {}
-    var handler = has(tables, key) ? tables[key] : undefined
-    var answer =
-      handler === undefined
-        ? disabled(plugin)
-        : typeof handler === 'function'
-          ? handler(args, api, argsJson)
-          : handler
-    if (answer && answer.hold) return
-    if (answer && answer.raw !== undefined) {
-      // Data text as it is, JSON or not.
-      call('__wearNativeResponse', callbackId, answer.raw)
-    } else if (answer && answer.fail) {
-      respondFailure(callbackId, answer.fail[0], answer.fail[1])
-    } else {
-      respond(callbackId, answer ? answer.ok : undefined)
-    }
+    var answer = answerOf(entry, argsJson)
+    if (answer !== undefined) deliver(entry, answer)
   }
 
   function startFetch(json) {
     var spec = JSON.parse(json)
+    fetches.push(spec)
     record({ fetch: spec.method + ' ' + spec.url })
     var routes = (scenario && scenario.fetch) || {}
-    var route = has(routes, spec.url) ? routes[spec.url] : { error: 'no route for ' + spec.url }
+    if (!has(routes, spec.url)) {
+      fail(
+        'the scenario has no answer for ' +
+          spec.method +
+          ' ' +
+          spec.url +
+          '; add it to `fetch`, for example `' +
+          JSON.stringify(spec.url) +
+          ': { status: 200, body: "{}" }`',
+      )
+      return
+    }
+    var route = routes[spec.url]
     if (typeof route === 'function') route = route(spec, api)
     if (route.hold) return
     call(
@@ -260,6 +586,45 @@
     }
   }
 
+  /* ---------------------------------------------------------------- */
+  /* The developer tools' state                                         */
+  /* ---------------------------------------------------------------- */
+
+  function noteEvent(event) {
+    if (event && event.type === 'state') {
+      if (event.scope === 'app') appState = event.state
+      else if (event.scope === 'store') stores[event.store] = event.state
+    }
+  }
+
+  // A development bundle publishes its state to the hook synchronously; the
+  // driver listens from the first idle turn and reads what came before from
+  // the hook's buffer. The transport script is not needed for it.
+  function listen() {
+    if (hook !== null) return
+    var candidate = global.__WEAR_DEVTOOLS__
+    if (!candidate || typeof candidate.subscribe !== 'function') return
+    hook = candidate
+    var before = hook.buffered()
+    for (var i = 0; i < before.length; i++) noteEvent(before[i])
+    hook.subscribe(noteEvent)
+  }
+
+  function needsHook(what) {
+    listen()
+    if (hook === null) {
+      throw new Error(
+        what +
+          ' needs a development bundle, whose developer-tools hook reports it; this run has a release bundle',
+      )
+    }
+    return hook
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Steps                                                              */
+  /* ---------------------------------------------------------------- */
+
   // The timer due first, or undefined when none is due at the current time.
   function dueTimer() {
     var next
@@ -279,9 +644,11 @@
   }
 
   // Called by the harness when nothing is queued: fires the next due timer,
-  // or runs the next step, or ends the run with the transcript.
+  // or settles the actions that waited for the app to be idle, or runs the
+  // next step, or ends the run with the transcript.
   global.__conformanceIdle = function () {
     queued = 0
+    listen()
     var due = dueTimer()
     if (due !== undefined) {
       var timer = timers[due.id]
@@ -294,28 +661,119 @@
       call('__wearTimerFire', Number(due.id))
       return
     }
+    if (idleWaiters.length > 0) {
+      var settled = idleWaiters
+      idleWaiters = []
+      for (var i = 0; i < settled.length; i++) settled[i]()
+      // A turn of its own, after which the steps that awaited an action go on.
+      call('__conformanceTurn')
+      return
+    }
     if (scenario === null) {
       fail('no scenario was defined')
       return
     }
-    while (stepIndex < scenario.steps.length) {
-      var step = scenario.steps[stepIndex++]
-      try {
-        step(api)
-      } catch (error) {
+    if (skipped()) {
+      host('conformance.done', serialize([{ skipped: global.WEAR_PLATFORM }]))
+      return
+    }
+    if (waiting !== null) {
+      if (!waiting.settled) {
         fail(
           'step ' +
-            stepIndex +
+            waiting.step +
             ' of ' +
             scenario.name +
-            ': ' +
-            (error && error.message ? error.message : String(error)),
+            ' waits for something that no action of t settles: await the actions of t,' +
+            ' and t.advance(ms) for time to pass',
         )
+        return
+      }
+      var ended = waiting
+      waiting = null
+      if (ended.failed) {
+        failStep(ended.step, ended.error)
+        return
+      }
+    }
+    var steps = scenario.steps || []
+    while (stepIndex < steps.length) {
+      var step = steps[stepIndex++]
+      var result
+      try {
+        result = step(api)
+      } catch (error) {
+        failStep(stepIndex, error)
+        return
+      }
+      if (result !== null && typeof result === 'object' && typeof result.then === 'function') {
+        awaitStep(stepIndex, result)
+        // The turn in which the step's promise jobs have run.
+        if (queued === 0) call('__conformanceTurn')
         return
       }
       if (queued > 0) return
     }
+    if (scenario.external === true) {
+      host('conformance.idle')
+      return
+    }
+    finish()
+  }
+
+  function skipped() {
+    var platforms = scenario.platforms
+    if (!isArray(platforms)) return false
+    for (var i = 0; i < platforms.length; i++)
+      if (platforms[i] === global.WEAR_PLATFORM) return false
+    return true
+  }
+
+  // The end of a run: the answers no call used and the failures written by
+  // hand join the transcript.
+  function finish() {
+    var unused = []
+    var tables = scenario.plugins || {}
+    for (var key in tables) if (has(tables, key) && !used[key]) unused.push(key)
+    if (unused.length > 0) record({ unused: unused })
+    var plain = []
+    for (var name in handWritten) if (has(handWritten, name)) plain.push(name)
+    if (plain.length > 0) record({ notFromTable: plain })
     host('conformance.done', serialize(transcript))
+  }
+
+  // A step that returned a promise: the run goes on once it settles.
+  function awaitStep(index, promise) {
+    var current = { step: index, settled: false, failed: false, error: undefined }
+    waiting = current
+    promise.then(
+      function () {
+        current.settled = true
+      },
+      function (error) {
+        current.settled = true
+        current.failed = true
+        current.error = error
+      },
+    )
+  }
+
+  function failStep(index, error) {
+    fail(
+      'step ' +
+        index +
+        ' of ' +
+        scenario.name +
+        ': ' +
+        (error && error.message ? error.message : String(error)),
+    )
+  }
+
+  // A promise that settles when the app is next idle: what an action returns.
+  function whenIdle() {
+    return new Promise(function (resolve) {
+      idleWaiters.push(resolve)
+    })
   }
 
   // One entry per line, so that a difference between transcripts reads as a line.
@@ -331,19 +789,50 @@
     transcript = state.transcript
     stepIndex = state.stepIndex
     now = state.now
+    kept = state.kept || {}
+    used = state.used || {}
+    handWritten = state.handWritten || {}
+    answerCounts = state.answerCounts || {}
+    if (typeof state.random === 'number') generator = global.__wearTrace.seededRandom(state.random)
   }
 
-  // The scenario file defines the run.
+  // The project's plugins: each with its name on the bridge, the capability
+  // that turns it on, whether it is on, the setting a DISABLED message
+  // quotes, and the package it comes from.
+  global.__conformanceConfig = function (config) {
+    plugins = (config && config.plugins) || []
+  }
+
+  // The scenario file defines the run. Date reads the virtual clock, which
+  // moves only when a step advances it, so that a run does not depend on
+  // when it runs or on how fast the engine is; Math.random is a seeded
+  // generator (trace.js).
   global.__scenario = function (definition) {
+    var trace = global.__wearTrace
+    if (trace === undefined) throw new Error('trace.js must be evaluated before the scenario')
     scenario = definition
-    // A scenario with a clock reads the time from the virtual one, which
-    // moves only when a step advances it, so that a run does not depend on
-    // how fast the engine is.
-    if (typeof definition.clock === 'number') {
-      Date.now = function () {
-        return definition.clock + now
-      }
+    clock = typeof definition.clock === 'number' ? definition.clock : DEFAULT_CLOCK
+    global.Date = trace.virtualDate(EngineDate, function () {
+      return clock + now
+    })
+    generator = trace.seededRandom(
+      typeof definition.seed === 'number' ? definition.seed : DEFAULT_SEED,
+    )
+    Math.random = function random() {
+      return generator.next()
     }
+    api.platform = global.WEAR_PLATFORM
+  }
+
+  // What the harness needs to know of the scenario before the app runs.
+  global.__conformancePlan = function () {
+    if (scenario === null) return JSON.stringify(null)
+    return JSON.stringify({
+      name: scenario.name,
+      bundle: scenario.bundle === 'release' ? 'release' : 'dev',
+      skipped: skipped(),
+      timeZone: typeof scenario.timeZone === 'string' ? scenario.timeZone : undefined,
+    })
   }
 
   function action(handlerId, value) {
@@ -351,6 +840,7 @@
     var payload = { handlerId: handlerId, renderId: last ? last.renderId : undefined }
     if (value !== undefined) payload.value = String(value)
     call('__wearNativeEvent', 'Ui', 'action', JSON.stringify(payload))
+    return whenIdle()
   }
 
   function handler(node, key) {
@@ -359,8 +849,79 @@
     return node[key]
   }
 
+  // Data that outlives a relaunch, or leaves the engine: JSON.
+  function copyOf(value) {
+    return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+  }
+
+  function relaunch() {
+    host(
+      'conformance.restart',
+      JSON.stringify({
+        transcript: transcript.concat([{ restart: true }]),
+        stepIndex: stepIndex,
+        now: now,
+        kept: kept,
+        used: used,
+        handWritten: handWritten,
+        answerCounts: answerCounts,
+        random: generator === null ? undefined : generator.state(),
+      }),
+      snapshot === null ? '' : snapshot,
+    )
+    // The engine ends here: the step goes no further.
+    return new Promise(function () {})
+  }
+
+  // A value as JSON text, cut at `limit` characters (200).
+  function show(value, limit) {
+    var most = limit || 200
+    var text = value === undefined ? 'undefined' : JSON.stringify(value)
+    if (text === undefined) text = String(value)
+    return text.length > most ? text.slice(0, most) + '…' : text
+  }
+
+  // Where `actual` first differs from `expected`, or null.
+  function difference(actual, expected, path) {
+    if (actual === expected) return null
+    if (actual !== actual && expected !== expected) return null
+    if (
+      actual === null ||
+      expected === null ||
+      typeof actual !== 'object' ||
+      typeof expected !== 'object' ||
+      isArray(actual) !== isArray(expected)
+    ) {
+      return { path: path, actual: actual, expected: expected }
+    }
+    var inner
+    if (isArray(actual)) {
+      if (actual.length !== expected.length) {
+        return { path: path + '.length', actual: actual.length, expected: expected.length }
+      }
+      for (var i = 0; i < actual.length; i++) {
+        inner = difference(actual[i], expected[i], path + '[' + i + ']')
+        if (inner !== null) return inner
+      }
+      return null
+    }
+    var key
+    for (key in expected) {
+      if (!has(expected, key)) continue
+      inner = difference(actual[key], expected[key], path + '.' + key)
+      if (inner !== null) return inner
+    }
+    for (key in actual) {
+      if (has(actual, key) && !has(expected, key) && actual[key] !== undefined) {
+        return { path: path + '.' + key, actual: actual[key], expected: undefined }
+      }
+    }
+    return null
+  }
+
   // What a step can do.
   var api = {
+    platform: undefined,
     // A development bundle runs with the developer-tools transport.
     dev: function () {
       return typeof global.__wearDevtoolsTransport !== 'undefined'
@@ -369,12 +930,23 @@
     renders: function () {
       return renders.slice()
     },
+    screen: function () {
+      var last = lastRender()
+      return last ? last.screen : undefined
+    },
+    depth: function () {
+      var last = lastRender()
+      return last ? last.depth : undefined
+    },
     calls: function (key) {
       var out = []
       for (var i = 0; i < calls.length; i++) {
         if (key === undefined || calls[i].plugin + '.' + calls[i].method === key) out.push(calls[i])
       }
       return out
+    },
+    fetches: function () {
+      return fetches.slice()
     },
     devtools: function () {
       return batches.slice()
@@ -385,66 +957,135 @@
     errors: function () {
       return errors.slice()
     },
-    snapshot: function () {
+    // The snapshot the app last saved for a relaunch.
+    saved: function () {
       return snapshot
     },
-    find: function (type, predicate) {
+    get: get,
+    find: function (type, match) {
+      var found = collect(screenBody(), type, matcher(match), [], true)
+      return found.length > 0 ? found[0] : undefined
+    },
+    all: function (type, match) {
+      return collect(screenBody(), type, matcher(match), [], false)
+    },
+    text: texts,
+    tree: function (options) {
       var last = lastRender()
-      return last ? findNode(last.screen.body, type, predicate) : undefined
+      return last ? treeText(last, options || {}) : ''
+    },
+    state: function () {
+      needsHook('t.state()')
+      return appState
+    },
+    store: function (name) {
+      needsHook('t.store()')
+      return stores[name]
     },
     tap: function (node) {
-      action(handler(node, 'onTap'))
+      return action(handler(node, 'onTap'))
     },
     select: function (node, id) {
-      action(handler(node, 'onSelect'), id)
+      return action(handler(node, 'onSelect'), id)
     },
     change: function (node, value) {
-      action(handler(node, 'onChange'), value)
+      return action(handler(node, 'onChange'), value)
     },
     back: function () {
-      action('__back')
+      return action('__back')
     },
     // An action as a shell would send it, with any render id.
     action: function (handlerId, value, renderId) {
       var payload = { handlerId: handlerId, renderId: renderId }
       if (value !== undefined) payload.value = String(value)
       call('__wearNativeEvent', 'Ui', 'action', JSON.stringify(payload))
+      return whenIdle()
     },
     event: function (plugin, name, data) {
       call('__wearNativeEvent', plugin, name, JSON.stringify(data))
+      return whenIdle()
     },
     phase: function (name) {
       call('__wearNativeEvent', 'Ui', 'lifecycle', JSON.stringify({ phase: name }))
+      return whenIdle()
     },
+    // A command of the developer tools, through the transport of a device session.
     devtoolsCommand: function (command) {
       call('__wearDevtoolsCommand', JSON.stringify(command))
+      return whenIdle()
+    },
+    // A command of the developer tools, handed to the hook.
+    command: function (command) {
+      needsHook('t.command()').send(command)
+      return whenIdle()
+    },
+    navigate: function (screenId, params) {
+      var command = { type: 'navigate', screenId: screenId }
+      if (params !== undefined) command.params = params
+      needsHook('t.navigate()').send(command)
+      return whenIdle()
+    },
+    // Answers a call that a `hold` answer left waiting.
+    answer: function (held, answer) {
+      var id = held && typeof held === 'object' ? held.id : held
+      var entry
+      for (var i = 0; i < calls.length; i++)
+        if (calls[i].id === id && calls[i].held) entry = calls[i]
+      if (entry === undefined)
+        throw new Error('no call ' + String(id) + ' is waiting for an answer')
+      entry.held = false
+      deliver(entry, checked(answer, entry.plugin, entry.method))
+      return whenIdle()
     },
     // Any call of a global through the harness, as a shell makes it.
     call: call,
+    // The virtual time, in milliseconds since 1970.
+    now: function () {
+      return clock + now
+    },
     advance: function (ms) {
       now += ms
       // Something must be queued for the step to end; the call below finds
       // no function and does nothing, and the due timers fire next.
       call('__conformanceAfterAdvance')
+      return whenIdle()
     },
-    restart: function () {
-      host(
-        'conformance.restart',
-        JSON.stringify({
-          transcript: transcript.concat([{ restart: true }]),
-          stepIndex: stepIndex,
-          now: now,
-        }),
-        snapshot === null ? '' : snapshot,
-      )
+    // A new engine runs the next step, with the snapshot the app saved; the
+    // variables of the scenario file start over, and what `keep` kept is there.
+    relaunch: relaunch,
+    restart: relaunch,
+    keep: function (name, value) {
+      kept[name] = copyOf(value)
+    },
+    kept: function (name) {
+      return copyOf(kept[name])
     },
     note: function (name, value) {
       var entry = {}
       entry[name] = value
       record(entry)
     },
+    // The screen as text, under a name; a scenario file stores it.
+    snapshot: function (name) {
+      var last = lastRender()
+      record({ snapshot: name, tree: last ? treeText(last, {}) : '' })
+    },
     expect: function (condition, message) {
       if (!condition) throw new Error(message)
     },
+    equal: function (actual, expected, message) {
+      var found = difference(actual, expected, '')
+      if (found === null) return
+      throw new Error(
+        (message ? message + ': ' : '') +
+          (found.path === '' ? '' : 'at ' + found.path + ', ') +
+          show(found.actual) +
+          ' is not ' +
+          show(found.expected),
+      )
+    },
   }
+
+  // A run from a test runner reaches the step object from outside.
+  global.__conformanceApi = api
 })(globalThis)

@@ -1,7 +1,9 @@
 /* global __scenario */
 // examples/workouts: the log restored from storage, a workout finished and
 // saved, a haptic that fails and is ignored, a toggle that changes state and
-// one that does not.
+// one that does not. The failure of Haptics.play is the entry
+// `unsupportedMethod` of HAPTICS_FAILURES (@wearjs/plugin-haptics) as a
+// shell answers it; conformance.spec.ts checks it against the table.
 ;(function () {
   'use strict'
 
@@ -13,14 +15,16 @@
 
   __scenario({
     name: 'workouts',
-    capabilities: { Haptics: 'haptics', Storage: 'storage' },
     plugins: {
       'Storage.get': { ok: { value: '["run"]' } },
       'Storage.set': function (args, t) {
         t.note('saved', args.value)
         return { ok: {} }
       },
-      'Haptics.play': { fail: ['UNAVAILABLE', 'Haptics.play failed: this watch cannot vibrate'] },
+      'Haptics.play': {
+        fail: ['NOT_IMPLEMENTED', 'Haptics.play is not supported'],
+        table: 'Haptics.unsupportedMethod',
+      },
     },
     steps: [
       function (t) {

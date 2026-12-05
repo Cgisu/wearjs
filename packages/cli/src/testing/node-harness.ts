@@ -1,4 +1,6 @@
 import * as vm from 'vm'
+import type { EngineName } from '../engine-facts'
+import { engineFloorScript } from './engine-floor'
 
 /**
  * The harness loop of a scripted run in a Node `vm` context: the protocol the
@@ -7,8 +9,9 @@ import * as vm from 'vm'
  * TypeScript. A host function queues each operation the scripts make; a
  * `conformance.call` is a call of a global, as a shell makes it; every other
  * operation goes to the driver's `__conformanceHost`; and the driver's
- * `__conformanceIdle` is called when nothing is queued. `Proxy` is removed
- * from the context, as Rhino has none.
+ * `__conformanceIdle` is called when nothing is queued. The context lacks
+ * what the engine of the run lacks (`engineFloorScript`); without an engine,
+ * only `Proxy` is removed.
  *
  * Node reports no unhandled promise rejection here; an engine that reports
  * one adds a `rejection` entry to its transcript, which then differs.
@@ -23,6 +26,20 @@ export interface RunInput {
   app: RunFile[]
   /** A run of the engines' time limit, which Node does not have. */
   limitMs?: number
+  /** The engine whose library the context is cut down to. */
+  engine?: EngineName
+  /**
+   * Called on the context of each engine the run starts, after the setup
+   * files and before a resume: a run from a test runner registers its
+   * scenario here, with values of the runner's process.
+   */
+  define?: (context: vm.Context) => void
+  /**
+   * The app files, chosen once the setup files have run: a scenario names
+   * the bundle it runs (`bundle`) and the platforms it is for. Without it,
+   * `app`.
+   */
+  appFor?: (context: vm.Context) => RunFile[]
 }
 
 export interface RunResult {
@@ -33,7 +50,18 @@ export interface RunResult {
   errors: string[]
 }
 
-/** Most host operations one run may take before it counts as stuck. */
+export interface RunOutcome {
+  /** `idle`: a run from a test runner waits for its next action. */
+  status: 'done' | 'fail' | 'idle'
+  /** The transcript text, or the failure message. */
+  text: string
+  /** With a failure the driver reported: JSON with the screen as text and the last calls. */
+  details?: string
+  /** Every error an evaluation or a call of the app reported. */
+  errors: string[]
+}
+
+/** Most host operations one run may take, between two actions from outside, before it counts as stuck. */
 export const MAX_OPERATIONS = 200_000
 
 /** The value of one argument of a `conformance.call`, from its two-character kind. */
@@ -51,37 +79,45 @@ export const decodeArgument = (text: string): unknown => {
   }
 }
 
-/** Runs one scripted run in a Node `vm` context, as the native harnesses do in their engines. */
-export function runInNode(input: RunInput): RunResult {
-  const queue: string[][] = []
-  const errors: string[] = []
-  let context: vm.Context
+/** The error text of an exception thrown in a context, in the form the engines give it. */
+const message = (error: unknown): string => String(error)
 
-  const host = (...args: unknown[]): null => {
-    queue.push(args.map(arg => (arg === undefined || arg === null ? '' : String(arg))))
-    return null
+/** The call of a global, as a shell makes it: a name that is not a function is skipped. */
+const INVOKE = new vm.Script(
+  '(function () { var c = globalThis.__conformanceCall; delete globalThis.__conformanceCall;' +
+    " var f = globalThis[c.name]; if (typeof f === 'function') f.apply(globalThis, c.args) })()",
+)
+
+/** One scripted run in a Node `vm` context, engine after engine as the run restarts them. */
+export class NodeRun {
+  private queue: string[][] = []
+  private current: vm.Context | undefined
+  /** Every error an evaluation or a call of the app reported. */
+  readonly errors: string[] = []
+
+  constructor(private readonly input: RunInput) {}
+
+  /** The global object of the engine that runs now. */
+  get context(): vm.Context {
+    if (this.current === undefined) throw new Error('the run has not started')
+    return this.current
   }
-  const message = (error: unknown): string => String(error)
 
   /** An entry that evaluates a whole file; returns the error message or undefined. */
-  const evaluate = (code: string, filename: string): string | undefined => {
+  private evaluate(code: string, filename: string): string | undefined {
     try {
-      new vm.Script(code, { filename }).runInContext(context)
+      new vm.Script(code, { filename }).runInContext(this.context)
       return undefined
     } catch (error) {
       return message(error)
     }
   }
 
-  /** An entry that calls a global function; a name that is not a function is skipped. */
-  const invoke = new vm.Script(
-    '(function () { var c = globalThis.__conformanceCall; delete globalThis.__conformanceCall;' +
-      " var f = globalThis[c.name]; if (typeof f === 'function') f.apply(globalThis, c.args) })()",
-  )
-  const call = (name: string, args: unknown[]): string | undefined => {
-    context.__conformanceCall = { name, args }
+  /** An entry that calls a global function; returns the error message or undefined. */
+  call(name: string, args: unknown[]): string | undefined {
+    this.context.__conformanceCall = { name, args }
     try {
-      invoke.runInContext(context)
+      INVOKE.runInContext(this.context)
       return undefined
     } catch (error) {
       return message(error)
@@ -89,58 +125,97 @@ export function runInNode(input: RunInput): RunResult {
   }
 
   /** A call of the driver: its failure ends the run. */
-  const driver = (name: string, args: unknown[]): void => {
-    const error = call(name, args)
+  private driver(name: string, args: unknown[]): void {
+    const error = this.call(name, args)
     if (error !== undefined) throw new Error(`${name} failed: ${error}`)
   }
 
   /** Hands an error of the app to the driver. */
-  const reportError = (error: string | undefined): void => {
+  private reportError(error: string | undefined): void {
     if (error === undefined) return
-    errors.push(error)
-    driver('__conformanceHost', ['conformance.error', error])
+    this.errors.push(error)
+    this.driver('__conformanceHost', ['conformance.error', error])
   }
 
-  /** A new engine with the setup files evaluated; `resume` restarts a run with its state. */
-  const start = (resume?: { state: string; snapshot: string }): void => {
-    queue.length = 0
+  /**
+   * A new engine with the setup files evaluated, then the app; `resume`
+   * restarts a run with the driver's state and the snapshot the app saved.
+   * A setup file that fails throws.
+   */
+  start(resume?: { state: string; snapshot: string }): void {
+    this.queue.length = 0
+    const host = (...args: unknown[]): null => {
+      this.queue.push(args.map(arg => (arg === undefined || arg === null ? '' : String(arg))))
+      return null
+    }
     // Promise jobs run at the end of each entry, as the shells drain them.
-    context = vm.createContext({ __wearHost: host }, { microtaskMode: 'afterEvaluate' })
-    new vm.Script('delete globalThis.Proxy').runInContext(context)
-    for (const [name, code] of input.setup) {
-      const error = evaluate(code, name)
+    this.current = vm.createContext({ __wearHost: host }, { microtaskMode: 'afterEvaluate' })
+    const floor =
+      this.input.engine === undefined
+        ? 'delete globalThis.Proxy'
+        : engineFloorScript(this.input.engine)
+    new vm.Script(floor).runInContext(this.current)
+    for (const [name, code] of this.input.setup) {
+      const error = this.evaluate(code, name)
       if (error !== undefined) throw new Error(`${name} failed: ${error}`)
     }
+    this.input.define?.(this.current)
     if (resume) {
-      driver('__conformanceResume', [resume.state])
-      if (resume.snapshot !== '') reportError(call('__wearRestore', [resume.snapshot]))
+      this.driver('__conformanceResume', [resume.state])
+      if (resume.snapshot !== '') this.reportError(this.call('__wearRestore', [resume.snapshot]))
     }
-    for (const [name, code] of input.app) reportError(evaluate(code, name))
+    const app = this.input.appFor ? this.input.appFor(this.current) : this.input.app
+    for (const [name, code] of app) this.reportError(this.evaluate(code, name))
   }
 
-  try {
-    start()
-    for (let operations = 0; operations < MAX_OPERATIONS; operations++) {
-      if (queue.length === 0) {
-        driver('__conformanceIdle', [])
-        if (queue.length === 0)
-          return { status: 'fail', text: 'the scenario did not finish', errors }
+  /**
+   * Serves the queued operations until the scenario ends or fails, or, in a
+   * run from a test runner, until the app is idle.
+   */
+  run(): RunOutcome {
+    const errors = this.errors
+    try {
+      for (let operations = 0; operations < MAX_OPERATIONS; operations++) {
+        if (this.queue.length === 0) {
+          this.driver('__conformanceIdle', [])
+          if (this.queue.length === 0) {
+            return { status: 'fail', text: 'the scenario did not finish', errors }
+          }
+        }
+        const [op, ...payloads] = this.queue.shift() as string[]
+        if (op === 'conformance.call') {
+          this.reportError(this.call(payloads[0], payloads.slice(1).map(decodeArgument)))
+        } else if (op === 'conformance.done') {
+          return { status: 'done', text: payloads[0], errors }
+        } else if (op === 'conformance.fail') {
+          return { status: 'fail', text: payloads[0], details: payloads[1], errors }
+        } else if (op === 'conformance.idle') {
+          return { status: 'idle', text: '', errors }
+        } else if (op === 'conformance.restart') {
+          this.start({ state: payloads[0], snapshot: payloads[1] ?? '' })
+        } else {
+          this.driver('__conformanceHost', [op, ...payloads])
+        }
       }
-      const [op, ...payloads] = queue.shift() as string[]
-      if (op === 'conformance.call') {
-        reportError(call(payloads[0], payloads.slice(1).map(decodeArgument)))
-      } else if (op === 'conformance.done') {
-        return { status: 'done', text: payloads[0], errors }
-      } else if (op === 'conformance.fail') {
-        return { status: 'fail', text: payloads[0], errors }
-      } else if (op === 'conformance.restart') {
-        start({ state: payloads[0], snapshot: payloads[1] ?? '' })
-      } else {
-        driver('__conformanceHost', [op, ...payloads])
-      }
+      return { status: 'fail', text: `more than ${MAX_OPERATIONS} host operations`, errors }
+    } catch (error) {
+      return { status: 'fail', text: (error as Error).message, errors }
     }
-    return { status: 'fail', text: `more than ${MAX_OPERATIONS} host operations`, errors }
+  }
+}
+
+/** Runs one scripted run in a Node `vm` context, as the native harnesses do in their engines. */
+export function runInNode(input: RunInput): RunResult {
+  const run = new NodeRun(input)
+  try {
+    run.start()
   } catch (error) {
-    return { status: 'fail', text: (error as Error).message, errors }
+    return { status: 'fail', text: (error as Error).message, errors: run.errors }
+  }
+  const outcome = run.run()
+  return {
+    status: outcome.status === 'done' ? 'done' : 'fail',
+    text: outcome.status === 'idle' ? 'the run waits for an action from outside' : outcome.text,
+    errors: outcome.errors,
   }
 }

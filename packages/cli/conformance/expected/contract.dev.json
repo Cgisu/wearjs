@@ -190,5 +190,6 @@
   { "hello": { "protocolVersion": 1, "schemaVersion": 1, "platform": "string" } },
   { "call": "Contract.echo" },
   { "resolve": { "echoed": "plain" } },
-  { "devtools": ["bridge", "bridge", "bridge", "bridge", "bridge"] }
+  { "devtools": ["bridge", "bridge", "bridge", "bridge", "bridge"] },
+  { "notFromTable": ["Contract.fail", "Contract.unknownCode"] }
 ]

@@ -47,6 +47,7 @@
         return { ok: { completed: true } }
       },
       'Speech.stop': { ok: {} },
+      'Speech.playTones': { ok: {} },
       'SignIn.getAvailability': { ok: { platform: true, password: false, web: true } },
       'Sessions.getState': { ok: { active: false } },
       'Health.checkPermissions': function () {

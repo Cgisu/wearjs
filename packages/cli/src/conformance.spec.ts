@@ -2,11 +2,14 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import * as ts from 'typescript'
+import * as vm from 'vm'
+import { failureAnswer, type FailureTable } from '@wearjs/core'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
-import { ENGINE_FACTS, type EngineFact, type EngineName } from './engine-facts'
+import { ENGINE_FACTS, PLATFORM_ENGINES, type EngineFact, type EngineName } from './engine-facts'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
+import { testRunConfig } from './testing/config'
 import { runInNode, type RunInput, type RunResult } from './testing/node-harness'
 import {
   expectedFile,
@@ -26,7 +29,13 @@ import {
  * stored transcripts of the apps.
  */
 
-const tools = { buildDeviceBundleDetailed, makeBootstrapJs, devTransportScript, starterAppJs }
+const tools = {
+  buildDeviceBundleDetailed,
+  makeBootstrapJs,
+  devTransportScript,
+  starterAppJs,
+  testRunConfig,
+}
 
 /** A transcript entry with one key, `name`, as the probes note it. */
 const noteOf = (transcript: Record<string, unknown>[], name: string): Record<string, string> => {
@@ -69,7 +78,13 @@ describe('engine conformance in Node', () => {
   beforeAll(() => {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
     const prepared = prepareRuns(tools, work)
-    inputs = { watchos: runFiles(prepared, 'watchos'), wearos: runFiles(prepared, 'wearos') }
+    // Each run lacks in Node what the engine of its platform lacks.
+    const withEngine = (platform: 'watchos' | 'wearos'): RunInput[] =>
+      runFiles(prepared, platform).map((run: RunInput) => ({
+        ...run,
+        engine: PLATFORM_ENGINES[platform],
+      }))
+    inputs = { watchos: withEngine('watchos'), wearos: withEngine('wearos') }
     for (const platform of ['watchos', 'wearos'] as const) {
       for (const input of inputs[platform].filter(run => run.limitMs === undefined)) {
         const result = runInNode(input)
@@ -88,7 +103,7 @@ describe('engine conformance in Node', () => {
     if (work) fs.rmSync(work, { recursive: true, force: true })
   })
 
-  const appRuns = ['starter', 'workouts', 'tempo', 'contract'].flatMap(app =>
+  const appRuns = ['starter', 'workouts', 'tempo', 'contract', 'kit'].flatMap(app =>
     ['release', 'dev'].map(bundle => `${app}.${bundle}`),
   )
 
@@ -121,6 +136,51 @@ describe('engine conformance in Node', () => {
       }
     },
   )
+
+  it('answers plugin calls with failures as their tables give them to each shell', () => {
+    // The failure table of each plugin package, by the plugin's name on the bridge.
+    const tables = new Map<string, FailureTable<string>>()
+    for (const name of fs.readdirSync(path.join(ROOT, 'packages', 'plugins'))) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const exports = require(path.join(ROOT, 'packages', 'plugins', name, 'src', 'failures'))
+      for (const value of Object.values(exports) as FailureTable<string>[]) {
+        if (typeof value === 'object' && value !== null && 'specs' in value) {
+          tables.set(value.plugin, value)
+        }
+      }
+    }
+    const folder = path.join(ROOT, 'packages', 'cli', 'conformance', 'scenarios')
+    const marked: string[] = []
+    for (const file of fs.readdirSync(folder).filter(name => name.endsWith('.js'))) {
+      let definition: { plugins?: Record<string, unknown> } = {}
+      const context = vm.createContext({
+        __scenario: (given: typeof definition) => {
+          definition = given
+        },
+      })
+      vm.runInContext(fs.readFileSync(path.join(folder, file), 'utf8'), context)
+      for (const [key, answer] of Object.entries(definition.plugins ?? {})) {
+        const given = answer as { fail?: [string, string]; table?: string }
+        if (typeof given !== 'object' || given === null || given.table === undefined) continue
+        const [plugin, method] = key.split('.')
+        const [owner, id] = given.table.split('.')
+        marked.push(`${file} ${key}`)
+        for (const platform of PLATFORMS as ('watchos' | 'wearos')[]) {
+          const result = failureAnswer(tables.get(owner)!, id, { plugin, method, platform })
+          expect({
+            key,
+            platform,
+            answer: 'error' in result ? [result.error.code, result.error.message] : result,
+          }).toEqual({
+            key,
+            platform,
+            answer: given.fail,
+          })
+        }
+      }
+    }
+    expect(marked).toEqual(['workouts.js Haptics.play'])
+  })
 
   it('ends a run that the driver cannot finish with a failure', () => {
     const input = inputs.watchos.find(run => run.id === 'starter.release')!

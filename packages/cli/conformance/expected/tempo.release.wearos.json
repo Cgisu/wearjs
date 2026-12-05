@@ -58,12 +58,16 @@
     "title": "Run",
     "nodes": ["metric", "metric", "progressRing", "text", "button", "button"]
   },
+  { "call": "Speech.speak" },
+  { "spoken": "Warm-up walk for 5 minutes." },
   { "call": "Health.startWorkout" },
   { "call": "Health.startUpdates" },
   { "call": "Health.startUpdates" },
   { "pace": "--:--" },
   { "call": "Haptics.play" },
   { "call": "Speech.playTones" },
+  { "call": "Speech.speak" },
+  { "spoken": "Lap 1, 3 minutes 20 seconds." },
   {
     "render": 5,
     "depth": 2,
@@ -75,6 +79,7 @@
   { "call": "Storage.set" },
   { "call": "Speech.stop" },
   { "call": "Haptics.play" },
+  { "call": "Speech.playTones" },
   { "call": "Health.stopUpdates" },
   {
     "render": 6,
@@ -83,6 +88,8 @@
     "title": "Done",
     "nodes": ["metric", "metric", "sectionHeader", "list", "text", "button"]
   },
+  { "call": "Speech.speak" },
+  { "spoken": "Run complete. 0 seconds." },
   { "call": "Health.stopUpdates" },
   { "call": "Health.readHeartRate" },
   { "call": "Health.endWorkout" },
@@ -106,5 +113,6 @@
   { "goal": "30%" },
   { "heartRate": "64" },
   { "call": "SecureStorage.get" },
-  { "call": "Health.readHeartRate" }
+  { "call": "Health.readHeartRate" },
+  { "unused": ["SignIn.getAvailability"] }
 ]

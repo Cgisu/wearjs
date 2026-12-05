@@ -130,7 +130,7 @@
         t.phase('background')
       },
       function (t) {
-        t.expect(t.snapshot() !== null, 'a snapshot was saved')
+        t.expect(t.saved() !== null, 'a snapshot was saved')
         t.restart()
       },
       function (t) {

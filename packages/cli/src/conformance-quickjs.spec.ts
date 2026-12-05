@@ -8,6 +8,7 @@ import { buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 import { JS_THREAD_STACK_BYTES } from './platforms/watchos-policy'
+import { testRunConfig } from './testing/config'
 import {
   expectedFile,
   LIMIT_MS,
@@ -30,7 +31,13 @@ import {
  */
 
 const CONFORMANCE = path.join(ROOT, 'packages', 'cli', 'conformance')
-const tools = { buildDeviceBundleDetailed, makeBootstrapJs, devTransportScript, starterAppJs }
+const tools = {
+  buildDeviceBundleDetailed,
+  makeBootstrapJs,
+  devTransportScript,
+  starterAppJs,
+  testRunConfig,
+}
 
 const reason = nativeUnavailable([['--find', 'clang']])
 const runIt = reason === undefined ? it : it.skip
@@ -61,12 +68,13 @@ describe('engine conformance in QuickJS', () => {
     const memory = path.join(runs, 'memory')
     fs.mkdirSync(memory)
     fs.writeFileSync(path.join(memory, 'bootstrap.js'), prepared.bootstrap.watchos)
+    fs.writeFileSync(path.join(memory, 'trace.js'), prepared.trace)
     fs.writeFileSync(path.join(memory, 'driver.js'), prepared.driver)
     fs.copyFileSync(path.join(CONFORMANCE, 'quickjs', 'memory.js'), path.join(memory, 'memory.js'))
     fs.writeFileSync(path.join(memory, 'allocate.js'), ALLOCATE)
     fs.writeFileSync(
       path.join(memory, 'order.txt'),
-      'bootstrap.js\ndriver.js\nmemory.js\n--\nallocate.js\n',
+      'bootstrap.js\ntrace.js\ndriver.js\nmemory.js\n--\nallocate.js\n',
     )
     folders.push({ platform: 'watchos', id: 'memory', folder: memory })
 
@@ -111,7 +119,7 @@ describe('engine conformance in QuickJS', () => {
     if (work) fs.rmSync(work, { recursive: true, force: true })
   })
 
-  const appRuns = ['starter', 'workouts', 'tempo', 'contract'].flatMap(app =>
+  const appRuns = ['starter', 'workouts', 'tempo', 'contract', 'kit'].flatMap(app =>
     ['release', 'dev'].map(bundle => `${app}.${bundle}`),
   )
 

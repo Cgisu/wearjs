@@ -1,0 +1,121 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  {
+    "tree": "screen \"Contract\" depth=0\n  metric \"Count\" value=\"0\"\n  button \"Add\" onTap\n  button \"Same\" onTap\n  list onSelect\n    - one \"One\"\n    - two \"Two\""
+  },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  {
+    "clock": {
+      "now": 1767323045000,
+      "iso": "2026-01-02T03:04:05.000Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 11705
+    }
+  },
+  { "stepNow": 1767323045000 },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "state",
+      "action",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  {
+    "clock": {
+      "now": 1767323046500,
+      "iso": "2026-01-02T03:04:06.500Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 61958
+    }
+  },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "first" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "then" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "then" } },
+  { "call": "Contract.never" },
+  {
+    "devtools": [
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  { "held": { "late": true } },
+  {
+    "snapshot": "home",
+    "tree": "screen \"Contract\" depth=0\n  metric \"Count\" value=\"1\"\n  button \"Add\" onTap\n  button \"Same\" onTap\n  list onSelect\n    - one \"One\"\n    - two \"Two\""
+  },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  {
+    "clock": {
+      "now": 1767323046600,
+      "iso": "2026-01-02T03:04:06.600Z",
+      "same": true,
+      "isDate": true,
+      "called": "string",
+      "parsed": 1767323045000,
+      "random": 976908
+    }
+  },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "texts": [] }
+]
