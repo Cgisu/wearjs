@@ -1,10 +1,6 @@
 import type { WearConfig } from '../config'
-import {
-  BUILTIN_CAPABILITIES,
-  BUILTIN_PLUGINS,
-  pluginCapability,
-  type CapabilityKey,
-} from '../plugins/builtin'
+import { BUILTIN_CAPABILITIES, type CapabilityKey } from '../plugins/builtin'
+import type { ResolvedPlugin } from '../plugins/resolved'
 
 /**
  * Whether each capability is on, by key: the native plugins the shells
@@ -21,13 +17,20 @@ export const DEFAULT_CAPABILITIES: ShellCapabilities = Object.fromEntries(
 /**
  * The configuration's flags over the defaults, with each capability's
  * `enables` applied: push arrives through the notifications handler, so it
- * turns that on too.
+ * turns that on too. A default holds only for a plugin the project has
+ * (`plugins`, the platform context's); a flag the configuration sets is
+ * taken as it is.
  */
-export const resolveCapabilities = (config: WearConfig): ShellCapabilities => {
+export const resolveCapabilities = (
+  config: WearConfig,
+  plugins: readonly Pick<ResolvedPlugin, 'package'>[],
+): ShellCapabilities => {
+  const present = new Set(plugins.map(plugin => plugin.package))
   const resolved = Object.fromEntries(
-    BUILTIN_CAPABILITIES.map(({ key }) => [
+    BUILTIN_CAPABILITIES.map(({ key, plugin }) => [
       key,
-      config.capabilities?.[key] ?? DEFAULT_CAPABILITIES[key],
+      config.capabilities?.[key] ??
+        (present.has(plugin.package) ? DEFAULT_CAPABILITIES[key] : false),
     ]),
   ) as ShellCapabilities
   for (const capability of BUILTIN_CAPABILITIES) {
@@ -39,18 +42,24 @@ export const resolveCapabilities = (config: WearConfig): ShellCapabilities => {
 }
 
 /**
- * The capabilities as the line directives of the shell sources read them
- * (native-files.ts): every key, a missing one as off.
+ * The capabilities of one plugin as the line directives of its sources read
+ * them (native-files.ts): each key its descriptor declares, a missing one as
+ * off.
  */
-export const capabilityFlags = (caps: Partial<ShellCapabilities>): Record<string, boolean> =>
-  Object.fromEntries(BUILTIN_CAPABILITIES.map(({ key }) => [key, Boolean(caps[key])]))
+export const pluginFlags = (
+  caps: Readonly<Record<string, boolean>>,
+  plugin: Pick<ResolvedPlugin, 'descriptor'>,
+): Record<string, boolean> =>
+  Object.fromEntries(plugin.descriptor.capabilities.map(({ key }) => [key, Boolean(caps[key])]))
 
 /**
- * Plugins the CLI knows whose handler is not generated, with the capability
+ * The project's plugins whose handler is not generated, with the capability
  * that enables each. The shell uses it to say how to fix a call to one.
  */
-export const disabledPlugins = (caps: ShellCapabilities): [string, string][] =>
-  BUILTIN_PLUGINS.filter(plugin => !caps[pluginCapability(plugin)]).map(plugin => [
-    plugin.descriptor.name,
-    pluginCapability(plugin),
-  ])
+export const disabledPlugins = (
+  caps: Readonly<Record<string, boolean>>,
+  plugins: readonly Pick<ResolvedPlugin, 'descriptor'>[],
+): [string, string][] =>
+  plugins
+    .filter(plugin => !caps[plugin.descriptor.capabilities[0].key])
+    .map(plugin => [plugin.descriptor.name, plugin.descriptor.capabilities[0].key])

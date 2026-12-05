@@ -8,7 +8,7 @@ import type { ConfigEdit, ConfigKeyPath } from '../config'
 import { describeUnknownKey, unknownConfigKeys } from '../config-spec'
 import type { CommandChecker } from '../exec'
 import { resolveCapabilities } from '../platforms/capabilities'
-import { BUILTIN_PLUGINS, pluginCapability, pluginSlug } from '../plugins/builtin'
+import { BUILTIN_PLUGINS, cliPlugins, pluginCapability, pluginSlug } from '../plugins/builtin'
 import type { WearPluginDescriptor } from '../plugins/descriptor'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
@@ -291,7 +291,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
   }
 
   // Capabilities against the project's dependencies.
-  const resolved = resolveCapabilities(config)
+  const resolved = resolveCapabilities(config, cliPlugins())
   if (dependencies !== undefined) {
     for (const { capability, pkg, slug: key } of PLUGIN_CHECKS) {
       const has = dependencies.includes(pkg)

@@ -9,6 +9,7 @@ import { getPlatformDefinition } from './platforms'
 import { SHELL_FINGERPRINT_PATH } from './platforms/shell-fingerprint'
 import { syncProject } from './commands/sync'
 import { CONFIG_FILE, loadConfig, writeConfig } from './config'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const makeProject = (appId = 'com.example.mywatch', appName = 'My Watch App'): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-shell-'))
@@ -404,6 +405,7 @@ describe('wear sync keeps the shell current', () => {
 describe('generated paths on a case-insensitive file system', () => {
   it.each(['watchos', 'wearos'])('%s paths do not collide when case is ignored', platform => {
     const files = getPlatformDefinition(platform).generate({
+      plugins: workspacePlugins(),
       projectDir: '/p',
       platformDir: `/p/platforms/${platform}`,
       config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },

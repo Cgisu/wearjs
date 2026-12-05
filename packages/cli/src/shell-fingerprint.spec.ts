@@ -15,6 +15,7 @@ import {
   shellFingerprint,
 } from './platforms/shell-fingerprint'
 import { encodePng } from './platforms/icon'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const sha256 = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex')
 
@@ -32,6 +33,7 @@ const writeConfig = (dir: string, config: Record<string, unknown>): void =>
 const generate = (dir: string, platform: PlatformName): GeneratedFile[] => {
   const definition = getPlatformDefinition(platform)
   return definition.generate({
+    plugins: workspacePlugins(),
     projectDir: dir,
     platformDir: path.join(dir, 'platforms', platform),
     config: configOf(dir) as never,

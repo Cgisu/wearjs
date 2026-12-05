@@ -38,15 +38,11 @@ import { wearBridgeTypesSwift, wearPolicySwift, wearPolicyTestsSwift } from './w
 import { shellConstants, wearGeneratedSwift } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
 import { wearPluginsSwift } from './shell-registry'
-import {
-  companionAppSwift,
-  companionPhoneLinkSwift,
-  phoneLinkCodecSwift,
-} from './watchos-phonelink'
+import { companionAppSwift, companionPhoneLinkSwift } from './watchos-phonelink'
 import { requireHealthUsageDescriptions, type WearConfig } from '../config'
-import { capabilityFlags, resolveCapabilities } from './capabilities'
-import { renderNativeFile } from './native-files'
+import { pluginFlags, resolveCapabilities } from './capabilities'
 import type { NativeFile, PlistValue } from '../plugins/descriptor'
+import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import { SHELL_DESCRIPTOR } from '../plugins/builtin/shell'
 import {
   configText,
@@ -55,7 +51,6 @@ import {
   entries,
   hasWatchosFeature,
   inListOrder,
-  nativeSourcePath,
   requireConfigKeys,
   watchosHostFeatures,
   type Contribution,
@@ -163,8 +158,9 @@ export interface AccessedApiType {
 
 /** What the descriptors' conditions read for this project. */
 const whenContext = (ctx: PlatformContext): WhenContext => ({
-  capabilities: resolveCapabilities(ctx.config),
+  capabilities: resolveCapabilities(ctx.config, ctx.plugins),
   config: ctx.config,
+  plugins: ctx.plugins,
 })
 
 /**
@@ -559,12 +555,13 @@ const quickjsFiles = (): GeneratedFile[] =>
 const assetCatalogJson = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
 
 /**
- * The companionApp host feature (phone link): the iPhone side of the link, the
- * iPhone app that carries the watch app, its privacy manifest and its icon.
- * The sample app is app-owned, so it stays when the capability goes off.
+ * The companionApp host feature (phone link): the iPhone side of the link
+ * (with the codec of the plugin that asks for it), the iPhone app that carries
+ * the watch app, its privacy manifest and its icon. The sample app is
+ * app-owned, so it stays when the capability goes off.
  */
-const companionFiles = (ctx: PlatformContext): GeneratedFile[] => [
-  { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift },
+const companionFiles = (ctx: PlatformContext, plugin: ResolvedPlugin): GeneratedFile[] => [
+  { path: 'Companion/WearPhoneLink.swift', content: companionPhoneLinkSwift(plugin) },
   { path: 'Companion/CompanionApp.swift', content: companionAppSwift, scaffold: true },
   {
     path: 'Companion/PrivacyInfo.xcprivacy',
@@ -584,8 +581,11 @@ const companionFiles = (ctx: PlatformContext): GeneratedFile[] => [
   { path: 'Companion/Assets.xcassets/AppIcon.appiconset/icon.png', content: resolveIcon(ctx).png },
 ]
 
-/** The files of each watchOS host feature. */
-const HOST_FEATURE_FILES: Record<'companionApp', (ctx: PlatformContext) => GeneratedFile[]> = {
+/** The files of each watchOS host feature, for the plugin that asks for it. */
+const HOST_FEATURE_FILES: Record<
+  'companionApp',
+  (ctx: PlatformContext, plugin: ResolvedPlugin) => GeneratedFile[]
+> = {
   companionApp: companionFiles,
 }
 
@@ -596,10 +596,6 @@ const HOST_FEATURE_FILES: Record<'companionApp', (ctx: PlatformContext) => Gener
  */
 const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
   const context = whenContext(ctx)
-  const options = {
-    flags: capabilityFlags(context.capabilities),
-    tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift },
-  }
   const copied =
     (folder: string) =>
     (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
@@ -607,7 +603,11 @@ const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
       files: [
         {
           path: `${folder}/${path.posix.basename(found.entry.from)}`,
-          content: renderNativeFile(nativeSourcePath(found.plugin, found.entry.from), options),
+          content: renderPluginFile(
+            found.plugin,
+            found.entry.from,
+            pluginFlags(context.capabilities, found.plugin),
+          ),
         },
       ],
     })
@@ -620,7 +620,7 @@ const pluginFiles = (ctx: PlatformContext): GeneratedFile[] => {
     ),
     ...watchosHostFeatures(context).map(request => ({
       group: request.group,
-      files: HOST_FEATURE_FILES[request.feature](ctx),
+      files: HOST_FEATURE_FILES[request.feature](ctx, request.plugin),
     })),
   ]).flatMap(item => item.files)
 }
@@ -676,12 +676,12 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'Sources/WearBridgeTypes.swift', content: wearBridgeTypesSwift },
         {
           path: 'Sources/WearPlugins.swift',
-          content: wearPluginsSwift(enabledPlugins(resolveCapabilities(ctx.config))),
+          content: wearPluginsSwift(enabledPlugins(whenContext(ctx))),
         },
         {
           path: 'Sources/WearGenerated.swift',
           content: wearGeneratedSwift(
-            shellConstants(resolveCapabilities(ctx.config), {
+            shellConstants(resolveCapabilities(ctx.config, ctx.plugins), ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
               signInWithApple: ctx.config.watchos?.signInWithApple === true,
             }),
@@ -802,7 +802,7 @@ export const watchosPlatform: PlatformDefinition = {
       )
       // With the phone link the iPhone app that carries the watch app is built
       // and installed too. A missing iPhone does not fail the watch run.
-      const phoneLink = resolveCapabilities(ctx.config).phoneLink
+      const phoneLink = resolveCapabilities(ctx.config, ctx.plugins).phoneLink
       const phone = phoneLink ? pickPhysicalPhone(parseDevicectlDevices(listed.stdout)) : undefined
       const phoneSteps: CommandSpec[] = phone
         ? [
@@ -949,7 +949,7 @@ export const watchosPlatform: PlatformDefinition = {
   },
   releaseSummary: ctx => [
     `Exported to platforms/watchos/${RELEASE_DIR}/export`,
-    ...(resolveCapabilities(ctx.config).phoneLink
+    ...(resolveCapabilities(ctx.config, ctx.plugins).phoneLink
       ? ['The archive is the iPhone app that carries the watch app.']
       : []),
     'Upload it with Transporter, the Organizer in Xcode, or "xcrun altool --upload-app"; see https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds',

@@ -17,6 +17,7 @@ import {
   renderTreeParseTestKt,
   wearIconsTestKt,
 } from './platforms/wearos-kotlin-tests'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
  * The icon set in the native shells. The schema table is the source; the CLI
@@ -228,6 +229,7 @@ describe('generated projects', () => {
     projectDir: '/project',
     platformDir: `/project/platforms/${platform}`,
     config: { appId: 'com.example.mywatch', appName: 'My Watch App', appDir: 'app' },
+    plugins: workspacePlugins(),
   })
   const file = (platform: 'watchos' | 'wearos', path: string): string =>
     getPlatformDefinition(platform)

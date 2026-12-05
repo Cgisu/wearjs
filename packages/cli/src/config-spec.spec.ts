@@ -19,6 +19,7 @@ import { configWarnings, loadConfig, validateConfig, writeConfig } from './confi
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
 import { getPlatformDefinition } from './platforms'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const schemaPath = path.join(__dirname, '..', 'schema', 'wear.config.schema.json')
 const MINIMAL = { appId: 'com.example.demo', appName: 'Demo', appDir: 'app' }
@@ -195,48 +196,62 @@ describe('config spec defaults', () => {
       expect(gradle()).toContain(`compileSdk ${def('wearos.targetSdkVersion')}`)
     },
     'capabilities.haptics': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).haptics).toBe(def('capabilities.haptics'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).haptics).toBe(
+        def('capabilities.haptics'),
+      )
     },
     'capabilities.storage': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).storage).toBe(def('capabilities.storage'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).storage).toBe(
+        def('capabilities.storage'),
+      )
     },
     'capabilities.health': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).health).toBe(def('capabilities.health'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).health).toBe(
+        def('capabilities.health'),
+      )
     },
     'capabilities.secureStorage': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).secureStorage).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).secureStorage).toBe(
         def('capabilities.secureStorage'),
       )
     },
     'capabilities.phoneLink': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).phoneLink).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).phoneLink).toBe(
         def('capabilities.phoneLink'),
       )
     },
     'capabilities.notifications': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).notifications).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).notifications).toBe(
         def('capabilities.notifications'),
       )
     },
     'capabilities.motion': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).motion).toBe(def('capabilities.motion'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).motion).toBe(
+        def('capabilities.motion'),
+      )
     },
     'capabilities.location': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).location).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).location).toBe(
         def('capabilities.location'),
       )
     },
     'capabilities.buttons': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).buttons).toBe(def('capabilities.buttons'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).buttons).toBe(
+        def('capabilities.buttons'),
+      )
     },
     'capabilities.speech': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).speech).toBe(def('capabilities.speech'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).speech).toBe(
+        def('capabilities.speech'),
+      )
     },
     'capabilities.signIn': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).signIn).toBe(def('capabilities.signIn'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).signIn).toBe(
+        def('capabilities.signIn'),
+      )
     },
     'capabilities.attestation': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).attestation).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).attestation).toBe(
         def('capabilities.attestation'),
       )
     },
@@ -244,6 +259,7 @@ describe('config spec defaults', () => {
       // Off by default: the entitlement is left out even with the capability on.
       expect(def('watchos.signInWithApple')).toBe(false)
       const files = getPlatformDefinition('watchos').generate({
+        plugins: workspacePlugins(),
         projectDir: '/p',
         platformDir: '/p/platforms/watchos',
         config: validateConfig({ ...MINIMAL, capabilities: { signIn: true } }),
@@ -253,7 +269,7 @@ describe('config spec defaults', () => {
       expect(project).not.toContain('com.apple.developer.applesignin')
     },
     'capabilities.sessions': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).sessions).toBe(
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).sessions).toBe(
         def('capabilities.sessions'),
       )
       expect(() => validateConfig({ ...MINIMAL, watchos: { sessionType: 'alarm' } })).toThrow(
@@ -261,9 +277,14 @@ describe('config spec defaults', () => {
       )
     },
     'capabilities.push': () => {
-      expect(resolveCapabilities(validateConfig(MINIMAL)).push).toBe(def('capabilities.push'))
+      expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).push).toBe(
+        def('capabilities.push'),
+      )
       // Push arrives through the notifications handler, which it turns on.
-      const on = resolveCapabilities(validateConfig({ ...MINIMAL, capabilities: { push: true } }))
+      const on = resolveCapabilities(
+        validateConfig({ ...MINIMAL, capabilities: { push: true } }),
+        workspacePlugins(),
+      )
       expect(on.notifications).toBe(true)
       expect(() =>
         validateConfig({ ...MINIMAL, capabilities: { push: true, notifications: false } }),

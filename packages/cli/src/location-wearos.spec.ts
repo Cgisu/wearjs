@@ -1,5 +1,6 @@
 import { getPlatformDefinition } from './platforms'
 import { PLAY_SERVICES_LOCATION_VERSION } from './platforms/wearos'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
@@ -7,6 +8,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (capabilities?: object): Files =>
   getPlatformDefinition('wearos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/wearos',
     config: {

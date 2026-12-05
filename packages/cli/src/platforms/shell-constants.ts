@@ -10,6 +10,7 @@
  */
 import { BRIDGE_ERROR_CODES, WEAR_VERSIONS, type BridgeErrorCode } from '@wearjs/core'
 import { normalizeAllowList } from '../network-policy'
+import type { ResolvedPlugin } from '../plugins/resolved'
 import { disabledPlugins, type ShellCapabilities } from './capabilities'
 
 /** The values the constants file of every shell holds. */
@@ -21,8 +22,8 @@ export interface ShellConstants {
   /** `network.allow` of wear.config.json, normalised. Empty allows any HTTPS host. */
   readonly networkAllow: readonly string[]
   /**
-   * The plugins the project could enable and has not, each with the setting
-   * that enables it as the DISABLED message quotes it, in table order.
+   * The project's plugins that are off, each with the setting that enables it
+   * as the DISABLED message quotes it, in the order of the project's plugins.
    */
   readonly disabledPlugins: readonly (readonly [plugin: string, setting: string])[]
   /**
@@ -46,12 +47,13 @@ export interface ShellConstantsInput {
 
 export const shellConstants = (
   capabilities: ShellCapabilities,
+  plugins: readonly Pick<ResolvedPlugin, 'descriptor'>[],
   input: ShellConstantsInput = {},
 ): ShellConstants => ({
   errorCodes: [...BRIDGE_ERROR_CODES],
   versions: { ...WEAR_VERSIONS },
   networkAllow: normalizeAllowList(input.allowedHosts ?? []),
-  disabledPlugins: disabledPlugins(capabilities).map(
+  disabledPlugins: disabledPlugins(capabilities, plugins).map(
     ([plugin, key]) => [plugin, capabilitySetting(key)] as const,
   ),
   plugins: capabilities.signIn ? { SignIn: { appleEnabled: input.signInWithApple === true } } : {},

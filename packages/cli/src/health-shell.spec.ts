@@ -8,6 +8,7 @@ import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
 import { CONFIG_SPEC, configJsonSchema } from './config-spec'
 import { getPlatformDefinition } from './platforms'
 import { healthManifestPermissions } from './platforms/wearos'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const SHARE = 'A reads your heart rate and energy during a workout.'
@@ -22,6 +23,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (platform: 'watchos' | 'wearos', config: object): Files =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: `/p/platforms/${platform}`,
     config: config as never,

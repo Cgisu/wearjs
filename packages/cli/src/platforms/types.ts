@@ -1,5 +1,6 @@
 import type { CommandCapturer } from '../exec'
 import type { WearConfig } from '../config'
+import type { ResolvedPlugin } from '../plugins/resolved'
 
 export type PlatformName = 'watchos' | 'wearos'
 
@@ -12,6 +13,11 @@ export interface PlatformContext {
   config: WearConfig
   /** `<projectDir>/platforms/<name>` — the generated native project. */
   platformDir: string
+  /**
+   * The project's plugins, in the order of the built-in table; the generators
+   * read every plugin's descriptor and files from here.
+   */
+  plugins: readonly ResolvedPlugin[]
 }
 
 export interface GeneratedFile {

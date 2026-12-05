@@ -6,12 +6,14 @@ import { addPlatform } from './commands/add'
 import { ConfigError, validateConfig } from './config'
 import { getPlatformDefinition } from './platforms'
 import type { WearConfig } from './config'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const hostile = ['Tom & Jerry', 'A<B>C', 'Say "hi"', "It's", 'Run: now', 'Item #1', 'a\\b']
 
 const generate = (platform: string, config: WearConfig) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-gen-'))
   return getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: dir,
     config,
     platformDir: path.join(dir, 'platforms', platform),

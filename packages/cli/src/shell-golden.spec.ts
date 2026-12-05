@@ -5,6 +5,7 @@ import * as path from 'path'
 import type { WearConfig } from './config'
 import { getPlatformDefinition, PLATFORM_NAMES, type GeneratedFile } from './platforms'
 import { encodePng } from './platforms/icon'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
  * Golden maps of the shell generators: for each configuration of the matrix
@@ -239,6 +240,7 @@ const generate = (configuration: Configuration, platform: string): GeneratedFile
     fs.mkdirSync(platformDir, { recursive: true })
     writeAll(platformDir, configuration.platformFiles)
     return getPlatformDefinition(platform).generate({
+      plugins: workspacePlugins(),
       projectDir,
       config: configuration.config,
       platformDir,

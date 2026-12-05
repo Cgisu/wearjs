@@ -6,6 +6,7 @@ import { BRIDGE_FAILURES, WEAR_VERSIONS, formatFailure } from '@wearjs/core'
 import { buildDeviceBundle } from './commands/sync'
 import { getPlatformDefinition } from './platforms'
 import { capabilitySetting } from './platforms/shell-constants'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
  * The watchOS shell runtime executed on the Mac: the generated
@@ -459,6 +460,7 @@ describe('watchos runtime executed on the host', () => {
     }
 
     const files = getPlatformDefinition('watchos').generate({
+      plugins: workspacePlugins(),
       projectDir: '/p',
       platformDir: '/p/platforms/watchos',
       config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },

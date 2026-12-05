@@ -7,7 +7,6 @@ import {
   disabledPlugins,
   resolveCapabilities,
 } from '../platforms/capabilities'
-import { NATIVE_DIR, readNativeFile } from '../platforms/native-files'
 import {
   BUILTIN_CAPABILITIES,
   BUILTIN_PLUGINS,
@@ -16,9 +15,11 @@ import {
   type BuiltinPlugin,
 } from './builtin'
 import { NOTIFICATIONS } from './builtin/notifications'
-import { descriptorNativeFiles, entryGroup, nativeSourcePath } from './contributions'
+import { descriptorNativeFiles, entryGroup } from './contributions'
 import type { WearPluginDescriptor, When } from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
+import { pluginFilePath, readPluginFile } from './resolved'
+import { workspacePlugins } from '../../test/workspace-plugins'
 
 /**
  * The built-in descriptors are data the CLI renders project files and its
@@ -227,20 +228,20 @@ describe('the order tables of the project-file lists', () => {
 })
 
 describe('the native files of the descriptors', () => {
-  it('exist under the plugin folder of the CLI', () => {
-    for (const plugin of plugins) {
+  it('exist in the plugin folder', () => {
+    for (const plugin of workspacePlugins()) {
       for (const file of descriptorNativeFiles(plugin)) {
-        expect(file.startsWith(`plugins/${pluginSlug(plugin)}/`)).toBe(true)
-        expect([file, fs.existsSync(path.join(NATIVE_DIR, file))]).toEqual([file, true])
+        expect(file.startsWith(`${plugin.dir}${path.sep}`)).toBe(true)
+        expect([file, fs.existsSync(file)]).toEqual([file, true])
       }
     }
-    expect(() => nativeSourcePath(plugins[0], 'watchos/X.swift')).toThrow('native/')
+    expect(() => pluginFilePath(workspacePlugins()[0], 'watchos/X.swift')).toThrow('native/')
   })
 
   it('declare the class of each manifest component in the plugin sources', () => {
-    for (const plugin of plugins) {
+    for (const plugin of workspacePlugins()) {
       const sources = (plugin.descriptor.wearos?.sources ?? [])
-        .map(file => readNativeFile(nativeSourcePath(plugin, file.from)))
+        .map(file => readPluginFile(plugin, file.from))
         .join('\n')
       for (const component of plugin.descriptor.wearos?.components ?? []) {
         expect(component.name.startsWith('wearjs.shell.')).toBe(true)
@@ -287,14 +288,17 @@ describe('the tables derived from the descriptors', () => {
   it('resolve defaults, configured flags and enabled capabilities', () => {
     expect(Object.keys(DEFAULT_CAPABILITIES)).toEqual(ALL_KEYS)
     const minimal = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
-    expect(resolveCapabilities(minimal)).toEqual(DEFAULT_CAPABILITIES)
-    const pushed = resolveCapabilities({ ...minimal, capabilities: { push: true } })
+    expect(resolveCapabilities(minimal, workspacePlugins())).toEqual(DEFAULT_CAPABILITIES)
+    const pushed = resolveCapabilities(
+      { ...minimal, capabilities: { push: true } },
+      workspacePlugins(),
+    )
     expect([pushed.push, pushed.notifications]).toEqual([true, true])
   })
 
   it('map every plugin that is off to its own capability', () => {
     const off = Object.fromEntries(ALL_KEYS.map(key => [key, false])) as typeof DEFAULT_CAPABILITIES
-    expect(new Map(disabledPlugins(off))).toEqual(
+    expect(new Map(disabledPlugins(off, workspacePlugins()))).toEqual(
       new Map(plugins.map(plugin => [plugin.descriptor.name, pluginCapability(plugin)])),
     )
   })

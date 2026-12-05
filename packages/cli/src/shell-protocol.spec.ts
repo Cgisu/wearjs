@@ -17,6 +17,7 @@ import {
   wearRuntimeKt,
 } from './platforms/wearos-kotlin'
 import { renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const PKG = 'com.example.shell'
 
@@ -41,7 +42,7 @@ describe('watchOS shell protocol', () => {
 
   it('draws only a payload of its own schema version and shows the mismatch screen otherwise', () => {
     // The number is the generated constant, which is WEAR_VERSIONS.schema.
-    expect(wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES))).toContain(
+    expect(wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES, workspacePlugins()))).toContain(
       `static let schemaVersion = ${WEAR_VERSIONS.schema}\n`,
     )
     // Equality, not "newer than": an older version is a mismatch as well.
@@ -136,7 +137,7 @@ describe('Wear OS shell protocol', () => {
   })
 
   it('draws only a payload of its own schema version and shows the mismatch screen otherwise', () => {
-    expect(wearGeneratedKt(shellConstants(DEFAULT_CAPABILITIES))).toContain(
+    expect(wearGeneratedKt(shellConstants(DEFAULT_CAPABILITIES, workspacePlugins()))).toContain(
       `const val SCHEMA_VERSION = ${WEAR_VERSIONS.schema}\n`,
     )
     // Equality, not "newer than": an older version is a mismatch as well.

@@ -453,7 +453,12 @@ export async function runPush(options: PushOptions, deps: PushDeps): Promise<str
     return runFcmPush(options, { id, priority, data }, { projectDir, config }, deps)
   }
   const payload = buildPayload({ title: options.title, body: options.body, id, priority, data })
-  const ctx = { projectDir, config, platformDir: path.join(projectDir, 'platforms', 'watchos') }
+  const ctx = {
+    projectDir,
+    config,
+    platformDir: path.join(projectDir, 'platforms', 'watchos'),
+    plugins: [],
+  }
   const teamId = requireTeamId(ctx, 'wear push')
   const topic = watchAppBundleId(ctx)
   const environment: PushEnvironment = options.production ? 'production' : 'development'
@@ -823,6 +828,7 @@ async function runFcmPush(
     projectDir,
     config,
     platformDir: path.join(projectDir, 'platforms', 'wearos'),
+    plugins: [],
   })
   const input: PushPayloadInput = { title: options.title as string, body: options.body, ...message }
 

@@ -1,5 +1,6 @@
 import { getPlatformDefinition } from './platforms'
 import { WEAR_INPUT_VERSION } from './platforms/wearos'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
@@ -7,6 +8,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (platform: 'watchos' | 'wearos', capabilities?: object): Files =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: `/p/platforms/${platform}`,
     config: { ...base, ...(capabilities === undefined ? {} : { capabilities }) } as never,

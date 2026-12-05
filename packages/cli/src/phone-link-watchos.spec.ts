@@ -9,6 +9,7 @@ import { loadConfig, writeConfig } from './config'
 import { getPlatformDefinition } from './platforms'
 import { PHONE_LINK_FAILURES } from '../../plugins/phone-link/src/failures'
 import { pickPhysicalPhone, parseDevicectlDevices } from './platforms/watchos-device'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withLink = { ...base, capabilities: { phoneLink: true } }
@@ -17,6 +18,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (config: object): Files =>
   getPlatformDefinition('watchos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/watchos',
     config: config as never,
@@ -75,6 +77,7 @@ describe('phone link capability off, watchOS', () => {
       projectDir: '/p',
       platformDir: '/p/platforms/watchos',
       config: base as never,
+      plugins: workspacePlugins(),
     })
     expect(summary.join('\n')).not.toContain('iPhone app')
   })
@@ -253,6 +256,7 @@ describe('phone link capability on, watchOS', () => {
       projectDir: '/p',
       platformDir: '/p/platforms/watchos',
       config: withLink as never,
+      plugins: workspacePlugins(),
     })
     expect(summary.join('\n')).toContain('iPhone app that carries the watch app')
   })
@@ -317,6 +321,7 @@ describe('wear run watchos --device with the phone link', () => {
       {
         projectDir: '/p',
         platformDir: '/p/platforms/watchos',
+        plugins: workspacePlugins(),
         config: {
           ...base,
           appName: 'My App',

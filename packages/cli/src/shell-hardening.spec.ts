@@ -17,6 +17,7 @@ import { wearMotionKt } from './platforms/wearos-motion'
 import { wearSessionsKt } from './platforms/wearos-sessions'
 import { bundleIdLine } from './commands/sync'
 import { STORAGE_FAILURES } from '../../plugins/storage/src/failures'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
@@ -25,6 +26,7 @@ const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
 const generate = (platform: string, config: object, projectDir = '/p'): Files =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir,
     platformDir: path.join(projectDir, 'platforms', platform),
     config: config as never,

@@ -1,8 +1,8 @@
 import { ConfigError, type WearConfig } from '../config'
 import type { ShellCapabilities } from '../platforms/capabilities'
-import { BUILTIN_PLUGINS, pluginCapability, pluginSlug, type BuiltinPlugin } from './builtin'
 import type { ConfigRef, HostFeatureRequest, WearPluginDescriptor, When } from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
+import { pluginFilePath, type ResolvedPlugin } from './resolved'
 
 /**
  * What a generator reads from the descriptors: the entries of the enabled
@@ -13,6 +13,8 @@ import { LIST_ORDER, type ListName } from './order'
 export interface WhenContext {
   capabilities: ShellCapabilities
   config: WearConfig
+  /** The project's plugins (the platform context's), in the order of the built-in table. */
+  plugins: readonly ResolvedPlugin[]
   /** Wear OS: the target API level the project builds for. */
   targetSdk?: number
 }
@@ -29,7 +31,7 @@ export const configValue = (config: WearConfig, dotted: string): unknown =>
       config,
     )
 
-const capabilityOn = (context: WhenContext, key: string): boolean =>
+const capabilityOn = (context: Pick<WhenContext, 'capabilities'>, key: string): boolean =>
   Boolean((context.capabilities as Record<string, boolean>)[key])
 
 export const holds = (when: When | undefined, context: WhenContext): boolean => {
@@ -62,12 +64,18 @@ const namedCapability = (when: When): string | undefined => {
 export const entryGroup = (descriptor: WearPluginDescriptor, when: When | undefined): string =>
   (when && namedCapability(when)) ?? descriptor.capabilities[0].key
 
-/** The built-in plugins whose own capability is on, in table order. */
-export const enabledPlugins = (capabilities: ShellCapabilities): readonly BuiltinPlugin[] =>
-  BUILTIN_PLUGINS.filter(plugin => capabilities[pluginCapability(plugin)])
+/** The capability that turns a plugin on: the first its descriptor declares. */
+export const ownCapability = (plugin: Pick<ResolvedPlugin, 'descriptor'>): string =>
+  plugin.descriptor.capabilities[0].key
+
+/** The project's plugins whose own capability is on, in the order of the context. */
+export const enabledPlugins = (
+  context: Pick<WhenContext, 'capabilities' | 'plugins'>,
+): readonly ResolvedPlugin[] =>
+  context.plugins.filter(plugin => capabilityOn(context, ownCapability(plugin)))
 
 export interface Contribution<T> {
-  plugin: BuiltinPlugin
+  plugin: ResolvedPlugin
   /** The capability the entry is listed under. */
   group: string
   entry: T
@@ -85,7 +93,7 @@ export const contributions = <T extends object>(
   context: WhenContext,
   pick: (descriptor: WearPluginDescriptor) => readonly T[] | undefined,
 ): Contribution<T>[] => {
-  const found: Contribution<T>[] = enabledPlugins(context.capabilities).flatMap(plugin =>
+  const found: Contribution<T>[] = enabledPlugins(context).flatMap(plugin =>
     (pick(plugin.descriptor) ?? [])
       .filter(entry => holds(whenOf(entry), context))
       .map(entry => ({ plugin, group: entryGroup(plugin.descriptor, whenOf(entry)), entry })),
@@ -121,8 +129,8 @@ export const entries = <T extends object>(
 export const hostFeatureRequests = <F extends string>(
   context: WhenContext,
   pick: (descriptor: WearPluginDescriptor) => readonly HostFeatureRequest<F>[] | undefined,
-): { plugin: BuiltinPlugin; group: string; feature: F }[] =>
-  enabledPlugins(context.capabilities).flatMap(plugin =>
+): { plugin: ResolvedPlugin; group: string; feature: F }[] =>
+  enabledPlugins(context).flatMap(plugin =>
     (pick(plugin.descriptor) ?? []).flatMap(request => {
       const { feature, when } =
         typeof request === 'string' ? { feature: request, when: undefined } : request
@@ -156,20 +164,8 @@ export const configText = (config: WearConfig, ref: ConfigRef): string => {
   return value === undefined ? '' : String(value)
 }
 
-/**
- * The file a descriptor names (`native/watchos/WearHealth.swift`), relative to
- * the CLI's `native/` folder, where a built-in plugin's `native/` folder is
- * `plugins/<slug>/` for now.
- */
-export const nativeSourcePath = (plugin: BuiltinPlugin, from: string): string => {
-  if (!from.startsWith('native/')) {
-    throw new Error(`${plugin.package}: "${from}" is not under the plugin's native/ folder`)
-  }
-  return `plugins/${pluginSlug(plugin)}/${from.slice('native/'.length)}`
-}
-
-/** Every file a built-in plugin's descriptor names, relative to the CLI's `native/` folder. */
-export const descriptorNativeFiles = (plugin: BuiltinPlugin): string[] => {
+/** Every file a plugin's descriptor names, as paths on disk. */
+export const descriptorNativeFiles = (plugin: ResolvedPlugin): string[] => {
   const { watchos, wearos } = plugin.descriptor
   return [
     ...(watchos?.sources ?? []),
@@ -177,7 +173,7 @@ export const descriptorNativeFiles = (plugin: BuiltinPlugin): string[] => {
     ...(wearos?.sources ?? []),
     ...(wearos?.tests ?? []),
     ...(wearos?.resources ?? []),
-  ].map(file => nativeSourcePath(plugin, file.from))
+  ].map(file => pluginFilePath(plugin, file.from))
 }
 
 const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
@@ -189,7 +185,7 @@ const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.
  * the Google services file).
  */
 export const requireConfigKeys = (context: WhenContext, section: 'watchos' | 'wearos'): void => {
-  for (const plugin of enabledPlugins(context.capabilities)) {
+  for (const plugin of enabledPlugins(context)) {
     for (const key of plugin.descriptor.config ?? []) {
       if (
         key.requiredMessage !== undefined &&

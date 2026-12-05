@@ -1,15 +1,15 @@
 /**
  * The plugin registry of a shell: one generated source that registers the
  * native half of every enabled plugin with the runtime, in the order of the
- * built-in table. `WearRuntime` calls `registerWearPlugins` before the
- * app-owned `registerAppPlugins`, so neither the runtime, the app entry nor
- * the activity names a plugin.
+ * project's plugins (the built-in table's). `WearRuntime` calls
+ * `registerWearPlugins` before the app-owned `registerAppPlugins`, so neither
+ * the runtime, the app entry nor the activity names a plugin.
  *
  * A plugin takes part on a platform when its descriptor names its native
  * type there (`watchos.plugin`, `wearos.plugin`).
  */
-import type { BuiltinPlugin } from '../plugins/builtin'
 import type { WearPluginDescriptor } from '../plugins/descriptor'
+import type { ResolvedPlugin } from '../plugins/resolved'
 
 /** A Swift type name: `WearHapticsPlugin`. */
 const SWIFT_TYPE = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -18,7 +18,7 @@ const SWIFT_TYPE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const KOTLIN_OBJECT = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*$/
 
 /** The plugins the registry of a shell lists. */
-type RegistryPlugin = Pick<BuiltinPlugin, 'package'> & {
+type RegistryPlugin = Pick<ResolvedPlugin, 'package'> & {
   readonly descriptor: Pick<WearPluginDescriptor, 'name' | 'watchos' | 'wearos'>
 }
 

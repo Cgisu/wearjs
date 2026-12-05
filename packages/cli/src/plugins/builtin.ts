@@ -1,4 +1,8 @@
+import * as path from 'path'
+import { NATIVE_DIR } from '../platforms/native-files'
+import { cliVersion } from '../version'
 import type { WearPluginDescriptor } from './descriptor'
+import type { ResolvedPlugin } from './resolved'
 import { ATTESTATION } from './builtin/attestation'
 import { BUTTONS } from './builtin/buttons'
 import { HAPTICS } from './builtin/haptics'
@@ -74,3 +78,17 @@ export const pluginCapability = (plugin: Builtin | BuiltinPlugin): PluginCapabil
 /** `@wearjs/plugin-sign-in` → `sign-in`: the plugin's folder and its id in doctor findings. */
 export const pluginSlug = (plugin: Builtin | BuiltinPlugin): string =>
   plugin.package.replace(/^@wearjs\/plugin-/, '')
+
+/**
+ * The built-in plugins as a project has them while their native files are
+ * part of the CLI (`native/plugins/<folder>/`): every project has all of
+ * them, in table order.
+ */
+export const cliPlugins = (): ResolvedPlugin[] =>
+  BUILTIN_PLUGINS.map(plugin => ({
+    package: plugin.package,
+    version: cliVersion(),
+    dir: path.join(NATIVE_DIR, 'plugins', pluginSlug(plugin)),
+    firstParty: true,
+    descriptor: plugin.descriptor,
+  }))

@@ -18,6 +18,7 @@ import {
 } from './platforms/shell-constants'
 import { devConfigShellCommand } from './platforms/wearos-devchannel'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
@@ -27,6 +28,7 @@ const generate = (
   capabilities?: Record<string, boolean>,
 ) =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: `/p/platforms/${platform}`,
     config: {

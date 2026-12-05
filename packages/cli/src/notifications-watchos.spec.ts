@@ -1,5 +1,6 @@
 import { NOTIFICATIONS_FAILURES } from '../../plugins/notifications/src/failures'
 import { getPlatformDefinition } from './platforms'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const SHARE = 'A reads your heart rate and energy during a workout.'
@@ -16,6 +17,7 @@ const DISABLED =
 
 const generate = (config: object): Files =>
   getPlatformDefinition('watchos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/watchos',
     config: config as never,

@@ -4,6 +4,7 @@ import * as path from 'path'
 import { getPlatformDefinition } from './platforms'
 import { resolveConfigPath } from './platforms/wearos'
 import { NOTIFICATIONS_FAILURES } from '../../plugins/notifications/src/failures'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withNotifications = { ...base, capabilities: { notifications: true } }
@@ -12,6 +13,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (config: object): Files =>
   getPlatformDefinition('wearos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/wearos',
     config: config as never,
@@ -327,6 +329,7 @@ describe('push capability, Wear OS', () => {
   })
   const generateIn = (config: object): Files =>
     getPlatformDefinition('wearos').generate({
+      plugins: workspacePlugins(),
       projectDir: dir,
       platformDir: path.join(dir, 'platforms/wearos'),
       config: config as never,

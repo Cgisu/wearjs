@@ -4,8 +4,13 @@
  * (messages, a context item per side, capability-based reachability), the
  * phone application module that is the other end of the same wire format,
  * the pure codec both sides share and its JVM tests.
+ *
+ * The watch side, the codec and its tests are files of the plugin; the phone
+ * module is the CLI's (the phoneModule host feature) and compiles the
+ * plugin's codec in its own package.
  */
 
+import { readPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import { SHELL_PACKAGE } from './wearos-kotlin'
 import { readNativeFile, renderNativeFile, withKotlinPackage } from './native-files'
 
@@ -32,25 +37,35 @@ export const PHONE_VERSION_CODE_BASE = 1_000_000_000
  * encoding, the payload check (the same limit and texts as the JS plugin),
  * node choice and the reachability value. Pure: org.json only.
  */
-export const wearPhoneLinkCodecKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/phone-link/wearos/WearPhoneLinkCodec.kt'), packageName)
+export const wearPhoneLinkCodecKt = (
+  plugin: ResolvedPlugin,
+  packageName: string = SHELL_PACKAGE,
+): string =>
+  withKotlinPackage(readPluginFile(plugin, 'native/wearos/WearPhoneLinkCodec.kt'), packageName)
 
 /** JVM tests of the codec. */
-export const wearPhoneLinkCodecTestKt = (packageName: string = SHELL_PACKAGE): string =>
+export const wearPhoneLinkCodecTestKt = (
+  plugin: ResolvedPlugin,
+  packageName: string = SHELL_PACKAGE,
+): string =>
   withKotlinPackage(
-    readNativeFile('plugins/phone-link/wearos/tests/WearPhoneLinkCodecTest.kt'),
+    readPluginFile(plugin, 'native/wearos/tests/WearPhoneLinkCodecTest.kt'),
     packageName,
   )
 
 /** The watch side: the bridge methods and live listeners on the Data Layer. */
-export const wearPhoneLinkKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('plugins/phone-link/wearos/WearPhoneLink.kt'), packageName)
+export const wearPhoneLinkKt = (
+  plugin: ResolvedPlugin,
+  packageName: string = SHELL_PACKAGE,
+): string =>
+  withKotlinPackage(readPluginFile(plugin, 'native/wearos/WearPhoneLink.kt'), packageName)
 
 /** The phone's capability declaration, so the watch can find it. */
 export const phoneWearXml = readNativeFile('wearos/phone/res/values/wear.xml')
 
 /** Resource shrinking ignores tools:keep in values files; a raw resource file keeps the array. */
-export const keepXml = readNativeFile('plugins/phone-link/wearos/res/raw/keep.xml')
+export const keepXml = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/wearos/res/raw/keep.xml')
 
 /** The phone theme: a plain platform theme, no extra library. */
 export const phoneThemesXml = readNativeFile('wearos/phone/res/values/themes.xml')

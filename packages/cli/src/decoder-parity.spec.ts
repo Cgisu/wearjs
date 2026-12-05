@@ -9,6 +9,7 @@ import { shellConstants, wearGeneratedSwift } from './platforms/shell-constants'
 import { renderTreeSwift } from './platforms/watchos-swift'
 import { renderTreeCasesSwift, renderTreeDecodeTestsSwift } from './platforms/watchos-swift-tests'
 import { renderTreeCasesKt, renderTreeParseTestKt } from './platforms/wearos-kotlin-tests'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
  * The shell decoders are held to one contract: every Wear OS parser test has
@@ -72,6 +73,7 @@ describe('decoder parity between the watchOS and Wear OS shells', () => {
 
   it('generates a unit-test target that compiles the decoder in and runs in the scheme', () => {
     const files = getPlatformDefinition('watchos').generate({
+      plugins: workspacePlugins(),
       projectDir: '/project',
       platformDir: '/project/platforms/watchos',
       config: { appId: 'com.example.mywatch', appName: 'My Watch App', appDir: 'app' },
@@ -118,7 +120,7 @@ describe('the Swift decoder tests on the host', () => {
         // The decoder reads the schema version from the generated constants.
         fs.writeFileSync(
           path.join(dir, 'WearGenerated.swift'),
-          wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES)),
+          wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES, workspacePlugins())),
         )
         fs.writeFileSync(path.join(dir, 'RenderTreeDecodeTests.swift'), swift)
         fs.writeFileSync(path.join(dir, 'RenderTreeCases.swift'), swiftCases)

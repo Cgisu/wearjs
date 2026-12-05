@@ -4,8 +4,13 @@
  * WatchConnectivity link, the iPhone side the container app is built from, and
  * the sample iPhone app. A message and a context are JSON objects carried as
  * UTF-8 JSON bytes, so both sides agree on what survives the trip.
+ *
+ * The watch side and the codec are files of the plugin; the iPhone side is the
+ * CLI's (the companionApp host feature) and embeds the plugin's codec.
  */
 
+import type { ResolvedPlugin } from '../plugins/resolved'
+import { readPluginFile, renderPluginFile } from '../plugins/resolved'
 import { readNativeFile, renderNativeFile } from './native-files'
 
 /**
@@ -13,20 +18,18 @@ import { readNativeFile, renderNativeFile } from './native-files'
  * WatchConnectivity, so the same text is compiled into the watch app and
  * into the iPhone app.
  */
-export const phoneLinkCodecSwift = readNativeFile(
-  'plugins/phone-link/watchos/WearPhoneLinkCodec.swift',
-)
+export const phoneLinkCodecSwift = (plugin: ResolvedPlugin): string =>
+  readPluginFile(plugin, 'native/watchos/WearPhoneLinkCodec.swift')
 
 /** The watch side: the WCSession owner and the handler behind the PhoneLink plugin. */
-export const wearPhoneLinkSwift = renderNativeFile(
-  'plugins/phone-link/watchos/WearPhoneLink.swift',
-  { tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift } },
-)
+export const wearPhoneLinkSwift = (plugin: ResolvedPlugin): string =>
+  renderPluginFile(plugin, 'native/watchos/WearPhoneLink.swift', {})
 
 /** The iPhone side: the class the container app and the developer's own iPhone code use. */
-export const companionPhoneLinkSwift = renderNativeFile('watchos/Companion/WearPhoneLink.swift', {
-  tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift },
-})
+export const companionPhoneLinkSwift = (plugin: ResolvedPlugin): string =>
+  renderNativeFile('watchos/Companion/WearPhoneLink.swift', {
+    tokens: { PHONE_LINK_CODEC: phoneLinkCodecSwift(plugin) },
+  })
 
 /** The sample iPhone app, written once and owned by the app afterwards. */
 export const companionAppSwift = readNativeFile('watchos/Companion/CompanionApp.swift')

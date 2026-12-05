@@ -1,4 +1,5 @@
 import { getPlatformDefinition } from './platforms'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const DESCRIPTION = 'A breathing timer that keeps counting with the wrist down'
@@ -7,6 +8,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (capabilities?: object): Files =>
   getPlatformDefinition('wearos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/wearos',
     config: {

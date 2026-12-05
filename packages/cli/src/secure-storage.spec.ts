@@ -8,11 +8,13 @@ import { CONFIG_FILE, loadConfig, validateConfig, writeConfig } from './config'
 import { CONFIG_SPEC, configJsonSchema } from './config-spec'
 import { getPlatformDefinition } from './platforms'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 
 const generate = (platform: 'watchos' | 'wearos', secureStorage?: boolean) =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: `/p/platforms/${platform}`,
     config: {
@@ -56,9 +58,10 @@ const DISABLED_LOOKUP = {
 describe('secureStorage capability', () => {
   it('is off by default and in the configuration spec', () => {
     expect(DEFAULT_CAPABILITIES.secureStorage).toBe(false)
-    expect(resolveCapabilities(base).secureStorage).toBe(false)
+    expect(resolveCapabilities(base, workspacePlugins()).secureStorage).toBe(false)
     expect(
-      resolveCapabilities({ ...base, capabilities: { secureStorage: true } }).secureStorage,
+      resolveCapabilities({ ...base, capabilities: { secureStorage: true } }, workspacePlugins())
+        .secureStorage,
     ).toBe(true)
     expect(CONFIG_SPEC.capabilities.fields.secureStorage.default).toBe(false)
     const schema = configJsonSchema() as any

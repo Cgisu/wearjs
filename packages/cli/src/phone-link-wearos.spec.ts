@@ -14,6 +14,7 @@ import {
   NO_PHONE_NOTE,
   phoneVersionCode,
 } from './platforms/wearos'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const base = { appId: 'com.example.a', appName: 'A', appDir: 'app' }
 const withPhone = { ...base, capabilities: { phoneLink: true } }
@@ -22,6 +23,7 @@ type Files = ReturnType<ReturnType<typeof getPlatformDefinition>['generate']>
 
 const generate = (config: object): Files =>
   getPlatformDefinition('wearos').generate({
+    plugins: workspacePlugins(),
     projectDir: '/p',
     platformDir: '/p/platforms/wearos',
     config: config as never,
@@ -60,7 +62,12 @@ describe('phoneLink capability off, Wear OS', () => {
     expect(text(files, 'app/src/main/AndroidManifest.xml')).not.toContain(
       'WearPhoneLinkWatchService',
     )
-    expect(getPlatformDefinition('wearos').releaseSummary!({ config: base } as never)).toEqual([
+    expect(
+      getPlatformDefinition('wearos').releaseSummary!({
+        config: base,
+        plugins: workspacePlugins(),
+      } as never),
+    ).toEqual([
       'Signed app bundle: platforms/wearos/app/build/outputs/bundle/release/app-release.aab',
       expect.stringContaining('Upload it to a release'),
     ])
@@ -465,7 +472,10 @@ describe('phoneLink capability on, Wear OS phone module', () => {
   })
 
   it('names both bundles in the release summary', () => {
-    const lines = getPlatformDefinition('wearos').releaseSummary!({ config: withPhone } as never)
+    const lines = getPlatformDefinition('wearos').releaseSummary!({
+      config: withPhone,
+      plugins: workspacePlugins(),
+    } as never)
     expect(lines.join('\n')).toContain(
       'platforms/wearos/app/build/outputs/bundle/release/app-release.aab',
     )

@@ -15,6 +15,7 @@ import { wearShimC, wearShimH } from './platforms/watchos-shim'
 import { buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 import { wearEngineKt } from './platforms/wearos-kotlin'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
  * The watchOS engine's limits, checked by running the shim, the vendored
@@ -577,6 +578,7 @@ describe('watchos engine stack', () => {
 
   it('compiles the policy into the app and the unit tests', () => {
     const files = getPlatformDefinition('watchos').generate({
+      plugins: workspacePlugins(),
       projectDir: '/p',
       platformDir: '/p/platforms/watchos',
       config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
@@ -675,7 +677,7 @@ describe('watchos engine stack', () => {
         fs.writeFileSync(path.join(dir, 'WearBridgeTypes.swift'), wearBridgeTypesSwift)
         fs.writeFileSync(
           path.join(dir, 'WearGenerated.swift'),
-          wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES)),
+          wearGeneratedSwift(shellConstants(DEFAULT_CAPABILITIES, workspacePlugins())),
         )
         fs.writeFileSync(path.join(dir, 'WearPolicyTests.swift'), wearPolicyTestsSwift)
         const bundle = path.join(dir, 'Policy.xctest')

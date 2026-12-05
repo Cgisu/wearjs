@@ -15,7 +15,7 @@ import type {
 } from './types'
 import { makeBootstrapJs } from './shell-bootstrap'
 import { bitmapForegroundInset, defaultForegroundVector, resolveIcon } from './icon'
-import { capabilityFlags, DEFAULT_CAPABILITIES, resolveCapabilities } from './capabilities'
+import { DEFAULT_CAPABILITIES, pluginFlags, resolveCapabilities } from './capabilities'
 import {
   APP_PACKAGE,
   appPluginsKt,
@@ -70,7 +70,8 @@ import {
   wearPhoneLinkCodecKt,
   wearPhoneLinkCodecTestKt,
 } from './wearos-phonelink'
-import { readNativeFile, renderNativeFile } from './native-files'
+import { readNativeFile } from './native-files'
+import { readPluginFile, renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
 import type {
   ComponentSpec,
   GradleDependency,
@@ -87,7 +88,6 @@ import {
   hasWearosFeature,
   holds,
   inListOrder,
-  nativeSourcePath,
   requireConfigKeys,
   wearosHostFeatures,
   type Contribution,
@@ -262,8 +262,9 @@ export const KOTLIN_VERSION = '2.1.21'
 
 /** What the descriptors' conditions read for this project. */
 const whenContext = (ctx: PlatformContext): WhenContext => ({
-  capabilities: resolveCapabilities(ctx.config),
+  capabilities: resolveCapabilities(ctx.config, ctx.plugins),
   config: ctx.config,
+  plugins: ctx.plugins,
   targetSdk: ctx.config.wearos?.targetSdkVersion ?? 35,
 })
 
@@ -283,6 +284,7 @@ export const healthManifestPermissions = (
       holds(permission.when, {
         capabilities: { ...DEFAULT_CAPABILITIES, health: true },
         config: { appId: '', appName: '', appDir: '' },
+        plugins: [],
         targetSdk,
       }),
     )
@@ -894,10 +896,14 @@ dependencies {
 `
 }
 
-/** Every file of the phone module, which is generated only with the PhoneLink capability. */
+/**
+ * Every file of the phone module, which is generated only with the PhoneLink
+ * capability; its codec and the codec's tests are the plugin's.
+ */
 const phoneModuleFiles = (
   ctx: PlatformContext,
   icon: ReturnType<typeof resolveIcon>,
+  plugin: ResolvedPlugin,
 ): GeneratedFile[] => {
   const packagePath = PHONE_PACKAGE.replace(/\./g, '/')
   const sourceDir = `phone/src/main/java/${packagePath}`
@@ -909,16 +915,19 @@ const phoneModuleFiles = (
       path: 'phone/src/main/AndroidManifest.xml',
       content: phoneManifestXml(xmlAttr(ctx.config.appName)),
     },
-    { path: `${sourceDir}/WearPhoneLinkCodec.kt`, content: wearPhoneLinkCodecKt(PHONE_PACKAGE) },
+    {
+      path: `${sourceDir}/WearPhoneLinkCodec.kt`,
+      content: wearPhoneLinkCodecKt(plugin, PHONE_PACKAGE),
+    },
     { path: `${sourceDir}/WearPhoneLink.kt`, content: phoneWearPhoneLinkKt() },
     // The launcher screen is the app's own: generated once, never overwritten.
     { path: `${sourceDir}/MainActivity.kt`, content: phoneMainActivityKt(), scaffold: true },
     {
       path: `${testDir}/WearPhoneLinkCodecTest.kt`,
-      content: wearPhoneLinkCodecTestKt(PHONE_PACKAGE),
+      content: wearPhoneLinkCodecTestKt(plugin, PHONE_PACKAGE),
     },
     { path: `${resDir}/values/wear.xml`, content: phoneWearXml },
-    { path: `${resDir}/raw/keep.xml`, content: keepXml },
+    { path: `${resDir}/raw/keep.xml`, content: keepXml(plugin) },
     { path: `${resDir}/values/themes.xml`, content: phoneThemesXml },
     // The launcher icon is the watch app's.
     { path: `${resDir}/values/ic_launcher_background.xml`, content: iconBackgroundXml },
@@ -971,13 +980,19 @@ const withPhoneSteps = (plan: CommandSpec[], phones: AdbDevice[]): CommandSpec[]
         index === plan.length - 1 ? { ...spec, note: NO_PHONE_NOTE } : spec,
       )
 
-/** The files of each Wear OS host feature; backupExclusion has none of its own. */
+/**
+ * The files of each Wear OS host feature, for the plugin that asks for it;
+ * backupExclusion has none of its own.
+ */
 const hostFeatureFiles = (
   ctx: PlatformContext,
   icon: ReturnType<typeof resolveIcon>,
-): Record<'phoneModule' | 'googleServices' | 'backupExclusion', () => GeneratedFile[]> => ({
+): Record<
+  'phoneModule' | 'googleServices' | 'backupExclusion',
+  (plugin: ResolvedPlugin) => GeneratedFile[]
+> => ({
   // The phone module, the other end of the phone link's wire format.
-  phoneModule: () => phoneModuleFiles(ctx, icon),
+  phoneModule: plugin => phoneModuleFiles(ctx, icon, plugin),
   // The Firebase client configuration, copied from wearos.googleServicesFile.
   googleServices: () => [{ path: GOOGLE_SERVICES_TARGET, content: googleServicesContent(ctx) }],
   backupExclusion: () => [],
@@ -995,7 +1010,6 @@ const pluginFiles = (
 ): GeneratedFile[] => {
   const context = whenContext(ctx)
   const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
-  const options = { flags: capabilityFlags(context.capabilities) }
   const copied =
     (folder: string) =>
     (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
@@ -1003,7 +1017,11 @@ const pluginFiles = (
       files: [
         {
           path: `${folder}/${path.posix.basename(found.entry.from)}`,
-          content: renderNativeFile(nativeSourcePath(found.plugin, found.entry.from), options),
+          content: renderPluginFile(
+            found.plugin,
+            found.entry.from,
+            pluginFlags(context.capabilities, found.plugin),
+          ),
         },
       ],
     })
@@ -1021,14 +1039,14 @@ const pluginFiles = (
         files: [
           {
             path: `app/src/main/res/${found.entry.to}`,
-            content: readNativeFile(nativeSourcePath(found.plugin, found.entry.from)),
+            content: readPluginFile(found.plugin, found.entry.from),
           },
         ],
       }),
     ),
     ...wearosHostFeatures(context).map(request => ({
       group: request.group,
-      files: hostFiles[request.feature](),
+      files: hostFiles[request.feature](request.plugin),
     })),
   ]).flatMap(item => item.files)
 }
@@ -1123,12 +1141,12 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
         {
           path: `${sourceDir}/WearPlugins.kt`,
-          content: wearPluginsKt(enabledPlugins(context.capabilities)),
+          content: wearPluginsKt(enabledPlugins(context)),
         },
         {
           path: `${sourceDir}/WearGenerated.kt`,
           content: wearGeneratedKt(
-            shellConstants(context.capabilities, {
+            shellConstants(context.capabilities, ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
               signInWithApple: ctx.config.watchos?.signInWithApple === true,
             }),

@@ -1,9 +1,9 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { BUILTIN_PLUGINS } from '../plugins/builtin'
 import type { WearConfig } from '../config'
 import { getPlatformDefinition } from './index'
 import { wearPluginsKt, wearPluginsSwift } from './shell-registry'
+import { workspacePlugins } from '../../test/workspace-plugins'
 
 const plugin = (
   name: string,
@@ -77,8 +77,8 @@ internal fun registerWearPlugins(runtime: WearRuntime) {
   })
 
   it('accepts the type names of the built-in plugins', () => {
-    expect(() => wearPluginsSwift(BUILTIN_PLUGINS)).not.toThrow()
-    expect(() => wearPluginsKt(BUILTIN_PLUGINS)).not.toThrow()
+    expect(() => wearPluginsSwift(workspacePlugins())).not.toThrow()
+    expect(() => wearPluginsKt(workspacePlugins())).not.toThrow()
   })
 })
 
@@ -88,6 +88,7 @@ describe('the registration API of the shells', () => {
     capabilities: WearConfig['capabilities'] = {},
   ) =>
     getPlatformDefinition(platform).generate({
+      plugins: workspacePlugins(),
       projectDir: '/p',
       platformDir: `/p/platforms/${platform}`,
       config: { appId: 'com.example.a', appName: 'A', appDir: 'app', capabilities },
@@ -196,12 +197,13 @@ describe('the shell sources every project gets', () => {
 })
 
 describe('the built-in plugins with a registration file', () => {
-  const moved = BUILTIN_PLUGINS.filter(
+  const moved = workspacePlugins().filter(
     plugin =>
       'plugin' in (plugin.descriptor.watchos ?? {}) || 'plugin' in (plugin.descriptor.wearos ?? {}),
   )
   const generate = (platform: 'watchos' | 'wearos', capabilities: Record<string, boolean>) =>
     getPlatformDefinition(platform).generate({
+      plugins: workspacePlugins(),
       projectDir: '/p',
       platformDir: `/p/platforms/${platform}`,
       config: {
@@ -225,7 +227,7 @@ describe('the built-in plugins with a registration file', () => {
     files.some(file => file.path.split('/').pop() === base)
 
   it('covers every built-in plugin on each platform', () => {
-    const missing = BUILTIN_PLUGINS.flatMap(plugin =>
+    const missing = workspacePlugins().flatMap(plugin =>
       (['watchos', 'wearos'] as const)
         .filter(
           platform =>
@@ -234,7 +236,7 @@ describe('the built-in plugins with a registration file', () => {
         .map(platform => `${plugin.descriptor.name} on ${platform}`),
     )
     expect(missing).toEqual([])
-    expect(moved).toHaveLength(BUILTIN_PLUGINS.length)
+    expect(moved).toHaveLength(workspacePlugins().length)
   })
 
   it.each(moved.map(plugin => [plugin.descriptor.name, plugin] as const))(

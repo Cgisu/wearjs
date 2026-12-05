@@ -16,6 +16,7 @@ import { GRADLE_WRAPPER_ARGS, parseAdbDevices } from './platforms/wearos'
 import { buildProgram } from './index'
 import { log } from './log'
 import { cliVersion } from './version'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 /** What "gradle wrapper" leaves behind for a fake runner: the script the next step runs. */
 const createsWrapper = (command: string, args: string[], options?: { cwd?: string }): void => {
@@ -72,6 +73,7 @@ describe('watchos template', () => {
     projectDir: '/project',
     platformDir: '/project/platforms/watchos',
     config: { appId: 'com.example.mywatch', appName: 'My Watch App', appDir: 'app' },
+    plugins: workspacePlugins(),
   })
 
   it('generates the swift shell, c shim, and vendored quickjs', () => {
@@ -227,6 +229,7 @@ describe('wearos template', () => {
     projectDir: '/project',
     platformDir: '/project/platforms/wearos',
     config: { appId: 'com.example.mywatch', appName: 'My Watch App', appDir: 'app' },
+    plugins: workspacePlugins(),
   })
 
   it('generates a standalone compose project with the rhino engine', () => {
@@ -312,11 +315,21 @@ describe('health capability', () => {
   })
   const wearosFile = (health: boolean | undefined, path: string) =>
     getPlatformDefinition('wearos')
-      .generate({ projectDir: '/p', platformDir: '/p/platforms/wearos', config: config(health) })
+      .generate({
+        projectDir: '/p',
+        platformDir: '/p/platforms/wearos',
+        config: config(health),
+        plugins: workspacePlugins(),
+      })
       .find(f => f.path === path)!.content as string
   const watchosFile = (health: boolean | undefined, path: string) =>
     getPlatformDefinition('watchos')
-      .generate({ projectDir: '/p', platformDir: '/p/platforms/watchos', config: config(health) })
+      .generate({
+        projectDir: '/p',
+        platformDir: '/p/platforms/watchos',
+        config: config(health),
+        plugins: workspacePlugins(),
+      })
       .find(f => f.path === path)!.content as string
 
   it('is off by default: no handler, permission, or usage string', () => {
@@ -971,6 +984,7 @@ describe('deploying to a real watch', () => {
   it('writes the team into the generated project so Xcode uses it too', () => {
     const files = (teamId?: string) =>
       getPlatformDefinition('watchos').generate({
+        plugins: workspacePlugins(),
         projectDir: '/p',
         platformDir: '/p/platforms/watchos',
         config: {

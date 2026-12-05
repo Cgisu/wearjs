@@ -14,6 +14,7 @@ import {
   wearGeneratedKt,
   wearGeneratedSwift,
 } from './platforms/shell-constants'
+import { workspacePlugins } from '../test/workspace-plugins'
 
 const FIXTURE = path.join(__dirname, '..', '..', '..', '.github', 'fixtures', 'all-capabilities')
 const fixtureConfig = (): WearConfig =>
@@ -23,6 +24,7 @@ const base: WearConfig = { appId: 'com.example.constants', appName: 'Constants',
 
 const generate = (platform: string, config: WearConfig): GeneratedFile[] =>
   getPlatformDefinition(platform).generate({
+    plugins: workspacePlugins(),
     projectDir: FIXTURE,
     platformDir: path.join(FIXTURE, 'platforms', platform),
     config,
@@ -43,15 +45,19 @@ const CONSTANTS_FILE = { watchos: 'Sources/WearGenerated.swift', wearos: '/WearG
 
 describe('the constants of a configuration', () => {
   it('carries the code list and the protocol versions of @wearjs/core', () => {
-    const constants = shellConstants(DEFAULT_CAPABILITIES)
+    const constants = shellConstants(DEFAULT_CAPABILITIES, workspacePlugins())
     expect(constants.errorCodes).toEqual([...BRIDGE_ERROR_CODES])
     expect(constants.versions).toEqual({ ...WEAR_VERSIONS })
   })
 
   it('normalises the allow list and names each plugin the project could still enable', () => {
-    const constants = shellConstants(resolveCapabilities({ capabilities: { motion: true } }), {
-      allowedHosts: [' API.Example.com ', 'api.example.com', '*.example.org'],
-    })
+    const constants = shellConstants(
+      resolveCapabilities({ capabilities: { motion: true } }, workspacePlugins()),
+      workspacePlugins(),
+      {
+        allowedHosts: [' API.Example.com ', 'api.example.com', '*.example.org'],
+      },
+    )
     expect(constants.networkAllow).toEqual(['api.example.com', '*.example.org'])
     expect(constants.disabledPlugins).toContainEqual(['Health', capabilitySetting('health')])
     expect(constants.disabledPlugins.map(([plugin]) => plugin)).not.toContain('Motion')
@@ -60,11 +66,13 @@ describe('the constants of a configuration', () => {
   })
 
   it('has a section for sign-in only with the capability, from watchos.signInWithApple', () => {
-    const on = resolveCapabilities({ capabilities: { signIn: true } })
-    expect(shellConstants(on, { signInWithApple: true }).plugins).toEqual({
+    const on = resolveCapabilities({ capabilities: { signIn: true } }, workspacePlugins())
+    expect(shellConstants(on, workspacePlugins(), { signInWithApple: true }).plugins).toEqual({
       SignIn: { appleEnabled: true },
     })
-    expect(shellConstants(on).plugins).toEqual({ SignIn: { appleEnabled: false } })
+    expect(shellConstants(on, workspacePlugins()).plugins).toEqual({
+      SignIn: { appleEnabled: false },
+    })
   })
 })
 
@@ -108,7 +116,10 @@ describe('the generated constants files', () => {
       'e$f.example.com',
       'g\u0001h.example.com',
     ]
-    const constants = { ...shellConstants(DEFAULT_CAPABILITIES), networkAllow: hostile }
+    const constants = {
+      ...shellConstants(DEFAULT_CAPABILITIES, workspacePlugins()),
+      networkAllow: hostile,
+    }
     const swift = wearGeneratedSwift(constants)
     const kotlin = wearGeneratedKt(constants)
     expect(swift).toContain(
