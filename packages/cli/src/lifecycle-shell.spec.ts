@@ -17,6 +17,7 @@ import {
 } from './platforms/wearos-kotlin'
 import { wearSnapshotTestKt } from './platforms/wearos-kotlin-tests'
 import { wearDevChannelDebugKt } from './platforms/wearos-devchannel'
+import { wearDevChannelSwift } from './platforms/watchos-devchannel'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
 
 const between = (text: string, from: string, to: string): string => {
@@ -93,6 +94,21 @@ describe('watchOS lifecycle', () => {
     expect(offer.indexOf('snapshots.take(')).toBeGreaterThanOrEqual(0)
     expect(offer.indexOf('callNow("__wearRestore", [.string(restored.snapshot)])')).toBeGreaterThan(
       offer.indexOf('snapshots.take('),
+    )
+  })
+
+  it('keeps the snapshot on the reload of a test run, which the instruction names', () => {
+    const restart = between(
+      wearRuntimeSwift(),
+      'func restartScript(',
+      'private func postErrorEvent',
+    )
+    expect(restart).toContain('if !keepSnapshot { offerSnapshot() }')
+    expect(wearDevChannelSwift).toContain(
+      'let keepSnapshot = item["keepSnapshot"] as? Bool ?? false',
+    )
+    expect(wearDevChannelSwift).toContain(
+      'runtime?.restartScript(source, build: build, keepSnapshot: keepSnapshot)',
     )
   })
 
@@ -221,13 +237,25 @@ describe('Wear OS lifecycle', () => {
     expect(between(model, 'fun seed(', 'fun update(')).toContain('levels.value = payloads')
   })
 
+  it('keeps the snapshot on the reload of a test run, which the instruction names', () => {
+    const channel = wearDevChannelDebugKt('com.example.a')
+    expect(channel).toContain(
+      'else -> DevItem.Reload(bundle, item.optBoolean("keepSnapshot", false))',
+    )
+    expect(channel).toContain('is DevItem.Reload -> reload(item.bundle, item.keepSnapshot)')
+    expect(channel).toContain('onReload?.invoke(response.body, bundle, keepSnapshot)')
+    expect(channel).toContain(
+      '{ source, build, keepSnapshot -> runtime.restartScript(source, build, created, keepSnapshot) },',
+    )
+  })
+
   it('pauses the old script on the debug script restart and offers its snapshot to the new one', () => {
     const channel = wearDevChannelDebugKt('com.example.a')
     const restart = between(channel, 'fun WearRuntime.restartScript(', 'internal fun reloadScript(')
     expect(restart).toContain(
       'leaveFront = { callOnJsThread("__wearNativeEvent", wearLifecycleEvent("inactive")) },',
     )
-    expect(restart).toContain('offerSnapshot = { offerSnapshot() },')
+    expect(restart).toContain('offerSnapshot = { if (!keepSnapshot) offerSnapshot() },')
     expect(restart).not.toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
     // The order: leave the front when in front, replace, offer, evaluate, tell.
@@ -506,7 +534,7 @@ describe('scroll position across a relaunch', () => {
       )
       const channel = wearDevChannelDebugKt('com.example.a')
       expect(between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')).toContain(
-        'offerSnapshot = { offerSnapshot() },',
+        'offerSnapshot = { if (!keepSnapshot) offerSnapshot() },',
       )
     })
 

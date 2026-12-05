@@ -263,7 +263,9 @@ final class WearRuntime {
   /// - bootstrap.js and the transport script are evaluated, the snapshot is
   ///   offered as a launch offers it (offerSnapshot), and `source` is
   ///   evaluated: an app with `restore` comes back on the screens it showed,
-  ///   with its state, within the limits of a relaunch;
+  ///   with its state, within the limits of a relaunch. With `keepSnapshot`
+  ///   (the reload of a test run) the snapshot stays where it is and none is
+  ///   offered;
   /// - once `source` has loaded, it is told the phase the app is in, as a
   ///   launch tells it. The script ignores the first phase it is told, so
   ///   without this its first move away from the front would run no onPause
@@ -276,7 +278,7 @@ final class WearRuntime {
   /// waits, attestation calls that wait). When `source` throws while
   /// loading, the error goes through the channel and the screen says that the
   /// reload failed; the next successful reload recovers.
-  func restartScript(_ source: String, build: String) {
+  func restartScript(_ source: String, build: String, keepSnapshot: Bool = false) {
     jsQueue.async { [self] in
       let phase = lastPhase
       if phase == "active" { sendPhase("inactive") }
@@ -298,7 +300,8 @@ final class WearRuntime {
       if devChannel != nil {
         evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
-      offerSnapshot()
+      // A reload of a test run keeps the snapshot for the app and offers none.
+      if !keepSnapshot { offerSnapshot() }
       // A script that throws while loading is reported once, as the error
       // event of this reload (runEntry).
       if evaluateScript(source, filename: "app.js", context: "reload of build \(build)") != nil {

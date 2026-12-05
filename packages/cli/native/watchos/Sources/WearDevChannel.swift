@@ -230,21 +230,24 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       print("[wear] dev channel: ignored a reload without a valid bundle id")
       return
     }
+    // A reload of a test run (wear test --target) leaves the snapshot the app
+    // saved for a relaunch where it is and offers none.
+    let keepSnapshot = item["keepSnapshot"] as? Bool ?? false
     switch config.kind {
-    case .http: fetchBundle(id)
-    case .console: loadBundleFile(id)
+    case .http: fetchBundle(id, keepSnapshot: keepSnapshot)
+    case .console: loadBundleFile(id, keepSnapshot: keepSnapshot)
     }
   }
 
   /// Start the script of a loaded bundle. Called on the channel queue.
-  private func restart(with data: Data, build: String) {
+  private func restart(with data: Data, build: String, keepSnapshot: Bool) {
     guard data.count <= WearDevChannel.maxBundleBytes, let source = String(data: data, encoding: .utf8) else {
       print("[wear] dev channel: build \(build) is too large or not text; not loaded")
       return
     }
     print("[wear] dev channel: loading build \(build) (\(data.count) bytes)")
     loadedBundle = build
-    runtime?.restartScript(source, build: build)
+    runtime?.restartScript(source, build: build, keepSnapshot: keepSnapshot)
   }
 
   // MARK: - http transport
@@ -431,7 +434,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
   }
 
   /// The server's current bundle, if it is the build the instruction names.
-  private func fetchBundle(_ id: String) {
+  private func fetchBundle(_ id: String, keepSnapshot: Bool) {
     guard
       case .http = config.kind, let session = sessionId,
       let url = endpoint("__WEAR_TOKEN_BUNDLE_ROUTE__", [URLQueryItem(name: "session", value: session)])
@@ -448,7 +451,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
           print("[wear] dev channel: skipped build \(id); the server holds build \(header ?? "?")")
           return
         }
-        self.restart(with: data, build: id)
+        self.restart(with: data, build: id, keepSnapshot: keepSnapshot)
       }
     }
     download.start(url)
@@ -465,7 +468,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
   /// delete the bundle files that are not newer than it. A newer file is the
   /// next build, which the Mac may already have copied while its instruction
   /// is still on the way; deleting it would make that reload fail.
-  private func loadBundleFile(_ id: String) {
+  private func loadBundleFile(_ id: String, keepSnapshot: Bool) {
     guard let directory = bundlesDirectory else { return }
     let manager = FileManager.default
     let name = "\(id).js"
@@ -481,7 +484,7 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
       print("[wear] dev channel: build \(id) is too large or unreadable; not loaded")
       return
     }
-    restart(with: data, build: id)
+    restart(with: data, build: id, keepSnapshot: keepSnapshot)
     let loadedDate = attributes[.modificationDate] as? Date
     for other in (try? manager.contentsOfDirectory(atPath: directory.path)) ?? [] where other != name {
       let path = directory.appendingPathComponent(other)

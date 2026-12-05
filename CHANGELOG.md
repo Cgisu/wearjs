@@ -504,8 +504,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   the run. A scenario passes on the device when its transcript
   equals the one on Node; one that relaunches the app is listed as not run.
   The result arrives as `test` events of the device session, and the app
-  loads its development build again at the end. `deviceBundles.push(code)` of
-  the dev server sends a script to the device sessions as a build.
+  loads its development build again at the end. The reload instruction of a
+  scenario carries `keepSnapshot: true`, and the shells then leave the
+  snapshot the app saved for a relaunch where it is and offer none to the
+  scenario's script; the reload at the end offers it. `deviceBundles.push(code, { keepSnapshot })` of the dev
+  server sends a script to the device sessions as a build; its other reloads
+  are unchanged.
 - `wear test --engine quickjs|rhino` runs each scenario on Node and then in
   a watch engine: QuickJS, compiled from the watchOS shell's
   engine code with Xcode's clang, or Rhino, in a JVM test that Gradle runs in

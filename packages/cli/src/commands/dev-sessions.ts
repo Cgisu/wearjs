@@ -122,6 +122,12 @@ export interface ChannelInstruction {
   channel: 'reload'
   /** The id of the device build to load. */
   bundle: string
+  /**
+   * Set for the script of a test run (`wear test --target`): the shell leaves
+   * the snapshot the app saved for a relaunch where it is and offers none to
+   * the new script, so the app gets its place back with the next reload.
+   */
+  keepSnapshot?: true
 }
 
 export interface RegistryOptions {
@@ -189,7 +195,17 @@ export const isInstruction = (value: unknown): value is ChannelInstruction =>
   value.channel === 'reload' &&
   typeof value.bundle === 'string' &&
   BUNDLE_ID.test(value.bundle) &&
+  (value.keepSnapshot === undefined || value.keepSnapshot === true) &&
   !('type' in value)
+
+/** The reload instruction of a device build. */
+export const reloadInstruction = (build: {
+  id: string
+  keepSnapshot?: boolean
+}): ChannelInstruction =>
+  build.keepSnapshot === true
+    ? { channel: 'reload', bundle: build.id, keepSnapshot: true }
+    : { channel: 'reload', bundle: build.id }
 
 /** True for an item of the commands array that is an instruction, not a command. */
 export const isChannelItem = (value: unknown): boolean =>

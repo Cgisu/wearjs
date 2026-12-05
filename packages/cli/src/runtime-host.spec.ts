@@ -100,7 +100,9 @@ extension ProcessInfo {
  * `app/next.js` when the run has one, else by the same bundle. After the new
  * script's first render the app leaves the front (inactive, then
  * background). The snapshot saved for a relaunch is then taken as a launch
- * takes it and printed, and the harness ends.
+ * takes it and printed, and the harness ends. With "reload-keep" the reload
+ * is the one of a test run (keepSnapshot), and the snapshot is taken and
+ * printed at the new script's first render.
  */
 const HARNESS = String.raw`import Combine
 import Foundation
@@ -140,9 +142,16 @@ func reloadStep(title: String, buttons: [[String: String]], renderId: Int) {
       ?? Bundle.main.url(forResource: "app", withExtension: "js", subdirectory: "app")!
     let source = try! String(contentsOf: url, encoding: .utf8)
     print("[host reload]")
-    WearRuntime.shared!.restartScript(source, build: "2")
+    WearRuntime.shared!.restartScript(source, build: "2", keepSnapshot: mode == "reload-keep")
   case 2:
     reloadStage = 3
+    if mode == "reload-keep" {
+      // The snapshot the old script saved when the reload paused it.
+      let restored = WearSnapshotFile.standard().take(
+        now: Date(), version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
+      print("[host snapshot] \(restored?.snapshot ?? "null")")
+      finish(0)
+    }
     // Each report returns once the JS thread has handled it (performExpiringActivity, HostShims.swift).
     model.reportPhase("inactive")
     model.reportPhase("background")
@@ -169,7 +178,7 @@ let renders = model.$payload.sink { payload in
     "title": payload.screen.title ?? "", "buttons": buttons,
   ]
   print("[host render] \(json(summary))")
-  if mode == "reload" {
+  if mode.hasPrefix("reload") {
     let title = payload.screen.title ?? ""
     let renderId = payload.renderId
     DispatchQueue.main.async { reloadStep(title: title, buttons: buttons, renderId: renderId) }
@@ -473,6 +482,7 @@ describe('watchos runtime executed on the host', () => {
   let brokenReload: Run = { lines: [], status: null }
   let brokenLaunch: Run = { lines: [], status: null }
   let bridgeMismatch: Run = { lines: [], status: null }
+  let reloadKept: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -682,6 +692,13 @@ describe('watchos runtime executed on the host', () => {
       30,
       'reload',
       bundle('renamed.js', reloadApp('renamed')),
+    )
+    reloadKept = runHost(
+      path.join(dir, 'reload-kept'),
+      shimObject,
+      bundle('reload.js', reloadApp('detail')),
+      30,
+      'reload-keep',
     )
     // With the development channel on its console transport, whose events
     // are lines on standard output.
@@ -1012,6 +1029,29 @@ describe('watchos runtime executed on the host', () => {
     )
     expect(brokenReload.lines).not.toContainEqual(expect.stringContaining('timer error:'))
   })
+
+  runIt(
+    named('the reload of a test run leaves the saved snapshot in place and offers none'),
+    () => {
+      expect(reloadKept.status).toBe(0)
+      expect(reloadEvents(reloadKept)).toEqual([
+        'started detail',
+        'render home @0',
+        'render detail home 1 @1',
+        '[host reload]',
+        // The old script leaves the front and saves its snapshot.
+        'pause inactive',
+        // The new script is offered nothing and starts at home.
+        'started detail',
+        'render home @0',
+      ])
+      // The snapshot of the old script is still there for a later reload or launch.
+      expect(savedStack(reloadKept)).toEqual([
+        { screenId: 'home', params: {} },
+        { screenId: 'detail', params: { from: 'home' } },
+      ])
+    },
+  )
 
   runIt(named('a reload into a build without the saved screen starts at home'), () => {
     expect(reloadRenamed.status).toBe(0)

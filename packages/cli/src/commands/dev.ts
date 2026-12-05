@@ -30,7 +30,7 @@ import { WEAR_VERSIONS } from '@wearjs/core'
 import { loadConfig } from '../config'
 import { normalizeAllowList } from '../network-policy'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
-import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
+import { createRelay, reloadInstruction, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import {
   buildDeviceBundleDetailed,
@@ -111,6 +111,8 @@ export interface DeviceBuild {
   contentId: string
   code: string
   bytes: number
+  /** Set for the script of a test run: its reload keeps the app's saved snapshot. */
+  keepSnapshot?: boolean
 }
 
 /** The device bundle of a running server. */
@@ -121,9 +123,11 @@ export interface DeviceBundles {
    * Makes `code` the current device build and sends its reload as a build
    * after a source change is sent: the script of a scenario that a device
    * session runs (`wear test --target`). Its content id is the one its first
-   * line declares, or a hash of it. A later source change replaces it.
+   * line declares, or a hash of it. A later source change replaces it. With
+   * `keepSnapshot` its reload leaves the snapshot the app saved for a
+   * relaunch where it is (ChannelInstruction).
    */
-  push(code: string): DeviceBuild
+  push(code: string, options?: { keepSnapshot?: boolean }): DeviceBuild
   /**
    * Called after each device build that follows the first one, once the
    * instruction was queued for the HTTP sessions. Returns the unsubscribe function.
@@ -697,10 +701,7 @@ export async function startDevServer(
         if (refuseReload(session.id, info.shell)) {
           return
         }
-        if (
-          relay.registry.sendInstruction(session.id, { channel: 'reload', bundle: build.id }) ===
-          'queued'
-        ) {
+        if (relay.registry.sendInstruction(session.id, reloadInstruction(build)) === 'queued') {
           out(
             `session ${session.name ?? session.id} connected with ${info.bundle === undefined ? 'its built-in script' : `build ${info.bundle}`}; reload to build ${build.id} queued`,
           )
@@ -756,7 +757,7 @@ export async function startDevServer(
     // acts on it at once finds the build it was told about.
     const refused: string[] = []
     const sessions = relay.registry.broadcastInstruction(
-      { channel: 'reload', bundle: build.id },
+      reloadInstruction(build),
       (session, shell) => {
         if (refuseReload(session.id, shell)) {
           refused.push(session.id)
@@ -1365,7 +1366,7 @@ export async function startDevServer(
       sessions: relay.registry,
       deviceBundles: {
         current: () => deviceBuild,
-        push(code) {
+        push(code, pushOptions = {}) {
           const bytes = Buffer.byteLength(code)
           if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
             throw new Error(
@@ -1378,6 +1379,7 @@ export async function startDevServer(
               readBundleId(code) ?? createHash('sha256').update(code).digest('hex').slice(0, 16),
             code,
             bytes,
+            ...(pushOptions.keepSnapshot === true ? { keepSnapshot: true } : {}),
           }
           deviceBuild = build
           announceBuild(build, Date.now())

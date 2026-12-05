@@ -115,6 +115,17 @@ class WearDevChannelTest {
   }
 
   @Test
+  fun aReloadOfATestRunKeepsTheSnapshot() {
+    assertEquals(
+      listOf(DevItem.Reload("4", keepSnapshot = true), DevItem.Reload("5")),
+      DevItems.parse(
+        """[{"channel":"reload","bundle":"4","keepSnapshot":true},{"channel":"reload","bundle":"5"}]""",
+      ),
+    )
+    assertFalse(DevItem.Reload("5").keepSnapshot)
+  }
+
+  @Test
   fun anAnswerWithoutInstructionsIsOneCommandsItem() {
     assertEquals(
       listOf(DevItem.Commands("""[{"type":"back"},{"type":"requestSnapshot"}]""")),
@@ -274,7 +285,10 @@ class WearDevChannelTest {
   }
 
   /** Serves a poll that mixes a command with a reload, then the bundle route. */
-  private class ReloadHttp(private val bundleId: String) : DevHttp {
+  private class ReloadHttp(
+    private val bundleId: String,
+    private val instruction: String = """{"channel":"reload","bundle":"2"}""",
+  ) : DevHttp {
     val requests = LinkedBlockingQueue<String>()
     private val released = CountDownLatch(1)
     @Volatile private var served = false
@@ -288,7 +302,7 @@ class WearDevChannelTest {
       }
       if (!served) {
         served = true
-        return DevHttpResponse(200, """[{"type":"back"},{"channel":"reload","bundle":"2"},{"type":"requestSnapshot"}]""")
+        return DevHttpResponse(200, """[{"type":"back"},$instruction,{"type":"requestSnapshot"}]""")
       }
       released.await()
       throw IOException("cancelled")
@@ -300,6 +314,21 @@ class WearDevChannelTest {
   }
 
   @Test
+  fun handsKeepSnapshotOfTheInstructionToTheReload() {
+    val http = ReloadHttp("2", """{"channel":"reload","bundle":"2","keepSnapshot":true}""")
+    val loaded = LinkedBlockingQueue<String>()
+    val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
+    val channel = WearDevChannel(
+      config, "com.example.app", "Test Watch", http,
+      { source, build, keepSnapshot -> loaded.add(build + ":" + source + (if (keepSnapshot) ":keep" else "")) },
+      note = { _, _ -> },
+    ) { }
+    channel.begin()
+    assertEquals("2:var app = 1:keep", loaded.poll(5, TimeUnit.SECONDS))
+    channel.stop()
+  }
+
+  @Test
   fun keepsInstructionsAwayFromJavaScriptAndLoadsTheNamedBuild() {
     val http = ReloadHttp("2")
     val delivered = LinkedBlockingQueue<String>()
@@ -308,7 +337,7 @@ class WearDevChannelTest {
     val notes = LinkedBlockingQueue<String>()
     val channel = WearDevChannel(
       config, "com.example.app", "Test Watch", http,
-      { source, build -> loaded.add(build + ":" + source) },
+      { source, build, keepSnapshot -> loaded.add(build + ":" + source + (if (keepSnapshot) ":keep" else "")) },
       note = { _, message -> notes.add(message) },
     ) { delivered.add(it) }
     channel.begin()
@@ -329,7 +358,7 @@ class WearDevChannelTest {
     val config = DevChannelConfig("http://10.0.2.2:5173", "tok", "client-1")
     val channel = WearDevChannel(
       config, "com.example.app", "Test Watch", http,
-      { source, build -> loaded.add(build + ":" + source) },
+      { source, build, keepSnapshot -> loaded.add(build + ":" + source + (if (keepSnapshot) ":keep" else "")) },
       note = { _, message -> notes.add(message) },
     ) { }
     channel.begin()
@@ -354,7 +383,7 @@ class WearDevChannelTest {
     val notes = LinkedBlockingQueue<String>()
     val channel = WearDevChannel(
       config, "com.example.app", "Test Watch", http,
-      { source, build -> loaded.add(build + ":" + source) },
+      { source, build, keepSnapshot -> loaded.add(build + ":" + source + (if (keepSnapshot) ":keep" else "")) },
       note = { _, message -> notes.add(message) },
     ) { delivered.add(it) }
     channel.begin()

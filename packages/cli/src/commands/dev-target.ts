@@ -27,7 +27,7 @@ import { requireTeamId, watchAppBundleId } from '../platforms/watchos'
 import { platformContext, platformDirFor } from './add'
 import { startDevServer } from './dev'
 import type { DeviceBuild, DevServer, DevServerOptions } from './dev'
-import { EMULATOR_HOST, isChannelItem } from './dev-sessions'
+import { EMULATOR_HOST, isChannelItem, reloadInstruction } from './dev-sessions'
 import type { HelloInfo, SessionRegistry } from './dev-sessions'
 import { syncProject } from './sync'
 import { missingToolError, requireHost, runPlatform } from './vendor'
@@ -260,7 +260,7 @@ class ConsoleProxy {
             (item as { channel?: unknown }).channel === 'reload'
           ),
       )
-      this.queue.push({ channel: 'reload', bundle: build.id })
+      this.queue.push(reloadInstruction(build))
       this.options.out(
         `device build ${build.id} (${(build.bytes / 1024).toFixed(1)} kB): copied to the watch, reload queued; it takes effect when the app is active`,
       )

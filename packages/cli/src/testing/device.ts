@@ -265,7 +265,8 @@ export async function runScenarioFilesOnDevice(
         sessionId,
         run,
         options.waits?.result ?? RESULT_WAIT_MS,
-        () => server.deviceBundles.push(deviceScript(record, run)),
+        // The app's saved place stays for the reload at the end.
+        () => server.deviceBundles.push(deviceScript(record, run), { keepSnapshot: true }),
       )
       if (outcome.status === 'relaunch') {
         out.push(

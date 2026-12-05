@@ -12,6 +12,7 @@ import {
   BUNDLE_ID_HEADER,
   createSessionRegistry,
   isCommand,
+  reloadInstruction,
   parseHello,
 } from './commands/dev-sessions'
 import { initProject } from './commands/init'
@@ -132,6 +133,25 @@ describe('channel instructions in the session registry', () => {
     )
     expect(registry.sendInstruction('nope', { channel: 'reload', bundle: '1' })).toBe('unknown')
     expect(registry.stats(id)).toMatchObject({ queued: 0, instructions: 0, invalidCommands: 4 })
+    registry.close()
+  })
+
+  it("carries keepSnapshot only as true, the mark of a test run's reload", async () => {
+    const registry = make()
+    const { id } = registry.hello(hello('c1'))
+    expect(registry.sendInstruction(id, { channel: 'reload', bundle: '1', keepSnapshot: 1 })).toBe(
+      'invalid',
+    )
+    expect(
+      registry.sendInstruction(id, { channel: 'reload', bundle: '1', keepSnapshot: false }),
+    ).toBe('invalid')
+    expect(registry.sendInstruction(id, reloadInstruction({ id: '5', keepSnapshot: true }))).toBe(
+      'queued',
+    )
+    expect(await registry.takeCommands(id, 0)).toEqual([
+      { channel: 'reload', bundle: '5', keepSnapshot: true },
+    ])
+    expect(reloadInstruction({ id: '6' })).toEqual({ channel: 'reload', bundle: '6' })
     registry.close()
   })
 
@@ -412,6 +432,30 @@ describe('the device bundle of the dev server', () => {
   const page = async (running: DevServer): Promise<string> =>
     (await request(running.port, '/', { headers: { host: `127.0.0.1:${running.port}` } })).body
   const tokenOfPage = (html: string): string => /events\?token=([0-9a-f]+)/.exec(html)?.[1] ?? ''
+
+  it(
+    'sends a pushed script as a build, whose reload keeps the snapshot when asked to',
+    async () => {
+      const running = await start()
+      const session = await helloAs(running)
+      const kept = running.deviceBundles.push('var x = 1\n', { keepSnapshot: true })
+      expect(running.deviceBundles.current()).toBe(kept)
+      expect(await running.sessions.takeCommands(session, 0)).toEqual([
+        { channel: 'reload', bundle: kept.id, keepSnapshot: true },
+      ])
+      const plain = running.deviceBundles.push('var x = 2\n')
+      expect(await running.sessions.takeCommands(session, 0)).toEqual([
+        { channel: 'reload', bundle: plain.id },
+      ])
+      // A source change after a run sends the reload it always sent.
+      edit(APP.replace("'world'", "'again'"))
+      await until(() => running.deviceBundles.current() !== plain, 'the next device build')
+      expect(await running.sessions.takeCommands(session, 0)).toEqual([
+        { channel: 'reload', bundle: running.deviceBundles.current()?.id },
+      ])
+    },
+    WAIT,
+  )
 
   it(
     'serves the bundle with its build id, to a device with the token and a known session',

@@ -18,8 +18,8 @@
   },
   "sources": {
     "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "8ebde236b31af94a3273f59e68efe6c2c7806e5104b513cb3e9f857a649b3d88",
-    "app/src/debug/java/wearjs/shell/WearDevChannel.kt": "4a396e160bc54dbc741677d2af9b0fdc458d09bba7d777234d3b6433f5180b10",
-    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "19344de46e3e19439d445965a99f237b45ce520ae680e5758e82a9a15a6fe4b4",
+    "app/src/debug/java/wearjs/shell/WearDevChannel.kt": "bb50374e07c8a0e97b8bdb542f1c0f3380d5838b604f03dd41d9f5ea73a931e7",
+    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "3a21cacad8ea72f54cc6d0f322a5599975e020fd484597c28e5c7644ea469cdb",
     "app/src/main/assets/bootstrap.js": "e07c0d4c94311646d2d4573c9951bed3b0f8cc2ec43a22458aece3dfe5f6b168",
     "app/src/main/java/wearjs/app/AppPlugins.kt": "0134ad227f5f01d6825382d7d535853b60ff5abd18ae90273bad8fd3b348ae45",
     "app/src/main/java/wearjs/shell/MainActivity.kt": "018303f5dc8c588cbbe11c6e493235ea4dafa1af9878ef4b93316f5010896e7a",
@@ -45,7 +45,7 @@
     "app/src/test/java/wearjs/shell/WearIconsTest.kt": "a2ae8f060012c65c5b199111b70c6e1e0bbec04da75b6944de8e474ffadf3f03",
     "app/src/test/java/wearjs/shell/WearPolicyTest.kt": "06b26f138bd11724bff5a90d420e0ca2cf920a74205a9dd2d59e975003c229fb",
     "app/src/test/java/wearjs/shell/WearSnapshotTest.kt": "300a41515aed77854bc33e215e9e53923d75dad7e84ceeaa01be4c49eac26fcb",
-    "app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt": "b1475c90bd351680f702f1b8ced2dadfed6773f3458bbdb019f95bd470e961ef"
+    "app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt": "fdfba747233f1c8e5ac6ddebb2aa7ea0a284af6be7977105d66c7da9538cd13b"
   },
   "flags": {
     "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "scaffold",

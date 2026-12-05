@@ -412,6 +412,8 @@ const request = (
 /** The app on a simulator: it connects with the environment it was launched with, and reloads when told. */
 class FakeDevice {
   readonly shell: FakeShell
+  /** The reload instructions the app received, in order. */
+  readonly reloads: Record<string, unknown>[] = []
   private session = ''
   private stopped = false
   private posting: Promise<unknown> = Promise.resolve()
@@ -470,6 +472,7 @@ class FakeDevice {
       }
       for (const item of items) {
         if (item.channel !== 'reload' || item.bundle === undefined) continue
+        this.reloads.push(item)
         const bundle = await request(this.port, this.route('bundle'))
         await this.hello(item.bundle)
         this.shell.load(bundle.body)
@@ -572,6 +575,9 @@ describe('wear test --target watchos', () => {
     expect(loads[2]).toBe(server?.deviceBundles.current()?.code)
     expect(loads[2]).toContain('__WEAR_BUNDLE_ID__')
     expect(loads[0]).toContain('__wearTestRun')
+    // The scenarios' reloads leave the app's saved snapshot in place; the
+    // last reload, of the development build, offers it.
+    expect(device?.reloads.map(item => item.keepSnapshot)).toEqual([true, true, undefined])
   }, 90_000)
 
   it('refuses another platform, an engine with it, and an unknown target', async () => {

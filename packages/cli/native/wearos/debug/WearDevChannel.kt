@@ -145,8 +145,12 @@ sealed class DevItem {
   /** Consecutive protocol commands, as one JSON array for JavaScript. */
   data class Commands(val json: String) : DevItem()
 
-  /** An instruction to load the named device build. */
-  data class Reload(val bundle: String) : DevItem()
+  /**
+   * An instruction to load the named device build. With [keepSnapshot] (the
+   * reload of a test run) the snapshot the app saved for a relaunch stays
+   * where it is and none is offered to the new script.
+   */
+  data class Reload(val bundle: String, val keepSnapshot: Boolean = false) : DevItem()
 
   /** An instruction this build does not act on. */
   data class Ignored(val reason: String) : DevItem()
@@ -182,7 +186,7 @@ object DevItems {
           when {
             channel != "reload" -> DevItem.Ignored("unknown instruction")
             !isBundleId(bundle) -> DevItem.Ignored("reload without a valid bundle id")
-            else -> DevItem.Reload(bundle)
+            else -> DevItem.Reload(bundle, item.optBoolean("keepSnapshot", false))
           },
         )
       } else if (item != null) {
@@ -335,7 +339,7 @@ class WearDevChannel internal constructor(
   private val deviceName: String,
   private val http: DevHttp,
   /** Starts the new script: called with its source and the build id, on a thread of the channel. */
-  private val onReload: ((source: String, build: String) -> Unit)? = null,
+  private val onReload: ((source: String, build: String, keepSnapshot: Boolean) -> Unit)? = null,
   /** Where the channel writes what it did. Logcat on a device; the JVM tests pass their own, since android.util.Log does not exist there. */
   private val note: (warning: Boolean, message: String) -> Unit = ::logcat,
   private val deliver: (String) -> Unit,
@@ -479,7 +483,7 @@ class WearDevChannel internal constructor(
   }
 
   /** The server's current bundle, when it is the build the instruction names. */
-  private fun reload(bundle: String) {
+  private fun reload(bundle: String, keepSnapshot: Boolean) {
     val id = lock.withLock { sessionId } ?: return
     val response = attempt("GET", endpoint(DevProtocol.BUNDLE, listOf("session" to id)), null)
     if (response == null || response.status != 200) {
@@ -497,7 +501,7 @@ class WearDevChannel internal constructor(
     }
     note(false, "dev channel: loading build " + bundle + " (" + response.body.length + " characters)")
     lock.withLock { loadedBundle = bundle }
-    onReload?.invoke(response.body, bundle)
+    onReload?.invoke(response.body, bundle, keepSnapshot)
   }
 
   private fun pollLoop() {
@@ -524,7 +528,7 @@ class WearDevChannel internal constructor(
             for (item in DevItems.parse(response.body)) {
               when (item) {
                 is DevItem.Commands -> deliver(item.json)
-                is DevItem.Reload -> reload(item.bundle)
+                is DevItem.Reload -> reload(item.bundle, item.keepSnapshot)
                 is DevItem.Ignored -> note(true, "dev channel: ignored an instruction: " + item.reason)
               }
             }
@@ -573,7 +577,7 @@ class WearDevChannel internal constructor(
         runtime.applicationId,
         Build.MODEL ?: "Wear OS",
         UrlConnectionHttp(),
-        { source, build -> runtime.restartScript(source, build, created) },
+        { source, build, keepSnapshot -> runtime.restartScript(source, build, created, keepSnapshot) },
       ) { json -> runtime.deliverDevCommand(json) }
       created = channel
       channel.begin()
@@ -598,7 +602,8 @@ class WearDevChannel internal constructor(
  * - bootstrap.js and the transport script are evaluated, the snapshot is
  *   offered as a launch offers it ([WearRuntime.offerSnapshot]), and [source]
  *   is evaluated: an app with restore comes back on the screens it showed,
- *   with its state, within the limits of a relaunch;
+ *   with its state, within the limits of a relaunch. With [keepSnapshot] (the
+ *   reload of a test run) the snapshot stays where it is and none is offered;
  * - once [source] has loaded, it is told the phase the app is in, as a
  *   launch tells it.
  *
@@ -609,7 +614,12 @@ class WearDevChannel internal constructor(
  * When [source] throws while loading, the error goes through the channel and
  * the screen says that the reload failed; the next successful reload recovers.
  */
-internal fun WearRuntime.restartScript(source: String, build: String, channel: WearDevChannel?) {
+internal fun WearRuntime.restartScript(
+  source: String,
+  build: String,
+  channel: WearDevChannel?,
+  keepSnapshot: Boolean = false,
+) {
   jsHandler.post {
     val error = reloadScript(
       lastPhase,
@@ -630,7 +640,8 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
         evaluateAsset("bootstrap.js")
         if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       },
-      offerSnapshot = { offerSnapshot() },
+      // A reload of a test run keeps the snapshot for the app and offers none.
+      offerSnapshot = { if (!keepSnapshot) offerSnapshot() },
       // A script that throws while loading is reported once, as the error
       // event of this reload (runEntry).
       evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },
