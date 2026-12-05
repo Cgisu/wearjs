@@ -1,3 +1,4 @@
+import { highestIndex, parseDecimal, pickerRange } from '../stepping'
 import { containmentProblems } from './layout'
 import { COMMON_NODE_PROPS, NODE_SPECS, PAYLOAD_SPEC } from './specs'
 import type { EnvelopeProp, PropSpec } from './specs'
@@ -170,6 +171,9 @@ function checkNode(
   if (problems.length === before && (type === 'slider' || type === 'stepper')) {
     checkRange(type, node, path, problems)
   }
+  if (problems.length === before && type === 'picker') {
+    checkPicker(node, path, problems)
+  }
   if (type === 'button' && node.iconOnly === true && node.icon === undefined) {
     problems.push(`${path}.icon: required with iconOnly`)
   }
@@ -236,6 +240,80 @@ function checkRange(
     problems.push(
       `${path}.value: ${value} is outside ${min === undefined ? '-inf' : min}..${max === undefined ? 'inf' : max}`,
     )
+  }
+}
+
+/** The most options a picker holds. */
+export const PICKER_MAX_OPTIONS = 100
+/** The most values the range form of a picker has. */
+export const PICKER_MAX_VALUES = 1000
+
+/** The props of the range form of a picker, which the options form does not take. */
+const PICKER_RANGE_PROPS = ['min', 'max', 'step', 'minDigits', 'unit']
+
+/** The rules of `picker` that involve more than one prop. */
+function checkPicker(node: Record<string, unknown>, path: string, problems: string[]): void {
+  const value = node.value as string
+  if (Array.isArray(node.options)) {
+    const extra = PICKER_RANGE_PROPS.filter(name => node[name] !== undefined && node[name] !== null)
+    for (const name of extra) {
+      problems.push(`${path}.${name}: not allowed beside options`)
+    }
+    const options = node.options as { id: string }[]
+    if (options.length < 1 || options.length > PICKER_MAX_OPTIONS) {
+      problems.push(
+        `${path}.options: ${options.length} options; 1 to ${PICKER_MAX_OPTIONS} are allowed`,
+      )
+    } else if (!options.some(option => option.id === value)) {
+      problems.push(`${path}.value: ${JSON.stringify(value)} matches no option id`)
+    }
+    return
+  }
+  const min = typeof node.min === 'number' ? node.min : undefined
+  const max = typeof node.max === 'number' ? node.max : undefined
+  if (min === undefined && max === undefined) {
+    problems.push(`${path}: neither options nor min and max are set`)
+    return
+  }
+  if (min === undefined || max === undefined) {
+    problems.push(
+      `${path}.${min === undefined ? 'min' : 'max'}: required with ${min === undefined ? 'max' : 'min'}`,
+    )
+    return
+  }
+  if (!(min < max)) {
+    problems.push(`${path}.min: ${min} is not below max ${max}`)
+    return
+  }
+  const range = pickerRange({
+    min,
+    max,
+    step: typeof node.step === 'number' ? node.step : undefined,
+  })
+  const step = range.step
+  if (!(step > 0)) {
+    problems.push(`${path}.step: ${step} is not above 0`)
+    return
+  }
+  if (step < MIN_STEP) {
+    problems.push(`${path}.step: ${step} is below the smallest step ${MIN_STEP}`)
+    return
+  }
+  if (step > max - min) {
+    problems.push(`${path}.step: ${step} is larger than the range ${max - min}`)
+    return
+  }
+  const values = (highestIndex(range) ?? 0) + 1
+  if (values > PICKER_MAX_VALUES) {
+    problems.push(
+      `${path}.step: ${step} makes ${values} values; at most ${PICKER_MAX_VALUES} are allowed`,
+    )
+  }
+  const number = parseDecimal(value)
+  if (number === undefined) {
+    problems.push(`${path}.value: ${JSON.stringify(value)} is not a plain decimal number`)
+  } else if (number < min || number > max) {
+    problems.push(`${path}.value: ${value} is outside ${min}..${max}`)
   }
 }
 

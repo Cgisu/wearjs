@@ -19,11 +19,34 @@ const treeOf = (body: unknown[]): TreeNode =>
 const warningsAt = (tree: TreeNode, p: string) => nodeWarnings(findNode(tree, p)!)
 
 describe('node warnings', () => {
-  it('finds no platform warning in the fixture that covers every node type', () => {
+  it('finds in the fixture that covers every node type one platform warning: wrap of a picker', () => {
     const found = treeWarnings(buildTree(allNodes))
-    for (const list of found.values()) {
-      expect(list.filter(warning => warning.kind === 'platform')).toEqual([])
-    }
+    const platform = [...found.entries()].flatMap(([path, list]) =>
+      list.filter(warning => warning.kind === 'platform').map(warning => [path, warning.prop]),
+    )
+    expect(platform).toEqual([['body.k:minutes', 'wrap']])
+    expect(found.get('body.k:minutes')?.[0].message).toBe(
+      '"wrap" is honoured on Wear OS only; watchOS ignores it.',
+    )
+  })
+
+  it('marks the value of a picker that is not the id of an option', () => {
+    const options = [
+      { id: 'run', label: 'Run' },
+      { id: 'swim', label: 'Swim' },
+    ]
+    const tree = treeOf([
+      { type: 'picker', label: 'Sport', options, value: 'walk', onChange: 'h1' },
+      { type: 'picker', label: 'Sport', options, value: 'run', onChange: 'h2' },
+    ])
+    expect(warningsAt(tree, 'body.0')).toEqual([
+      {
+        kind: 'platform',
+        prop: 'value',
+        message: '"walk" matches no option id; watchOS and Wear OS show the first option.',
+      },
+    ])
+    expect(warningsAt(tree, 'body.1')).toEqual([])
   })
 
   it('marks a node type that is not in the schema as drawn by neither platform', () => {
@@ -124,7 +147,7 @@ describe('node warnings', () => {
       .filter(([, spec]) => spec.interactive && 'label' in spec.props)
       .map(([type]) => type)
       .sort()
-    expect(labelled).toEqual(['button', 'chip', 'slider', 'stepper', 'toggle'])
+    expect(labelled).toEqual(['button', 'chip', 'picker', 'slider', 'stepper', 'toggle'])
   })
 
   it('keys tree warnings by path and summarises them in one line', () => {

@@ -3,7 +3,7 @@ import { PREVIEW_CSS } from './css'
 import { BACK_HANDLER, renderPreview } from './render'
 import { rowPlan } from './layout'
 import type { PreviewOptions } from './devices'
-import type { PreviewAction, PreviewNode } from './vnode'
+import type { PreviewAction, PreviewNode, PreviewWheel } from './vnode'
 
 const STYLE_ATTR = 'data-wear-preview-style'
 
@@ -50,11 +50,21 @@ const applyStyle = (el: HTMLElement, css: string): void => {
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const SVG_TAGS = new Set(['svg', 'circle', 'path'])
 
-const build = (
-  doc: Document,
-  node: PreviewNode,
-  onActivate: (action: PreviewAction) => void,
-): Element => {
+/** What the elements of a frame call back into the mount. */
+interface Hooks {
+  activate(action: PreviewAction): void
+  /** Makes an element with three children a turnable wheel. */
+  wheel(el: HTMLElement, wheel: PreviewWheel): void
+  /** Opens the surface of the picker at a payload path. */
+  open(path: string): void
+  /** Sends the choice of the open surface and closes it. */
+  confirm(): void
+  /** Closes the open surface without an action. */
+  close(): void
+}
+
+const build = (doc: Document, node: PreviewNode, hooks: Hooks): Element => {
+  const onActivate = (action: PreviewAction): void => hooks.activate(action)
   const el = SVG_TAGS.has(node.tag)
     ? doc.createElementNS(SVG_NS, node.tag)
     : doc.createElement(node.tag)
@@ -93,8 +103,21 @@ const build = (
       }
     })
   }
+  const opens = node.opens
+  if (opens !== undefined) {
+    el.addEventListener('click', () => hooks.open(opens))
+  }
+  if (node.confirms) {
+    el.addEventListener('click', () => hooks.confirm())
+  }
+  if (node.closes) {
+    el.addEventListener('click', () => hooks.close())
+  }
   for (const child of node.children) {
-    el.appendChild(build(doc, child, onActivate))
+    el.appendChild(build(doc, child, hooks))
+  }
+  if (node.wheel) {
+    hooks.wheel(el as HTMLElement, node.wheel)
   }
   return el
 }
@@ -150,6 +173,10 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
   let current: PreviewOptions = { ...options }
   let last: RenderPayload | undefined
   let shownDepth = 0
+  /** The open surface of a picker: its payload path and level. */
+  let surface: { path: string; depth: number } | null = null
+  /** The value of each wheel the user has turned, by wheel id. */
+  const holds = new Map<string, string>()
   let highlighted: string | null = null
   const scrollByDepth = new Map<number, number>()
   const listeners = new Set<(action: ActionPayload) => void>()
@@ -185,6 +212,109 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
     }
   }
 
+  /** The index a wheel shows: the value the user holds, else the payload's. */
+  const shownIndex = (wheel: PreviewWheel): number => {
+    const hold = holds.get(wheel.id)
+    const held = hold === undefined ? -1 : wheel.values.indexOf(hold)
+    return held >= 0 ? held : (wheel.index ?? 0)
+  }
+
+  const showWheel = (el: HTMLElement, wheel: PreviewWheel, k: number): void => {
+    const count = wheel.texts.length
+    const at = (i: number): string =>
+      wheel.wrap ? wheel.texts[((i % count) + count) % count] : (wheel.texts[i] ?? '')
+    const rows = el.children
+    if (rows.length < 3 || count === 0) return
+    rows[0].textContent = at(k - 1)
+    rows[1].textContent = wheel.texts[k]
+    rows[2].textContent = at(k + 1)
+    if (el.getAttribute('role') === 'spinbutton') {
+      el.setAttribute('aria-valuenow', wheel.values[k])
+      el.setAttribute('aria-valuetext', wheel.texts[k])
+    }
+  }
+
+  /** The wheels of the open surface, as the latest draw made them. */
+  let surfaceWheels: PreviewWheel[] = []
+
+  const closeSurface = (): void => {
+    if (!surface) return
+    holds.clear()
+    surfaceWheels = []
+    surface = null
+  }
+
+  /**
+   * A wheel of the open surface: the arrow keys, the mouse wheel and a click
+   * on the previous or next value move it one value. A wheel the user turned
+   * keeps its value until the confirm button sends it or the surface closes.
+   */
+  const attachWheel = (el: HTMLElement, wheel: PreviewWheel): void => {
+    surfaceWheels.push(wheel)
+    showWheel(el, wheel, shownIndex(wheel))
+    const move = (delta: number): void => {
+      const count = wheel.values.length
+      if (count < 2) return
+      const from = shownIndex(wheel)
+      const to = wheel.wrap
+        ? (((from + delta) % count) + count) % count
+        : Math.min(count - 1, Math.max(0, from + delta))
+      if (to === from) return
+      holds.set(wheel.id, wheel.values[to])
+      showWheel(el, wheel, to)
+    }
+    el.addEventListener('keydown', event => {
+      const key = (event as KeyboardEvent).key
+      if (key === 'ArrowUp' || key === 'ArrowDown') {
+        event.preventDefault()
+        event.stopPropagation()
+        move(key === 'ArrowUp' ? -1 : 1)
+      }
+    })
+    el.addEventListener(
+      'wheel',
+      event => {
+        const delta = (event as WheelEvent).deltaY
+        if (delta !== 0) {
+          event.preventDefault()
+          move(delta < 0 ? -1 : 1)
+        }
+      },
+      { passive: false },
+    )
+    const rows = el.children
+    if (rows.length >= 3) {
+      rows[0].addEventListener('click', () => move(-1))
+      rows[2].addEventListener('click', () => move(1))
+    }
+  }
+
+  const hooks: Hooks = {
+    activate: action => emit(action.handlerId, action.value),
+    wheel: attachWheel,
+    open: path => {
+      surface = { path, depth: last?.depth ?? 0 }
+      draw()
+      const wheel = root.querySelector('.wear-surface .wear-wheel') as HTMLElement | null
+      wheel?.focus()
+    },
+    confirm: () => {
+      if (!surface) return
+      // One action for each wheel of the surface that does not rest on its payload's value.
+      for (const wheel of surfaceWheels) {
+        if (wheel.values.length === 0) continue
+        const resting = shownIndex(wheel)
+        if (resting !== wheel.index) emit(wheel.handlerId, wheel.values[resting])
+      }
+      closeSurface()
+      draw()
+    },
+    close: () => {
+      closeSurface()
+      draw()
+    },
+  }
+
   const draw = (): void => {
     if (!last) {
       return
@@ -194,8 +324,13 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
       scrollByDepth.set(shownDepth, screen.scrollTop)
     }
     shownDepth = last.depth ?? 0
-    const tree = renderPreview(last, current)
-    const frame = build(doc, tree, action => emit(action.handlerId, action.value))
+    // A surface belongs to its level and its picker: another level, or a
+    // payload without the picker, closes it without an action.
+    if (surface && surface.depth !== shownDepth) closeSurface()
+    const tree = renderPreview(last, current, surface ? { surface: surface.path } : {})
+    surfaceWheels = []
+    const frame = build(doc, tree, hooks)
+    if (surface && !frame.querySelector('.wear-surface')) closeSurface()
     // A redraw replaces every element; keep the keyboard on the control that had it.
     const active = doc.activeElement
     const focused = active && root.contains(active) ? active.getAttribute('data-wear-focus') : null
@@ -267,6 +402,10 @@ export const mountPreview = (container: HTMLElement, options: PreviewOptions): P
       const cancel = cancelPicker
       stopPicking()
       cancel?.()
+    } else if (surface) {
+      // Back closes an open surface first, as on the watch.
+      closeSurface()
+      draw()
     } else if (last?.canGoBack) {
       emit(BACK_HANDLER)
     }

@@ -18,6 +18,8 @@ describe('builder shapes', () => {
     expect(shapes.get('metric')).toEqual({ positional: [], hasProps: true })
     expect(shapes.get('spacer')).toEqual({ positional: [], hasProps: true })
     expect(shapes.get('divider')).toEqual({ positional: [], hasProps: true })
+    // A props object named by its type, such as the picker's union of forms.
+    expect(shapes.get('picker')).toEqual({ positional: [], hasProps: true })
   })
 
   it('reads a declaration file the same way', () => {
@@ -64,6 +66,15 @@ describe('generated snippets', () => {
     const chip = snippets['wear.js WChip']?.body.join('\n') ?? ''
     expect(chip).toContain("label: '${1:label}'")
     expect(chip).toContain('onTap: ${4:() => {\\}}')
+  })
+
+  it('writes the options form of WPicker, without the props of the range', () => {
+    const picker = snippets['wear.js WPicker']?.body.join('\n') ?? ''
+    expect(picker).toContain("options: [{ id: '")
+    expect(picker).toContain('onChange: ')
+    for (const name of ['min', 'max', 'step', 'minDigits', 'unit']) {
+      expect(picker).not.toContain(`${name}:`)
+    }
   })
 
   it('offers every icon name as a choice for WIcon and for the icon prop of WButton', () => {

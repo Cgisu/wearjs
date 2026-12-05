@@ -105,6 +105,22 @@ export const PREVIEW_CSS = `
 .wear-slider-track:focus-visible, .wear-stepper-value:focus-visible { outline: 2px solid var(--wear-accent); }
 .wear-slider-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--wear-c, var(--wear-accent)); border-radius: 999px; }
 .wear-stepper-value { flex: 1; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; outline-offset: 2px; }
+.wear-picker { display: flex; flex-direction: column; width: 100%; padding: 4px 0; text-align: left; }
+.wear-picker-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wear-wheel { display: flex; flex-direction: column; align-items: center; width: 100%; border-radius: 12px; background: var(--wear-fill); padding: 2px 0; outline-offset: 2px; cursor: ns-resize; user-select: none; }
+.wear-wheel:focus-visible, .wear-wheel:focus { outline: 2px solid var(--wear-accent); }
+.wear-wheel-row { min-height: 1.3em; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wear-wheel-prev, .wear-wheel-next { font-size: 12px; color: var(--wear-muted); cursor: pointer; }
+.wear-wheel-current { font-size: 20px; font-weight: 600; }
+.wear-picker-field { display: flex; flex-direction: column; width: 100%; padding: 8px 16px; border-radius: 24px; background: #16181c; text-align: center; }
+.wear-picker-field[disabled] { opacity: 0.5; cursor: default; }
+.wear-picker-field-value { font-size: 12px; color: var(--wear-muted); }
+.wear-surface { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; background: #000; }
+.wear-surface .wear-wheel { background: transparent; }
+.wear-surface .wear-wheel-current { font-size: 28px; }
+.wear-surface-label { font-size: 12px; color: var(--wear-muted); }
+.wear-device .wear-surface-confirm { width: 36px; height: 36px; border-radius: 50%; padding: 0; text-align: center; font-size: 18px; line-height: 36px; background: var(--wear-accent); color: #04120a; }
+.wear-device .wear-surface-close { position: absolute; top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 50%; padding: 0; text-align: center; font-size: 18px; line-height: 28px; background: rgba(60, 60, 64, 0.85); }
 .wear-chip-row { display: flex; gap: 6px; }
 .wear-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 6px 12px; border-radius: 999px; background: var(--wear-fill); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .wear-chip-selected { background: var(--wear-accent); color: #04120a; }
@@ -180,6 +196,10 @@ export const PREVIEW_CSS = `
 .wear-skin-watchos .wear-chip-row { overflow-x: auto; scrollbar-width: none; }
 .wear-skin-watchos .wear-chip-row::-webkit-scrollbar { display: none; }
 .wear-skin-watchos .wear-slider, .wear-skin-watchos .wear-stepper { text-align: left; }
+.wear-skin-watchos .wear-picker-field { align-items: flex-start; padding: 8px 14px; border-radius: 16px; background: var(--wear-fill); text-align: left; }
+.wear-skin-watchos .wear-picker-field-label { font-size: 11px; color: var(--wear-muted); }
+.wear-skin-watchos.wear-device .wear-surface-confirm { width: 100%; border-radius: 999px; background: var(--wear-fill); color: inherit; }
+.wear-skin-watchos .wear-picker-field-value { font-size: 15px; font-weight: 600; color: inherit; }
 
 /* Wear OS: round screen, Roboto-style stack, chips, centered content. */
 .wear-skin-wearos {

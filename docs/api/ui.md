@@ -6,11 +6,11 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 ## Contents
 
-- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
+- Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
 - Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -101,6 +101,15 @@ Parse the string a renderer sent for a control with this range. Throws when
 the text is not a plain decimal, or the number lies outside the bounds
 (beyond a tolerance of 1e-9, relative); otherwise returns the nearest grid
 value, so `"0.30000000000000004"` on a 0.1 grid is 0.3.
+
+### `pickerRange`
+
+```ts
+function pickerRange(node: { min: number; max: number; step?: number }): StepRange
+```
+
+The grid of the range form of a picker: anchored at `min`, from `min` to
+`max`, with a step of 1 when none is given.
 
 ### `sliderRange`
 
@@ -224,6 +233,16 @@ function WMetric(props: {
 ```
 
 A labelled value with an optional unit; a number `value` is converted to a string.
+
+### `WPicker`
+
+```ts
+function WPicker(props: PickerProps): AuthoredPicker
+```
+
+One value chosen with the platform's picker: one of `options`, whose
+`onChange` receives the option id, or a number from `min` to `max`, whose
+`onChange` receives a number on the grid. `label` names the value.
 
 ### `WProgressRing`
 
@@ -584,6 +603,17 @@ interface AuthoredList extends Omit<ListNode, 'onSelect'> {
 }
 ```
 
+### `AuthoredPicker`
+
+```ts
+interface AuthoredPicker extends Omit<PickerNode, 'onChange'> {
+  onChange: OptionChangeHandler | NumberChangeHandler
+}
+```
+
+A picker with its handler: it receives the option id in the options form
+and a number on the grid in the range form.
+
 ### `AuthoredRow`
 
 ```ts
@@ -825,6 +855,54 @@ Props every body node may carry.
   it moves, keeps its place in the scroll and keeps its transient state.
   1 to 64 characters, unique among the nodes of one body. Optional; a node
   without one is identified by its position.
+
+### `PickerNode`
+
+```ts
+interface PickerNode extends NodeBase {
+  type: 'picker'
+  label: string
+  options?: PickerOption[]
+  min?: number
+  max?: number
+  step?: number
+  minDigits?: number
+  unit?: string
+  value: string
+  wrap?: boolean
+  onChange: string
+}
+```
+
+One value chosen from `options`, or a number from `min` to `max` on a grid
+of whole steps from `min` (see `stepping.ts`). A picker takes one form
+only. Each renderer draws a field that opens the picker: watchOS SwiftUI's
+wheel picker in a sheet, Wear OS the Wear Material picker on a surface of
+its own. Each renderer sends one action per choice.
+
+- `label`: Names the value: shown with the picker and read by assistive technology.
+- `options`: Options form: the choices in order, 1 to 100.
+- `min`: Range form: the lowest value; required with `max`.
+- `max`: Range form: the highest value; required with `min`.
+- `step`: Range form: the distance between values; 1 when omitted.
+- `minDigits`: Range form: the least number of whole digits shown, padded with zeros; 1 to 4.
+- `unit`: Range form: shown after the value.
+- `value`: The id of the chosen option, or the number as plain decimal text.
+- `wrap`: The values form a cycle; the Wear OS picker repeats them, the watchOS shell does not read it.
+- `onChange`: Handler id; native sends the chosen option id, or the number as plain decimal text.
+
+### `PickerOption`
+
+```ts
+interface PickerOption {
+  id: string
+  label: string
+}
+```
+
+One choice of a picker.
+
+- `id`: Sent back as the action value when the option is chosen; unique within the picker.
 
 ### `ProgressRingNode`
 
@@ -1143,6 +1221,7 @@ type AuthoredBodyNode =
   | AuthoredSlider
   | AuthoredStepper
   | AuthoredChip
+  | AuthoredPicker
 ```
 
 ### `BodyNode`
@@ -1166,6 +1245,7 @@ type BodyNode =
   | SliderNode
   | StepperNode
   | ChipNode
+  | PickerNode
 ```
 
 ### `ButtonRole`
@@ -1242,6 +1322,44 @@ type NumberChangeHandler = (value: number) => void
 ```
 
 Receives the new value of a slider or stepper, already parsed and snapped to the step grid.
+
+### `OptionChangeHandler`
+
+```ts
+type OptionChangeHandler = (id: string) => void
+```
+
+Receives the id of the option a picker's user chose; only ids of the picker's options arrive.
+
+### `PickerProps`
+
+```ts
+type PickerProps =
+  | (PickerCommon & {
+      options: PickerOption[]
+      value: string
+      onChange: OptionChangeHandler
+      min?: never
+      max?: never
+      step?: never
+      minDigits?: never
+      unit?: never
+    })
+  | (PickerCommon & {
+      min: number
+      max: number
+      step?: number
+      minDigits?: number
+      unit?: string
+      value: number
+      onChange: NumberChangeHandler
+      options?: never
+    })
+```
+
+The props of `WPicker`: the options form, with an option id as value, or
+the range form, with a number. The forms do not mix: options with a
+number handler, or `min` beside `options`, do not compile.
 
 ### `RouteParams`
 

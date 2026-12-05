@@ -99,7 +99,7 @@ describe('Wear OS stack mirroring', () => {
     const surface = screen.slice(screen.indexOf('private fun RenderSurface('))
     expect(surface.indexOf('BackHandler { model.closeSurface() }')).toBeGreaterThan(0)
     expect(screen.indexOf('BackHandler(enabled = depth > 0)')).toBeLessThan(
-      screen.indexOf('RenderSurface(open, model)'),
+      screen.indexOf('RenderSurface(open, payload, model)'),
     )
     // Under the surface the box shows the same level, not the one below.
     expect(screen).toContain('val level = if (isBackground && open == null) depth - 1 else depth')

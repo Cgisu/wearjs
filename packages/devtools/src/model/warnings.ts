@@ -116,13 +116,25 @@ export function nodeWarnings(node: TreeNode): NodeWarning[] {
     }
   }
   warnings.push(...platformPropWarnings(reference, node.props))
+  if (node.type === 'picker' && Array.isArray(node.props.options)) {
+    const ids = node.props.options.map(option =>
+      typeof option === 'object' && option !== null ? (option as { id?: unknown }).id : undefined,
+    )
+    if (ids.length > 0 && ids.indexOf(node.props.value) < 0) {
+      warnings.push({
+        kind: 'platform',
+        prop: 'value',
+        message: `${JSON.stringify(node.props.value)} matches no option id; ${renderers} show the first option.`,
+      })
+    }
+  }
   const label = specs.get('label')
   if (reference.interactive && label?.kind === 'string' && blank(node.props.label)) {
     warnings.push({
       kind: 'accessibility',
       prop: 'label',
       message: `No label: VoiceOver and TalkBack have no name to read for this ${
-        node.type === 'listItem' ? 'row' : node.type
+        node.type === 'listItem' ? 'row' : node.type === 'pickerOption' ? 'option' : node.type
       }.`,
     })
   }

@@ -14,6 +14,8 @@ import type {
   ListItem,
   ListNode,
   MetricNode,
+  PickerNode,
+  PickerOption,
   ProgressRingNode,
   RowAlignment,
   RowArrangement,
@@ -29,6 +31,7 @@ import type {
   TextRole,
   ToggleNode,
 } from './schema/nodes'
+import { formatNumber } from './stepping'
 
 /**
  * DSL builders produce "authored" nodes: identical to schema nodes except
@@ -41,6 +44,8 @@ export type TapHandler = () => void
 export type ChangeHandler = (value: boolean) => void
 /** Receives the new value of a slider or stepper, already parsed and snapped to the step grid. */
 export type NumberChangeHandler = (value: number) => void
+/** Receives the id of the option a picker's user chose; only ids of the picker's options arrive. */
+export type OptionChangeHandler = (id: string) => void
 
 export interface AuthoredList extends Omit<ListNode, 'onSelect'> {
   onSelect?: SelectHandler
@@ -65,6 +70,49 @@ export interface AuthoredStepper extends Omit<StepperNode, 'onChange'> {
 export interface AuthoredChip extends Omit<ChipNode, 'onTap'> {
   onTap: TapHandler
 }
+
+/**
+ * A picker with its handler: it receives the option id in the options form
+ * and a number on the grid in the range form.
+ */
+export interface AuthoredPicker extends Omit<PickerNode, 'onChange'> {
+  onChange: OptionChangeHandler | NumberChangeHandler
+}
+
+/** The props every picker takes. */
+interface PickerCommon {
+  label: string
+  /** The values form a cycle; honoured on Wear OS only. */
+  wrap?: boolean
+  key?: string
+}
+
+/**
+ * The props of `WPicker`: the options form, with an option id as value, or
+ * the range form, with a number. The forms do not mix: options with a
+ * number handler, or `min` beside `options`, do not compile.
+ */
+export type PickerProps =
+  | (PickerCommon & {
+      options: PickerOption[]
+      value: string
+      onChange: OptionChangeHandler
+      min?: never
+      max?: never
+      step?: never
+      minDigits?: never
+      unit?: never
+    })
+  | (PickerCommon & {
+      min: number
+      max: number
+      step?: number
+      minDigits?: number
+      unit?: string
+      value: number
+      onChange: NumberChangeHandler
+      options?: never
+    })
 
 /** A card whose children are authored nodes (serialized recursively). */
 export interface AuthoredCard extends Omit<CardNode, 'body'> {
@@ -99,6 +147,7 @@ export type AuthoredBodyNode =
   | AuthoredSlider
   | AuthoredStepper
   | AuthoredChip
+  | AuthoredPicker
 
 export interface AuthoredScreen extends Omit<ScreenNode, 'body'> {
   body: AuthoredBodyNode[]
@@ -322,5 +371,23 @@ export const chip = (props: {
   onTap: TapHandler
   key?: string
 }): AuthoredChip => withText<AuthoredChip>({ type: 'chip', ...props }, ['label', 'key'])
+
+/**
+ * One value chosen from `options`, or a number from `min` to `max` on a grid
+ * of whole steps. In the range form the value is written as plain decimal
+ * text, and a value that is not finite becomes `min`.
+ */
+export const picker = (props: PickerProps): AuthoredPicker => {
+  const node: AuthoredPicker = { type: 'picker', ...(props as Omit<AuthoredPicker, 'type'>) }
+  if (Array.isArray(props.options)) {
+    node.options = props.options.map(option =>
+      withText<PickerOption>({ ...option }, ['id', 'label']),
+    )
+    node.value = String(props.value)
+  } else {
+    node.value = formatNumber(finiteOr(props.value, finiteOr(props.min, 0)))
+  }
+  return withText<AuthoredPicker>(node, ['label', 'unit', 'key'])
+}
 
 export type BodyNodes = BodyNode[]

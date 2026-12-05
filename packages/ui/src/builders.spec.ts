@@ -7,6 +7,7 @@ import {
   image,
   list,
   metric,
+  picker,
   progressRing,
   row,
   screen,
@@ -41,6 +42,8 @@ describe('builders', () => {
       slider({ value: 0.5, label: n, onChange: noop }),
       stepper({ value: 1, label: n, unit: n, onChange: noop }),
       chip({ label: n, onTap: noop }),
+      picker({ label: n, options: [{ id: n, label: n }], value: n, onChange: noop }),
+      picker({ label: n, min: 0, max: 50, unit: n, value: 42, onChange: noop }),
     ]
     const tree = serializeScreen(screen({ title: n, body: nodes }), new HandlerRegistry())
     expect(validatePayload(renderPayload(tree, false, 1, 0))).toEqual([])
@@ -76,6 +79,57 @@ describe('builders', () => {
     expect(stepper({ value, onChange: noop }).value).toBe(0)
   })
 
+  describe('picker', () => {
+    const noop = () => undefined
+
+    it('writes the number of the range form as plain decimal text', () => {
+      expect(
+        picker({ label: 'Weight', min: 40, max: 120, step: 0.5, value: 72.5, onChange: noop }),
+      ).toEqual({
+        type: 'picker',
+        label: 'Weight',
+        min: 40,
+        max: 120,
+        step: 0.5,
+        value: '72.5',
+        onChange: noop,
+      })
+      expect(
+        picker({ label: 'L', min: 0, max: 1, step: 0.1, value: 0.1 * 3, onChange: noop }).value,
+      ).toBe('0.3')
+      expect(picker({ label: 'L', min: -5, max: 5, value: -0, onChange: noop }).value).toBe('0')
+    })
+
+    it.each([NaN, Infinity, -Infinity])('puts a range with value %p at min', value => {
+      expect(picker({ label: 'L', min: 3, max: 9, value, onChange: noop }).value).toBe('3')
+    })
+
+    it('keeps the options form as given, with ids and labels as text', () => {
+      const node = picker({
+        label: 'Sport',
+        options: [
+          { id: 'run', label: 'Run' },
+          { id: n, label: n },
+        ],
+        value: 'run',
+        wrap: false,
+        onChange: noop,
+      })
+      expect(node).toEqual({
+        type: 'picker',
+        label: 'Sport',
+        options: [
+          { id: 'run', label: 'Run' },
+          { id: '42', label: '42' },
+        ],
+        value: 'run',
+        wrap: false,
+        onChange: noop,
+      })
+      expect(Object.keys(node)).not.toContain('min')
+    })
+  })
+
   describe('key', () => {
     const noop = () => undefined
     // One call per node type, each with the key `k`.
@@ -97,6 +151,7 @@ describe('builders', () => {
       slider: () => slider({ value: 0.5, onChange: noop, key: 'k' }),
       stepper: () => stepper({ value: 1, onChange: noop, key: 'k' }),
       chip: () => chip({ label: 'C', onTap: noop, key: 'k' }),
+      picker: () => picker({ label: 'P', min: 0, max: 9, value: 1, onChange: noop, key: 'k' }),
     }
 
     it('is passed through by the builder of every body node type', () => {

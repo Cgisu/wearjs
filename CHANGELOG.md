@@ -610,6 +610,31 @@ params?)` answers with an entry of a plugin's failure table, checked with
   once, and a simulated `workout` event becomes the state `getWorkout()`
   answers. The Wear OS emulator check has a step that pauses and resumes a
   synthetic workout and reads `getWorkout()` before, during and after it.
+- `@wearjs/ui`: the `picker` node (`WPicker`) chooses one value with the
+  platform's picker: one of `options` (`{ id, label }`, 1 to
+  100), whose `onChange` receives the option id, or a number from `min` to
+  `max` on a grid of `step` (1 when omitted, at most 1000 values), whose
+  `onChange` receives a number. `value` travels as the option id or as plain
+  decimal text; `minDigits` pads the whole part when it is shown and `unit`
+  follows it, and neither changes the value. `label` is required. One action
+  is sent per choice: a field in the screen opens the picker, whose confirm
+  button sends the action. On watchOS it opens SwiftUI's wheel picker in a
+  sheet, with no focus handling and no crown handler of the shell's own, and
+  the sheet's close button closes it without an action; on Wear OS it opens
+  the Wear Material picker on a surface of the renderer's own, and back and
+  the swipe close it without one. No action is sent for the value the
+  payload already holds. `wrap` sets the
+  Wear OS picker's `repeatItems`; the watchOS shell does not read it, and
+  the schema records the prop as Wear OS only. The registry drops an id that is not an
+  option and snaps a number to the grid; `validatePayload` checks the form,
+  the options, the range and the value. A row cannot hold a picker. In the
+  preview each skin draws a field that opens a surface with a wheel, turned
+  by the arrow keys, the mouse wheel and a click on a neighbouring value;
+  Escape closes the surface first, and the watchOS skin has the sheet's
+  close button. The inspector lists the
+  options as rows that send their id, gives the range form a number input,
+  and warns about a value that is not an option. A session file saved
+  without app data keeps a picker's value valid. The schema version stays 1.
 - `@wearjs/ui/schema`: a prop spec can name the platforms whose renderers
   honour it (`platforms`, by `Platform`). The generated reference adds the
   platforms after the prop's description, the inspector shows them beside

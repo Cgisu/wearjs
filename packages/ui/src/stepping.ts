@@ -1,8 +1,9 @@
 /**
- * The number rules of `slider` and `stepper`. Renderers send a number as a
- * decimal string (actions carry strings); this module is the one place the JS
- * side turns that string back into a number, and the formulas the shells and
- * the preview implement are written here so a test can pin each copy to them.
+ * The number rules of `slider`, `stepper` and the range form of `picker`.
+ * Renderers send a number as a decimal string (actions carry strings); this
+ * module is the one place the JS side turns that string back into a number,
+ * and the formulas the shells and the preview implement are written here so
+ * a test can pin each copy to them.
  *
  * Grid. A control has an anchor and a step; its values are `anchor + k * step`
  * for whole `k`.
@@ -16,6 +17,8 @@
  *   developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable
  * - stepper: the anchor is `min` when there is one, otherwise the `value` of
  *   the render. A missing bound leaves that side unbounded.
+ * - picker: the anchor is `min`, the step 1 by default, and the values run
+ *   from `min` to the last grid value at or below `max`, as for a slider.
  *
  * Drift. `3 * 0.1` is 0.30000000000000004, so a grid value is rounded to the
  * decimals of the anchor and the step (at most 9) before it is used or sent.
@@ -85,6 +88,19 @@ export function stepperRange(node: {
 }): StepRange {
   return {
     anchor: node.min === undefined ? node.value : node.min,
+    min: node.min,
+    max: node.max,
+    step: node.step === undefined ? 1 : node.step,
+  }
+}
+
+/**
+ * The grid of the range form of a picker: anchored at `min`, from `min` to
+ * `max`, with a step of 1 when none is given.
+ */
+export function pickerRange(node: { min: number; max: number; step?: number }): StepRange {
+  return {
+    anchor: node.min,
     min: node.min,
     max: node.max,
     step: node.step === undefined ? 1 : node.step,

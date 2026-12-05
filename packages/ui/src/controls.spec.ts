@@ -12,6 +12,7 @@ import {
   indexOfValue,
   parseDecimal,
   parseStepValue,
+  pickerRange,
   sliderRange,
   stepperRange,
   valueAtIndex,
@@ -259,6 +260,23 @@ describe('stepper grid', () => {
     expect(highestIndex(range)).toBe(2)
     expect(parseStepValue('10', range)).toBe(8)
     expect(parseStepValue('8', range)).toBe(8)
+  })
+})
+
+describe('picker grid', () => {
+  it('anchors at min with a step of 1 by default', () => {
+    expect(pickerRange({ min: 0, max: 59 })).toEqual({ anchor: 0, min: 0, max: 59, step: 1 })
+    expect(highestIndex(pickerRange({ min: 0, max: 59 }))).toBe(59)
+    expect(highestIndex(pickerRange({ min: 40, max: 120.5, step: 0.5 }))).toBe(161)
+  })
+
+  it('snaps what a renderer sends and keeps it inside the range', () => {
+    const range = pickerRange({ min: -5, max: 5, step: 0.5 })
+    expect(valueAtIndex(range, 9)).toBe(-0.5)
+    expect(parseStepValue('0.24', range)).toBe(0)
+    expect(parseStepValue('0.26', range)).toBe(0.5)
+    expect(() => parseStepValue('5.5', range)).toThrow()
+    expect(parseStepValue('10', pickerRange({ min: 0, max: 10, step: 3 }))).toBe(9)
   })
 })
 

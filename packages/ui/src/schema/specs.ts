@@ -545,6 +545,79 @@ export const NODE_SPECS = {
       },
     },
   },
+  picker: {
+    summary:
+      "One value chosen from a list of options, or a number from min to max on a grid of whole steps, with the platform's picker. A picker takes one form only.",
+    builder: 'picker',
+    component: 'WPicker',
+    interactive: true,
+    container: false,
+    props: {
+      label: {
+        kind: 'string',
+        required: true,
+        doc: 'Names the value: shown with the picker and read by VoiceOver and TalkBack.',
+      },
+      options: {
+        kind: 'items',
+        required: false,
+        doc: 'Options form: the choices in order, 1 to 100. A picker with options takes no min, max, step, minDigits or unit.',
+        itemProps: {
+          id: {
+            kind: 'string',
+            required: true,
+            doc: 'Sent back as the action value when the option is chosen; unique within the picker.',
+          },
+          label: { kind: 'string', required: true, doc: 'Text of the option.' },
+        },
+      },
+      min: {
+        kind: 'number',
+        required: false,
+        doc: 'Range form: the lowest value, below max; required with max.',
+      },
+      max: {
+        kind: 'number',
+        required: false,
+        doc: 'Range form: the highest value; required with min.',
+      },
+      step: {
+        kind: 'number',
+        required: false,
+        doc: 'Range form: the distance between values, at least 0.000001 and at most max minus min; 1 when omitted. Values are min plus whole steps, at most 1000 of them; when the step does not divide the range the last value is the last one below max.',
+      },
+      minDigits: {
+        kind: 'number',
+        required: false,
+        integer: true,
+        range: [1, 4],
+        doc: 'Range form: the least number of whole digits shown, padded with zeros (2 shows 5 as 05). The action value is not padded.',
+      },
+      unit: { kind: 'string', required: false, doc: 'Range form: shown after the value.' },
+      value: {
+        kind: 'string',
+        required: true,
+        doc: 'The id of the chosen option, or in the range form the number as plain decimal text inside the range; the component takes a number in the range form and converts it.',
+      },
+      wrap: {
+        kind: 'boolean',
+        required: false,
+        platforms: ['wearos'],
+        doc: 'The values form a cycle, such as minutes or a compass: the Wear OS picker repeats them (repeatItems). False when omitted.',
+      },
+      onChange: {
+        kind: 'handler',
+        required: true,
+        doc: 'Handler id sent once per choice with the chosen option id, or the number as plain decimal text; the registry calls the handler only with an id of an option of the render, or with a number it parsed and snapped to the grid. The component takes a function that receives the option id or a number.',
+      },
+    },
+    differences: {
+      watchos:
+        "A field with the label and the value; a tap opens SwiftUI's wheel picker in a sheet, with no focus handling and no crown handler of the shell's own, and its confirm button sends the action. The sheet's close button closes it without one. The shell does not read wrap.",
+      wearos:
+        'A field with the label and the value; a tap opens the picker on a surface of its own, and its confirm button sends the action. Back and the swipe close the surface without one.',
+    },
+  },
 } as const satisfies Record<string, NodeSpec>
 
 export type NodeTypeName = keyof typeof NODE_SPECS

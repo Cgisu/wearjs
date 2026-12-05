@@ -615,6 +615,132 @@ private struct StepperRow: View {
   }
 }
 
+/// The height of a picker's wheel.
+private let pickerWheelHeight: CGFloat = 84
+
+/// A wheel of a picker's surface: the picker's identity (its handler id), its
+/// label, its values, the payload's value, and how a choice is sent.
+private struct SurfaceWheel {
+  let identity: String
+  let label: String
+  let column: PickerColumn
+  let value: String
+  let send: (String) -> Void
+}
+
+/// The text a picker's field shows for it: the value the payload holds, or
+/// nothing for a picker without values.
+private func pickerShown(_ column: PickerColumn, _ value: String) -> String {
+  column.count == 0 ? "" : column.text(at: column.index(of: value) ?? 0)
+}
+
+/// The field of a picker in the screen: a button with the label and, under
+/// it, the value the payload holds. A tap opens the surface (PickerSurface)
+/// in a sheet (sheet(isPresented:onDismiss:content:),
+/// watchOS 6.0+,
+/// developer.apple.com/documentation/swiftui/view/sheet(ispresented:ondismiss:content:)).
+/// A field without a wheel cannot be opened.
+private struct PickerField: View {
+  let label: String
+  let shown: String
+  let wheels: [SurfaceWheel]
+  @State private var open = false
+
+  var body: some View {
+    Button {
+      open = true
+    } label: {
+      VStack(alignment: .leading, spacing: 1) {
+        Text(label).font(.caption2).foregroundStyle(.secondary)
+        Text(shown).fontWeight(.semibold)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .disabled(wheels.isEmpty)
+    .accessibilityIdentifier("wear-picker:" + label)
+    .sheet(isPresented: $open) {
+      PickerSurface(label: label, wheels: wheels) { open = false }
+    }
+  }
+}
+
+/// The surface of a picker, in the sheet its field opens: the label, the
+/// wheel and a confirm button. Each wheel is SwiftUI's Picker in the wheel
+/// style (Picker and WheelPickerStyle, watchOS 6.0+,
+/// developer.apple.com/documentation/swiftui/pickerstyle/wheel) over the
+/// indices of its values (PickerColumn), its label kept as the accessible
+/// name (labelsHidden,
+/// developer.apple.com/documentation/swiftui/view/labelshidden()). The shell
+/// attaches no focus handling and no crown handler to the wheels, and does not
+/// read `wrap`. The surface keeps each wheel's value, from the payload's at
+/// the opening on, so a render that arrives while the sheet is open does not
+/// move a wheel; when a render changes a picker's values, its wheel keeps its
+/// value by id or by number. Confirm sends one action for each wheel whose
+/// resting value is not the payload's, with the handlers and render of the
+/// latest payload, and closes the sheet; the sheet's own close button closes
+/// it without an action.
+private struct PickerSurface: View {
+  let label: String
+  let wheels: [SurfaceWheel]
+  let close: () -> Void
+  /// The value of each wheel, by the wheel's identity; set once per opening.
+  @State private var chosen: [String: String]
+
+  init(label: String, wheels: [SurfaceWheel], close: @escaping () -> Void) {
+    self.label = label
+    self.wheels = wheels
+    self.close = close
+    _chosen = State(
+      initialValue: Dictionary(
+        wheels.map { ($0.identity, $0.value) }, uniquingKeysWith: { first, _ in first }))
+  }
+
+  var body: some View {
+    VStack(spacing: 2) {
+      Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+      HStack(spacing: 2) {
+        ForEach(wheels, id: \.identity) { wheel in
+          Picker(
+            wheel.label,
+            selection: Binding(
+              get: { resting(wheel) },
+              set: { chosen[wheel.identity] = wheel.column.value(at: $0) })
+          ) {
+            ForEach(0..<wheel.column.count, id: \.self) { index in
+              Text(wheel.column.text(at: index)).tag(index)
+            }
+          }
+          .pickerStyle(.wheel)
+          .labelsHidden()
+          .frame(height: pickerWheelHeight)
+          .accessibilityIdentifier("wear-picker-surface:" + wheel.label)
+        }
+      }
+      Button {
+        confirm()
+      } label: {
+        Image(systemName: "checkmark")
+      }
+      .accessibilityIdentifier("wear-picker-confirm")
+    }
+  }
+
+  /// The index the wheel shows: its kept value, or the payload's for a wheel
+  /// that a render added while the sheet is open.
+  private func resting(_ wheel: SurfaceWheel) -> Int {
+    wheel.column.index(of: chosen[wheel.identity] ?? wheel.value) ?? 0
+  }
+
+  private func confirm() {
+    for wheel in wheels {
+      if let sent = wheel.column.sends(resting: resting(wheel), payload: wheel.value) {
+        wheel.send(sent)
+      }
+    }
+    close()
+  }
+}
+
 /// A button inside a row is a capsule.
 private struct CapsuleInRow: ViewModifier {
   let enabled: Bool
@@ -743,7 +869,7 @@ private func textAlignment(_ align: String?) -> TextAlignment {
 /// True when a node, or a node inside it, sends actions.
 private func sendsActions(_ node: BodyNode) -> Bool {
   switch node {
-  case .list, .button, .toggle, .slider, .stepper, .chip: return true
+  case .list, .button, .toggle, .slider, .stepper, .chip, .picker: return true
   case let .card(children), let .stack(children, _, _), let .row(children, _, _, _):
     return children.contains { sendsActions($0.node) }
   default: return false
@@ -1090,6 +1216,18 @@ private struct NodeView: View {
           IdentifiedNode(
             identity: "i:0", node: .chip(label: label, selected: selected, icon: icon, onTap: onTap))
         ], model: model, renderId: renderId)
+    case let .picker(label, options, lower, upper, step, minDigits, unit, value, onChange):
+      let column = PickerColumn(
+        options: options, min: lower, max: upper, step: step, minDigits: minDigits, unit: unit)
+      PickerField(
+        label: label, shown: pickerShown(column, value),
+        wheels: column.count == 0
+          ? []
+          : [
+            SurfaceWheel(
+              identity: onChange, label: label, column: column, value: value,
+              send: { model.send(handlerId: onChange, value: $0, renderId: renderId) })
+          ])
     case let .unknown(type):
       Text("unsupported: \(type)").font(.caption2).foregroundStyle(.secondary)
     }

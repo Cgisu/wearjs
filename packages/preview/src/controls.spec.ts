@@ -283,3 +283,133 @@ describe('chip', () => {
     expect(css).toContain('.wear-skin-wearos .wear-chip-row { flex-wrap: wrap')
   })
 })
+
+describe('picker', () => {
+  const sport = {
+    type: 'picker',
+    key: 'sport',
+    label: 'Sport',
+    options: [
+      { id: 'run', label: 'Run' },
+      { id: 'swim', label: 'Swim' },
+      { id: 'row', label: 'Row' },
+    ],
+    value: 'swim',
+    onChange: 'k:sport#onChange',
+  }
+  const minutes = {
+    type: 'picker',
+    label: 'Minutes',
+    min: 0,
+    max: 59,
+    minDigits: 2,
+    unit: 'min',
+    wrap: true,
+    value: '0',
+    onChange: 'h2',
+  }
+
+  it('is a field in each skin that opens a surface with the wheel', () => {
+    for (const skin of ['watchos', 'wearos'] as const) {
+      const tree = draw([sport, minutes], skin)
+      const fields = byClass(tree, 'wear-picker-field')
+      expect(fields.map(field => field.attrs['aria-label'])).toEqual([
+        'Sport, Swim',
+        'Minutes, 00 min',
+      ])
+      expect(fields.map(field => field.opens)).toEqual(['body.k:sport', 'body.1'])
+      expect(byClass(tree, 'wear-wheel')).toHaveLength(0)
+      expect(byClass(tree, 'wear-surface')).toHaveLength(0)
+    }
+
+    const watch = renderPreview(withBody([sport, minutes]), {}, { surface: 'body.k:sport' })
+    const [surface] = byClass(watch, 'wear-surface')
+    expect(surface.attrs).toMatchObject({ role: 'dialog', 'aria-label': 'Sport' })
+    const options = byClass(surface, 'wear-wheel')[0]
+    expect(options.children.map(row => row.text)).toEqual(['Run', 'Swim', 'Row'])
+    expect(options.attrs).toMatchObject({ role: 'listbox', tabindex: '0', 'aria-label': 'Sport' })
+    expect(options.children.map(row => row.attrs['aria-selected'])).toEqual([
+      'false',
+      'true',
+      'false',
+    ])
+    expect(options.wheel).toEqual({
+      id: 'surface:body.k:sport',
+      handlerId: 'k:sport#onChange',
+      values: ['run', 'swim', 'row'],
+      texts: ['Run', 'Swim', 'Row'],
+      payload: 'swim',
+      index: 1,
+      wrap: false,
+    })
+    expect(byClass(surface, 'wear-surface-confirm')[0].confirms).toBe(true)
+    // The watchOS skin has the sheet's close button.
+    expect(byClass(surface, 'wear-surface-close')[0].closes).toBe(true)
+
+    const range = byClass(
+      byClass(
+        renderPreview(withBody([sport, minutes]), {}, { surface: 'body.1' }),
+        'wear-surface',
+      )[0],
+      'wear-wheel',
+    )[0]
+    // The watchOS skin does not repeat the values, whatever wrap says.
+    expect(range.children.map(row => row.text)).toEqual(['', '00 min', '01 min'])
+    expect(range.attrs).toMatchObject({
+      role: 'spinbutton',
+      'aria-valuenow': '0',
+      'aria-valuetext': '00 min',
+    })
+    expect(range.wheel?.wrap).toBe(false)
+    expect(range.wheel?.values).toHaveLength(60)
+
+    const wear = renderPreview(
+      withBody([sport, minutes]),
+      { skin: 'wearos' },
+      { surface: 'body.1' },
+    )
+    const [wearSurface] = byClass(wear, 'wear-surface')
+    const wheel = byClass(wearSurface, 'wear-wheel')[0]
+    // The Wear OS picker repeats its values with wrap.
+    expect(wheel.children.map(row => row.text)).toEqual(['59 min', '00 min', '01 min'])
+    expect(wheel.wheel).toMatchObject({ id: 'surface:body.1', wrap: true })
+    expect(byClass(wearSurface, 'wear-surface-close')).toHaveLength(0)
+    // A surface for a path without a picker is not drawn.
+    const none = renderPreview(withBody([sport]), { skin: 'wearos' }, { surface: 'body.1' })
+    expect(byClass(none, 'wear-surface')).toHaveLength(0)
+  })
+
+  it('draws a picker without values as a disabled field', () => {
+    const one = { type: 'picker', label: 'Level', min: 1, max: 1, value: '1', onChange: 'h1' }
+    const empty = { type: 'picker', label: 'Empty', options: [], value: 'a', onChange: 'h2' }
+    for (const skin of ['watchos', 'wearos'] as const) {
+      const fields = byClass(draw([one, empty], skin), 'wear-picker-field')
+      expect(fields.map(field => textOf(byClass(field, 'wear-picker-field-value')[0]))).toEqual([
+        '1',
+        '',
+      ])
+      expect(fields[0].opens).toBe('body.0')
+      expect(fields[1].attrs).toHaveProperty('disabled')
+      expect(fields[1].opens).toBeUndefined()
+    }
+  })
+
+  it('is refused by a row', () => {
+    const tree = draw([{ type: 'row', body: [minutes] }])
+    expect(byClass(tree, 'wear-wheel')).toHaveLength(0)
+    expect(textOf(byClass(tree, 'wear-unsupported')[0])).toBe('unsupported: picker in row')
+  })
+
+  it('has styles for the wheel, the field and the surface', () => {
+    for (const cls of [
+      '.wear-wheel ',
+      '.wear-picker-field ',
+      '.wear-surface ',
+      '.wear-device .wear-surface-confirm ',
+      '.wear-device .wear-surface-close ',
+      '.wear-skin-watchos .wear-picker-field ',
+    ]) {
+      expect(PREVIEW_CSS).toContain(cls)
+    }
+  })
+})

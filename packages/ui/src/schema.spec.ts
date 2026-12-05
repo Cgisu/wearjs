@@ -9,6 +9,7 @@ import {
   image,
   list,
   metric,
+  picker,
   progressRing,
   row,
   screen,
@@ -134,6 +135,28 @@ describe('golden fixtures', () => {
               spacer(),
               metric({ label: 'Lap', value: 3 }),
             ],
+          }),
+          picker({
+            key: 'sport',
+            label: 'Sport',
+            options: [
+              { id: 'run', label: 'Run' },
+              { id: 'swim', label: 'Swim' },
+            ],
+            value: 'swim',
+            onChange: noop,
+          }),
+          picker({
+            key: 'minutes',
+            label: 'Minutes',
+            min: 0,
+            max: 59,
+            step: 1,
+            minDigits: 2,
+            unit: 'min',
+            wrap: true,
+            value: 5,
+            onChange: noop,
           }),
         ],
       }),
@@ -579,6 +602,89 @@ describe('validatePayload', () => {
       )
       expect(problems[1]).toContain('screen.body[1].icon: expected one of heart,')
       expect(problems[2]).toContain('screen.body[2].items[0].icon: expected one of heart,')
+    })
+  })
+
+  describe('pickers', () => {
+    const withPicker = (props: Record<string, unknown>): Record<string, any> => {
+      const payload = valid()
+      payload.screen.body = [{ type: 'picker', label: 'P', onChange: 'h1', ...props }]
+      return payload
+    }
+    const sports = [
+      { id: 'run', label: 'Run' },
+      { id: 'swim', label: 'Swim' },
+    ]
+    const problems = (props: Record<string, unknown>): string[] =>
+      validatePayload(withPicker(props))
+
+    it('accepts each form', () => {
+      expect(problems({ options: sports, value: 'swim' })).toEqual([])
+      expect(problems({ options: [sports[0]], value: 'run', wrap: true })).toEqual([])
+      expect(problems({ min: 0, max: 59, minDigits: 2, unit: 'min', value: '59' })).toEqual([])
+      expect(problems({ min: -5, max: 5, step: 0.5, value: '-0.5' })).toEqual([])
+      // 1000 values: 0 to 999.
+      expect(problems({ min: 0, max: 999, value: '0' })).toEqual([])
+    })
+
+    it.each([
+      [{ value: 'run' }, 'screen.body[0]: neither options nor min and max are set'],
+      [{ min: 0, value: '0' }, 'screen.body[0].max: required with min'],
+      [{ max: 9, value: '0' }, 'screen.body[0].min: required with max'],
+      [{ options: sports, min: 0, value: 'run' }, 'screen.body[0].min: not allowed beside options'],
+      [
+        { options: sports, minDigits: 2, value: 'run' },
+        'screen.body[0].minDigits: not allowed beside options',
+      ],
+      [{ options: [], value: 'run' }, 'screen.body[0].options: 0 options; 1 to 100 are allowed'],
+      [{ options: sports, value: 'walk' }, 'screen.body[0].value: "walk" matches no option id'],
+      [{ min: 5, max: 5, value: '5' }, 'screen.body[0].min: 5 is not below max 5'],
+      [{ min: 0, max: 1, step: 0, value: '0' }, 'screen.body[0].step: 0 is not above 0'],
+      [
+        { min: 0, max: 1, step: 2, value: '0' },
+        'screen.body[0].step: 2 is larger than the range 1',
+      ],
+      [
+        { min: 0, max: 1000, value: '0' },
+        'screen.body[0].step: 1 makes 1001 values; at most 1000 are allowed',
+      ],
+      [{ min: 0, max: 9, value: '05' }, 'screen.body[0].value: "05" is not a plain decimal number'],
+      [{ min: 0, max: 9, value: '10' }, 'screen.body[0].value: 10 is outside 0..9'],
+      [{ min: 0, max: 9, minDigits: 5, value: '1' }, 'screen.body[0].minDigits: 5 is outside 1..4'],
+      [
+        { min: 0, max: 9, minDigits: 1.5, value: '1' },
+        'screen.body[0].minDigits: expected a whole number, got 1.5',
+      ],
+      [{ min: 0, max: 9, value: 1 }, 'screen.body[0].value: expected string, got number'],
+    ])('reports %j', (props, message) => {
+      expect(problems(props)).toEqual([message])
+    })
+
+    it('reports each range prop beside options, and the bounds of the options', () => {
+      expect(problems({ options: sports, min: 0, max: 9, value: 'run' }).sort()).toEqual([
+        'screen.body[0].max: not allowed beside options',
+        'screen.body[0].min: not allowed beside options',
+      ])
+      const many = Array.from({ length: 101 }, (_, i) => ({ id: `o${i}`, label: `O${i}` }))
+      expect(problems({ options: many, value: 'o0' })).toEqual([
+        'screen.body[0].options: 101 options; 1 to 100 are allowed',
+      ])
+      expect(problems({ options: [sports[0], sports[0]], value: 'run' })).toEqual([
+        'screen.body[0].options[1].id: duplicate of screen.body[0].options[0].id',
+      ])
+    })
+
+    it('reports a picker in a row as a node the row cannot hold', () => {
+      const payload = valid()
+      payload.screen.body = [
+        {
+          type: 'row',
+          body: [{ type: 'picker', label: 'P', min: 0, max: 9, value: '0', onChange: 'h1' }],
+        },
+      ]
+      expect(validatePayload(payload)).toEqual([
+        'screen.body[0].body[0].type: a row cannot hold "picker"',
+      ])
     })
   })
 

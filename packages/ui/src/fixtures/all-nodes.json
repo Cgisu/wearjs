@@ -114,6 +114,30 @@
           { "type": "spacer" },
           { "type": "metric", "label": "Lap", "value": "3" }
         ]
+      },
+      {
+        "type": "picker",
+        "key": "sport",
+        "label": "Sport",
+        "options": [
+          { "id": "run", "label": "Run" },
+          { "id": "swim", "label": "Swim" }
+        ],
+        "value": "swim",
+        "onChange": "k:sport#onChange"
+      },
+      {
+        "type": "picker",
+        "key": "minutes",
+        "label": "Minutes",
+        "min": 0,
+        "max": 59,
+        "step": 1,
+        "minDigits": 2,
+        "unit": "min",
+        "wrap": true,
+        "value": "5",
+        "onChange": "k:minutes#onChange"
       }
     ]
   },

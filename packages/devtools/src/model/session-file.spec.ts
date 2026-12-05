@@ -651,6 +651,23 @@ describe('session files', () => {
       icon: 'heart',
       onTap: 'h5',
     })
+    // The value of a picker keeps the stand-in of its option, or becomes the lowest number.
+    const sport = byType('picker', 0) as { options: { id: string }[]; value: string }
+    expect(sport).toMatchObject({
+      label: REMOVED_TEXT,
+      options: [{ label: REMOVED_TEXT }, { label: REMOVED_TEXT }],
+    })
+    expect(sport.options.map(option => option.id)).toContain(sport.value)
+    expect(sport.value).not.toBe('swim')
+    expect(byType('picker', 1)).toMatchObject({
+      label: REMOVED_TEXT,
+      min: 0,
+      max: 59,
+      minDigits: 2,
+      unit: REMOVED_TEXT,
+      wrap: true,
+      value: '0',
+    })
   })
 
   it.each(['all-nodes.json', 'workouts-home.json'])(

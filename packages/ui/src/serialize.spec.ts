@@ -10,6 +10,7 @@ import {
   image,
   list,
   metric,
+  picker,
   progressRing,
   row,
   screen,
@@ -532,6 +533,11 @@ describe('containment', () => {
       [stack({ body: [text('a'), button({ label: 'B', onTap: noop })] })],
       'a stack inside a row cannot hold "button"',
     ],
+    [
+      'a picker',
+      [picker({ label: 'Minutes', min: 0, max: 59, value: 0, onChange: noop })],
+      'a row cannot hold "picker"',
+    ],
   ])('reports a row of %s', (_name, body, message) => {
     serializeScreen(screen({ title: 'Row', body: [row({ body })] }), new HandlerRegistry())
     expect(messages()).toEqual([`in screen "Row", ${message}`])
@@ -592,6 +598,84 @@ describe('containment', () => {
       new HandlerRegistry(),
     )
     expect(messages()).toEqual(['in a screen, a stack cannot hold "list"'])
+  })
+})
+
+describe('picker', () => {
+  const sports = [
+    { id: 'run', label: 'Run' },
+    { id: 'swim', label: 'Swim' },
+  ]
+
+  it('passes the id of an option to the handler and drops any other value', () => {
+    const registry = new HandlerRegistry()
+    const onChange = jest.fn()
+    const tree = serializeScreen(
+      screen({ body: [picker({ label: 'Sport', options: sports, value: 'run', onChange })] }),
+      registry,
+    )
+    expect(tree.body[0]).toEqual({
+      type: 'picker',
+      label: 'Sport',
+      options: sports,
+      value: 'run',
+      onChange: 'h1',
+    })
+    registry.dispatch('h1', 'swim')
+    expect(onChange).toHaveBeenCalledWith('swim')
+    expect(() => registry.dispatch('h1', 'walk')).toThrow(
+      'picker action dropped: "walk" matches no option id',
+    )
+    expect(() => registry.dispatch('h1')).toThrow(
+      'picker action dropped: undefined matches no option id',
+    )
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('parses the number of the range form and snaps it to the grid', () => {
+    const registry = new HandlerRegistry()
+    const onChange = jest.fn()
+    serializeScreen(
+      screen({
+        body: [picker({ label: 'Weight', min: 40, max: 120, step: 0.5, value: 72.5, onChange })],
+      }),
+      registry,
+    )
+    registry.dispatch('h1', '72.74')
+    expect(onChange).toHaveBeenLastCalledWith(72.5)
+    registry.dispatch('h1', '120')
+    expect(onChange).toHaveBeenLastCalledWith(120)
+    for (const bad of ['121', '39.5', 'five', '1e2', '']) {
+      expect(() => registry.dispatch('h1', bad)).toThrow(/^picker action dropped: /)
+    }
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives a keyed picker a handler id from its key path', () => {
+    const registry = new HandlerRegistry()
+    const tree = serializeScreen(
+      screen({
+        body: [
+          card({
+            key: 'timer',
+            body: [
+              picker({
+                key: 'm',
+                label: 'Minutes',
+                min: 0,
+                max: 59,
+                value: 0,
+                onChange: jest.fn(),
+              }),
+            ],
+          }),
+        ],
+      }),
+      registry,
+    )
+    expect((tree.body[0] as { body: { onChange: string }[] }).body[0].onChange).toBe(
+      'k:timer/m#onChange',
+    )
   })
 })
 

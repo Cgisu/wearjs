@@ -85,3 +85,92 @@ export const textAtIndex = (grid: Grid, k: number): string => {
   )
   return formatNumber(parseFloat((grid.anchor + k * grid.step).toFixed(places)))
 }
+
+/** The whole part of a decimal text padded with zeros to `minDigits` digits, after the sign. */
+export const padDigits = (text: string, minDigits?: number): string => {
+  if (minDigits === undefined) return text
+  const negative = text.charAt(0) === '-'
+  const unsigned = negative ? text.slice(1) : text
+  const dot = unsigned.indexOf('.')
+  const whole = dot < 0 ? unsigned.length : dot
+  let zeros = ''
+  for (let i = whole; i < minDigits; i++) zeros += '0'
+  return `${negative ? '-' : ''}${zeros}${unsigned}`
+}
+
+/** The most values the range form of a picker draws, as in the shells. */
+export const PICKER_MAX_VALUES = 1000
+
+const PLAIN_DECIMAL = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/
+
+/**
+ * The values of a picker, the same as each shell's `PickerColumn` (the table
+ * `pickerColumns` of the CLI's render-tree cases runs against all three): the
+ * options in order, or the grid from `min` by `step` (1 when omitted) to the
+ * last grid value at or below `max` (`min` alone when `max` is below it), at
+ * most 1000 of them. A value is sent as the option id or the decimal text of
+ * the grid value, and shown as the option label or that text with its whole
+ * part padded to `minDigits` and the unit after it.
+ */
+export interface PickerColumn {
+  readonly count: number
+  /** What a choice of the value at index `k` sends. */
+  value(k: number): string
+  /** What the picker shows for the value at index `k`. */
+  text(k: number): string
+  /** The index of a payload value, or undefined when it is not found. */
+  indexOf(value: unknown): number | undefined
+  /** What a choice sends when the picker rests at index `k`, or undefined when that is the payload's value. */
+  sends(k: number, payload: unknown): string | undefined
+}
+
+export const pickerColumn = (n: {
+  options?: unknown
+  min?: unknown
+  max?: unknown
+  step?: unknown
+  minDigits?: unknown
+  unit?: unknown
+}): PickerColumn => {
+  const minDigits = typeof n.minDigits === 'number' ? n.minDigits : undefined
+  const unit = typeof n.unit === 'string' ? n.unit : undefined
+  let count: number
+  let value: (k: number) => string
+  let text: (k: number) => string
+  let indexOf: (payload: unknown) => number | undefined
+  if (Array.isArray(n.options)) {
+    const options = n.options.map(option => ({
+      id: String((option as { id?: unknown } | null)?.id ?? ''),
+      label: String((option as { label?: unknown } | null)?.label ?? ''),
+    }))
+    count = options.length
+    value = k => options[k].id
+    text = k => options[k].label
+    indexOf = payload => {
+      for (let i = 0; i < options.length; i++) if (options[i].id === payload) return i
+      return undefined
+    }
+  } else {
+    const low = finite(n.min) ? n.min : 0
+    const high = finite(n.max) && n.max > low ? n.max : low
+    const step = finite(n.step) && n.step > 0 ? n.step : 1
+    const grid = build(low, step, low, high)
+    count = Math.min((grid.highest ?? 0) + 1, PICKER_MAX_VALUES)
+    value = k => textAtIndex(grid, k)
+    text = k => {
+      const padded = padDigits(value(k), minDigits)
+      return unit === undefined ? padded : `${padded} ${unit}`
+    }
+    indexOf = payload =>
+      typeof payload === 'string' && PLAIN_DECIMAL.test(payload)
+        ? Math.min(indexOfValue(grid, parseFloat(payload)), count - 1)
+        : undefined
+  }
+  return {
+    count,
+    value,
+    text,
+    indexOf,
+    sends: (k, payload) => (indexOf(payload) === k ? undefined : value(k)),
+  }
+}

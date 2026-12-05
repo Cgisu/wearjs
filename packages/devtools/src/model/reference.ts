@@ -5,6 +5,9 @@ import type { NodeReference, PlatformDifference, PlatformSupport, PropReference 
 /** The row type the outline uses for an entry of a list's `items`. */
 export const LIST_ITEM_TYPE = 'listItem'
 
+/** The row type the outline uses for an entry of a picker's `options`. */
+export const PICKER_OPTION_TYPE = 'pickerOption'
+
 const SPECS: Readonly<Record<string, NodeSpec>> = NODE_SPECS
 
 const PLATFORMS: readonly Pick<PlatformSupport, 'platform' | 'title'>[] = [
@@ -19,7 +22,10 @@ const PLATFORMS: readonly Pick<PlatformSupport, 'platform' | 'title'>[] = [
  * function, not the callers.
  */
 export function platformSupport(type: string): readonly PlatformSupport[] {
-  const supported = Object.prototype.hasOwnProperty.call(SPECS, type) || type === LIST_ITEM_TYPE
+  const supported =
+    Object.prototype.hasOwnProperty.call(SPECS, type) ||
+    type === LIST_ITEM_TYPE ||
+    type === PICKER_OPTION_TYPE
   return PLATFORMS.map(platform => ({ ...platform, supported }))
 }
 
@@ -77,6 +83,17 @@ export function nodeReference(type: string): NodeReference | undefined {
       interactive: SPECS.list?.interactive ?? false,
       container: false,
       props: propReferences(items?.itemProps ?? {}),
+      support: platformSupport(type),
+      differences: [],
+    }
+  }
+  if (type === PICKER_OPTION_TYPE) {
+    return {
+      type,
+      summary: 'One option of a picker; it sends its id when it is chosen.',
+      interactive: true,
+      container: false,
+      props: propReferences(SPECS.picker?.props.options?.itemProps ?? {}),
       support: platformSupport(type),
       differences: [],
     }

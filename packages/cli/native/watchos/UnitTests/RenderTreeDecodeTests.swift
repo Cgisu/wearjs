@@ -485,6 +485,77 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(status.map { $0.node.typeName }, ["icon", "text", "spacer", "text"])
   }
 
+  func testParsesPickerForms() throws {
+    let body = try decode(RenderTreeCases.pickerForms).screen.body
+    XCTAssertEqual(
+      identified(body).map { $0.identity }, ["k:sport", "k:minutes", "i:2", "i:3", "k:level", "i:5"])
+    guard case let .picker(label, options, lower, upper, step, minDigits, unit, value, onChange) = body[0].node
+    else { return XCTFail("options form") }
+    XCTAssertEqual(label, "Sport")
+    XCTAssertEqual(options?.map { $0.id }, ["run", "swim", "row"])
+    XCTAssertEqual(options?.map { $0.label }, ["Run", "Swim", "Row"])
+    XCTAssertNil(lower)
+    XCTAssertNil(upper)
+    XCTAssertNil(step)
+    XCTAssertNil(minDigits)
+    XCTAssertNil(unit)
+    XCTAssertEqual(value, "swim")
+    XCTAssertEqual(onChange, "k:sport#onChange")
+    guard case let .picker(_, none, low, high, _, digits, minuteUnit, minutes, _) = body[1].node else {
+      return XCTFail("range form")
+    }
+    XCTAssertNil(none)
+    XCTAssertEqual(low, 0)
+    XCTAssertEqual(high, 59)
+    XCTAssertEqual(digits, 2)
+    XCTAssertEqual(minuteUnit, "min")
+    XCTAssertEqual(minutes, "5")
+    guard case let .picker(_, _, _, _, weightStep, _, _, _, _) = body[2].node else {
+      return XCTFail("decimal step")
+    }
+    XCTAssertEqual(weightStep, 0.5)
+    // A value that is not an option is found nowhere; the wheel shows the first one.
+    guard case let .picker(_, lap, _, _, _, _, _, gone, _) = body[3].node else {
+      return XCTFail("value that is not an option")
+    }
+    XCTAssertNil(
+      PickerColumn(options: lap, min: nil, max: nil, step: nil, minDigits: nil, unit: nil).index(of: gone))
+    // Inside a card a picker keeps its key path.
+    guard case let .card(level) = body[4].node,
+      case let .picker(_, _, _, _, _, _, _, _, levelChange) = level[0].node
+    else { return XCTFail("picker in a card") }
+    XCTAssertEqual(identified(level).map { $0.identity }, ["k:value"])
+    XCTAssertEqual(levelChange, "k:level/value#onChange")
+    // A row cannot hold a picker.
+    guard case let .row(children, _, _, _) = body[5].node else { return XCTFail("row") }
+    XCTAssertEqual(layoutChildren("row", identified(children)).map { $0.node.typeName }, ["picker in row"])
+  }
+
+  /// The table is read with JSONSerialization: its lists pair an index with a text.
+  func testPickerColumnsFollowTheSharedTable() throws {
+    let table = try XCTUnwrap(
+      try JSONSerialization.jsonObject(with: Data(RenderTreeCases.pickerColumns.utf8)) as? [[String: Any]])
+    XCTAssertGreaterThan(table.count, 5)
+    for entry in table {
+      let name = entry["name"] as? String ?? ""
+      let picker = try JSONSerialization.data(withJSONObject: entry["picker"] ?? [:])
+      guard case let .picker(_, options, lower, upper, step, minDigits, unit, _, _) =
+        try JSONDecoder().decode(BodyNode.self, from: picker)
+      else { return XCTFail(name) }
+      let column = PickerColumn(
+        options: options, min: lower, max: upper, step: step, minDigits: minDigits, unit: unit)
+      let rows = { (key: String) -> [[Any]] in entry[key] as? [[Any]] ?? [] }
+      XCTAssertEqual(column.count, entry["count"] as? Int, name)
+      for pair in rows("texts") { XCTAssertEqual(column.text(at: pair[0] as! Int), pair[1] as? String, name) }
+      for pair in rows("values") { XCTAssertEqual(column.value(at: pair[0] as! Int), pair[1] as? String, name) }
+      for pair in rows("indexOf") { XCTAssertEqual(column.index(of: pair[0] as! String), pair[1] as? Int, name) }
+      for triple in rows("sends") {
+        XCTAssertEqual(
+          column.sends(resting: triple[0] as! Int, payload: triple[1] as! String), triple[2] as? String, name)
+      }
+    }
+  }
+
   private struct RowPlanCase: Decodable {
     struct Child: Decodable {
       let width: Double?

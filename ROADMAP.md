@@ -57,6 +57,14 @@ at app and screen level (below).
   content in the lower part of a small round screen reaching the edge (the
   ends of a row, a start-aligned stack in a row drawn top to bottom), and
   the showcase app's screens on rows.
+- **`picker` node** — in place: one value chosen from a list of options or
+  from a range on a grid of steps, one action per choice. A field in the
+  screen opens the picker: on watchOS the system wheel in a sheet, on Wear
+  OS the Wear Material picker on a surface of the renderer's own, closed by
+  back and the swipe. The surface's back, swipe and rotary input are
+  checked on a Wear OS emulator, and the wheels of the sheet, tapped and
+  turned with the Digital Crown, on a watchOS simulator. Remaining: the
+  sheet on a physical watch; hours, minutes and seconds as a picker group.
 - **`wear run`** ✅ — syncs, builds, and launches: on watchOS it boots a
   simulator when needed, installs, and launches; on Wear OS it installs and
   launches on a connected device or emulator. With `--device` it builds
@@ -273,9 +281,6 @@ around it. In order:
   `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
   system's own input on each platform. The node is not for credentials: no
   password is typed on the watch.
-- **`picker` node** — one value chosen from a list or a range by turning
-  the crown or the bezel, drawn by the system's own picker on each
-  platform.
 - **JSX as a second syntax** — a screen written in JSX produces the same
   tree as the `W*` builders, with the same types and the same explicit
   state. Nothing else changes: there is no second component model.

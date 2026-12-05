@@ -2,6 +2,7 @@ import { NODE_KEY_MAX_LENGTH, NODE_SPECS, containmentProblems } from '@wearjs/ui
 import type { NodeSpec, NodeTypeName } from '@wearjs/ui/schema'
 import {
   LIST_ITEM_TYPE,
+  PICKER_OPTION_TYPE,
   handlerProps,
   isKnownNodeType,
   nodeReference,
@@ -45,8 +46,16 @@ export const numberText = (value: unknown): string => {
 const finite = (value: unknown): number | undefined =>
   typeof value === 'number' && isFinite(value) ? value : undefined
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
 /** What a number control accepts, from its props; the registry applies the same bounds. */
 export function numberInputFor(type: string, props: Props): NumberInput | undefined {
+  if (type === 'picker') {
+    return Array.isArray(props.options)
+      ? undefined
+      : { min: finite(props.min), max: finite(props.max), step: finite(props.step) ?? 1 }
+  }
   if (type !== 'slider' && type !== 'stepper') {
     return undefined
   }
@@ -91,7 +100,10 @@ export function numberCommand(
  * rule does not compile. The row type of a list is not a schema type and has
  * its own rule.
  */
-export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: Props) => string> = {
+export const LABEL_RULES: Record<
+  NodeTypeName | typeof LIST_ITEM_TYPE | typeof PICKER_OPTION_TYPE,
+  (props: Props) => string
+> = {
   screen: p => text(p.title),
   text: p => text(p.value),
   metric: p =>
@@ -114,8 +126,19 @@ export const LABEL_RULES: Record<NodeTypeName | typeof LIST_ITEM_TYPE, (props: P
     p.label === undefined ? numberText(p.value) : `${text(p.label)} ${numberText(p.value)}`,
   stepper: p => `${numberText(p.value)}${p.unit === undefined ? '' : ` ${text(p.unit)}`}`,
   chip: p => `${text(p.label)}${p.selected === true ? ' (selected)' : ''}`,
+  picker: p => `${text(p.label)}: ${pickerValueText(p)}`,
   image: p => text(p.alt) || text(p.src).slice(text(p.src).lastIndexOf('/') + 1),
   listItem: p => (p.detail === undefined ? text(p.label) : `${text(p.label)} · ${text(p.detail)}`),
+  pickerOption: p => text(p.label),
+}
+
+/** The value of a picker as it is shown: the option's label, or the number with its unit. */
+function pickerValueText(props: Props): string {
+  if (Array.isArray(props.options)) {
+    const option = props.options.find(item => isRecord(item) && item.id === props.value)
+    return isRecord(option) ? text(option.label) : text(props.value)
+  }
+  return `${text(props.value)}${props.unit === undefined ? '' : ` ${text(props.unit)}`}`
 }
 
 /** Label of a node: its rule's summary, empty for a type without a rule. */
@@ -138,6 +161,9 @@ export const ACTION_VALUES: Readonly<Record<string, ActionValue>> = {
   stepper: props => stepSuggestion('stepper', props),
   chip: () => undefined,
   list: (_props, row) => text(row?.id),
+  // An option sends its id; a range takes a typed number, starting one step up.
+  picker: (props, row) =>
+    row ? text(row.id) : stepSuggestion('picker', { ...props, value: Number(props.value) }),
 }
 
 function stepSuggestion(type: string, props: Props): string {
@@ -146,9 +172,6 @@ function stepSuggestion(type: string, props: Props): string {
   const up = value + input.step
   return numberText(input.max !== undefined && up > input.max ? value - input.step : up)
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const verbOf = (prop: string): string => prop.replace(/^on(?=[A-Z])/, '')
 
@@ -164,7 +187,7 @@ const actionFor = (
     return undefined
   }
   const value = ACTION_VALUES[type]?.(props, row)
-  const input = numberInputFor(type, props)
+  const input = row ? undefined : numberInputFor(type, props)
   return {
     verb: verbOf(prop),
     prop,
@@ -258,10 +281,11 @@ function build(
         list.forEach((item, i) => {
           const row = isRecord(item) ? item : {}
           const rowAction = actionFor(type, raw, renderId, row)
+          const rowType = type === 'picker' ? PICKER_OPTION_TYPE : LIST_ITEM_TYPE
           children.push({
             path: childPath(path, name, String(i)),
-            type: LIST_ITEM_TYPE,
-            label: labelFor(LIST_ITEM_TYPE, row),
+            type: rowType,
+            label: labelFor(rowType, row),
             props: row,
             children: [],
             ...(rowAction ? { action: rowAction } : {}),

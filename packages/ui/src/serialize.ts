@@ -8,7 +8,7 @@ import type { AuthoredBodyNode, AuthoredScreen, SelectHandler, TapHandler } from
 type ValueHandler = (value?: string) => void
 import { currentTheme } from './theme'
 import { reportRejection } from './rejections'
-import { parseStepValue, sliderRange, stepperRange } from './stepping'
+import { parseStepValue, pickerRange, sliderRange, stepperRange } from './stepping'
 import type { StepRange } from './stepping'
 
 /**
@@ -198,6 +198,33 @@ const serializeNode = (authored: AuthoredBodyNode, scope: Scope, walk: Walk): Bo
       }
     case 'chip':
       return { ...node, onTap: registry.register(node.onTap, stable('onTap')) }
+    case 'picker': {
+      if (Array.isArray(node.options)) {
+        const onOption = node.onChange as (id: string) => void
+        const ids = node.options.map(option => (option ? option.id : undefined))
+        return {
+          ...node,
+          // Only the id of an option of this render reaches the handler.
+          onChange: registry.register((value?: string) => {
+            if (value === undefined || ids.indexOf(value) < 0) {
+              throw new Error(
+                `picker action dropped: ${JSON.stringify(value)} matches no option id`,
+              )
+            }
+            return onOption(value)
+          }, stable('onChange')),
+        }
+      }
+      return {
+        ...node,
+        onChange: registry.registerNumber(
+          node.onChange as (value: number) => void,
+          pickerRange({ min: node.min as number, max: node.max as number, step: node.step }),
+          'picker',
+          stable('onChange'),
+        ),
+      }
+    }
     default: {
       if (!isContainer(node)) {
         return node

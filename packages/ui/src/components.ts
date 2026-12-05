@@ -7,6 +7,7 @@ import {
   image,
   list,
   metric,
+  picker,
   progressRing,
   row,
   screen,
@@ -80,6 +81,12 @@ export const WSlider = slider
 export const WStepper = stepper
 /** A compact pill that is tapped, optionally drawn as selected. */
 export const WChip = chip
+/**
+ * One value chosen with the platform's picker: one of `options`, whose
+ * `onChange` receives the option id, or a number from `min` to `max`, whose
+ * `onChange` receives a number on the grid. `label` names the value.
+ */
+export const WPicker = picker
 
 /** Options for {@link defineGlance}. */
 export interface GlanceOptions<P extends object, R> {

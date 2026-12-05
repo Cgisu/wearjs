@@ -8,17 +8,21 @@ export type {
   AuthoredSlider,
   AuthoredStepper,
   AuthoredChip,
+  AuthoredPicker,
   AuthoredStack,
   AuthoredRow,
   SelectHandler,
   TapHandler,
   ChangeHandler,
   NumberChangeHandler,
+  OptionChangeHandler,
+  PickerProps,
 } from './builders'
 export {
   formatNumber,
   parseDecimal,
   parseStepValue,
+  pickerRange,
   sliderRange,
   stepperRange,
   highestIndex,
@@ -45,6 +49,7 @@ export {
   WSlider,
   WStepper,
   WChip,
+  WPicker,
   defineGlance,
 } from './components'
 export type { GlanceOptions } from './components'

@@ -43,8 +43,9 @@ const parametersOf = (
 
 /**
  * Read how each exported builder is called from its source (`builders.ts`) or
- * declaration file (`builders.d.ts`): a parameter whose type is an object type
- * is the props object, any other parameter is positional.
+ * declaration file (`builders.d.ts`): a parameter whose type is an object type,
+ * or a type named `<Something>Props`, is the props object, any other parameter
+ * is positional.
  */
 export const readBuilderShapes = (
   source: string,
@@ -63,7 +64,12 @@ export const readBuilderShapes = (
       }
       const shape: BuilderShape = { positional: [], hasProps: false }
       for (const parameter of parameters) {
-        if (parameter.type && ts.isTypeLiteralNode(parameter.type)) {
+        if (
+          parameter.type &&
+          (ts.isTypeLiteralNode(parameter.type) ||
+            (ts.isTypeReferenceNode(parameter.type) &&
+              /Props$/.test(parameter.type.typeName.getText(file))))
+        ) {
           shape.hasProps = true
         } else if (ts.isIdentifier(parameter.name)) {
           shape.positional.push(parameter.name.text)
@@ -96,6 +102,14 @@ class Stops {
  * a slider or stepper must not equal the lower bound, so they start at 1 and 0.1.
  */
 const NUMBER_STARTS: Readonly<Record<string, string>> = { max: '1', step: '0.1' }
+
+/**
+ * Props a snippet leaves out, by builder: a picker takes either options or a
+ * range, and its snippet is the options form.
+ */
+const LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
+  picker: ['min', 'max', 'step', 'minDigits', 'unit'],
+}
 
 const placeholder = (stops: Stops, text: string): string =>
   `\${${stops.take()}:${escapeText(text)}}`
@@ -137,7 +151,10 @@ export const snippetFor = (spec: NodeSpec, shape: BuilderShape): Snippet => {
   const args: string[] = shape.positional.map(name =>
     valueFor(name, props[name] as PropSpec, stops, ''),
   )
-  const objectProps = names.filter(name => !shape.positional.includes(name))
+  const leftOut = LEFT_OUT[spec.builder] ?? []
+  const objectProps = names.filter(
+    name => !shape.positional.includes(name) && !leftOut.includes(name),
+  )
   if (shape.hasProps && objectProps.length > 0) {
     const fields = objectProps.map(
       name => `\t${name}: ${valueFor(name, props[name] as PropSpec, stops, '\t')},`,

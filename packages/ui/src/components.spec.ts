@@ -12,9 +12,10 @@ import {
   WStack,
   WRow,
   WSpacer,
+  WPicker,
   defineGlance,
 } from './components'
-import { icon, image, row, stack } from './builders'
+import { icon, image, picker, row, stack } from './builders'
 
 describe('W* components', () => {
   it('are the node builders under branded names', () => {
@@ -92,6 +93,49 @@ describe('WRow', () => {
       ],
     })
     expect(WRow({ body: [] })).toEqual({ type: 'row', body: [] })
+  })
+})
+
+describe('WPicker', () => {
+  it('is the picker builder, in each form', () => {
+    expect(WPicker).toBe(picker)
+    const choose = (): void => undefined
+    expect(
+      WPicker({
+        key: 'sport',
+        label: 'Sport',
+        options: [{ id: 'run', label: 'Run' }],
+        value: 'run',
+        onChange: choose,
+      }),
+    ).toEqual({
+      type: 'picker',
+      key: 'sport',
+      label: 'Sport',
+      options: [{ id: 'run', label: 'Run' }],
+      value: 'run',
+      onChange: choose,
+    })
+    expect(
+      WPicker({
+        label: 'Minutes',
+        min: 0,
+        max: 59,
+        minDigits: 2,
+        wrap: true,
+        value: 5,
+        onChange: choose,
+      }),
+    ).toEqual({
+      type: 'picker',
+      label: 'Minutes',
+      min: 0,
+      max: 59,
+      minDigits: 2,
+      wrap: true,
+      value: '5',
+      onChange: choose,
+    })
   })
 })
 

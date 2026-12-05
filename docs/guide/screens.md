@@ -559,6 +559,68 @@ defineApp({
 // expect: Chip
 ```
 
+### picker
+
+One value chosen with the platform's picker. A picker takes one of these forms:
+
+- **Options:** `options` is a list of `{ id, label }`, 1 to 100 of them. `value` is the id of the chosen option, and `onChange` receives the id the user chose.
+- **Range:** `min` and `max` give the range, and `step` gives the distance between values (1 when omitted). The values are `min` plus whole steps, at most 1000 of them, and the last value is the last one at or below `max`. `value` is a number, and `onChange` receives a number. `minDigits` pads the whole part with zeros when it is shown (2 shows 5 as `05`), and `unit` is shown after the value. Neither changes the number the handler receives.
+
+`label` is required: it names the value, and VoiceOver and TalkBack read it.
+
+One action is sent per choice, not one per value the user passes. The screen shows a field with the label and the value, and a tap opens the picker over the screen with a confirm button. Confirm sends the action, or none when the picker rests on the value the app holds. Closing the picker sends no action, and the screen under it stays the same screen.
+
+- **watchOS:** SwiftUI's wheel picker in a sheet, which its close button closes. The shell attaches no focus handling and no crown handler of its own to the wheel.
+- **Wear OS:** the Wear Material picker on a surface over the screen, which back or a swipe closes.
+
+`wrap: true` says the values form a cycle, such as minutes or a compass. The Wear OS shell passes it to the picker as `repeatItems`, which repeats the values. The watchOS shell does not read it, and the node reference records the prop as Wear OS only.
+
+A row cannot hold a picker.
+
+Store the value in the handler: the field shows the value the app holds, so a handler that does not store it leaves the field on the old value. A handler that builds its update from the state of an older render can undo the change before it. Write one field per handler, as below.
+
+```js
+// run
+import { defineApp, WScreen, WPicker, WText } from '@wearjs/ui'
+
+const sports = [
+  { id: 'run', label: 'Run' },
+  { id: 'swim', label: 'Swim' },
+  { id: 'row', label: 'Row' },
+]
+
+defineApp({
+  state: { sport: 'run', minutes: 25 },
+  screens: {
+    home: ({ state, set }) =>
+      WScreen({
+        title: 'Picker',
+        body: [
+          WPicker({
+            key: 'sport',
+            label: 'Sport',
+            options: sports,
+            value: state.sport,
+            onChange: sport => set({ sport }),
+          }),
+          WPicker({
+            key: 'minutes',
+            label: 'Minutes',
+            min: 0,
+            max: 59,
+            minDigits: 2,
+            wrap: true,
+            value: state.minutes,
+            onChange: minutes => set({ minutes }),
+          }),
+          WText(state.sport + ' for ' + state.minutes + ' min', { role: 'caption' }),
+        ],
+      }),
+  },
+}).start()
+// expect: Picker
+```
+
 ## Laying out a screen
 
 Outside a layout node, each node takes the width of the screen, one under the other. A [row](#row) puts nodes side by side and a [stack](#stack) groups them top to bottom; both take names for their spacing and alignment and no sizes, so each renderer keeps its own type scale, spacing and scrolling.

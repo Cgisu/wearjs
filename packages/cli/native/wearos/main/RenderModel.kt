@@ -14,6 +14,9 @@ data class ListEntry(
   val icon: String? = null,
 )
 
+/** One choice of a picker: the id it sends and the label it shows. */
+data class PickerOption(val id: String, val label: String)
+
 sealed class BodyNode {
   data class Text(val value: String, val role: String?, val color: String?) : BodyNode()
   data class Metric(val label: String, val value: String, val unit: String?, val color: String?) :
@@ -73,6 +76,19 @@ sealed class BodyNode {
     val icon: String?,
     val onTap: String,
   ) : BodyNode()
+  /** One value chosen from [options], or from the grid of [min] to [max]; [wrap] repeats the values. */
+  data class Picker(
+    val label: String,
+    val options: List<PickerOption>?,
+    val min: Double?,
+    val max: Double?,
+    val step: Double?,
+    val minDigits: Int?,
+    val unit: String?,
+    val value: String,
+    val wrap: Boolean,
+    val onChange: String,
+  ) : BodyNode()
   data class Unknown(val type: String) : BodyNode()
 
   /** The node's type as the payload names it. */
@@ -95,6 +111,7 @@ sealed class BodyNode {
       is Slider -> "slider"
       is Stepper -> "stepper"
       is Chip -> "chip"
+      is Picker -> "picker"
       is Unknown -> type
     }
 }
@@ -331,7 +348,7 @@ fun screenRows(payload: RenderPayload): List<ScreenRow> {
 }
 
 /**
- * The number rules of slider and stepper, the same as stepping.ts in @wearjs/ui.
+ * The number rules of slider, stepper and picker, the same as stepping.ts in @wearjs/ui.
  * Values are `anchor + k * step` for whole k. A slider anchors at min (default 0),
  * has max 1 and a tenth of the range as step by default, and ends at the last
  * grid value at or below max (the Wear Compose slider documents the same:
@@ -341,7 +358,7 @@ fun screenRows(payload: RenderPayload): List<ScreenRow> {
  * (at most 9), written without exponent or trailing zeros and with no locale,
  * so 3 * 0.1 is sent as 0.3.
  */
-class StepGrid(val anchor: Double, val step: Double, val lowest: Int?, val highest: Int?) {
+data class StepGrid(val anchor: Double, val step: Double, val lowest: Int?, val highest: Int?) {
   /** The index nearest to a value, kept inside the bounds. */
   fun indexOf(value: Double): Int {
     var k = Math.floor((value - anchor) / step + 0.5).toInt()
@@ -370,6 +387,9 @@ class StepGrid(val anchor: Double, val step: Double, val lowest: Int?, val highe
     fun forStepper(value: Double, min: Double?, max: Double?, step: Double?): StepGrid =
       build(min ?: value, step ?: 1.0, min, max)
 
+    /** The range form of a picker: anchored at min, a step of 1 by default. */
+    fun forPicker(min: Double, max: Double, step: Double?): StepGrid = build(min, step ?: 1.0, min, max)
+
     private fun build(anchor: Double, step: Double, min: Double?, max: Double?): StepGrid {
       val safeStep = if (step > 0 && step.isFinite()) step else 1.0
       val highest = max?.let { Math.max(0, Math.floor((it - anchor) / safeStep + TOLERANCE).toInt()) }
@@ -388,6 +408,76 @@ class StepGrid(val anchor: Double, val step: Double, val lowest: Int?, val highe
 
     /** The text of a displayed number. */
     fun display(value: Double): String = plain(BigDecimal.valueOf(value))
+  }
+}
+
+/**
+ * The values of a picker, the same in every renderer (`pickerColumns` in
+ * render-tree-cases.ts, `PickerColumn` of the watchOS shell, `pickerColumn` of
+ * @wearjs/preview): the options in order, or the grid of the range form from
+ * min, by step (1 when omitted), to the last grid value at or below max (min
+ * alone when max is below it), at most [MAX_VALUES] of them. A value is sent as
+ * the option id or as the decimal text of the grid value; it is shown as the
+ * option label, or as that text with its whole part padded with zeros to
+ * minDigits and the unit after it.
+ */
+data class PickerColumn(
+  val options: List<PickerOption>?,
+  val grid: StepGrid?,
+  val count: Int,
+  val minDigits: Int?,
+  val unit: String?,
+) {
+  /** What a choice of the value at index [k] sends. */
+  fun value(k: Int): String = options?.get(k)?.id ?: grid?.text(k) ?: ""
+
+  /** What the picker shows for the value at index [k]. */
+  fun text(k: Int): String {
+    options?.let { return it[k].label }
+    val padded = pad(value(k), minDigits)
+    return if (unit == null) padded else "$padded $unit"
+  }
+
+  /**
+   * The index of a payload value: the first option with that id, or the grid
+   * value nearest to a plain decimal, kept inside the range. Null when the
+   * value is not found.
+   */
+  fun indexOf(value: String): Int? {
+    options?.let { list -> return list.indexOfFirst { it.id == value }.takeIf { it >= 0 } }
+    val grid = grid ?: return null
+    if (!PLAIN_DECIMAL.matches(value)) return null
+    val number = value.toDoubleOrNull() ?: return null
+    return minOf(grid.indexOf(number), count - 1)
+  }
+
+  /** What a choice sends when the picker rests at index [k]: its value, or null when that is the payload's value already. */
+  fun sends(k: Int, payload: String): String? = if (indexOf(payload) == k) null else value(k)
+
+  companion object {
+    /** The most values a range picker draws (`PICKER_MAX_VALUES` of the schema). */
+    const val MAX_VALUES = 1000
+
+    /** A minus sign, whole digits without a leading zero (or one zero), and an optional fraction: the text an action carries. */
+    private val PLAIN_DECIMAL = Regex("^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$")
+
+    fun of(node: BodyNode.Picker): PickerColumn {
+      if (node.options != null) {
+        return PickerColumn(node.options, null, node.options.size, node.minDigits, node.unit)
+      }
+      val low = node.min ?: 0.0
+      val grid = StepGrid.forPicker(low, maxOf(node.max ?: low, low), node.step)
+      return PickerColumn(null, grid, minOf((grid.highest ?: 0) + 1, MAX_VALUES), node.minDigits, node.unit)
+    }
+
+    /** The whole part of a decimal text padded with zeros to [minDigits] digits, after the sign: "-5" with 2 is "-05". */
+    fun pad(text: String, minDigits: Int?): String {
+      if (minDigits == null) return text
+      val negative = text.startsWith("-")
+      val unsigned = if (negative) text.substring(1) else text
+      val whole = unsigned.substringBefore('.')
+      return (if (negative) "-" else "") + "0".repeat(maxOf(0, minDigits - whole.length)) + unsigned
+    }
   }
 }
 
@@ -571,6 +661,23 @@ data class RenderPayload(
         node.optString("icon", null),
         node.getString("onTap"),
       )
+      "picker" -> BodyNode.Picker(
+        node.getString("label"),
+        node.optJSONArray("options")?.let { optionsJson ->
+          (0 until optionsJson.length()).map { optionIndex ->
+            val item = optionsJson.getJSONObject(optionIndex)
+            PickerOption(item.getString("id"), item.getString("label"))
+          }
+        },
+        if (node.has("min") && !node.isNull("min")) node.getDouble("min") else null,
+        if (node.has("max") && !node.isNull("max")) node.getDouble("max") else null,
+        if (node.has("step") && !node.isNull("step")) node.getDouble("step") else null,
+        if (node.has("minDigits") && !node.isNull("minDigits")) node.getInt("minDigits") else null,
+        node.optString("unit", null),
+        node.getString("value"),
+        node.optBoolean("wrap", false),
+        node.getString("onChange"),
+      )
       else -> BodyNode.Unknown(node.getString("type"))
     }
   }
@@ -644,7 +751,16 @@ class RenderModel {
     surface.value = surfaceAfter(surface.value, next)
   }
 
+  /**
+   * A hook for the on-device tests of the screen (`PickerSurfaceTest`): it
+   * receives every action the screen sends, before the runtime does. Only
+   * tests set it; the app never does, and nothing the shell does depends on
+   * it.
+   */
+  var onAction: ((handlerId: String, value: String?, renderId: Int?) -> Unit)? = null
+
   fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
+    onAction?.invoke(handlerId, value, renderId)
     runtime?.sendAction(handlerId, value, renderId)
   }
 
@@ -740,7 +856,11 @@ class RenderModel {
      * one without the node.
      */
     fun surfaceAfter(open: OpenSurface?, next: RenderPayload): OpenSurface? =
-      open?.takeIf { it.depth == next.level && nodeAt(next.body, it.path) != null }
+      open?.takeIf { it.depth == next.level && opensSurface(nodeAt(next.body, it.path)) }
+
+    /** Whether a node is drawn on a surface of its own when it is opened: a picker with values. */
+    fun opensSurface(node: BodyNode?): Boolean =
+      node is BodyNode.Picker && PickerColumn.of(node).count > 0
 
     /** The button marked as the primary action, also inside a card, a stack or a row. */
     fun primaryActionOf(body: List<KeyedNode>): BodyNode.Button? {

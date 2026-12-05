@@ -4,6 +4,27 @@ export interface PreviewAction {
   value?: string
 }
 
+/**
+ * A picker's wheel as the DOM mount drives it. The element shows the previous,
+ * the current and the next value in its three children; the mount keeps the
+ * index the user turned it to across redraws.
+ */
+export interface PreviewWheel {
+  /** Identifies the wheel across redraws: its payload path, with `surface:` before it on a surface. */
+  id: string
+  handlerId: string
+  /** The value each index sends. */
+  values: string[]
+  /** The text each index shows. */
+  texts: string[]
+  /** The payload's value, which is what the wheel shows at rest. */
+  payload: string
+  /** The index of the payload's value, or undefined when the picker has no such value. */
+  index?: number
+  /** The values repeat at the ends (the Wear OS picker with `wrap`). */
+  wrap: boolean
+}
+
 /** A small virtual element: enough to serialize to HTML or to build real DOM. */
 export interface PreviewNode {
   tag: string
@@ -17,6 +38,14 @@ export interface PreviewNode {
    * `KeyboardEvent.key` (the arrows of a slider or a stepper).
    */
   keys?: Record<string, PreviewAction>
+  /** A picker's wheel: the DOM mount turns it and sends its choice (`PreviewWheel`). */
+  wheel?: PreviewWheel
+  /** Opens the surface of the picker at this payload path when clicked. */
+  opens?: string
+  /** Sends the choices of the open surface's wheels and closes it when clicked. */
+  confirms?: boolean
+  /** Closes the open surface without an action when clicked. */
+  closes?: boolean
   /**
    * Location of the source node in the payload (`screen`, `body.0`,
    * `body.3.body.1`, `body.2.items.0`); empty for chrome such as the frame.

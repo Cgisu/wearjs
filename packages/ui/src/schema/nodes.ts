@@ -304,6 +304,44 @@ export interface ChipNode extends NodeBase {
   onTap: string
 }
 
+/** One choice of a picker. */
+export interface PickerOption {
+  /** Sent back as the action value when the option is chosen; unique within the picker. */
+  id: string
+  label: string
+}
+
+/**
+ * One value chosen from `options`, or a number from `min` to `max` on a grid
+ * of whole steps from `min` (see `stepping.ts`). A picker takes one form
+ * only. Each renderer draws a field that opens the picker: watchOS SwiftUI's
+ * wheel picker in a sheet, Wear OS the Wear Material picker on a surface of
+ * its own. Each renderer sends one action per choice.
+ */
+export interface PickerNode extends NodeBase {
+  type: 'picker'
+  /** Names the value: shown with the picker and read by assistive technology. */
+  label: string
+  /** Options form: the choices in order, 1 to 100. */
+  options?: PickerOption[]
+  /** Range form: the lowest value; required with `max`. */
+  min?: number
+  /** Range form: the highest value; required with `min`. */
+  max?: number
+  /** Range form: the distance between values; 1 when omitted. */
+  step?: number
+  /** Range form: the least number of whole digits shown, padded with zeros; 1 to 4. */
+  minDigits?: number
+  /** Range form: shown after the value. */
+  unit?: string
+  /** The id of the chosen option, or the number as plain decimal text. */
+  value: string
+  /** The values form a cycle; the Wear OS picker repeats them, the watchOS shell does not read it. */
+  wrap?: boolean
+  /** Handler id; native sends the chosen option id, or the number as plain decimal text. */
+  onChange: string
+}
+
 export type BodyNode =
   | TextNode
   | MetricNode
@@ -322,6 +360,7 @@ export type BodyNode =
   | SliderNode
   | StepperNode
   | ChipNode
+  | PickerNode
 
 export interface ScreenNode {
   type: 'screen'

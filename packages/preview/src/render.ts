@@ -1,10 +1,11 @@
 import { SCHEMA_VERSION, type BodyNode, type ListItem, type RenderPayload } from '@wearjs/ui'
-import { resolveSize, type PreviewOptions } from './devices'
+import { resolveSize, type PreviewOptions, type Skin } from './devices'
 import { ICON_DRAWINGS } from './icons'
 import { layoutChildren } from './layout'
 import {
   formatNumber,
   indexOfValue,
+  pickerColumn,
   sliderGrid,
   stepperGrid,
   textAtIndex,
@@ -42,7 +43,12 @@ const node = (
   tag: string,
   classes: string[],
   path = '',
-  extra: Partial<Pick<PreviewNode, 'attrs' | 'text' | 'children' | 'action' | 'keys'>> = {},
+  extra: Partial<
+    Pick<
+      PreviewNode,
+      'attrs' | 'text' | 'children' | 'action' | 'keys' | 'wheel' | 'opens' | 'confirms' | 'closes'
+    >
+  > = {},
 ): PreviewNode => {
   const attrs: Record<string, string> = {}
   if (path) {
@@ -57,6 +63,10 @@ const node = (
     children: extra.children ?? [],
     action: extra.action,
     keys: extra.keys,
+    ...(extra.wheel ? { wheel: extra.wheel } : {}),
+    ...(extra.opens !== undefined ? { opens: extra.opens } : {}),
+    ...(extra.confirms ? { confirms: true } : {}),
+    ...(extra.closes ? { closes: true } : {}),
     path,
   }
 }
@@ -163,6 +173,11 @@ type NodeOf<T extends BodyNode['type']> = Extract<BodyNode, { type: T }>
 interface Context {
   assetBase?: string
   inRow?: boolean
+  skin?: Skin
+  /** The payload path of the picker whose surface is open. */
+  surface?: string
+  /** Where the picker of the open surface is put when the walk finds it. */
+  found?: { node?: NodeOf<'picker'> }
 }
 type Renderers = {
   [T in BodyNode['type']]: (n: NodeOf<T>, path: string, ctx: Context) => PreviewNode
@@ -434,6 +449,129 @@ const renderChip = (n: NodeOf<'chip'>, path: string): PreviewNode => {
   })
 }
 
+/** A picker's wheel: the previous, the current and the next value, which the DOM mount turns. */
+const wheelNode = (n: NodeOf<'picker'>, id: string, wrap: boolean): PreviewNode => {
+  const column = pickerColumn(n)
+  const index = column.indexOf(n.value)
+  const shown = index ?? 0
+  const at = (k: number): string => {
+    if (wrap && column.count > 0)
+      return column.text(((k % column.count) + column.count) % column.count)
+    return k >= 0 && k < column.count ? column.text(k) : ''
+  }
+  const values: string[] = []
+  const texts: string[] = []
+  for (let k = 0; k < column.count; k++) {
+    values.push(column.value(k))
+    texts.push(column.text(k))
+  }
+  const name = str(n.label)
+  const range = !Array.isArray(n.options)
+  const role: Record<string, string> = range
+    ? {
+        role: 'spinbutton',
+        'aria-valuenow': column.count > 0 ? column.value(shown) : '',
+        'aria-valuetext': column.count > 0 ? column.text(shown) : '',
+      }
+    : { role: 'listbox' }
+  const row = (cls: string, text: string, current: boolean): PreviewNode =>
+    node('div', ['wear-wheel-row', cls], '', {
+      attrs: range ? {} : { role: 'option', 'aria-selected': current ? 'true' : 'false' },
+      text,
+    })
+  return node('div', ['wear-wheel'], '', {
+    attrs: { ...role, tabindex: '0', 'aria-label': name, 'data-wear-focus': id },
+    children: [
+      row('wear-wheel-prev', at(shown - 1), false),
+      row('wear-wheel-current', column.count > 0 ? column.text(shown) : '', true),
+      row('wear-wheel-next', at(shown + 1), false),
+    ],
+    wheel: {
+      id,
+      handlerId: str(n.onChange),
+      values,
+      texts,
+      payload: str(n.value),
+      ...(index === undefined ? {} : { index }),
+      wrap,
+    },
+  })
+}
+
+/**
+ * A picker: a field with the label and the value, and a click opens the
+ * picker on a surface over the screen (`renderSurface`), as each shell does.
+ * A picker without values cannot be opened.
+ */
+const renderPicker = (n: NodeOf<'picker'>, path: string, ctx: Context): PreviewNode => {
+  const column = pickerColumn(n)
+  const name = str(n.label)
+  const index = column.indexOf(n.value) ?? 0
+  const shown = column.count > 0 ? column.text(index) : ''
+  if (ctx.surface === path && ctx.found && column.count > 0) {
+    ctx.found.node = n
+  }
+  return node('button', ['wear-picker-field'], path, {
+    attrs: {
+      type: 'button',
+      'aria-label': `${name}, ${shown}`,
+      ...(column.count > 0 ? {} : { disabled: '' }),
+    },
+    children: [
+      node('span', ['wear-picker-field-label'], '', { text: name }),
+      node('span', ['wear-picker-field-value'], '', { text: shown }),
+    ],
+    ...(column.count > 0 ? { opens: path } : {}),
+  })
+}
+
+/**
+ * What every surface has: the dialog with its label, then the given wheels,
+ * then the confirm button. In the watchOS skin a close button stands at the
+ * top, as the sheet of the watchOS shell has one; Escape closes a surface in
+ * either skin, without an action.
+ */
+const surfaceNode = (
+  label: string,
+  path: string,
+  skin: Skin | undefined,
+  wheels: PreviewNode,
+): PreviewNode =>
+  node('div', ['wear-surface'], '', {
+    attrs: { role: 'dialog', 'aria-label': label, 'data-wear-surface': path },
+    children: [
+      ...(skin === 'wearos'
+        ? []
+        : [
+            node('button', ['wear-surface-close'], '', {
+              attrs: { type: 'button', 'aria-label': 'Close' },
+              text: '\u00d7',
+              closes: true,
+            }),
+          ]),
+      node('span', ['wear-surface-label'], '', { text: label }),
+      wheels,
+      node('button', ['wear-surface-confirm'], '', {
+        attrs: { type: 'button', 'aria-label': 'Confirm' },
+        text: '\u2713',
+        confirms: true,
+      }),
+    ],
+  })
+
+/**
+ * The surface of an open picker: the wheel and a confirm button that sends the
+ * value it rests on when that is not the payload's, and closes the surface.
+ * In the Wear OS skin the values repeat with `wrap`.
+ */
+const renderSurface = (n: NodeOf<'picker'>, path: string, skin?: Skin): PreviewNode =>
+  surfaceNode(
+    str(n.label),
+    path,
+    skin,
+    wheelNode(n, `surface:${path}`, skin === 'wearos' && n.wrap === true),
+  )
+
 const RENDERERS: Renderers = {
   text: (n, path) =>
     node(
@@ -539,6 +677,7 @@ const RENDERERS: Renderers = {
   slider: renderSlider,
   stepper: renderStepper,
   chip: renderChip,
+  picker: renderPicker,
 }
 
 const renderBody = (value: unknown, path: string, ctx: Context): PreviewNode => {
@@ -562,11 +701,22 @@ const styleOf = (declarations: Record<string, string>): string =>
     .map(name => `${name}:${declarations[name]}`)
     .join(';')
 
+/** What the DOM mount keeps between draws and the virtual tree shows. */
+export interface PreviewState {
+  /** The payload path of the picker whose surface is open. */
+  surface?: string
+}
+
 /**
  * Turn a render payload into a virtual tree: the device frame, an optional back
- * button, the screen title and the body. Pure; no DOM needed.
+ * button, the screen title and the body, and over them the surface of an open
+ * picker when `state` names one the payload has. Pure; no DOM needed.
  */
-export const renderPreview = (payload: RenderPayload, options: PreviewOptions): PreviewNode => {
+export const renderPreview = (
+  payload: RenderPayload,
+  options: PreviewOptions,
+  state: PreviewState = {},
+): PreviewNode => {
   const size = resolveSize(options)
   const frameClasses = [
     'wear-device',
@@ -594,9 +744,16 @@ export const renderPreview = (payload: RenderPayload, options: PreviewOptions): 
   if (screen?.title) {
     content.push(node('h1', ['wear-title'], '', { text: screen.title }))
   }
+  const skin: Skin = options.skin === 'wearos' ? 'wearos' : 'watchos'
+  const found: { node?: NodeOf<'picker'> } = {}
   content.push(
     node('div', ['wear-body'], '', {
-      children: renderChildren(screen?.body, 'body', { assetBase: options.assetBase }),
+      children: renderChildren(screen?.body, 'body', {
+        assetBase: options.assetBase,
+        skin,
+        surface: state.surface,
+        found,
+      }),
     }),
   )
 
@@ -611,5 +768,8 @@ export const renderPreview = (payload: RenderPayload, options: PreviewOptions): 
     )
   }
   children.push(node('div', ['wear-screen'], 'screen', { children: content }))
+  if (found.node && state.surface !== undefined) {
+    children.push(renderSurface(found.node, state.surface, skin))
+  }
   return frame(children)
 }

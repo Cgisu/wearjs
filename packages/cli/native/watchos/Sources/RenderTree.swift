@@ -151,6 +151,12 @@ struct ListItem: Codable {
   let icon: String?
 }
 
+/// One choice of a picker: the id it sends and the label it shows.
+struct PickerOption: Codable, Equatable {
+  let id: String
+  let label: String
+}
+
 enum BodyNode: Codable {
   case text(value: String, role: String?, color: String?)
   case metric(label: String, value: String, unit: String?, color: String?)
@@ -174,6 +180,10 @@ enum BodyNode: Codable {
     value: Double, min: Double?, max: Double?, step: Double?, label: String?, unit: String?,
     onChange: String)
   case chip(label: String, selected: Bool?, icon: String?, onTap: String)
+  /// `wrap` is not decoded; the schema records the prop as Wear OS only.
+  case picker(
+    label: String, options: [PickerOption]?, min: Double?, max: Double?, step: Double?,
+    minDigits: Int?, unit: String?, value: String, onChange: String)
   case unknown(type: String)
 
   private enum CodingKeys: String, CodingKey {
@@ -181,6 +191,7 @@ enum BodyNode: Codable {
     case src, alt, height, fit, radius
     case min, max, step, selected, primaryAction
     case gap, align, arrange, iconOnly
+    case options, minDigits
   }
 
   init(from decoder: Decoder) throws {
@@ -288,6 +299,18 @@ enum BodyNode: Codable {
         icon: try container.decodeIfPresent(String.self, forKey: .icon),
         onTap: try container.decode(String.self, forKey: .onTap)
       )
+    case "picker":
+      self = .picker(
+        label: try container.decode(String.self, forKey: .label),
+        options: try container.decodeIfPresent([PickerOption].self, forKey: .options),
+        min: try container.decodeIfPresent(Double.self, forKey: .min),
+        max: try container.decodeIfPresent(Double.self, forKey: .max),
+        step: try container.decodeIfPresent(Double.self, forKey: .step),
+        minDigits: try container.decodeIfPresent(Int.self, forKey: .minDigits),
+        unit: try container.decodeIfPresent(String.self, forKey: .unit),
+        value: try container.decode(String.self, forKey: .value),
+        onChange: try container.decode(String.self, forKey: .onChange)
+      )
     default:
       self = .unknown(type: type)
     }
@@ -317,6 +340,7 @@ enum BodyNode: Codable {
     case .slider: return "slider"
     case .stepper: return "stepper"
     case .chip: return "chip"
+    case .picker: return "picker"
     case let .unknown(type): return type
     }
   }
@@ -464,14 +488,14 @@ func rowPlan(width: Double, gap: Double, arrange: String?, children: [RowChild])
   }
 }
 
-/// The number rules of slider and stepper, the same as stepping.ts in @wearjs/ui.
+/// The number rules of slider, stepper and picker, the same as stepping.ts in @wearjs/ui.
 /// Values are "anchor + k * step" for whole k. A slider anchors at min (default
 /// 0), has max 1 and a tenth of the range as step by default, and ends at the
 /// last grid value at or below max. A stepper anchors at min, or at its own
 /// value without one. The text sent for index k is the grid value rounded to the
 /// decimals of anchor and step (at most 9), written without exponent or trailing
 /// zeros and independent of the locale, so 3 * 0.1 is sent as "0.3".
-struct StepGrid {
+struct StepGrid: Equatable {
   let anchor: Double
   let step: Double
   let lowest: Int?
@@ -490,6 +514,11 @@ struct StepGrid {
 
   static func stepper(value: Double, min: Double?, max: Double?, step: Double?) -> StepGrid {
     return make(anchor: min ?? value, step: step ?? 1, min: min, max: max)
+  }
+
+  /// The range form of a picker: anchored at min, a step of 1 by default.
+  static func picker(min: Double, max: Double, step: Double?) -> StepGrid {
+    return make(anchor: min, step: step ?? 1, min: min, max: max)
   }
 
   private static func make(anchor: Double, step: Double, min: Double?, max: Double?) -> StepGrid {
@@ -536,6 +565,89 @@ struct StepGrid {
       if text.hasSuffix(".") { text.removeLast() }
     }
     return text == "-0" || text.isEmpty ? "0" : text
+  }
+}
+
+/// The values of a picker, the same in every renderer (`pickerColumns` in
+/// render-tree-cases.ts, `PickerColumn` of the Wear OS shell, `pickerColumn` of
+/// @wearjs/preview): the options in order, or the grid of the range form from
+/// min, by step (1 when omitted), to the last grid value at or below max (min
+/// alone when max is below it), at most `maxValues` of them. A value is sent as
+/// the option id or as the decimal text of the grid value; it is shown as the
+/// option label, or as that text with its whole part padded with zeros to
+/// `minDigits` and the unit after it.
+struct PickerColumn: Equatable {
+  let options: [PickerOption]?
+  let grid: StepGrid?
+  let count: Int
+  let minDigits: Int?
+  let unit: String?
+
+  /// The most values a range picker draws (`PICKER_MAX_VALUES` of the schema).
+  static let maxValues = 1000
+
+  init(options: [PickerOption]?, min: Double?, max: Double?, step: Double?, minDigits: Int?, unit: String?) {
+    self.minDigits = minDigits
+    self.unit = unit
+    if let options = options {
+      self.options = options
+      grid = nil
+      count = options.count
+    } else {
+      let low = min ?? 0
+      let grid = StepGrid.picker(min: low, max: Swift.max(max ?? low, low), step: step)
+      self.options = nil
+      self.grid = grid
+      count = Swift.min((grid.highest ?? 0) + 1, PickerColumn.maxValues)
+    }
+  }
+
+  /// What a choice of the value at index k sends.
+  func value(at k: Int) -> String {
+    if let options = options { return options[k].id }
+    return grid?.text(at: k) ?? ""
+  }
+
+  /// What the picker shows for the value at index k.
+  func text(at k: Int) -> String {
+    if let options = options { return options[k].label }
+    let padded = PickerColumn.pad(value(at: k), minDigits: minDigits)
+    return unit.map { padded + " " + $0 } ?? padded
+  }
+
+  /// The index of a payload value: the first option with that id, or the grid
+  /// value nearest to a plain decimal, kept inside the range. Nil when the
+  /// value is not found.
+  func index(of value: String) -> Int? {
+    if let options = options { return options.firstIndex { $0.id == value } }
+    guard let grid = grid, PickerColumn.isPlainDecimal(value), let number = Double(value) else {
+      return nil
+    }
+    return Swift.min(grid.index(of: number), count - 1)
+  }
+
+  /// What a choice sends when the picker rests at index k: its value, or nil
+  /// when that is the payload's value already.
+  func sends(resting k: Int, payload: String) -> String? {
+    index(of: payload) == k ? nil : value(at: k)
+  }
+
+  /// A minus sign, whole digits without a leading zero (or one zero), and an
+  /// optional fraction: the text an action carries.
+  static func isPlainDecimal(_ text: String) -> Bool {
+    text.range(of: "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$", options: .regularExpression) != nil
+  }
+
+  /// The whole part of a decimal text padded with zeros to minDigits digits,
+  /// after the sign: "-5" with 2 is "-05", "5.25" with 2 is "05.25".
+  static func pad(_ text: String, minDigits: Int?) -> String {
+    guard let digits = minDigits else { return text }
+    let negative = text.hasPrefix("-")
+    let unsigned = negative ? String(text.dropFirst()) : text
+    let whole = unsigned.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+    let wholePart = String(whole.first ?? "")
+    let zeros = String(repeating: "0", count: Swift.max(0, digits - wholePart.count))
+    return (negative ? "-" : "") + zeros + unsigned
   }
 }
 

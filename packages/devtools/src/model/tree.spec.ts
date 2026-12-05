@@ -14,7 +14,13 @@ import {
   visibleNodes,
 } from './tree'
 import { ACTION_VALUES, LABEL_RULES, labelFor, numberCommand } from './tree'
-import { LIST_ITEM_TYPE, handlerProps, nodeReference, platformSupport } from './reference'
+import {
+  LIST_ITEM_TYPE,
+  PICKER_OPTION_TYPE,
+  handlerProps,
+  nodeReference,
+  platformSupport,
+} from './reference'
 import type { NodeAction, TreeNode } from './types'
 import { nodeWarnings } from './warnings'
 
@@ -40,7 +46,10 @@ describe('outline of all-nodes.json', () => {
     }
     walk(renderPreview(allNodes, { skin: 'wearos' }))
     expect(previewPaths.size).toBeGreaterThan(10)
-    expect(new Set(flatten(tree).map(node => node.path))).toEqual(previewPaths)
+    // The options of a picker are values of its wheel, which the preview draws
+    // without a path of their own.
+    const outlined = flatten(tree).filter(node => node.type !== PICKER_OPTION_TYPE)
+    expect(new Set(outlined.map(node => node.path))).toEqual(previewPaths)
   })
 
   it('maps the same paths to the same actions as the preview', () => {
@@ -54,9 +63,14 @@ describe('outline of all-nodes.json', () => {
     walk(renderPreview(allNodes, { skin: 'watchos' }))
     const mine = new Map(
       flatten(tree)
-        // A slider or stepper is operated by the buttons inside it, which the preview
-        // draws without a path; the inspector reaches it through its Change control.
-        .filter(node => node.action && node.type !== 'slider' && node.type !== 'stepper')
+        // A slider or stepper is operated by the buttons inside it, and a picker by
+        // its wheel, which the preview draws without a path; the inspector reaches
+        // them through their Change control and the rows of the options.
+        .filter(
+          node =>
+            node.action &&
+            ['slider', 'stepper', 'picker', PICKER_OPTION_TYPE].indexOf(node.type) < 0,
+        )
         .map(node => [
           node.path,
           node.action?.value === undefined
@@ -151,6 +165,9 @@ describe('outline of all-nodes.json', () => {
       'body.14',
       'body.15',
       'body.k:controls.body.k:pause',
+      'body.k:sport.options.0',
+      'body.k:sport.options.1',
+      'body.k:minutes',
     ])
   })
 
@@ -216,6 +233,32 @@ describe('outline of all-nodes.json', () => {
     })
   })
 
+  it('shows the options of a picker as rows that send their id', () => {
+    expect(at('body.k:sport').label).toBe('Sport: Swim')
+    expect(at('body.k:sport').action).toBeUndefined()
+    const option = at('body.k:sport.options.0')
+    expect(option.type).toBe(PICKER_OPTION_TYPE)
+    expect(option.label).toBe('Run')
+    expect(option.action).toMatchObject({
+      verb: 'Change',
+      handlerId: 'k:sport#onChange',
+      value: 'run',
+    })
+    expect(option.action).not.toHaveProperty('input')
+    expect(nodeReference(PICKER_OPTION_TYPE)?.props.map(prop => prop.name)).toEqual(['id', 'label'])
+  })
+
+  it('gives the range form of a picker a number input and a suggested value', () => {
+    expect(at('body.k:minutes').label).toBe('Minutes: 5 min')
+    expect(at('body.k:minutes').action).toMatchObject({
+      verb: 'Change',
+      handlerId: 'k:minutes#onChange',
+      value: '6',
+      input: { min: 0, max: 59, step: 1 },
+    })
+    expect(ACTION_VALUES.picker({ min: 0, max: 9, value: '9' })).toBe('8')
+  })
+
   it('gives a list without onSelect no actions', () => {
     const payload = {
       ...allNodes,
@@ -242,11 +285,20 @@ describe('schema coverage', () => {
       expect(Object.keys(LABEL_RULES)).toContain(type)
     }
     expect(Object.keys(LABEL_RULES)).toContain(LIST_ITEM_TYPE)
+    expect(Object.keys(LABEL_RULES)).toContain(PICKER_OPTION_TYPE)
   })
 
   it('has an action value rule for every node type with a handler prop', () => {
     const handlers = Object.keys(NODE_SPECS).filter(type => handlerProps(type).length > 0)
-    expect(handlers.sort()).toEqual(['button', 'chip', 'list', 'slider', 'stepper', 'toggle'])
+    expect(handlers.sort()).toEqual([
+      'button',
+      'chip',
+      'list',
+      'picker',
+      'slider',
+      'stepper',
+      'toggle',
+    ])
     for (const type of handlers) {
       expect(Object.keys(ACTION_VALUES)).toContain(type)
     }

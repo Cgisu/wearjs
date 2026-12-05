@@ -28,6 +28,7 @@ export { commandsAllowed, emptyState, treeShown, WAITING_STATE } from './empty'
 export type { EmptyState } from './empty'
 export {
   LIST_ITEM_TYPE,
+  PICKER_OPTION_TYPE,
   handlerProps,
   isKnownNodeType,
   nodeReference,

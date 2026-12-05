@@ -1,6 +1,7 @@
 import { COMMON_NODE_PROPS, IMAGE_SRC_PATTERN, NODE_SPECS } from '@wearjs/ui/schema'
 import type { NodeSpec, PropSpec } from '@wearjs/ui/schema'
 import { positionKey } from './frames'
+import { numberText } from './tree'
 import type { ResolvedFrame, Session, SessionSnapshot } from './types'
 
 /** The `format` of a session file. */
@@ -231,6 +232,13 @@ function redactProp(
       }
       if (name === 'key') {
         return aliases.key(value)
+      }
+      // A picker's value is the id of an option, which keeps the stand-in of
+      // that option, or a number as text, which becomes the lowest value.
+      if (name === 'value' && owner.type === 'picker') {
+        return Array.isArray(owner.options)
+          ? aliases.row(value)
+          : numberText(typeof owner.min === 'number' ? owner.min : 0)
       }
       // An image's asset path names a file of the app, not data of its user.
       return spec.pattern === IMAGE_SRC_PATTERN ? value : REMOVED_TEXT
@@ -519,7 +527,8 @@ function redactEvent(
  *   (`shapeOf`); the store name and the changed keys stay.
  * - `render`: on the screen every text becomes `[removed]` (titles, labels,
  *   values, units, details, alternative texts); a control's `value` becomes
- *   the lowest value it allows (a toggle's becomes false); node keys and
+ *   the lowest value it allows (a toggle's becomes false, a picker's the
+ *   stand-in of its option or its lowest number as text); node keys and
  *   list row ids become stand-ins (`key-1`, `row-1`), the same for the same
  *   value throughout the file, also where a key is part of a handler id
  *   (`k:key-1/key-2#onTap`). Node types, positional handler ids (`h3`),

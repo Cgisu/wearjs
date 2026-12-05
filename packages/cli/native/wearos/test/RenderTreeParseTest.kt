@@ -424,15 +424,9 @@ class RenderTreeParseTest {
     model.openSurface(volume)
     assertEquals(OpenSurface(0, volume), model.surface.value)
     assertFalse(model.runPrimaryAction())
+    // Only a node with a surface of its own keeps one open; a toggle has none.
     model.update(parse(json))
-    assertEquals(OpenSurface(0, volume), model.surface.value)
-    model.update(parse(RenderTreeCases.minimal))
     assertNull(model.surface.value)
-    model.update(payload)
-    model.openSurface(volume)
-    model.update(parse(RenderTreeCases.withRenderIdAndDepth))
-    assertNull(model.surface.value)
-    model.update(payload)
     model.openSurface(volume)
     model.closeSurface()
     assertNull(model.surface.value)
@@ -560,6 +554,96 @@ class RenderTreeParseTest {
     assertEquals("small", status.gap)
     assertEquals("start", status.arrange)
     assertEquals(listOf("icon", "text", "spacer", "text"), status.body.map { it.node.typeName })
+  }
+
+  @Test
+  fun parsesPickerForms() {
+    val payload = parse(RenderTreeCases.pickerForms)
+    assertEquals(
+      listOf("k:sport", "k:minutes", "i:2", "i:3", "k:level", "i:5"),
+      identified(payload.body).map { it.identity },
+    )
+    val sport = payload.nodes[0] as BodyNode.Picker
+    assertEquals("Sport", sport.label)
+    assertEquals(listOf("run", "swim", "row"), sport.options?.map { it.id })
+    assertEquals(listOf("Run", "Swim", "Row"), sport.options?.map { it.label })
+    assertNull(sport.min)
+    assertNull(sport.max)
+    assertNull(sport.step)
+    assertNull(sport.minDigits)
+    assertNull(sport.unit)
+    assertEquals("swim", sport.value)
+    assertFalse(sport.wrap)
+    assertEquals("k:sport#onChange", sport.onChange)
+    val minutes = payload.nodes[1] as BodyNode.Picker
+    assertNull(minutes.options)
+    assertEquals(0.0, minutes.min!!, 0.0)
+    assertEquals(59.0, minutes.max!!, 0.0)
+    assertEquals(2, minutes.minDigits)
+    assertEquals("min", minutes.unit)
+    assertEquals("5", minutes.value)
+    // Wear OS honours wrap: the picker repeats its values.
+    assertTrue(minutes.wrap)
+    assertEquals(0.5, (payload.nodes[2] as BodyNode.Picker).step!!, 0.0)
+    // A value that is not an option is found nowhere; the picker shows the first one.
+    assertNull(PickerColumn.of(payload.nodes[3] as BodyNode.Picker).indexOf("gone"))
+    // Inside a card a picker keeps its key path, and the surface finds it there.
+    val level = payload.nodes[4] as BodyNode.Card
+    assertEquals(listOf("k:value"), identified(level.body).map { it.identity })
+    assertEquals("k:level/value#onChange", (level.nodes[0] as BodyNode.Picker).onChange)
+    assertEquals(level.nodes[0], RenderModel.nodeAt(payload.body, listOf("k:level", "k:value")))
+    // A row cannot hold a picker.
+    val row = payload.nodes[5] as BodyNode.Row
+    assertEquals(listOf("picker in row"), layoutChildren("row", identified(row.body)).map { it.node.typeName })
+
+    // A picker's surface stays open while its level's payloads hold it; any
+    // other node, and a picker without values, has no surface.
+    val model = RenderModel()
+    model.update(payload)
+    model.openSurface(listOf("k:sport"))
+    model.update(parse(RenderTreeCases.pickerForms))
+    assertEquals(OpenSurface(0, listOf("k:sport")), model.surface.value)
+    assertFalse(model.runPrimaryAction())
+    // A payload without the picker, or of another level, closes the surface.
+    model.update(parse(RenderTreeCases.minimal))
+    assertNull(model.surface.value)
+    model.update(payload)
+    model.openSurface(listOf("k:sport"))
+    model.update(parse(RenderTreeCases.withRenderIdAndDepth))
+    assertNull(model.surface.value)
+    assertTrue(RenderModel.opensSurface(level.nodes[0]))
+    assertFalse(RenderModel.opensSurface(row))
+    assertFalse(RenderModel.opensSurface(sport.copy(options = emptyList())))
+  }
+
+  @Test
+  fun pickerColumnsFollowTheSharedTable() {
+    val table = org.json.JSONArray(RenderTreeCases.pickerColumns)
+    assertTrue(table.length() > 5)
+    for (index in 0 until table.length()) {
+      val entry = table.getJSONObject(index)
+      val name = entry.getString("name")
+      val screen = org.json.JSONObject().put("body", org.json.JSONArray().put(entry.getJSONObject("picker")))
+      val wrapped = org.json.JSONObject()
+        .put("version", 1).put("canGoBack", false).put("renderId", 1).put("depth", 0).put("screen", screen)
+      val column = PickerColumn.of(parse(wrapped.toString()).nodes[0] as BodyNode.Picker)
+      assertEquals(name, entry.getInt("count"), column.count)
+      val rows = { key: String ->
+        entry.getJSONArray(key).let { list -> (0 until list.length()).map { list.getJSONArray(it) } }
+      }
+      for (pair in rows("texts")) assertEquals(name, pair.getString(1), column.text(pair.getInt(0)))
+      for (pair in rows("values")) assertEquals(name, pair.getString(1), column.value(pair.getInt(0)))
+      for (pair in rows("indexOf")) {
+        assertEquals(name, if (pair.isNull(1)) null else pair.getInt(1), column.indexOf(pair.getString(0)))
+      }
+      for (triple in rows("sends")) {
+        assertEquals(
+          name,
+          if (triple.isNull(2)) null else triple.getString(2),
+          column.sends(triple.getInt(0), triple.getString(1)),
+        )
+      }
+    }
   }
 
   @Test

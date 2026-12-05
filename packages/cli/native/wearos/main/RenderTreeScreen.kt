@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,8 +40,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +71,8 @@ import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.Picker
+import androidx.wear.compose.material.PickerState
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
@@ -91,6 +97,10 @@ private val wearColors = Colors(
   background = Color.Black,
   onBackground = Color(0xFFEDEDF0),
 )
+
+/** The shell's colours with the app's accent, when it sets one, as the brand primary. */
+private fun themedColors(theme: Map<String, String>): Colors =
+  themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
 
 /** Parse a "#RRGGBB" theme override, or null when absent/invalid. */
 private fun themeColor(theme: Map<String, String>, name: String): Color? =
@@ -278,7 +288,7 @@ fun RenderTreeScreen(model: RenderModel) {
     hasBackground = open != null || depth > 0,
   ) { isBackground ->
     if (open != null && !isBackground) {
-      RenderSurface(open, model)
+      RenderSurface(open, payload, model)
     } else {
       val level = if (isBackground && open == null) depth - 1 else depth
       val screen = if (level == depth) payload else background
@@ -316,10 +326,120 @@ private val LocalNodePath = staticCompositionLocalOf { emptyList<String>() }
  * node without a surface of its own closes it.
  */
 @Composable
-private fun RenderSurface(open: OpenSurface, model: RenderModel) {
+private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: RenderModel) {
   BackHandler { model.closeSurface() }
-  // No node draws a surface of its own yet.
-  LaunchedEffect(open) { model.closeSurface() }
+  val node = RenderModel.nodeAt(payload.body, open.path)
+  MaterialTheme(colors = themedColors(payload.theme), typography = contentDirection) {
+    if (node is BodyNode.Picker && RenderModel.opensSurface(node)) {
+      PickerSurface(node, open, payload.renderId, model)
+    } else {
+      LaunchedEffect(open) { model.closeSurface() }
+    }
+  }
+}
+
+/**
+ * The field of a picker in the screen: a full-width Chip with the label and,
+ * as its secondary label, the value the payload holds. A tap opens the
+ * picker's surface. A picker without values cannot be opened.
+ */
+@Composable
+private fun PickerField(node: BodyNode.Picker, model: RenderModel) {
+  val column = PickerColumn.of(node)
+  val path = LocalNodePath.current
+  val shown = if (column.count == 0) "" else column.text(column.indexOf(node.value) ?: 0)
+  Chip(
+    onClick = { model.openSurface(path) },
+    enabled = column.count > 0,
+    colors = ChipDefaults.secondaryChipColors(),
+    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
+    label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    secondaryLabel = { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+  )
+}
+
+/**
+ * The height of a picker on a surface. The shell sizes the label, the picker
+ * and the confirm button below it, centred together, for a 192 dp round
+ * screen (24 + 92 + 4 + 48 dp), and clips the picker to its height, so no
+ * option is drawn behind the button.
+ */
+private val SurfacePickerHeight = 92.dp
+
+/**
+ * The surface of an open picker: its label, the Wear Material Picker
+ * (androidx.wear.compose:compose-material 1.4.0) over the indices of its
+ * values, and a confirm button (Picker,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material/package-summary).
+ * The picker's state is made once per opening and is not saved, so a payload
+ * that arrives while the surface is open leaves the picker where the user
+ * has it; when the values change, it keeps the chosen value by id or by
+ * number. `wrap` sets `repeatItems`
+ * (developer.android.com/reference/kotlin/androidx/wear/compose/material/PickerState).
+ * The shell adds no rotary handler of its own; the on-device test turns the
+ * picker by rotary input. The swipe box leaves the screen under the surface
+ * out of composition. The
+ * confirm button sends one action when the resting value is not the
+ * payload's, with the handler and render of the latest payload of the level,
+ * and closes the surface.
+ */
+@Composable
+private fun PickerSurface(node: BodyNode.Picker, open: OpenSurface, renderId: Int, model: RenderModel) {
+  val column = PickerColumn.of(node)
+  val state = remember(open, node.wrap) {
+    PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)
+  }
+  var shownColumn by remember(open) { mutableStateOf(column) }
+  LaunchedEffect(column) {
+    if (column != shownColumn) {
+      val held = shownColumn.value(state.selectedOption.coerceIn(0, shownColumn.count - 1))
+      if (state.numberOfOptions != column.count) state.numberOfOptions = column.count
+      state.scrollToOption(column.indexOf(held) ?: 0)
+      shownColumn = column
+    }
+  }
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+    modifier = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
+  ) {
+    Text(
+      text = node.label,
+      style = MaterialTheme.typography.caption1,
+      color = MaterialTheme.colors.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
+    )
+    Picker(
+      state = state,
+      contentDescription = node.label,
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(SurfacePickerHeight)
+        .clipToBounds()
+        .testTag("wear-picker-surface:" + node.label),
+    ) { optionIndex ->
+      Text(
+        text = column.text(optionIndex.coerceIn(0, column.count - 1)),
+        style = if (column.options == null) MaterialTheme.typography.display2 else MaterialTheme.typography.title1,
+        color = MaterialTheme.colors.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.height(4.dp))
+    Button(
+      onClick = {
+        column.sends(state.selectedOption, node.value)?.let { model.send(node.onChange, it, renderId) }
+        model.closeSurface()
+      },
+      colors = ButtonDefaults.primaryButtonColors(),
+      modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
+    ) {
+      iconVector("check")?.let { GlyphIcon(it, "check", null, InlineIconSize, decorative = true) }
+    }
+  }
 }
 
 /**
@@ -387,11 +507,9 @@ private fun RenderScreenList(
 ) {
   val theme = payload.theme
   val renderId = payload.renderId
-  // The app's accent overrides the brand primary when set.
-  val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
   val rows = remember(payload) { screenRows(payload) }
 
-  MaterialTheme(colors = colors, typography = contentDirection) {
+  MaterialTheme(colors = themedColors(theme), typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
       modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
@@ -497,7 +615,7 @@ private fun textAlignOf(align: String): TextAlign = when (align) {
 /** True when a node, or a node inside it, sends actions. */
 private fun sendsActions(node: BodyNode): Boolean = when (node) {
   is BodyNode.ListView, is BodyNode.Button, is BodyNode.Toggle, is BodyNode.Slider,
-  is BodyNode.Stepper, is BodyNode.Chip -> true
+  is BodyNode.Stepper, is BodyNode.Chip, is BodyNode.Picker -> true
   is BodyNode.Card -> node.body.any { sendsActions(it.node) }
   is BodyNode.Stack -> node.body.any { sendsActions(it.node) }
   is BodyNode.Row -> node.body.any { sendsActions(it.node) }
@@ -989,6 +1107,7 @@ private fun RenderNodeContent(
     is BodyNode.Slider -> SliderRow(node, model, theme, renderId)
     is BodyNode.Stepper -> StepperRow(node, model, renderId)
     is BodyNode.Chip -> ChipFlow(listOf(IdentifiedNode("i:0", node)), model, renderId, place)
+    is BodyNode.Picker -> PickerField(node, model)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
       style = MaterialTheme.typography.caption3,

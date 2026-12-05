@@ -324,9 +324,11 @@ describe('Wear OS store readiness', () => {
     // its order on a mirrored screen.
     const screen = text(dir, 'wearos', 'app/src/main/java/wearjs/shell/RenderTreeScreen.kt')
     expect(screen).toContain('copy(textDirection = TextDirection.Content)')
+    // Every theme the screen opens, the picker's surface included.
     expect(
-      screen.match(/MaterialTheme\(colors = \w+, typography = contentDirection\)/g),
-    ).toHaveLength(2)
+      screen.match(/MaterialTheme\(colors = [\w.()]+, typography = contentDirection\)/g),
+    ).toHaveLength(3)
+    expect(screen).not.toMatch(/MaterialTheme\(colors = [\w.()]+\) \{/)
     expect(manifest).toContain('android:theme="@style/Theme.App.Starting"')
     const themes = text(dir, 'wearos', `${res}/values/themes.xml`)
     expect(themes).toContain('parent="Theme.SplashScreen"')
