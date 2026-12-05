@@ -10,11 +10,11 @@ import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
 import { startDevTarget } from './commands/dev-target'
 import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
-import { runTests } from './commands/test'
+import { runTests, runTestsOnDevice } from './commands/test'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
-import { captureCommand, commandExists, runCommand, spawnStream } from './exec'
+import { captureCommand, commandExists, runCommand, runCommandToStderr, spawnStream } from './exec'
 import { colors, log } from './log'
 import { PLATFORM_NAMES } from './platforms'
 import { cliVersion } from './version'
@@ -62,7 +62,7 @@ export {
 export type { Finding, FindingLevel, ReviewInput, UnknownKeyInput } from './commands/doctor-config'
 export { checkBundle, formatBundleCheck, problemFromMessage } from './commands/check'
 export type { BundleCheck, BundleProblem } from './commands/check'
-export { runTests } from './commands/test'
+export { runTests, runTestsOnDevice } from './commands/test'
 export type { TestCommandOptions, TestRun } from './commands/test'
 export {
   defaultPlatforms,
@@ -463,8 +463,12 @@ export function buildProgram(cwd = process.cwd()): Command {
       '--engine <engine>',
       "also run each scenario in a watch engine, against Node's transcript: quickjs or rhino",
     )
+    .option(
+      '--target <platform>',
+      "also run each scenario in the app on a simulator or emulator (watchos | wearos), against Node's transcript",
+    )
     .action(
-      (
+      async (
         files: string[],
         options: {
           platform?: string
@@ -472,15 +476,28 @@ export function buildProgram(cwd = process.cwd()): Command {
           update?: boolean
           json?: boolean
           engine?: string
+          target?: string
         },
       ) => {
         const ci = process.env.CI
-        const run = runTests(cwd, {
+        const testOptions = {
           files,
           ...options,
           ci: ci !== undefined && ci !== '' && ci !== 'false' && ci !== '0',
-          log: options.json ? undefined : line => log.step(line),
-        })
+          // With --json the progress goes to stderr, and stdout has the JSON only.
+          log: options.json
+            ? (line: string) => process.stderr.write(`${line}\n`)
+            : (line: string) => log.step(line),
+        }
+        const run =
+          options.target === undefined
+            ? runTests(cwd, testOptions)
+            : await runTestsOnDevice(
+                cwd,
+                testOptions,
+                // The builds' output stays off stdout, which has the JSON only.
+                options.json ? { ...deps, runner: runCommandToStderr } : deps,
+              )
         run.lines.forEach(line => log.info(line))
         if (run.exitCode !== 0) process.exitCode = run.exitCode
       },

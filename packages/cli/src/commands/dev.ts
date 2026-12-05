@@ -1,5 +1,5 @@
 import { spawn } from 'child_process'
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import * as fs from 'fs'
 import * as http from 'http'
 import type { AddressInfo } from 'net'
@@ -32,7 +32,13 @@ import { normalizeAllowList } from '../network-policy'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
 import { createRelay, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
-import { buildDeviceBundleDetailed, bundleDefine, devCapabilities, resolveAppEntry } from './sync'
+import {
+  buildDeviceBundleDetailed,
+  bundleDefine,
+  devCapabilities,
+  readBundleId,
+  resolveAppEntry,
+} from './sync'
 
 export interface DevServerOptions {
   /** Port to listen on (default 5180); 0 picks a free one. */
@@ -111,6 +117,13 @@ export interface DeviceBuild {
 export interface DeviceBundles {
   /** The latest successful device build, if there was one. */
   current(): DeviceBuild | undefined
+  /**
+   * Makes `code` the current device build and sends its reload as a build
+   * after a source change is sent: the script of a scenario that a device
+   * session runs (`wear test --target`). Its content id is the one its first
+   * line declares, or a hash of it. A later source change replaces it.
+   */
+  push(code: string): DeviceBuild
   /**
    * Called after each device build that follows the first one, once the
    * instruction was queued for the HTTP sessions. Returns the unsubscribe function.
@@ -728,36 +741,42 @@ export async function startDevServer(
       if (!announce) {
         return
       }
-      // The bundle is current before the instruction exists, so an app that
-      // acts on it at once finds the build it was told about.
-      const refused: string[] = []
-      const sessions = relay.registry.broadcastInstruction(
-        { channel: 'reload', bundle: build.id },
-        (session, shell) => {
-          if (refuseReload(session.id, shell)) {
-            refused.push(session.id)
-            return false
-          }
-          return true
-        },
-      )
-      const size = `${(bytes / 1024).toFixed(1)} kB, ${Date.now() - started} ms`
-      if (sessions > 0) {
-        out(
-          `device build ${build.id} (${size}): reload sent to ${sessions} session${sessions === 1 ? '' : 's'}`,
-        )
-      } else if (refused.length > 0) {
-        out(`device build ${build.id} (${size}): no reload sent`)
-      } else if (deviceListeners.size === 0) {
-        out(`device build ${build.id} (${size}): no device session is connected`)
-      }
-      for (const listener of Array.from(deviceListeners)) {
-        listener(build)
-      }
+      announceBuild(build, started)
     } catch (error) {
       const text = `device build failed: ${error instanceof Error ? error.message : String(error)}`
       out(`${text}\nthe device keeps running the previous build`)
       send({ type: 'build-error', text })
+    }
+  }
+  // Sends the reload of `build`, which is current already, to the sessions
+  // and to the listeners (the console transport of a physical watch).
+  const announceBuild = (build: DeviceBuild, started: number): void => {
+    const bytes = build.bytes
+    // The bundle is current before the instruction exists, so an app that
+    // acts on it at once finds the build it was told about.
+    const refused: string[] = []
+    const sessions = relay.registry.broadcastInstruction(
+      { channel: 'reload', bundle: build.id },
+      (session, shell) => {
+        if (refuseReload(session.id, shell)) {
+          refused.push(session.id)
+          return false
+        }
+        return true
+      },
+    )
+    const size = `${(bytes / 1024).toFixed(1)} kB, ${Date.now() - started} ms`
+    if (sessions > 0) {
+      out(
+        `device build ${build.id} (${size}): reload sent to ${sessions} session${sessions === 1 ? '' : 's'}`,
+      )
+    } else if (refused.length > 0) {
+      out(`device build ${build.id} (${size}): no reload sent`)
+    } else if (deviceListeners.size === 0) {
+      out(`device build ${build.id} (${size}): no device session is connected`)
+    }
+    for (const listener of Array.from(deviceListeners)) {
+      listener(build)
     }
   }
   function scheduleDeviceBuild(): void {
@@ -1346,6 +1365,24 @@ export async function startDevServer(
       sessions: relay.registry,
       deviceBundles: {
         current: () => deviceBuild,
+        push(code) {
+          const bytes = Buffer.byteLength(code)
+          if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
+            throw new Error(
+              `the script is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
+            )
+          }
+          const build: DeviceBuild = {
+            id: String(++deviceCount),
+            contentId:
+              readBundleId(code) ?? createHash('sha256').update(code).digest('hex').slice(0, 16),
+            code,
+            bytes,
+          }
+          deviceBuild = build
+          announceBuild(build, Date.now())
+          return build
+        },
         subscribe(listener) {
           deviceListeners.add(listener)
           return () => {

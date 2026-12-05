@@ -493,6 +493,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear test --target watchos|wearos` runs each scenario on Node and then
+  inside the app on a simulator or an emulator, through the reload of a
+  development build that `wear dev --target` starts. The scenario, the
+  scripted shell and a harness for the inside of a real shell
+  (`testing/harness.js`) travel in front of the app in one script; the
+  scenario's answers and clock stay in place, the native renderer draws and
+  answers each render, and what the shell sends on its own (a tap, a phase,
+  the place the app saved before the reload) does not reach the app during
+  the run. A scenario passes on the device when its transcript
+  equals the one on Node; one that relaunches the app is listed as not run.
+  The result arrives as `test` events of the device session, and the app
+  loads its development build again at the end. `deviceBundles.push(code)` of
+  the dev server sends a script to the device sessions as a build.
 - `wear test --engine quickjs|rhino` runs each scenario on Node and then in
   a watch engine: QuickJS, compiled from the watchOS shell's
   engine code with Xcode's clang, or Rhino, in a JVM test that Gradle runs in

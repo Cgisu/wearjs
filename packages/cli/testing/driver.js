@@ -498,7 +498,8 @@
         recordCall(key)
         if (method === 'saveSnapshot') snapshot = args.snapshot
       }
-      respond(callbackId)
+      // Inside a real shell (harness.js) the shell draws the render and answers it.
+      if (method !== 'render' || global.__conformanceDevice !== true) respond(callbackId)
       return
     }
     recordCall(key)

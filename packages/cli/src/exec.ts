@@ -57,18 +57,29 @@ export function spawnPlan(
   return { command, args }
 }
 
-export const runCommand: CommandRunner = (command, args, options = {}) =>
-  new Promise((resolve, reject) => {
-    const plan = spawnPlan(command, args)
-    const child = spawn(plan.command, plan.args, {
-      stdio: 'inherit',
-      cwd: options.cwd,
-      env: options.env ? { ...process.env, ...options.env } : process.env,
-      windowsVerbatimArguments: plan.windowsVerbatimArguments,
+const runner =
+  (stdio: 'inherit' | ['inherit', number, 'inherit']): CommandRunner =>
+  (command, args, options = {}) =>
+    new Promise((resolve, reject) => {
+      const plan = spawnPlan(command, args)
+      const child = spawn(plan.command, plan.args, {
+        stdio,
+        cwd: options.cwd,
+        env: options.env ? { ...process.env, ...options.env } : process.env,
+        windowsVerbatimArguments: plan.windowsVerbatimArguments,
+      })
+      child.on('error', reject)
+      child.on('close', code => resolve({ code: code ?? 1 }))
     })
-    child.on('error', reject)
-    child.on('close', code => resolve({ code: code ?? 1 }))
-  })
+
+export const runCommand: CommandRunner = runner('inherit')
+
+/**
+ * {@link runCommand} with the command's standard output on this process's
+ * standard error: for a command whose own standard output is data, such as
+ * `wear test --target --json`.
+ */
+export const runCommandToStderr: CommandRunner = runner(['inherit', 2, 'inherit'])
 
 export interface CaptureResult {
   code: number

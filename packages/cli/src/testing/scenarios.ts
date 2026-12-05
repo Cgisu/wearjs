@@ -174,6 +174,8 @@ export interface ScenarioResult {
   notFromTable: string[]
   /** A run in a watch engine (`wear test --engine`); absent for a run on Node. */
   engine?: TestEngine
+  /** A run in the app on a simulator or an emulator of this platform (`wear test --target`). */
+  device?: TestPlatform
 }
 
 /** What a run on Node evaluated, for a run of the same scenario elsewhere. */

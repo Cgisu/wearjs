@@ -211,6 +211,7 @@ wear test [files…]
 | `--update`              | Rewrite the stored snapshots.                                               |
 | `--json`                | Print one result object per scenario and platform as JSON and nothing else. |
 | `--engine <engine>`     | Also run each scenario in a watch engine, `quickjs` or `rhino` (below).     |
+| `--target <platform>`   | Also run each scenario in the app on a simulator or an emulator (below).    |
 
 Without files it runs every scenario file under the app folder. It prints one line per scenario and platform, `pass`, `fail` or `skip` (a platform the scenario does not name), and for a failure the step and the message, the screen as text at that moment, and the last plugin calls:
 
@@ -252,3 +253,20 @@ A scenario that fails or is skipped on Node does not run in the engine. When the
 ```
 
 A run in an engine shows the engine itself: its parser, its library and how it formats numbers, dates and text, with the stack size of the watchOS shell's engine thread for QuickJS. It does not show the watch's build of the engine, the shells' memory limits, or the native side.
+
+## On a simulator or an emulator
+
+`wear test --target watchos` and `wear test --target wearos` run each scenario on Node and then inside the app on a simulator or an emulator. The command builds and launches a development build of `platforms/<platform>` as `wear dev --target` does, so the project needs `wear add <platform>`, and the simulator or the emulator must be one `wear dev --target` can use. Each scenario reaches the app as one script through the development build's reload: the scenario's steps drive the app there, its answers answer the plugin calls, its clock is the app's clock, and the shell draws each screen with its native renderer and answers the render. A scenario passes on the device when its transcript there equals the one on Node, and a render the renderer refuses enters the transcript as the app's error. At the end the app loads its development build again.
+
+```text
+pass  app/app.scenario.js  Wear OS  a workout opens its detail screen
+pass  app/app.scenario.js  Wear OS, device  a workout opens its detail screen
+```
+
+A run on a device shows the app's logic on the engine as the shell builds it for the device, through the shell's call path, with the native renderer drawing and answering each render. It does not show:
+
+- touch, the crown, a hardware button, scrolling and animation: a step enters at the script's boundary, as everywhere else, and what the shell sends on its own (a tap, a phase, a plugin event, the place the app saved before the reload) does not reach the app during the run;
+- the plugins' native handlers and the system's timers: the scenario's answers and clock stay in place;
+- `t.relaunch()`: a scenario that relaunches the app is listed as not run on the device and does not fail.
+
+`wear test` does not set the time zone of the device. `--target` takes `watchos` or `wearos` and starts a simulator or an emulator.

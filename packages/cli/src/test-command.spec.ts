@@ -135,6 +135,7 @@ __scenario({ name: 'state', steps: [function (t) { t.state() }] })
       '--update',
       '--json',
       '--engine',
+      '--target',
     ])
   })
 })

@@ -8,6 +8,9 @@ import {
   runScenarioFilesInEngine,
   type TestEngine,
 } from '../testing/engines'
+import { runScenarioFilesOnDevice } from '../testing/device'
+import { addedPlatforms } from './add'
+import type { DevTargetDeps } from './dev-target'
 import {
   findProject,
   findScenarioFiles,
@@ -22,8 +25,9 @@ import {
  * `wear test`: runs the project's scenario files (`<appDir>/**\/*.scenario.js`
  * and `.ts`) on Node, once for each platform, in a context cut down to the
  * platform's engine, with the app's device bundle; with `engine`, then in
- * that watch engine, where a scenario passes when its
- * transcript equals Node's. It runs no unit tests.
+ * that watch engine, and with `target`, then in the app on a
+ * simulator or an emulator; a scenario passes there when its transcript
+ * equals Node's. It runs no unit tests.
  */
 
 export interface TestCommandOptions {
@@ -35,6 +39,8 @@ export interface TestCommandOptions {
   json?: boolean
   /** Runs each scenario in a watch engine too, after Node: `quickjs` or `rhino`. */
   engine?: string
+  /** Runs each scenario in the app on a simulator or an emulator too, after Node. */
+  target?: string
   /** Lines of progress, such as the steps of a Gradle run. */
   log?: (line: string) => void
   /** A missing snapshot fails instead of being written; the `CI` variable sets it. */
@@ -52,9 +58,11 @@ const PLATFORM_LABEL: Record<TestPlatform, string> = { watchos: 'watchOS', wearo
 /** The lines of one result: a line with its status, then what a failure shows, indented. */
 export function resultLines(result: ScenarioResult): string[] {
   const place =
-    result.engine === undefined
-      ? PLATFORM_LABEL[result.platform]
-      : `${PLATFORM_LABEL[result.platform]}, ${ENGINE_NAMES[result.engine]}`
+    result.engine !== undefined
+      ? `${PLATFORM_LABEL[result.platform]}, ${ENGINE_NAMES[result.engine]}`
+      : result.device !== undefined
+        ? `${PLATFORM_LABEL[result.platform]}, device`
+        : PLATFORM_LABEL[result.platform]
   const head = `${result.status}  ${result.file}  ${place}  ${result.name}`
   const lines = [head]
   const indent = (text: string): string[] => text.split('\n').map(line => `      ${line}`)
@@ -77,7 +85,11 @@ export function resultLines(result: ScenarioResult): string[] {
   return lines
 }
 
-export function runTests(cwd: string, options: TestCommandOptions = {}): TestRun {
+/** The project and the scenario files of a run, or the run that ends it at once. */
+function prepare(
+  cwd: string,
+  options: TestCommandOptions,
+): { project: string; files: string[] } | { run: TestRun } {
   if (
     options.platform !== undefined &&
     !(TEST_PLATFORMS as readonly string[]).includes(options.platform)
@@ -102,7 +114,7 @@ export function runTests(cwd: string, options: TestCommandOptions = {}): TestRun
   }
   const project = findProject(cwd)
   const unavailable = engine === undefined ? undefined : engineUnavailable(engine, project)
-  if (unavailable !== undefined) return { lines: [unavailable], exitCode: 2, results: [] }
+  if (unavailable !== undefined) return { run: { lines: [unavailable], exitCode: 2, results: [] } }
   const files =
     options.files && options.files.length > 0
       ? options.files.map(file => {
@@ -113,35 +125,113 @@ export function runTests(cwd: string, options: TestCommandOptions = {}): TestRun
       : findScenarioFiles(project)
   if (files.length === 0) {
     return {
-      lines: [
-        'No scenario files: wear test runs <appDir>/**/*.scenario.js and .scenario.ts. wear init writes app/app.scenario.js beside the starter app.',
-      ],
-      exitCode: 1,
-      results: [],
+      run: {
+        lines: [
+          'No scenario files: wear test runs <appDir>/**/*.scenario.js and .scenario.ts. wear init writes app/app.scenario.js beside the starter app.',
+        ],
+        exitCode: 1,
+        results: [],
+      },
     }
   }
-  // A run does not depend on the machine's time zone, unless a scenario names one.
+  return { project, files }
+}
+
+/** Runs `body` in UTC: a run does not depend on the machine's time zone, unless a scenario names one. */
+function inUtc<T>(body: () => T): T {
   const zone = process.env.TZ
   process.env.TZ = 'UTC'
-  let results: ScenarioResult[]
-  try {
-    const shared = {
-      bundle: options.bundle as BundleKind | undefined,
-      update: options.update,
-      ci: options.ci,
-    }
-    results =
-      engine === undefined
-        ? runScenarioFiles(project, files, {
-            ...shared,
-            platforms:
-              options.platform === undefined ? undefined : [options.platform as TestPlatform],
-          })
-        : runScenarioFilesInEngine(project, files, engine, { ...shared, log: options.log })
-  } finally {
+  const restore = (): void => {
     if (zone === undefined) delete process.env.TZ
     else process.env.TZ = zone
   }
+  try {
+    const value = body()
+    if (value instanceof Promise) {
+      return value.finally(restore) as T
+    }
+    restore()
+    return value
+  } catch (error) {
+    restore()
+    throw error
+  }
+}
+
+const sharedOptions = (
+  options: TestCommandOptions,
+): { bundle?: BundleKind; update?: boolean; ci?: boolean } => ({
+  bundle: options.bundle as BundleKind | undefined,
+  update: options.update,
+  ci: options.ci,
+})
+
+export function runTests(cwd: string, options: TestCommandOptions = {}): TestRun {
+  const prepared = prepare(cwd, options)
+  if ('run' in prepared) return prepared.run
+  const { project, files } = prepared
+  const engine = options.engine as TestEngine | undefined
+  const results = inUtc(() =>
+    engine === undefined
+      ? runScenarioFiles(project, files, {
+          ...sharedOptions(options),
+          platforms:
+            options.platform === undefined ? undefined : [options.platform as TestPlatform],
+        })
+      : runScenarioFilesInEngine(project, files, engine, {
+          ...sharedOptions(options),
+          log: options.log,
+        }),
+  )
+  return summarize(results, options)
+}
+
+/**
+ * `wear test --target <platform>`: the scenarios on Node and then in the app
+ * on a simulator or an emulator, through a device session that `wear dev
+ * --target` would start.
+ */
+export async function runTestsOnDevice(
+  cwd: string,
+  options: TestCommandOptions,
+  deps: DevTargetDeps,
+): Promise<TestRun> {
+  const target = options.target as TestPlatform
+  if (!(TEST_PLATFORMS as readonly string[]).includes(target)) {
+    throw new Error(`--target is one of ${TEST_PLATFORMS.join(', ')}, not "${options.target}"`)
+  }
+  if (options.engine !== undefined) {
+    throw new Error('--target and --engine are separate runs: give one of them')
+  }
+  if (options.platform !== undefined && options.platform !== target) {
+    throw new Error(
+      `--target ${target} runs the scenarios of ${target}, not of ${options.platform}`,
+    )
+  }
+  const prepared = prepare(cwd, options)
+  if ('run' in prepared) return prepared.run
+  const { project, files } = prepared
+  if (!addedPlatforms(project).includes(target)) {
+    return {
+      lines: [
+        `--target ${target} runs the scenarios in a development build of platforms/${target}: run "wear add ${target}" first`,
+      ],
+      exitCode: 2,
+      results: [],
+    }
+  }
+  const results = await inUtc(() =>
+    runScenarioFilesOnDevice(
+      project,
+      files,
+      { ...sharedOptions(options), target, log: options.log },
+      deps,
+    ),
+  )
+  return summarize(results, options)
+}
+
+function summarize(results: ScenarioResult[], options: TestCommandOptions): TestRun {
   const failed = results.filter(result => result.status === 'fail').length
   if (options.json) {
     return { lines: [JSON.stringify(results, null, 2)], exitCode: failed > 0 ? 1 : 0, results }
