@@ -12,6 +12,7 @@ import {
 import { resetDevtools } from './devtools/hook'
 import { BridgeNotFoundError, WearError } from './errors'
 import { resetPlatform, setPlatform } from './platform'
+import { setErrorReporter } from './report'
 import { WEAR_VERSIONS } from './versions'
 
 interface Posted {
@@ -202,6 +203,20 @@ describe('createNativeBridge', () => {
 
     globals.__wearNativeEvent?.('Buttons', 'press', JSON.stringify({ id: 'crown' }))
     expect(listener).toHaveBeenCalledWith({ id: 'crown' })
+  })
+
+  it("installs the reporter the bootstrap hands a timer callback's error to", () => {
+    const globals: BridgeGlobals = { WearWatchosBridge: fakeHost(() => undefined) }
+    createNativeBridge(globals, 'watchos')
+    const reports: [unknown, string][] = []
+    setErrorReporter((error, context) => reports.push([error, context]))
+    try {
+      const error = new Error('thrown by a timer')
+      globals.__wearReportError?.(error, 'timer callback')
+      expect(reports).toEqual([[error, 'timer callback']])
+    } finally {
+      setErrorReporter()
+    }
   })
 
   it('throws when no host bridge exists for the platform', () => {

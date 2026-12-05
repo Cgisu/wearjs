@@ -975,6 +975,13 @@ describe('watchos runtime executed on the host', () => {
     ])
   })
 
+  runIt(named("a timer callback's error is reported as the runtime reports a handler's"), () => {
+    expect(brokenReload.lines).toContainEqual(
+      expect.stringContaining('[wear] timer callback: Error: thrown by a timer'),
+    )
+    expect(brokenReload.lines).not.toContainEqual(expect.stringContaining('timer error:'))
+  })
+
   runIt(named('a reload into a build without the saved screen starts at home'), () => {
     expect(reloadRenamed.status).toBe(0)
     expect(reloadEvents(reloadRenamed)).toEqual([

@@ -1936,6 +1936,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   reload whose script throws sends one such event, with the context
   `reload of build <id>`. Generated output changes, and so does the shell
   fingerprint.
+- `@wearjs/cli`: an error thrown by a timer callback reached the console
+  only, so a development build sent it as a log line. The shells'
+  `bootstrap.js` hands it to the reporter that `@wearjs/core` installs with
+  the native bridge (`__wearReportError`), as the runtime reports a
+  handler's error: the console line is `[wear] timer callback:` followed by
+  the error and its stack, and a development build sends an `error` event.
+  Generated output changes, and so does the shell fingerprint.
 - `@wearjs/cli`: an error thrown by a timer callback was logged with its
   message only. The shells' `bootstrap.js` logs it as `console.error` logs an
   error: `timer error:` followed by its name, its message and its stack.

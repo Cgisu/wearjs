@@ -633,8 +633,11 @@ interface BridgeGlobals extends PlatformGlobals {
   WearAndroidBridge?: BridgeHost
   __wearNativeResponse?: NativeResponseHandler
   __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
+  __wearReportError?: (error: unknown, context: string) => void
 }
 ```
+
+- `__wearReportError`: Reports an error the shell's bootstrap caught, such as a timer callback's.
 
 ### `BridgeHost`
 

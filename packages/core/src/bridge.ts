@@ -3,6 +3,7 @@ import { emitDevtools, onDevtoolsCommand } from './devtools/hook'
 import { BridgeNotFoundError, WearError, isBridgeErrorCode } from './errors'
 import { EventEmitter } from './events'
 import { getPlatform, type PlatformGlobals } from './platform'
+import { reportError } from './report'
 import type { PluginListenerHandle, WearPlatform } from './types'
 import { WEAR_VERSIONS } from './versions'
 
@@ -93,6 +94,8 @@ export interface BridgeGlobals extends PlatformGlobals {
   WearAndroidBridge?: BridgeHost
   __wearNativeResponse?: NativeResponseHandler
   __wearNativeEvent?: (plugin: string, event: string, dataJson?: string) => void
+  /** Reports an error the shell's bootstrap caught, such as a timer callback's. */
+  __wearReportError?: (error: unknown, context: string) => void
 }
 
 /**
@@ -366,6 +369,7 @@ export function createNativeBridge(globals: BridgeGlobals, platform: WearPlatfor
     bridge.handleResponse(callbackId, dataJson, errorCode, errorMessage)
   globals.__wearNativeEvent = (plugin, event, dataJson) =>
     bridge.handleEvent(plugin, event, dataJson)
+  globals.__wearReportError = (error, context) => reportError(error, context)
   return bridge
 }
 

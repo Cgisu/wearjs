@@ -102,8 +102,15 @@
     try {
       entry.fn()
     } catch (error) {
-      // An Error prints with its name, its message and its stack (joinArgs).
-      console.error('timer error:', error)
+      // Reported as the runtime reports a handler's error (@wearjs/core):
+      // "[wear] timer callback: <name>: <message>" and the stack on the
+      // console, and an error event in a development build.
+      if (typeof global.__wearReportError === 'function') {
+        global.__wearReportError(error, 'timer callback')
+      } else {
+        // An Error prints with its name, its message and its stack (joinArgs).
+        console.error('timer error:', error)
+      }
     }
   }
 

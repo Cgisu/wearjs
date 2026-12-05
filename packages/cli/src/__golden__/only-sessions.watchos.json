@@ -11,7 +11,7 @@
   },
   "sources": {
     "Native/AppPlugins.swift": "f5e59918af9267cf9029e38317e0f4653adc063af471e83c8bea28c399af0776",
-    "Resources/bootstrap.js": "93452f60f709595dffaea397582463c362216a834659348ce0e9476a18ab1156",
+    "Resources/bootstrap.js": "28dc71b57a11953175d6895576d182c2d1958fa624b38153da3c338ece898929",
     "Sources/RenderModel.swift": "7e5f4708ce13c0432e543dda66c013a3d3f456f7ef375b116196cc62c37cee44",
     "Sources/RenderTree.swift": "45e8aa851bae7c2ac01de48b915e3964aa561fd24ebf7be8468651ba4f92413a",
     "Sources/RenderTreeView.swift": "fc9758db6a2439c62634c070c2192d98cbdae91162278f9932594d0e2c0865a8",
@@ -27,7 +27,7 @@
     "Sources/WearRuntime.swift": "29449413525bf32cb43560a79c3e23b6eadc390170e8e9fd2a2a6af4730f17ea",
     "Sources/WearSessions.swift": "989b714168605ea4e1e80cf55f3922781eec99f32f680d1b1469ab6c9cb8a3d4",
     "Sources/WearSessionsPlugin.swift": "e167368bdc3b4029eaa641debf578d158e4ecc92ae66cf330d877dde0af41775",
-    "Sources/WearShellFingerprint.swift": "9321a81f56c063556621a6c924d75f7b324cfbc4e7c5e3c23eef5389cd7e696f",
+    "Sources/WearShellFingerprint.swift": "e8424dc353cfadfb385f5a77dccca69bab698ac4eed5b503d8f5542fd5701c8f",
     "Sources/WearShim.c": "6297dfb24c18f92e927419dc358dac20a333f0f70ef88d8e124d2ad2b826640e",
     "Sources/WearShim.h": "85ea674fa91656d299cf0e109cc3c0a61db033bc76ab0a7b906db74bb9969055",
     "Sources/WearSnapshot.swift": "6ee6fa4b5e56321f07160b7945c233aaff244f96fa4055d8d8cf9462c520ed7e",
