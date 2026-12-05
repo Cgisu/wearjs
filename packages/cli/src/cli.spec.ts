@@ -89,6 +89,7 @@ describe('watchos template', () => {
       'Sources/RenderTreeView.swift',
       'Sources/WearShim.h',
       'Sources/WearShim.c',
+      'Sources/WearQuickJS.c',
       'Sources/WearBridging.h',
       'Resources/bootstrap.js',
       'UITests/RenderInteractionUITests.swift',

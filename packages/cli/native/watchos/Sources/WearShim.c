@@ -6,6 +6,10 @@
 #include "quickjs.h"
 #include "WearShim.h"
 
+/* Defined in WearQuickJS.c, which compiles the engine with access to its job
+ * queue. */
+void wear_drop_pending_jobs(JSRuntime *rt);
+
 /* Rejections tracked between an entry's start and the end of its drain, and
  * reports waiting to be taken; more than this many per entry are dropped. */
 #define WEAR_MAX_REJECTIONS 32
@@ -265,17 +269,26 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
   return error;
 }
 
+/* An entry that reached its deadline: its error is the limit message unless
+ * it already had one, and the jobs still queued are dropped without running,
+ * as the Wear OS shell drops them with the engine's context. A job that
+ * queues its next one without end therefore ends with the entry that started
+ * it instead of running again in every later entry. */
+static void wear_stop_at_deadline(WearEngine *engine, char **error) {
+  if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+  wear_drop_pending_jobs(engine->rt);
+}
+
 /* Runs the queued promise jobs against the deadline of the entry that
  * queued them. A job that throws does not stop the others. The deadline is
  * checked before each job and after each job returns: once it has passed,
- * nothing more runs, the jobs still queued wait for the next entry, and the
- * entry's error is the limit message unless it already had one. Then the
- * rejections that no handler took become reports. */
+ * nothing more runs (wear_stop_at_deadline). Then the rejections that no
+ * handler took become reports. */
 static void run_pending_jobs(WearEngine *engine, char **error) {
   JSContext *job_ctx;
   while (JS_IsJobPending(engine->rt)) {
     if (wear_past_deadline(engine)) {
-      if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+      wear_stop_at_deadline(engine, error);
       break;
     }
     int status = JS_ExecutePendingJob(engine->rt, &job_ctx);
@@ -290,7 +303,7 @@ static void run_pending_jobs(WearEngine *engine, char **error) {
       }
     }
     if (wear_past_deadline(engine)) {
-      if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+      wear_stop_at_deadline(engine, error);
       break;
     }
   }

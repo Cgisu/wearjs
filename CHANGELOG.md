@@ -292,7 +292,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - watchOS: one time limit per entry into the engine covers the promise jobs
   the entry queues. The drain stops at the limit, the entry reports
   `script exceeded the 10 second execution limit` whatever text the engine
-  produced, and jobs still queued run in the next entry under its own limit.
+  produced, and the promise jobs still queued are dropped, as on Wear OS:
+  the promises they would have settled stay pending and the globals stay. A
+  chain of jobs that queue one another without end therefore ends with the
+  entry that started it, instead of running for the whole limit again in
+  every later entry and holding back each tap behind it. The project
+  compiles the vendored `quickjs.c` through the shell's `WearQuickJS.c`,
+  which includes it and adds the function that empties the job queue; the
+  vendored files stay as released.
 - watchOS: a call into the script that is asked for while another one runs
   waits and runs after it, as an entry of its own.
 - watchOS: a promise rejection that no handler took is reported after each

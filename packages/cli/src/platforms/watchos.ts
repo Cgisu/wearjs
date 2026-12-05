@@ -17,7 +17,7 @@ import {
   pickPhysicalPhone,
   pickPhysicalWatch,
 } from './watchos-device'
-import { bridgingHeader, wearShimC, wearShimH } from './watchos-shim'
+import { bridgingHeader, wearQuickJsC, wearShimC, wearShimH } from './watchos-shim'
 import { wearDevChannelSwift } from './watchos-devchannel'
 import {
   appPluginsSwift,
@@ -447,8 +447,10 @@ targets:
       - Sources
       # App-owned native code; "wear sync" never overwrites it.
       - Native
+      # quickjs.c is compiled through Sources/WearQuickJS.c, which includes it.
       - path: Vendor/quickjs
         includes: ['*.c', '*.h']
+        excludes: ['quickjs.c']
       - path: Resources
         buildPhase: resources
       # App icon set (AppIcon) and the catalog it lives in.
@@ -734,6 +736,7 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'Sources/WearIconTable.swift', content: wearIconTableSwift() },
         { path: 'Sources/WearShim.h', content: wearShimH },
         { path: 'Sources/WearShim.c', content: wearShimC },
+        { path: 'Sources/WearQuickJS.c', content: wearQuickJsC },
         { path: 'Sources/WearBridging.h', content: bridgingHeader },
         { path: 'Resources/bootstrap.js', content: makeBootstrapJs('watchos') },
         { path: 'Sources/WearDevChannel.swift', content: wearDevChannelSwift },

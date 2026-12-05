@@ -242,9 +242,10 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
           cd platforms/watchos
+          # The project's C sources: quickjs.c is compiled through Sources/WearQuickJS.c.
           xcrun -sdk watchsimulator clang -c -target arm64-apple-watchos9.0-simulator \
             -DCONFIG_VERSION="\"$(cat Vendor/quickjs/VERSION)\"" -D_GNU_SOURCE \
-            -I Vendor/quickjs Vendor/quickjs/*.c Sources/WearShim.c
+            -I Vendor/quickjs $(find Vendor/quickjs -name '*.c' ! -name quickjs.c) Sources/*.c
           sh $GITHUB_WORKSPACE/.github/fixtures/typecheck-watchos.sh
 
       - name: Generate and compile the watchOS shell with every capability on

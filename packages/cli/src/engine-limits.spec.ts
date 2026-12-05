@@ -11,8 +11,8 @@ import {
   wearPolicySwift,
   wearPolicyTestsSwift,
 } from './platforms/watchos-policy'
-import { wearShimC, wearShimH } from './platforms/watchos-shim'
-import { buildQuickJsProgram, nativeUnavailable } from './native-build'
+import { wearQuickJsC, wearShimC, wearShimH } from './platforms/watchos-shim'
+import { QUICKJS_DIR, buildQuickJsProgram, nativeUnavailable } from './native-build'
 import { wearRuntimeSwift } from './platforms/watchos-swift'
 import { wearEngineKt } from './platforms/wearos-kotlin'
 import { workspacePlugins } from '../test/workspace-plugins'
@@ -416,9 +416,58 @@ static void expect_limit(const char *name, double started, char *error) {
   free(error);
 }
 
+/* A call of keep that must return at once, with no error: the entry before it
+ * left nothing queued that could run in its drain. */
+static void expect_prompt_keep(void *engine, const char *name, double value) {
+  wear_call *call = begin(engine, "keep");
+  if (call == NULL) return;
+  wear_call_number(call, value);
+  double started = now_ms();
+  char *error = wear_call_invoke(call);
+  double took = now_ms() - started;
+  int ok = error == NULL && took < WEAR_LOWERED_LIMIT_MS / 2;
+  printf("%s %s: %s after %.0f ms\\n", ok ? "ok" : "FAIL", name, error ? error : "(no error)", took);
+  if (!ok) failures++;
+  free(error);
+}
+
+/* A chain whose callback returns the promise of its next run, the shape that
+ * fills the heap: each promise waits for the next, so every link stays
+ * reachable while one of them is queued. A link holds about a kilobyte, and
+ * without the busy loop in each one a single round would fill the 64 MB
+ * within the lowered limit; with it a round takes a few megabytes. Each round
+ * stops at the limit and its queued job is dropped, so the links of a round
+ * are freed and the rounds never add up to the memory limit, which would end
+ * a round with a rejection report instead. Without the drop, every round
+ * runs the chains of the rounds before it too, and a round within the first
+ * ten reaches the memory limit. */
+static void run_drop_frees_memory(void *engine) {
+  take_reports(engine, NULL);
+  int failed_rounds = 0;
+  for (int round = 0; round < 50; round++) {
+    wear_call *call = wear_call_begin(engine, "holdingChain");
+    char *error = call != NULL ? wear_call_invoke(call) : strdup("no function");
+    int reports = take_reports(engine, NULL);
+    int ok = error != NULL && strcmp(error, limit_message) == 0 && reports == 0;
+    if (!ok && failed_rounds++ == 0) {
+      printf("FAIL deadline-drop-frees-memory: round %d: %s, %d report(s)\\n", round,
+             error ? error : "(no error)", reports);
+    }
+    free(error);
+  }
+  if (failed_rounds == 0) {
+    printf("ok deadline-drop-frees-memory: 50 rounds, each stopped at the limit\\n");
+  } else {
+    failures++;
+  }
+  check(engine, "deadline-drop-frees-memory-then-usable",
+        "var a = []; for (var i = 0; i < 200000; i++) a.push({ i: i, s: 'x' + i }); a = null", NULL);
+}
+
 /* Built with the time limit lowered to WEAR_LOWERED_LIMIT_MS: one deadline
- * per entry covers the entry and the jobs it drains, and the error of an
- * entry that reached it is the limit message. */
+ * per entry covers the entry and the jobs it drains, the error of an entry
+ * that reached it is the limit message, and the jobs still queued then are
+ * dropped. */
 static void *run_deadline(void *unused) {
   (void)unused;
   wear_set_host(host);
@@ -426,15 +475,15 @@ static void *run_deadline(void *unused) {
   check(engine, "deadline-functions",
         "function spin() { for (;;) {} }\\n"
         "function spinInAJob() { Promise.resolve().then(function () { for (;;) {} }) }\\n"
-        "globalThis.links = 0; globalThis.stopChain = false\\n"
-        "function chain() { globalThis.links++; if (!globalThis.stopChain) Promise.resolve().then(chain) }\\n"
-        "function stop() { globalThis.stopChain = true }\\n"
+        "globalThis.links = 0\\n"
+        "function chain() { globalThis.links++; Promise.resolve().then(chain) }\\n"
+        "function holdingChain() { for (var i = 0; i < 5000; i++) {} return Promise.resolve().then(holdingChain) }\\n"
         "function Failing(executor) { var f = function () { throw new Error('the job failed') }; executor(f, f) }\\n"
         "function failThenChain() {\\n"
         "  var p = Promise.resolve(1); p.constructor = {}; p.constructor[Symbol.species] = Failing; p.then(function () {})\\n"
         "  Promise.resolve().then(chain)\\n"
         "}\\n"
-        "function keep(v) { globalThis.kept = v }\\n",
+        "function keep(v) { globalThis.kept = v; globalThis.keptLinks = globalThis.links }\\n",
         NULL);
   double started = now_ms();
   expect_limit("deadline-script", started, wear_engine_eval(engine, "for (;;) {}", "spin.js"));
@@ -459,29 +508,31 @@ static void *run_deadline(void *unused) {
   }
   expect_reports(engine, "deadline-job-no-rejection-report", 0, NULL);
 
-  /* Jobs that keep queueing the next one: the drain stops at the deadline. The
-   * job still queued stays queued and runs in the next entry, so that entry's
-   * function stops the chain first. */
+  /* Jobs that keep queueing the next one: the drain stops at the deadline and
+   * the job still queued is dropped. The next entry returns at once and runs
+   * no link, and a global set before the chain is still there. */
+  check(engine, "deadline-global-before-the-chain", "globalThis.setBefore = 'kept'", NULL);
   if ((call = begin(engine, "chain")) != NULL) {
     started = now_ms();
     expect_limit("deadline-self-requeueing-chain", started, wear_call_invoke(call));
   }
-  if ((call = begin(engine, "stop")) != NULL) {
-    expect_error("deadline-chain-stopped-in-the-next-entry", wear_call_invoke(call), NULL);
-  }
   check(engine, "deadline-chain-ran", "if (!(links > 1)) throw new Error('links ' + links)", NULL);
-  check(engine, "deadline-chain-ended",
-        "var before = links; Promise.resolve().then(function () { globalThis.endedAt = links })", NULL);
-  check(engine, "deadline-chain-no-more-links", "if (endedAt !== links) throw new Error('chain went on')", NULL);
+  expect_prompt_keep(engine, "deadline-chain-dropped", 2);
+  check(engine, "deadline-chain-no-link-in-the-next-entry",
+        "if (keptLinks !== links) throw new Error('links ' + keptLinks + ', then ' + links)", NULL);
+  check(engine, "deadline-drop-keeps-globals",
+        "if (setBefore !== 'kept' || kept !== 2) throw new Error('globals ' + setBefore + ', ' + kept)", NULL);
 
-  /* An earlier error of the entry is kept when the limit is reached later. */
-  check(engine, "deadline-restart-chain", "stopChain = false", NULL);
+  /* An earlier error of the entry is kept when the limit is reached later, and
+   * the chain that reached it is dropped as well. */
   if ((call = begin(engine, "failThenChain")) != NULL) {
     expect_error("deadline-keeps-an-earlier-error", wear_call_invoke(call), "the job failed");
   }
-  if ((call = begin(engine, "stop")) != NULL) {
-    expect_error("deadline-second-chain-stopped", wear_call_invoke(call), NULL);
-  }
+  expect_prompt_keep(engine, "deadline-second-chain-dropped", 3);
+  check(engine, "deadline-second-chain-no-link-in-the-next-entry",
+        "if (keptLinks !== links) throw new Error('links ' + keptLinks + ', then ' + links)", NULL);
+
+  run_drop_frees_memory(engine);
   check(engine, "deadline-still-usable", "globalThis.finalCheck = 1", NULL);
   wear_engine_free(engine);
   return NULL;
@@ -530,6 +581,43 @@ describe('engine memory', () => {
     )
     expect(wearEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
     expect(wearShimC).toContain('#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)')
+  })
+})
+
+describe('watchos engine job queue', () => {
+  it('drops the queued jobs of an entry that reached the limit, through a wrapper of the vendored engine', () => {
+    const start = wearShimC.indexOf('static void wear_stop_at_deadline(')
+    expect(start).toBeGreaterThan(-1)
+    const stop = wearShimC.slice(start, wearShimC.indexOf('\n}\n', start))
+    expect(stop).toContain('*error = strdup(WEAR_EVAL_LIMIT_MESSAGE)')
+    expect(stop).toContain('wear_drop_pending_jobs(engine->rt)')
+    // Both deadline checks of the drain stop there.
+    expect(wearShimC.match(/wear_stop_at_deadline\(engine, error\);\n {6}break;/g)).toHaveLength(2)
+    expect(wearQuickJsC.split('\n').filter(line => line.startsWith('#include'))).toEqual([
+      '#include "quickjs.c"',
+    ])
+    expect(wearQuickJsC).toContain('void wear_drop_pending_jobs(JSRuntime *rt) {')
+
+    const files = getPlatformDefinition('watchos').generate({
+      plugins: workspacePlugins(),
+      projectDir: '/p',
+      platformDir: '/p/platforms/watchos',
+      config: { appId: 'com.example.a', appName: 'A', appDir: 'app' },
+    })
+    const content = (file: string): string | Buffer | undefined =>
+      files.find(entry => entry.path === file)?.content
+    // A managed file: the CLI puts its header line first.
+    expect(content('Sources/WearQuickJS.c')).toContain(wearQuickJsC)
+    // The vendored file is written as released and compiled only through the wrapper.
+    expect(
+      Buffer.compare(
+        content('Vendor/quickjs/quickjs.c') as Buffer,
+        fs.readFileSync(path.join(QUICKJS_DIR, 'quickjs.c')),
+      ),
+    ).toBe(0)
+    expect(content('project.yml')).toContain(
+      "      - path: Vendor/quickjs\n        includes: ['*.c', '*.h']\n        excludes: ['quickjs.c']\n",
+    )
   })
 })
 

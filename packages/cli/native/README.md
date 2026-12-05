@@ -12,7 +12,7 @@ installed.
 
 | Folder | Contents | Generated as |
 | ------ | -------- | ------------ |
-| `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, development channel, the C shim and bridging header | `Sources/` |
+| `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, development channel, the C shim, the file that compiles the vendored engine (`WearQuickJS.c`) and the bridging header | `Sources/` |
 | `watchos/Native/`, `watchos/UITests/` | the app-owned plugin file and interaction test, written once | `Native/`, `UITests/` |
 | `watchos/UnitTests/` | decoder and policy tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |

@@ -1,13 +1,14 @@
 import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
-import { wearShimC, wearShimH } from './platforms/watchos-shim'
+import { wearQuickJsC, wearShimC, wearShimH } from './platforms/watchos-shim'
 
 /**
  * Builds C programs with the watchOS shell's engine for the Mac: the shim of
  * the shell (`WearShim.c`, `WearShim.h`) and the vendored QuickJS, with
- * Xcode's clang. The specs that run the engine natively use it: the engine
- * limits and the conformance harness.
+ * Xcode's clang. `quickjs.c` is compiled through `WearQuickJS.c`, as in a
+ * generated project. The specs that run the engine natively use it: the
+ * engine limits and the conformance harness.
  */
 
 /** The vendored QuickJS sources. */
@@ -28,8 +29,23 @@ export function nativeUnavailable(tools: string[][]): string | undefined {
 }
 
 /**
+ * The C files a project compiles for the engine, in `quickjsDir` and
+ * `sourcesDir`: the vendored files without `quickjs.c`, and the wrapper
+ * `WearQuickJS.c`, which includes it.
+ */
+export function engineSources(quickjsDir: string, sourcesDir: string): string[] {
+  return [
+    ...fs
+      .readdirSync(quickjsDir)
+      .filter(name => name.endsWith('.c') && name !== 'quickjs.c')
+      .map(name => path.join(quickjsDir, name)),
+    path.join(sourcesDir, 'WearQuickJS.c'),
+  ]
+}
+
+/**
  * Compiles `program` (C files) with the shim and the vendored QuickJS into
- * `binary`. The shim's header and source are written into `dir`, which is
+ * `binary`. The shim's header and sources are written into `dir`, which is
  * also on the include path. `flags` are clang's: the optimisation level and
  * any definition a test build lowers a limit with.
  */
@@ -42,11 +58,9 @@ export function buildQuickJsProgram(options: {
   const { dir, binary, program, flags } = options
   fs.writeFileSync(path.join(dir, 'WearShim.h'), wearShimH)
   fs.writeFileSync(path.join(dir, 'WearShim.c'), wearShimC)
+  fs.writeFileSync(path.join(dir, 'WearQuickJS.c'), wearQuickJsC)
   const version = fs.readFileSync(path.join(QUICKJS_DIR, 'VERSION'), 'utf8').trim()
-  const sources = fs
-    .readdirSync(QUICKJS_DIR)
-    .filter(name => name.endsWith('.c'))
-    .map(name => path.join(QUICKJS_DIR, name))
+  const sources = engineSources(QUICKJS_DIR, dir)
   const build = spawnSync(
     'xcrun',
     [

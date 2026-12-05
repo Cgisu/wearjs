@@ -7,7 +7,7 @@
     "Resources/PrivacyInfo.xcprivacy": "0562b6e4331f1fcffb4d7b7e3e11c240ebbf6dbef84ec1b66318408d9f2d524b",
     "Vendor/quickjs/LICENSE": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
     "Vendor/quickjs/VERSION": "234057c4079458cba9862d4bbb6f8a059ac2e4a194947673da0ad38ca16a37fd",
-    "project.yml": "497160189de9e0875d63e535c8fde410b0b0dadb069dd48325c1f6c99119178d"
+    "project.yml": "8423eaa2e8bb2021604eca35bb570847a14eb04964e2b8f71d8c409d8ce18636"
   },
   "sources": {
     "Native/AppPlugins.swift": "f5e59918af9267cf9029e38317e0f4653adc063af471e83c8bea28c399af0776",
@@ -23,11 +23,12 @@
     "Sources/WearIconTable.swift": "aead15cea1fd3fa34592e676cec95c17b3c83207c4ad8210fc2b3634727994e3",
     "Sources/WearPlugins.swift": "fde6ebb071abadedef10d890ee1393ae300ffedf47593b08a1488b7ead351cb9",
     "Sources/WearPolicy.swift": "0a5d81dc6a84e7ff061094b5321e71848650b2fa021291624920ff6841571899",
+    "Sources/WearQuickJS.c": "7fe94d78dfc676ac4cc877badbd57bf6c624bb41a1b63805e9d4d4355771939f",
     "Sources/WearRuntime.swift": "3ee0786413cc0692c1a5d1331760f7cd70c7a34476105d552859c68b105da706",
     "Sources/WearSessions.swift": "989b714168605ea4e1e80cf55f3922781eec99f32f680d1b1469ab6c9cb8a3d4",
     "Sources/WearSessionsPlugin.swift": "e167368bdc3b4029eaa641debf578d158e4ecc92ae66cf330d877dde0af41775",
-    "Sources/WearShellFingerprint.swift": "198b90760060684bbd9e56a207cba79d468a8adb6928a6cf56992b585df41d19",
-    "Sources/WearShim.c": "f2e617bc32d79969eff0acd3b75316a9191671d276e06084ae32ffd08c5d94a9",
+    "Sources/WearShellFingerprint.swift": "506d6ce80b0776db7cf90ee4af770200b09fcfd481b73084db5463db8c153ef7",
+    "Sources/WearShim.c": "6297dfb24c18f92e927419dc358dac20a333f0f70ef88d8e124d2ad2b826640e",
     "Sources/WearShim.h": "85ea674fa91656d299cf0e109cc3c0a61db033bc76ab0a7b906db74bb9969055",
     "Sources/WearSnapshot.swift": "6ee6fa4b5e56321f07160b7945c233aaff244f96fa4055d8d8cf9462c520ed7e",
     "UITests/RenderInteractionUITests.swift": "9513c9a28748253e8c79ad933c0375e9b6593072697dc8ea2c6ee80d0204d6fb",

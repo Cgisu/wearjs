@@ -20,20 +20,17 @@
       }
     })
   }
-  // Jobs that keep queueing the next one. The chain stops once the driver
-  // has recorded the error of the entry that started it: on QuickJS a job
-  // still queued at the limit runs in the next entry, which is the driver's.
+  // Jobs that keep queueing the next one without end. The limit of the entry
+  // that started them stops them, and the job still queued then is dropped.
   global.chain = function () {
-    var started = global.__conformanceErrorCount
     var link = function () {
-      if (global.__conformanceErrorCount !== started) return
       links++
       Promise.resolve().then(link)
     }
     link()
   }
-  global.keepLinks = function () {
-    global.kept = links > 1
+  global.chainLinks = function () {
+    return links
   }
   global.recurse = function (n) {
     return global.recurse(n + 1) + 1

@@ -15,6 +15,10 @@
   so `CONFIG_BIGNUM` is no longer set.
 
 These files are copied verbatim into generated watchOS projects under
-`Vendor/quickjs/` by `wear add watchos` and `wear sync`. Update by replacing
-the whole directory from a newer upstream release, recording its checksum
-here, and re-running the compile check and the on-device tests.
+`Vendor/quickjs/` by `wear add watchos` and `wear sync`. The project compiles
+`quickjs.c` through the shell's `Sources/WearQuickJS.c`
+(`packages/cli/native/watchos/Sources/`), which includes it and adds one
+function that reads the engine's promise job queue; a release that changes
+that queue fails to compile there. Update by replacing the whole directory
+from a newer upstream release, recording its checksum here, and re-running
+the compile check and the on-device tests.

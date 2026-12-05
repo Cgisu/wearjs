@@ -9,6 +9,7 @@
   { "error": true },
   { "chain": "script exceeded the 10 second execution limit" },
   { "chainRan": true },
+  { "linksAfterTheLimit": 0 },
   { "error": true },
   { "recursion": true },
   { "usableAfterRecursion": true },

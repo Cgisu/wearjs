@@ -4,6 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { BRIDGE_FAILURES, WEAR_VERSIONS, formatFailure } from '@wearjs/core'
 import { buildDeviceBundle } from './commands/sync'
+import { engineSources } from './native-build'
 import { getPlatformDefinition } from './platforms'
 import { capabilitySetting } from './platforms/shell-constants'
 import { workspacePlugins } from '../test/workspace-plugins'
@@ -302,7 +303,8 @@ app.start()
 /**
  * An app whose tap starts a promise chain that queues its next link without
  * end (the callback does not return the promise), and arms a timer for the
- * next entry, which renders the screen titled "done".
+ * next entry, which reports the links run so far, queues a job that reports
+ * them again, and renders the screen titled "done".
  */
 const CHAIN_APP = String.raw`
 import { defineApp, WButton, WScreen } from '@wearjs/ui'
@@ -312,6 +314,7 @@ function again() {
   links++
   Promise.resolve().then(again)
 }
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
 
 const app = defineApp({
   state: { phase: 'start' },
@@ -325,7 +328,8 @@ const app = defineApp({
             onTap: () => {
               again()
               setTimeout(() => {
-                console.log('RESULT ' + JSON.stringify({ name: 'nextEntry', value: links }))
+                report('nextEntry', links)
+                Promise.resolve().then(() => report('nextEntryJob', links))
                 app.setState({ phase: 'done' })
               }, 0)
             },
@@ -476,7 +480,7 @@ describe('watchos runtime executed on the host', () => {
         swiftSources.push(name)
       } else if (
         SWIFT_SOURCES.includes(name) ||
-        ['WearShim.c', 'WearShim.h', 'WearBridging.h'].includes(name)
+        ['WearShim.c', 'WearShim.h', 'WearBridging.h', 'WearQuickJS.c'].includes(name)
       ) {
         fs.writeFileSync(path.join(src, name), file.content)
         if (name === 'WearShim.c') {
@@ -525,15 +529,12 @@ describe('watchos runtime executed on the host', () => {
       stub,
     )
 
-    // The engine, unoptimised, as a debug build compiles it, and the shim with
-    // its time limit and with the limit lowered to 200 ms.
+    // The engine, unoptimised, as a debug build compiles it (quickjs.c through
+    // the wrapper WearQuickJS.c), and the shim with its time limit and with the
+    // limit lowered to 200 ms.
     const version = fs.readFileSync(path.join(quickjs, 'VERSION'), 'utf8').trim()
     const cFlags = ['-O0', '-w', `-DCONFIG_VERSION="${version}"`, '-D_GNU_SOURCE', '-I', quickjs]
-    const cSources = fs
-      .readdirSync(quickjs)
-      .filter(name => name.endsWith('.c'))
-      .map(name => path.join(quickjs, name))
-    xcrun(['clang', '-c', ...cFlags, ...cSources], objects)
+    xcrun(['clang', '-c', ...cFlags, ...engineSources(quickjs, src)], objects)
     const shim = (name: string, flags: string[]): string => {
       const object = path.join(shims, name)
       xcrun(['clang', '-c', ...cFlags, ...flags, path.join(src, 'WearShim.c'), '-o', object], dir)
@@ -770,20 +771,22 @@ describe('watchos runtime executed on the host', () => {
   })
 
   runIt(
-    named('stops a self-queueing promise chain at the lowered limit and runs the next entry'),
+    named('stops a self-queueing promise chain at the lowered limit and drops its queued job'),
     () => {
       expect(lowered.status).toBe(0)
       const errors = lowered.lines.filter(line => line.startsWith('[wear js error]'))
-      // The tap's entry and each later one end at their own limit: the job the
-      // chain left queued runs in the next entry, after the entry's own call.
-      expect(errors.length).toBeGreaterThanOrEqual(1)
-      expect(new Set(errors)).toEqual(new Set([`[wear js error] ${limitMessage}`]))
+      // Only the tap's entry ends at the limit: the job the chain left queued
+      // is dropped with it, so the next entry runs alone.
+      expect(errors).toEqual([`[wear js error] ${limitMessage}`])
       const tap = lowered.lines.findIndex(line => line.startsWith('[host tap] '))
       const firstError = lowered.lines.findIndex(line => line.startsWith('[wear js error]'))
       const next = lowered.lines.findIndex(line => line.includes('"name":"nextEntry"'))
       expect(tap).toBeLessThan(firstError)
       expect(firstError).toBeLessThan(next)
-      expect(result('nextEntry', lowered)).toBeGreaterThan(1)
+      const links = result('nextEntry', lowered)
+      expect(links).toBeGreaterThan(1)
+      // No link ran in the next entry's drain, before the job it queued.
+      expect(result('nextEntryJob', lowered)).toBe(links)
       expect(
         lowered.lines
           .filter(line => line.startsWith('[host render] '))
