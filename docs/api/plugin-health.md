@@ -36,6 +36,9 @@ class BridgeHealth implements HealthPlugin {
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
+  pauseWorkout(): Promise<void>
+  resumeWorkout(): Promise<void>
+  getWorkout(): Promise<WorkoutState>
   addListener<E extends HealthEvent>(
     event: E,
     listener: (data: HealthEvents[E]) => void,
@@ -64,6 +67,9 @@ class DevHealth implements HealthPlugin {
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
+  pauseWorkout(): Promise<void>
+  resumeWorkout(): Promise<void>
+  getWorkout(): Promise<WorkoutState>
   addListener<E extends HealthEvent>(
     event: E,
     listener: (data: HealthEvents[E]) => void,
@@ -77,14 +83,16 @@ behave as on a watch: `requestPermissions` answers each requested `prompt`
 with `DevHealth.answer` and leaves a decided one as it is, and
 `checkPermissions` reports `DevHealth.permissions`, which tests can
 set. Calls are recorded, and `DevHealth.emit` lets tests and desktop
-dev simulate samples and workout state.
+dev simulate samples and workout state. A pause or a resume takes effect
+at once, and a simulated `workout` event becomes the state `getWorkout`
+answers, as a change made by the system's pause control does on a watch.
 
 - `permissions`: The state of every permission; set it to start from any state.
 - `answer`: What the user picks when asked; set `'denied'` to simulate a refusal.
 - `lastWorkoutSaved`: Whether the last `endWorkout` asked to keep the workout (default true).
 - `dailyTotals`: What `getDailyTotals` reports; set it in tests.
 - `heartRate`: What `readHeartRate` reports; set it in tests.
-- `emit`: Simulate a health event in dev/tests.
+- `emit`: Simulate a health event in dev/tests; a `workout` event also sets `DevHealth.workout`.
 
 ## Constants
 
@@ -115,6 +123,8 @@ The `Health` plugin: [`BridgeHealth`](#bridgehealth) on watchOS and Wear OS, [`D
 ```ts
 const HEALTH_FAILURES: FailureTable<
   | 'unsupportedMethod'
+  | 'pauseNoWorkout'
+  | 'resumeNoWorkout'
   | 'notAvailable'
   | 'requestPermissionsFailed'
   | 'noScreen'
@@ -137,6 +147,8 @@ const HEALTH_FAILURES: FailureTable<
   | 'activityNotSupported'
   | 'startWorkoutFailed'
   | 'endWorkoutFailed'
+  | 'pauseWorkoutFailed'
+  | 'resumeWorkoutFailed'
 >
 ```
 
@@ -182,7 +194,8 @@ interface HealthEvents {
 Events pushed from native, with what each delivers:
 
 - `sample`: a new [`HealthSample`](#healthsample) for a metric with live updates
-- `workout`: the workout session changed state ([`WorkoutState`](#workoutstate))
+- `workout`: the workout session started, ended, paused or resumed
+  ([`WorkoutState`](#workoutstate)), whether the app or the system changed it
 - `dailyTotals`: new [`DailyTotals`](#dailytotals) while the app is in front (Wear OS
   delivers them in batches; watchOS when the store changes)
 
@@ -209,6 +222,9 @@ interface HealthPlugin {
   stopUpdates(options: { metric: HealthMetric }): Promise<void>
   startWorkout(options: { activity: WorkoutActivity }): Promise<void>
   endWorkout(options?: { save?: boolean }): Promise<void>
+  pauseWorkout(): Promise<void>
+  resumeWorkout(): Promise<void>
+  getWorkout(): Promise<WorkoutState>
   addListener<E extends HealthEvent>(
     event: E,
     listener: (data: HealthEvents[E]) => void,
@@ -249,6 +265,21 @@ Heart rate and workouts, from HealthKit (`HKAnchoredObjectQuery` /
   finished workout in Apple Health on watchOS; `false` discards it. Wear OS
   has no workout store in Health Services, so `save` has no effect there.
   Rejects when no workout runs.
+- `pauseWorkout`: Pause the running workout. Resolves once the platform reports the
+  workout paused (watchOS: the session's state; Wear OS: the state of the
+  exercise update), and at once when it is paused already. Rejects when
+  no workout runs, while one is starting, ending or resuming, and when the
+  platform refuses.
+- `resumeWorkout`: Resume a paused workout. Resolves once the platform reports the workout
+  running again, and at once when it is running already. Rejects when no
+  workout runs, while one is starting, ending or pausing, and when the
+  platform refuses.
+- `getWorkout`: The workout as the platform knows it now: `{ active: false }`, or
+  `{ active: true, activity, paused }`. A workout outlives the app's
+  process, so call it when the app starts: after a relaunch it answers
+  once the shell has asked the platform for a workout of this app
+  (watchOS: the recovery requests in flight; Wear OS: the current exercise
+  and its first update).
 - `addListener`: Subscribe to a health event; await the handle and call `remove()` to stop.
 
 ### `HealthSample`
@@ -288,8 +319,15 @@ A heart rate the platform has measured.
 interface WorkoutState {
   active: boolean
   activity?: WorkoutActivity
+  paused?: boolean
 }
 ```
+
+The state of the workout session: `{ active: false }` without one, and
+`{ active: true, activity, paused }` while one runs. `paused` is the state
+the platform last reported.
+
+- `paused`: Whether the workout is paused; present while `active`.
 
 ## Types
 

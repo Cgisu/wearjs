@@ -9,6 +9,7 @@ import {
   type PermissionState,
   type PluginListenerHandle,
 } from '@wearjs/core'
+import { FALLBACK_FAILURES } from './fallback-failures'
 import { HEALTH_FAILURES } from './failures'
 
 /**
@@ -33,9 +34,23 @@ export interface HealthSample {
   timestamp: number
 }
 
+/**
+ * The state of the workout session: `{ active: false }` without one, and
+ * `{ active: true, activity, paused }` while one runs. `paused` is the state
+ * the platform last reported.
+ */
 export interface WorkoutState {
   active: boolean
   activity?: WorkoutActivity
+  /** Whether the workout is paused; present while `active`. */
+  paused?: boolean
+}
+
+/** A workout state as a shell sends it, in the documented shape. */
+const workoutState = (raw: unknown): WorkoutState => {
+  const data = (raw ?? {}) as Partial<WorkoutState>
+  if (data.active !== true) return { active: false }
+  return { active: true, activity: data.activity ?? 'other', paused: data.paused === true }
 }
 
 /**
@@ -77,7 +92,8 @@ export interface HeartRateReading {
 /**
  * Events pushed from native, with what each delivers:
  * - `sample`: a new {@link HealthSample} for a metric with live updates
- * - `workout`: the workout session changed state ({@link WorkoutState})
+ * - `workout`: the workout session started, ended, paused or resumed
+ *   ({@link WorkoutState}), whether the app or the system changed it
  * - `dailyTotals`: new {@link DailyTotals} while the app is in front (Wear OS
  *   delivers them in batches; watchOS when the store changes)
  */
@@ -230,6 +246,30 @@ export interface HealthPlugin {
    * Rejects when no workout runs.
    */
   endWorkout(options?: { save?: boolean }): Promise<void>
+  /**
+   * Pause the running workout. Resolves once the platform reports the
+   * workout paused (watchOS: the session's state; Wear OS: the state of the
+   * exercise update), and at once when it is paused already. Rejects when
+   * no workout runs, while one is starting, ending or resuming, and when the
+   * platform refuses.
+   */
+  pauseWorkout(): Promise<void>
+  /**
+   * Resume a paused workout. Resolves once the platform reports the workout
+   * running again, and at once when it is running already. Rejects when no
+   * workout runs, while one is starting, ending or pausing, and when the
+   * platform refuses.
+   */
+  resumeWorkout(): Promise<void>
+  /**
+   * The workout as the platform knows it now: `{ active: false }`, or
+   * `{ active: true, activity, paused }`. A workout outlives the app's
+   * process, so call it when the app starts: after a relaunch it answers
+   * once the shell has asked the platform for a workout of this app
+   * (watchOS: the recovery requests in flight; Wear OS: the current exercise
+   * and its first update).
+   */
+  getWorkout(): Promise<WorkoutState>
   /** Subscribe to a health event; await the handle and call `remove()` to stop. */
   addListener<E extends HealthEvent>(
     event: E,
@@ -306,11 +346,25 @@ class BridgeHealth implements HealthPlugin {
     await this.native.call('endWorkout', options ?? {})
   }
 
+  async pauseWorkout(): Promise<void> {
+    await this.native.call('pauseWorkout', {})
+  }
+
+  async resumeWorkout(): Promise<void> {
+    await this.native.call('resumeWorkout', {})
+  }
+
+  async getWorkout(): Promise<WorkoutState> {
+    return workoutState(await this.native.call<WorkoutState>('getWorkout', {}))
+  }
+
   async addListener<E extends HealthEvent>(
     event: E,
     listener: (data: HealthEvents[E]) => void,
   ): Promise<PluginListenerHandle> {
-    return this.native.on(event, data => listener((data ?? {}) as HealthEvents[E]))
+    return this.native.on(event, data =>
+      listener((event === 'workout' ? workoutState(data) : (data ?? {})) as HealthEvents[E]),
+    )
   }
 }
 
@@ -320,7 +374,9 @@ class BridgeHealth implements HealthPlugin {
  * with {@link DevHealth.answer} and leaves a decided one as it is, and
  * `checkPermissions` reports {@link DevHealth.permissions}, which tests can
  * set. Calls are recorded, and {@link DevHealth.emit} lets tests and desktop
- * dev simulate samples and workout state.
+ * dev simulate samples and workout state. A pause or a resume takes effect
+ * at once, and a simulated `workout` event becomes the state `getWorkout`
+ * answers, as a change made by the system's pause control does on a watch.
  */
 export class DevHealth implements HealthPlugin {
   /** The state of every permission; set it to start from any state. */
@@ -391,14 +447,31 @@ export class DevHealth implements HealthPlugin {
   }
 
   async startWorkout(options: { activity: WorkoutActivity }): Promise<void> {
-    this.workout = { active: true, activity: options.activity }
-    this.events.emit('workout', this.workout)
+    this.setWorkout({ active: true, activity: options.activity, paused: false })
   }
 
   async endWorkout(options?: { save?: boolean }): Promise<void> {
     this.lastWorkoutSaved = options?.save ?? true
-    this.workout = { active: false }
-    this.events.emit('workout', this.workout)
+    this.setWorkout({ active: false })
+  }
+
+  async pauseWorkout(): Promise<void> {
+    if (!this.workout.active) throw FALLBACK_FAILURES.error('pauseNoWorkout')
+    if (!this.workout.paused) this.setWorkout({ ...this.workout, paused: true })
+  }
+
+  async resumeWorkout(): Promise<void> {
+    if (!this.workout.active) throw FALLBACK_FAILURES.error('resumeNoWorkout')
+    if (this.workout.paused) this.setWorkout({ ...this.workout, paused: false })
+  }
+
+  async getWorkout(): Promise<WorkoutState> {
+    return { ...this.workout }
+  }
+
+  private setWorkout(state: WorkoutState): void {
+    this.workout = workoutState(state)
+    this.events.emit('workout', { ...this.workout })
   }
 
   async addListener<E extends HealthEvent>(
@@ -408,9 +481,10 @@ export class DevHealth implements HealthPlugin {
     return this.events.addListener(event, listener as (data: unknown) => void)
   }
 
-  /** Simulate a health event in dev/tests. */
+  /** Simulate a health event in dev/tests; a `workout` event also sets {@link DevHealth.workout}. */
   emit<E extends HealthEvent>(event: E, data: HealthEvents[E]): void {
-    this.events.emit(event, data)
+    if (event === 'workout') this.setWorkout(data as WorkoutState)
+    else this.events.emit(event, data)
   }
 }
 

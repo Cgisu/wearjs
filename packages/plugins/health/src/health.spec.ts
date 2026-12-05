@@ -2,7 +2,8 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { BridgeGlobals, resetBridge, resetPlatform, setPlatform } from '@wearjs/core'
 import { fakeHost, type HostRequest } from '../../../../test-support/fake-host'
-import { BridgeHealth, DevHealth, Health, type HealthSample } from './index'
+import { HEALTH_FAILURES } from './failures'
+import { BridgeHealth, DevHealth, Health, type HealthSample, type WorkoutState } from './index'
 
 afterEach(() => {
   resetPlatform()
@@ -53,10 +54,61 @@ describe('DevHealth', () => {
     await dev.addListener('workout', data => states.push(data.active))
 
     await dev.startWorkout({ activity: 'running' })
-    expect(dev.workout).toEqual({ active: true, activity: 'running' })
+    expect(dev.workout).toEqual({ active: true, activity: 'running', paused: false })
     await dev.endWorkout()
     expect(dev.workout).toEqual({ active: false })
     expect(states).toEqual([true, false])
+  })
+
+  it('pauses and resumes a workout, telling listeners of each change only', async () => {
+    const dev = new DevHealth()
+    const states: WorkoutState[] = []
+    await dev.addListener('workout', data => states.push(data))
+    await dev.startWorkout({ activity: 'walking' })
+    await dev.pauseWorkout()
+    await expect(dev.getWorkout()).resolves.toEqual({
+      active: true,
+      activity: 'walking',
+      paused: true,
+    })
+    // A call for the state the workout is in resolves and changes nothing.
+    await dev.pauseWorkout()
+    await dev.resumeWorkout()
+    await dev.resumeWorkout()
+    await dev.endWorkout()
+    expect(states.map(state => state.paused)).toEqual([false, true, false, undefined])
+    await expect(dev.getWorkout()).resolves.toEqual({ active: false })
+  })
+
+  it('rejects a pause or a resume without a workout with the failure of the table', async () => {
+    const dev = new DevHealth()
+    await expect(dev.pauseWorkout()).rejects.toEqual(HEALTH_FAILURES.error('pauseNoWorkout'))
+    await expect(dev.resumeWorkout()).rejects.toMatchObject({
+      code: 'NATIVE_ERROR',
+      message: 'Health.resumeWorkout failed: no workout is running',
+      plugin: 'Health',
+      method: 'resumeWorkout',
+    })
+  })
+
+  it('takes a simulated workout event as the state, as the system pause control on a watch', async () => {
+    const dev = new DevHealth()
+    const states: WorkoutState[] = []
+    await dev.addListener('workout', data => states.push(data))
+    dev.emit('workout', { active: true, activity: 'cycling', paused: true })
+    await expect(dev.getWorkout()).resolves.toEqual({
+      active: true,
+      activity: 'cycling',
+      paused: true,
+    })
+    await dev.resumeWorkout()
+    // A simulated state without `paused` is a running workout.
+    dev.emit('workout', { active: true, activity: 'cycling' })
+    expect(states).toEqual([
+      { active: true, activity: 'cycling', paused: true },
+      { active: true, activity: 'cycling', paused: false },
+      { active: true, activity: 'cycling', paused: false },
+    ])
   })
 
   it('records whether the workout is kept: saved unless told otherwise', async () => {
@@ -314,6 +366,64 @@ describe('BridgeHealth endWorkout', () => {
   })
 })
 
+describe('BridgeHealth pause, resume and the current workout', () => {
+  it('sends pauseWorkout, resumeWorkout and getWorkout to the shell', async () => {
+    const methods = answeringShell('wearos', {
+      getWorkout: { active: true, activity: 'running', paused: true },
+    })
+    const health = new BridgeHealth()
+    await expect(health.pauseWorkout()).resolves.toBeUndefined()
+    await expect(health.resumeWorkout()).resolves.toBeUndefined()
+    await expect(health.getWorkout()).resolves.toEqual({
+      active: true,
+      activity: 'running',
+      paused: true,
+    })
+    expect(methods).toEqual(['pauseWorkout', 'resumeWorkout', 'getWorkout'])
+  })
+
+  it('reads no workout as { active: false }', async () => {
+    answeringShell('watchos', { getWorkout: { active: false, paused: true } })
+    await expect(new BridgeHealth().getWorkout()).resolves.toEqual({ active: false })
+  })
+
+  it('reads an active workout without paused as running', async () => {
+    answeringShell('watchos', { getWorkout: { active: true, activity: 'walking' } })
+    await expect(new BridgeHealth().getWorkout()).resolves.toEqual({
+      active: true,
+      activity: 'walking',
+      paused: false,
+    })
+  })
+
+  it('passes the failure of the shell on', async () => {
+    answeringShell('watchos', {
+      pauseWorkout: { error: 'Health.pauseWorkout failed: the workout is resuming' },
+    })
+    await expect(new BridgeHealth().pauseWorkout()).rejects.toMatchObject({
+      code: 'NATIVE_ERROR',
+      message: 'Health.pauseWorkout failed: the workout is resuming',
+    })
+  })
+
+  it('delivers workout events with paused while a workout is active', async () => {
+    ;(globalThis as BridgeGlobals).WearWatchosBridge = fakeHost(() => undefined)
+    setPlatform('watchos')
+    const states: WorkoutState[] = []
+    await new BridgeHealth().addListener('workout', data => states.push(data))
+    const send = (data: object) =>
+      (globalThis as BridgeGlobals).__wearNativeEvent?.('Health', 'workout', JSON.stringify(data))
+    send({ active: true, activity: 'running', paused: false })
+    send({ active: true, activity: 'running', paused: true })
+    send({ active: false })
+    expect(states).toEqual([
+      { active: true, activity: 'running', paused: false },
+      { active: true, activity: 'running', paused: true },
+      { active: false },
+    ])
+  })
+})
+
 describe('README', () => {
   const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8')
 
@@ -350,8 +460,11 @@ describe('README', () => {
     const dev = new DevHealth()
     const permissions = await dev.requestPermissions({ read: ['heartRate'] })
     expect(permissions.heartRate).toBe('granted')
+    await expect(dev.getWorkout()).resolves.toEqual({ active: false })
     await dev.startWorkout({ activity: 'running' })
     await dev.startUpdates({ metric: 'heartRate' })
+    await dev.pauseWorkout()
+    await dev.resumeWorkout()
     await dev.stopUpdates({ metric: 'heartRate' })
     await dev.endWorkout()
     expect(dev.workout.active).toBe(false)

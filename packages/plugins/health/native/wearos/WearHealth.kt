@@ -28,6 +28,7 @@ import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.DeltaDataType
 import androidx.health.services.client.data.ExerciseConfig
 import androidx.health.services.client.data.ExerciseLapSummary
+import androidx.health.services.client.data.ExerciseState
 import androidx.health.services.client.data.ExerciseTrackedStatus
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
@@ -69,6 +70,13 @@ class WearHealthSource(
   private var startAnswer: (WearCompletion)? = null
   private var startActivity: HealthActivity? = null
   private var endAnswer: (WearCompletion)? = null
+  /** The pause and resume calls waiting for an update with the state. */
+  private val pauseAnswers = mutableListOf<WearCompletion>()
+  private val resumeAnswers = mutableListOf<WearCompletion>()
+  /** True until the exercise this app may own after a restart has been looked up. */
+  private var lookingUp = true
+  /** The getWorkout calls waiting for that lookup and for the first update of a recovered exercise. */
+  private val workoutQueries = mutableListOf<WearCompletion>()
   private var measuring = false
   private var inFront = true
   private var announcePending = false
@@ -127,7 +135,7 @@ class WearHealthSource(
     main.post {
       if (announcePending) {
         announcePending = false
-        emit("workout", HealthJson.workout(true, state.activity))
+        if (state.phase == WorkoutState.Phase.ACTIVE) emit("workout", HealthJson.workout(state))
       }
       when (method) {
         "requestPermissions" -> requestPermissions(args, complete)
@@ -138,6 +146,9 @@ class WearHealthSource(
         "stopUpdates" -> stopUpdates(args, complete)
         "startWorkout" -> startWorkout(args, complete)
         "endWorkout" -> endWorkout(complete)
+        "pauseWorkout" -> pauseWorkout(complete)
+        "resumeWorkout" -> resumeWorkout(complete)
+        "getWorkout" -> getWorkout(complete)
         else -> complete(WearResult.fail(WearErrorCode.NOT_IMPLEMENTED, "Health.$method is not supported"))
       }
     }
@@ -627,7 +638,7 @@ class WearHealthSource(
       exercise.startExerciseAsync(config).whenDone(executor, { _: Void? ->
         val answer = startAnswer
         startAnswer = null
-        if (state.started()) emit("workout", HealthJson.workout(true, activity))
+        if (state.started()) emit("workout", HealthJson.workout(state))
         answer?.invoke(WearResult.ok)
       }, { error ->
         exercise.clearUpdateCallbackAsync(updateCallback)
@@ -667,10 +678,118 @@ class WearHealthSource(
     }
     WearWorkoutService.stop(context)
     if (wasRunning) emit("workout", HealthJson.workout(false, null))
+    failChanges("the workout ended")
     val answer = endAnswer
     endAnswer = null
     answer?.invoke(WearResult.ok)
+    answerWorkoutQueries()
     resumeMeasuring()
+  }
+
+  // ---- pause and resume ----
+
+  /**
+   * Pauses the exercise. The call is answered by the update that reports the
+   * exercise paused, not by the future (Health Services: "Use the state from
+   * ExerciseUpdate as the source of truth"); a failed future answers it with
+   * the failure.
+   */
+  private fun pauseWorkout(complete: WearCompletion) {
+    when (val change = state.requestPause(true)) {
+      WorkoutState.Change.NoWorkout ->
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.pauseWorkout failed: no workout is running"))
+      is WorkoutState.Change.Refused ->
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.pauseWorkout failed: ${change.reason}"))
+      WorkoutState.Change.Done -> complete(WearResult.ok)
+      WorkoutState.Change.Wait -> pauseAnswers.add(complete)
+      WorkoutState.Change.Ask -> {
+        pauseAnswers.add(complete)
+        client.exerciseClient.pauseExerciseAsync().whenDone(executor, { _: Void? ->
+          // The paused state arrives as an update.
+        }, { error ->
+          state.changeFailed()
+          val answers = pauseAnswers.toList()
+          pauseAnswers.clear()
+          answers.forEach {
+            it(WearResult.fail(wearErrorCodeOf(error), "Health.pauseWorkout failed: ${reason(error)}"))
+          }
+        })
+      }
+    }
+  }
+
+  /** Resumes the exercise; an update with the running state answers the call. */
+  private fun resumeWorkout(complete: WearCompletion) {
+    when (val change = state.requestPause(false)) {
+      WorkoutState.Change.NoWorkout ->
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.resumeWorkout failed: no workout is running"))
+      is WorkoutState.Change.Refused ->
+        complete(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.resumeWorkout failed: ${change.reason}"))
+      WorkoutState.Change.Done -> complete(WearResult.ok)
+      WorkoutState.Change.Wait -> resumeAnswers.add(complete)
+      WorkoutState.Change.Ask -> {
+        resumeAnswers.add(complete)
+        client.exerciseClient.resumeExerciseAsync().whenDone(executor, { _: Void? ->
+          // The running state arrives as an update.
+        }, { error ->
+          state.changeFailed()
+          val answers = resumeAnswers.toList()
+          resumeAnswers.clear()
+          answers.forEach {
+            it(WearResult.fail(wearErrorCodeOf(error), "Health.resumeWorkout failed: ${reason(error)}"))
+          }
+        })
+      }
+    }
+  }
+
+  /**
+   * An update reported the exercise paused or running: the app is told of a
+   * change (and of the state of a recovered exercise), then the calls waiting
+   * for that state are answered.
+   */
+  private fun report(paused: Boolean) {
+    val first = state.awaitingFirstReport
+    if (state.reported(paused)) emit("workout", HealthJson.workout(state))
+    if (first) announcePending = true
+    val waiting = if (paused) pauseAnswers else resumeAnswers
+    val answers = waiting.toList()
+    waiting.clear()
+    answers.forEach { it(WearResult.ok) }
+    answerWorkoutQueries()
+  }
+
+  /** Fails the pause and resume calls still waiting. */
+  private fun failChanges(reason: String) {
+    val pauses = pauseAnswers.toList()
+    val resumes = resumeAnswers.toList()
+    pauseAnswers.clear()
+    resumeAnswers.clear()
+    pauses.forEach { it(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.pauseWorkout failed: $reason")) }
+    resumes.forEach { it(WearResult.fail(WearErrorCode.NATIVE_ERROR, "Health.resumeWorkout failed: $reason")) }
+  }
+
+  // ---- the current workout ----
+
+  /**
+   * The workout as the plugin knows it. After a restart the answer waits for
+   * the lookup of an exercise this app owns and, when there is one, for its
+   * first update, which tells whether it is paused.
+   */
+  private fun getWorkout(complete: WearCompletion) {
+    if (lookingUp || state.awaitingFirstReport) {
+      workoutQueries.add(complete)
+    } else {
+      complete(WearResult.json(HealthJson.workout(state)))
+    }
+  }
+
+  private fun answerWorkoutQueries() {
+    if (lookingUp || state.awaitingFirstReport || workoutQueries.isEmpty()) return
+    val answer = HealthJson.workout(state)
+    val queries = workoutQueries.toList()
+    workoutQueries.clear()
+    queries.forEach { it(WearResult.json(answer)) }
   }
 
   private fun resumeMeasuring() {
@@ -679,13 +798,26 @@ class WearHealthSource(
     }
   }
 
+  /**
+   * Paused or running as an update reports it: a paused state (by the user,
+   * or auto-pause, which the plugin leaves off), or the active one; null for
+   * a state on the way (preparing, pausing, resuming, ending).
+   */
+  private fun settledPaused(exerciseState: ExerciseState): Boolean? = when {
+    exerciseState.isPaused -> true
+    exerciseState == ExerciseState.ACTIVE -> false
+    else -> null
+  }
+
   private val updateCallback = object : ExerciseUpdateCallback {
     override fun onExerciseUpdateReceived(update: ExerciseUpdate) {
-      if (update.exerciseStateInfo.state.isEnded) {
+      val exerciseState = update.exerciseStateInfo.state
+      if (exerciseState.isEnded) {
         // Ended by endWorkout, by another app, or because a permission was revoked.
         workoutEnded()
         return
       }
+      settledPaused(exerciseState)?.let { report(it) }
       val metrics = update.latestMetrics
       val boot = bootInstant()
       for (point in metrics.getData(DataType.HEART_RATE_BPM)) {
@@ -713,6 +845,14 @@ class WearHealthSource(
 
     override fun onRegistrationFailed(throwable: Throwable) {
       log("the exercise callback was not registered: ${throwable.message}")
+      // No update will answer the calls waiting for one.
+      failChanges(reason(throwable))
+      if (state.awaitingFirstReport) {
+        state.reportMissing()
+        announcePending = true
+        emit("workout", HealthJson.workout(state))
+        answerWorkoutQueries()
+      }
     }
 
     override fun onAvailabilityChanged(dataType: DataType<*, *>, availability: Availability) {}
@@ -720,8 +860,10 @@ class WearHealthSource(
 
   /**
    * An exercise this app started before its process or activity was recreated
-   * is still running under its service: pick it up again. The script of the
-   * new process asks for its metrics again.
+   * is still running under its service: pick it up again. The update callback
+   * is called at once with the current update, which tells whether the
+   * exercise is paused; the app is told then (report). The script of the new
+   * process asks for its metrics again.
    */
   private fun recoverOwnedExercise() {
     val exercise = client.exerciseClient
@@ -730,11 +872,15 @@ class WearHealthSource(
         if (state.recovered(activityOf(info.exerciseType))) {
           exercise.setUpdateCallback(updateCallback)
           workoutMetrics = HealthMetric.values().toList()
-          announcePending = true
-          emit("workout", HealthJson.workout(true, state.activity))
         }
       }
-    }, { log("the current exercise could not be read: ${it.message}") })
+      lookingUp = false
+      answerWorkoutQueries()
+    }, {
+      log("the current exercise could not be read: ${it.message}")
+      lookingUp = false
+      answerWorkoutQueries()
+    })
   }
 
   private fun bootInstant(): Instant = Instant.ofEpochMilli(System.currentTimeMillis() - SystemClock.elapsedRealtime())

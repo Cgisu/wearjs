@@ -231,9 +231,9 @@ defineApp({
 
 ## Health
 
-`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `checkPermissions()` and `requestPermissions({ read, daily })` (resolve `granted`, `denied` or `prompt` for each metric, `heartRate`, `steps`, `activeEnergy`, and each daily total, `dailySteps`, `dailyDistance`, `dailyEnergy`; a request does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories.
+`@wearjs/plugin-health` is one API for heart rate, steps, and active energy, with workouts: `checkPermissions()` and `requestPermissions({ read, daily })` (resolve `granted`, `denied` or `prompt` for each metric, `heartRate`, `steps`, `activeEnergy`, and each daily total, `dailySteps`, `dailyDistance`, `dailyEnergy`; a request does not reject on denial), `startUpdates` and `stopUpdates` for a metric, `startWorkout({ activity })` and `endWorkout({ save })`, `pauseWorkout()`, `resumeWorkout()` and `getWorkout()`, and `addListener('sample' | 'workout', callback)`. Samples carry `{ metric, value, timestamp }` in beats per minute, a cumulative step count, or cumulative kilocalories. The `workout` event and `getWorkout()` carry `{ active: false }`, or `{ active: true, activity, paused }` while a workout runs.
 
-Status: with `capabilities.health` set to `true`, each shell reads the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start and end, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
+Status: with `capabilities.health` set to `true`, each shell reads the platform's health sources. On watchOS a workout is an `HKWorkoutSession` with an `HKLiveWorkoutBuilder`, and readings outside a workout come from an anchored HealthKit query. On Wear OS a workout is an `ExerciseClient` exercise owned by a foreground service, and readings outside a workout come from `MeasureClient` while the app is in front. The sources, units, and the places where the platforms differ are in the [package README](../../packages/plugins/health/README.md). The development fallback grants every permission requested, records what is streaming, emits `workout` on start, end, pause and resume, and accepts simulated samples from tests and from the inspector ([Simulating sensors](developer-tools.md#simulating-sensors)).
 
 With the capability on, `wear.config.json` has to hold the two texts the watchOS permission prompt shows: `watchos.healthShareUsageDescription` (what the app reads) and `watchos.healthUpdateUsageDescription` (what it saves to Health). A configuration without them is rejected.
 
@@ -242,7 +242,9 @@ Things the app should know:
 - On watchOS, heart rate is sampled at workout frequency only during a workout. Outside one, the system's own rate applies.
 - On watchOS, the requested metrics come back `granted` once the prompt was answered, because HealthKit does not report refused read access; a refused metric delivers no samples. `checkPermissions()` reports what `requestPermissions` resolved since the app started, and `prompt` for the rest, because HealthKit does not reveal read access. On Wear OS it checks each permission: `granted` when held, `denied` when asked for before and not held, `prompt` otherwise.
 - `endWorkout()` saves the finished workout to Apple Health unless `save` is `false`. On Wear OS the option has no effect.
-- On watchOS the pause control of the system's workout display, and a press of the two side buttons, pause and resume the workout. Quitting the app does not end a workout: watchOS keeps the session and starts the app again, which finds the workout. Only `endWorkout()` ends it.
+- `pauseWorkout()` and `resumeWorkout()` resolve once the platform reports the new state: the session's state on watchOS, the state of an exercise update on Wear OS. A call for the state the workout is in resolves at once. Without a workout each rejects with `NATIVE_ERROR` and the message of `HEALTH_FAILURES.error('pauseNoWorkout')` or `HEALTH_FAILURES.error('resumeNoWorkout')`; a call while the workout starts or ends, or while the opposite change is on its way, rejects as well.
+- On watchOS the pause control of the system's workout display, and pressing the Digital Crown and the side button together, pause and resume the workout, and the app receives a `workout` event with the new `paused`. On Wear OS only the app pauses an exercise: the plugin leaves the platform's auto-pause off.
+- Quitting the app does not end a workout: watchOS keeps the session and starts the app again, which finds the workout, and on Wear OS the exercise stays with its foreground service when the activity ends. Only `endWorkout()` ends it. Call `getWorkout()` when the app starts, and listen for `workout` as well: `getWorkout()` answers once the shell has asked the platform for a workout of this app (on Wear OS, once the exercise has reported whether it is paused). On watchOS the system can hand a workout back to a relaunched app after that answer, so `getWorkout()` may answer `{ active: false }` and a `workout` event with the workout follows.
 - On Wear OS, steps and energy are available during a workout only, and energy is the platform's total calories, which include the basal rate.
 - On a physical watch, heart rate needs the watch to be worn.
 - `getDailyTotals({ metrics })` returns today's `steps`, `distance` (meters) and `energy` (kilocalories in all, resting energy included) after `requestPermissions({ daily: [...] })`. On watchOS a refused metric reads as absent, like a day without data. On Wear OS the platform delivers daily totals in batches once the app has asked, so a first call may come back without values and `dailyTotals` events follow.
@@ -280,6 +282,46 @@ defineApp({
 ```
 
 In development this program grants the permission and starts a stream that emits nothing until a test calls the fallback's `emit` or the inspector sends a preset such as the heart rate ramp ([Simulating sensors](developer-tools.md#simulating-sensors)). On a watch with `capabilities.health` on, the platform's sensor source emits the samples.
+
+A screen that follows the workout starts from the one the platform knows, then takes each change from the `workout` event, whether the app or the system made it:
+
+```js
+// run
+import { defineApp, WScreen, WButton, WText } from '@wearjs/ui'
+import { Health } from '@wearjs/plugin-health'
+
+const shown = workout => (!workout.active ? 'No workout' : workout.paused ? 'Paused' : 'Running')
+
+defineApp({
+  state: { workout: { active: false } },
+  screens: {
+    home: {
+      render: ({ state }) =>
+        WScreen({
+          title: 'Workout',
+          body: [
+            WText(shown(state.workout)),
+            ...(state.workout.active
+              ? [
+                  WButton({
+                    label: state.workout.paused ? 'Resume' : 'Pause',
+                    onTap: () =>
+                      state.workout.paused ? Health.resumeWorkout() : Health.pauseWorkout(),
+                  }),
+                ]
+              : []),
+          ],
+        }),
+      onEnter: async ({ set }) => {
+        await Health.addListener('workout', workout => set({ workout }))
+        // A workout outlives the app's process: start from the one that runs.
+        set({ workout: await Health.getWorkout() })
+      },
+    },
+  },
+}).start()
+// expect: Workout
+```
 
 ## Phone link
 

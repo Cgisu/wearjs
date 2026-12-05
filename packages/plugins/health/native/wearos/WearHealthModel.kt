@@ -147,15 +147,50 @@ object HealthWorkoutPlan {
 /**
  * The phases of one workout. A call that does not fit the phase is refused
  * with a message, so a double start or an end without a workout is an error
- * to the app instead of a second session. `log` takes the notes about a
- * transition that did not apply (the shell passes its logger).
+ * to the app instead of a second session. Paused is not a phase: an active
+ * workout is paused or running, as the exercise updates last reported it.
+ * `log` takes the notes about a transition that did not apply (the shell
+ * passes its logger).
  */
 class WorkoutState(private val log: (String) -> Unit = {}) {
   enum class Phase { IDLE, STARTING, ACTIVE, ENDING }
 
+  /** What a pause or resume call does next. */
+  sealed class Change {
+    /** The workout is in that state already: the call resolves at once. */
+    object Done : Change()
+
+    /** Ask Health Services, then wait for an update with the state. */
+    object Ask : Change()
+
+    /** The same change is asked already: wait with it. */
+    object Wait : Change()
+
+    /** There is no workout. */
+    object NoWorkout : Change()
+
+    /** The call does not fit now; the reason is the message's end. */
+    data class Refused(val reason: String) : Change()
+  }
+
   var phase = Phase.IDLE
     private set
   var activity: HealthActivity? = null
+    private set
+
+  /** Whether the updates last reported the exercise paused; false outside an active workout. */
+  var paused = false
+    private set
+
+  /** The paused state asked of Health Services and not reported yet. */
+  var pending: Boolean? = null
+    private set
+
+  /**
+   * True from a recovery until the recovered exercise reports a paused or
+   * running state: until then the plugin does not know which it is.
+   */
+  var awaitingFirstReport = false
     private set
 
   /** idle -> starting. Returns the refusal, or null when the start may go on. */
@@ -201,15 +236,75 @@ class WorkoutState(private val log: (String) -> Unit = {}) {
     val was = phase
     phase = Phase.IDLE
     activity = null
+    paused = false
+    pending = null
+    awaitingFirstReport = false
     return was == Phase.ACTIVE || was == Phase.ENDING
   }
 
-  /** idle -> active, for an exercise this app still owns after its process restarted. */
+  /**
+   * idle -> active, for an exercise this app still owns after its process
+   * restarted. Whether it is paused comes with its first update.
+   */
   fun recovered(owned: HealthActivity): Boolean {
     if (phase != Phase.IDLE) return false
     phase = Phase.ACTIVE
     activity = owned
+    paused = false
+    pending = null
+    awaitingFirstReport = true
     return true
+  }
+
+  /**
+   * A call to pause (`true`) or resume (`false`) the workout. Only an active
+   * workout changes, one change at a time; a call for the state the updates
+   * reported changes nothing. Before a recovered exercise has reported its
+   * state, the change is asked: a pause of a paused exercise, and a resume of
+   * a running one, have no effect (ExerciseClient), and the first update
+   * answers the call.
+   */
+  fun requestPause(target: Boolean): Change {
+    when (phase) {
+      Phase.IDLE -> return Change.NoWorkout
+      Phase.STARTING -> return Change.Refused("the workout is still starting")
+      Phase.ENDING -> return Change.Refused("the workout is already ending")
+      Phase.ACTIVE -> {}
+    }
+    val asked = pending
+    if (asked != null) {
+      return if (asked == target) Change.Wait
+      else Change.Refused(if (asked) "the workout is pausing" else "the workout is resuming")
+    }
+    if (paused == target && !awaitingFirstReport) return Change.Done
+    pending = target
+    return Change.Ask
+  }
+
+  /**
+   * An update reported the exercise paused or running. True when the app is
+   * told: the state changed, or it is the first report of a recovered
+   * exercise.
+   */
+  fun reported(paused: Boolean): Boolean {
+    if (phase != Phase.ACTIVE) return false
+    if (pending == paused) pending = null
+    val first = awaitingFirstReport
+    awaitingFirstReport = false
+    if (!first && this.paused == paused) return false
+    this.paused = paused
+    return true
+  }
+
+  /** The change asked of Health Services was refused. */
+  fun changeFailed() {
+    pending = null
+  }
+
+  /** No update will report the state of a recovered exercise: it stays as it is known. */
+  fun reportMissing() {
+    awaitingFirstReport = false
+    pending = null
   }
 }
 
@@ -328,10 +423,20 @@ object HealthJson {
       .toString()
   }
 
-  fun workout(active: Boolean, activity: HealthActivity?): String {
+  /** The data of the `workout` event and the answer of `getWorkout`. */
+  fun workout(active: Boolean, activity: HealthActivity?, paused: Boolean = false): String {
     val json = JSONObject().put("active", active)
-    if (active) json.put("activity", (activity ?: HealthActivity.OTHER).wire)
+    if (active) json.put("activity", (activity ?: HealthActivity.OTHER).wire).put("paused", paused)
     return json.toString()
+  }
+
+  /**
+   * The workout as the app knows it: active from the start until it is
+   * reported over, so a workout that is ending is still active.
+   */
+  fun workout(state: WorkoutState): String {
+    val active = state.phase == WorkoutState.Phase.ACTIVE || state.phase == WorkoutState.Phase.ENDING
+    return workout(active, state.activity, state.paused)
   }
 
   fun granted(metrics: List<HealthMetric>, daily: List<DailyMetric> = emptyList()): String {

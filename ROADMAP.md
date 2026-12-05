@@ -220,6 +220,16 @@ around it. In order:
      with heart-rate and step samples has run on a Wear OS emulator with the
      Health Services synthetic providers. Remaining: a run on a Wear OS
      watch.
+     Pause, resume and the current workout are in place: `pauseWorkout()`
+     and `resumeWorkout()` resolve once the platform reports the new state,
+     `getWorkout()` answers the workout a relaunched app finds, and the
+     `workout` event carries `paused`, also for the system's pause control
+     on watchOS. A synthetic workout has paused and resumed on a Wear OS
+     emulator. Remaining, on a watch: the samples and the elapsed time while
+     paused, what the motion pause events of Autopause change, a paused
+     workout after a relaunch, when the system hands a workout back against
+     the first `getWorkout()`, and the system's pause control while the app
+     is suspended.
    - **phone-link** — in place behind `capabilities.phoneLink`: on watchOS
      the iOS container becomes a companion iPhone app (WatchConnectivity on
      both sides, the watch app still runs without it); on Wear OS a `phone`

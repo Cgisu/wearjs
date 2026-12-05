@@ -139,6 +139,95 @@ class WearHealthModelTest {
     assertEquals(HealthActivity.SWIMMING, state.activity)
   }
 
+  private fun activeWorkout(): WorkoutState {
+    val state = WorkoutState()
+    assertNull(state.requestStart(HealthActivity.RUNNING))
+    assertTrue(state.started())
+    return state
+  }
+
+  @Test
+  fun pausedIsAStateOfAnActiveWorkoutOnly() {
+    val state = WorkoutState()
+    assertEquals(WorkoutState.Change.NoWorkout, state.requestPause(true))
+    assertEquals(WorkoutState.Change.NoWorkout, state.requestPause(false))
+    assertNull(state.requestStart(HealthActivity.RUNNING))
+    assertEquals(WorkoutState.Change.Refused("the workout is still starting"), state.requestPause(true))
+    assertFalse("a report before the start is not told", state.reported(true))
+    assertFalse(state.paused)
+    assertTrue(state.started())
+    assertNull(state.requestEnd())
+    assertEquals(WorkoutState.Change.Refused("the workout is already ending"), state.requestPause(true))
+    assertEquals(WorkoutState.Change.Refused("the workout is already ending"), state.requestPause(false))
+    assertTrue(state.ended())
+    assertEquals(WorkoutState.Change.NoWorkout, state.requestPause(true))
+  }
+
+  @Test
+  fun aPauseIsAskedOnceAndAnsweredByTheReportOfThePausedState() {
+    val state = activeWorkout()
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(true))
+    assertEquals(true, state.pending)
+    assertEquals(WorkoutState.Change.Wait, state.requestPause(true))
+    assertEquals(WorkoutState.Change.Refused("the workout is pausing"), state.requestPause(false))
+    // An update on the way (still running) changes nothing.
+    assertFalse(state.reported(false))
+    assertEquals(true, state.pending)
+    assertTrue(state.reported(true))
+    assertTrue(state.paused)
+    assertNull(state.pending)
+    assertFalse("the same state again is not told", state.reported(true))
+    assertEquals(WorkoutState.Change.Done, state.requestPause(true))
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(false))
+    assertEquals(WorkoutState.Change.Refused("the workout is resuming"), state.requestPause(true))
+    assertTrue(state.reported(false))
+    assertFalse(state.paused)
+    assertEquals(WorkoutState.Change.Done, state.requestPause(false))
+  }
+
+  @Test
+  fun aRefusedChangeCanBeAskedAgainAndTheEndClearsThePause() {
+    val state = activeWorkout()
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(true))
+    state.changeFailed()
+    assertNull(state.pending)
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(true))
+    assertTrue(state.reported(true))
+    assertNull(state.requestEnd())
+    assertFalse("a report while ending is not told", state.reported(false))
+    assertTrue(state.paused)
+    assertTrue(state.ended())
+    assertFalse(state.paused)
+    assertNull(state.pending)
+  }
+
+  @Test
+  fun aRecoveredExerciseIsToldWithItsFirstReport() {
+    val state = WorkoutState()
+    assertTrue(state.recovered(HealthActivity.WALKING))
+    assertTrue(state.awaitingFirstReport)
+    // Before the first update the state is not known: a change is asked.
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(false))
+    assertTrue("the first report is told", state.reported(true))
+    assertTrue(state.paused)
+    assertFalse(state.awaitingFirstReport)
+    assertEquals("the resume still waits for its state", false, state.pending)
+    assertTrue(state.reported(false))
+    assertNull(state.pending)
+
+    val running = WorkoutState()
+    assertTrue(running.recovered(HealthActivity.RUNNING))
+    assertTrue("a first report of the running state is told as well", running.reported(false))
+    assertFalse(running.paused)
+    assertFalse(running.reported(false))
+
+    val silent = WorkoutState()
+    assertTrue(silent.recovered(HealthActivity.OTHER))
+    silent.reportMissing()
+    assertFalse(silent.awaitingFirstReport)
+    assertEquals(WorkoutState.Change.Done, silent.requestPause(false))
+  }
+
   @Test
   fun samplesCarryTheUnitOfTheirMetric() {
     val heart = JSONObject(HealthJson.sample(HealthMetric.HEART_RATE, 71.6, 1_700_000_000_123L))
@@ -157,8 +246,22 @@ class WearHealthModelTest {
     val running = JSONObject(HealthJson.workout(true, HealthActivity.RUNNING))
     assertTrue(running.getBoolean("active"))
     assertEquals("running", running.getString("activity"))
-    assertFalse(JSONObject(HealthJson.workout(false, HealthActivity.RUNNING)).has("activity"))
+    assertFalse(running.getBoolean("paused"))
+    val stopped = JSONObject(HealthJson.workout(false, HealthActivity.RUNNING))
+    assertFalse(stopped.has("activity"))
+    assertFalse(stopped.has("paused"))
     assertEquals("other", JSONObject(HealthJson.workout(true, null)).getString("activity"))
+    val state = activeWorkout()
+    assertEquals(WorkoutState.Change.Ask, state.requestPause(true))
+    state.reported(true)
+    val paused = JSONObject(HealthJson.workout(state))
+    assertTrue(paused.getBoolean("active"))
+    assertEquals("running", paused.getString("activity"))
+    assertTrue(paused.getBoolean("paused"))
+    assertNull(state.requestEnd())
+    assertTrue("a workout that is ending is still active", JSONObject(HealthJson.workout(state)).getBoolean("active"))
+    state.ended()
+    assertEquals("""{"active":false}""", HealthJson.workout(state))
     val granted = JSONObject(HealthJson.granted(listOf(HealthMetric.STEPS))).getJSONArray("granted")
     assertEquals("steps", granted.getString(0))
   }

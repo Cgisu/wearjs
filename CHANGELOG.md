@@ -553,6 +553,26 @@ params?)` answers with an entry of a plugin's failure table, checked with
   response, so a tool tells an argument or a result that was withheld from one
   whose value is the text `[redacted]`. The field is optional; the
   developer-tools protocol stays at version 1.
+- `Health.pauseWorkout()` and `Health.resumeWorkout()` pause and resume the
+  running workout. Each resolves once the platform reports the new state
+  (the session's state on watchOS, the state of an exercise update on Wear
+  OS), and at once when the workout is in that state already; without a
+  workout it rejects with `NATIVE_ERROR` (`pauseNoWorkout` and
+  `resumeNoWorkout` of `HEALTH_FAILURES`), and while the workout starts or
+  ends, or the opposite change is on its way, with the reason
+  (`pauseWorkoutFailed`, `resumeWorkoutFailed`). `Health.getWorkout()`
+  answers `{ active: false }` or `{ active: true, activity, paused }`; after
+  a relaunch it answers once the shell has asked the platform for a workout
+  of the app (on watchOS the recovery requests in flight, on Wear OS the
+  current exercise and its first update). The `workout` event and
+  `WorkoutState` carry `paused` while a workout is active, also when the
+  system's pause control on watchOS, or pressing the Digital Crown and the
+  side button together, pauses or resumes the workout. On Wear
+  OS the `workout` event of a recovered exercise comes with its first
+  update, which says whether it is paused. `DevHealth` pauses and resumes at
+  once, and a simulated `workout` event becomes the state `getWorkout()`
+  answers. The Wear OS emulator check has a step that pauses and resumes a
+  synthetic workout and reads `getWorkout()` before, during and after it.
 - `wear-plugins.lock.json`: `wear sync` records in the project what the
   enabled plugins from packages outside the built-in table can add (the
   version, permissions, features, queries, services and receivers,
@@ -1902,8 +1922,9 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   phase it is told, and neither shell told the new script a phase after a
   reload. Each shell now remembers the phase it reported last and tells it to
   the new script once that script has loaded, as a launch does.
-- watchOS Health: the pause control of the system's workout display, and a
-  press of the two side buttons, did nothing during a workout. Both arrive
+- watchOS Health: the pause control of the system's workout display, and
+  pressing the Digital Crown and the side button together, did nothing during
+  a workout. Both arrive
   as a request to pause or resume, which the plugin did not answer; it now
   pauses or resumes the session.
 - `@wearjs/cli`: classes changed their behaviour in the ES5 bundle of

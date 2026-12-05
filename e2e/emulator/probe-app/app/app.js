@@ -44,6 +44,7 @@ const PROBES = [
   'signin',
   'life',
   'keys',
+  'workout',
 ]
 
 /** The rows of the keys probe before anything is inserted. */
@@ -75,6 +76,7 @@ const app = defineApp({
     events: '',
     keyRows: KEY_ROWS,
     keyTaps: {},
+    workoutSeq: '',
   },
   screens: {
     home: ({ navigate }) =>
@@ -432,6 +434,67 @@ const app = defineApp({
         ],
       }),
 
+    // Pause, resume and the current workout: the workout events, the answers
+    // of the calls and what getWorkout reports, in the order they arrive.
+    workout: ({ state }) =>
+      WScreen({
+        title: 'workout',
+        body: [
+          WText(state.out.workout || '-'),
+          WText(`seq ${state.workoutSeq || '-'}`),
+          WChip({
+            label: 'Begin',
+            onTap: () =>
+              run('workout', async () => {
+                release('workout')
+                app.setState({ workoutSeq: '' })
+                held.workout = await Health.addListener('workout', workout =>
+                  note(workoutWord(workout)),
+                )
+                note(`get:${workoutWord(await Health.getWorkout())}`)
+                await Health.startWorkout({ activity: 'walking' })
+                note('ok:start')
+                return 'done begin'
+              }),
+          }),
+          WChip({
+            label: 'Pause',
+            onTap: () =>
+              run('workout', async () => {
+                await Health.pauseWorkout()
+                note('ok:pause')
+                // A pause of a paused workout changes nothing and resolves at once.
+                const asked = Date.now()
+                await Health.pauseWorkout()
+                note(Date.now() - asked < 1000 ? 'ok:pause2' : 'slow:pause2')
+                note(`get:${workoutWord(await Health.getWorkout())}`)
+                return 'done pause'
+              }),
+          }),
+          WChip({
+            label: 'Resume',
+            onTap: () =>
+              run('workout', async () => {
+                await Health.resumeWorkout()
+                note('ok:resume')
+                note(`get:${workoutWord(await Health.getWorkout())}`)
+                return 'done resume'
+              }),
+          }),
+          WChip({
+            label: 'Finish',
+            onTap: () =>
+              run('workout', async () => {
+                await Health.endWorkout({ save: false })
+                note('ok:end')
+                note(`get:${workoutWord(await Health.getWorkout())}`)
+                release('workout')
+                return 'done finish'
+              }),
+          }),
+        ],
+      }),
+
     motion: ({ state }) =>
       WScreen({
         title: 'motion',
@@ -682,6 +745,17 @@ const app = defineApp({
       }),
   },
 })
+
+/** A workout state as one word: off, run or paused. */
+function workoutWord(workout) {
+  if (!workout.active) return 'off'
+  return workout.paused ? 'paused' : 'run'
+}
+
+/** Add one word to the workout sequence. */
+function note(word) {
+  app.setState(s => ({ workoutSeq: s.workoutSeq ? `${s.workoutSeq},${word}` : word }))
+}
 
 /** Put one line of outcome on a screen. */
 function show(id, text) {

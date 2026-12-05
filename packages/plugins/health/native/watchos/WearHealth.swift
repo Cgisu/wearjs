@@ -34,6 +34,13 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
   private var inFront = true
   private var endAnswer: (WearCompletion)?
   private var saveOnEnd = true
+  /// The pause and resume calls waiting for the session to report the state.
+  private var pauseAnswers: [WearCompletion] = []
+  private var resumeAnswers: [WearCompletion] = []
+  /// Recovery requests sent to HealthKit and not answered yet, and the
+  /// getWorkout calls that wait for them.
+  private var recoveries = 0
+  private var workoutQueries: [WearCompletion] = []
   /// A workout recovered after a relaunch is announced when it is found and
   /// again with the first call of the new script, which was not listening yet.
   private var announceOnCall = false
@@ -58,7 +65,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       self.emitter = emit
       if self.state.phase == .active {
         self.announceOnCall = true
-        emit("workout", WearHealthModel.workout(active: true, activity: self.state.activity))
+        emit("workout", WearHealthModel.workout(self.state))
       }
     }
   }
@@ -80,7 +87,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     queue.async {
       if self.announceOnCall {
         self.announceOnCall = false
-        self.emit("workout", WearHealthModel.workout(active: true, activity: self.state.activity))
+        if self.state.phase == .active { self.emit("workout", WearHealthModel.workout(self.state)) }
       }
       guard HKHealthStore.isHealthDataAvailable() else {
         complete(.fail(.unavailable, "Health.\(method) failed: health data is not available on this device"))
@@ -94,6 +101,9 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
       case "stopUpdates": self.stopUpdates(args, complete)
       case "startWorkout": self.startWorkout(args, complete)
       case "endWorkout": self.endWorkout(args, complete)
+      case "pauseWorkout": self.pauseWorkout(complete)
+      case "resumeWorkout": self.resumeWorkout(complete)
+      case "getWorkout": self.getWorkout(complete)
       default: complete(.fail(.notImplemented, "Health.\(method) is not supported"))
       }
     }
@@ -457,7 +467,7 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
         self.queue.async {
           if success {
             if self.state.started() {
-              self.emit("workout", WearHealthModel.workout(active: true, activity: activity))
+              self.emit("workout", WearHealthModel.workout(self.state))
             }
             complete(.ok)
           } else {
@@ -520,10 +530,89 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     let wasRunning = state.ended()
     if !streaming.contains(.heartRate) { liveHeartRate = nil }
     if wasRunning { emit("workout", WearHealthModel.workout(active: false, activity: nil)) }
+    failChanges("the workout ended")
     for metric in streaming {
       totals[metric] = 0
       startQuery(metric)
     }
+  }
+
+  // MARK: - pause and resume
+
+  /// Pauses the session; answers when the session reports it paused, through
+  /// workoutSession(_:didChangeTo:from:date:).
+  private func pauseWorkout(_ complete: @escaping WearCompletion) {
+    switch state.requestPause(true) {
+    case .noWorkout:
+      complete(.fail(.nativeError, "Health.pauseWorkout failed: no workout is running"))
+    case .refused(let reason):
+      complete(.fail(.nativeError, "Health.pauseWorkout failed: \(reason)"))
+    case .done:
+      complete(.ok)
+    case .wait:
+      pauseAnswers.append(complete)
+    case .ask:
+      pauseAnswers.append(complete)
+      session?.pause()
+    }
+  }
+
+  /// Resumes the session; answers when the session reports it running.
+  private func resumeWorkout(_ complete: @escaping WearCompletion) {
+    switch state.requestPause(false) {
+    case .noWorkout:
+      complete(.fail(.nativeError, "Health.resumeWorkout failed: no workout is running"))
+    case .refused(let reason):
+      complete(.fail(.nativeError, "Health.resumeWorkout failed: \(reason)"))
+    case .done:
+      complete(.ok)
+    case .wait:
+      resumeAnswers.append(complete)
+    case .ask:
+      resumeAnswers.append(complete)
+      session?.resume()
+    }
+  }
+
+  /// The session reported paused or running, after a call of the app or the
+  /// system's pause control: the app is told of a change, then the calls
+  /// waiting for that state are answered.
+  private func report(paused: Bool) {
+    if state.reported(paused: paused) { emit("workout", WearHealthModel.workout(state)) }
+    let answers = paused ? pauseAnswers : resumeAnswers
+    if paused { pauseAnswers = [] } else { resumeAnswers = [] }
+    for answer in answers { answer(.ok) }
+  }
+
+  /// Fails the pause and resume calls still waiting.
+  private func failChanges(_ reason: String) {
+    let pauses = pauseAnswers
+    let resumes = resumeAnswers
+    pauseAnswers = []
+    resumeAnswers = []
+    for answer in pauses { answer(.fail(.nativeError, "Health.pauseWorkout failed: \(reason)")) }
+    for answer in resumes { answer(.fail(.nativeError, "Health.resumeWorkout failed: \(reason)")) }
+  }
+
+  // MARK: - the current workout
+
+  /// The workout as the plugin knows it. While a recovery request is in
+  /// flight the answer waits for it, so a workout that outlived the process
+  /// is in the answer.
+  private func getWorkout(_ complete: @escaping WearCompletion) {
+    if recoveries > 0 {
+      workoutQueries.append(complete)
+    } else {
+      complete(.json(WearHealthModel.json(WearHealthModel.workout(state))))
+    }
+  }
+
+  private func answerWorkoutQueries() {
+    guard recoveries == 0, !workoutQueries.isEmpty else { return }
+    let answer = WearHealthModel.json(WearHealthModel.workout(state))
+    let queries = workoutQueries
+    workoutQueries = []
+    for query in queries { query(.json(answer)) }
   }
 
   // MARK: - recovery
@@ -533,23 +622,36 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
   /// in their earlier state, so neither is started again. The script of the
   /// relaunched app starts without any stream: it gets a `workout` event and
   /// asks for its metrics again.
+  ///
+  /// The request is counted on `queue` before it is sent, so a getWorkout call
+  /// of the script, which comes after the plugin was registered, waits for it.
   func recoverActiveWorkout() {
-    store.recoverActiveWorkoutSession { session, error in
-      self.queue.async {
-        guard let session = session else { return }
-        let activity = Self.activity(of: session.workoutConfiguration.activityType)
-        guard self.state.recovered(activity) else { return }
-        let builder = session.associatedWorkoutBuilder()
-        builder.dataSource = HKLiveWorkoutDataSource(
-          healthStore: self.store, workoutConfiguration: session.workoutConfiguration)
-        session.delegate = self
-        builder.delegate = self
-        self.session = session
-        self.builder = builder
-        self.announceOnCall = true
-        self.emit("workout", WearHealthModel.workout(active: true, activity: activity))
+    queue.async {
+      self.recoveries += 1
+      self.store.recoverActiveWorkoutSession { session, _ in
+        self.queue.async {
+          self.recoveries -= 1
+          if let session = session { self.take(session) }
+          self.answerWorkoutQueries()
+        }
       }
     }
+  }
+
+  /// A session HealthKit gave back, paused or running; one that arrives a
+  /// second time is not taken again.
+  private func take(_ session: HKWorkoutSession) {
+    let activity = Self.activity(of: session.workoutConfiguration.activityType)
+    guard state.recovered(activity, paused: session.state == .paused) else { return }
+    let builder = session.associatedWorkoutBuilder()
+    builder.dataSource = HKLiveWorkoutDataSource(
+      healthStore: store, workoutConfiguration: session.workoutConfiguration)
+    session.delegate = self
+    builder.delegate = self
+    self.session = session
+    self.builder = builder
+    announceOnCall = true
+    emit("workout", WearHealthModel.workout(state))
   }
 
   // MARK: - HKWorkoutSessionDelegate
@@ -558,17 +660,29 @@ final class WearHealthSource: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutB
     _ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
     from fromState: HKWorkoutSessionState, date: Date
   ) {
-    guard toState == .ended else { return }
-    queue.async {
-      guard let builder = self.builder, workoutSession === self.session else { return }
-      // Ended by the system or from outside rather than by endWorkout.
-      if self.state.phase == .active { _ = self.state.requestEnd() }
-      self.finish(builder, date: date)
+    switch toState {
+    case .paused, .running:
+      queue.async {
+        guard workoutSession === self.session else { return }
+        self.report(paused: toState == .paused)
+      }
+    case .ended:
+      queue.async {
+        guard let builder = self.builder, workoutSession === self.session else { return }
+        // Ended by the system or from outside rather than by endWorkout.
+        if self.state.phase == .active { _ = self.state.requestEnd() }
+        self.finish(builder, date: date)
+      }
+    default:
+      return
     }
   }
 
-  /// The system's pause control and a press of the two side buttons ask the
-  /// app to pause or resume its workout; the session does neither by itself.
+  /// The system's pause control, and pressing the Digital Crown and the side
+  /// button together, ask the app to pause or resume its workout; the session
+  /// does neither by itself
+  /// (https://developer.apple.com/documentation/healthkit/hkworkouteventtype/pauseorresumerequest).
+  /// The state the session then reports reaches the app as a `workout` event.
   func workoutSession(_ workoutSession: HKWorkoutSession, didGenerate event: HKWorkoutEvent) {
     guard event.type == .pauseOrResumeRequest else { return }
     queue.async {

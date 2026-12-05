@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -220,8 +221,9 @@ describe('health capability on, watchOS', () => {
     expect(source).toContain('.kilocalorie()')
   })
 
-  // The system's pause control on the workout display, and a press of the two
-  // side buttons, arrive as a pause-or-resume request that the app answers.
+  // The system's pause control on the workout display, and pressing the
+  // Digital Crown and the side button together, arrive as a pause-or-resume
+  // request that the app answers.
   it('pauses or resumes the session when the system asks for it', () => {
     const source = text(files, 'Sources/WearHealth.swift')
     const handler = source.slice(source.indexOf('didGenerate event: HKWorkoutEvent'))
@@ -229,6 +231,51 @@ describe('health capability on, watchOS', () => {
     expect(handler).toContain('guard workoutSession === self.session else { return }')
     expect(handler).toContain('case .running: workoutSession.pause()')
     expect(handler).toContain('case .paused: workoutSession.resume()')
+  })
+
+  it('pauses and resumes on the calls of the app and answers when the session reports the state', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    expect(source).toContain('case "pauseWorkout": self.pauseWorkout(complete)')
+    expect(source).toContain('case "resumeWorkout": self.resumeWorkout(complete)')
+    expect(source).toContain('case "getWorkout": self.getWorkout(complete)')
+    const pause = source.slice(source.indexOf('private func pauseWorkout('))
+    expect(pause.slice(0, pause.indexOf('\n  }\n'))).toContain(
+      '      pauseAnswers.append(complete)\n      session?.pause()',
+    )
+    const resume = source.slice(source.indexOf('private func resumeWorkout('))
+    expect(resume.slice(0, resume.indexOf('\n  }\n'))).toContain(
+      '      resumeAnswers.append(complete)\n      session?.resume()',
+    )
+    // The state comes from the delegate, whoever changed it: the app, or the
+    // system's pause control.
+    const changed = source.slice(source.indexOf('didChangeTo toState: HKWorkoutSessionState'))
+    expect(changed).toContain('case .paused, .running:')
+    expect(changed).toContain('self.report(paused: toState == .paused)')
+    // A workout that ends fails the calls still waiting.
+    const abandon = source.slice(source.indexOf('private func abandon()'))
+    expect(abandon.slice(0, abandon.indexOf('\n  }\n'))).toContain(
+      'failChanges("the workout ended")',
+    )
+  })
+
+  it('answers getWorkout after the recovery requests in flight, with a recovered session as it is', () => {
+    const source = text(files, 'Sources/WearHealth.swift')
+    const recover = source.slice(source.indexOf('func recoverActiveWorkout()'))
+    const body = recover.slice(0, recover.indexOf('\n  }\n'))
+    // Counted on the plugin's queue before the request is sent, so a call of
+    // the script, which comes after registration, waits for it.
+    expect(body).toContain(
+      '    queue.async {\n      self.recoveries += 1\n      self.store.recoverActiveWorkoutSession',
+    )
+    expect(body).toContain('self.recoveries -= 1')
+    expect(body).toContain('self.answerWorkoutQueries()')
+    expect(source).toContain('if recoveries > 0 {\n      workoutQueries.append(complete)')
+    expect(source).toContain('state.recovered(activity, paused: session.state == .paused)')
+    // Every workout event carries the state the app knows, paused included.
+    expect(source).not.toContain('WearHealthModel.workout(active: true')
+    expect(text(files, 'Sources/WearHealthModel.swift')).toContain(
+      '["active": true, "activity": (activity ?? .other).rawValue, "paused": paused]',
+    )
   })
 
   it('reads daily totals with one statistics query per type and rejects as documented', () => {
@@ -293,7 +340,7 @@ describe('health capability on, watchOS', () => {
     )
     // A session that both requests return is taken once.
     expect(text(files, 'Sources/WearHealthModel.swift')).toContain(
-      'mutating func recovered(_ activity: WearHealthActivity) -> Bool {\n    guard phase == .idle else { return false }',
+      'mutating func recovered(_ activity: WearHealthActivity, paused: Bool = false) -> Bool {\n    guard phase == .idle else { return false }',
     )
   })
 
@@ -396,11 +443,44 @@ describe('health capability on, Wear OS', () => {
     )
     expect(voidCalls.map(([, method]) => method).sort()).toEqual([
       'endExerciseAsync',
+      'pauseExerciseAsync',
+      'resumeExerciseAsync',
       'startExerciseAsync',
     ])
     for (const [, method, rest] of voidCalls) {
       expect(`${method}: ${rest.trim()}`).toBe(`${method}: _: Void? ->`)
     }
+  })
+
+  it('pauses and resumes the exercise and takes the state from its updates', () => {
+    const source = text(files, 'WearHealth.kt')
+    expect(source).toContain('"pauseWorkout" -> pauseWorkout(complete)')
+    expect(source).toContain('"resumeWorkout" -> resumeWorkout(complete)')
+    expect(source).toContain('"getWorkout" -> getWorkout(complete)')
+    expect(source).toContain('client.exerciseClient.pauseExerciseAsync()')
+    expect(source).toContain('client.exerciseClient.resumeExerciseAsync()')
+    // Paused is a paused state of an update, running the active one; the
+    // states on the way change nothing.
+    expect(source).toContain('exerciseState.isPaused -> true')
+    expect(source).toContain('exerciseState == ExerciseState.ACTIVE -> false')
+    expect(source).toContain('settledPaused(exerciseState)?.let { report(it) }')
+    // Nothing but the app pauses the exercise: auto-pause stays off.
+    expect(source).toContain('isAutoPauseAndResumeEnabled = false')
+    const ended = source.slice(source.indexOf('private fun workoutEnded()'))
+    expect(ended.slice(0, ended.indexOf('\n  }\n'))).toContain('failChanges("the workout ended")')
+  })
+
+  it('answers getWorkout after the lookup and the first update of a recovered exercise', () => {
+    const source = text(files, 'WearHealth.kt')
+    expect(source).toContain('if (lookingUp || state.awaitingFirstReport) {')
+    const recover = source.slice(source.indexOf('private fun recoverOwnedExercise()'))
+    const body = recover.slice(0, recover.indexOf('\n  }\n'))
+    expect(body).toContain('exercise.setUpdateCallback(updateCallback)')
+    expect(body).toContain('lookingUp = false')
+    // The app is told of a recovered exercise with its first update, which
+    // says whether it is paused.
+    expect(body).not.toContain('emit("workout"')
+    expect(text(files, 'WearHealthModel.kt')).toContain('awaitingFirstReport = true')
   })
 
   it('reads daily totals through a passive listener that only lives while the app is in front', () => {
@@ -474,7 +554,155 @@ describe('health capability on, Wear OS', () => {
     expect(test).toContain('heartRateUsesTheLegacyPermissionUnlessDeviceAndTargetAreApi36')
     expect(test).toContain('workoutRunsThroughItsPhases')
     expect(test).toContain('samplesCarryTheUnitOfTheirMetric')
+    expect(test).toContain('pausedIsAStateOfAnActiveWorkoutOnly')
+    expect(test).toContain('aPauseIsAskedOnceAndAnsweredByTheReportOfThePausedState')
+    expect(test).toContain('aRecoveredExerciseIsToldWithItsFirstReport')
   })
+})
+
+/** Why Swift cannot be built for the Mac here, or undefined when it can. */
+const swiftUnavailable = (): string | undefined => {
+  if (process.platform !== 'darwin') return 'needs macOS'
+  if (spawnSync('xcrun', ['--find', 'swiftc'], { stdio: 'ignore' }).status !== 0) {
+    return 'needs Xcode (xcrun --find swiftc failed)'
+  }
+  return undefined
+}
+
+/**
+ * The generated watchOS model driven through the workout phases. It imports
+ * Foundation only, so it builds for the Mac; each line is a step and what the
+ * model answered.
+ */
+const SWIFT_MODEL_STEPS = String.raw`import Foundation
+
+func show(_ change: WearHealthWorkoutState.Change) -> String {
+  switch change {
+  case .done: return "done"
+  case .ask: return "ask"
+  case .wait: return "wait"
+  case .noWorkout: return "noWorkout"
+  case .refused(let reason): return "refused: \(reason)"
+  }
+}
+
+func json(_ state: WearHealthWorkoutState) -> String {
+  WearHealthModel.json(WearHealthModel.workout(state))
+}
+
+var state = WearHealthWorkoutState()
+print("pause without a workout: \(show(state.requestPause(true)))")
+print("resume without a workout: \(show(state.requestPause(false)))")
+print("start: \(state.requestStart(.running) ?? "nil")")
+print("pause while starting: \(show(state.requestPause(true)))")
+print("paused reported while starting: \(state.reported(paused: true))")
+print("started: \(state.started())")
+print("state: \(json(state))")
+print("pause: \(show(state.requestPause(true)))")
+print("pause again: \(show(state.requestPause(true)))")
+print("resume while pausing: \(show(state.requestPause(false)))")
+print("running reported: \(state.reported(paused: false))")
+print("paused reported: \(state.reported(paused: true))")
+print("paused reported again: \(state.reported(paused: true))")
+print("state: \(json(state))")
+print("pause when paused: \(show(state.requestPause(true)))")
+print("resume: \(show(state.requestPause(false)))")
+print("pause while resuming: \(show(state.requestPause(true)))")
+print("running reported: \(state.reported(paused: false))")
+print("resume when running: \(show(state.requestPause(false)))")
+print("pause: \(show(state.requestPause(true)))")
+state.changeFailed()
+print("pause after a failed change: \(show(state.requestPause(true)))")
+print("paused reported: \(state.reported(paused: true))")
+print("end: \(state.requestEnd() ?? "nil")")
+print("pause while ending: \(show(state.requestPause(true)))")
+print("running reported while ending: \(state.reported(paused: false))")
+print("state: \(json(state))")
+print("ended: \(state.ended())")
+print("state: \(json(state))")
+print("recovered paused: \(state.recovered(.walking, paused: true))")
+print("state: \(json(state))")
+print("recovered again: \(state.recovered(.running))")
+print("pause when paused: \(show(state.requestPause(true)))")
+print("resume: \(show(state.requestPause(false)))")
+print("running reported: \(state.reported(paused: false))")
+print("state: \(json(state))")
+`
+
+const swiftReason = swiftUnavailable()
+const runSwift = swiftReason === undefined ? it : it.skip
+
+describe('the watchOS health model on the Mac', () => {
+  runSwift(
+    swiftReason === undefined
+      ? 'keeps paused a state of an active workout'
+      : `keeps paused a state of an active workout (skipped: ${swiftReason})`,
+    () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-health-model-'))
+      try {
+        const model = text(generate('watchos', withHealth), 'Sources/WearHealthModel.swift')
+        fs.writeFileSync(path.join(dir, 'WearHealthModel.swift'), model)
+        fs.writeFileSync(path.join(dir, 'main.swift'), SWIFT_MODEL_STEPS)
+        const binary = path.join(dir, 'steps')
+        const build = spawnSync(
+          'xcrun',
+          [
+            '-sdk',
+            'macosx',
+            'swiftc',
+            path.join(dir, 'WearHealthModel.swift'),
+            path.join(dir, 'main.swift'),
+            '-o',
+            binary,
+          ],
+          { encoding: 'utf8', timeout: 240_000 },
+        )
+        if (build.status !== 0) throw new Error(`swiftc failed:\n${build.stderr}${build.stdout}`)
+        const run = spawnSync(binary, [], { encoding: 'utf8', timeout: 60_000 })
+        expect(run.status).toBe(0)
+        expect(run.stdout.trim().split('\n')).toEqual([
+          'pause without a workout: noWorkout',
+          'resume without a workout: noWorkout',
+          'start: nil',
+          'pause while starting: refused: the workout is still starting',
+          'paused reported while starting: false',
+          'started: true',
+          'state: {"active":true,"activity":"running","paused":false}',
+          'pause: ask',
+          'pause again: wait',
+          'resume while pausing: refused: the workout is pausing',
+          'running reported: false',
+          'paused reported: true',
+          'paused reported again: false',
+          'state: {"active":true,"activity":"running","paused":true}',
+          'pause when paused: done',
+          'resume: ask',
+          'pause while resuming: refused: the workout is resuming',
+          'running reported: true',
+          'resume when running: done',
+          'pause: ask',
+          'pause after a failed change: ask',
+          'paused reported: true',
+          'end: nil',
+          'pause while ending: refused: the workout is already ending',
+          'running reported while ending: false',
+          'state: {"active":true,"activity":"running","paused":true}',
+          'ended: true',
+          'state: {"active":false}',
+          'recovered paused: true',
+          'state: {"active":true,"activity":"walking","paused":true}',
+          'recovered again: false',
+          'pause when paused: done',
+          'resume: ask',
+          'running reported: true',
+          'state: {"active":true,"activity":"walking","paused":false}',
+        ])
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    300_000,
+  )
 })
 
 describe('health capability through add and sync', () => {

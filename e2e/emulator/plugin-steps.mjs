@@ -153,6 +153,68 @@ export const PLUGIN_STEPS = [
     },
   },
   {
+    name: '21 health: pause, resume and the current workout',
+    needs,
+    run: async context => {
+      const { device, runner } = context
+      for (const permission of ['BODY_SENSORS', 'ACTIVITY_RECOGNITION']) {
+        device.shell(`pm grant ${app()} android.permission.${permission}`)
+      }
+      const broadcast = action =>
+        device.shell(`am broadcast -a "${action}" ${HEALTH_SERVICES}`, { allowFail: true })
+      broadcast('whs.USE_SYNTHETIC_PROVIDERS')
+      runner.cleanup(() => {
+        broadcast('whs.synthetic.user.STOP_EXERCISE')
+        broadcast('whs.USE_SENSOR_PROVIDERS')
+      })
+      broadcast('whs.synthetic.user.START_WALKING')
+      await openProbe(context, 'workout')
+      // Each chip shows "done <chip>" or the code it failed with; the
+      // sequence line holds the events and the answers in their order. Both
+      // lines are above the chips, and the list scrolls to reach a chip, so
+      // it is scrolled back to its top before they are read.
+      const chip = async (label, word) => {
+        await device.tapText(label)
+        for (let i = 0; i < 3; i++) {
+          device.swipeDown()
+          await sleep(300)
+        }
+        const line = await device.waitForText(
+          new RegExp(`done ${word}|[A-Z_]{4,}`),
+          `the outcome of ${label}`,
+          30_000,
+        )
+        if (line[0] !== `done ${word}`) throw new Error(`${label}: ${line[0]}`)
+      }
+      await chip('Begin', 'begin')
+      await chip('Pause', 'pause')
+      await chip('Resume', 'resume')
+      await chip('Finish', 'finish')
+      broadcast('whs.synthetic.user.STOP_EXERCISE')
+      const [, sequence] = await device.waitForText(/seq (\S+)/, 'the workout sequence')
+      // The paused event (USER_PAUSED in an update) comes before the pause
+      // resolves, a second pause resolves at once without an event, and the
+      // running event (ACTIVE) before the resume resolves.
+      const expected = [
+        'get:off',
+        'run',
+        'ok:start',
+        'paused',
+        'ok:pause',
+        'ok:pause2',
+        'get:paused',
+        'run',
+        'ok:resume',
+        'get:run',
+        'off',
+        'ok:end',
+        'get:off',
+      ].join(',')
+      if (sequence !== expected) throw new Error(`sequence ${sequence}, expected ${expected}`)
+      return [`seq ${sequence}`]
+    },
+  },
+  {
     name: '11 motion: accelerometer batches from the emulator sensor',
     needs,
     run: async context => {

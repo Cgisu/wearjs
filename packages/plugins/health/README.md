@@ -17,6 +17,9 @@ if (permissions.heartRate === 'granted') {
   })
   await Health.startWorkout({ activity: 'running' })
   await Health.startUpdates({ metric: 'heartRate' })
+  // …a break
+  await Health.pauseWorkout()
+  await Health.resumeWorkout()
   // …later
   await Health.stopUpdates({ metric: 'heartRate' })
   await Health.endWorkout()
@@ -88,11 +91,42 @@ A workout can also end without `endWorkout` (another app starts one, a
 permission is revoked, the system ends the session). The `workout` event
 reports `{ active: false }` once in every case.
 
-Recovery: if the app is relaunched while its workout session still exists
-(a crash on watchOS; a new activity on Wear OS), the app receives
-`{ active: true, activity }` when the workout is found and again with its
-first call. The new script has no streams running; it calls `startUpdates`
-for its metrics again.
+`pauseWorkout()` and `resumeWorkout()` resolve once the platform reports
+the new state, and at once when the workout is in that state already. On
+watchOS that is the session's state (`HKWorkoutSession.pause()` and
+`resume()`, reported to the session's delegate); on Wear OS it is the state
+of an `ExerciseUpdate` after `pauseExerciseAsync()` or `resumeExerciseAsync()`,
+because Health Services says to use the state from `ExerciseUpdate` as the
+source of truth. Without a workout the calls reject with
+`Health.pauseWorkout failed: no workout is running` (`NATIVE_ERROR`) and
+`Health.resumeWorkout failed: no workout is running` (`NATIVE_ERROR`). While
+the workout starts or ends, or while the opposite change is on its way, they
+reject with `Health.pauseWorkout failed: <reason>` (`NATIVE_ERROR`) or
+`Health.resumeWorkout failed: <reason>` (`NATIVE_ERROR`), the reason being
+for example `the workout is resuming`.
+
+On watchOS the system's pause control, and pressing the Digital Crown and
+the side button together, ask the app to pause or resume
+(`HKWorkoutEventType.pauseOrResumeRequest`);
+the shell pauses a running session and resumes a paused one, and the
+`workout` event reports the new state. On Wear OS the plugin turns
+auto-pause off, so only the app pauses an exercise. The plugin does not
+react to watchOS motion pause events, and it gives no elapsed time.
+
+Recovery: a workout outlives the app's process. If the app is relaunched
+while its workout session still exists (watchOS keeps the session when the
+app quits; on Wear OS the exercise stays with its foreground service), the
+app receives `{ active: true, activity, paused }` when the workout is found
+and again with its first call. `getWorkout()` answers the same state: on
+watchOS after the recovery requests in flight
+(`HKHealthStore.recoverActiveWorkoutSession`), on Wear OS after
+`ExerciseClient.getCurrentExerciseInfoAsync()` and, for an exercise of this
+app, the first update of the callback set again, which says whether it is
+paused. Call it when the app starts, and listen for `workout` as well: on
+watchOS the system can hand a workout back to a relaunched app after that
+answer, so `getWorkout()` may answer `{ active: false }` and a `workout`
+event with the workout follows. The new script has no streams running; it
+calls `startUpdates` for its metrics again.
 
 ## Daily totals and a heart-rate reading
 
@@ -130,13 +164,14 @@ Subscribe with `addListener(event, cb)`; `await` the handle and call
 | Event         | Fires when                                 | Data                                              |
 | ------------- | ------------------------------------------ | ------------------------------------------------- |
 | `sample`      | a new reading for a live metric            | `{ metric, value, timestamp }`                    |
-| `workout`     | the workout session changes                | `{ active, activity? }`                           |
+| `workout`     | the workout session changes                | `{ active, activity?, paused? }`                  |
 | `dailyTotals` | new daily totals while the app is in front | `{ steps?, distance?, energy?, from, updatedAt }` |
 
 The dev fallback answers each requested permission still at `prompt` with
 `answer` (default `granted`, so app flow proceeds off-device), leaves a
 decided one, and reports `permissions`, which tests can set. It records streaming/workout state, emits `workout` on
-start/end, and lets tests simulate readings via `DevHealth.emit('sample', …)`.
+start, end, pause and resume (a pause or resume takes effect at once), and lets tests simulate readings via
+`DevHealth.emit('sample', …)`; a simulated `workout` event becomes the state `getWorkout()` answers.
 It records the `save` option of `endWorkout` in `lastWorkoutSaved`.
 
 ## Native handler contract
@@ -146,16 +181,19 @@ events above with `runtime.emitPluginEvent("Health", <event>, <json>)`, which
 calls the script's `__wearNativeEvent`. A call made while the capability is
 off fails with the "disabled" message (`code` `DISABLED`) that names `capabilities.health`.
 
-| Method               | Args                                                  | Result                                                      |
-| -------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
-| `checkPermissions`   | — (Wear OS only)                                      | `{ "<permission>": "granted" \| "denied" \| "prompt" }`     |
-| `requestPermissions` | `{ "read": [<metric>…], "daily": [<daily metric>…] }` | `{ "granted": [<metric>…], "daily": [<daily metric>…] }`    |
-| `readHeartRate`      | `{ "maxAgeMs": <number> }` (optional)                 | `{ "reading": { "bpm", "timestamp", "source" } \| null }`   |
-| `getDailyTotals`     | `{ "metrics": [<daily metric>…] }`                    | `{ "steps"?, "distance"?, "energy"?, "from", "updatedAt" }` |
-| `startUpdates`       | `{ "metric": "<metric>" }`                            | —                                                           |
-| `stopUpdates`        | `{ "metric": "<metric>" }`                            | —                                                           |
-| `startWorkout`       | `{ "activity": "<activity>" }`                        | —                                                           |
-| `endWorkout`         | `{ "save": <boolean> }` (optional)                    | —                                                           |
+| Method               | Args                                                  | Result                                                        |
+| -------------------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `checkPermissions`   | — (Wear OS only)                                      | `{ "<permission>": "granted" \| "denied" \| "prompt" }`       |
+| `requestPermissions` | `{ "read": [<metric>…], "daily": [<daily metric>…] }` | `{ "granted": [<metric>…], "daily": [<daily metric>…] }`      |
+| `readHeartRate`      | `{ "maxAgeMs": <number> }` (optional)                 | `{ "reading": { "bpm", "timestamp", "source" } \| null }`     |
+| `getDailyTotals`     | `{ "metrics": [<daily metric>…] }`                    | `{ "steps"?, "distance"?, "energy"?, "from", "updatedAt" }`   |
+| `startUpdates`       | `{ "metric": "<metric>" }`                            | —                                                             |
+| `stopUpdates`        | `{ "metric": "<metric>" }`                            | —                                                             |
+| `startWorkout`       | `{ "activity": "<activity>" }`                        | —                                                             |
+| `endWorkout`         | `{ "save": <boolean> }` (optional)                    | —                                                             |
+| `pauseWorkout`       | `{}`                                                  | — (once the state is reported)                                |
+| `resumeWorkout`      | `{}`                                                  | — (once the state is reported)                                |
+| `getWorkout`         | `{}`                                                  | `{ "active": false }` or `{ "active", "activity", "paused" }` |
 
 ### watchOS (HealthKit)
 
@@ -169,6 +207,11 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   statistics into `sample` events for the metrics that have `startUpdates`.
 - `endWorkout` → `end()` on the session, then `endCollection(withEnd:)` and
   `finishWorkout` (or `discardWorkout`).
+- `pauseWorkout` / `resumeWorkout` → `pause()` / `resume()` on the session;
+  `workoutSession(_:didChangeTo:from:date:)` with `.paused` or `.running`
+  answers the call and sends `workout`. A `pauseOrResumeRequest` event pauses
+  a running session and resumes a paused one.
+- `getWorkout` → the plugin's state, after the recovery requests in flight.
 - `startUpdates` outside a workout → an `HKAnchoredObjectQuery` for samples
   that start after the call, with an update handler (heart rate in
   `HKUnit.count().unitDivided(by: .minute())`). A workout takes over the
@@ -199,6 +242,12 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
   face (the sessions plugin owns long-running task UI).
 - `endWorkout` → `ExerciseClient.endExerciseAsync`; the ended state stops the
   service.
+- `pauseWorkout` / `resumeWorkout` → `ExerciseClient.pauseExerciseAsync` /
+  `resumeExerciseAsync`; an update whose state is paused (`isPaused`) or
+  `ACTIVE` answers the call and sends `workout`. `isAutoPauseAndResumeEnabled`
+  is `false`.
+- `getWorkout` → after `getCurrentExerciseInfoAsync` and, for an
+  `OWNED_EXERCISE_IN_PROGRESS`, the first update of the callback set again.
 - `startUpdates` → inside a workout, the exercise updates
   (`HEART_RATE_BPM`, `STEPS_TOTAL`, `CALORIES_TOTAL`). Outside a workout,
   `MeasureClient.registerMeasureCallback(DataType.HEART_RATE_BPM, …)` after a

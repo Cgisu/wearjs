@@ -1,4 +1,5 @@
 import { defineFailures } from '@wearjs/core'
+import { FALLBACK_SPECS } from './fallback-failures'
 
 /** The failures of the `Health` plugin, with the code each one has on every platform. */
 export const HEALTH_FAILURES = defineFailures('Health', {
@@ -120,6 +121,18 @@ export const HEALTH_FAILURES = defineFailures('Health', {
   endWorkoutFailed: {
     code: 'NATIVE_ERROR',
     message: 'Health.endWorkout failed: {reason}',
+    sites: ['watchos', 'wearos'],
+  },
+  pauseNoWorkout: FALLBACK_SPECS.pauseNoWorkout,
+  pauseWorkoutFailed: {
+    code: 'NATIVE_ERROR',
+    message: 'Health.pauseWorkout failed: {reason}',
+    sites: ['watchos', 'wearos'],
+  },
+  resumeNoWorkout: FALLBACK_SPECS.resumeNoWorkout,
+  resumeWorkoutFailed: {
+    code: 'NATIVE_ERROR',
+    message: 'Health.resumeWorkout failed: {reason}',
     sites: ['watchos', 'wearos'],
   },
 })
