@@ -40,7 +40,7 @@ export interface ApiPage {
   undocumentedMembers: string[]
 }
 
-/** `@wearjs/core`, `@wearjs/ui`, `@wearjs/wearx`, then every plugin, by name. */
+/** `@wearjs/core`, `@wearjs/ui`, `@wearjs/wearx`, `@wearjs/testing`, then every plugin, by name. */
 export function apiPackages(): ApiPackage[] {
   const plugins = fs
     .readdirSync(path.join(ROOT, 'packages', 'plugins'), { withFileTypes: true })
@@ -52,6 +52,7 @@ export function apiPackages(): ApiPackage[] {
     path.join('packages', 'core'),
     path.join('packages', 'ui'),
     path.join('packages', 'wearx'),
+    path.join('packages', 'testing'),
     ...plugins,
   ].map(dir => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8'))
@@ -73,7 +74,7 @@ function compilerOptions(): ts.CompilerOptions {
   const file = ts.readConfigFile(path.join(ROOT, 'tsconfig.json'), ts.sys.readFile)
   const { options } = ts.parseJsonConfigFileContent(file.config, ts.sys, ROOT)
   const paths: ts.MapLike<string[]> = {}
-  for (const name of ['core', 'ui', 'wearx']) {
+  for (const name of ['core', 'ui', 'wearx', 'testing']) {
     paths[`@wearjs/${name}`] = [`./packages/${name}/src`]
   }
   paths['@wearjs/plugin-*'] = ['./packages/plugins/*/src']

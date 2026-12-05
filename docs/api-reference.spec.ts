@@ -7,13 +7,18 @@ const packages = apiPackages()
 const pages = renderApiReference(packages)
 
 describe('JavaScript API reference', () => {
-  it('has a page for core, ui, wearx and every plugin', () => {
+  it('has a page for core, ui, wearx, testing and every plugin', () => {
     const names = packages.map(pkg => pkg.name)
-    expect(names.slice(0, 3)).toEqual(['@wearjs/core', '@wearjs/ui', '@wearjs/wearx'])
+    expect(names.slice(0, 4)).toEqual([
+      '@wearjs/core',
+      '@wearjs/ui',
+      '@wearjs/wearx',
+      '@wearjs/testing',
+    ])
     const plugins = fs
       .readdirSync(path.join(ROOT, 'packages', 'plugins'))
       .filter(dir => fs.existsSync(path.join(ROOT, 'packages', 'plugins', dir, 'package.json')))
-    expect(names.slice(3)).toEqual(plugins.map(dir => `@wearjs/plugin-${dir}`).sort())
+    expect(names.slice(4)).toEqual(plugins.map(dir => `@wearjs/plugin-${dir}`).sort())
   })
 
   it.each(pages.map(page => [page.pkg.page, page] as const))(

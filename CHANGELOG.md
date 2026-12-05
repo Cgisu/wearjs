@@ -518,7 +518,8 @@ params?)` answers with an entry of a plugin's failure table, checked with
   `@wearjs/testing/node`, has `launch()`, which runs the app in a test
   runner's process and drives it with the same step object, and
   `runScenarioFile` and `scenarioFiles`. It needs `@wearjs/cli` and
-  `@wearjs/core` of its version.
+  `@wearjs/core` of its version. The API reference (`docs/api/`) has a page
+  for it.
 - Each plugin package exports its failure table as `<package>/failures`
   (`@wearjs/plugin-health/failures`): the table and nothing that registers
   the plugin, so a scenario that runs beside the app can import it. A spec
