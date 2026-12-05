@@ -64,7 +64,7 @@ The variables of a scenario file do not outlive `t.relaunch()`, as the app's do 
 
 ## The step object
 
-Reads are synchronous. An action returns a promise that settles when the app is idle again: nothing queued and no timer due at the virtual time. A step that awaits an action goes on as a promise job of that turn.
+Reads are synchronous. An action returns a promise that settles when the app is idle again: nothing queued and no timer due at the virtual time. A step that awaits an action goes on as a promise job of that turn. The run ends when the app is idle after the last step, so a warning the last step logged without awaiting anything is in the run's transcript.
 
 | Kind         | Members                                                                                                                                                                                                                                |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

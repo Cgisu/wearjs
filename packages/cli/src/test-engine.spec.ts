@@ -30,20 +30,19 @@ __scenario({
 })
 `
 
-// The message of a TypeError differs between the engines. A warning enters
-// the transcript once the scripted shell has handled it, at the next action.
+// The message of a TypeError differs between the engines. The warning of the
+// last step, which awaits nothing, is in the transcript: the run ends at idle.
 const differing = `/* global __scenario */
 __scenario({
   name: 'the message of a TypeError',
   steps: [
-    async function (t) {
+    function () {
       var nothing = JSON.parse('null')
       try {
         nothing.x
       } catch (error) {
         console.warn(error.message)
       }
-      await t.advance(1)
     },
   ],
 })

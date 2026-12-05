@@ -1929,6 +1929,10 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: the scripted shell of `wear test`, `launch()` and the engine
+  and device runs wrote the transcript as soon as the last step returned, so
+  a warning that step logged without awaiting anything was missing. The
+  run now ends at the idle that follows the last step.
 - `@wearjs/cli`: after a protocol mismatch, the development build of each
   shell sent two `error` events: its own `incompatible <protocol> protocol`
   event and the uncaught error the script throws because of the mismatch.

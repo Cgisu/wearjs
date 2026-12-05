@@ -55,6 +55,8 @@
   var timerOrder = 0
   // Host operations this engine entry queued.
   var queued = 0
+  // Set once the last step has run and a turn was asked for before the end.
+  var drained = false
   // The step whose promise has not settled yet.
   var waiting = null
   // The actions that wait for the app to be idle.
@@ -717,6 +719,14 @@
     }
     if (scenario.external === true) {
       host('conformance.idle')
+      return
+    }
+    if (!drained) {
+      // The run ends once the app is idle after the last step: what that step
+      // left queued, such as a console line, is handled and
+      // recorded first.
+      drained = true
+      call('__conformanceTurn')
       return
     }
     finish()

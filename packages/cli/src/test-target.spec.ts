@@ -371,6 +371,34 @@ describe('a scenario inside a shell', () => {
     }
   })
 
+  it.each(['watchos', 'wearos'] as const)(
+    'records the warning of a last step that awaits nothing, on Node and in a shell of %s',
+    async platform => {
+      const app = starter({
+        'app/warns.scenario.js': `/* global __scenario */
+__scenario({
+  name: 'a warning at the end',
+  steps: [function () { console.warn('at the end') }],
+})
+`,
+      })
+      try {
+        const record = recordOf(app, 'app/warns.scenario.js', platform)
+        expect(JSON.parse(record.text)).toContainEqual({ console: 'warn: at the end' })
+        const events: Record<string, unknown>[] = []
+        shell = new FakeShell({ platform, post: json => events.push(...JSON.parse(json)) })
+        shell.load(deviceScript(record, 'run-7'))
+        expect(await resultOf(events, 'run-7')).toEqual({
+          status: 'done',
+          transcript: record.text,
+        })
+      } finally {
+        fs.rmSync(app, { recursive: true, force: true })
+      }
+    },
+    30_000,
+  )
+
   it('starts with the line that declares its content id', () => {
     const record = recordOf(project, 'app/app.scenario.js', 'watchos')
     expect(deviceScript(record, 'a')).toMatch(/^var __WEAR_BUNDLE_ID__ = "[0-9a-f]{16}";\n/)
