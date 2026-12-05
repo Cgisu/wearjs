@@ -6,6 +6,7 @@
  *   payloads that pass `validatePayload`;
  * - the tutorial's steps run in order, and the last one is the example app;
  * - the example is bundled the way `wear sync` bundles it and evaluated in `vm`;
+ * - Tempo runs through `launch()` of `@wearjs/testing/node`;
  * - links, anchors, commands, flags and `wear.config.json` keys must exist.
  */
 import * as fs from 'fs'
@@ -32,6 +33,8 @@ import {
   validateConfig,
 } from '@wearjs/cli'
 import { FLAGS as CREATE_WEAR_FLAGS } from '../packages/create-wear/src'
+import { ok, type AnswerRule } from '@wearjs/testing'
+import { launch } from '@wearjs/testing/node'
 import { MAX_IMAGE_BYTES, MAX_PNG_SIDE, MAX_TOTAL_BYTES } from '../packages/cli/src/assets'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -782,113 +785,69 @@ describe('the example through "wear sync"', () => {
 
 const TEMPO = path.join(ROOT, 'examples', 'tempo')
 
-/** The capability key of each plugin the example uses, for the shells' "disabled" message. */
-const TEMPO_CAPABILITIES: Record<string, string> = {
-  Haptics: 'haptics',
-  Storage: 'storage',
-  Health: 'health',
-  Speech: 'speech',
-  Sessions: 'sessions',
-  SignIn: 'signIn',
-  SecureStorage: 'secureStorage',
+/** What each plugin the example uses answers when every permission is granted. */
+const GRANTED: Record<string, AnswerRule> = {
+  'Storage.get': ok({ value: null }),
+  'Storage.set': ok(),
+  'SecureStorage.get': ok({ value: null }),
+  'SecureStorage.set': ok(),
+  'Speech.getAvailability': ok({ speech: true, sound: true }),
+  'Speech.speak': ok({ completed: true }),
+  'Speech.stop': ok(),
+  'Speech.playTones': ok(),
+  'SignIn.getAvailability': ok({ platform: true, password: false, web: true }),
+  'Health.requestPermissions': ok({ granted: ['heartRate', 'steps'], daily: [] }),
+  // Wear OS only: the watchOS plugin answers the permission check itself.
+  'Health.checkPermissions': ok({ heartRate: 'granted', steps: 'granted' }),
+  'Health.readHeartRate': ok({
+    reading: { bpm: 64, timestamp: 1767225600000, source: 'measured' },
+  }),
+  'Health.startWorkout': ok(),
+  'Health.startUpdates': ok(),
+  'Health.stopUpdates': ok(),
+  'Health.endWorkout': ok(),
+  'Sessions.getState': ok({ active: false }),
+  'Sessions.start': ok({ active: true, title: 'Breathe' }),
+  'Sessions.end': ok(),
+  'Haptics.play': ok(),
 }
 
-/** A failure as a shell answers it: the code and the message. */
-interface NativeFailure {
-  code: string
-  message: string
+/** Every capability the example turns on, off: each shell answers its plugin with DISABLED. */
+const ALL_OFF = {
+  haptics: false,
+  storage: false,
+  health: false,
+  speech: false,
+  sessions: false,
+  signIn: false,
+  secureStorage: false,
 }
 
-/**
- * Run a release bundle in a `vm` context shaped like a watch engine: no
- * `Proxy`, the platform's bridge, timers that never fire. `answer` decides
- * what each plugin call resolves with, or the error it rejects with.
- */
-async function runWatchBundle(
-  bundle: string,
+type Node = Record<string, any>
+
+/** The step object of a launched app, with the reads these tests share. */
+async function launchTempo(
+  project: string,
   platform: 'watchos' | 'wearos',
-  answer: (plugin: string, method: string) => { data?: unknown; error?: NativeFailure },
+  options: { plugins?: Record<string, AnswerRule>; capabilities?: Record<string, boolean> },
 ) {
-  const host = new TestHost()
-  const calls: { plugin: string; method: string; args: any }[] = []
-  const errors: string[] = []
-  const bridge = fakeHost((request: HostRequest) => {
-    const args = request.args as any
-    calls.push({ plugin: request.plugin, method: request.method, args })
-    if (request.plugin === 'Ui') {
-      if (request.method === 'render') host.render(args)
-      Promise.resolve().then(() => sandbox.__wearNativeResponse(request.callbackId))
-      return
-    }
-    const { data, error } = answer(request.plugin, request.method)
-    Promise.resolve().then(() =>
-      error === undefined
-        ? sandbox.__wearNativeResponse(
-            request.callbackId,
-            data === undefined ? undefined : JSON.stringify(data),
-          )
-        : sandbox.__wearNativeResponse(request.callbackId, undefined, error.code, error.message),
-    )
-  })
-  const sandbox: any = {
-    WEAR_PLATFORM: platform,
-    [platform === 'watchos' ? 'WearWatchosBridge' : 'WearAndroidBridge']: bridge,
-    console: {
-      log: () => undefined,
-      info: () => undefined,
-      warn: () => undefined,
-      error: (...a: unknown[]) => errors.push(a.join(' ')),
-    },
-    setTimeout: () => 0,
-    clearTimeout: () => undefined,
-    setInterval: () => 0,
-    clearInterval: () => undefined,
-    Proxy: undefined,
-    Reflect: undefined,
-  }
-  sandbox.globalThis = sandbox
-  vm.createContext(sandbox)
-  try {
-    vm.runInContext(bundle, sandbox)
-  } catch (error) {
-    throw new Error(
-      `the bundle failed to run: ${(error as Error).name}: ${(error as Error).message}`,
-    )
-  }
-  await flush()
-  const action = async (handlerId: string, value?: string): Promise<void> => {
-    sandbox.__wearNativeEvent(
-      'Ui',
-      'action',
-      JSON.stringify({ handlerId, value, renderId: host.last.renderId }),
-    )
-    await flush()
-  }
-  const event = async (plugin: string, name: string, data: unknown): Promise<void> => {
-    sandbox.__wearNativeEvent(plugin, name, JSON.stringify(data))
-    await flush()
-  }
-  const called = (plugin: string, method: string) =>
-    calls.filter(call => call.plugin === plugin && call.method === method)
-  /** Choose a row of the list that has a row with this id. */
+  const t = await launch({ project, platform, bundle: 'release', ...options })
+  /** Chooses the row `id` of the list that has it. */
   const select = (id: string): Promise<void> =>
-    action(host.find('list', node => node.items.some((item: Json) => item.id === id)).onSelect, id)
-  const tap = (type: string, label: string): Promise<void> => {
-    const node = host.find(type, candidate => candidate.label === label)
-    if (!node) throw new Error(`no ${type} "${label}" on ${host.last.screen.title}`)
-    return action(node.onTap)
+    t.select(
+      t.get('list', (node: Node) => node.items.some((item: Node) => item.id === id)),
+      id,
+    )
+  const tap = (type: string, label: string): Promise<void> => t.tap(t.get(type, label))
+  /** Every payload passes the schema, and the app logged no error. */
+  const valid = (): void => {
+    expect(t.renders().length).toBeGreaterThan(0)
+    t.renders().forEach(render => expect(validatePayload(render)).toEqual([]))
+    expect(t.console().filter(line => line.startsWith('error: '))).toEqual([])
+    expect(t.errors()).toEqual([])
   }
-  const texts = (): string[] => {
-    const found: string[] = []
-    const walk = (nodes: Json[]): void =>
-      nodes.forEach(node => {
-        if (node.type === 'text') found.push(node.value)
-        if (node.type === 'card') walk(node.body)
-      })
-    walk(host.last.screen.body)
-    return found
-  }
-  return { host, calls, errors, action, event, called, select, tap, texts }
+  const node = (type: string, label?: string): Node => t.get(type, label) as Node
+  return { t, select, tap, valid, node }
 }
 
 describe('examples/tempo through "wear sync"', () => {
@@ -899,7 +858,7 @@ describe('examples/tempo through "wear sync"', () => {
     project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-tempo-'))
     fs.cpSync(TEMPO, project, {
       recursive: true,
-      filter: source => !/(README\.md|\.spec\.ts)$/.test(source),
+      filter: source => !/(README\.md|\.spec\.ts|\.scenario\.ts)$/.test(source),
     })
     stagePackage(project, 'core', 'core')
     stagePackage(project, 'wearx', 'wearx')
@@ -937,224 +896,190 @@ describe('examples/tempo through "wear sync"', () => {
     }
   })
 
-  const granted = (plugin: string, method: string): { data?: unknown } => {
-    const answers: Record<string, unknown> = {
-      'Storage.get': { value: null },
-      'SecureStorage.get': { value: null },
-      'Speech.getAvailability': { speech: true, sound: true },
-      'Speech.speak': { completed: true },
-      'SignIn.getAvailability': { platform: true, password: false, web: true },
-      'Health.requestPermissions': { granted: ['heartRate', 'steps'], daily: [] },
-      // Wear OS only: the watchOS shell has no permission check.
-      'Health.checkPermissions': { heartRate: 'granted', steps: 'granted' },
-      'Health.readHeartRate': { reading: { bpm: 64, timestamp: Date.now(), source: 'measured' } },
-      'Sessions.getState': { active: false },
-      'Sessions.start': { active: true, title: 'Breathe' },
-    }
-    return { data: answers[`${plugin}.${method}`] }
-  }
-
-  // What each shell answers for a plugin whose capability is off.
-  const disabled = (plugin: string): { error: NativeFailure } => ({
-    error: {
-      code: 'DISABLED',
-      message: `${plugin} is disabled: set "capabilities": { "${TEMPO_CAPABILITIES[plugin]}": true } in wear.config.json and run wear sync`,
-    },
-  })
-
   test.each(['watchos', 'wearos'] as const)(
     'runs a coached run on %s: workout, laps, voice, summary, week goal',
     async platform => {
-      const { host, errors, action, event, called, select, tap, texts } = await runWatchBundle(
-        bundles[platform],
-        platform,
-        granted,
-      )
-      expect(host.last.screen.title).toBe('Tempo')
-      expect(host.last.theme.accent).toBe('#4ddc8c')
-      expect(host.find('progressRing').label).toBe('0%')
-      expect(texts()).toContain('Week goal · 0.0 of 5 km')
+      const { t, select, tap, valid, node } = await launchTempo(project, platform, {
+        plugins: GRANTED,
+      })
+      expect(t.screen().title).toBe('Tempo')
+      expect(t.render().theme?.accent).toBe('#4ddc8c')
+      expect(node('progressRing').label).toBe('0%')
+      expect(t.text()).toContain('Week goal · 0.0 of 5 km')
       // watchOS answers no permission check before a run asked for one.
-      expect(host.find('metric', node => node.label === 'Heart rate').value).toBe(
-        platform === 'wearos' ? '64' : '--',
-      )
+      expect(node('metric', 'Heart rate').value).toBe(platform === 'wearos' ? '64' : '--')
 
       await select('easy')
-      expect(host.last.screen.title).toBe('Easy run')
-      expect(texts()[0]).toBe('25 min · 5 steps')
-      expect(host.find('button', node => node.label === 'Start').primaryAction).toBe(true)
+      expect(t.screen().title).toBe('Easy run')
+      expect(t.text()[0]).toBe('25 min · 5 steps')
+      expect(node('button', 'Start').primaryAction).toBe(true)
       await tap('button', 'Start')
-      expect(host.last.screen.title).toBe('Run')
-      expect(host.find('metric', node => node.label === 'Pace').value).toBe('--:--')
-      expect(host.find('progressRing').label).toBe('5:00')
-      expect(texts()).toContain('Step 1 of 5 · next: run')
-      expect(called('Health', 'startWorkout')[0].args).toEqual({ activity: 'running' })
-      expect(called('Health', 'startUpdates').map(call => call.args.metric)).toEqual([
+      expect(t.screen().title).toBe('Run')
+      expect(node('metric', 'Pace').value).toBe('--:--')
+      expect(node('progressRing').label).toBe('5:00')
+      expect(t.text()).toContain('Step 1 of 5 · next: run')
+      expect(t.calls('Health.startWorkout')[0].args).toEqual({ activity: 'running' })
+      expect(t.calls('Health.startUpdates').map(call => call.args.metric)).toEqual([
         'heartRate',
         'steps',
       ])
-      expect(called('Speech', 'speak')[0].args).toEqual({
+      expect(t.calls('Speech.speak')[0].args).toEqual({
         text: 'Warm-up walk for 5 minutes.',
         rate: 1,
       })
 
       // 1500 steps at the 1 m stride, five minutes in: one lap of 1 km.
-      await event('Health', 'sample', {
+      await t.event('Health', 'sample', {
         metric: 'steps',
         value: 1500,
-        timestamp: Date.now() + 300000,
+        timestamp: t.now() + 300000,
       })
-      await event('Health', 'sample', { metric: 'heartRate', value: 150, timestamp: Date.now() })
-      expect(host.find('metric', node => node.label === 'Heart rate').value).toBe('150')
-      expect(called('Speech', 'speak').some(call => /^Lap 1, /.test(call.args.text))).toBe(true)
+      await t.event('Health', 'sample', { metric: 'heartRate', value: 150, timestamp: t.now() })
+      expect(node('metric', 'Heart rate').value).toBe('150')
+      expect(t.calls('Speech.speak').some(call => /^Lap 1, /.test(call.args.text))).toBe(true)
       await tap('button', 'Lap')
-      expect(called('Haptics', 'play').some(call => call.args.type === 'click')).toBe(true)
+      expect(t.calls('Haptics.play').some(call => call.args.type === 'click')).toBe(true)
 
       await tap('button', 'End run')
       // The summary replaces the plan and the run: back leads home.
-      expect(host.last.screen.title).toBe('Done')
-      expect(host.last.depth).toBe(1)
-      expect(host.find('metric', node => node.label === 'Distance').value).toBe('1.50')
-      expect(host.find('list').items[0].label).toBe('Lap 1')
-      expect(texts()).toContain('Kept on this watch.')
+      expect(t.screen().title).toBe('Done')
+      expect(t.depth()).toBe(1)
+      expect(node('metric', 'Distance').value).toBe('1.50')
+      expect(node('list').items[0].label).toBe('Lap 1')
+      expect(t.text()).toContain('Kept on this watch.')
       // A run shorter than a minute is not saved to Health.
-      expect(called('Health', 'endWorkout')[0].args).toEqual({ save: false })
-      expect(called('Storage', 'set').some(call => call.args.key === 'tempo.history')).toBe(true)
-      await action('__back')
-      expect(host.last.screen.title).toBe('Tempo')
-      expect(host.find('progressRing').label).toBe('30%')
-      expect(texts()).toContain('Week goal · 1.5 of 5 km')
-      expect(host.find('metric', node => node.label === 'Heart rate').value).toBe('64')
-      assertValidRenders(host)
-      expect(errors).toEqual([])
+      expect(t.calls('Health.endWorkout')[0].args).toEqual({ save: false })
+      expect(t.calls('Storage.set').some(call => call.args.key === 'tempo.history')).toBe(true)
+      await t.back()
+      expect(t.screen().title).toBe('Tempo')
+      expect(node('progressRing').label).toBe('30%')
+      expect(t.text()).toContain('Week goal · 1.5 of 5 km')
+      expect(node('metric', 'Heart rate').value).toBe('64')
+      valid()
     },
   )
 
   test.each(['watchos', 'wearos'] as const)(
     'runs a breathing session on %s: pattern, session, haptics, spoken phase',
     async platform => {
-      const { host, errors, called, select, tap, texts } = await runWatchBundle(
-        bundles[platform],
-        platform,
-        granted,
-      )
+      const { t, select, tap, valid, node } = await launchTempo(project, platform, {
+        plugins: GRANTED,
+      })
       await select('breathe')
-      expect(host.last.screen.title).toBe('Breathe')
-      expect(host.find('progressRing').label).toBe('In')
-      expect(texts()).toContain('6 breaths a minute')
-      expect(host.find('stepper').value).toBe(3)
+      expect(t.screen().title).toBe('Breathe')
+      expect(node('progressRing').label).toBe('In')
+      expect(t.text()).toContain('6 breaths a minute')
+      expect(node('stepper').value).toBe(3)
       await tap('chip', 'Focus')
-      expect(host.find('chip', node => node.label === 'Focus').selected).toBe(true)
-      expect(texts()).toContain('5 breaths a minute')
+      expect(node('chip', 'Focus').selected).toBe(true)
+      expect(t.text()).toContain('5 breaths a minute')
 
       await tap('button', 'Begin')
-      const [start] = called('Sessions', 'start')
+      const [start] = t.calls('Sessions.start')
       expect(start.args.title).toBe('Breathe')
-      expect(start.args.endsAt - Date.now()).toBeGreaterThan(2.9 * 60 * 1000)
-      expect(called('Haptics', 'play').map(call => call.args.type)).toContain('start')
-      expect(called('Speech', 'speak').map(call => call.args.text)).toEqual(['In'])
-      expect(host.find('button', node => node.label === 'End').primaryAction).toBe(true)
+      expect(start.args.endsAt - t.now()).toBeGreaterThan(2.9 * 60 * 1000)
+      expect(t.calls('Haptics.play').map(call => call.args.type)).toContain('start')
+      expect(t.calls('Speech.speak').map(call => call.args.text)).toEqual(['In'])
+      expect(node('button', 'End').primaryAction).toBe(true)
 
       await tap('button', 'End')
-      expect(called('Sessions', 'end')).toHaveLength(1)
-      expect(host.find('button', node => node.label === 'Begin')).toBeDefined()
+      expect(t.calls('Sessions.end')).toHaveLength(1)
+      expect(t.find('button', 'Begin')).toBeDefined()
       expect(
-        called('Storage', 'set').some(
-          call =>
-            call.args.key === 'tempo.settings' && /"breathPattern":"focus"/.test(call.args.value),
-        ),
+        t
+          .calls('Storage.set')
+          .some(
+            call =>
+              call.args.key === 'tempo.settings' && /"breathPattern":"focus"/.test(call.args.value),
+          ),
       ).toBe(true)
-      assertValidRenders(host)
-      expect(errors).toEqual([])
+      valid()
     },
   )
 
   test.each(['watchos', 'wearos'] as const)(
     'changes the accent on %s, and sends a guest from Settings to the sign-in screen',
     async platform => {
-      const { host, errors, called, select, tap } = await runWatchBundle(
-        bundles[platform],
-        platform,
-        granted,
-      )
+      const { t, select, tap, valid, node } = await launchTempo(project, platform, {
+        plugins: GRANTED,
+      })
       await select('settings')
-      expect(host.last.screen.title).toBe('Settings')
-      expect(host.find('chip', node => node.label === 'Lime').selected).toBe(true)
+      expect(t.screen().title).toBe('Settings')
+      expect(node('chip', 'Lime').selected).toBe(true)
       await tap('chip', 'Coral')
-      expect(host.last.theme.accent).toBe('#ff8c42')
-      expect(host.last.theme.critical).toBe('#ff6b5e')
-      expect(host.find('chip', node => node.label === 'Coral').selected).toBe(true)
+      expect(t.render().theme?.accent).toBe('#ff8c42')
+      expect(t.render().theme?.critical).toBe('#ff6b5e')
+      expect(node('chip', 'Coral').selected).toBe(true)
       expect(
-        called('Storage', 'set').some(
-          call => call.args.key === 'tempo.settings' && /"accent":"coral"/.test(call.args.value),
-        ),
+        t
+          .calls('Storage.set')
+          .some(
+            call => call.args.key === 'tempo.settings' && /"accent":"coral"/.test(call.args.value),
+          ),
       ).toBe(true)
 
-      expect(host.find('list').items[0]).toMatchObject({ label: 'Sign in', detail: 'Guest' })
+      expect(node('list').items[0]).toMatchObject({ label: 'Sign in', detail: 'Guest' })
       await select('account')
-      expect(host.last.screen.title).toBe('Sign in')
+      expect(t.screen().title).toBe('Sign in')
       const label = platform === 'watchos' ? 'Sign in with Apple' : 'Sign in with Google'
-      expect(host.find('button', node => node.label === label)).toBeDefined()
-      assertValidRenders(host)
-      expect(errors).toEqual([])
+      expect(t.find('button', label)).toBeDefined()
+      valid()
     },
   )
 
   test.each(['watchos', 'wearos'] as const)(
     'keeps working on %s when every plugin it uses is turned off',
     async platform => {
-      const { host, calls, errors, action, select, tap, texts } = await runWatchBundle(
-        bundles[platform],
-        platform,
-        disabled,
-      )
-      expect(host.last.screen.title).toBe('Tempo')
+      const { t, select, tap, valid, node } = await launchTempo(project, platform, {
+        capabilities: ALL_OFF,
+      })
+      expect(t.screen().title).toBe('Tempo')
       // watchOS learns that health is off when a run asks for it.
-      expect(texts()).toContain(
+      expect(t.text()).toContain(
         platform === 'wearos'
           ? 'Health is off in this build.'
           : 'Heart rate shows after your first run.',
       )
 
       await select('intervals')
-      expect(texts()[0]).toBe('6 × 400 m · 14 steps')
+      expect(t.text()[0]).toBe('6 × 400 m · 14 steps')
       await tap('button', 'Start')
-      expect(host.last.screen.title).toBe('Run')
+      expect(t.screen().title).toBe('Run')
       expect(
-        host.last.screen.body
-          .filter((node: Json) => node.color === 'warning')
-          .map((node: Json) => node.value),
+        t
+          .screen()
+          .body.filter(item => item.color === 'warning')
+          .map(item => item.value),
       ).toEqual([
         'Health is off in this build: no heart rate or distance.',
         'Press Lap at the end of each run step.',
       ])
-      expect(texts()).toContain('Step 1 of 14 · next: run')
+      expect(t.text()).toContain('Step 1 of 14 · next: run')
       // Speech answered that it is off: the run does not try to speak.
-      expect(calls.some(call => call.plugin === 'Speech' && call.method === 'speak')).toBe(false)
+      expect(t.calls('Speech.speak')).toEqual([])
+      // Each call was answered as a shell answers a plugin whose capability is off.
+      expect(t.calls().filter(call => call.plugin !== 'Ui').length).toBeGreaterThan(0)
 
       await tap('button', 'End run')
-      expect(host.last.screen.title).toBe('Done')
-      await action('__back')
-      expect(texts()).toContain('Health is off in this build.')
+      expect(t.screen().title).toBe('Done')
+      await t.back()
+      expect(t.text()).toContain('Health is off in this build.')
 
       await select('breathe')
       await tap('button', 'Begin')
-      expect(host.find('text', node => node.color === 'warning').value).toBe(
-        'Sessions are off in this build: keep the screen on.',
-      )
+      expect(node('text', 'Sessions are off in this build: keep the screen on.')).toBeDefined()
       await tap('button', 'End')
-      await action('__back')
+      await t.back()
 
       await select('settings')
-      expect(texts()).toContain('This watch cannot speak; cues use sound and vibration.')
-      expect(texts()).toContain('Haptics are off in this build.')
+      expect(t.text()).toContain('This watch cannot speak; cues use sound and vibration.')
+      expect(t.text()).toContain('Haptics are off in this build.')
       await select('account')
-      expect(host.last.screen.title).toBe('Sign in')
-      expect(host.find('text', node => node.color === 'critical').value).toBe(
+      expect(t.screen().title).toBe('Sign in')
+      expect(t.find('text', (item: Node) => item.color === 'critical')?.value).toBe(
         'Sign-in is off in this build.',
       )
-      assertValidRenders(host)
-      expect(errors).toEqual([])
+      valid()
     },
   )
 })

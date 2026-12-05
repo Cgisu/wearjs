@@ -8,6 +8,8 @@
       "@wearjs/core/*": ["../../packages/core/src/*"],
       "@wearjs/wearx": ["../../packages/wearx/src"],
       "@wearjs/ui": ["../../packages/ui/src"],
+      "@wearjs/testing": ["../../packages/testing/src"],
+      "@wearjs/plugin-*/failures": ["../../packages/plugins/*/src/failures"],
       "@wearjs/plugin-*": ["../../packages/plugins/*/src"]
     }
   }

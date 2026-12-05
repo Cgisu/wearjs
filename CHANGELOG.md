@@ -486,6 +486,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `examples/workouts` and `examples/tempo` have scenario files and a `test`
+  script; the `examples` tests run them, and the guide's tests drive Tempo
+  through `launch()` of `@wearjs/testing/node` on each platform.
 - `wear init` writes a scenario beside the starter app,
   `<appDir>/app.scenario.js` or `.ts`, and the `package.json` it writes has
   the script `"test": "wear test"` and `@wearjs/testing` among the

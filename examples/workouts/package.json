@@ -5,7 +5,8 @@
   "description": "A small workout tracker built with wear.js",
   "scripts": {
     "dev": "wear dev",
-    "sync": "wear sync"
+    "sync": "wear sync",
+    "test": "wear test"
   },
   "dependencies": {
     "@wearjs/core": "^0.1.0-alpha.1",
@@ -15,6 +16,7 @@
     "@wearjs/wearx": "^0.1.0-alpha.1"
   },
   "devDependencies": {
-    "@wearjs/cli": "^0.1.0-alpha.1"
+    "@wearjs/cli": "^0.1.0-alpha.1",
+    "@wearjs/testing": "^0.1.0-alpha.1"
   }
 }

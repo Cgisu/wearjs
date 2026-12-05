@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wear dev",
     "sync": "wear sync",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "wear test"
   },
   "dependencies": {
     "@wearjs/core": "^0.1.0-alpha.1",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@wearjs/cli": "^0.1.0-alpha.1",
+    "@wearjs/testing": "^0.1.0-alpha.1",
     "typescript": "^5.9.3"
   }
 }
