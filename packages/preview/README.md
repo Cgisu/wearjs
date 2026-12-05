@@ -166,7 +166,13 @@ page.setStatus('ready', 'ok')
   `page.onColorSchemeChange(listener)` reports changes. The page sets
   `data-scheme` and `data-contrast` on `.wear-page`.
 - With `session`, the page opens an `EventSource`: a `reload` message reloads
-  the page, `build-error` and `build-ok` show and clear the overlay. `log` and
+  the page, `build-error` and `build-ok` show and clear the overlay. Before
+  such a reload the page tells the app that it leaves the front, so its
+  `onPause` runs, and carries the snapshot the app then saves (`restore`) to
+  the next load in `sessionStorage`, where it is offered to the new bundle as
+  `__WEAR_RESTORE__`, once. The toolbar's Reload starts the app without one.
+  The lifecycle the page gives the app tells the phase at once, then each
+  change of the page's visibility. `log` and
   `error` lines are posted as JSON to `logUrl`, at most one request per 250 ms
   with a bounded queue.
 - Device sessions: when the dev server relays a device (a simulator, an

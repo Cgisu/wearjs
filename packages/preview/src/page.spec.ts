@@ -20,7 +20,10 @@ import {
   targetLabel,
   targetOptions,
   updateTargets,
-  visibilityLifecycle,
+  createPageLifecycle,
+  encodeReloadSnapshot,
+  readReloadSnapshot,
+  RELOAD_SNAPSHOT_KEY,
   withMirror,
   completePick,
   togglePick,
@@ -36,6 +39,7 @@ import {
 import type { DeviceTarget } from './page-model'
 import { BACK_HANDLER } from './render'
 import { PAGE_CSS } from './index'
+import type { ActionPayload, RenderPayload } from '@wearjs/ui'
 
 describe('eventToEntry', () => {
   it('describes an action with its outcome', () => {
@@ -523,26 +527,210 @@ describe('the request that maps positions of a device script', () => {
   })
 })
 
-describe('visibilityLifecycle', () => {
-  it('reports a hidden page as inactive and a visible one as active, until unsubscribed', () => {
-    let listener: (() => void) | undefined
-    const source = {
-      visibilityState: 'visible',
-      addEventListener: (_type: 'visibilitychange', fn: () => void) => {
-        listener = fn
-      },
-      removeEventListener: (_type: 'visibilitychange', fn: () => void) => {
-        if (listener === fn) listener = undefined
-      },
-    }
+/** A page's visibility, changed by the test. */
+const visibility = (state: string) => {
+  const listeners = new Set<() => void>()
+  return {
+    visibilityState: state,
+    addEventListener: (_type: 'visibilitychange', fn: () => void) => void listeners.add(fn),
+    removeEventListener: (_type: 'visibilitychange', fn: () => void) => void listeners.delete(fn),
+    listeners,
+    set(next: string) {
+      this.visibilityState = next
+      for (const fn of Array.from(listeners)) fn()
+    },
+  }
+}
+
+describe('createPageLifecycle', () => {
+  it('tells the phase at once, then a hidden page as inactive and a visible one as active, until unsubscribed', () => {
+    const source = visibility('visible')
+    const lifecycle = createPageLifecycle(source)
     const phases: string[] = []
-    const stop = visibilityLifecycle(source)(phase => phases.push(phase))
-    source.visibilityState = 'hidden'
-    listener?.()
-    source.visibilityState = 'visible'
-    listener?.()
-    expect(phases).toEqual(['inactive', 'active'])
+    const stop = lifecycle.subscribe(phase => phases.push(phase))
+    expect(lifecycle.visible).toBe(true)
+    source.set('hidden')
+    expect(lifecycle.visible).toBe(false)
+    source.set('visible')
+    expect(phases).toEqual(['active', 'inactive', 'active'])
     stop()
-    expect(listener).toBeUndefined()
+    expect(source.listeners.size).toBe(0)
+  })
+
+  it('tells a page loaded hidden as inactive first', () => {
+    const phases: string[] = []
+    createPageLifecycle(visibility('hidden')).subscribe(phase => phases.push(phase))
+    expect(phases).toEqual(['inactive'])
+  })
+
+  it('tells every listener inactive when the page leaves, and no change after it', () => {
+    const source = visibility('visible')
+    const lifecycle = createPageLifecycle(source)
+    const first: string[] = []
+    const second: string[] = []
+    lifecycle.subscribe(phase => first.push(phase))
+    lifecycle.subscribe(phase => second.push(phase))
+    lifecycle.leave()
+    source.set('hidden')
+    source.set('visible')
+    expect(first).toEqual(['active', 'inactive'])
+    expect(second).toEqual(['active', 'inactive'])
+  })
+})
+
+describe('the snapshot a reload for a new build carries', () => {
+  const text = JSON.stringify({ v: 1, state: { details: false }, stack: [], maxAgeSeconds: 60 })
+
+  it('reads back what was stored, with the snapshot parsed', () => {
+    const saved = { text, maxAgeSeconds: 60, savedAt: 1_000 }
+    const read = readReloadSnapshot(encodeReloadSnapshot(saved), 2_000)
+    expect(read).toEqual({ saved, snapshot: JSON.parse(text) })
+    expect(RELOAD_SNAPSHOT_KEY).toBe('wear-preview-snapshot')
+  })
+
+  it('drops a snapshot older than its window, or saved later than now', () => {
+    const entry = encodeReloadSnapshot({ text, maxAgeSeconds: 60, savedAt: 1_000 })
+    expect(readReloadSnapshot(entry, 61_000)).toBeDefined()
+    expect(readReloadSnapshot(entry, 61_001)).toBeUndefined()
+    expect(readReloadSnapshot(entry, 999)).toBeUndefined()
+  })
+
+  it('drops an entry that is missing or malformed', () => {
+    expect(readReloadSnapshot(null, 0)).toBeUndefined()
+    expect(readReloadSnapshot(undefined, 0)).toBeUndefined()
+    expect(readReloadSnapshot('{', 0)).toBeUndefined()
+    expect(readReloadSnapshot('[]', 0)).toBeUndefined()
+    expect(readReloadSnapshot(JSON.stringify({ text: 7, maxAgeSeconds: 60, savedAt: 0 }), 0)).toBe(
+      undefined,
+    )
+    expect(
+      readReloadSnapshot(JSON.stringify({ text: '{', maxAgeSeconds: 60, savedAt: 0 }), 0),
+    ).toBeUndefined()
+  })
+})
+
+describe('an app in the page keeps its place across a reload for a new build', () => {
+  type Ui = typeof import('@wearjs/ui')
+  const holder = globalThis as { __WEAR_RESTORE__?: unknown }
+  afterEach(() => {
+    delete holder.__WEAR_RESTORE__
+  })
+
+  /** The page's host, lifecycle and reload, as `createPreviewPage` wires them, around `defineApp`. */
+  const runPage = (
+    ui: Ui,
+    restore: boolean,
+    stored: string | null,
+    now: number,
+    shown: 'visible' | 'hidden' = 'visible',
+  ) => {
+    const offered = readReloadSnapshot(stored, now)
+    if (offered) holder.__WEAR_RESTORE__ = offered.snapshot
+    const source = visibility(shown)
+    const lifecycle = createPageLifecycle(source)
+    let saved = offered?.saved
+    lifecycle.subscribe(phase => {
+      if (phase === 'active') saved = undefined
+    })
+    const rendered: { title?: string; depth?: number }[] = []
+    let act: (action: ActionPayload) => void = () => undefined
+    const app = ui.defineApp({
+      state: { details: true },
+      ...(restore ? { restore: true } : {}),
+      screens: {
+        home: ({ state, set, navigate }) =>
+          ui.WScreen({
+            title: `Home ${String(state.details)}`,
+            body: [
+              ui.WButton({ label: 'Hide', onTap: () => set({ details: false }) }),
+              ui.WButton({ label: 'Open', onTap: () => navigate('detail', { workout: 'run' }) }),
+            ],
+          }),
+        detail: ({ params, state }) =>
+          ui.WScreen({
+            title: `Detail ${String(params.workout)} ${String(state.details)}`,
+            body: [ui.WText(String(params.workout))],
+          }),
+      },
+    })
+    let last: RenderPayload | undefined
+    app.start({
+      render: payload => {
+        last = payload
+        rendered.push({ title: payload.screen.title, depth: payload.depth })
+      },
+      onAction: listener => {
+        act = listener
+        return () => undefined
+      },
+      onLifecycle: lifecycle.subscribe,
+      saveSnapshot: (text, maxAgeSeconds) => {
+        saved = { text, maxAgeSeconds, savedAt: now }
+      },
+    })
+    const tap = (label: string) => {
+      const body = (last?.screen.body ?? []) as { label?: string; onTap?: string }[]
+      const button = body.find(node => node.label === label)
+      act({ handlerId: String(button?.onTap), renderId: last?.renderId })
+    }
+    const reload = (): string | null => {
+      if (lifecycle.visible) {
+        saved = undefined
+        lifecycle.leave()
+      }
+      app.stop()
+      return saved ? encodeReloadSnapshot(saved) : null
+    }
+    return { rendered, tap, reload, source }
+  }
+
+  it('starts the new script on the screen and with the state the old one had, with restore on', async () => {
+    const ui: Ui = await import('@wearjs/ui')
+    const first = runPage(ui, true, null, 1_000)
+    first.tap('Hide')
+    first.tap('Open')
+    expect(first.rendered[first.rendered.length - 1]).toEqual({
+      title: 'Detail run false',
+      depth: 1,
+    })
+    const stored = first.reload()
+    const second = runPage(ui, true, stored, 2_000)
+    expect(second.rendered[0]).toEqual({ title: 'Detail run false', depth: 1 })
+  })
+
+  it('carries a snapshot the app saved when the page was hidden, and the offered one while the page stays hidden', async () => {
+    const ui: Ui = await import('@wearjs/ui')
+    const first = runPage(ui, true, null, 1_000)
+    first.tap('Open')
+    first.source.set('hidden')
+    const stored = first.reload()
+    expect(stored).not.toBeNull()
+    const second = runPage(ui, true, stored, 2_000, 'hidden')
+    expect(second.rendered[0]).toEqual({ title: 'Detail run true', depth: 1 })
+    const third = runPage(ui, true, second.reload(), 3_000)
+    expect(third.rendered[0]).toEqual({ title: 'Detail run true', depth: 1 })
+  })
+
+  it('starts at home without restore, and with a snapshot whose screen the new script has not', async () => {
+    const ui: Ui = await import('@wearjs/ui')
+    const plain = runPage(ui, false, null, 1_000)
+    plain.tap('Open')
+    expect(plain.reload()).toBeNull()
+
+    const stale = encodeReloadSnapshot({
+      text: JSON.stringify({
+        v: 1,
+        state: { details: false },
+        stack: [
+          { screenId: 'home', params: {} },
+          { screenId: 'gone', params: {} },
+        ],
+        maxAgeSeconds: 600,
+      }),
+      maxAgeSeconds: 600,
+      savedAt: 1_000,
+    })
+    const restarted = runPage(ui, true, stale, 2_000)
+    expect(restarted.rendered[0]).toEqual({ title: 'Home true', depth: 0 })
   })
 })

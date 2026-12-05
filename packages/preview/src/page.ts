@@ -40,7 +40,10 @@ import {
   togglePick,
   truncate,
   updateTargets,
-  visibilityLifecycle,
+  createPageLifecycle,
+  encodeReloadSnapshot,
+  readReloadSnapshot,
+  RELOAD_SNAPSHOT_KEY,
 } from './page-model'
 import type {
   ConsoleEntry,
@@ -49,6 +52,7 @@ import type {
   PageCommand,
   PageTarget,
   PreviewPageOptions,
+  SavedSnapshot,
   StackLocation,
 } from './page-model'
 
@@ -344,11 +348,74 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   } as const
   const preview: PairedPreview = pairPreviews(frames.web[0].handle, frames.web[1].handle)
   const mirror: PairedPreview = pairPreviews(frames.device[0].handle, frames.device[1].handle)
+
+  // The app's place across a reload for a new build: the snapshot the runtime
+  // saves when the app leaves the front (`restore`) is carried to the next
+  // load in `sessionStorage` and offered to the new script before it runs, as
+  // a shell offers one at a launch. It is used once.
+  const snapshotStore = ((): Storage | undefined => {
+    try {
+      return win.sessionStorage ?? undefined
+    } catch {
+      return undefined
+    }
+  })()
+  const takeStored = (): string | null => {
+    try {
+      const entry = snapshotStore?.getItem(RELOAD_SNAPSHOT_KEY) ?? null
+      snapshotStore?.removeItem(RELOAD_SNAPSHOT_KEY)
+      return entry
+    } catch {
+      return null
+    }
+  }
+  const offered = readReloadSnapshot(takeStored(), Date.now())
+  if (offered) {
+    ;(globalThis as { __WEAR_RESTORE__?: unknown }).__WEAR_RESTORE__ = offered.snapshot
+  }
+  // The snapshot a reload carries: the one the app saved last, or the one it
+  // was offered while it has not been in front since. As on a watch, being in
+  // front again drops it.
+  let saved: SavedSnapshot | undefined = offered?.saved
+  const lifecycle = createPageLifecycle(doc)
+  lifecycle.subscribe(phase => {
+    if (phase === 'active') {
+      saved = undefined
+    }
+  })
   const host = {
     ...createPreviewHost(preview),
-    onLifecycle: visibilityLifecycle(doc),
+    onLifecycle: lifecycle.subscribe,
+    saveSnapshot: (text: string, maxAgeSeconds: number) => {
+      saved = { text, maxAgeSeconds, savedAt: Date.now() }
+    },
   }
   ;(globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ = host
+  // A reload for a new build: an app in front leaves it first, so it runs
+  // `onPause` and saves its snapshot; a hidden page's app did that when it was
+  // hidden. The toolbar's Reload starts the app again without one. A new
+  // build is announced twice (`build-ok`, then `reload`); the first one reloads.
+  let reloading = false
+  const reloadForBuild = (): void => {
+    if (reloading) {
+      return
+    }
+    reloading = true
+    if (lifecycle.visible) {
+      saved = undefined
+      lifecycle.leave()
+    }
+    try {
+      if (saved) {
+        snapshotStore?.setItem(RELOAD_SNAPSHOT_KEY, encodeReloadSnapshot(saved))
+      } else {
+        snapshotStore?.removeItem(RELOAD_SNAPSHOT_KEY)
+      }
+    } catch {
+      // Storage can be blocked; the app then starts at its first screen.
+    }
+    win.location.reload()
+  }
 
   // Console panel and the bounded log queue the terminal reads.
   let errors = 0
@@ -902,7 +969,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         return
       }
       if (parsed.type === 'reload') {
-        win.location.reload()
+        reloadForBuild()
       } else if (parsed.type === 'build-error') {
         showBuildError(parsed.text)
         setStatus('build failed', 'error')
@@ -918,7 +985,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
           session.buildId !== undefined &&
           parsed.id !== session.buildId
         ) {
-          win.location.reload()
+          reloadForBuild()
         }
       }
     }

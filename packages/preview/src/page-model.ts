@@ -13,19 +13,118 @@ export interface VisibilitySource {
   removeEventListener(type: 'visibilitychange', listener: () => void): void
 }
 
+/** The phase of the app in the page: a visible page is `active`, a hidden one `inactive`. */
+export type PagePhase = 'active' | 'inactive'
+
+/** The page's counterpart of a watch's phases, for the app's `onLifecycle`. */
+export interface PageLifecycle {
+  /**
+   * Tell `listener` the phase now, as a shell tells a script it launched,
+   * then each change. The app takes the first phase as where it starts from,
+   * so hiding the page later runs its `onPause`. Returns the unsubscribe.
+   */
+  subscribe(listener: (phase: PagePhase) => void): () => void
+  /** Whether the page is visible: the app is in front. */
+  readonly visible: boolean
+  /**
+   * Tell every listener `inactive`, as when the app leaves the front, before
+   * the page reloads for a new build: the app runs `onPause` and, with
+   * `restore`, saves its snapshot. Later visibility changes are not told.
+   */
+  leave(): void
+}
+
 /**
- * The page's counterpart of a watch's phases: a visible page is `active`, a
- * hidden one `inactive`. The app's `onPause` and `onResume` hooks can be tried
- * by switching tabs. Restoration is native only and does not use this.
+ * The phases of a page: a visible page is `active`, a hidden one `inactive`.
+ * The app's `onPause` and `onResume` hooks can be tried by switching tabs.
  */
-export const visibilityLifecycle = (
-  source: VisibilitySource,
-): ((listener: (phase: 'active' | 'inactive') => void) => () => void) => {
-  return listener => {
-    const onChange = (): void =>
-      listener(source.visibilityState === 'hidden' ? 'inactive' : 'active')
-    source.addEventListener('visibilitychange', onChange)
-    return () => source.removeEventListener('visibilitychange', onChange)
+export const createPageLifecycle = (source: VisibilitySource): PageLifecycle => {
+  const listeners = new Set<(phase: PagePhase) => void>()
+  const current = (): PagePhase => (source.visibilityState === 'hidden' ? 'inactive' : 'active')
+  let left = false
+  return {
+    get visible() {
+      return current() === 'active'
+    },
+    subscribe(listener) {
+      const onChange = (): void => {
+        if (!left) {
+          listener(current())
+        }
+      }
+      listeners.add(listener)
+      source.addEventListener('visibilitychange', onChange)
+      listener(current())
+      return () => {
+        listeners.delete(listener)
+        source.removeEventListener('visibilitychange', onChange)
+      }
+    },
+    leave() {
+      left = true
+      for (const listener of Array.from(listeners)) {
+        listener('inactive')
+      }
+    },
+  }
+}
+
+/**
+ * The `sessionStorage` key under which a reload for a new build carries the
+ * snapshot the app saved to the next load of the page.
+ */
+export const RELOAD_SNAPSHOT_KEY = 'wear-preview-snapshot'
+
+/** A snapshot the app saved (`UiHost.saveSnapshot`), with the time it was saved. */
+export interface SavedSnapshot {
+  /** The snapshot as the runtime wrote it (JSON text). */
+  text: string
+  maxAgeSeconds: number
+  /** `Date.now()` when it was saved. */
+  savedAt: number
+}
+
+/** The text a reload stores under {@link RELOAD_SNAPSHOT_KEY}. */
+export const encodeReloadSnapshot = (saved: SavedSnapshot): string => JSON.stringify(saved)
+
+/**
+ * The snapshot a stored entry carries, as a shell reads one at a launch: the
+ * entry and the snapshot parsed, when it was saved no longer ago than its
+ * window at `now`; `undefined` otherwise. Whether the snapshot fits the app
+ * (its layout version, the screens on its stack) is the runtime's check.
+ */
+export const readReloadSnapshot = (
+  entry: string | null | undefined,
+  now: number,
+): { saved: SavedSnapshot; snapshot: unknown } | undefined => {
+  if (typeof entry !== 'string') {
+    return undefined
+  }
+  let saved: unknown
+  try {
+    saved = JSON.parse(entry)
+  } catch {
+    return undefined
+  }
+  if (
+    !isRecord(saved) ||
+    typeof saved.text !== 'string' ||
+    typeof saved.maxAgeSeconds !== 'number' ||
+    typeof saved.savedAt !== 'number' ||
+    saved.savedAt > now ||
+    now - saved.savedAt > saved.maxAgeSeconds * 1000
+  ) {
+    return undefined
+  }
+  let snapshot: unknown
+  try {
+    snapshot = JSON.parse(saved.text)
+  } catch {
+    return undefined
+  }
+  return {
+    saved: { text: saved.text, maxAgeSeconds: saved.maxAgeSeconds, savedAt: saved.savedAt },
+    snapshot,
   }
 }
 

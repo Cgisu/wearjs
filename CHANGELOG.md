@@ -524,6 +524,18 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   a missing field or a file outside the package stops the command and names
   the package. The CLI still describes and checks the built-in capabilities
   and their configuration keys when a package is not installed.
+- In the browser preview a reload after a source edit keeps the app's place
+  when the app has `restore`. Before every reload for a new build the page
+  tells the app that it leaves the front, so the app's `onPause` runs, with
+  or without `restore`, and with `restore` the runtime saves its snapshot;
+  the page keeps the snapshot in the tab's `sessionStorage` and offers it to
+  the new bundle before it runs, which applies it as at a launch: the
+  screens of the stack with their parameters and the state, with the guards
+  and `onEnter` run again. A snapshot whose stack names a screen the new
+  bundle does not have, of another layout, or older than its window is
+  dropped. The toolbar's Reload and a reload by the browser start at the
+  first screen. The page tells the app its phase when it starts, as a shell
+  does, so the first time the page is hidden runs `onPause`.
 - In the browser preview the Bridge panel lists every call of a plugin's
   API, as on a watch: its arguments, its result or its failure and code,
   and its duration, marked "fallback" because the development fallback
