@@ -15,8 +15,8 @@ export interface InitOptions {
   typescript?: boolean
   /**
    * Write a `package.json` (when the project has none) with the `@wearjs`
-   * dependencies and the `dev` and `sync` scripts, and with `typescript` and a
-   * `typecheck` script for a TypeScript project.
+   * dependencies and the `dev`, `sync` and `test` scripts, and with
+   * `typescript` and a `typecheck` script for a TypeScript project.
    */
   packageJson?: boolean
   /** The `name` of the written `package.json`; derived from the app name by default. */
@@ -148,6 +148,30 @@ app.start()
 `
 
 /**
+ * The scenario written beside the starter app, as `<appDir>/app.scenario.js`
+ * (or `.ts`): `npm test` runs it with `wear test`. It checks values with
+ * `t.equal` only and stores no snapshot, so a new project passes with `CI` set.
+ */
+export const starterScenario = `import { scenario } from '@wearjs/testing'
+
+// The app on Node, as the watch engines run it, once for each platform:
+// npm test (wear test) runs every *.scenario file under app/.
+export default scenario({
+  name: 'a workout opens its detail screen',
+  steps: [
+    async t => {
+      t.equal(t.screen().title, 'Workouts')
+      await t.select(t.get('list'), 'swim')
+      t.equal(t.depth(), 1)
+      t.equal(t.get('metric', 'Selected').value, 'swim')
+      await t.back()
+      t.equal(t.depth(), 0)
+    },
+  ],
+})
+`
+
+/**
  * The `tsconfig.json` of a TypeScript project. The bundler removes the types
  * and `tsc --noEmit` checks them; `DOM` supplies the `console`, timer and
  * `fetch` declarations the watch engines also provide.
@@ -183,8 +207,8 @@ export function packageJsonFor(options: {
   plugins?: readonly string[]
 }): string {
   const range = firstPartyRange()
-  const scripts: Record<string, string> = { dev: 'wear dev', sync: 'wear sync' }
-  const devDependencies: Record<string, string> = { '@wearjs/cli': range }
+  const scripts: Record<string, string> = { dev: 'wear dev', sync: 'wear sync', test: 'wear test' }
+  const devDependencies: Record<string, string> = { '@wearjs/cli': range, '@wearjs/testing': range }
   if (options.typescript) {
     scripts.typecheck = 'tsc --noEmit'
     devDependencies.typescript = TYPESCRIPT_RANGE
@@ -208,8 +232,9 @@ export function packageJsonFor(options: {
 
 /**
  * Create wear.config.json and a starter Glance app (`app.js`, or `app.ts` with
- * `typescript`). Files that exist are never overwritten, and an app that
- * already has the other entry is not given a second one.
+ * `typescript`) with its scenario (`app.scenario.js` or `.ts`). Files that
+ * exist are never overwritten, and an app that already has the other entry
+ * is given neither a second one nor a scenario.
  */
 export function initProject(options: InitOptions): InitResult {
   const { projectDir } = options
@@ -243,6 +268,10 @@ export function initProject(options: InitOptions): InitResult {
   )
   if (!hasEntry) {
     write(path.join(config.appDir, entryName), typescript ? starterAppTs : starterAppJs)
+    const scenarioName = typescript ? 'app.scenario.ts' : 'app.scenario.js'
+    if (!fs.existsSync(path.join(projectDir, config.appDir, scenarioName))) {
+      write(path.join(config.appDir, scenarioName), starterScenario)
+    }
   }
 
   if (typescript && !fs.existsSync(path.join(projectDir, 'tsconfig.json'))) {
@@ -253,8 +282,8 @@ export function initProject(options: InitOptions): InitResult {
     if (fs.existsSync(path.join(projectDir, 'package.json'))) {
       notes.push(
         typescript
-          ? 'package.json exists and was not changed. Add typescript to devDependencies and "typecheck": "tsc --noEmit" to scripts.'
-          : 'package.json exists and was not changed.',
+          ? 'package.json exists and was not changed. Add typescript and @wearjs/testing to devDependencies, and "typecheck": "tsc --noEmit" and "test": "wear test" to scripts.'
+          : 'package.json exists and was not changed. Add @wearjs/testing to devDependencies and "test": "wear test" to scripts.',
       )
     } else {
       write(

@@ -34,6 +34,7 @@ export {
   packageNameFrom,
   starterAppJs,
   starterAppTs,
+  starterScenario,
   PROJECT_DEPENDENCIES,
   TYPESCRIPT_RANGE,
 } from './commands/init'
@@ -173,11 +174,11 @@ export function buildProgram(cwd = process.cwd()): Command {
       }
       if (options.typescript) {
         log.info(
-          `Next: npm install, then wear add <${platformList}>. npm run typecheck checks the types; wear dev and wear sync remove them.`,
+          `Next: npm install, then wear add <${platformList}>. npm run typecheck checks the types; wear dev and wear sync remove them. npm test runs ${options.appDir}/app.scenario.ts.`,
         )
       } else {
         log.info(
-          `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx, then wear add <${platformList}>`,
+          `Next: npm install @wearjs/core @wearjs/ui @wearjs/wearx and npm install --save-dev @wearjs/testing, then wear add <${platformList}>. wear test runs ${options.appDir}/app.scenario.js.`,
         )
       }
     })

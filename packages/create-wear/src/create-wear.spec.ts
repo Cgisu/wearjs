@@ -279,6 +279,7 @@ describe('creating a project', () => {
         '.gitignore',
         'README.md',
         'app/app.ts',
+        'app/app.scenario.ts',
         'package.json',
         'tsconfig.json',
         'wear.config.json',
@@ -304,13 +305,20 @@ describe('creating a project', () => {
     expect(manifest.scripts).toEqual({
       dev: 'wear dev',
       sync: 'wear sync',
+      test: 'wear test',
       typecheck: 'tsc --noEmit',
     })
-    expect(Object.keys(manifest.devDependencies).sort()).toEqual(['@wearjs/cli', 'typescript'])
+    expect(Object.keys(manifest.devDependencies).sort()).toEqual([
+      '@wearjs/cli',
+      '@wearjs/testing',
+      'typescript',
+    ])
     expect(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8')).toContain('node_modules/')
     const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8')
     expect(readme).toContain('# My App')
     expect(readme).toContain('npm run typecheck')
+    expect(readme).toContain('npm test')
+    expect(readme).toContain('`app/app.scenario.ts` is a scenario of the app')
     expect(resolveAppEntry(dir)).toBe(path.join(dir, 'app/app.ts'))
   })
 
@@ -326,10 +334,20 @@ describe('creating a project', () => {
     const dir = path.join(cwd, 'plain')
     expect(result.typescript).toBe(false)
     expect(result.files.sort()).toEqual(
-      ['.gitignore', 'README.md', 'app/app.js', 'package.json', 'wear.config.json'].sort(),
+      [
+        '.gitignore',
+        'README.md',
+        'app/app.js',
+        'app/app.scenario.js',
+        'package.json',
+        'wear.config.json',
+      ].sort(),
     )
     const manifest = readJson(path.join(dir, 'package.json'))
-    expect(manifest.scripts).toEqual({ dev: 'wear dev', sync: 'wear sync' })
+    expect(manifest.scripts).toEqual({ dev: 'wear dev', sync: 'wear sync', test: 'wear test' })
+    expect(fs.readFileSync(path.join(dir, 'README.md'), 'utf8')).toContain(
+      '`app/app.scenario.js` is a scenario of the app',
+    )
     expect(JSON.stringify(manifest)).not.toContain('typescript')
     expect(fs.existsSync(path.join(dir, 'tsconfig.json'))).toBe(false)
     expect(fs.readFileSync(path.join(dir, 'README.md'), 'utf8')).not.toContain('typecheck')
@@ -522,7 +540,7 @@ describe('main without a terminal', () => {
     expect(out).toEqual([
       `wear.js ${version}`,
       'create  my-app (TypeScript; watchos, wearos; haptics, storage)',
-      'ok      project files (6)',
+      'ok      project files (7)',
       'ok      dependencies (npm install)',
       'ok      platforms/watchos',
       'ok      platforms/wearos',
@@ -545,7 +563,7 @@ describe('main without a terminal', () => {
     expect(out).toEqual([
       `wear.js ${version}`,
       'create  tempo (TypeScript; watchos, wearos; health, speech)',
-      'ok      project files (6)',
+      'ok      project files (7)',
       'ok      dependencies (pnpm install)',
       'ok      platforms/watchos',
       'ok      platforms/wearos',
@@ -596,7 +614,7 @@ describe('main without a terminal', () => {
     expect(out).toEqual([
       `wear.js ${version}`,
       'create  plain (JavaScript; no watches; no plugins)',
-      'ok      project files (5)',
+      'ok      project files (6)',
       'done    cd plain && npm install && npm run dev',
     ])
     expect(calls).toEqual([])
@@ -618,7 +636,7 @@ describe('main without a terminal', () => {
     expect(out).toEqual([
       `wear.js ${version}`,
       'create  bad (TypeScript; wearos; no plugins)',
-      'ok      project files (6)',
+      'ok      project files (7)',
       'error   dependencies: npm install failed (exit 1)',
       '        npm error 404 Not Found',
       '        npm error @wearjs/core',
@@ -650,7 +668,7 @@ describe('main without a terminal', () => {
     expect(out).toEqual([
       `wear.js ${version}`,
       'create  my-app (TypeScript; watchos, wearos; haptics, storage)',
-      'ok      project files (6)',
+      'ok      project files (7)',
       'done    cd my-app && npm install && npx wear add watchos && npx wear add wearos && npm run dev',
     ])
     const projectDir = path.join(cwd, 'my-app')
@@ -677,7 +695,7 @@ describe('main without a terminal', () => {
     })
     expect(code).toBe(130)
     expect(out.slice(-1)).toEqual([
-      'stopped already written in halt: wear.config.json, app/app.ts, tsconfig.json, package.json, .gitignore, README.md, node_modules/',
+      'stopped already written in halt: wear.config.json, app/app.ts, app/app.scenario.ts, tsconfig.json, package.json, .gitignore, README.md, node_modules/',
     ])
     expect(calls).toEqual([])
     expect(interrupt).toBeUndefined()
@@ -786,7 +804,7 @@ describe('main in a terminal', () => {
       '│  Yes',
       '│',
       '●  Creating tempo',
-      '│  ✔ Project files        6 files',
+      '│  ✔ Project files        7 files',
       '│  ✔ Dependencies         pnpm install',
       '│  ✔ Apple Watch project  platforms/watchos',
       '│  ✔ Wear OS project      platforms/wearos',
@@ -831,7 +849,7 @@ describe('main in a terminal', () => {
     expect(t.screen.text()).toEqual([
       ...banner,
       '●  Creating tempo',
-      '│  ✔ Project files        6 files',
+      '│  ✔ Project files        7 files',
       '└  Ready',
       '',
       '   Next',
@@ -902,7 +920,7 @@ describe('main in a terminal', () => {
     expect(code).toBe(0)
     expect(t.screen.text().slice(3, 5)).toEqual([
       '●  Creating quick',
-      '│  ✔ Project files        6 files',
+      '│  ✔ Project files        7 files',
     ])
   })
 })
@@ -982,7 +1000,7 @@ describe('the bin', () => {
     )
     expect(result.stderr).toBe('')
     expect(result.status).toBe(0)
-    expect(result.stdout).toContain('ok      project files (6)')
+    expect(result.stdout).toContain('ok      project files (7)')
     expect(result.stdout).toContain('done    cd my-app && npm install && npm run dev')
     expect(readJson(path.join(cwd, 'my-app/wear.config.json')).appId).toBe('com.acme.myapp')
     expect(fs.existsSync(path.join(cwd, 'my-app/app/app.ts'))).toBe(true)

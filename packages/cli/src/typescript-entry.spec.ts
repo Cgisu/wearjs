@@ -12,6 +12,7 @@ import {
   packageNameFrom,
   starterAppJs,
   starterAppTs,
+  starterScenario,
 } from './commands/init'
 import { createDeviceFrameResolver } from './commands/dev-frames'
 import { buildDeviceBundleDetailed, resolveAppEntry, syncProject } from './commands/sync'
@@ -403,12 +404,21 @@ const starterBundle = (typescript: boolean): string => {
 }
 
 describe('wear init', () => {
-  it('writes the JavaScript starter, config and nothing else by default', () => {
+  it('writes the JavaScript starter, its scenario, config and nothing else by default', () => {
     const dir = makeDir()
     const result = initProject({ projectDir: dir, appName: 'Plain', appId: 'com.example.plain' })
-    expect(result.files).toEqual(['wear.config.json', 'app/app.js'])
+    expect(result.files).toEqual(['wear.config.json', 'app/app.js', 'app/app.scenario.js'])
     expect(fs.readdirSync(dir).sort()).toEqual(['app', 'wear.config.json'])
     expect(fs.readFileSync(path.join(dir, 'app/app.js'), 'utf8')).toBe(starterAppJs)
+    expect(fs.readFileSync(path.join(dir, 'app/app.scenario.js'), 'utf8')).toBe(starterScenario)
+  })
+
+  it('keeps a scenario file that exists beside a new starter', () => {
+    const dir = makeDir()
+    put(dir, 'app/app.scenario.js', '// mine\n')
+    const result = initProject({ projectDir: dir, appName: 'Keep', appId: 'com.example.keep' })
+    expect(result.files).toEqual(['wear.config.json', 'app/app.js'])
+    expect(fs.readFileSync(path.join(dir, 'app/app.scenario.js'), 'utf8')).toBe('// mine\n')
   })
 
   it('does not add typescript to a project without --typescript, even with a package.json', () => {
@@ -419,10 +429,16 @@ describe('wear init', () => {
       appId: 'com.example.plain',
       packageJson: true,
     })
-    expect(result.files).toEqual(['wear.config.json', 'app/app.js', 'package.json'])
+    expect(result.files).toEqual([
+      'wear.config.json',
+      'app/app.js',
+      'app/app.scenario.js',
+      'package.json',
+    ])
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
     expect(JSON.stringify(manifest)).not.toContain('typescript')
-    expect(manifest.scripts).toEqual({ dev: 'wear dev', sync: 'wear sync' })
+    expect(manifest.scripts).toEqual({ dev: 'wear dev', sync: 'wear sync', test: 'wear test' })
+    expect(Object.keys(manifest.devDependencies)).toEqual(['@wearjs/cli', '@wearjs/testing'])
     expect(fs.existsSync(path.join(dir, 'tsconfig.json'))).toBe(false)
   })
 
@@ -438,6 +454,7 @@ describe('wear init', () => {
     expect(result.files).toEqual([
       'wear.config.json',
       'app/app.ts',
+      'app/app.scenario.ts',
       'tsconfig.json',
       'package.json',
     ])
@@ -448,6 +465,7 @@ describe('wear init', () => {
     expect(manifest.scripts).toEqual({
       dev: 'wear dev',
       sync: 'wear sync',
+      test: 'wear test',
       typecheck: 'tsc --noEmit',
     })
     expect(manifest.devDependencies.typescript).toBe(TYPESCRIPT_RANGE)
@@ -486,7 +504,10 @@ describe('wear init', () => {
       packageJson: true,
     })
     expect(result.files).toEqual(['wear.config.json'])
-    expect(result.notes).toEqual([expect.stringContaining('package.json exists')])
+    expect(result.notes).toEqual([
+      'package.json exists and was not changed. Add typescript and @wearjs/testing to devDependencies, and "typecheck": "tsc --noEmit" and "test": "wear test" to scripts.',
+    ])
+    expect(fs.existsSync(path.join(dir, 'app/app.scenario.ts'))).toBe(false)
     expect(fs.readFileSync(path.join(dir, 'tsconfig.json'), 'utf8')).toBe('{ "mine": true }\n')
     expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).toBe('{ "name": "mine" }\n')
     expect(fs.existsSync(path.join(dir, 'app/app.ts'))).toBe(false)

@@ -9,6 +9,7 @@ const WORKSPACE_PATHS: Record<string, string[]> = {
   '@wearjs/wearx': [path.join(PACKAGES, 'wearx/src/index.ts')],
   '@wearjs/ui': [path.join(PACKAGES, 'ui/src/index.ts')],
   '@wearjs/ui/schema': [path.join(PACKAGES, 'ui/src/schema/index.ts')],
+  '@wearjs/testing': [path.join(PACKAGES, 'testing/src/index.ts')],
 }
 
 /**

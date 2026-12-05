@@ -486,6 +486,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear init` writes a scenario beside the starter app,
+  `<appDir>/app.scenario.js` or `.ts`, and the `package.json` it writes has
+  the script `"test": "wear test"` and `@wearjs/testing` among the
+  development dependencies; for a `package.json` that exists, it says what to
+  add. A project made by `npm create wear@latest` gets the same, and its
+  README names `npm test`. The guide gains a page on testing.
 - `wear test [files…]` runs the app's scenario files
   (`<appDir>/**/*.scenario.js` and `.ts`) on Node, once for each platform the
   project has added, in UTC unless a scenario names a time zone. It prints a

@@ -1516,7 +1516,7 @@ describe('session file blocks', () => {
 /** Source text of the packages, with templates and string joins flattened so messages can be found in it. */
 function messageCorpus(): string {
   const roots = [
-    ...['core', 'ui', 'wearx', 'cli', 'preview', 'devtools'].map(name =>
+    ...['core', 'ui', 'wearx', 'cli', 'preview', 'devtools', 'testing'].map(name =>
       path.join(ROOT, 'packages', name, 'src'),
     ),
     ...fs
@@ -1529,9 +1529,11 @@ function messageCorpus(): string {
         ? listFiles(root, file => /\.(ts|vue)$/.test(file) && !/\.(spec|type-test)\.ts$/.test(file))
         : [],
     ),
-    // The shells' sources and the plugins' native sources, as real files.
+    // The shells' sources and the plugins' native sources, as real files, and
+    // the scripted shell of a test run.
     ...[
       path.join(ROOT, 'packages', 'cli', 'native'),
+      path.join(ROOT, 'packages', 'cli', 'testing'),
       ...fs
         .readdirSync(path.join(ROOT, 'packages', 'plugins'))
         .map(name => path.join(ROOT, 'packages', 'plugins', name, 'native')),
