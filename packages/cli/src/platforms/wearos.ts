@@ -380,6 +380,7 @@ ${permissionLines(context)}${featureLines(context)}${queriesXml(context)}
       android:label="${xmlAttr(appName)}"
       android:icon="@mipmap/ic_launcher"
       android:roundIcon="@mipmap/ic_launcher_round"
+      android:supportsRtl="true"
 ${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRules="@xml/${EXTRACTION_RULES}"\n      android:fullBackupContent="@xml/${BACKUP_RULES}"\n` : ''}      android:usesCleartextTraffic="\${usesCleartextTraffic}"
       android:theme="@style/Theme.App">
 

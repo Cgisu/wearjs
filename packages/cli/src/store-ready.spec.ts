@@ -317,6 +317,16 @@ describe('Wear OS store readiness', () => {
     const manifest = text(dir, 'wearos', 'app/src/main/AndroidManifest.xml')
     expect(manifest).toContain('android:icon="@mipmap/ic_launcher"')
     expect(manifest).toContain('android:roundIcon="@mipmap/ic_launcher_round"')
+    // Without it the app is laid out left to right in a right-to-left language
+    // (developer.android.com/guide/topics/manifest/application-element#supportsrtl).
+    expect(manifest).toContain('android:supportsRtl="true"')
+    // A text takes its direction from its own content, so an English string keeps
+    // its order on a mirrored screen.
+    const screen = text(dir, 'wearos', 'app/src/main/java/wearjs/shell/RenderTreeScreen.kt')
+    expect(screen).toContain('copy(textDirection = TextDirection.Content)')
+    expect(
+      screen.match(/MaterialTheme\(colors = \w+, typography = contentDirection\)/g),
+    ).toHaveLength(2)
     expect(manifest).toContain('android:theme="@style/Theme.App.Starting"')
     const themes = text(dir, 'wearos', `${res}/values/themes.xml`)
     expect(themes).toContain('parent="Theme.SplashScreen"')

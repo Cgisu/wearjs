@@ -2,7 +2,7 @@
   "project": {
     ".gitignore": "b93d6ec15a2c392a3135da054105a7f1f0b72aeb3254eb7d21cde67537898397",
     "app/build.gradle": "d18e6a20c11013ea6f7e94225232944b1cfaace9c3f7253f53d48b7e002c098a",
-    "app/src/main/AndroidManifest.xml": "9fde302ac1c0678cafbae9415c47a9dfbc6737295a08b895d6d68517f37e717a",
+    "app/src/main/AndroidManifest.xml": "737c82696c1b87ddaaa9674dde72d15eb086f2fe1e12e200cacb48fae1e3627a",
     "app/src/main/res/drawable/ic_launcher_foreground.xml": "0a558be321a70d355ff35daf2607aad47e4057d754a8ab0c86149f2a90ded578",
     "app/src/main/res/drawable/splash_screen.xml": "0bf766b68f215cee19faa726f4207d00a00e5db58ca438130999f23edb62b7d8",
     "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "dfe8d39ecc5035b615774796a0f031d234bea9eef612d1cbf2881ac1da55d604",
@@ -17,12 +17,12 @@
   "sources": {
     "app/src/androidTest/java/wearjs/shell/RenderInteractionTest.kt": "8ebde236b31af94a3273f59e68efe6c2c7806e5104b513cb3e9f857a649b3d88",
     "app/src/debug/java/wearjs/shell/WearDevChannel.kt": "45eaf02d03fcb8c63debcb70491cf8889f26fd2e9db627c3877408d822c1291a",
-    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "0fabbbf9dd0e4db37809e848ca9cdd6974d32663a2a31f962f4fa022ef668208",
+    "app/src/debug/java/wearjs/shell/WearShellFingerprint.kt": "679b59aacd2fecf02230d3cc79c5282d1b346c70ab415c21664c7a95ed5fd752",
     "app/src/main/assets/bootstrap.js": "7a153a2e17e1f142ad2cccd14a0109f89d169218e001a57df3015ac933ee2cd9",
     "app/src/main/java/wearjs/app/AppPlugins.kt": "0134ad227f5f01d6825382d7d535853b60ff5abd18ae90273bad8fd3b348ae45",
     "app/src/main/java/wearjs/shell/MainActivity.kt": "018303f5dc8c588cbbe11c6e493235ea4dafa1af9878ef4b93316f5010896e7a",
     "app/src/main/java/wearjs/shell/RenderModel.kt": "774d4b4148d74a90ce0a40632169746240d17cc0ca9f48f0efc138304ca58758",
-    "app/src/main/java/wearjs/shell/RenderTreeScreen.kt": "1b31ed3e0b99117831c5af3cad5075415ec916a02ca5c39ec3ce7f4c0d956d3f",
+    "app/src/main/java/wearjs/shell/RenderTreeScreen.kt": "eb90f5ed940b180f4071cda1dc50e45d83fee0ce94b843053b5f0f174c39b712",
     "app/src/main/java/wearjs/shell/WearBridgeTypes.kt": "963c28df87bb8da34fd7bd534a208d17480e13fc365c3dc1011dae4e4f36a807",
     "app/src/main/java/wearjs/shell/WearEngine.kt": "bf4d30af234493ddad6b7b3b8b4c7404ef22fe24314d2e451768f891d0c1c21d",
     "app/src/main/java/wearjs/shell/WearGenerated.kt": "8926e59b1de98a4adf46d1f80be18d487ca4634b9e01d72c799f1779d7efc95f",

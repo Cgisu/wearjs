@@ -50,7 +50,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Button
@@ -66,6 +68,7 @@ import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.Typography
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import kotlin.math.ceil
@@ -280,12 +283,28 @@ fun RenderTreeScreen(model: RenderModel) {
 }
 
 /**
+ * Each text takes its direction from its first strong character, as SwiftUI's
+ * text does: on a right-to-left screen an English string keeps its order while
+ * the layout mirrors, and an Arabic or Hebrew string reads right to left on a
+ * left-to-right screen. Text without a strong character follows the layout.
+ */
+private val contentDirection: Typography = Typography().let { t ->
+  fun TextStyle.byContent() = copy(textDirection = TextDirection.Content)
+  t.copy(
+    t.display1.byContent(), t.display2.byContent(), t.display3.byContent(),
+    t.title1.byContent(), t.title2.byContent(), t.title3.byContent(),
+    t.body1.byContent(), t.body2.byContent(), t.button.byContent(),
+    t.caption1.byContent(), t.caption2.byContent(), t.caption3.byContent(),
+  )
+}
+
+/**
  * The screen shown when the script and the shell speak different versions of
  * a protocol, in a list so that a long sentence scrolls on a round screen.
  */
 @Composable
 private fun MismatchScreen(text: String) {
-  MaterialTheme(colors = wearColors) {
+  MaterialTheme(colors = wearColors, typography = contentDirection) {
     // A column that starts at the top, not a list that centres its one item:
     // the first line of a long sentence stays in view. The padding keeps that
     // line inside a round screen; a short text sits in the middle.
@@ -332,7 +351,7 @@ private fun RenderScreenList(
   val colors = themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
   val rows = remember(payload) { screenRows(payload) }
 
-  MaterialTheme(colors = colors) {
+  MaterialTheme(colors = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
       modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,

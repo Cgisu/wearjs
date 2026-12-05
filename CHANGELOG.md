@@ -1793,6 +1793,12 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: a Wear OS app was laid out left to right in a right-to-left
+  language. The generated manifest now declares `android:supportsRtl`, so
+  rows, stacks and the screen follow the layout direction of the watch's
+  language, as on watchOS. Each text takes its direction from its first
+  strong character, so an English string keeps its order on a mirrored
+  screen.
 - `@wearjs/cli`: `console.debug` was not defined on a watch, so a call threw
   a `TypeError` there while it worked in the preview. The shells'
   `bootstrap.js` defines it, and its lines start with `debug: `, as `warn`
