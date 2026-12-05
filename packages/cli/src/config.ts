@@ -2,7 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_SPEC, describeUnknownKey, unknownConfigKeys } from './config-spec'
 import { allowEntryProblem } from './network-policy'
-import type { CapabilityKey } from './plugins/builtin'
+import { BUILTIN_PACKAGES, type CapabilityKey } from './plugins/builtin'
 
 /**
  * Shape of `wear.config.json` at the root of a wear.js project. The CLI is
@@ -72,6 +72,13 @@ export interface WearConfig {
    */
   capabilities?: { [K in CapabilityKey]?: boolean }
   /**
+   * Plugins from packages outside the built-in table, by package name. A
+   * package is part of the generated projects only with `enabled: true`; the
+   * entry's other keys are the plugin's settings, which its `wear-plugin.json`
+   * declares.
+   */
+  plugins?: { [packageName: string]: PluginSettings }
+  /**
    * Network policy for the app's `fetch`. Release builds only reach HTTPS
    * hosts; when `allow` is non-empty, only the listed hosts (`api.example.com`)
    * or subdomain wildcards (`*.example.com`) can be reached.
@@ -89,6 +96,12 @@ export interface WearConfig {
     /** Firebase service account key for sending to Wear OS; outside the project. */
     fcmServiceAccountPath?: string
   }
+}
+
+/** One entry of `plugins`: whether the package is on, and its settings. */
+export interface PluginSettings {
+  enabled: boolean
+  [setting: string]: unknown
 }
 
 /** The `watchos` settings of {@link WearConfig} (developer.apple.com/watchos). */
@@ -358,6 +371,35 @@ export function validateConfig(raw: unknown): WearConfig {
       }
       if (typeof value !== 'boolean') {
         throw new ConfigError(`capabilities.${key} must be true or false`, ['capabilities', key])
+      }
+    }
+  }
+  const plugins = config.plugins as unknown
+  if (plugins !== undefined) {
+    if (typeof plugins !== 'object' || plugins === null || Array.isArray(plugins)) {
+      throw new ConfigError('plugins must be an object with one entry per plugin package', [
+        'plugins',
+      ])
+    }
+    for (const [name, entry] of Object.entries(plugins)) {
+      if ((BUILTIN_PACKAGES as readonly string[]).includes(name)) {
+        throw new ConfigError(
+          `plugins["${name}"]: ${name} is a built-in plugin, which a key under "capabilities" turns on`,
+          ['plugins', name],
+        )
+      }
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        throw new ConfigError(`plugins["${name}"] must be an object such as { "enabled": true }`, [
+          'plugins',
+          name,
+        ])
+      }
+      if (typeof (entry as { enabled?: unknown }).enabled !== 'boolean') {
+        throw new ConfigError(`plugins["${name}"].enabled must be true or false`, [
+          'plugins',
+          name,
+          'enabled',
+        ])
       }
     }
   }

@@ -18,3 +18,22 @@ export const SHELL_DESCRIPTOR = {
     features: [{ name: 'android.hardware.type.watch', required: true }],
   },
 } as const satisfies ShellDescriptor
+
+/**
+ * `group:artifact` of every library the watch app's Gradle script declares
+ * itself. A plugin outside the built-in table cannot declare one of them
+ * (a spec checks the list against the generated script).
+ */
+export const SHELL_ARTIFACTS = [
+  'androidx.activity:activity-compose',
+  'androidx.core:core-splashscreen',
+  'androidx.wear.compose:compose-material',
+  'androidx.wear.compose:compose-foundation',
+  'androidx.compose.material:material-icons-core',
+  'org.mozilla:rhino',
+  'junit:junit',
+  'org.json:json',
+  'androidx.test.ext:junit',
+  'androidx.compose.ui:ui-test-junit4',
+  'androidx.compose.ui:ui-test-manifest',
+] as const

@@ -155,6 +155,22 @@ jobs:
           gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
+      - name: Generate and build the Wear OS shell with a plugin package outside the built-in table
+        run: |
+          mkdir -p /tmp/thirdparty && cd /tmp/thirdparty
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          # The fixture's handler, permission and library (.github/fixtures/third-party-plugin),
+          # turned on under "plugins" in wear.config.json.
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui \
+            $GITHUB_WORKSPACE/.github/fixtures/third-party-plugin
+          node $GITHUB_WORKSPACE/.github/fixtures/third-party-plugin/enable.mjs
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
+          cd platforms/wearos
+          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
+
   wearos-interaction:
     # Drives a real tap through Compose → bridge → Rhino → JS and back, on an
     # emulator. Catches the interaction bugs compile checks and unit tests
@@ -246,6 +262,19 @@ jobs:
           # phoneLink adds the companion iPhone app: its sources against the iOS SDK.
           xcrun -sdk iphonesimulator swiftc -typecheck \
             -target arm64-apple-ios16.0-simulator Companion/*.swift
+
+      - name: Generate and compile the watchOS shell with a plugin package outside the built-in table
+        run: |
+          mkdir -p /tmp/thirdparty && cd /tmp/thirdparty
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui \
+            $GITHUB_WORKSPACE/.github/fixtures/third-party-plugin
+          node $GITHUB_WORKSPACE/.github/fixtures/third-party-plugin/enable.mjs
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add watchos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync watchos
+          cd platforms/watchos
+          sh $GITHUB_WORKSPACE/.github/fixtures/typecheck-watchos.sh
 
       - name: Run the Foundation-only Swift unit tests and the runtime on the Mac
         # The decoder tests and the policy tests (network policy, fetch bounds,

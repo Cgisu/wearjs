@@ -95,6 +95,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     signIn: true,
     attestation: true,
   },
+  plugins: { 'wear-plugin-echo': { enabled: true, greeting: 'Hello' } },
   network: { allow: ['api.example.com'] },
   push: {
     apnsKeyId: 'ABC123DEFG',

@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../packages/cli/schema/wear-plugin.schema.json",
+  "descriptor": 1,
+  "name": "Echo",
+  "capabilities": [
+    {
+      "key": "wear-plugin-echo",
+      "description": "Echo.say answers a call with its text: the native half of a plugin outside the built-in table."
+    }
+  ],
+  "js": { "api": "Echo" },
+  "watchos": {
+    "plugin": "EchoPlugin",
+    "sources": [{ "from": "native/watchos/EchoPlugin.swift" }]
+  },
+  "wearos": {
+    "plugin": "com.example.wearecho.EchoPlugin",
+    "sources": [{ "from": "native/wearos/EchoPlugin.kt" }],
+    "permissions": [{ "name": "android.permission.WAKE_LOCK" }],
+    "dependencies": [{ "notation": "androidx.collection:collection:1.4.4" }]
+  }
+}

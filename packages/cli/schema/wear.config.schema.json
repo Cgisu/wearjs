@@ -262,6 +262,22 @@
       },
       "additionalProperties": false
     },
+    "plugins": {
+      "type": "object",
+      "description": "Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `\"enabled\": true`.",
+      "additionalProperties": {
+        "type": "object",
+        "description": "One plugin package: `enabled`, and the plugin's settings, which its `wear-plugin.json` declares under `config`.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the plugin is part of the generated projects: its native sources, permissions and project entries.",
+            "examples": [true]
+          }
+        },
+        "required": ["enabled"]
+      }
+    },
     "push": {
       "type": "object",
       "description": "The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project.",

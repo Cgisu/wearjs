@@ -781,6 +781,59 @@ targets:
 </manifest>
 ```
 
+## Plugin packages
+
+A plugin with a native half can be a package of its own, in the form the built-in plugins have: the JavaScript API, the Swift and Kotlin sources under `native/`, and `wear-plugin.json`, the descriptor of what the plugin adds to a project. The package names the descriptor in its `package.json`:
+
+```json file=package.json
+{
+  "name": "wear-plugin-echo",
+  "main": "index.js",
+  "files": ["index.js", "native", "wear-plugin.json"],
+  "wearjs": { "plugin": "./wear-plugin.json" }
+}
+```
+
+The CLI reads the descriptor as data and copies the files it names; it runs no code of the package. The JSON Schema of the descriptor is `node_modules/@wearjs/cli/schema/wear-plugin.schema.json`. A key the CLI does not know is an error, so a descriptor written for a newer CLI is refused instead of half applied. Any object of the descriptor other than a condition may carry `$comment`, a note for the reader.
+
+```json file=wear-plugin.json
+{
+  "descriptor": 1,
+  "name": "Echo",
+  "capabilities": [{ "key": "wear-plugin-echo", "description": "Answers with its text." }],
+  "js": { "api": "Echo" },
+  "watchos": {
+    "plugin": "EchoPlugin",
+    "sources": [{ "from": "native/watchos/EchoPlugin.swift" }]
+  },
+  "wearos": {
+    "plugin": "com.example.wearecho.EchoPlugin",
+    "sources": [{ "from": "native/wearos/EchoPlugin.kt" }],
+    "permissions": [{ "name": "android.permission.WAKE_LOCK" }],
+    "dependencies": [{ "notation": "androidx.collection:collection:1.4.4" }]
+  }
+}
+```
+
+In the descriptor, the `plugin` of the `watchos` section names a Swift type with `static func register(_ runtime: WearRuntime)`, and the `plugin` of the `wearos` section a Kotlin object with `fun register(runtime: WearRuntime)`; the plugin registry each shell generates calls them after the built-in plugins, and the handlers use the runtime API above. The descriptor's other fields list what the plugin adds to the projects: sources and tests, resources (`res/`), permissions, features, `<queries>`, services and receivers, Gradle dependencies and Maven repositories, `Info.plist` keys, background modes, entitlements and privacy reasons. An entry with `when` applies only while its condition holds: a capability of the plugin, a setting of the plugin (`{ "config": "mode", "equals": "fast" }`), the Wear OS target API level, or `not`, `all` and `any` of these. `constants` lists settings the native sources read as `WearGenerated.<Name>.<constant>`.
+
+`wear sync` reads the plugin packages among the `dependencies` of the project's `package.json`. A project turns a package outside the built-in table on by its package name, and the entry's other keys are the plugin's settings, which its descriptor declares under `config`:
+
+```json wear.config.json fragment
+{ "plugins": { "wear-plugin-echo": { "enabled": true } } }
+```
+
+Until then, the package adds nothing to the projects; a call to the plugin fails with `DISABLED` and names that setting. A package outside the built-in table also follows these rules, and `wear sync` stops on one that does not:
+
+- Its one capability key is its package name. `default`, `hostFeatures` and conditions on another plugin (`platformCapability`) are the built-in plugins' only.
+- Its watchOS files are Swift sources, copied to `Sources/`; its Wear OS files are Kotlin sources in a package of its own (not `wearjs.…`, not inside another plugin's), copied under the folder of that package. The Kotlin object its `wearos` section names, and its services and receivers, are in one of those packages.
+- No file, type or other declaration of it starts with `Wear`, which the shell reserves, and no source holds the line directives or tokens of the shell's sources.
+- Its resource names start with its `resourcePrefix`.
+- A Gradle dependency has an exact version and is none the shell or a built-in plugin of the project declares; a Maven repository is `https://`. Two plugin packages cannot declare one library at two versions.
+- `android.permission.INTERNET` is the shell's. An exported service or receiver has an intent filter.
+
+The descriptor has no field for Gradle, XcodeGen or manifest text, for the engine, the network policy, the development channel or the release checks. A plugin that opens a connection of its own checks its host with `runtime.networkViolation`; the shell cannot hold native code in its own process to `network.allow`.
+
 ## Native contracts of the built-in plugins
 
 Each plugin README lists the methods, arguments, and results its native handler implements: [haptics](../../packages/plugins/haptics/README.md), [storage](../../packages/plugins/storage/README.md), [secure storage](../../packages/plugins/secure-storage/README.md), [health](../../packages/plugins/health/README.md), [phone-link](../../packages/plugins/phone-link/README.md), [notifications](../../packages/plugins/notifications/README.md), [sessions](../../packages/plugins/sessions/README.md), [motion](../../packages/plugins/motion/README.md), [location](../../packages/plugins/location/README.md), [buttons](../../packages/plugins/buttons/README.md), [speech](../../packages/plugins/speech/README.md), [sign-in](../../packages/plugins/sign-in/README.md), and [attestation](../../packages/plugins/attestation/README.md).

@@ -21,6 +21,8 @@ export const LIST_ORDER = {
   wearosQueries: ['speech'],
   /** Services and receivers inside `<application>`. */
   wearosComponents: ['health', 'sessions', 'phoneLink', 'notifications', 'push'],
+  /** Maven repositories in settings.gradle; no built-in plugin declares one. */
+  gradleRepositories: [],
   /** The app module's dependency blocks, one per capability, each followed by an empty line. */
   gradleDependencies: [
     'health',

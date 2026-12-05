@@ -8,13 +8,14 @@ import { readNativeFile } from './platforms/native-files'
 import {
   capabilitySetting,
   kotlinString,
+  pluginSetting,
   shellConstants,
   swiftCaseName,
   swiftString,
   wearGeneratedKt,
   wearGeneratedSwift,
 } from './platforms/shell-constants'
-import { workspacePlugins } from '../test/workspace-plugins'
+import { workspacePlugins, workspacePluginsOf } from '../test/workspace-plugins'
 
 const FIXTURE = path.join(__dirname, '..', '..', '..', '.github', 'fixtures', 'all-capabilities')
 const fixtureConfig = (): WearConfig =>
@@ -67,12 +68,75 @@ describe('the constants of a configuration', () => {
 
   it('has a section for sign-in only with the capability, from watchos.signInWithApple', () => {
     const on = resolveCapabilities({ capabilities: { signIn: true } }, workspacePlugins())
-    expect(shellConstants(on, workspacePlugins(), { signInWithApple: true }).plugins).toEqual({
+    const config = { ...base, watchos: { signInWithApple: true } }
+    expect(shellConstants(on, workspacePlugins(), { config }).plugins).toEqual({
       SignIn: { appleEnabled: true },
     })
     expect(shellConstants(on, workspacePlugins()).plugins).toEqual({
       SignIn: { appleEnabled: false },
     })
+  })
+
+  it('writes the constants a descriptor declares, of each type, as Swift and Kotlin literals', () => {
+    const [signIn] = workspacePluginsOf('@wearjs/plugin-sign-in')
+    const plugin = {
+      ...signIn,
+      descriptor: {
+        ...signIn.descriptor,
+        config: [
+          ...(signIn.descriptor.config ?? []),
+          { path: 'watchos.greeting', type: 'string' as const, description: 'A text.' },
+          { path: 'watchos.count', type: 'integer' as const, description: 'A number.' },
+        ],
+        constants: [
+          ...(signIn.descriptor.constants ?? []),
+          { name: 'greeting', type: 'string' as const, from: { config: 'watchos.greeting' } },
+          {
+            name: 'count',
+            type: 'integer' as const,
+            from: { config: 'watchos.count' },
+            default: 3,
+          },
+        ],
+      },
+    }
+    const on = resolveCapabilities({ capabilities: { signIn: true } }, [plugin])
+    const config = { ...base, watchos: { greeting: 'Price: $5 "now"' } } as unknown as WearConfig
+    const constants = shellConstants(on, [plugin], { config })
+    expect(constants.plugins).toEqual({
+      SignIn: { appleEnabled: false, greeting: 'Price: $5 "now"', count: 3 },
+    })
+    expect(wearGeneratedSwift(constants)).toContain(
+      '    static let greeting = "Price: $5 \\"now\\""',
+    )
+    expect(wearGeneratedKt(constants)).toContain('    const val greeting = "Price: \\$5 \\"now\\""')
+    expect(wearGeneratedKt(constants)).toContain('    const val count = 3')
+    expect(() =>
+      shellConstants(on, [plugin], {
+        config: { ...base, watchos: { greeting: 'a\u0007b' } } as unknown as WearConfig,
+      }),
+    ).toThrow('watchos.greeting holds a control character or a lone surrogate')
+  })
+
+  it('names the setting of a plugin from another package that is off', () => {
+    const [haptics] = workspacePluginsOf('@wearjs/plugin-haptics')
+    const other = {
+      ...haptics,
+      package: 'wear-plugin-echo',
+      firstParty: false,
+      descriptor: {
+        ...haptics.descriptor,
+        name: 'Echo',
+        capabilities: [{ key: 'wear-plugin-echo', description: 'Answers with its text.' }],
+      },
+    }
+    const constants = shellConstants(DEFAULT_CAPABILITIES, [other])
+    expect(constants.disabledPlugins).toEqual([
+      ['Echo', '"plugins": { "wear-plugin-echo": { "enabled": true } }'],
+    ])
+    expect(pluginSetting('wear-plugin-echo')).toBe(
+      '"plugins": { "wear-plugin-echo": { "enabled": true } }',
+    )
   })
 })
 

@@ -10,8 +10,11 @@
  */
 import { BRIDGE_ERROR_CODES, WEAR_VERSIONS, type BridgeErrorCode } from '@wearjs/core'
 import { normalizeAllowList } from '../network-policy'
+import { ConfigError, type WearConfig } from '../config'
+import { ownCapability, pluginConfigValue } from '../plugins/contributions'
+import type { ConstantSpec } from '../plugins/descriptor'
 import type { ResolvedPlugin } from '../plugins/resolved'
-import { disabledPlugins, type ShellCapabilities } from './capabilities'
+import type { ShellCapabilities } from './capabilities'
 
 /** The values the constants file of every shell holds. */
 export interface ShellConstants {
@@ -27,37 +30,129 @@ export interface ShellConstants {
    */
   readonly disabledPlugins: readonly (readonly [plugin: string, setting: string])[]
   /**
-   * Values of the enabled plugins, by plugin name: one section per plugin.
-   * Until the plugin descriptors declare them, they are taken from the
-   * configuration here (`SignIn.appleEnabled`: `watchos.signInWithApple`).
+   * Values of the enabled plugins, by plugin name: one section per plugin
+   * whose descriptor declares `constants` (`SignIn.appleEnabled`:
+   * `watchos.signInWithApple`), in the order of the project's plugins.
    */
-  readonly plugins: Readonly<Record<string, Readonly<Record<string, boolean>>>>
+  readonly plugins: Readonly<Record<string, Readonly<Record<string, ConstantValue>>>>
 }
+
+/** A value of the constants file. */
+export type ConstantValue = boolean | number | string
 
 /** The setting that turns a built-in plugin's capability on, as a message quotes it. */
 export const capabilitySetting = (key: string): string => `"capabilities": { "${key}": true }`
+
+/** The setting that turns a plugin from another package on, as a message quotes it. */
+export const pluginSetting = (pkg: string): string =>
+  `"plugins": { ${JSON.stringify(pkg)}: { "enabled": true } }`
 
 /** What the constants depend on in a project's configuration. */
 export interface ShellConstantsInput {
   /** `network.allow` of wear.config.json. */
   readonly allowedHosts?: readonly string[]
-  /** `watchos.signInWithApple` of wear.config.json. */
-  readonly signInWithApple?: boolean
+  /** The configuration the enabled plugins' constants are read from. */
+  readonly config?: WearConfig
+}
+
+/** A text without a character below U+0020 and without a lone surrogate. */
+const carriable = (text: string): boolean => {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code < 0x20 || (code >= 0xdc00 && code <= 0xdfff)) return false
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1)
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false
+      i += 1
+    }
+  }
+  return true
+}
+
+/**
+ * The value of one constant of a plugin: its configuration key, its default
+ * when the key is absent. A string that holds a control character or a lone
+ * surrogate stops the sync: no escape of it is the same in JSON, Swift and
+ * Kotlin.
+ */
+const constantValue = (
+  config: WearConfig | undefined,
+  plugin: Pick<ResolvedPlugin, 'package' | 'firstParty' | 'descriptor'>,
+  constant: ConstantSpec,
+): ConstantValue => {
+  const value =
+    (config === undefined ? undefined : pluginConfigValue(config, plugin, constant.from.config)) ??
+    constant.default
+  const fits =
+    constant.type === 'boolean'
+      ? typeof value === 'boolean'
+      : constant.type === 'integer'
+        ? Number.isInteger(value)
+        : typeof value === 'string'
+  if (!fits) {
+    throw new ConfigError(
+      `${constant.from.config} must be ${constant.type === 'integer' ? 'an integer' : `a ${constant.type}`}: ${plugin.descriptor.name}.${constant.name} is read from it`,
+    )
+  }
+  if (typeof value === 'string' && !carriable(value)) {
+    throw new ConfigError(
+      `${constant.from.config} holds a control character or a lone surrogate, which the shells cannot carry`,
+    )
+  }
+  return value as ConstantValue
 }
 
 export const shellConstants = (
   capabilities: ShellCapabilities,
-  plugins: readonly Pick<ResolvedPlugin, 'descriptor'>[],
+  plugins: readonly Pick<ResolvedPlugin, 'descriptor' | 'package' | 'firstParty'>[],
   input: ShellConstantsInput = {},
 ): ShellConstants => ({
   errorCodes: [...BRIDGE_ERROR_CODES],
   versions: { ...WEAR_VERSIONS },
   networkAllow: normalizeAllowList(input.allowedHosts ?? []),
-  disabledPlugins: disabledPlugins(capabilities, plugins).map(
-    ([plugin, key]) => [plugin, capabilitySetting(key)] as const,
+  disabledPlugins: plugins
+    .filter(plugin => !capabilities[ownCapability(plugin)])
+    // One entry per bridge name, and none for a name a plugin that is on
+    // registers: a Swift dictionary literal with a key twice traps.
+    .filter(
+      (plugin, index, off) =>
+        !plugins.some(
+          other =>
+            capabilities[ownCapability(other)] && other.descriptor.name === plugin.descriptor.name,
+        ) && off.findIndex(first => first.descriptor.name === plugin.descriptor.name) === index,
+    )
+    .map(
+      plugin =>
+        [
+          plugin.descriptor.name,
+          plugin.firstParty
+            ? capabilitySetting(ownCapability(plugin))
+            : pluginSetting(plugin.package),
+        ] as const,
+    ),
+  plugins: Object.fromEntries(
+    plugins
+      .filter(plugin => capabilities[ownCapability(plugin)])
+      .filter(plugin => (plugin.descriptor.constants ?? []).length > 0)
+      .map(plugin => [
+        plugin.descriptor.name,
+        Object.fromEntries(
+          (plugin.descriptor.constants ?? []).map(constant => [
+            constant.name,
+            constantValue(input.config, plugin, constant),
+          ]),
+        ),
+      ]),
   ),
-  plugins: capabilities.signIn ? { SignIn: { appleEnabled: input.signInWithApple === true } } : {},
 })
+
+/** A constant as a Swift literal: a string as JSON writes it, which is a Swift literal too. */
+const swiftConstant = (value: ConstantValue): string =>
+  typeof value === 'string' ? JSON.stringify(value) : String(value)
+
+/** A constant as a Kotlin literal: JSON's string, with `$` escaped so it opens no template. */
+const kotlinConstant = (value: ConstantValue): string =>
+  typeof value === 'string' ? JSON.stringify(value).replace(/\$/g, '\\$') : String(value)
 
 /** The Swift case name of a code: `PERMISSION_DENIED` is `permissionDenied`. */
 export const swiftCaseName = (code: string): string =>
@@ -91,7 +186,7 @@ export const wearGeneratedSwift = (constants: ShellConstants): string => {
     .map(
       ([plugin, values]) =>
         `\n  enum ${plugin} {\n${Object.entries(values)
-          .map(([name, value]) => `    static let ${name} = ${String(value)}`)
+          .map(([name, value]) => `    static let ${name} = ${swiftConstant(value)}`)
           .join('\n')}\n  }`,
     )
     .join('')
@@ -143,7 +238,7 @@ export const wearGeneratedKt = (constants: ShellConstants): string => {
     .map(
       ([plugin, values]) =>
         `\n  object ${plugin} {\n${Object.entries(values)
-          .map(([name, value]) => `    const val ${name} = ${String(value)}`)
+          .map(([name, value]) => `    const val ${name} = ${kotlinConstant(value)}`)
           .join('\n')}\n  }`,
     )
     .join('')

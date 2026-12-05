@@ -187,19 +187,20 @@ Check platform toolchains and review the project configuration.
 
 ### Top-level keys
 
-| Key            | Type                             | Default   | Description                                                                                                                                                         |
-| -------------- | -------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `appId`        | string, required                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                             |
-| `appName`      | string, required                 |           | Human readable app name shown on the watch.                                                                                                                         |
-| `appDir`       | string, required                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                             |
-| `version`      | string                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                         |
-| `build`        | integer                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.               |
-| `icon`         | string                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on each platform. Without it a default icon is generated.          |
-| `watchos`      | object, see `watchos` below      |           | Apple watchOS settings.                                                                                                                                             |
-| `wearos`       | object, see `wearos` below       |           | Google Wear OS settings.                                                                                                                                            |
-| `capabilities` | object, see `capabilities` below |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                                      |
-| `network`      | object, see `network` below      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                        |
-| `push`         | object, see `push` below         |           | The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project. |
+| Key            | Type                                             | Default   | Description                                                                                                                                                                                                                        |
+| -------------- | ------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `appId`        | string, required                                 |           | Reverse-DNS application id. It is the default for the watchOS bundle id and the Wear OS application id.                                                                                                                            |
+| `appName`      | string, required                                 |           | Human readable app name shown on the watch.                                                                                                                                                                                        |
+| `appDir`       | string, required                                 |           | Directory, relative to the project, with the app source; `<appDir>/app.js` or `<appDir>/app.ts` is the entry. `wear init` writes `app`.                                                                                            |
+| `version`      | string                                           | `"1.0.0"` | Marketing version, one to three dot-separated integers. It becomes MARKETING_VERSION on watchOS and versionName on Wear OS.                                                                                                        |
+| `build`        | integer                                          | `1`       | Build number, a positive integer. It becomes CURRENT_PROJECT_VERSION on watchOS and versionCode on Wear OS, and must increase with each store upload.                                                                              |
+| `icon`         | string                                           |           | Path, relative to the project, to a 1024x1024 PNG without an alpha channel, used as the app icon on each platform. Without it a default icon is generated.                                                                         |
+| `watchos`      | object, see `watchos` below                      |           | Apple watchOS settings.                                                                                                                                                                                                            |
+| `wearos`       | object, see `wearos` below                       |           | Google Wear OS settings.                                                                                                                                                                                                           |
+| `capabilities` | object, see `capabilities` below                 |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                                                                                                     |
+| `network`      | object, see `network` below                      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                                                                                       |
+| `plugins`      | object of objects, see `plugins.<package>` below |           | Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `"enabled": true`. |
+| `push`         | object, see `push` below                         |           | The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project.                                                                |
 
 ### `watchos`
 
@@ -250,6 +251,12 @@ Check platform toolchains and review the project configuration.
 | Key             | Type     | Default | Description                                                                                                                                                             |
 | --------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `network.allow` | string[] | `[]`    | Host names (`api.example.com`) or subdomain wildcards (`*.example.com`) the app may reach, written without scheme, port or path. When empty, any HTTPS host is allowed. |
+
+### `plugins.<package>`
+
+| Key                         | Type              | Default | Description                                                                                                |
+| --------------------------- | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
+| `plugins.<package>.enabled` | boolean, required |         | Whether the plugin is part of the generated projects: its native sources, permissions and project entries. |
 
 ### `push`
 

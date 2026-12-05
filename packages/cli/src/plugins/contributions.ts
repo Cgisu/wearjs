@@ -34,12 +34,34 @@ export const configValue = (config: WearConfig, dotted: string): unknown =>
 const capabilityOn = (context: Pick<WhenContext, 'capabilities'>, key: string): boolean =>
   Boolean((context.capabilities as Record<string, boolean>)[key])
 
-export const holds = (when: When | undefined, context: WhenContext): boolean => {
+/**
+ * The value of a configuration key a plugin's descriptor names: a dotted path
+ * from the top for a built-in plugin, a key of its entry under `plugins` for
+ * a plugin from another package.
+ */
+export const pluginConfigValue = (
+  config: WearConfig,
+  plugin: Pick<ResolvedPlugin, 'package' | 'firstParty'> | undefined,
+  key: string,
+): unknown =>
+  plugin !== undefined && !plugin.firstParty
+    ? config.plugins?.[plugin.package]?.[key]
+    : configValue(config, key)
+
+/**
+ * Whether a condition holds; `plugin` is the plugin whose descriptor holds it,
+ * whose configuration keys its `config` conditions name.
+ */
+export const holds = (
+  when: When | undefined,
+  context: WhenContext,
+  plugin?: Pick<ResolvedPlugin, 'package' | 'firstParty'>,
+): boolean => {
   if (when === undefined) return true
   if ('capability' in when) return capabilityOn(context, when.capability)
   if ('platformCapability' in when) return capabilityOn(context, when.platformCapability)
   if ('config' in when) {
-    const value = configValue(context.config, when.config)
+    const value = pluginConfigValue(context.config, plugin, when.config)
     return when.equals === undefined
       ? value !== undefined && value !== false
       : value === when.equals
@@ -48,9 +70,9 @@ export const holds = (when: When | undefined, context: WhenContext): boolean => 
     if (context.targetSdk === undefined) throw new Error('targetSdkAtLeast outside Wear OS')
     return context.targetSdk >= when.targetSdkAtLeast
   }
-  if ('not' in when) return !holds(when.not, context)
-  if ('all' in when) return when.all.every(part => holds(part, context))
-  return when.any.some(part => holds(part, context))
+  if ('not' in when) return !holds(when.not, context, plugin)
+  if ('all' in when) return when.all.every(part => holds(part, context, plugin))
+  return when.any.some(part => holds(part, context, plugin))
 }
 
 /** The capability a condition names first, if any. */
@@ -95,7 +117,7 @@ export const contributions = <T extends object>(
 ): Contribution<T>[] => {
   const found: Contribution<T>[] = enabledPlugins(context).flatMap(plugin =>
     (pick(plugin.descriptor) ?? [])
-      .filter(entry => holds(whenOf(entry), context))
+      .filter(entry => holds(whenOf(entry), context, plugin))
       .map(entry => ({ plugin, group: entryGroup(plugin.descriptor, whenOf(entry)), entry })),
   )
   return inListOrder(list, found)
@@ -134,7 +156,7 @@ export const hostFeatureRequests = <F extends string>(
     (pick(plugin.descriptor) ?? []).flatMap(request => {
       const { feature, when } =
         typeof request === 'string' ? { feature: request, when: undefined } : request
-      return holds(when, context)
+      return holds(when, context, plugin)
         ? [{ plugin, group: entryGroup(plugin.descriptor, when), feature }]
         : []
     }),
@@ -158,9 +180,13 @@ export const hasWearosFeature = (
   feature: 'phoneModule' | 'googleServices' | 'backupExclusion',
 ): boolean => wearosHostFeatures(context).some(request => request.feature === feature)
 
-/** A configuration value a descriptor entry names, as text (absent: empty). */
-export const configText = (config: WearConfig, ref: ConfigRef): string => {
-  const value = configValue(config, ref.config)
+/** A configuration value a plugin's descriptor entry names, as text (absent: empty). */
+export const configText = (
+  config: WearConfig,
+  ref: ConfigRef,
+  plugin?: Pick<ResolvedPlugin, 'package' | 'firstParty'>,
+): string => {
+  const value = pluginConfigValue(config, plugin, ref.config)
   return value === undefined ? '' : String(value)
 }
 
@@ -176,7 +202,8 @@ export const descriptorNativeFiles = (plugin: ResolvedPlugin): string[] => {
   ].map(file => pluginFilePath(plugin, file.from))
 }
 
-const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
+/** Not a text with something in it. */
+export const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.trim() === ''
 
 /**
  * Stops with the descriptor's message when an enabled plugin needs a key of
@@ -191,7 +218,7 @@ export const requireConfigKeys = (context: WhenContext, section: 'watchos' | 'we
         key.requiredMessage !== undefined &&
         key.requiredWhen !== undefined &&
         key.path.startsWith(`${section}.`) &&
-        holds(key.requiredWhen, context) &&
+        holds(key.requiredWhen, context, plugin) &&
         isBlank(configValue(context.config, key.path))
       ) {
         throw new ConfigError(key.requiredMessage)

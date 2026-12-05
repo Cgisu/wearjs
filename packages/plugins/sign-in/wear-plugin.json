@@ -17,6 +17,15 @@
     }
   ],
   "js": { "api": "SignIn", "dev": "DevSignIn" },
+  "constants": [
+    {
+      "$comment": "WearGenerated.SignIn.appleEnabled: whether the watch app carries the Sign in with Apple entitlement.",
+      "name": "appleEnabled",
+      "type": "boolean",
+      "from": { "config": "watchos.signInWithApple" },
+      "default": false
+    }
+  ],
   "watchos": {
     "plugin": "WearSignInPlugin",
     "sources": [

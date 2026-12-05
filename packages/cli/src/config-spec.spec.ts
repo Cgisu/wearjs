@@ -402,13 +402,16 @@ function check(schema: Json, value: unknown, at: string): string[] {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       return [`${at}: not an object`]
     }
-    const properties = schema.properties as Record<string, Json>
+    const properties = (schema.properties ?? {}) as Record<string, Json>
     for (const key of (schema.required as string[] | undefined) ?? []) {
       if (!(key in value)) problems.push(`${at}${key}: required`)
     }
     for (const [key, child] of Object.entries(value)) {
       if (properties[key] === undefined) {
         if (schema.additionalProperties === false) problems.push(`${at}${key}: not allowed`)
+        else if (typeof schema.additionalProperties === 'object') {
+          problems.push(...check(schema.additionalProperties as Json, child, `${at}${key}.`))
+        }
       } else {
         problems.push(...check(properties[key], child, `${at}${key}.`))
       }
@@ -597,5 +600,39 @@ describe('values written into generated build files', () => {
       /wearos\.applicationId/,
     )
     expect(() => validateConfig(withValue('watchos.teamId', 1234567890))).toThrow(/watchos\.teamId/)
+  })
+})
+
+describe('the plugins key', () => {
+  it('holds one object per package, each with a boolean enabled', () => {
+    expect(() => validateConfig({ ...MINIMAL, plugins: [] })).toThrow(
+      'plugins must be an object with one entry per plugin package',
+    )
+    expect(() => validateConfig({ ...MINIMAL, plugins: { x: true } })).toThrow(
+      'plugins["x"] must be an object such as { "enabled": true }',
+    )
+    expect(() => validateConfig({ ...MINIMAL, plugins: { x: {} } })).toThrow(
+      'plugins["x"].enabled must be true or false',
+    )
+    expect(() =>
+      validateConfig({ ...MINIMAL, plugins: { '@wearjs/plugin-health': { enabled: true } } }),
+    ).toThrow('which a key under "capabilities" turns on')
+  })
+
+  it("leaves a plugin's settings to its descriptor", () => {
+    const config = { ...MINIMAL, plugins: { 'wear-plugin-echo': { enabled: true, mode: 1 } } }
+    expect(() => validateConfig(config)).not.toThrow()
+    expect(unknownConfigKeys(config)).toEqual([])
+    expect(check(configJsonSchema() as Json, config, '')).toEqual([])
+    expect(
+      check(configJsonSchema() as Json, { ...MINIMAL, plugins: { 'wear-plugin-echo': {} } }, ''),
+    ).toEqual(['plugins.wear-plugin-echo.enabled: required'])
+  })
+
+  it('appears in the reference with the keys of one entry', () => {
+    const reference = renderConfigReference()
+    expect(reference).toContain('`plugins`')
+    expect(reference).toContain('### `plugins.<package>`')
+    expect(reference).toContain('`plugins.<package>.enabled`')
   })
 })

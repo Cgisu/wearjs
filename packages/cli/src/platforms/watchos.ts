@@ -39,7 +39,7 @@ import { shellConstants, wearGeneratedSwift } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
 import { wearPluginsSwift } from './shell-registry'
 import { companionAppSwift, companionPhoneLinkSwift } from './watchos-phonelink'
-import { requireHealthUsageDescriptions, type WearConfig } from '../config'
+import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
 import { pluginFlags, requirePluginPackages, resolveCapabilities } from './capabilities'
 import type { NativeFile, PlistValue } from '../plugins/descriptor'
 import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
@@ -240,6 +240,17 @@ ${type.reasons.map(reason => `        <string>${reason}</string>\n`).join('')}  
 </plist>
 `
 
+/** Dotted version numbers compared part by part: negative when `a` is lower. */
+const compareDotted = (a: string, b: string): number => {
+  const left = a.split('.').map(Number)
+  const right = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const difference = (left[i] ?? 0) - (right[i] ?? 0)
+    if (difference !== 0) return difference
+  }
+  return 0
+}
+
 /** A YAML double-quoted scalar (JSON string syntax is valid YAML). */
 export const yamlString = (value: string): string => JSON.stringify(value)
 
@@ -258,10 +269,10 @@ const yamlValue = (value: boolean | string | readonly string[]): string =>
       ? yamlScalar(value)
       : `[${value.map(yamlScalar).join(', ')}]`
 
-/** An Info.plist value of a descriptor: a configuration value is quoted text. */
-const plistValue = (config: WearConfig, value: PlistValue): string =>
+/** An Info.plist value of a plugin's descriptor: a configuration value is quoted text. */
+const plistValue = (config: WearConfig, value: PlistValue, plugin: ResolvedPlugin): string =>
   typeof value === 'object' && !Array.isArray(value) && 'config' in value
-    ? yamlString(configText(config, value))
+    ? yamlString(configText(config, value, plugin))
     : yamlValue(value as boolean | string | readonly string[])
 
 /** Entitlements of the watch app: the enabled plugins' descriptor entries, as YAML properties. */
@@ -310,15 +321,34 @@ const projectYml = (ctx: PlatformContext): string => {
   // needs are declared with its configuration keys.
   if (context.capabilities.health) requireHealthUsageDescriptions(ctx.config)
   requireConfigKeys(context, 'watchos')
+  // A plugin whose sources need a later watchOS than the project's target.
+  for (const plugin of enabledPlugins(context)) {
+    const minimum = plugin.descriptor.watchos.minimumDeploymentTarget
+    if (minimum !== undefined && compareDotted(deploymentTarget, minimum) < 0) {
+      throw new ConfigError(
+        `${plugin.package} needs watchos.deploymentTarget ${minimum} or later, and it is ${deploymentTarget}`,
+        ['watchos', 'deploymentTarget'],
+      )
+    }
+  }
   // The enabled plugins' Info.plist keys (usage descriptions), then their
   // background modes, each once.
-  const backgroundModes = entries(
+  const backgroundModes = contributions(
     'backgroundModes',
     context,
     descriptor => descriptor.watchos?.backgroundModes,
-  ).map(entry => (typeof entry.mode === 'string' ? entry.mode : configText(ctx.config, entry.mode)))
-  const pluginInfo = `${entries('infoPlist', context, descriptor => descriptor.watchos?.infoPlist)
-    .map(entry => `        ${entry.key}: ${plistValue(ctx.config, entry.value)}\n`)
+  ).map(({ entry, plugin }) =>
+    typeof entry.mode === 'string' ? entry.mode : configText(ctx.config, entry.mode, plugin),
+  )
+  const pluginInfo = `${contributions(
+    'infoPlist',
+    context,
+    descriptor => descriptor.watchos?.infoPlist,
+  )
+    .map(
+      ({ entry, plugin }) =>
+        `        ${entry.key}: ${plistValue(ctx.config, entry.value, plugin)}\n`,
+    )
     .join('')}${
     backgroundModes.length > 0
       ? `        WKBackgroundModes:\n${backgroundModes.map(mode => `          - ${mode}\n`).join('')}`
@@ -686,7 +716,7 @@ export const watchosPlatform: PlatformDefinition = {
           content: wearGeneratedSwift(
             shellConstants(resolveCapabilities(ctx.config, ctx.plugins), ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
-              signInWithApple: ctx.config.watchos?.signInWithApple === true,
+              config: ctx.config,
             }),
           ),
         },

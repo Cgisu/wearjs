@@ -1,7 +1,8 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { BUILTIN_PACKAGES, pluginSlug } from './builtin'
-import { checkDescriptor, DescriptorError } from './validate'
+import { checkDescriptor, DescriptorError, descriptorJsonSchema } from './validate'
+import { formatWithPrettier } from '../../test/format'
 import { PLUGINS_DIR } from '../../test/workspace-plugins'
 
 /** A small valid descriptor of a package outside the built-in table. */
@@ -151,5 +152,46 @@ describe('the descriptor check', () => {
     ).toThrow(
       'pkg/wear-plugin.json is not a valid wear-plugin.json:\n  extra: unknown key\n  name: expected a string, found a number',
     )
+  })
+})
+
+describe('the published JSON Schema of the descriptor', () => {
+  const file = path.join(__dirname, '..', '..', 'schema', 'wear-plugin.schema.json')
+
+  it('matches the reference file (UPDATE_REFERENCE=1 rewrites it)', () => {
+    if (process.env.UPDATE_REFERENCE === '1') {
+      fs.writeFileSync(file, formatWithPrettier(file, JSON.stringify(descriptorJsonSchema())))
+    }
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(descriptorJsonSchema())
+  })
+
+  it('describes every key of the format, and closes every object', () => {
+    const schema = descriptorJsonSchema() as {
+      properties: Record<string, unknown>
+      required: string[]
+      additionalProperties: boolean
+    }
+    expect(Object.keys(schema.properties)).toEqual([
+      '$comment',
+      '$schema',
+      'descriptor',
+      'name',
+      'capabilities',
+      'config',
+      'js',
+      'constants',
+      'watchos',
+      'wearos',
+      'doctor',
+    ])
+    expect(schema.required).toEqual([
+      'descriptor',
+      'name',
+      'capabilities',
+      'js',
+      'watchos',
+      'wearos',
+    ])
+    expect(schema.additionalProperties).toBe(false)
   })
 })

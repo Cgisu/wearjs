@@ -331,6 +331,16 @@ export const BUILTIN_DESCRIPTORS = {
         api: 'SignIn',
         dev: 'DevSignIn',
       },
+      constants: [
+        {
+          name: 'appleEnabled',
+          type: 'boolean',
+          from: {
+            config: 'watchos.signInWithApple',
+          },
+          default: false,
+        },
+      ],
     },
   },
   attestation: {

@@ -63,13 +63,25 @@ internal const val WEAR_SHELL_FINGERPRINT = "${value}"
 export const withShellFingerprint = (
   platform: PlatformName,
   files: GeneratedFile[],
-): GeneratedFile[] => [
-  ...files,
-  withGeneratedMarker({
-    path: SHELL_FINGERPRINT_PATH[platform],
-    content: fingerprintSource(platform, shellFingerprint(files, platform)),
-  }),
-]
+): GeneratedFile[] => {
+  // Two plugins, or a plugin and the shell, that would write one path.
+  const seen = new Set<string>()
+  for (const file of files) {
+    if (seen.has(file.path)) {
+      throw new Error(
+        `Two parts of the ${platform} project write ${file.path}; rename one of them.`,
+      )
+    }
+    seen.add(file.path)
+  }
+  return [
+    ...files,
+    withGeneratedMarker({
+      path: SHELL_FINGERPRINT_PATH[platform],
+      content: fingerprintSource(platform, shellFingerprint(files, platform)),
+    }),
+  ]
+}
 
 /** The fingerprint a generated project's file list declares, or `undefined` when it has none. */
 export const declaredShellFingerprint = (

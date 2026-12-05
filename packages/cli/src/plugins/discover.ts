@@ -6,7 +6,8 @@ import { BUILTIN_PACKAGES } from './builtin'
 import type { NativeFile } from './descriptor'
 import { pluginFilePath, type ResolvedPlugin } from './resolved'
 import { hasNodeModules, resolvePackage } from './resolve-package'
-import { checkDescriptor } from './validate'
+import { artifactOf, thirdPartyConflicts, thirdPartyProblems } from './third-party'
+import { checkDescriptor, DescriptorError } from './validate'
 
 /**
  * Discovery of a project's plugins. Only the project's own `dependencies` are
@@ -15,8 +16,12 @@ import { checkDescriptor } from './validate'
  * (`"wearjs": { "plugin": "./wear-plugin.json" }`); the descriptor and every
  * file it names must lie inside the package.
  *
- * The plugins found are the built-in packages of the CLI's table; a package
- * outside the table is not read.
+ * A package of the CLI's built-in table must be of the CLI's release and is
+ * first-party; any other plugin package is third-party: its descriptor may
+ * not use the fields reserved to the built-in plugins, and the rules of
+ * third-party.ts apply. Discovery reads every plugin package among the
+ * dependencies; which of them a project turns on is the configuration's
+ * word (`capabilities`, `plugins`).
  */
 
 /** The largest descriptor file the CLI reads. */
@@ -143,10 +148,11 @@ export function readPluginPackage(
 }
 
 /**
- * The project's plugins, in the order of the built-in table: the built-in
- * packages among its `dependencies`, each of the CLI's release. A listed
- * plugin package that is not installed, or of another release, stops here
- * with what to install.
+ * The project's plugins: the built-in packages among its `dependencies` in
+ * the order of the built-in table, each of the CLI's release, then the other
+ * plugin packages among them by name. A listed built-in package that is not
+ * installed, or of another release, stops here with what to install; so does
+ * a plugin package whose descriptor or files break a rule.
  */
 export function discoverPlugins(
   projectDir: string,
@@ -154,12 +160,15 @@ export function discoverPlugins(
 ): ResolvedPlugin[] {
   const dependencies = projectDependencies(projectDir)
   const builtin = BUILTIN_PACKAGES.filter(name => dependencies.includes(name))
+  const others = dependencies.filter(
+    name => !(BUILTIN_PACKAGES as readonly string[]).includes(name),
+  )
   if (builtin.length > 0 && !hasNodeModules(projectDir)) {
     throw new Error(
       `The project's dependencies are not installed in a node_modules folder, so the plugins ${builtin.join(', ')} cannot be read. Run the package manager's install; an install without node_modules (Plug'n'Play) is not supported.`,
     )
   }
-  return builtin.map(name => {
+  const firstParty = builtin.map(name => {
     const found = resolvePackage(name, projectDir)
     if (found === undefined) {
       throw new Error(
@@ -178,4 +187,27 @@ export function discoverPlugins(
     }
     return plugin
   })
+  const taken = new Set(
+    firstParty.flatMap(plugin =>
+      (plugin.descriptor.wearos.dependencies ?? []).map(dependency =>
+        artifactOf(dependency.notation),
+      ),
+    ),
+  )
+  const thirdParty = others.flatMap(name => {
+    const found = resolvePackage(name, projectDir)
+    if (found === undefined) return []
+    const plugin = readPluginPackage(found.dir, { firstParty: false })
+    if (plugin === undefined) return []
+    const problems = thirdPartyProblems(plugin, taken)
+    if (problems.length > 0) throw new DescriptorError(`${name}/wear-plugin.json`, problems)
+    return [plugin]
+  })
+  const conflicts = thirdPartyConflicts(thirdParty)
+  if (conflicts.length > 0) {
+    throw new Error(
+      `The plugin packages do not fit together:\n${conflicts.map(line => `  ${line}`).join('\n')}`,
+    )
+  }
+  return [...firstParty, ...thirdParty]
 }

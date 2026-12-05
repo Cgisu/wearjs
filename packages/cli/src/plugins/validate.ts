@@ -139,135 +139,139 @@ const DESCRIPTOR_SHAPE: Shape = obj({
       },
     }),
   ),
-  watchos: obj({
-    plugin: req(str(SWIFT_TYPE)),
-    launch: BOOL,
-    sources: req(list(NATIVE_FILE_SHAPE)),
-    testable: list(NATIVE_FILE_SHAPE),
-    tests: list(NATIVE_FILE_SHAPE),
-    infoPlist: list(
-      obj({
-        key: req(str(/^[A-Za-z][A-Za-z0-9_-]*$/)),
-        value: req({
-          type: 'union',
-          label: 'a boolean, a string, a list of strings or { "config": <key> }',
-          options: [BOOL, TEXT, list(TEXT), PLIST_CONFIG],
+  watchos: req(
+    obj({
+      plugin: req(str(SWIFT_TYPE)),
+      launch: BOOL,
+      sources: req(list(NATIVE_FILE_SHAPE)),
+      testable: first(list(NATIVE_FILE_SHAPE)),
+      tests: list(NATIVE_FILE_SHAPE),
+      infoPlist: list(
+        obj({
+          key: req(str(/^[A-Za-z][A-Za-z0-9_-]*$/)),
+          value: req({
+            type: 'union',
+            label: 'a boolean, a string, a list of strings or { "config": <key> }',
+            options: [BOOL, TEXT, list(TEXT), PLIST_CONFIG],
+          }),
+          when: WHEN,
         }),
-        when: WHEN,
-      }),
-    ),
-    backgroundModes: list(
-      obj({
-        mode: req({
-          type: 'union',
-          label: 'a mode name or { "config": <key> }',
-          options: [str(/^[a-z][a-z0-9-]*$/), PLIST_CONFIG],
+      ),
+      backgroundModes: list(
+        obj({
+          mode: req({
+            type: 'union',
+            label: 'a mode name or { "config": <key> }',
+            options: [str(/^[a-z][a-z0-9-]*$/), PLIST_CONFIG],
+          }),
+          when: WHEN,
         }),
-        when: WHEN,
-      }),
-    ),
-    entitlements: list(
-      obj({
-        key: req(str(/^[A-Za-z][A-Za-z0-9._-]*$/)),
-        value: req({
-          type: 'union',
-          label: 'a boolean, a string or a list of strings',
-          options: [BOOL, TEXT, list(TEXT)],
+      ),
+      entitlements: list(
+        obj({
+          key: req(str(/^[A-Za-z][A-Za-z0-9._-]*$/)),
+          value: req({
+            type: 'union',
+            label: 'a boolean, a string or a list of strings',
+            options: [BOOL, TEXT, list(TEXT)],
+          }),
+          when: WHEN,
         }),
-        when: WHEN,
-      }),
-    ),
-    privacy: list(
-      obj({
-        category: req(str(/^NSPrivacyAccessedAPICategory[A-Za-z]+$/)),
-        reasons: req(list(str(/^[A-Z0-9]{4}\.[0-9]+$/), 1)),
-        when: WHEN,
-      }),
-    ),
-    minimumDeploymentTarget: str(/^[0-9]+(\.[0-9]+){0,2}$/),
-    hostFeatures: first(
-      list({
-        type: 'union',
-        label: '"companionApp" or { "feature": "companionApp", "when": … }',
-        options: [
-          str(undefined, ['companionApp']),
-          obj({ feature: req(str(undefined, ['companionApp'])), when: req(WHEN) }),
-        ],
-      }),
-    ),
-  }),
-  wearos: obj({
-    plugin: req(str(KOTLIN_CLASS)),
-    sources: req(list(NATIVE_FILE_SHAPE)),
-    tests: list(NATIVE_FILE_SHAPE),
-    resources: list(
-      obj({
-        from: req(str(NATIVE_FILE)),
-        to: req(str(/^[a-z]+(-[A-Za-z0-9]+)*\/[a-z0-9_]+\.[a-z]+$/)),
-        when: WHEN,
-      }),
-    ),
-    resourcePrefix: str(/^[a-z][a-z0-9]{2,15}_$/),
-    permissions: list(
-      obj({
-        name: req(str(DOTTED)),
-        maxSdkVersion: { type: 'integer', minimum: 1 },
-        when: WHEN,
-        comment: TEXT,
-      }),
-    ),
-    features: list(obj({ name: req(str(DOTTED)), required: req(BOOL), when: WHEN })),
-    queries: list(obj({ intentAction: req(str(DOTTED)), comment: TEXT })),
-    components: list(
-      obj({
-        kind: req(str(undefined, ['service', 'receiver'])),
-        name: req(str(KOTLIN_CLASS)),
-        exported: req(BOOL),
-        foregroundServiceType: str(/^[A-Za-z]+(\|[A-Za-z]+)*$/),
-        intentFilters: list(
-          obj({
-            actions: req(list(str(DOTTED), 1)),
-            data: obj({
-              scheme: req(str(/^[a-z][a-z0-9+.-]*$/)),
-              host: str(/^(\*|[A-Za-z0-9.-]+)$/),
-              pathPrefix: str(/^\/[A-Za-z0-9/_.-]*$/),
+      ),
+      privacy: list(
+        obj({
+          category: req(str(/^NSPrivacyAccessedAPICategory[A-Za-z]+$/)),
+          reasons: req(list(str(/^[A-Z0-9]{4}\.[0-9]+$/), 1)),
+          when: WHEN,
+        }),
+      ),
+      minimumDeploymentTarget: str(/^[0-9]+(\.[0-9]+){0,2}$/),
+      hostFeatures: first(
+        list({
+          type: 'union',
+          label: '"companionApp" or { "feature": "companionApp", "when": … }',
+          options: [
+            str(undefined, ['companionApp']),
+            obj({ feature: req(str(undefined, ['companionApp'])), when: req(WHEN) }),
+          ],
+        }),
+      ),
+    }),
+  ),
+  wearos: req(
+    obj({
+      plugin: req(str(KOTLIN_CLASS)),
+      sources: req(list(NATIVE_FILE_SHAPE)),
+      tests: list(NATIVE_FILE_SHAPE),
+      resources: list(
+        obj({
+          from: req(str(NATIVE_FILE)),
+          to: req(str(/^[a-z]+(-[A-Za-z0-9]+)*\/[a-z0-9_]+\.[a-z]+$/)),
+          when: WHEN,
+        }),
+      ),
+      resourcePrefix: str(/^[a-z][a-z0-9]{2,15}_$/),
+      permissions: list(
+        obj({
+          name: req(str(DOTTED)),
+          maxSdkVersion: { type: 'integer', minimum: 1 },
+          when: WHEN,
+          comment: TEXT,
+        }),
+      ),
+      features: list(obj({ name: req(str(DOTTED)), required: req(BOOL), when: WHEN })),
+      queries: list(obj({ intentAction: req(str(DOTTED)), comment: TEXT })),
+      components: list(
+        obj({
+          kind: req(str(undefined, ['service', 'receiver'])),
+          name: req(str(KOTLIN_CLASS)),
+          exported: req(BOOL),
+          foregroundServiceType: str(/^[A-Za-z]+(\|[A-Za-z]+)*$/),
+          intentFilters: list(
+            obj({
+              actions: req(list(str(DOTTED), 1)),
+              data: obj({
+                scheme: req(str(/^[a-z][a-z0-9+.-]*$/)),
+                host: str(/^(\*|[A-Za-z0-9.-]+)$/),
+                pathPrefix: str(/^\/[A-Za-z0-9/_.-]*$/),
+              }),
             }),
-          }),
-        ),
-        properties: list(
-          obj({
-            name: req(str(DOTTED)),
-            value: req({
-              type: 'union',
-              label: 'a string or { "config": <key> }',
-              options: [TEXT, PLIST_CONFIG],
+          ),
+          properties: list(
+            obj({
+              name: req(str(DOTTED)),
+              value: req({
+                type: 'union',
+                label: 'a string or { "config": <key> }',
+                options: [TEXT, PLIST_CONFIG],
+              }),
             }),
-          }),
-        ),
-        when: WHEN,
-        comment: TEXT,
-      }),
-    ),
-    dependencies: list(
-      obj({ notation: req(str(NOTATION)), platform: BOOL, when: WHEN, comment: TEXT }),
-    ),
-    repositories: list(
-      obj({ url: req(str(/^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~/-]*)?$/)) }),
-    ),
-    hostFeatures: first(
-      list({
-        type: 'union',
-        label: 'a host feature name or { "feature": …, "when": … }',
-        options: [
-          str(undefined, ['phoneModule', 'googleServices', 'backupExclusion']),
-          obj({
-            feature: req(str(undefined, ['phoneModule', 'googleServices', 'backupExclusion'])),
-            when: req(WHEN),
-          }),
-        ],
-      }),
-    ),
-  }),
+          ),
+          when: WHEN,
+          comment: TEXT,
+        }),
+      ),
+      dependencies: list(
+        obj({ notation: req(str(NOTATION)), platform: BOOL, when: WHEN, comment: TEXT }),
+      ),
+      repositories: list(
+        obj({ url: req(str(/^https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/[A-Za-z0-9._~/-]*)?$/)) }),
+      ),
+      hostFeatures: first(
+        list({
+          type: 'union',
+          label: 'a host feature name or { "feature": …, "when": … }',
+          options: [
+            str(undefined, ['phoneModule', 'googleServices', 'backupExclusion']),
+            obj({
+              feature: req(str(undefined, ['phoneModule', 'googleServices', 'backupExclusion'])),
+              when: req(WHEN),
+            }),
+          ],
+        }),
+      ),
+    }),
+  ),
   doctor: list(
     obj({
       id: req(str(/^[a-z0-9]+(-[a-z0-9]+)*$/)),
@@ -613,4 +617,131 @@ export function checkDescriptor(
   if (walk.problems.length === 0) checkRules(value as WearPluginDescriptor, walk)
   if (walk.problems.length > 0) throw new DescriptorError(source, walk.problems)
   return value as WearPluginDescriptor
+}
+
+/**
+ * The JSON Schema (draft 2020-12) of `wear-plugin.json`, written from the
+ * shape the CLI checks; published as `schema/wear-plugin.schema.json`. The
+ * rules beyond the shape (references inside the descriptor, the reserved
+ * names, the rules for packages outside the built-in table) are the CLI's.
+ */
+export function descriptorJsonSchema(): Record<string, unknown> {
+  const when = {
+    description: 'A condition: exactly one of the forms.',
+    oneOf: [
+      {
+        type: 'object',
+        properties: { capability: { type: 'string' } },
+        required: ['capability'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: {
+          config: { type: 'string' },
+          equals: { type: ['string', 'number', 'boolean'] },
+        },
+        required: ['config'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { targetSdkAtLeast: { type: 'integer' } },
+        required: ['targetSdkAtLeast'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { platformCapability: { type: 'string' } },
+        required: ['platformCapability'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { not: { $ref: '#/$defs/when' } },
+        required: ['not'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { all: { type: 'array', items: { $ref: '#/$defs/when' }, minItems: 1 } },
+        required: ['all'],
+        additionalProperties: false,
+      },
+      {
+        type: 'object',
+        properties: { any: { type: 'array', items: { $ref: '#/$defs/when' }, minItems: 1 } },
+        required: ['any'],
+        additionalProperties: false,
+      },
+    ],
+  }
+  const toSchema = (shape: Shape): Record<string, unknown> => {
+    switch (shape.type) {
+      case 'string':
+        return {
+          type: 'string',
+          ...(shape.pattern ? { pattern: shape.pattern.source } : {}),
+          ...(shape.enum ? { enum: [...shape.enum] } : {}),
+        }
+      case 'text':
+        return { type: 'string' }
+      case 'integer':
+        return {
+          type: 'integer',
+          ...(shape.minimum === undefined ? {} : { minimum: shape.minimum }),
+        }
+      case 'number':
+        return { type: 'number' }
+      case 'boolean':
+        return { type: 'boolean' }
+      case 'literal':
+        return { const: shape.value }
+      case 'when':
+        return { $ref: '#/$defs/when' }
+      case 'array':
+        return {
+          type: 'array',
+          items: toSchema(shape.items),
+          ...(shape.minItems === undefined ? {} : { minItems: shape.minItems }),
+        }
+      case 'union':
+        return { description: shape.label, anyOf: shape.options.map(toSchema) }
+      case 'object': {
+        const required = Object.entries(shape.fields)
+          .filter(([, field]) => field.required)
+          .map(([key]) => key)
+        return {
+          type: 'object',
+          properties: {
+            [COMMENT]: {
+              type: 'string',
+              description: 'A note for the reader; the CLI ignores it.',
+            },
+            ...Object.fromEntries(
+              Object.entries(shape.fields).map(([key, field]) => [
+                key,
+                field.firstParty
+                  ? {
+                      ...toSchema(field.shape),
+                      description: 'Only a built-in plugin of the CLI may set it.',
+                    }
+                  : toSchema(field.shape),
+              ]),
+            ),
+          },
+          ...(required.length > 0 ? { required } : {}),
+          additionalProperties: false,
+        }
+      }
+    }
+  }
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    title: 'wear-plugin.json',
+    description:
+      'Descriptor of a wear.js plugin package: what the plugin adds to a generated project.',
+    ...toSchema(DESCRIPTOR_FORMAT),
+    $defs: { when },
+  }
 }

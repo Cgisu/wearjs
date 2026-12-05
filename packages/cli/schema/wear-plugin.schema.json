@@ -1,0 +1,713 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "wear-plugin.json",
+  "description": "Descriptor of a wear.js plugin package: what the plugin adds to a generated project.",
+  "type": "object",
+  "properties": {
+    "$comment": { "type": "string", "description": "A note for the reader; the CLI ignores it." },
+    "$schema": { "type": "string" },
+    "descriptor": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]{1,39}$" },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$comment": {
+            "type": "string",
+            "description": "A note for the reader; the CLI ignores it."
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^(@[a-z0-9-~][a-z0-9-._~]*\\/)?[a-z0-9-~][a-z0-9-._~]*$|^[a-z][A-Za-z0-9]*$"
+          },
+          "description": { "type": "string" },
+          "default": {
+            "type": "boolean",
+            "description": "Only a built-in plugin of the CLI may set it."
+          },
+          "enables": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["key", "description"],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "config": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$comment": {
+            "type": "string",
+            "description": "A note for the reader; the CLI ignores it."
+          },
+          "path": { "type": "string" },
+          "type": { "type": "string", "enum": ["string", "integer", "boolean", "string[]"] },
+          "description": { "type": "string" },
+          "pattern": { "type": "string" },
+          "enum": { "type": "array", "items": { "type": "string" } },
+          "minimum": { "type": "number" },
+          "default": {
+            "description": "a string, a number, a boolean or a list of strings",
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "example": {
+            "description": "a string, a number, a boolean or a list of strings",
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          },
+          "requiredWhen": { "$ref": "#/$defs/when" },
+          "requiredMessage": { "type": "string" }
+        },
+        "required": ["path", "type", "description"],
+        "additionalProperties": false
+      }
+    },
+    "js": {
+      "type": "object",
+      "properties": {
+        "$comment": {
+          "type": "string",
+          "description": "A note for the reader; the CLI ignores it."
+        },
+        "api": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "dev": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" },
+        "failures": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$" }
+      },
+      "required": ["api"],
+      "additionalProperties": false
+    },
+    "constants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$comment": {
+            "type": "string",
+            "description": "A note for the reader; the CLI ignores it."
+          },
+          "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]{0,39}$" },
+          "type": { "type": "string", "enum": ["boolean", "integer", "string"] },
+          "from": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "config": { "type": "string" }
+            },
+            "required": ["config"],
+            "additionalProperties": false
+          },
+          "default": {
+            "description": "a boolean, a number or a string",
+            "anyOf": [{ "type": "boolean" }, { "type": "number" }, { "type": "string" }]
+          }
+        },
+        "required": ["name", "type", "from"],
+        "additionalProperties": false
+      }
+    },
+    "watchos": {
+      "type": "object",
+      "properties": {
+        "$comment": {
+          "type": "string",
+          "description": "A note for the reader; the CLI ignores it."
+        },
+        "plugin": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+        "launch": { "type": "boolean" },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          }
+        },
+        "testable": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          },
+          "description": "Only a built-in plugin of the CLI may set it."
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          }
+        },
+        "infoPlist": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+              "value": {
+                "description": "a boolean, a string, a list of strings or { \"config\": <key> }",
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string" },
+                  { "type": "array", "items": { "type": "string" } },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "$comment": {
+                        "type": "string",
+                        "description": "A note for the reader; the CLI ignores it."
+                      },
+                      "config": { "type": "string" }
+                    },
+                    "required": ["config"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["key", "value"],
+            "additionalProperties": false
+          }
+        },
+        "backgroundModes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "mode": {
+                "description": "a mode name or { \"config\": <key> }",
+                "anyOf": [
+                  { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "$comment": {
+                        "type": "string",
+                        "description": "A note for the reader; the CLI ignores it."
+                      },
+                      "config": { "type": "string" }
+                    },
+                    "required": ["config"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["mode"],
+            "additionalProperties": false
+          }
+        },
+        "entitlements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]*$" },
+              "value": {
+                "description": "a boolean, a string or a list of strings",
+                "anyOf": [
+                  { "type": "boolean" },
+                  { "type": "string" },
+                  { "type": "array", "items": { "type": "string" } }
+                ]
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["key", "value"],
+            "additionalProperties": false
+          }
+        },
+        "privacy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "category": {
+                "type": "string",
+                "pattern": "^NSPrivacyAccessedAPICategory[A-Za-z]+$"
+              },
+              "reasons": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[A-Z0-9]{4}\\.[0-9]+$" },
+                "minItems": 1
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["category", "reasons"],
+            "additionalProperties": false
+          }
+        },
+        "minimumDeploymentTarget": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+){0,2}$" },
+        "hostFeatures": {
+          "type": "array",
+          "items": {
+            "description": "\"companionApp\" or { \"feature\": \"companionApp\", \"when\": … }",
+            "anyOf": [
+              { "type": "string", "enum": ["companionApp"] },
+              {
+                "type": "object",
+                "properties": {
+                  "$comment": {
+                    "type": "string",
+                    "description": "A note for the reader; the CLI ignores it."
+                  },
+                  "feature": { "type": "string", "enum": ["companionApp"] },
+                  "when": { "$ref": "#/$defs/when" }
+                },
+                "required": ["feature", "when"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "description": "Only a built-in plugin of the CLI may set it."
+        }
+      },
+      "required": ["plugin", "sources"],
+      "additionalProperties": false
+    },
+    "wearos": {
+      "type": "object",
+      "properties": {
+        "$comment": {
+          "type": "string",
+          "description": "A note for the reader; the CLI ignores it."
+        },
+        "plugin": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\.[A-Z][A-Za-z0-9_]*$"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          }
+        },
+        "tests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from"],
+            "additionalProperties": false
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^native\\/(watchos|wearos)(\\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-z]+(-[A-Za-z0-9]+)*\\/[a-z0-9_]+\\.[a-z]+$"
+              },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["from", "to"],
+            "additionalProperties": false
+          }
+        },
+        "resourcePrefix": { "type": "string", "pattern": "^[a-z][a-z0-9]{2,15}_$" },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+              },
+              "maxSdkVersion": { "type": "integer", "minimum": 1 },
+              "when": { "$ref": "#/$defs/when" },
+              "comment": { "type": "string" }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+              },
+              "required": { "type": "boolean" },
+              "when": { "$ref": "#/$defs/when" }
+            },
+            "required": ["name", "required"],
+            "additionalProperties": false
+          }
+        },
+        "queries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "intentAction": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+              },
+              "comment": { "type": "string" }
+            },
+            "required": ["intentAction"],
+            "additionalProperties": false
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "kind": { "type": "string", "enum": ["service", "receiver"] },
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\.[A-Z][A-Za-z0-9_]*$"
+              },
+              "exported": { "type": "boolean" },
+              "foregroundServiceType": {
+                "type": "string",
+                "pattern": "^[A-Za-z]+(\\|[A-Za-z]+)*$"
+              },
+              "intentFilters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "$comment": {
+                      "type": "string",
+                      "description": "A note for the reader; the CLI ignores it."
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+                      },
+                      "minItems": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "$comment": {
+                          "type": "string",
+                          "description": "A note for the reader; the CLI ignores it."
+                        },
+                        "scheme": { "type": "string", "pattern": "^[a-z][a-z0-9+.-]*$" },
+                        "host": { "type": "string", "pattern": "^(\\*|[A-Za-z0-9.-]+)$" },
+                        "pathPrefix": { "type": "string", "pattern": "^\\/[A-Za-z0-9/_.-]*$" }
+                      },
+                      "required": ["scheme"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["actions"],
+                  "additionalProperties": false
+                }
+              },
+              "properties": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "$comment": {
+                      "type": "string",
+                      "description": "A note for the reader; the CLI ignores it."
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+                    },
+                    "value": {
+                      "description": "a string or { \"config\": <key> }",
+                      "anyOf": [
+                        { "type": "string" },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "$comment": {
+                              "type": "string",
+                              "description": "A note for the reader; the CLI ignores it."
+                            },
+                            "config": { "type": "string" }
+                          },
+                          "required": ["config"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["name", "value"],
+                  "additionalProperties": false
+                }
+              },
+              "when": { "$ref": "#/$defs/when" },
+              "comment": { "type": "string" }
+            },
+            "required": ["kind", "name", "exported"],
+            "additionalProperties": false
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "notation": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?$"
+              },
+              "platform": { "type": "boolean" },
+              "when": { "$ref": "#/$defs/when" },
+              "comment": { "type": "string" }
+            },
+            "required": ["notation"],
+            "additionalProperties": false
+          }
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "$comment": {
+                "type": "string",
+                "description": "A note for the reader; the CLI ignores it."
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https:\\/\\/[A-Za-z0-9.-]+(:[0-9]+)?(\\/[A-Za-z0-9._~/-]*)?$"
+              }
+            },
+            "required": ["url"],
+            "additionalProperties": false
+          }
+        },
+        "hostFeatures": {
+          "type": "array",
+          "items": {
+            "description": "a host feature name or { \"feature\": …, \"when\": … }",
+            "anyOf": [
+              { "type": "string", "enum": ["phoneModule", "googleServices", "backupExclusion"] },
+              {
+                "type": "object",
+                "properties": {
+                  "$comment": {
+                    "type": "string",
+                    "description": "A note for the reader; the CLI ignores it."
+                  },
+                  "feature": {
+                    "type": "string",
+                    "enum": ["phoneModule", "googleServices", "backupExclusion"]
+                  },
+                  "when": { "$ref": "#/$defs/when" }
+                },
+                "required": ["feature", "when"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "description": "Only a built-in plugin of the CLI may set it."
+        }
+      },
+      "required": ["plugin", "sources"],
+      "additionalProperties": false
+    },
+    "doctor": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "$comment": {
+            "type": "string",
+            "description": "A note for the reader; the CLI ignores it."
+          },
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "level": { "type": "string", "enum": ["problem", "warning", "note"] },
+          "when": { "$ref": "#/$defs/when" },
+          "message": { "type": "string" },
+          "fix": { "type": "string" },
+          "path": { "type": "string" }
+        },
+        "required": ["id", "level", "when", "message", "fix"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["descriptor", "name", "capabilities", "js", "watchos", "wearos"],
+  "additionalProperties": false,
+  "$defs": {
+    "when": {
+      "description": "A condition: exactly one of the forms.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "capability": { "type": "string" } },
+          "required": ["capability"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "config": { "type": "string" },
+            "equals": { "type": ["string", "number", "boolean"] }
+          },
+          "required": ["config"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "targetSdkAtLeast": { "type": "integer" } },
+          "required": ["targetSdkAtLeast"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "platformCapability": { "type": "string" } },
+          "required": ["platformCapability"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "not": { "$ref": "#/$defs/when" } },
+          "required": ["not"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "all": { "type": "array", "items": { "$ref": "#/$defs/when" }, "minItems": 1 }
+          },
+          "required": ["all"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "any": { "type": "array", "items": { "$ref": "#/$defs/when" }, "minItems": 1 }
+          },
+          "required": ["any"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

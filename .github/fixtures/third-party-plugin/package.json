@@ -1,0 +1,16 @@
+{
+  "name": "wear-plugin-echo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A wear.js plugin outside the built-in table, for the CI lanes: one handler per shell, one permission, one dependency",
+  "license": "MIT",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "native",
+    "wear-plugin.json"
+  ],
+  "wearjs": {
+    "plugin": "./wear-plugin.json"
+  }
+}

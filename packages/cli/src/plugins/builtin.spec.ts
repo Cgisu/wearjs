@@ -1,13 +1,9 @@
-import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as path from 'path'
 import { CONFIG_SPEC, specAt } from '../config-spec'
 import { PROMPT_KEYS, PROMPT_SUBJECTS } from '../commands/doctor-config'
-import {
-  DEFAULT_CAPABILITIES,
-  disabledPlugins,
-  resolveCapabilities,
-} from '../platforms/capabilities'
+import { DEFAULT_CAPABILITIES, resolveCapabilities } from '../platforms/capabilities'
+import { capabilitySetting, shellConstants } from '../platforms/shell-constants'
 import {
   BUILTIN_CAPABILITIES,
   BUILTIN_PACKAGES,
@@ -22,6 +18,7 @@ import type { WearPluginDescriptor, When } from './descriptor'
 import { LIST_ORDER, type ListName } from './order'
 import { pluginFilePath, readPluginFile } from './resolved'
 import { COMMENT } from './validate'
+import { formatWithPrettier } from '../../test/format'
 import { PLUGINS_DIR, workspacePlugins } from '../../test/workspace-plugins'
 
 /**
@@ -64,24 +61,8 @@ const embedded = (): Record<string, BuiltinPlugin> =>
     }),
   )
 
-/** Formats TypeScript with the repository's prettier configuration (an ES module, so in a child process). */
-const formatTs = (file: string, text: string): string =>
-  execFileSync(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      `import * as prettier from 'prettier'
-      let input = ''
-      for await (const chunk of process.stdin) input += chunk
-      const options = (await prettier.resolveConfig(${JSON.stringify(file)})) ?? {}
-      process.stdout.write(await prettier.format(input, { ...options, filepath: ${JSON.stringify(file)} }))`,
-    ],
-    { cwd: path.join(__dirname, '..', '..', '..', '..'), input: text, encoding: 'utf8' },
-  )
-
 /** Every condition anywhere in a descriptor: the values of its `when` and `requiredWhen` keys. */
-const conditions = (descriptor: WearPluginDescriptor): When[] => {
+const conditions = (descriptor: object): When[] => {
   const found: When[] = []
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) {
@@ -304,7 +285,7 @@ describe('the descriptor files of the plugin packages', () => {
  */
 export const BUILTIN_DESCRIPTORS = ${JSON.stringify(data, null, 2)} as const
 `
-      fs.writeFileSync(file, formatTs(file, text))
+      fs.writeFileSync(file, formatWithPrettier(file, text))
     }
     expect(JSON.parse(JSON.stringify(BUILTIN_DESCRIPTORS))).toEqual(data)
     expect(Object.keys(BUILTIN_DESCRIPTORS)).toEqual(
@@ -424,8 +405,13 @@ describe('the tables derived from the descriptors', () => {
 
   it('map every plugin that is off to its own capability', () => {
     const off = Object.fromEntries(ALL_KEYS.map(key => [key, false])) as typeof DEFAULT_CAPABILITIES
-    expect(new Map(disabledPlugins(off, workspacePlugins()))).toEqual(
-      new Map(plugins.map(plugin => [plugin.descriptor.name, pluginCapability(plugin)])),
+    expect(new Map(shellConstants(off, workspacePlugins()).disabledPlugins)).toEqual(
+      new Map(
+        plugins.map(plugin => [
+          plugin.descriptor.name,
+          capabilitySetting(pluginCapability(plugin)),
+        ]),
+      ),
     )
   })
 

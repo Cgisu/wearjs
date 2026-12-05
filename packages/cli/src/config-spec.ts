@@ -37,6 +37,13 @@ export interface FieldSpec {
   readonly example?: string | number | boolean | readonly string[]
   /** Keys of an `object` field. */
   readonly fields?: Readonly<Record<string, FieldSpec>>
+  /**
+   * An `object` field whose keys are free (package names): each value
+   * follows this spec. The spec describes no key of the field itself.
+   */
+  readonly entries?: FieldSpec
+  /** An `object` field that may hold keys beyond `fields`, which another source describes. */
+  readonly open?: boolean
 }
 
 /** A string with at least one non-whitespace character. */
@@ -231,6 +238,26 @@ export const CONFIG_SPEC = {
       },
     },
   },
+  plugins: {
+    type: 'object',
+    description:
+      'Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `"enabled": true`.',
+    entries: {
+      type: 'object',
+      open: true,
+      description:
+        "One plugin package: `enabled`, and the plugin's settings, which its `wear-plugin.json` declares under `config`.",
+      fields: {
+        enabled: {
+          type: 'boolean',
+          required: true,
+          description:
+            'Whether the plugin is part of the generated projects: its native sources, permissions and project entries.',
+          example: true,
+        },
+      },
+    },
+  },
   push: {
     type: 'object',
     description:
@@ -280,7 +307,7 @@ export function specAt(dotted: string): FieldSpec | undefined {
   return found
 }
 
-/** Every dotted path in the spec, objects before their keys. */
+/** Every dotted path in the spec, objects before their keys; the free keys of `entries` are not paths. */
 export function specPaths(fields: Fields = rootFields, prefix = ''): string[] {
   return Object.entries(fields).flatMap(([key, field]) => [
     `${prefix}${key}`,
@@ -299,11 +326,12 @@ const fieldSchema = (field: FieldSpec): Record<string, unknown> => {
   if (field.minimum !== undefined) schema.minimum = field.minimum
   if (field.default !== undefined) schema.default = field.default
   if (field.example !== undefined) schema.examples = [field.example]
-  if (field.fields) Object.assign(schema, objectSchema(field.fields))
+  if (field.fields) Object.assign(schema, objectSchema(field.fields, field.open === true))
+  if (field.entries) schema.additionalProperties = fieldSchema(field.entries)
   return schema
 }
 
-const objectSchema = (fields: Fields): Record<string, unknown> => {
+const objectSchema = (fields: Fields, open = false): Record<string, unknown> => {
   const required = Object.entries(fields)
     .filter(([, field]) => field.required)
     .map(([key]) => key)
@@ -312,7 +340,7 @@ const objectSchema = (fields: Fields): Record<string, unknown> => {
       Object.entries(fields).map(([key, field]) => [key, fieldSchema(field)]),
     ),
     ...(required.length > 0 ? { required } : {}),
-    additionalProperties: false,
+    ...(open ? {} : { additionalProperties: false }),
   }
 }
 
@@ -374,7 +402,11 @@ export interface UnknownConfigKey {
   suggestion?: string
 }
 
-/** Keys at any level that the spec does not describe. `$schema` is allowed at the top. */
+/**
+ * Keys at any level that the spec does not describe. `$schema` is allowed at
+ * the top. The entries of `plugins` are not walked: a plugin's settings are
+ * checked against its installed descriptor when a shell is generated.
+ */
 export function unknownConfigKeys(raw: unknown): UnknownConfigKey[] {
   const found: UnknownConfigKey[] = []
   const walk = (value: unknown, fields: Fields, prefix: string, parents: string[]): void => {
@@ -408,8 +440,16 @@ export const describeUnknownKey = (
 
 const literal = (value: unknown): string => code(JSON.stringify(value))
 
+/** The placeholder of a free key in the reference: `plugins.<package>`. */
+const ENTRY_KEY = '<package>'
+
 const typeCell = (field: FieldSpec, path: string): string => {
-  const base = field.type === 'object' ? `object, see \`${path}\` below` : field.type
+  const base =
+    field.type !== 'object'
+      ? field.type
+      : field.entries
+        ? `object of objects, see \`${path}.${ENTRY_KEY}\` below`
+        : `object, see \`${path}\` below`
   return field.required ? `${base}, required` : base
 }
 
@@ -433,6 +473,10 @@ export function renderConfigReference(): string {
     )
     for (const [key, field] of Object.entries(fields)) {
       if (field.fields) level(code(`${prefix}${key}`), field.fields, `${prefix}${key}.`)
+      const entry = field.entries
+      if (entry?.fields) {
+        level(code(`${prefix}${key}.${ENTRY_KEY}`), entry.fields, `${prefix}${key}.${ENTRY_KEY}.`)
+      }
     }
   }
   level('Top-level keys', rootFields, '')

@@ -480,6 +480,25 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Plugin packages outside the built-in table. A package in the project's
+  `dependencies` whose `package.json` names a `wear-plugin.json` is a plugin
+  the project can turn on with `"plugins": { "<package>": { "enabled": true } }`
+  in `wear.config.json`; the entry's other keys are the plugin's settings,
+  which its descriptor declares. Its Swift sources go to `Sources/`, its
+  Kotlin sources under the folder of the package they declare, and its
+  permissions, dependencies, repositories and other entries into the project
+  files; the generated registry calls its `register` after the built-in
+  plugins'. Such a package has one capability named after it, uses no name
+  that starts with `Wear`, keeps its Kotlin in a package of its own, pins its
+  Gradle libraries and declares none of the shell's or a built-in plugin's,
+  and cannot add `android.permission.INTERNET`; `wear sync` stops on one that
+  breaks a rule. The JSON Schema of the descriptor is published as
+  `schema/wear-plugin.schema.json` in `@wearjs/cli`. A built-in plugin's
+  descriptor may declare `constants`, values of its settings in the
+  generated constants file (`WearGenerated.SignIn.appleEnabled` comes from
+  the sign-in descriptor). Migration for a plugin author: publish the native
+  half in the package with a descriptor, instead of asking apps to copy it
+  into `AppPlugins` and `app.gradle`.
 - Each built-in plugin package carries its native half: `native/watchos/`
   and `native/wearos/` (sources, tests and resources) and `wear-plugin.json`,
   the descriptor of what the plugin adds to a project, which its

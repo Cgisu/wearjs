@@ -83,6 +83,12 @@ names in its package.json (`"wearjs": { "plugin": "./wear-plugin.json" }`).
 - `hostFeatures`: parts of the shell the CLI implements for one plugin
   (`companionApp`, `phoneModule`, `googleServices`, `backupExclusion`).
 
+A plugin package outside the built-in table is read the same way, turned
+on under `plugins` in `wear.config.json`, and held to the rules of
+`src/plugins/third-party.ts`; its files are copied as they are, without
+directives or tokens, and its Kotlin sources go under the folder of the
+package they declare.
+
 A descriptor names its files as `native/<platform>/…` inside its package.
 An entry applies when its plugin is on
 and its `when` holds: a capability of the plugin, a configuration value, the

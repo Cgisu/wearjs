@@ -29,8 +29,8 @@ export interface WearPluginDescriptor {
   readonly capabilities: readonly CapabilitySpec[]
   readonly config?: readonly ConfigKeySpec[]
   readonly js: JsLinkage
-  readonly watchos?: WatchosContribution
-  readonly wearos?: WearosContribution
+  readonly watchos: WatchosContribution
+  readonly wearos: WearosContribution
   /** Values of the configuration the plugin's native sources read, in the generated constants file. */
   readonly constants?: readonly ConstantSpec[]
   /** Findings of `wear doctor`. */

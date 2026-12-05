@@ -41,6 +41,13 @@ A native handler, and the permission or manifest entry it needs, is generated on
 
 Turn off what the app does not use. The plugins are covered in [Plugins](plugins.md#capabilities).
 
+A plugin package outside the built-in table follows a rule of its own ([Plugin packages](plugins.md#plugin-packages)):
+
+1. Only the project's own `dependencies` are read; `devDependencies` and the dependencies of a dependency are not.
+2. A package adds nothing until `wear.config.json` turns it on by its exact name, `"plugins": { "<package>": { "enabled": true } }`; installing it is not enough.
+3. The CLI reads the package's `wear-plugin.json` as data and copies the files it names, which must lie inside the package. It runs no code of the package. The native sources and the Gradle libraries are code that runs when the app is built and when it runs: that is what a native plugin is, and turning it on is the decision to accept it.
+4. The descriptor has no field that reaches the engine, the network policy, the development channel or the release checks, and none for Gradle, XcodeGen or manifest text. Its handler is reached only through the bridge, like a built-in one.
+
 ## Health data on the stores
 
 Reading heart rate, steps, or energy makes the app a health and fitness app in both stores, whatever it does with the numbers. What to declare, in plain words:

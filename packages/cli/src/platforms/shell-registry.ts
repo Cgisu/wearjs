@@ -19,7 +19,10 @@ const KOTLIN_OBJECT = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.[A-Z][A-Za-z0-9_]*$
 
 /** The plugins the registry of a shell lists. */
 type RegistryPlugin = Pick<ResolvedPlugin, 'package'> & {
-  readonly descriptor: Pick<WearPluginDescriptor, 'name' | 'watchos' | 'wearos'>
+  readonly descriptor: Pick<WearPluginDescriptor, 'name'> & {
+    readonly watchos?: Partial<Pick<WearPluginDescriptor['watchos'], 'plugin' | 'launch'>>
+    readonly wearos?: Partial<Pick<WearPluginDescriptor['wearos'], 'plugin'>>
+  }
 }
 
 const checked = (pattern: RegExp, value: string, owner: RegistryPlugin, field: string): string => {

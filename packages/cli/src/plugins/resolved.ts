@@ -61,9 +61,10 @@ const PLUGIN_TOKENS: Readonly<Record<string, string>> = {
 }
 
 /**
- * A plugin source or test as it goes into a project: the line directives
- * applied with the plugin's own capabilities (`flags`), and the tokens
- * replaced.
+ * A plugin source or test as it goes into a project. A built-in plugin's
+ * file has its line directives applied with the plugin's own capabilities
+ * (`flags`), and its tokens replaced; any other plugin's file is copied as
+ * it is (discovery refuses one that holds the markup).
  */
 export const renderPluginFile = (
   plugin: ResolvedPlugin,
@@ -71,6 +72,7 @@ export const renderPluginFile = (
   flags: Readonly<Record<string, boolean>>,
 ): string => {
   const text = readPluginFile(plugin, from)
+  if (!plugin.firstParty) return text
   const tokens = Object.fromEntries(
     [...text.matchAll(TOKEN_PATTERN)]
       .map(match => match[1])

@@ -77,6 +77,7 @@ import {
 } from './wearos-phonelink'
 import { readNativeFile } from './native-files'
 import { readPluginFile, renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
+import { kotlinPackageOf } from '../plugins/third-party'
 import { cliVersion } from '../version'
 import type {
   ComponentSpec,
@@ -338,7 +339,11 @@ const queriesXml = (context: WhenContext): string => {
 }
 
 /** A service or receiver of a plugin, preceded by an empty line and its comment. */
-const componentXml = (component: ComponentSpec, config: WearConfig): string => {
+const componentXml = (
+  component: ComponentSpec,
+  config: WearConfig,
+  plugin: ResolvedPlugin,
+): string => {
   const children = [
     ...(component.intentFilters ?? []).map(
       filter =>
@@ -352,7 +357,7 @@ const componentXml = (component: ComponentSpec, config: WearConfig): string => {
     ),
     ...(component.properties ?? []).map(
       property =>
-        `      <property\n          android:name="${property.name}"\n          android:value="${xmlAttr(typeof property.value === 'string' ? property.value : configText(config, property.value))}" />\n`,
+        `      <property\n          android:name="${property.name}"\n          android:value="${xmlAttr(typeof property.value === 'string' ? property.value : configText(config, property.value, plugin))}" />\n`,
     ),
   ]
   return `\n${component.comment === undefined ? '' : xmlComment('    ', component.comment)}    <${component.kind}\n        android:name="${component.name}"\n        android:exported="${component.exported}"${
@@ -395,8 +400,8 @@ ${hasWearosFeature(context, 'backupExclusion') ? `      android:dataExtractionRu
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
-${entries('wearosComponents', context, descriptor => descriptor.wearos?.components)
-  .map(component => componentXml(component, context.config))
+${contributions('wearosComponents', context, descriptor => descriptor.wearos?.components)
+  .map(({ entry, plugin }) => componentXml(entry, context.config, plugin))
   .join('')}  </application>
 </manifest>
 `
@@ -433,6 +438,18 @@ const pluginDependencies = (context: WhenContext): string => {
   }
   return blocks.map(block => `${block.text}\n`).join('')
 }
+
+/** The Maven repositories the enabled plugins declare, each once, after the shell's two. */
+const pluginRepositories = (context: WhenContext): string =>
+  [
+    ...new Set(
+      entries('gradleRepositories', context, descriptor => descriptor.wearos?.repositories).map(
+        repository => repository.url,
+      ),
+    ),
+  ]
+    .map(url => `    maven { url '${url}' }\n`)
+    .join('')
 
 const GRADLE_VERSION = '8.7'
 
@@ -1003,29 +1020,36 @@ const pluginFiles = (
   icon: ReturnType<typeof resolveIcon>,
 ): GeneratedFile[] => {
   const context = whenContext(ctx)
-  const packagePath = SHELL_PACKAGE.replace(/\./g, '/')
+  // A built-in plugin's sources are in the shell's package; another
+  // plugin's are in the package each source declares.
   const copied =
-    (folder: string) =>
-    (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => ({
-      group: found.group,
-      files: [
-        {
-          path: `${folder}/${path.posix.basename(found.entry.from)}`,
-          content: renderPluginFile(
-            found.plugin,
-            found.entry.from,
-            pluginFlags(context.capabilities, found.plugin),
-          ),
-        },
-      ],
-    })
+    (root: string) =>
+    (found: Contribution<NativeFile>): { group: string; files: GeneratedFile[] } => {
+      const content = renderPluginFile(
+        found.plugin,
+        found.entry.from,
+        pluginFlags(context.capabilities, found.plugin),
+      )
+      const packageName = found.plugin.firstParty
+        ? SHELL_PACKAGE
+        : (kotlinPackageOf(content) ?? SHELL_PACKAGE)
+      return {
+        group: found.group,
+        files: [
+          {
+            path: `${root}/${packageName.replace(/\./g, '/')}/${path.posix.basename(found.entry.from)}`,
+            content,
+          },
+        ],
+      }
+    }
   const hostFiles = hostFeatureFiles(ctx, icon)
   return inListOrder('wearosFiles', [
     ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.sources).map(
-      copied(`app/src/main/java/${packagePath}`),
+      copied('app/src/main/java'),
     ),
     ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.tests).map(
-      copied(`app/src/test/java/${packagePath}`),
+      copied('app/src/test/java'),
     ),
     ...contributions('wearosFiles', context, descriptor => descriptor.wearos?.resources).map(
       found => ({
@@ -1077,7 +1101,7 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
-  }
+${pluginRepositories(context)}  }
 }
 rootProject.name = '${gradleProjectName(ctx.config.appName)}'
 include ':app'
@@ -1144,7 +1168,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           content: wearGeneratedKt(
             shellConstants(context.capabilities, ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
-              signInWithApple: ctx.config.watchos?.signInWithApple === true,
+              config: ctx.config,
             }),
           ),
         },
