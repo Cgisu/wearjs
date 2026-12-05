@@ -493,6 +493,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/core/devtools` declares the `test` event (`TestEvent`:
+  `{ type, at, run, part, of, text }`), a part of the result of a scenario
+  that `wear test --target` ran in the app, and `isTestEvent` checks one. The
+  inspector's session model knows the type and keeps it in its log without a
+  panel, and a session file without app data leaves it out.
 - `wear test --target watchos|wearos` runs each scenario on Node and then
   inside the app on a simulator or an emulator, through the reload of a
   development build that `wear dev --target` starts. The scenario, the

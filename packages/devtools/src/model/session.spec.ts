@@ -106,6 +106,15 @@ describe('connection and unknown events', () => {
     expect(session.snapshot.connection.hello).not.toHaveProperty('capabilities')
   })
 
+  it('knows a test event and keeps it in the log, with no panel of its own', () => {
+    const session = createSession()
+    const part = { type: 'test', run: 'r1', part: 0, of: 1, text: '{"status":"done"}', at: 1 }
+    session.push(part)
+    expect(session.snapshot.eventCount).toBe(1)
+    expect(session.snapshot.unknownEvents).toBe(0)
+    expect(session.events()).toEqual([part])
+  })
+
   it('counts and ignores events it does not know', () => {
     const session = createSession()
     session.push({ type: 'telemetry', at: 1 })

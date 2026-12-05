@@ -268,6 +268,23 @@ export interface ErrorEvent extends EventBase {
   bundleId?: string
 }
 
+/**
+ * A part of the result of a scenario that `wear test --target` ran inside the
+ * app (`testing/harness.js` of the CLI). The result is JSON text, posted in
+ * parts that fit a request body; the parts of one run share `run`.
+ */
+export interface TestEvent extends EventBase {
+  type: 'test'
+  /** The id of the run, made by the CLI for each scenario. */
+  run: string
+  /** The position of this part, from 0. */
+  part: number
+  /** How many parts the result has. */
+  of: number
+  /** This part of the result's JSON text. */
+  text: string
+}
+
 export type DevtoolsEvent =
   | HelloEvent
   | RenderEvent
@@ -280,6 +297,7 @@ export type DevtoolsEvent =
   | ErrorEvent
   | FailureTablesEvent
   | PluginAnswersEvent
+  | TestEvent
 
 export interface DispatchActionCommand {
   type: 'dispatchAction'
@@ -380,6 +398,20 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** True for any object with a string `type` and a numeric `at`; unknown types pass. */
 export function isDevtoolsEvent(value: unknown): value is DevtoolsEvent {
   return isRecord(value) && typeof value.type === 'string' && typeof value.at === 'number'
+}
+
+/** True for a `test` event whose fields have their types: a part of a test run's result. */
+export function isTestEvent(value: unknown): value is TestEvent {
+  return (
+    isDevtoolsEvent(value) &&
+    value.type === 'test' &&
+    typeof value.run === 'string' &&
+    Number.isInteger(value.part) &&
+    Number.isInteger(value.of) &&
+    (value.part as number) >= 0 &&
+    (value.part as number) < (value.of as number) &&
+    typeof value.text === 'string'
+  )
 }
 
 /** True for any object with a string `type`; unknown types pass. */

@@ -548,6 +548,11 @@ export function createSession(options: SessionOptions = {}): Session {
         case 'pluginAnswers':
           part = { answers: readAnswers(snapshot.answers, event as PluginAnswersEvent) }
           break
+        // A part of the result of a scenario run in the app (wear test
+        // --target): kept in the log, with no panel of its own.
+        case 'test':
+          part = {}
+          break
       }
     }
     update({
@@ -673,6 +678,7 @@ const KNOWN_TYPES = new Set([
   'error',
   'failureTables',
   'pluginAnswers',
+  'test',
 ])
 
 function isEventShape(value: unknown): value is { type: string; at: number } {

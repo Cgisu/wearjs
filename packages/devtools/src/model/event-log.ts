@@ -62,6 +62,9 @@ const bucketOf = (
       return { name: 'failureTables', limit: 1 }
     case 'pluginAnswers':
       return { name: 'pluginAnswers', limit: 1 }
+    // The parts of the results of scenarios run in the app.
+    case 'test':
+      return { name: 'test', limit: limits.console }
     default:
       return { name: 'unknown', limit: UNKNOWN_EVENT_LIMIT }
   }

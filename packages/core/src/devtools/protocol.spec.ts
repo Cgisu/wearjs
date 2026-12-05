@@ -1,4 +1,9 @@
-import { DEVTOOLS_PROTOCOL_VERSION, isDevtoolsCommand, isDevtoolsEvent } from './protocol'
+import {
+  DEVTOOLS_PROTOCOL_VERSION,
+  isDevtoolsCommand,
+  isDevtoolsEvent,
+  isTestEvent,
+} from './protocol'
 import type { DevtoolsCommand, DevtoolsEvent } from './protocol'
 
 describe('devtools protocol guards', () => {
@@ -60,11 +65,23 @@ describe('devtools protocol guards', () => {
       },
       { type: 'failureTables', tables: [], shell: [], plugins: ['Health'], platform: 'dev', at: 1 },
       { type: 'pluginAnswers', answers: [], refused: 'why', at: 1 },
+      { type: 'test', run: 'a1', part: 0, of: 1, text: '{"status":"done"}', at: 1 },
     ]
     commands.forEach(command => expect(isDevtoolsCommand(command)).toBe(true))
     events.forEach(event => expect(isDevtoolsEvent(event)).toBe(true))
     // Optional fields, new events and new commands: the protocol number stays.
     expect(DEVTOOLS_PROTOCOL_VERSION).toBe(1)
+  })
+
+  it('reads a test event only with its fields typed and its part within the parts', () => {
+    const event = { type: 'test', run: 'a1', part: 1, of: 2, text: 'x', at: 1 }
+    expect(isTestEvent(event)).toBe(true)
+    expect(isTestEvent({ ...event, part: 2 })).toBe(false)
+    expect(isTestEvent({ ...event, part: -1 })).toBe(false)
+    expect(isTestEvent({ ...event, of: 1.5 })).toBe(false)
+    expect(isTestEvent({ ...event, run: 1 })).toBe(false)
+    expect(isTestEvent({ ...event, text: undefined })).toBe(false)
+    expect(isTestEvent({ ...event, type: 'log' })).toBe(false)
   })
 
   it('rejects malformed commands', () => {

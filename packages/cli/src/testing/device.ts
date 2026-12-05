@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
+import { isTestEvent } from '@wearjs/core/devtools'
 import { startDevTarget, type DevTargetDeps } from '../commands/dev-target'
 import type { DevServer } from '../commands/dev'
 import { bundleIdLine } from '../commands/sync'
@@ -142,9 +143,9 @@ function followRun(
             })
             return
           }
-          if (item.type !== 'test' || item.run !== run || typeof item.text !== 'string') return
-          parts.set(Number(item.part), item.text)
-          const count = Number(item.of)
+          if (!isTestEvent(event) || event.run !== run) return
+          parts.set(event.part, event.text)
+          const count = event.of
           if (parts.size !== count) return
           const text = Array.from({ length: count }, (_, index) => parts.get(index) ?? '').join('')
           try {
