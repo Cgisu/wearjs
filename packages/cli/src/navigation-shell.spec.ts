@@ -83,11 +83,36 @@ describe('Wear OS stack mirroring', () => {
     expect(screen).toContain('import androidx.activity.compose.BackHandler')
     expect(screen).toContain('BackHandler(enabled = depth > 0) { model.send("__back") }')
     expect(screen).toContain('SwipeToDismissBox(')
-    expect(screen).toContain('onDismissed = { model.send("__back") }')
-    expect(screen).toContain('backgroundKey = depth - 1')
-    expect(screen).toContain('contentKey = depth')
-    expect(screen).toContain('hasBackground = depth > 0')
+    expect(screen).toContain(
+      'onDismissed = { if (open != null) model.closeSurface() else model.send("__back") }',
+    )
+    expect(screen).toContain('backgroundKey = if (open != null) depth else depth - 1')
+    expect(screen).toContain('contentKey = if (open != null) SurfaceKey(open.path) else depth')
+    expect(screen).toContain('hasBackground = open != null || depth > 0')
     expect(screen).toContain('model.levels.value.getOrNull(depth - 1)')
+  })
+
+  it('draws an open surface over the screen of the same level, closed by back and the swipe', () => {
+    const model = renderModelKt('com.example.a')
+    expect(screen).toContain('val open = model.surface.value?.takeIf { it.depth == depth }')
+    // The surface's back handler is composed after the screen's, inside the box.
+    const surface = screen.slice(screen.indexOf('private fun RenderSurface('))
+    expect(surface.indexOf('BackHandler { model.closeSurface() }')).toBeGreaterThan(0)
+    expect(screen.indexOf('BackHandler(enabled = depth > 0)')).toBeLessThan(
+      screen.indexOf('RenderSurface(open, model)'),
+    )
+    // Under the surface the box shows the same level, not the one below.
+    expect(screen).toContain('val level = if (isBackground && open == null) depth - 1 else depth')
+    // The model keeps the surface while the level's payloads hold its node,
+    // and a surface takes the primary action's button away from the screen.
+    expect(model).toContain('surface.value = surfaceAfter(surface.value, next)')
+    expect(model).toContain(
+      'if (incompatibleProtocol.value != null || surface.value != null) return false',
+    )
+    // Each node is composed with its identity path, the address of a surface.
+    expect(screen).toContain('LocalNodePath provides listOf(row.nodes.first().identity)')
+    expect(screen).toContain('LocalNodePath provides path + run.first().identity')
+    expect(screen).toContain('LocalNodePath provides path + identity')
   })
 
   it('keeps one list state per depth', () => {
@@ -104,7 +129,9 @@ describe('Wear OS stack mirroring', () => {
     expect(screen.match(/"__back"/g)).toHaveLength(2)
     // Every screen is drawn by one call, inside the stack.
     expect(screen.match(/RenderScreenList\(/g)).toHaveLength(2)
-    expect(screen).toContain('RenderScreenList(screen, model, listState, tagged = !isBackground)')
+    expect(screen).toContain(
+      'RenderScreenList(screen, model, listState, tagged = !isBackground && open == null)',
+    )
   })
 
   it('covers depth and the level cache in the parser tests', () => {

@@ -123,9 +123,9 @@ describe('node identity in the Wear OS screen', () => {
   it('composes chips, card runs and list entries in a card under their identities', () => {
     const chipFlow = between(kotlinScreen, 'private fun ChipFlow(', 'private fun SliderRow(')
     expect(chipFlow).toContain('key(identity) {')
-    expect(kotlinScreen).toContain(
-      'key(run.first().identity) { RenderRun(run, model, theme, renderId, place) }',
-    )
+    const nodes = between(kotlinScreen, 'private fun RenderNodes(', 'private fun StackGroup(')
+    expect(nodes).toContain('key(run.first().identity) {')
+    expect(nodes).toContain('RenderRun(run, model, theme, renderId, place)')
     expect(kotlinScreen).toContain('RenderNodes(identified(node.body), model, theme, renderId)')
     expect(kotlinScreen).toContain(
       'key(identities[index]) { ListEntryChip(node, entry, model, renderId) }',

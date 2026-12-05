@@ -405,6 +405,37 @@ class RenderTreeParseTest {
       ),
       screenRows(payload).map { it.identity },
     )
+
+    // A node is found by the identities from the body down to it, the
+    // address of a surface over the screen.
+    val volume = listOf("k:settings", "k:volume")
+    assertEquals(card.nodes[0], RenderModel.nodeAt(payload.body, volume))
+    assertEquals(BodyNode.Divider, RenderModel.nodeAt(payload.body, listOf("k:settings", "i:1")))
+    assertEquals("unkeyed", (RenderModel.nodeAt(payload.body, listOf("i:1")) as BodyNode.Text).value)
+    assertNull(RenderModel.nodeAt(payload.body, listOf("k:settings", "k:missing")))
+    assertNull(RenderModel.nodeAt(payload.body, listOf("k:start", "i:0")))
+    assertNull(RenderModel.nodeAt(payload.body, emptyList()))
+
+    // The surface stays open while the payloads of its level hold its node, and
+    // closes for another level or a payload without it; while it is open the
+    // screen's primary action does not run.
+    val model = RenderModel()
+    model.update(payload)
+    model.openSurface(volume)
+    assertEquals(OpenSurface(0, volume), model.surface.value)
+    assertFalse(model.runPrimaryAction())
+    model.update(parse(json))
+    assertEquals(OpenSurface(0, volume), model.surface.value)
+    model.update(parse(RenderTreeCases.minimal))
+    assertNull(model.surface.value)
+    model.update(payload)
+    model.openSurface(volume)
+    model.update(parse(RenderTreeCases.withRenderIdAndDepth))
+    assertNull(model.surface.value)
+    model.update(payload)
+    model.openSurface(volume)
+    model.closeSurface()
+    assertNull(model.surface.value)
   }
 
   @Test

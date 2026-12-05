@@ -588,6 +588,15 @@ object ImageSource {
   fun isValid(src: String): Boolean = rule.matches(src)
 }
 
+/**
+ * A surface the renderer draws over the screen of the level on top, for the
+ * node at [path] in the payloads of [depth]: the identities of the node and of
+ * the containers above it, from the screen's body down ([identified]). The
+ * script's stack does not change while it is open, and closing it sends no
+ * action.
+ */
+data class OpenSurface(val depth: Int, val path: List<String>)
+
 /** Observable state driving the Compose renderer, updated by WearRuntime. */
 class RenderModel {
   val payload = mutableStateOf<RenderPayload?>(null)
@@ -596,6 +605,19 @@ class RenderModel {
   var runtime: WearRuntime? = null
   /** Where each level's list is scrolled to; a plain object, never read by composition. */
   val scroll = WearScrollStore()
+  /** The surface open over the screen on top, if any; not part of the saved snapshot. */
+  val surface = mutableStateOf<OpenSurface?>(null)
+
+  /** Opens a surface for the node at [path] of the screen on top. Main thread. */
+  fun openSurface(path: List<String>) {
+    val shown = payload.value ?: return
+    surface.value = OpenSurface(shown.level, path)
+  }
+
+  /** Closes the open surface without an action. Main thread. */
+  fun closeSurface() {
+    surface.value = null
+  }
 
   /**
    * The payloads of the screens below the top one, ahead of the first render of
@@ -619,6 +641,7 @@ class RenderModel {
     scroll.forget(next.level)
     levels.value = RenderPayload.cacheLevels(levels.value, next)
     payload.value = next
+    surface.value = surfaceAfter(surface.value, next)
   }
 
   fun send(handlerId: String, value: String? = null, renderId: Int? = null) {
@@ -663,9 +686,12 @@ class RenderModel {
     incompatibleProtocol.value = "schema"
   }
 
-  /** Runs the shown screen's primary action; false when the screen has none or is not drawn. */
+  /**
+   * Runs the shown screen's primary action; false when the screen has none, is
+   * not drawn, or is covered by a surface.
+   */
   fun runPrimaryAction(): Boolean {
-    if (incompatibleProtocol.value != null) return false
+    if (incompatibleProtocol.value != null || surface.value != null) return false
     val shown = payload.value ?: return false
     val button = primaryActionOf(shown.body) ?: return false
     send(button.onTap, null, shown.renderId)
@@ -683,6 +709,38 @@ class RenderModel {
      */
     fun mismatchText(debuggable: Boolean, debugText: String): String =
       if (debuggable) debugText else CANNOT_START
+
+    /**
+     * The node at an identity path of [body] ([OpenSurface.path]): the child
+     * with the first identity, then, inside a container, its child with the
+     * next one. Null when a step finds no node.
+     */
+    fun nodeAt(body: List<KeyedNode>, path: List<String>): BodyNode? {
+      var children = body
+      var found: BodyNode? = null
+      for ((index, identity) in path.withIndex()) {
+        val node = identified(children).firstOrNull { it.identity == identity }?.node ?: return null
+        found = node
+        if (index < path.size - 1) children = childrenOf(node) ?: return null
+      }
+      return found
+    }
+
+    /** The body of a container node, or null for a node that holds none. */
+    fun childrenOf(node: BodyNode): List<KeyedNode>? = when (node) {
+      is BodyNode.Card -> node.body
+      is BodyNode.Stack -> node.body
+      is BodyNode.Row -> node.body
+      else -> null
+    }
+
+    /**
+     * The surface after [next] arrives: it stays open while the payloads of its
+     * level still hold its node, and closes for a payload of another level or
+     * one without the node.
+     */
+    fun surfaceAfter(open: OpenSurface?, next: RenderPayload): OpenSurface? =
+      open?.takeIf { it.depth == next.level && nodeAt(next.body, it.path) != null }
 
     /** The button marked as the primary action, also inside a card, a stack or a row. */
     fun primaryActionOf(body: List<KeyedNode>): BodyNode.Button? {

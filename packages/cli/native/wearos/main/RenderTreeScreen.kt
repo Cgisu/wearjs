@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -249,8 +251,12 @@ fun RenderTreeScreen(model: RenderModel) {
     return
   }
   val depth = payload.level
+  // A surface over this level's screen, opened by a node of the screen.
+  val open = model.surface.value?.takeIf { it.depth == depth }
 
-  // The JS stack owns navigation; the platform back gestures pop it.
+  // The JS stack owns navigation; the platform back gestures pop it. An open
+  // surface composes a handler of its own after this one, which takes the
+  // back press while the surface is open.
   BackHandler(enabled = depth > 0) { model.send("__back") }
   // One list state per depth: a covered screen keeps its scroll position and a
   // newly pushed one starts at the top. A level of a restored launch starts at
@@ -260,26 +266,60 @@ fun RenderTreeScreen(model: RenderModel) {
   val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
   listStates.keys.removeAll { it > depth }
   val background = model.levels.value.getOrNull(depth - 1) ?: payload
+  // With a surface open the surface is the content and this level's screen
+  // the background, under the key it has as content, so the swipe closes the
+  // surface and shows the same level. The keys tell the box which slot holds
+  // which, so remembered state moves with the screen
+  // (developer.android.com/reference/kotlin/androidx/wear/compose/material/SwipeToDismissBox.composable).
   SwipeToDismissBox(
-    onDismissed = { model.send("__back") },
-    backgroundKey = depth - 1,
-    contentKey = depth,
-    hasBackground = depth > 0,
+    onDismissed = { if (open != null) model.closeSurface() else model.send("__back") },
+    backgroundKey = if (open != null) depth else depth - 1,
+    contentKey = if (open != null) SurfaceKey(open.path) else depth,
+    hasBackground = open != null || depth > 0,
   ) { isBackground ->
-    val level = if (isBackground) depth - 1 else depth
-    val screen = if (isBackground) background else payload
-    val listState = listStates.getOrPut(level) {
-      val saved = model.scroll.take(level, listItemCount(screen))
-      if (saved == null) ScalingLazyListState() else ScalingLazyListState(saved.index, saved.offset)
+    if (open != null && !isBackground) {
+      RenderSurface(open, model)
+    } else {
+      val level = if (isBackground && open == null) depth - 1 else depth
+      val screen = if (level == depth) payload else background
+      val listState = listStates.getOrPut(level) {
+        val saved = model.scroll.take(level, listItemCount(screen))
+        if (saved == null) ScalingLazyListState() else ScalingLazyListState(saved.index, saved.offset)
+      }
+      // Recorded outside composition: reading the state in a flow does not
+      // recompose the screen as the list scrolls.
+      LaunchedEffect(listState, level) {
+        snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
+          .collect { model.scroll.record(level, it) }
+      }
+      // The screen under an open surface is not the one tests address.
+      RenderScreenList(screen, model, listState, tagged = !isBackground && open == null)
     }
-    // Recorded outside composition: reading the state in a flow does not
-    // recompose the screen as the list scrolls.
-    LaunchedEffect(listState, level) {
-      snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
-        .collect { model.scroll.record(level, it) }
-    }
-    RenderScreenList(screen, model, listState, tagged = !isBackground)
   }
+}
+
+/** The key of an open surface in the swipe box, apart from the depths that key the screens. */
+private data class SurfaceKey(val path: List<String>)
+
+/**
+ * The identities from the screen's body down to the node being composed
+ * ([OpenSurface.path]); a node that opens a surface passes it to the model.
+ */
+private val LocalNodePath = staticCompositionLocalOf { emptyList<String>() }
+
+/**
+ * The surface open over the screen, with a back handler composed after the
+ * screen's, so the back press closes the surface (BackHandler: "the one that
+ * is composed last among all enabled handlers will be invoked",
+ * developer.android.com/reference/kotlin/androidx/activity/compose/BackHandler.composable).
+ * It is drawn for the node at its path in the latest payload of the level; a
+ * node without a surface of its own closes it.
+ */
+@Composable
+private fun RenderSurface(open: OpenSurface, model: RenderModel) {
+  BackHandler { model.closeSurface() }
+  // No node draws a surface of its own yet.
+  LaunchedEffect(open) { model.closeSurface() }
 }
 
 /**
@@ -372,7 +412,9 @@ private fun RenderScreenList(
             // list scales and scrolls each entry on its own, and rotary input
             // and the saved scroll position count entries.
             is ScreenRow.Entry -> ListEntryChip(row.list, row.entry, model, renderId)
-            is ScreenRow.Run -> RenderRun(row.nodes, model, theme, renderId)
+            is ScreenRow.Run -> CompositionLocalProvider(
+              LocalNodePath provides listOf(row.nodes.first().identity),
+            ) { RenderRun(row.nodes, model, theme, renderId) }
           }
         }
       }
@@ -622,8 +664,13 @@ private fun RenderNodes(
   renderId: Int?,
   place: NodePlace = FullWidth,
 ) {
+  val path = LocalNodePath.current
   chipRuns(nodes).forEach { run ->
-    key(run.first().identity) { RenderRun(run, model, theme, renderId, place) }
+    key(run.first().identity) {
+      CompositionLocalProvider(LocalNodePath provides path + run.first().identity) {
+        RenderRun(run, model, theme, renderId, place)
+      }
+    }
   }
 }
 
@@ -689,6 +736,7 @@ private fun RowGroup(
   )
   val gap = with(LocalDensity.current) { gapDp(node.gap).roundToPx() }
   val merged = if (sendsActions(node)) Modifier else Modifier.semantics(mergeDescendants = true) {}
+  val path = LocalNodePath.current
   Layout(
     content = {
       children.forEach { (identity, child) ->
@@ -696,7 +744,9 @@ private fun RowGroup(
           if (child is BodyNode.Spacer) {
             Box(Modifier.layoutId(ROW_SPACER))
           } else {
-            Box { RenderNodeContent(child, model, theme, renderId, place) }
+            CompositionLocalProvider(LocalNodePath provides path + identity) {
+              Box { RenderNodeContent(child, model, theme, renderId, place) }
+            }
           }
         }
       }
