@@ -19,6 +19,7 @@ import { getPlatformDefinition } from '../platforms'
 import { resolveCapabilities } from '../platforms/capabilities'
 import type { ShellCapabilities } from '../platforms/capabilities'
 import { discoverPlugins } from '../plugins/discover'
+import { updateLock } from '../plugins/lock'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
 import { applyShell, writeIfChanged } from './shell'
 
@@ -38,6 +39,11 @@ export interface SyncResult {
    * platform of one sync.
    */
   engineWarnings?: string[]
+  /**
+   * The lines `wear-plugins.lock.json` gained (`+ …`) and lost (`- …`); the
+   * same for every platform of one sync.
+   */
+  lockChanges?: string[]
 }
 
 /** The file names an app entry can have, in the order they are looked for. */
@@ -359,6 +365,8 @@ export function syncProject(
   }
   const engineWarnings = findings.map(formatEngineFinding)
   const appJs = build.code
+  // What the enabled plugins from other packages add, recorded for review.
+  const lockChanges = updateLock(projectDir)
 
   const results: SyncResult[] = []
   for (const name of targets) {
@@ -379,6 +387,7 @@ export function syncProject(
       assets: { count: assets.files.length, bytes: assets.bytes, skipped: assets.skipped },
       shellWarnings: shell.warnings,
       engineWarnings,
+      lockChanges,
     })
   }
   return results

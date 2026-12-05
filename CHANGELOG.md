@@ -480,6 +480,22 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear-plugins.lock.json`: `wear sync` records in the project what the
+  enabled plugins from packages outside the built-in table can add (the
+  version, permissions, features, queries, services and receivers,
+  dependencies, repositories, `Info.plist` keys, background modes,
+  entitlements, privacy reasons and the SHA-256 of each file) and prints each
+  line it adds or removes. `wear sync --check` reports a record that would
+  change, `wear build --release` stops on one and on a record git does not
+  track, and `wear doctor` reports `plugins-lock-stale` and
+  `plugins-lock-untracked`. `wear doctor` also notes a plugin package that is
+  installed and not turned on (`plugin-not-enabled-<package>`), warns about a
+  built-in plugin package listed only in `devDependencies`
+  (`plugin-in-dev-dependencies-<name>`), reports a
+  plugin package that cannot be read (`plugins-invalid`), and reports the
+  findings a plugin's descriptor declares, with the package in their id. A
+  project with built-in plugins only has no lock file. Migration for an app
+  that enables such a plugin: commit the file after `wear sync`.
 - Plugin packages outside the built-in table. A package in the project's
   `dependencies` whose `package.json` names a `wear-plugin.json` is a plugin
   the project can turn on with `"plugins": { "<package>": { "enabled": true } }`

@@ -47,6 +47,7 @@ A plugin package outside the built-in table follows a rule of its own ([Plugin p
 2. A package adds nothing until `wear.config.json` turns it on by its exact name, `"plugins": { "<package>": { "enabled": true } }`; installing it is not enough.
 3. The CLI reads the package's `wear-plugin.json` as data and copies the files it names, which must lie inside the package. It runs no code of the package. The native sources and the Gradle libraries are code that runs when the app is built and when it runs: that is what a native plugin is, and turning it on is the decision to accept it.
 4. The descriptor has no field that reaches the engine, the network policy, the development channel or the release checks, and none for Gradle, XcodeGen or manifest text. Its handler is reached only through the bridge, like a built-in one.
+5. What an enabled package adds is recorded in `wear-plugins.lock.json`, a file to commit, with the SHA-256 of each of its files. `wear sync` prints each change of the record, `wear sync --check` reports one, and `wear build --release` stops while the record is out of date or git does not track it ([The lock file](plugins.md#the-lock-file)).
 
 ## Health data on the stores
 
@@ -117,6 +118,12 @@ network.allow is not set, so release builds can reach any HTTPS host.
 | `network-allow-missing`                       | warning | `network.allow` is absent or empty.                                                                                                                                        |
 | `network-allow-broad`                         | warning | An entry is a wildcard whose suffix has fewer than two labels (`*.com`).                                                                                                   |
 | `capability-without-plugin-<name>`            | problem | A capability is explicitly `true` and its plugin package is not in `dependencies` (one listed only in `devDependencies` counts as missing); `wear sync` stops on it.       |
+| `plugin-in-dev-dependencies-<name>`           | warning | A built-in plugin package is listed only in `devDependencies`, where `wear sync` does not read plugins, and no capability of it is set to `true`.                          |
+| `plugin-not-enabled-<package>`                | note    | A plugin package outside the built-in table is a dependency and `plugins` does not turn it on; it adds no native code.                                                     |
+| `plugins-invalid`                             | problem | A plugin package of the dependencies cannot be read or breaks a rule of its descriptor; `wear sync` stops on it.                                                           |
+| `plugins-lock-stale`                          | problem | `wear-plugins.lock.json` does not record what the enabled plugins from other packages add; `wear build --release` stops on it.                                             |
+| `plugins-lock-untracked`                      | warning | `wear-plugins.lock.json` exists and git does not track it.                                                                                                                 |
+| `<package>:<id>`                              | as set  | A finding a plugin from another package declares in its descriptor, while its condition holds.                                                                             |
 | `plugin-without-capability-<name>`            | problem | The plugin package is a dependency and its capability is off (an explicit `false`, or the default for `health`, `secureStorage`, `phoneLink` and `notifications`).         |
 | `health-store-declarations`                   | note    | `capabilities.health` is on.                                                                                                                                               |
 | `health-needs-team`                           | warning | `capabilities.health` is on, `platforms/watchos` exists and `watchos.teamId` is not set.                                                                                   |

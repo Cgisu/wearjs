@@ -11,4 +11,6 @@ publishes: `wear-plugin.json`, one Swift and one Kotlin handler under
 ```
 
 and builds the generated shells, so the path for such packages is compiled
-on each platform. `Echo.say({ text })` answers `{ text }`.
+on each platform. The sync writes `wear-plugins.lock.json` into the project,
+which lists the plugin's one permission, its one library and the SHA-256 of
+its two sources. `Echo.say({ text })` answers `{ text }`.

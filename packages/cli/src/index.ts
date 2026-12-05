@@ -88,6 +88,10 @@ const warnSkippedImages = (results: SyncResult[]): void => {
   if (skipped.length > 0) {
     log.warn(`not copied from the assets folder:\n  ${skipped.join('\n  ')}`)
   }
+  const lock = results[0]?.lockChanges ?? []
+  if (lock.length > 0) {
+    log.info(`wear-plugins.lock.json changed:\n  ${lock.join('\n  ')}`)
+  }
   for (const warning of results[0]?.engineWarnings ?? []) {
     log.warn(warning)
   }

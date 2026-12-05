@@ -167,6 +167,8 @@ jobs:
           node $GITHUB_WORKSPACE/.github/fixtures/third-party-plugin/enable.mjs
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
+          # The sync wrote wear-plugins.lock.json; the check finds it current.
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync --check
           cd platforms/wearos
           gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon

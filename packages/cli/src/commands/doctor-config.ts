@@ -17,6 +17,10 @@ import {
 import type { EmbeddedDescriptor } from '../plugins/builtin'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
+import { holds, ownCapability } from '../plugins/contributions'
+import { discoverPlugins, InstallError } from '../plugins/discover'
+import { LOCK_FILE, lockIsStale } from '../plugins/lock'
+import type { ResolvedPlugin } from '../plugins/resolved'
 import { cliVersion as runningCliVersion } from '../version'
 import { firstPartyRange } from './init'
 import { parseVersion } from './shell'
@@ -105,6 +109,12 @@ export interface ReviewInput {
    * listed in; any other name is edited under `dependencies`.
    */
   devDependencies?: readonly string[]
+  /** The project's plugins as `wear sync` reads them; undefined when they were not read. */
+  plugins?: readonly ResolvedPlugin[]
+  /** Why the plugins could not be read, when that is so. */
+  pluginsProblem?: string
+  /** Whether `wear-plugins.lock.json` exists, and whether it differs from what the plugins call for. */
+  pluginLock?: { readonly exists: boolean; readonly stale: boolean }
 }
 
 /** The documentation the code cites for `ITSAppUsesNonExemptEncryption`. */
@@ -346,6 +356,14 @@ export function reviewConfig(input: ReviewInput): Finding[] {
           [{ path: ['capabilities', capability], value: true }],
         )
       }
+      if (devOnly.has(pkg) && explicit === undefined) {
+        add(
+          `plugin-in-dev-dependencies-${key}`,
+          'warning',
+          `${pkg} is in devDependencies, where "wear sync" does not read plugins, so the app has no native code of it and its calls fail on a watch.`,
+          `Move ${pkg} to "dependencies" in package.json.`,
+        )
+      }
     }
     if (
       STORAGE_PACKAGE !== undefined &&
@@ -427,6 +445,66 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'watchos.signInWithApple is true but capabilities.signIn is off, so the entitlement is not added.',
       'Set "capabilities.signIn" to true in wear.config.json and run "wear sync", or remove "watchos.signInWithApple".',
       ['watchos', 'signInWithApple'],
+    )
+  }
+
+  // Plugins from other packages: the app's word, the descriptors' own
+  // findings, and the record of what they add.
+  if (input.pluginsProblem !== undefined) {
+    add(
+      'plugins-invalid',
+      'problem',
+      input.pluginsProblem,
+      'Correct or remove the plugin package; "wear sync" stops on it.',
+    )
+  }
+  const plugins = input.plugins ?? []
+  const pluginCapabilities = resolveCapabilities(config, plugins)
+  for (const plugin of plugins) {
+    const on = pluginCapabilities[ownCapability(plugin)]
+    if (!plugin.firstParty && !on) {
+      add(
+        `plugin-not-enabled-${plugin.package}`,
+        'note',
+        `${plugin.package} is a plugin package in the dependencies and "plugins" does not turn it on, so it adds no native code to the app.`,
+        `To use its native half, set "plugins": { "${plugin.package}": { "enabled": true } } in wear.config.json; to use its JavaScript only, leave it off.`,
+        ['plugins', plugin.package],
+      )
+    }
+    if (!on) continue
+    for (const rule of plugin.descriptor.doctor ?? []) {
+      if (!holds(rule.when, { capabilities: pluginCapabilities, config, plugins }, plugin)) continue
+      add(
+        plugin.firstParty ? rule.id : `${plugin.package}:${rule.id}`,
+        rule.level,
+        rule.message,
+        rule.fix,
+        rule.path === undefined
+          ? undefined
+          : plugin.firstParty
+            ? rule.path.split('.')
+            : ['plugins', plugin.package, rule.path],
+      )
+    }
+  }
+  if (input.pluginLock?.stale) {
+    add(
+      'plugins-lock-stale',
+      'problem',
+      `${LOCK_FILE} does not record what the enabled plugins from other packages add, so "wear build --release" stops.`,
+      'Run "wear sync", review the change of the file and commit it.',
+    )
+  }
+  if (
+    input.pluginLock?.exists &&
+    trackedFiles !== undefined &&
+    !trackedFiles.some(file => file.replace(/\\/g, '/') === LOCK_FILE)
+  ) {
+    add(
+      'plugins-lock-untracked',
+      'warning',
+      `git does not track ${LOCK_FILE}, the record of what the plugins from other packages add.`,
+      `Commit ${LOCK_FILE}, so a change of a plugin's permissions or files shows in review.`,
     )
   }
 
@@ -634,6 +712,22 @@ export function reviewProject(
   }
   const raw: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
   const sections = readDependencySections(projectDir)
+  let plugins: ResolvedPlugin[] | undefined
+  let pluginsProblem: string | undefined
+  let pluginLock: { exists: boolean; stale: boolean } | undefined
+  try {
+    plugins = discoverPlugins(projectDir)
+    pluginLock = {
+      exists: fs.existsSync(path.join(projectDir, LOCK_FILE)),
+      stale: lockIsStale(projectDir),
+    }
+  } catch (error) {
+    // A package that is not installed, or of another release, is the version
+    // findings' subject; a package that is, and breaks a rule, is this one.
+    if (!(error instanceof InstallError)) {
+      pluginsProblem = error instanceof Error ? error.message : String(error)
+    }
+  }
   return {
     state: 'reviewed',
     findings: reviewConfig({
@@ -649,6 +743,9 @@ export function reviewProject(
         message: describeUnknownKey(unknown),
         path: unknown.keys,
       })),
+      ...(plugins === undefined ? {} : { plugins }),
+      ...(pluginsProblem === undefined ? {} : { pluginsProblem }),
+      ...(pluginLock === undefined ? {} : { pluginLock }),
     }),
   }
 }

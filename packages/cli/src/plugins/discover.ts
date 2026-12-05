@@ -24,6 +24,18 @@ import { checkDescriptor, DescriptorError } from './validate'
  * word (`capabilities`, `plugins`).
  */
 
+/**
+ * A plugin package the project lists that is not installed, or not of the
+ * CLI's release: the package manager's work, which `wear doctor` reports
+ * through its version findings.
+ */
+export class InstallError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InstallError'
+  }
+}
+
 /** The largest descriptor file the CLI reads. */
 export const MAX_DESCRIPTOR_BYTES = 256 * 1024
 
@@ -164,20 +176,20 @@ export function discoverPlugins(
     name => !(BUILTIN_PACKAGES as readonly string[]).includes(name),
   )
   if (builtin.length > 0 && !hasNodeModules(projectDir)) {
-    throw new Error(
+    throw new InstallError(
       `The project's dependencies are not installed in a node_modules folder, so the plugins ${builtin.join(', ')} cannot be read. Run the package manager's install; an install without node_modules (Plug'n'Play) is not supported.`,
     )
   }
   const firstParty = builtin.map(name => {
     const found = resolvePackage(name, projectDir)
     if (found === undefined) {
-      throw new Error(
+      throw new InstallError(
         `${name} is in package.json but not installed. Run the package manager's install.`,
       )
     }
     const installed = typeof found.manifest.version === 'string' ? found.manifest.version : '?'
     if (!sameRelease(installed, version)) {
-      throw new Error(
+      throw new InstallError(
         `${name}@${installed} is installed, and this CLI is ${version}: the plugin's native code and the shell would not match. Install one version of every @wearjs package: npm install ${name}@${version}`,
       )
     }

@@ -1,6 +1,10 @@
+import * as fs from 'fs'
+import * as path from 'path'
 import type { Message } from 'esbuild'
+import { CONFIG_FILE } from '../config'
 import { enginesFor } from '../engine-facts'
 import type { EngineFinding, EngineName } from '../engine-facts'
+import { lockIsStale, LOCK_FILE } from '../plugins/lock'
 import { addedPlatforms } from './add'
 import { buildDeviceBundleDetailed } from './sync'
 import type { DeviceBundleBuild } from './sync'
@@ -8,7 +12,8 @@ import type { DeviceBundleBuild } from './sync'
 /**
  * `wear sync --check`: build the bundle `wear sync` would write, through the
  * same stages, and report what the bundler found, what the engines of the
- * added platforms lack, and the classes the lowering cannot keep, instead of
+ * added platforms lack, the classes the lowering cannot keep, and a
+ * `wear-plugins.lock.json` that `wear sync` would change, instead of
  * writing it. Nothing in the project changes
  * and no platform has to exist.
  */
@@ -85,6 +90,28 @@ export type BundleBuilder = (
 const problemFromFinding = ({ level: _level, ...problem }: EngineFinding): BundleProblem => problem
 
 /**
+ * The record of the plugins from other packages, which "wear sync" would
+ * rewrite, as an error; none for a project without `wear.config.json`, whose
+ * bundle the check builds all the same. A plugin package that cannot be read
+ * is an error too, as it stops the sync.
+ */
+const lockProblems = (projectDir: string): BundleProblem[] => {
+  if (!fs.existsSync(path.join(projectDir, CONFIG_FILE))) return []
+  try {
+    return lockIsStale(projectDir)
+      ? [
+          {
+            message: `${LOCK_FILE} does not record what the enabled plugins from other packages add: run "wear sync" and review the change.`,
+            file: LOCK_FILE,
+          },
+        ]
+      : []
+  } catch (error) {
+    return [{ message: error instanceof Error ? error.message : String(error) }]
+  }
+}
+
+/**
  * Build the device bundle and collect its errors and warnings, with the
  * engine check for the platforms the project has added. An error that is not
  * the bundler's (no app entry, two entries, an invalid `wear.config.json`) is
@@ -101,8 +128,12 @@ export function checkBundle(
       engines: enginesFor(addedPlatforms(projectDir)),
     })
     const engine = result.engine ?? []
+    const lock = lockProblems(projectDir)
     return {
-      errors: engine.filter(finding => finding.level === 'error').map(problemFromFinding),
+      errors: [
+        ...engine.filter(finding => finding.level === 'error').map(problemFromFinding),
+        ...lock,
+      ],
       warnings: [
         ...(result.warnings ?? []).map(problemFromMessage),
         ...engine.filter(finding => finding.level === 'warning').map(problemFromFinding),

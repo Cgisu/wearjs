@@ -1,3 +1,7 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { gitTrackedFiles } from './doctor-config'
+import { LOCK_FILE, lockIsStale } from '../plugins/lock'
 import { syncProject, type SyncResult } from './sync'
 import {
   buildPlatform,
@@ -23,6 +27,27 @@ export interface BuildResult {
 }
 
 /**
+ * A release build ships what the lock file of the plugins from other
+ * packages records: it stops when the file would change, or when git does not
+ * track it in a git repository, so a reviewer saw every addition.
+ */
+export function requireCurrentLock(projectDir: string): void {
+  if (lockIsStale(projectDir)) {
+    throw new Error(
+      `${LOCK_FILE} does not record what the enabled plugins from other packages add. Run "wear sync", review the change, commit the file and build again.`,
+    )
+  }
+  const tracked = gitTrackedFiles(projectDir)
+  if (
+    tracked !== undefined &&
+    fs.existsSync(path.join(projectDir, LOCK_FILE)) &&
+    !tracked.includes(LOCK_FILE)
+  ) {
+    throw new Error(`git does not track ${LOCK_FILE}. Commit it and build again.`)
+  }
+}
+
+/**
  * `wear build`: sync the project, then run the vendor build. With `release`
  * the bundle is the production one and the build ends in a store artifact;
  * a development bundle or a development-device build cannot be one.
@@ -43,6 +68,7 @@ export async function runBuild(
       '--release cannot be combined with --dev: a store build must not carry developer-tools hooks.',
     )
   }
+  if (options.release) requireCurrentLock(projectDir)
   const synced = syncProject(projectDir, platform, { dev: options.dev })
   const executed = await buildPlatform(projectDir, platform, deps, {
     device: options.device,
