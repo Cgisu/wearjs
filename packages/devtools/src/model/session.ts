@@ -553,6 +553,12 @@ export function createSession(options: SessionOptions = {}): Session {
         case 'test':
           part = {}
           break
+        // A record of a recording (wear dev --record): the dev server keeps
+        // these out of a session, so one arrives only from another source.
+        // Kept in the log, with no panel of its own.
+        case 'record':
+          part = {}
+          break
       }
     }
     update({
@@ -679,6 +685,7 @@ const KNOWN_TYPES = new Set([
   'failureTables',
   'pluginAnswers',
   'test',
+  'record',
 ])
 
 function isEventShape(value: unknown): value is { type: string; at: number } {

@@ -115,6 +115,15 @@ describe('connection and unknown events', () => {
     expect(session.events()).toEqual([part])
   })
 
+  it('knows a record event and keeps it in the log, with no panel of its own', () => {
+    const session = createSession()
+    const record = { type: 'record', seq: 0, text: '{"format":1}', at: 1 }
+    session.push(record)
+    expect(session.snapshot.eventCount).toBe(1)
+    expect(session.snapshot.unknownEvents).toBe(0)
+    expect(session.events()).toEqual([record])
+  })
+
   it('counts and ignores events it does not know', () => {
     const session = createSession()
     session.push({ type: 'telemetry', at: 1 })

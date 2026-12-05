@@ -65,6 +65,9 @@ const bucketOf = (
     // The parts of the results of scenarios run in the app.
     case 'test':
       return { name: 'test', limit: limits.console }
+    // The records of a recording, which a dev server keeps out of a session.
+    case 'record':
+      return { name: 'record', limit: limits.console }
     default:
       return { name: 'unknown', limit: UNKNOWN_EVENT_LIMIT }
   }

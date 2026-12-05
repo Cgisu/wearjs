@@ -537,6 +537,9 @@ describe('session files', () => {
     // A part of a scenario's result holds its screens and calls: left out too.
     const result = { type: 'test', run: 'r1', part: 0, of: 1, text: `{"title":"${SECRET}"}`, at: 2 }
     expect(withoutAppData([tables, result])).toEqual([tables])
+    // A record of a recording holds the answers the app received: left out too.
+    const record = { type: 'record', seq: 1, text: `{"enter":["s:${SECRET}"]}`, at: 2 }
+    expect(withoutAppData([tables, record])).toEqual([tables])
     const session = createSession()
     session.pushAll([tables, answers, { ...answers, at: 4 }])
     expect(session.events().map(event => [event.type, event.at])).toEqual([
@@ -946,6 +949,7 @@ describe('a rule for every field of the protocol', () => {
         'failureTables',
         'pluginAnswers',
         'test',
+        'record',
       ]),
     )
   })

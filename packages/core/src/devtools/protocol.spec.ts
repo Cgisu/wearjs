@@ -2,6 +2,7 @@ import {
   DEVTOOLS_PROTOCOL_VERSION,
   isDevtoolsCommand,
   isDevtoolsEvent,
+  isRecordEvent,
   isTestEvent,
 } from './protocol'
 import type { DevtoolsCommand, DevtoolsEvent } from './protocol'
@@ -66,6 +67,7 @@ describe('devtools protocol guards', () => {
       { type: 'failureTables', tables: [], shell: [], plugins: ['Health'], platform: 'dev', at: 1 },
       { type: 'pluginAnswers', answers: [], refused: 'why', at: 1 },
       { type: 'test', run: 'a1', part: 0, of: 1, text: '{"status":"done"}', at: 1 },
+      { type: 'record', seq: 3, text: '{"n":2}', at: 1 },
     ]
     commands.forEach(command => expect(isDevtoolsCommand(command)).toBe(true))
     events.forEach(event => expect(isDevtoolsEvent(event)).toBe(true))
@@ -82,6 +84,21 @@ describe('devtools protocol guards', () => {
     expect(isTestEvent({ ...event, run: 1 })).toBe(false)
     expect(isTestEvent({ ...event, text: undefined })).toBe(false)
     expect(isTestEvent({ ...event, type: 'log' })).toBe(false)
+  })
+
+  it('reads a record event whole or as a part within its parts', () => {
+    const whole = { type: 'record', seq: 0, text: '{"format":1}', at: 1 }
+    expect(isRecordEvent(whole)).toBe(true)
+    const part = { ...whole, seq: 4, part: 1, of: 2 }
+    expect(isRecordEvent(part)).toBe(true)
+    expect(isRecordEvent({ ...part, part: 2 })).toBe(false)
+    expect(isRecordEvent({ ...part, part: -1 })).toBe(false)
+    expect(isRecordEvent({ ...whole, part: 0 })).toBe(false)
+    expect(isRecordEvent({ ...whole, of: 1 })).toBe(false)
+    expect(isRecordEvent({ ...whole, seq: -1 })).toBe(false)
+    expect(isRecordEvent({ ...whole, seq: 1.5 })).toBe(false)
+    expect(isRecordEvent({ ...whole, text: 3 })).toBe(false)
+    expect(isRecordEvent({ ...whole, type: 'test' })).toBe(false)
   })
 
   it('rejects malformed commands', () => {

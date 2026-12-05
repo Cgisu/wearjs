@@ -432,9 +432,14 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
  * answers the tools give to plugin calls, with the values typed for their
  * messages: a shape of them would show answers nobody set. `test` holds, as
  * text, the transcript of a scenario that `wear test --target` ran in the
- * app: its screens, calls and console lines.
+ * app: its screens, calls and console lines. `record` holds a record of a
+ * recording, with the answers and events the app received.
  */
-export const LEFT_OUT_EVENT_TYPES: ReadonlySet<string> = new Set(['pluginAnswers', 'test'])
+export const LEFT_OUT_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'pluginAnswers',
+  'test',
+  'record',
+])
 
 /**
  * A request URL without the app's data: the scheme, host, port and path stay;
@@ -560,7 +565,8 @@ function redactEvent(
  *   method, the scheme, host and path, the status, the sizes, the timings,
  *   the failure message and code, and the policy's reason stay.
  * - `pluginAnswers`, the answers the tools give to plugin calls, is left out,
- *   and so is `test`, a part of the result of a scenario run in the app.
+ *   and so are `test`, a part of the result of a scenario run in the app,
+ *   and `record`, a record of a recording.
  * - `hello`, `log`, `error` and `failureTables` stay as they are: log text,
  *   error messages and failure messages are the developer's own diagnostics,
  *   and the failure tables are part of the app's plugins.

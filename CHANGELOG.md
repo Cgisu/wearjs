@@ -493,6 +493,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/core/devtools` declares the `record` event (`RecordEvent`:
+  `{ type, at, seq, part?, of?, text }`), a record of a recording of a
+  development script, whole or in parts, and `isRecordEvent` checks one. The
+  inspector's session model knows the type and keeps it in its log without a
+  panel, and a session file without app data leaves it out.
 - `@wearjs/core/devtools` declares the `test` event (`TestEvent`:
   `{ type, at, run, part, of, text }`), a part of the result of a scenario
   that `wear test --target` ran in the app, and `isTestEvent` checks one. The

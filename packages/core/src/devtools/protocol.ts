@@ -285,6 +285,26 @@ export interface TestEvent extends EventBase {
   text: string
 }
 
+/**
+ * A record of a recording that `wear dev --record` makes of a development
+ * script (`testing/recorder.js` of the CLI): the header (`seq` 0) or the
+ * record of one entry of the script, as JSON text. `seq` counts the records
+ * of one script start; a long record is posted in parts (`part`, `of`) that
+ * share its `seq`. The dev server writes them to the recording's folder and
+ * keeps them out of the session's events.
+ */
+export interface RecordEvent extends EventBase {
+  type: 'record'
+  /** The position of the record in the recording, from 0 (the header). */
+  seq: number
+  /** The position of this part, from 0, when the record is posted in parts. */
+  part?: number
+  /** How many parts the record has, when it is posted in parts. */
+  of?: number
+  /** The record's JSON text, or this part of it. */
+  text: string
+}
+
 export type DevtoolsEvent =
   | HelloEvent
   | RenderEvent
@@ -298,6 +318,7 @@ export type DevtoolsEvent =
   | FailureTablesEvent
   | PluginAnswersEvent
   | TestEvent
+  | RecordEvent
 
 export interface DispatchActionCommand {
   type: 'dispatchAction'
@@ -411,6 +432,31 @@ export function isTestEvent(value: unknown): value is TestEvent {
     (value.part as number) >= 0 &&
     (value.part as number) < (value.of as number) &&
     typeof value.text === 'string'
+  )
+}
+
+/**
+ * True for a `record` event whose fields have their types: a record of a
+ * recording, whole, or a part of one within its parts.
+ */
+export function isRecordEvent(value: unknown): value is RecordEvent {
+  if (
+    !isDevtoolsEvent(value) ||
+    value.type !== 'record' ||
+    !Number.isInteger(value.seq) ||
+    (value.seq as number) < 0 ||
+    typeof value.text !== 'string'
+  ) {
+    return false
+  }
+  if (value.part === undefined && value.of === undefined) {
+    return true
+  }
+  return (
+    Number.isInteger(value.part) &&
+    Number.isInteger(value.of) &&
+    (value.part as number) >= 0 &&
+    (value.part as number) < (value.of as number)
   )
 }
 
