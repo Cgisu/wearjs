@@ -20,7 +20,7 @@ import {
 
 /**
  * The conformance runs in QuickJS, the watchOS engine: the harness
- * (`packages/cli/conformance/quickjs/harness.c`) is built with the shell's
+ * (`packages/cli/testing/quickjs/harness.c`) is built with the shell's
  * shim and the vendored engine, unoptimised (as a debug build compiles the
  * engine) and optimised, and runs every run folder on a thread with the
  * shell's stack. Each transcript must equal the one stored from the Node
@@ -76,7 +76,7 @@ describe('engine conformance in QuickJS', () => {
       buildQuickJsProgram({
         dir: work,
         binary,
-        program: [path.join(CONFORMANCE, 'quickjs', 'harness.c')],
+        program: [path.join(ROOT, 'packages', 'cli', 'testing', 'quickjs', 'harness.c')],
         flags,
       })
       const run = spawnSync(

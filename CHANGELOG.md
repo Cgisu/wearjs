@@ -258,6 +258,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `@wearjs/cli` ships a `testing/` folder: the scripted shell of the
+  conformance runs (`driver.js`) and the harnesses that run it in QuickJS
+  (`quickjs/harness.c`) and in Rhino (`rhino/WearConformanceTest.kt`) move
+  there from `conformance/`, and the Node loop from the conformance spec to
+  `src/testing/node-harness.ts`. The conformance set keeps its scenarios,
+  apps, probes and stored transcripts, which the move leaves unchanged.
 - The result lines of the commands start with a symbol in a terminal (✔,
   ▲, ✖, ›) and with a status word (`ok`, `warn`, `error`, `step`) in a CI
   log or a pipe, where nothing is coloured. A command that stops says which

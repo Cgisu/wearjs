@@ -67,7 +67,7 @@ try {
   const tests = path.join(app, 'src', 'test', 'java', 'wearjs', 'shell')
   fs.mkdirSync(tests, { recursive: true })
   fs.copyFileSync(
-    path.join(cli, 'conformance', 'rhino', 'WearConformanceTest.kt'),
+    path.join(cli, 'testing', 'rhino', 'WearConformanceTest.kt'),
     path.join(tests, 'WearConformanceTest.kt'),
   )
   console.log(`conformance runs written to ${resources}`)

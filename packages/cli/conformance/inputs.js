@@ -97,7 +97,7 @@ function prepareRuns(tools, work) {
     entry: path.join(HERE, 'semantics.ts'),
   }).code
   return {
-    driver: read('driver.js'),
+    driver: read(path.join('..', 'testing', 'driver.js')),
     probes: read('probes.js'),
     limits: { scenario: read('limits/scenario.js'), app: read('limits/app.js') },
     semantics,
