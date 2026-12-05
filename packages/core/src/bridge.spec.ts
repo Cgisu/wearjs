@@ -385,6 +385,15 @@ describe('NativeBridge developer-tools events', () => {
     ])
     expect(JSON.stringify(events)).not.toContain('secret')
     expect(typeof events[1].durationMs).toBe('number')
+    expect(events.map(event => event.redacted)).toEqual([true, true, true, true])
+  })
+
+  it('marks no event of a call made without redact', async () => {
+    const { bridge, posted } = make()
+    const call = bridge.call('Storage', 'get', { key: 'goal' })
+    bridge.handleResponse(posted[0].callbackId, JSON.stringify({ value: '5' }))
+    await call
+    expect(bridgeEvents().map(event => 'redacted' in event)).toEqual([false, false])
   })
 
   it('records a native event', () => {

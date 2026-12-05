@@ -369,6 +369,7 @@ export const EVENT_FIELD_RULES: Readonly<Record<string, Readonly<Record<string, 
     code: 'keep',
     simulated: 'keep',
     fallback: 'keep',
+    redacted: 'keep',
     durationMs: 'keep',
   },
   request: {

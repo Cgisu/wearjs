@@ -480,6 +480,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `@wearjs/core`: the bridge events of a call made with `redact`, on a watch
+  and in the browser preview, carry `redacted: true` on the request and on the
+  response, so a tool tells an argument or a result that was withheld from one
+  whose value is the text `[redacted]`. The field is optional; the
+  developer-tools protocol stays at version 1.
 - `wear-plugins.lock.json`: `wear sync` records in the project what the
   enabled plugins from packages outside the built-in table can add (the
   version, permissions, features, queries, services and receivers,

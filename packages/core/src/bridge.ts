@@ -173,6 +173,7 @@ export class NativeBridge {
             method,
             callbackId,
             args: redact ? REDACTED : args,
+            ...(redact ? { redacted: true } : {}),
           })
           // An answer the developer tools set replaces the shell's: the
           // request is not sent.
@@ -314,6 +315,7 @@ export class NativeBridge {
         error: failure?.error,
         code: failure?.code,
         simulated: failure?.simulated,
+        ...(redact ? { redacted: true } : {}),
         durationMs: Date.now() - startedAt,
       })
     }

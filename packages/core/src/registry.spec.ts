@@ -306,9 +306,9 @@ describe('the calls of a plugin in the browser preview', () => {
   it('keep the arguments and the result of a method the plugin redacts out of the trace', async () => {
     await vault().write({ key: 'token', value: 'canary-secret' })
     const events = trace()
-    expect(events.map(event => [event.phase, event.args])).toEqual([
-      ['request', REDACTED],
-      ['response', undefined],
+    expect(events.map(event => [event.phase, event.args, event.redacted])).toEqual([
+      ['request', REDACTED, true],
+      ['response', undefined, true],
     ])
     expect(JSON.stringify(events)).not.toContain('canary-secret')
   })

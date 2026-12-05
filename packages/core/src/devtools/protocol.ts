@@ -112,6 +112,12 @@ export interface BridgeEvent extends EventBase {
    * makes for them.
    */
   fallback?: boolean
+  /**
+   * On a request and its response: `true` when the call was made with the
+   * bridge's `redact` option (or a method a plugin lists in `redact`), so
+   * its arguments and its result show as `[redacted]`.
+   */
+  redacted?: boolean
   durationMs?: number
 }
 

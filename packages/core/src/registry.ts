@@ -47,6 +47,7 @@ function previewCall(
     method,
     callbackId,
     args: redact && shown !== undefined ? REDACTED : shown,
+    ...(redact ? { redacted: true } : {}),
     ...via,
   })
   const respond = (outcome: { data?: unknown; error?: string; code?: string }): void =>
@@ -57,6 +58,7 @@ function previewCall(
       method,
       callbackId,
       ...outcome,
+      ...(redact ? { redacted: true } : {}),
       durationMs: Date.now() - startedAt,
       ...via,
     })
