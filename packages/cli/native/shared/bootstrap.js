@@ -102,7 +102,8 @@
     try {
       entry.fn()
     } catch (error) {
-      console.error('timer error:', error && error.message)
+      // An Error prints with its name, its message and its stack (joinArgs).
+      console.error('timer error:', error)
     }
   }
 

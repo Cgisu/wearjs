@@ -93,7 +93,7 @@
       "method": "never"
     }
   },
-  { "console": "error: timer error: thrown by a timer" },
+  { "console": "error: timer error: Error: thrown by a timer" },
   { "devtools": ["bridge", "bridge", "bridge", "bridge", "log"] },
   { "timers": ["a", "interval 1", "b", "c", "interval 2", "interval 3"] },
   { "fetch": "GET https://api.example.com/item" },

@@ -1793,6 +1793,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: an error thrown by a timer callback was logged with its
+  message only. The shells' `bootstrap.js` logs it as `console.error` logs an
+  error: `timer error:` followed by its name, its message and its stack.
+  Generated output changes, and so does the shell fingerprint: a development
+  build made before refuses reloads until it is built again.
 - `@wearjs/cli`: a Wear OS app was laid out left to right in a right-to-left
   language. The generated manifest now declares `android:supportsRtl`, so
   rows, stacks and the screen follow the layout direction of the watch's
