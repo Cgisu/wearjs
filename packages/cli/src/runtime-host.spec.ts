@@ -94,11 +94,12 @@ extension ProcessInfo {
  * first argument.
  *
  * With "reload" as its second argument it runs a development reload instead:
- * after the first render the script is replaced by the same bundle
- * (restartScript, as the dev channel does), the new script's "Open" button is
- * tapped, and once its "detail" screen arrives the app leaves the front
- * (inactive, then background). The snapshot saved for a relaunch is then
- * taken as a launch takes it and printed, and the harness ends.
+ * the first screen's "Open" button is tapped, and once a "detail" screen
+ * arrives the script is replaced (restartScript, as the dev channel does) by
+ * `app/next.js` when the run has one, else by the same bundle. After the new
+ * script's first render the app leaves the front (inactive, then
+ * background). The snapshot saved for a relaunch is then taken as a launch
+ * takes it and printed, and the harness ends.
  */
 const HARNESS = String.raw`import Combine
 import Foundation
@@ -126,17 +127,18 @@ func finish(_ status: Int32) -> Never {
 func reloadStep(title: String, buttons: [[String: String]], renderId: Int) {
   switch reloadStage {
   case 0:
+    guard let open = buttons.first(where: { $0["label"] == "Open" }), let handler = open["onTap"] else { return }
     reloadStage = 1
-    let url = Bundle.main.url(forResource: "app", withExtension: "js", subdirectory: "app")!
+    model.send(handlerId: handler, renderId: renderId)
+  case 1:
+    guard title.hasPrefix("detail") else { return }
+    reloadStage = 2
+    let url = Bundle.main.url(forResource: "next", withExtension: "js", subdirectory: "app")
+      ?? Bundle.main.url(forResource: "app", withExtension: "js", subdirectory: "app")!
     let source = try! String(contentsOf: url, encoding: .utf8)
     print("[host reload]")
     WearRuntime.shared!.restartScript(source, build: "2")
-  case 1:
-    guard let open = buttons.first(where: { $0["label"] == "Open" }), let handler = open["onTap"] else { return }
-    reloadStage = 2
-    model.send(handlerId: handler, renderId: renderId)
   case 2:
-    guard title == "detail" else { return }
     reloadStage = 3
     // Each report returns once the JS thread has handled it (performExpiringActivity, HostShims.swift).
     model.reportPhase("inactive")
@@ -376,24 +378,39 @@ within(getBridge().call('Ui', 'render', render), 500)
 
 /**
  * The app of the reload mode: it keeps a snapshot for a relaunch, reports
- * each onPause, and has a second screen that its "Open" button pushes.
+ * when it starts and each onPause, and has a second screen that its "Open"
+ * button pushes, titled with its parameter and the state. `SCREEN` names that
+ * screen: a build that renames it can no longer restore a stack that holds it.
  */
-const RELOAD_APP = String.raw`
+const reloadApp = (screen: string): string => String.raw`
 import { defineApp, WButton, WScreen, WText } from '@wearjs/ui'
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+const SCREEN = '${screen}'
 
 const app = defineApp({
   state: { opened: 0 },
   restore: true,
-  onPause: ({ phase }) => console.log('RESULT ' + JSON.stringify({ name: 'pause', value: phase })),
+  onPause: ({ phase }) => report('pause', phase),
   screens: {
-    home: ({ navigate }) =>
+    home: ({ navigate, set, state }) =>
       WScreen({
         title: 'home',
-        body: [WButton({ label: 'Open', onTap: () => navigate('detail', { from: 'home' }) })],
+        body: [
+          WButton({
+            label: 'Open',
+            onTap: () => {
+              set({ opened: state.opened + 1 })
+              navigate(SCREEN, { from: 'home' })
+            },
+          }),
+        ],
       }),
-    detail: ({ params }) => WScreen({ title: 'detail', body: [WText('from ' + params.from)] }),
+    [SCREEN]: ({ params, state }) =>
+      WScreen({ title: 'detail ' + params.from + ' ' + state.opened, body: [WText('second level')] }),
   },
 })
+report('started', SCREEN)
 app.start()
 `
 
@@ -449,6 +466,7 @@ describe('watchos runtime executed on the host', () => {
   let lowered: Run = { lines: [], status: null }
   let mismatch: Run = { lines: [], status: null }
   let reload: Run = { lines: [], status: null }
+  let reloadRenamed: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -578,7 +596,8 @@ describe('watchos runtime executed on the host', () => {
 
     /**
      * Links the harness with `shimObject` into `folder`, beside bootstrap.js
-     * and app/app.js, and runs it in `mode` ("tap" or "reload").
+     * and app/app.js (and app/next.js, the bundle a reload loads, when given),
+     * and runs it in `mode` ("tap" or "reload").
      */
     const runHost = (
       folder: string,
@@ -586,10 +605,13 @@ describe('watchos runtime executed on the host', () => {
       appBundle: string,
       limit: number,
       mode = 'tap',
+      nextBundle?: string,
     ): Run => {
       fs.mkdirSync(path.join(folder, 'app'), { recursive: true })
       fs.writeFileSync(path.join(folder, 'bootstrap.js'), bootstrap)
       fs.writeFileSync(path.join(folder, 'app', 'app.js'), appBundle)
+      if (nextBundle !== undefined)
+        fs.writeFileSync(path.join(folder, 'app', 'next.js'), nextBundle)
       const binary = path.join(folder, 'wear-runtime-host')
       xcrun(
         [
@@ -640,9 +662,17 @@ describe('watchos runtime executed on the host', () => {
     reload = runHost(
       path.join(dir, 'reload'),
       shimObject,
-      bundle('reload.js', RELOAD_APP),
+      bundle('reload.js', reloadApp('detail')),
       30,
       'reload',
+    )
+    reloadRenamed = runHost(
+      path.join(dir, 'reload-renamed'),
+      shimObject,
+      bundle('reload.js', reloadApp('detail')),
+      30,
+      'reload',
+      bundle('renamed.js', reloadApp('renamed')),
     )
   }, 300_000)
 
@@ -823,37 +853,82 @@ describe('watchos runtime executed on the host', () => {
     },
   )
 
-  runIt(named('a reloaded script pauses and saves on its first move away from the front'), () => {
+  /** What a reload run printed: the render titles with their depth, the reload, and each RESULT. */
+  const reloadEvents = (run: Run): string[] =>
+    run.lines.flatMap(line => {
+      if (line === '[host reload]') return [line]
+      if (line.startsWith('[host render] ')) {
+        const render = JSON.parse(line.slice('[host render] '.length)) as {
+          title: string
+          depth: number
+        }
+        return [`render ${render.title} @${render.depth}`]
+      }
+      if (line.startsWith('[wear js] RESULT ')) {
+        const entry = JSON.parse(line.slice('[wear js] RESULT '.length)) as {
+          name: string
+          value: unknown
+        }
+        return [`${entry.name} ${String(entry.value)}`]
+      }
+      return []
+    })
+
+  /** The stack of the snapshot the run's last script saved when the app left the front. */
+  const savedStack = (run: Run): unknown => {
+    const snapshot = run.lines.find(line => line.startsWith('[host snapshot] '))
+    expect(snapshot).toBeDefined()
+    return (
+      JSON.parse(snapshot!.slice('[host snapshot] '.length)) as {
+        stack: { screenId: string; params: unknown }[]
+      } | null
+    )?.stack
+  }
+
+  runIt(named('a reload keeps the screen and the state of an app with restore'), () => {
     expect({ status: reload.status, last: reload.lines.filter(Boolean).pop() }).toEqual({
       status: 0,
       last: '[host] exit 0',
     })
-    expect(
-      reload.lines
-        .filter(line => line.startsWith('[host render] ') || line === '[host reload]')
-        .map(line =>
-          line.startsWith('[host render] ')
-            ? (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title
-            : line,
-        ),
-    ).toEqual(['home', '[host reload]', 'home', 'detail'])
-    // The new script was told the phase the app was in, so leaving the front
-    // ran its onPause, which saved the snapshot.
-    expect(result('pause', reload)).toBe('inactive')
+    expect(reloadEvents(reload)).toEqual([
+      'started detail',
+      'render home @0',
+      'render detail home 1 @1',
+      '[host reload]',
+      // The old script leaves the front first, and saves its snapshot.
+      'pause inactive',
+      // The new script starts on the screen the old one showed, with its state.
+      'started detail',
+      'render detail home 1 @1',
+      // Told the phase after it loaded, its first move away from the front
+      // runs its onPause, which saves the snapshot.
+      'pause inactive',
+    ])
     // The file was in the caches folder of the harness's home, in the temporary directory.
     const file = reload.lines.find(line => line.startsWith('[host snapshot file] '))
     expect(file).toBeDefined()
     expect(fs.realpathSync(path.dirname(file!.slice('[host snapshot file] '.length)))).toBe(
       path.join(dir, 'home', 'Library', 'Caches', 'wear'),
     )
-    const snapshot = reload.lines.find(line => line.startsWith('[host snapshot] '))
-    expect(snapshot).toBeDefined()
-    const saved = JSON.parse(snapshot!.slice('[host snapshot] '.length)) as {
-      stack: { screenId: string; params: unknown }[]
-    } | null
-    expect(saved?.stack).toEqual([
+    expect(savedStack(reload)).toEqual([
       { screenId: 'home', params: {} },
       { screenId: 'detail', params: { from: 'home' } },
     ])
+  })
+
+  runIt(named('a reload into a build without the saved screen starts at home'), () => {
+    expect(reloadRenamed.status).toBe(0)
+    expect(reloadEvents(reloadRenamed)).toEqual([
+      'started detail',
+      'render home @0',
+      'render detail home 1 @1',
+      '[host reload]',
+      'pause inactive',
+      // The stack names a screen this build does not have: the snapshot is dropped.
+      'started renamed',
+      'render home @0',
+      'pause inactive',
+    ])
+    expect(savedStack(reloadRenamed)).toEqual([{ screenId: 'home', params: {} }])
   })
 })

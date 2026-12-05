@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mozilla.javascript.Context as RhinoContext
 import org.mozilla.javascript.ScriptableObject
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -401,9 +402,13 @@ class WearDevChannelTest {
       // handler the new script defines, so it is told after the script ran.
       for (phase in listOf("active", "inactive", "background")) {
         val scope = cx.initSafeStandardObjects()
-        val error = loadReloadedScript(phase, { wearEvaluate(factory, scope, recordingScript, "app.js") }) {
-          assertNull(wearCall(factory, scope, "__wearNativeEvent", wearLifecycleEvent(it)))
-        }
+        val error = reloadScript(
+          phase,
+          leaveFront = {},
+          replace = {},
+          offerSnapshot = {},
+          evaluate = { wearEvaluate(factory, scope, recordingScript, "app.js") },
+        ) { assertNull(wearCall(factory, scope, "__wearNativeEvent", wearLifecycleEvent(it))) }
         assertNull(error)
         assertEquals(
           "Ui lifecycle {\"phase\":\"$phase\"}",
@@ -415,6 +420,102 @@ class WearDevChannelTest {
     }
   }
 
+  /**
+   * The old script of a reload: it records each phase, and when the app leaves
+   * the front it keeps the text of its snapshot in `saved`, as the runtime of
+   * an app with restore does before it calls Ui.saveSnapshot.
+   */
+  private val leavingScript = recordingScript +
+    "\nvar saved = null; var record = __wearNativeEvent;" +
+    "\n__wearNativeEvent = function (plugin, event, data) {" +
+    "\n  record(plugin, event, data);" +
+    "\n  if (JSON.parse(data).phase !== 'active') saved = JSON.stringify({ v: 1, stack: ['home', 'detail'] })" +
+    "\n}"
+
+  @Test
+  fun aReloadInFrontPausesTheOldScriptAndOffersItsSnapshotToTheNewOne() {
+    val factory = WearContextFactory()
+    val cx = factory.enterContext()
+    val directory = java.nio.file.Files.createTempDirectory("wear-reload").toFile()
+    try {
+      val file = WearSnapshotFile(File(directory, "wear/snapshot.json"), { 1_000L }, {})
+      val old = cx.initSafeStandardObjects()
+      assertNull(wearEvaluate(factory, old, leavingScript, "app.js"))
+      val next = cx.initSafeStandardObjects()
+      val steps = mutableListOf<String>()
+      val error = reloadScript(
+        "active",
+        leaveFront = {
+          steps.add("leave")
+          assertNull(wearCall(factory, old, "__wearNativeEvent", wearLifecycleEvent("inactive")))
+          // The shell's Ui.saveSnapshot handler writes the file inside that entry.
+          val saved = RhinoContext.toString(ScriptableObject.getProperty(old, "saved"))
+          assertTrue(file.save(saved, 600.0, "1.0", "1"))
+        },
+        replace = {
+          steps.add("replace")
+          // What bootstrap.js defines for a restore.
+          assertNull(
+            wearEvaluate(
+              factory, next,
+              "var __WEAR_RESTORE__; function __wearRestore(text) { __WEAR_RESTORE__ = JSON.parse(text) }",
+              "bootstrap.js",
+            ),
+          )
+        },
+        offerSnapshot = {
+          steps.add("offer")
+          file.takeRestored("1.0", "1")?.let {
+            assertNull(wearCall(factory, next, "__wearRestore", listOf(WearArg.Str(it.snapshot))))
+          }
+        },
+        evaluate = {
+          steps.add("evaluate")
+          wearEvaluate(factory, next, recordingScript + "\nvar found = JSON.stringify(__WEAR_RESTORE__)", "app.js")
+        },
+      ) {
+        steps.add("tell $it")
+        assertNull(wearCall(factory, next, "__wearNativeEvent", wearLifecycleEvent(it)))
+      }
+      assertNull(error)
+      assertEquals(listOf("leave", "replace", "offer", "evaluate", "tell active"), steps)
+      // The old script left the front; the new one ran with its snapshot and
+      // was then told that the app is in front.
+      assertEquals("Ui lifecycle {\"phase\":\"inactive\"}", RhinoContext.toString(ScriptableObject.getProperty(old, "told")))
+      assertEquals(
+        "{\"v\":1,\"stack\":[\"home\",\"detail\"]}",
+        RhinoContext.toString(ScriptableObject.getProperty(next, "found")),
+      )
+      assertEquals("Ui lifecycle {\"phase\":\"active\"}", RhinoContext.toString(ScriptableObject.getProperty(next, "told")))
+      // Offered once, as at a launch.
+      assertNull(file.takeRestored("1.0", "1"))
+    } finally {
+      RhinoContext.exit()
+      directory.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun aReloadAwayFromTheFrontDoesNotPauseTheOldScriptAgain() {
+    // The old script ran onPause and saved when the app left the front.
+    for (phase in listOf("inactive", "background", null)) {
+      val steps = mutableListOf<String>()
+      val error = reloadScript(
+        phase,
+        leaveFront = { steps.add("leave") },
+        replace = { steps.add("replace") },
+        offerSnapshot = { steps.add("offer") },
+        evaluate = {
+          steps.add("evaluate")
+          null
+        },
+      ) { steps.add("tell $it") }
+      assertNull(error)
+      val told = if (phase != null) listOf("tell $phase") else emptyList()
+      assertEquals(listOf("replace", "offer", "evaluate") + told, steps)
+    }
+  }
+
   @Test
   fun aScriptThatDidNotLoadOrAShellWithoutAPhaseTellsNothing() {
     val factory = WearContextFactory()
@@ -422,12 +523,17 @@ class WearDevChannelTest {
     try {
       val told = mutableListOf<String>()
       val scope = cx.initSafeStandardObjects()
-      val error = loadReloadedScript(
+      val error = reloadScript(
         "active",
-        { wearEvaluate(factory, scope, recordingScript + "\nthrow new Error('the new build is broken')", "app.js") },
+        leaveFront = {},
+        replace = {},
+        offerSnapshot = {},
+        evaluate = {
+          wearEvaluate(factory, scope, recordingScript + "\nthrow new Error('the new build is broken')", "app.js")
+        },
       ) { told.add(it) }
       assertTrue(error, error!!.contains("the new build is broken"))
-      assertNull(loadReloadedScript(null, { null }) { told.add(it) })
+      assertNull(reloadScript(null, {}, {}, {}, { null }) { told.add(it) })
       assertEquals(emptyList<String>(), told)
     } finally {
       RhinoContext.exit()

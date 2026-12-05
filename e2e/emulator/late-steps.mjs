@@ -230,14 +230,15 @@ export const LATE_STEPS = [
     },
   },
   {
-    name: '5 wear dev --target wearos: channel, reload, mapped error, place kept after a reload',
+    name: '5 wear dev --target wearos: channel, reload, mapped error, place kept across a reload and a relaunch',
     needs: ['1 starter app: wear run wearos'],
     run: async context => {
       const { device, runner } = context
       const project = projects.starter
       const original = fs.readFileSync(project.appFile, 'utf8')
       // The starter with a snapshot for a relaunch, written before `wear dev`
-      // builds, so that the installed bundle restores what a reloaded script saved.
+      // builds: a reload keeps the app's place through it, and the installed
+      // bundle restores what a reloaded script saved.
       const restoring = original.replace('const app = defineApp({\n', '$&  restore: true,\n')
       if (restoring === original) throw new Error('the starter app has no defineApp({ line')
       runner.cleanup(() => fs.writeFileSync(project.appFile, original))
@@ -257,11 +258,24 @@ export const LATE_STEPS = [
         if (listing.includes('wear-dev-channel.properties'))
           throw new Error('the channel file is still in no_backup')
         const pid = device.pid(project.applicationId)
+        // A reload brings the home screen back scrolled where it was left,
+        // with its title above the screen when the list was scrolled: a title
+        // is read with the list back at its top.
+        const titleShown = (pattern, description) =>
+          context.waitFor(
+            async () => {
+              device.wake()
+              await device.scrollToTop()
+              return pattern.exec(await device.screenText())
+            },
+            `${description} on screen`,
+            { timeout: 30_000, interval: 1000 },
+          )
         fs.writeFileSync(
           project.appFile,
           restoring.replace("title: 'Workouts'", "title: 'Workouts Live'"),
         )
-        await device.waitForText(/Workouts Live/, 'the edited title without a rebuild', 30_000)
+        await titleShown(/Workouts Live/, 'the edited title without a rebuild')
         if (device.pid(project.applicationId) !== pid)
           throw new Error('the process changed on reload')
         fs.writeFileSync(
@@ -273,7 +287,7 @@ export const LATE_STEPS = [
               "onSelect: id => {\n              throw new Error('probe failure ' + id)\n            },",
             ),
         )
-        await device.waitForText(/Workouts Throw/, 'the second reload', 30_000)
+        await titleShown(/Workouts Throw/, 'the second reload')
         await device.tapText('Outdoor Run')
         const mapped = await dev.waitForOutput(
           '\\[[^\\]\\n]*:error\\] Error: probe failure run[^\\n]*',
@@ -282,16 +296,30 @@ export const LATE_STEPS = [
         )
         if (!/app\/app\.js:\d+/.test(mapped[0]))
           throw new Error(`not mapped to source: ${mapped[0]}`)
-        // A reloaded script keeps the app's place: leaving the front after a
-        // reload saves the snapshot, and a launch without the channel, from the
-        // installed bundle, opens on the screen that was left.
-        fs.writeFileSync(
-          project.appFile,
-          restoring.replace("title: 'Workouts'", "title: 'Workouts Again'"),
-        )
-        await device.waitForText(/Workouts Again/, 'the third reload', 30_000)
+        // A reload keeps the app's place: a reload while the detail screen
+        // shows comes back on that screen, from the new bundle, in the same
+        // process, with the home screen below it.
+        const again = restoring.replace("title: 'Workouts'", "title: 'Workouts Again'")
+        fs.writeFileSync(project.appFile, again)
+        await titleShown(/Workouts Again/, 'the third reload')
         await device.tapText('Outdoor Run')
         await device.waitForText(/Workout \| .*run/i, 'the detail screen of the reloaded script')
+        const kept = again.replace("label: 'Selected'", "label: 'Selected Kept'")
+        if (kept === again) throw new Error("the starter's detail screen has no label: 'Selected'")
+        fs.writeFileSync(project.appFile, kept)
+        await device.waitForText(/Selected Kept/i, 'the detail screen after a reload on it', 30_000)
+        const keptScreen = await device.screenText()
+        if (!/Workout \|/.test(keptScreen) || !/\brun\b/.test(keptScreen))
+          throw new Error(`not the detail screen of the run after the reload: ${keptScreen}`)
+        if (device.pid(project.applicationId) !== pid)
+          throw new Error('the process changed on the reload from the detail screen')
+        device.key('KEYCODE_BACK')
+        await titleShown(/Workouts Again/, 'the home screen below the kept one')
+        // A relaunch after a reload: leaving the front saves the snapshot, and
+        // a launch without the channel, from the installed bundle, opens on the
+        // screen that was left.
+        await device.tapText('Outdoor Run')
+        await device.waitForText(/Selected Kept/i, 'the detail screen of the reloaded script')
         const reloadedPid = device.pid(project.applicationId)
         device.key('KEYCODE_HOME')
         await sleep(2000)
@@ -316,6 +344,7 @@ export const LATE_STEPS = [
           'channel file read and deleted (not in no_backup)',
           'reload: title changed, same process',
           `terminal: ${mapped[0].trim()}`,
+          `reload on the detail screen: "${keptScreen.slice(0, 80)}", same process, home below`,
           'server stopped',
           `after a reload, home and am kill: a launch restored "${restored[0]}"`,
         ]

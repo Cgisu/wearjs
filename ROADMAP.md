@@ -489,11 +489,12 @@ of the following hold.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.
-    In place in the browser preview, for an app with `restore`: the page
-    has the app leave the front before it reloads, keeps the snapshot the
-    runtime saves, and offers it to the new bundle, with the limits of a
-    relaunch; a browser check covers it. Remaining: a device, where a
-    script reload still starts fresh and a relaunch after it restores.
+    In place for an app with `restore`, with the limits of a relaunch: the
+    browser preview has the app leave the front before it reloads, keeps
+    the snapshot the runtime saves, and offers it to the new bundle; the
+    shells pause the old script when the app is in front and offer its
+    snapshot to the new one. A browser check, the generated watchOS runtime
+    on the Mac and the Wear OS emulator check cover it.
   - **Requests.** A view of `fetch` calls with status, timing and refusals
     by the network policy; the preview applies `network.allow` as a shell
     does. In place: the Requests panel lists each call from the script's

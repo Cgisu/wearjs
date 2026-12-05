@@ -664,6 +664,17 @@ params?)` answers with an entry of a plugin's failure table, checked with
   dropped. The toolbar's Reload and a reload by the browser start at the
   first screen. The page tells the app its phase when it starts, as a shell
   does, so the first time the page is hidden runs `onPause`.
+- A development reload on a device (`wear dev --target`, `--devices`) keeps
+  the app's place when the app has `restore`, as the browser preview does.
+  When the app is in front, each shell first tells the old script that the
+  app leaves the front, so its `onPause` runs and its snapshot is saved; an
+  app away from the front saved it when it left. The shell then offers the
+  snapshot to the new script after `bootstrap.js` and before the bundle, as
+  at a launch, with the scroll positions saved beside it, and tells the new
+  script the phase once it has loaded. The limits are those of a relaunch: a
+  snapshot whose stack names a screen the new bundle does not have, of
+  another layout, or older than its window is dropped. Before, the reloaded
+  script discarded the snapshot and started at its first screen.
 - In the browser preview the Bridge panel lists every call of a plugin's
   API, as on a watch: its arguments, its result or its failure and code,
   and its duration, marked "fallback" because the development fallback

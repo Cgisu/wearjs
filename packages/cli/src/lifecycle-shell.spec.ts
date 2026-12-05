@@ -49,9 +49,11 @@ describe('watchOS lifecycle', () => {
       'self.tellPhase(phase)\n      if phase == "active" { self.snapshots.remove() }',
     )
     expect(report).toContain('performExpiringActivity')
-    const tell = between(runtime, 'private func tellPhase(', '/// Must be called on jsQueue.\n')
-    expect(tell).toContain('lastPhase = phase\n')
-    expect(tell).toContain(
+    const tell = between(runtime, 'private func tellPhase(', 'private func sendPhase(')
+    expect(tell).toContain('lastPhase = phase\n    sendPhase(phase)\n')
+    expect(
+      between(runtime, 'private func sendPhase(', '/// Must be called on jsQueue.\n'),
+    ).toContain(
       'callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\\"phase\\":\\"\\(phase)\\"}")])',
     )
   })
@@ -59,13 +61,14 @@ describe('watchOS lifecycle', () => {
   it('tells a reloaded script the phase it told last, once the script has loaded', () => {
     const runtime = wearRuntimeSwift()
     const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+    expect(restart).toContain('let phase = lastPhase\n')
     expect(restart).toContain(
       'if let error = evaluateScript(source, filename: "app.js") {\n' +
         '        reportReloadFailure(build: build, message: error)\n' +
-        '      } else if let phase = lastPhase {\n' +
+        '      } else if let phase = phase {\n' +
         '        tellPhase(phase)\n',
     )
-    // Only the delivery of a phase writes it.
+    // Only the delivery of a phase writes it; the pause of the old script does not.
     expect(runtime.match(/lastPhase = /g)).toHaveLength(1)
   })
 
@@ -81,21 +84,32 @@ describe('watchOS lifecycle', () => {
     const runtime = wearRuntimeSwift()
     const init = between(runtime, 'engine = wear_engine_new()', 'deinit {')
     const bootstrap = init.indexOf('loadBundledScript(name: "bootstrap"')
-    const restore = init.indexOf('callNow("__wearRestore", [.string(restored.snapshot)])')
+    const restore = init.indexOf('offerSnapshot()')
     const app = init.indexOf('loadBundledScript(name: "app"')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
     expect(app).toBeGreaterThan(restore)
-    expect(init).toContain('snapshots.take(')
+    const offer = between(runtime, 'private func offerSnapshot()', '/// Development builds only.')
+    expect(offer.indexOf('snapshots.take(')).toBeGreaterThanOrEqual(0)
+    expect(offer.indexOf('callNow("__wearRestore", [.string(restored.snapshot)])')).toBeGreaterThan(
+      offer.indexOf('snapshots.take('),
+    )
   })
 
-  it('does not restore on the debug script restart, and discards a saved snapshot', () => {
+  it('pauses the old script on the debug script restart and offers its snapshot to the new one', () => {
     const runtime = wearRuntimeSwift()
     const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
-    expect(restart).toContain('snapshots.remove()')
+    // In front, the old script leaves it first: onPause runs and the snapshot is saved.
+    const pause = restart.indexOf('if phase == "active" { sendPhase("inactive") }')
+    expect(pause).toBeGreaterThanOrEqual(0)
+    expect(pause).toBeLessThan(restart.indexOf('scriptGeneration += 1'))
+    expect(pause).toBeLessThan(restart.indexOf('wear_engine_free(old)'))
+    // Offered as at a launch: after bootstrap.js and the transport, before the new script.
+    const offer = restart.indexOf('offerSnapshot()')
+    expect(offer).toBeGreaterThan(restart.indexOf('WearDevChannel.bootstrapScript'))
+    expect(offer).toBeLessThan(restart.indexOf('evaluateScript(source, filename: "app.js")'))
+    expect(restart).not.toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
-    expect(restart).not.toContain('__wearRestore')
-    expect(restart).not.toContain('snapshots.take')
   })
 
   it('stores one atomic file in the caches directory, outside backups, read once', () => {
@@ -166,14 +180,14 @@ describe('Wear OS lifecycle', () => {
   it('tells a reloaded script the phase it told last, once the script has loaded', () => {
     const channel = wearDevChannelDebugKt('com.example.a')
     const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
-    expect(restart).toContain(
-      'val error = loadReloadedScript(lastPhase, { evaluateOnJsThread(source, "app.js") }) { tellPhase(it) }',
-    )
-    const load = between(channel, 'internal fun loadReloadedScript(', 'RELOAD_FAILED =')
+    expect(restart).toContain('val error = reloadScript(\n      lastPhase,\n')
+    expect(restart).toContain('evaluate = { evaluateOnJsThread(source, "app.js") },')
+    expect(restart).toContain('tellPhase = { tellPhase(it) },')
+    const load = between(channel, 'internal fun reloadScript(', 'RELOAD_FAILED =')
     expect(load).toContain(
       'val error = evaluate()\n  if (error == null && lastPhase != null) tellPhase(lastPhase)',
     )
-    // Only the delivery of a phase writes it.
+    // Only the delivery of a phase writes it; the pause of the old script does not.
     expect(runtime.match(/lastPhase = /g)).toHaveLength(1)
   })
 
@@ -182,16 +196,16 @@ describe('Wear OS lifecycle', () => {
   })
 
   it('defines __WEAR_RESTORE__ after bootstrap.js and before the app bundle', () => {
-    const start = between(runtime, 'fun start()', 'fun shutdown(')
+    const start = between(runtime, 'fun start()', 'internal fun offerSnapshot()')
     const bootstrap = start.indexOf('evaluateAsset("bootstrap.js")')
-    const restore = start.indexOf(
-      'callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))',
-    )
+    const restore = start.indexOf('offerSnapshot()')
     const app = start.indexOf('evaluateAsset("app/app.js")')
     expect(bootstrap).toBeGreaterThanOrEqual(0)
     expect(restore).toBeGreaterThan(bootstrap)
     expect(app).toBeGreaterThan(restore)
-    expect(start).toContain('snapshots.takeRestored(version, build)')
+    const offer = between(runtime, 'internal fun offerSnapshot()', 'fun shutdown(')
+    expect(offer).toContain('snapshots.takeRestored(version, build)')
+    expect(offer).toContain('callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))')
     // A string value parsed by bootstrap.js, never script text.
     expect(runtime).not.toContain('restoreScript')
     expect(wearSnapshotKt('com.example.a')).not.toContain('restoreScript')
@@ -205,13 +219,25 @@ describe('Wear OS lifecycle', () => {
     expect(between(model, 'fun seed(', 'fun update(')).toContain('levels.value = payloads')
   })
 
-  it('does not restore on the debug script restart', () => {
+  it('pauses the old script on the debug script restart and offers its snapshot to the new one', () => {
     const channel = wearDevChannelDebugKt('com.example.a')
-    const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
-    expect(restart).toContain('snapshots.remove()')
+    const restart = between(channel, 'fun WearRuntime.restartScript(', 'internal fun reloadScript(')
+    expect(restart).toContain(
+      'leaveFront = { callOnJsThread("__wearNativeEvent", wearLifecycleEvent("inactive")) },',
+    )
+    expect(restart).toContain('offerSnapshot = { offerSnapshot() },')
+    expect(restart).not.toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
-    expect(restart).not.toContain('__wearRestore')
-    expect(restart).not.toContain('snapshots.take')
+    // The order: leave the front when in front, replace, offer, evaluate, tell.
+    const steps = between(channel, 'internal fun reloadScript(', 'RELOAD_FAILED =')
+    const order = [
+      'if (lastPhase == "active") leaveFront()',
+      'replace()',
+      'offerSnapshot()',
+      'val error = evaluate()',
+    ].map(step => steps.indexOf(step))
+    expect(order.every(at => at > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
 
   it('keeps the decisions free of Android classes and gives the file a log sink', () => {
@@ -302,13 +328,20 @@ describe('scroll position across a relaunch', () => {
       expect(take.indexOf('remove()')).toBeLessThan(take.indexOf('WearSnapshot.accept'))
     })
 
-    it('hands the positions to the model before the app runs, only on a restored launch', () => {
+    it('hands the positions to the model before the script runs, at a launch and a development reload', () => {
+      const offer = between(runtime, 'private func offerSnapshot()', '/// Development builds only.')
+      const restore = offer.indexOf('self.model.scroll.restore(positions)')
+      expect(restore).toBeGreaterThan(offer.indexOf('snapshots.take('))
+      expect(restore).toBeLessThan(offer.indexOf('callNow("__wearRestore"'))
       const init = between(runtime, 'engine = wear_engine_new()', 'deinit {')
-      const restore = init.indexOf('self.model.scroll.restore(positions)')
-      expect(restore).toBeGreaterThan(init.indexOf('snapshots.take('))
-      expect(restore).toBeLessThan(init.indexOf('loadBundledScript(name: "app"'))
+      expect(init.indexOf('offerSnapshot()')).toBeLessThan(
+        init.indexOf('loadBundledScript(name: "app"'),
+      )
       const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
-      expect(restart).not.toContain('scroll.restore')
+      // The model forgets the old screens before the positions arrive: both on the main queue.
+      expect(restart.indexOf('self?.model.resetForReload()')).toBeLessThan(
+        restart.indexOf('offerSnapshot()'),
+      )
     })
 
     it('scrolls once to the saved row after the level is drawn, and ignores a missing row', () => {
@@ -460,14 +493,19 @@ describe('scroll position across a relaunch', () => {
       )
     })
 
-    it('hands the positions to the store before the app runs', () => {
-      const start = between(runtime, 'fun start()', 'fun shutdown(')
-      const restore = start.indexOf('model.scroll.restore(it.scroll)')
-      expect(restore).toBeGreaterThan(start.indexOf('snapshots.takeRestored'))
-      expect(restore).toBeLessThan(start.indexOf('evaluateAsset("app/app.js")'))
+    it('hands the positions to the store before the script runs, at a launch and a development reload', () => {
+      const offer = between(runtime, 'internal fun offerSnapshot()', 'fun shutdown(')
+      const restore = offer.indexOf('model.scroll.restore(it.scroll)')
+      expect(restore).toBeGreaterThan(offer.indexOf('snapshots.takeRestored'))
+      expect(restore).toBeLessThan(offer.indexOf('callOnJsThread("__wearRestore"'))
+      const start = between(runtime, 'fun start()', 'internal fun offerSnapshot()')
+      expect(start.indexOf('offerSnapshot()')).toBeLessThan(
+        start.indexOf('evaluateAsset("app/app.js")'),
+      )
       const channel = wearDevChannelDebugKt('com.example.a')
-      const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
-      expect(restart).not.toContain('scroll.restore')
+      expect(between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')).toContain(
+        'offerSnapshot = { offerSnapshot() },',
+      )
     })
 
     it('creates the list state of a level with its saved position, once, when the item exists', () => {

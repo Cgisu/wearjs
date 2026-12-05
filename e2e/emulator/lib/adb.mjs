@@ -238,6 +238,21 @@ export class Device {
     )
   }
 
+  /**
+   * Swipe down until the screen stays the same: a list is back at its top.
+   * A lazy list leaves the nodes above the screen out of the dump.
+   */
+  async scrollToTop({ swipes = 6 } = {}) {
+    let before = await this.screenText()
+    for (let i = 0; i < swipes; i++) {
+      this.swipeDown()
+      await sleep(500)
+      const after = await this.screenText()
+      if (after === before) return
+      before = after
+    }
+  }
+
   key(code) {
     this.shell(`input keyevent ${code}`)
   }

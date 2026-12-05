@@ -350,18 +350,24 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       if (channel != null) {
         evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       }
-      // A snapshot the app saved when it left the front, offered to the app
-      // before its bundle runs, as a string value. It is read once: the file
-      // is gone after this.
-      val (version, build) = appVersionAndBuild()
-      snapshots.takeRestored(version, build)?.let {
-        // The positions are in place before any render of the app.
-        model.scroll.restore(it.scroll)
-        callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))
-      }
+      offerSnapshot()
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \"wear sync\"")
       }
+    }
+  }
+
+  /**
+   * Engine thread only, after bootstrap.js and before the app script: offers
+   * the script about to run the snapshot the app saved when it left the
+   * front, as a string value. It is read once: the file is gone after this.
+   */
+  internal fun offerSnapshot() {
+    val (version, build) = appVersionAndBuild()
+    snapshots.takeRestored(version, build)?.let {
+      // The positions are in place before any render of the script.
+      model.scroll.restore(it.scroll)
+      callOnJsThread("__wearRestore", listOf(WearArg.Str(it.snapshot)))
     }
   }
 

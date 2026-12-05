@@ -596,7 +596,9 @@ class WearDevChannel internal constructor(
 
 /**
  * Debug builds only. Runs [source] as the app script in place of the current
- * one, on the engine thread:
+ * one, on the engine thread, in the order of [reloadScript]:
+ * - when the app is in front, the old script is told that the app leaves the
+ *   front, so its onPause runs and, with restore, it saves its snapshot;
  * - the generation moves on, so no answer to a request of the old script
  *   (fetch, plugin call, render) reaches the new one, and every timer of the
  *   old script is removed (their ids start again at 1);
@@ -604,11 +606,12 @@ class WearDevChannel internal constructor(
  *   scope, so globals, closures and the old script's objects are unreachable;
  * - the channel says hello again and drops what the old script posted;
  * - the render model forgets the old screens;
- * - bootstrap.js, the transport script and then [source] are evaluated;
- * - a snapshot saved for a relaunch is discarded, and none is offered: the
- *   new script starts fresh;
+ * - bootstrap.js and the transport script are evaluated, the snapshot is
+ *   offered as a launch offers it ([WearRuntime.offerSnapshot]), and [source]
+ *   is evaluated: an app with restore comes back on the screens it showed,
+ *   with its state, within the limits of a relaunch;
  * - once [source] has loaded, it is told the phase the app is in, as a
- *   launch tells it (see [loadReloadedScript]).
+ *   launch tells it.
  *
  * What stays: registered plugins and their native state, and the channel,
  * except the per-script state each plugin resets through scriptResetHooks
@@ -619,22 +622,29 @@ class WearDevChannel internal constructor(
  */
 internal fun WearRuntime.restartScript(source: String, build: String, channel: WearDevChannel?) {
   jsHandler.post {
-    generation += 1
-    for (task in timers.values) jsHandler.removeCallbacks(task)
-    timers.clear()
-    scriptResetHooks.forEach { it() }
-    snapshots.remove()
-    RhinoContext.exit()
-    channel?.restarting()
-    mainHandler.post {
-      model.payload.value = null
-      model.levels.value = emptyList()
-      model.incompatibleProtocol.value = null
-    }
-    newScope()
-    evaluateAsset("bootstrap.js")
-    if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
-    val error = loadReloadedScript(lastPhase, { evaluateOnJsThread(source, "app.js") }) { tellPhase(it) }
+    val error = reloadScript(
+      lastPhase,
+      leaveFront = { callOnJsThread("__wearNativeEvent", wearLifecycleEvent("inactive")) },
+      replace = {
+        generation += 1
+        for (task in timers.values) jsHandler.removeCallbacks(task)
+        timers.clear()
+        scriptResetHooks.forEach { it() }
+        RhinoContext.exit()
+        channel?.restarting()
+        mainHandler.post {
+          model.payload.value = null
+          model.levels.value = emptyList()
+          model.incompatibleProtocol.value = null
+        }
+        newScope()
+        evaluateAsset("bootstrap.js")
+        if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
+      },
+      offerSnapshot = { offerSnapshot() },
+      evaluate = { evaluateOnJsThread(source, "app.js") },
+      tellPhase = { tellPhase(it) },
+    )
     if (error != null) {
       channel?.postError("reload of build " + build, error)
       val failure = RenderPayload.parse(RELOAD_FAILED)
@@ -644,19 +654,34 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
 }
 
 /**
- * The last step of a reload, on the engine thread: [evaluate] runs the new
- * script, and once it has loaded, [tellPhase] hands it [lastPhase], the phase
- * the shell reported last, as a launch reports one. The script ignores the
- * first phase it is told, so without this its first move away from the front
- * would run no onPause and save no snapshot. A script that failed to load, or
- * a shell that has reported no phase yet, tells nothing. Returns the error of
- * the script, or null.
+ * The steps of a reload, on the engine thread, in this order:
+ * - when the app is in front ([lastPhase] is "active"), [leaveFront] tells the
+ *   old script that the app leaves the front, as when the user leaves it: its
+ *   onPause runs and, with restore, it saves its snapshot. Away from the front
+ *   the old script did that when the app left. [lastPhase] stays as it was;
+ * - [replace] ends the old script and evaluates bootstrap.js and the
+ *   transport script for the new one;
+ * - [offerSnapshot] offers the new script the snapshot saved for a relaunch,
+ *   as a launch does, so an app with restore comes back where it was;
+ * - [evaluate] runs the new script, and once it has loaded, [tellPhase] hands
+ *   it [lastPhase], the phase the shell reported last, as a launch reports
+ *   one. The script ignores the first phase it is told, so without this its
+ *   first move away from the front would run no onPause and save no
+ *   snapshot. A script that failed to load, or a shell that has reported no
+ *   phase yet, is told nothing.
+ * Returns the error of the new script, or null.
  */
-internal fun loadReloadedScript(
+internal fun reloadScript(
   lastPhase: String?,
+  leaveFront: () -> Unit,
+  replace: () -> Unit,
+  offerSnapshot: () -> Unit,
   evaluate: () -> String?,
   tellPhase: (String) -> Unit,
 ): String? {
+  if (lastPhase == "active") leaveFront()
+  replace()
+  offerSnapshot()
   val error = evaluate()
   if (error == null && lastPhase != null) tellPhase(lastPhase)
   return error

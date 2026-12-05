@@ -203,29 +203,34 @@ final class WearRuntime {
         evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
 #endif
-      // A snapshot the app saved when it left the front, offered to the app
-      // before its bundle runs. It is read once: the file is gone after this.
-      if let restored = snapshots.take(
-        now: Date(), version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
-      {
-        // The scroll positions reach the render model before any render of the
-        // app does: both go through the main queue, in this order.
-        if !restored.scroll.isEmpty {
-          let positions = restored.scroll
-          let generation = self.generation
-          DispatchQueue.main.async { [weak self] in
-            if let self = self, self.generation == generation {
-              self.model.scroll.restore(positions)
-            }
-          }
-        }
-        // The text is passed as a value; bootstrap.js parses it.
-        callNow("__wearRestore", [.string(restored.snapshot)])
-      }
+      offerSnapshot()
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \"wear sync\"")
       }
     }
+  }
+
+  /// Must be called on jsQueue, after bootstrap.js and before the app script.
+  /// Offers the script about to run the snapshot the app saved when it left
+  /// the front. It is read once: the file is gone after this.
+  private func offerSnapshot() {
+    guard
+      let restored = snapshots.take(
+        now: Date(), version: WearSnapshot.appVersion(), build: WearSnapshot.appBuild())
+    else { return }
+    // The scroll positions reach the render model before any render of the
+    // script does: both go through the main queue, in this order.
+    if !restored.scroll.isEmpty {
+      let positions = restored.scroll
+      let generation = self.generation
+      DispatchQueue.main.async { [weak self] in
+        if let self = self, self.generation == generation {
+          self.model.scroll.restore(positions)
+        }
+      }
+    }
+    // The text is passed as a value; bootstrap.js parses it.
+    callNow("__wearRestore", [.string(restored.snapshot)])
   }
 
   deinit {
@@ -244,6 +249,10 @@ final class WearRuntime {
   /// Development builds only. Runs `source` as the app script in place of the
   /// current one, on the JS queue:
   ///
+  /// - when the app is in front, the old script is told that the app leaves
+  ///   the front, as when the user leaves it: its onPause runs and, with
+  ///   `restore`, it saves its snapshot. Away from the front it did that when
+  ///   the app left;
   /// - the generation moves on, so no answer to a request of the old script
   ///   (fetch, plugin call, render) reaches the new one, and every timer of the
   ///   old script is cancelled and forgotten (their ids start again at 1);
@@ -251,9 +260,10 @@ final class WearRuntime {
   ///   engine is created; globals, closures and pending jobs are gone with it;
   /// - the dev channel says hello again and drops what the old script posted;
   /// - the render model forgets the old screens;
-  /// - bootstrap.js, the transport script and then `source` are evaluated;
-  /// - a snapshot saved for a relaunch is discarded, and none is offered: the
-  ///   new script starts fresh;
+  /// - bootstrap.js and the transport script are evaluated, the snapshot is
+  ///   offered as a launch offers it (offerSnapshot), and `source` is
+  ///   evaluated: an app with `restore` comes back on the screens it showed,
+  ///   with its state, within the limits of a relaunch;
   /// - once `source` has loaded, it is told the phase the app is in, as a
   ///   launch tells it. The script ignores the first phase it is told, so
   ///   without this its first move away from the front would run no onPause
@@ -268,13 +278,14 @@ final class WearRuntime {
   /// reload failed; the next successful reload recovers.
   func restartScript(_ source: String, build: String) {
     jsQueue.async { [self] in
+      let phase = lastPhase
+      if phase == "active" { sendPhase("inactive") }
       generationLock.lock()
       scriptGeneration += 1
       generationLock.unlock()
       for work in timers.values { work.cancel() }
       timers.removeAll()
       for hook in scriptResetHooks { hook() }
-      snapshots.remove()
       incompatible = false
       if let old = engine {
         engine = nil
@@ -287,9 +298,10 @@ final class WearRuntime {
       if devChannel != nil {
         evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
+      offerSnapshot()
       if let error = evaluateScript(source, filename: "app.js") {
         reportReloadFailure(build: build, message: error)
-      } else if let phase = lastPhase {
+      } else if let phase = phase {
         tellPhase(phase)
       }
     }
@@ -378,6 +390,12 @@ final class WearRuntime {
   /// event and remembers it for a development reload.
   private func tellPhase(_ phase: String) {
     lastPhase = phase
+    sendPhase(phase)
+  }
+
+  /// Must be called on jsQueue. The Ui lifecycle event alone: a development
+  /// reload pauses the old script with it and leaves `lastPhase` as it is.
+  private func sendPhase(_ phase: String) {
     // `phase` is one of the shell's three constants.
     callNow("__wearNativeEvent", [.string("Ui"), .string("lifecycle"), .string("{\"phase\":\"\(phase)\"}")])
   }
