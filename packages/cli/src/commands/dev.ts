@@ -29,7 +29,9 @@ import type { DeviceFrameResolver, FramePosition, FrameResolver } from './dev-fr
 import { WEAR_VERSIONS } from '@wearjs/core'
 import { loadConfig } from '../config'
 import { normalizeAllowList } from '../network-policy'
+import { cliVersion } from '../version'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
+import { createRecordings, recordingForm, recordingStatement } from './dev-record'
 import { createRelay, reloadInstruction, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import {
@@ -68,6 +70,17 @@ export interface DevServerOptions {
   deviceBundle?: boolean
   /** Quiet time after the last source change before the device bundle is built (default 150 ms). */
   deviceBundleDelayMs?: number
+  /**
+   * Record the device sessions (`wear dev --record`): each device build is
+   * delivered in its recording form, and the records its script posts are
+   * written to `.wear/recordings/` (dev-record.ts). Needs the device bundle.
+   * With `appData`, the session's events are written too and a reload offers
+   * the app's saved snapshot; without it, a reload leaves the snapshot where it
+   * is, so the recording holds neither the app's state nor its screens.
+   */
+  record?: { appData: boolean }
+  /** The clock of the recordings' folder names; tests set it. */
+  recordingClock?: () => Date
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
   /**
@@ -113,6 +126,8 @@ export interface DeviceBuild {
   bytes: number
   /** Set for the script of a test run: its reload keeps the app's saved snapshot. */
   keepSnapshot?: boolean
+  /** Set for the recording form of a build (`wear dev --record`). */
+  recording?: boolean
 }
 
 /** The device bundle of a running server. */
@@ -598,6 +613,18 @@ export async function startDevServer(
   // waits for a quiet moment, so a burst of saves gives one build and one
   // reload, and a build that fails leaves the previous bundle in place.
   const deviceEnabled = options.deviceBundle ?? Boolean(options.devices)
+  if (options.record && !deviceEnabled) {
+    throw new Error('A recording needs the device bundle: use --record with --target or --devices.')
+  }
+  const recordings = options.record
+    ? createRecordings({
+        projectDir,
+        appData: options.record.appData,
+        cliVersion: cliVersion(),
+        out,
+        now: options.recordingClock,
+      })
+    : undefined
   let deviceBuild: DeviceBuild | undefined
   let deviceCount = 0
   let deviceTimer: NodeJS.Timeout | undefined
@@ -682,7 +709,11 @@ export async function startDevServer(
   const relay = createRelay(
     {
       deviceToken,
-      onEvent: printDeviceError,
+      onEvent: (session, event, script) => {
+        printDeviceError(session, event, script)
+        recordings?.event(session, event)
+      },
+      onRecord: (session, event, shell) => recordings?.record({ ...session, shell }, event),
       allowedHosts: () => allowedHosts,
       port: () => boundPort,
       bundle: () => deviceBuild,
@@ -693,9 +724,16 @@ export async function startDevServer(
       // it loaded in every hello after a reload, so this cannot repeat: it
       // queues only when a build newer than the reported one exists. The
       // registry replaces an older queued reload, so one is queued at most.
+      // The recording form of build 1 is not the built-in bundle, so with
+      // --record an app that runs another script is reloaded to it too.
       onHello: (session, info) => {
         const build = deviceBuild
-        if (!deviceEnabled || build === undefined || deviceCount < 2 || info.bundle === build.id) {
+        if (
+          !deviceEnabled ||
+          build === undefined ||
+          (deviceCount < 2 && build.recording !== true) ||
+          info.bundle === build.id
+        ) {
           return
         }
         if (refuseReload(session.id, info.shell)) {
@@ -718,26 +756,41 @@ export async function startDevServer(
     const started = Date.now()
     try {
       const detailed = buildDeviceBundleDetailed(projectDir, { dev: true, entry })
-      const { code } = detailed
+      if (detailed.contentId === undefined || detailed.maps === undefined) {
+        throw new Error('the development bundle has no content id')
+      }
+      // With --record the reload delivers the recording form of the build.
+      const form = recordings ? recordingForm(detailed, projectDir) : undefined
+      const code = form ? form.code : detailed.code
       const bytes = Buffer.byteLength(code)
       if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
         throw new Error(
           `the device bundle is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
         )
       }
-      if (detailed.contentId === undefined || detailed.maps === undefined) {
-        throw new Error('the development bundle has no content id')
-      }
       const build: DeviceBuild = {
         id: String(++deviceCount),
-        contentId: detailed.contentId,
+        contentId: form ? form.contentId : detailed.contentId,
         code,
         bytes,
+        ...(form ? { recording: true } : {}),
+        ...(form && options.record?.appData !== true ? { keepSnapshot: true } : {}),
       }
+      // The plain build stays readable: an app runs it until its reload.
       keepBuild(
         detailed.contentId,
-        createDeviceFrameResolver({ code, maps: detailed.maps }, projectDir),
+        createDeviceFrameResolver({ code: detailed.code, maps: detailed.maps }, projectDir),
       )
+      if (form) {
+        keepBuild(
+          form.contentId,
+          createDeviceFrameResolver(
+            { code, maps: detailed.maps, leadingLines: form.leadingLines },
+            projectDir,
+          ),
+        )
+        recordings?.keep(form)
+      }
       deviceBuild = build
       if (!announce) {
         return
@@ -787,8 +840,23 @@ export async function startDevServer(
     clearTimeout(deviceTimer)
     deviceTimer = setTimeout(() => buildDevice(true), options.deviceBundleDelayMs ?? 150)
   }
-  relay.registry.subscribe(sessions => send({ type: 'sessions', sessions }))
+  relay.registry.subscribe(sessions => {
+    send({ type: 'sessions', sessions })
+    // A recording ends with its session.
+    if (recordings) {
+      const ids = new Set(sessions.map(session => session.id))
+      for (const id of recordings.active().keys()) {
+        if (!ids.has(id)) {
+          recordings.end(id, 'the session ended')
+        }
+      }
+    }
+  })
+  if (recordings && options.record) {
+    out(recordingStatement(options.record.appData))
+  }
   const cleanup = async (): Promise<void> => {
+    recordings?.close()
     clearTimeout(deviceTimer)
     deviceTimer = undefined
     deviceListeners.clear()

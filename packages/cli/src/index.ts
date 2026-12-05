@@ -271,6 +271,14 @@ export function buildProgram(cwd = process.cwd()): Command {
       '--device [name]',
       'with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)',
     )
+    .option(
+      '--record',
+      'with --target or --devices: record each script start of a device session to .wear/recordings/',
+    )
+    .option(
+      '--include-app-data',
+      "with --record: also write the session's events, with the app's state and screens, and let a reload offer the app's saved snapshot",
+    )
     .action(
       async (options: {
         port: string
@@ -282,6 +290,8 @@ export function buildProgram(cwd = process.cwd()): Command {
         editor?: string
         target?: string
         device?: boolean | string
+        record?: boolean
+        includeAppData?: boolean
       }) => {
         checkVersions(cwd, false)
         if (!/^\d+$/.test(options.port)) {
@@ -289,6 +299,12 @@ export function buildProgram(cwd = process.cwd()): Command {
         }
         if (options.device && options.target === undefined) {
           throw new Error('--device needs --target <platform>, for example --target watchos.')
+        }
+        if (options.record && options.target === undefined && !options.devices) {
+          throw new Error('--record needs a device session: add --target <platform> or --devices.')
+        }
+        if (options.includeAppData && !options.record) {
+          throw new Error('--include-app-data needs --record.')
         }
         const serverOptions = {
           port: Number(options.port),
@@ -298,6 +314,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           embed: options.embed,
           devices: options.devices,
           editor: options.editor,
+          ...(options.record ? { record: { appData: options.includeAppData === true } } : {}),
         }
         const waitForStop = (): Promise<void> =>
           new Promise<void>(resolve => {

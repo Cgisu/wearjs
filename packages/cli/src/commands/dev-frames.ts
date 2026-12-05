@@ -266,7 +266,15 @@ export const isDeviceScriptName = (file: unknown): boolean =>
  * column is given because the engine did not give one.
  */
 export function createDeviceFrameResolver(
-  build: { code: string; maps: DeviceBundleMaps },
+  build: {
+    code: string
+    maps: DeviceBundleMaps
+    /**
+     * Lines in front of the lowered text: the id line, and in the recording
+     * form of a build the recorder's lines too. Default BUNDLE_ID_LINES.
+     */
+    leadingLines?: number
+  },
   projectDir: string,
   packageNameOf?: (dir: string) => string | undefined,
 ): DeviceFrameResolver {
@@ -318,8 +326,8 @@ export function createDeviceFrameResolver(
       return null
     }
     lengths ??= lineLengths(build.code)
-    // The line that declares the id is not in the lowered text.
-    const lowered = line - BUNDLE_ID_LINES
+    // The line that declares the id, and a recorder, are not in the lowered text.
+    const lowered = line - (build.leadingLines ?? BUNDLE_ID_LINES)
     if (line > lengths.length || lowered < 1) {
       return null
     }

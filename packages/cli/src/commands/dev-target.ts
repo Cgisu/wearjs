@@ -147,8 +147,9 @@ interface ProxyOptions {
   refuseReload: (sessionId: string, shell: string | undefined) => boolean
   /**
    * The newest build the app may not have: the current device build when a
-   * build after the first exists, otherwise undefined. A process that starts
-   * (a launch or a relaunch) begins with the bundle it was built with.
+   * build after the first exists or it is a recording form (`--record`),
+   * otherwise undefined. A process that starts (a launch or a relaunch)
+   * begins with the bundle it was built with.
    */
   newest: () => DeviceBuild | undefined
   out: (line: string) => void
@@ -502,9 +503,12 @@ export async function startDevTarget(
           deliver: makeDelivery(deps, watch.id, watchAppBundleId(ctx)),
           copyBundle: makeBundleCopy(deps, watch.id, watchAppBundleId(ctx)),
           refuseReload: (sessionId, shell) => server.refuseReload(sessionId, shell),
+          // The recording form of the first build is not the built-in bundle.
           newest: () => {
             const current = server.deviceBundles.current()
-            return current && current.id !== baseline ? current : undefined
+            return current && (current.id !== baseline || current.recording === true)
+              ? current
+              : undefined
           },
           out,
         })

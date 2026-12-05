@@ -115,6 +115,11 @@ export interface DeviceBundleBuild {
    */
   contentId?: string
   maps?: DeviceBundleMaps
+  /**
+   * Development bundles only: esbuild's output before the lowering, which
+   * `maps.bundle` describes and `maps.lowering` maps the lowered text to.
+   */
+  stage1?: string
   /** esbuild's warnings, with positions in the developer's files. */
   warnings?: Message[]
   /**
@@ -268,6 +273,7 @@ export function buildDeviceBundleDetailed(
     code: bundleIdLine(contentId) + lowered,
     contentId,
     maps,
+    stage1: bundleText,
     warnings: bundle.warnings,
     ...engine,
   }

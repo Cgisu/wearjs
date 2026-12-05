@@ -493,6 +493,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear dev --record`, with `--target` or `--devices`, records each script
+  start of a device session to `.wear/recordings/<date>-<time>-<device>/`:
+  `header.json`, `records.jsonl`, the shell's `bootstrap.js`, and the script
+  that the watch ran (`app.js`, its map `app.js.map` to the sources, and
+  `app.stage1.js`). The reload sends the development bundle with the
+  recorder in front of it. The app's state and screens are left out unless
+  `--include-app-data` is given, which also writes the session's events to
+  `events.jsonl` and lets the reload offer the app's saved snapshot.
+  `.wear/recordings/.gitignore` keeps the recordings out of version control.
+  Records arrive whole or in parts, over the HTTP channel or as lines of the
+  console transport; a record that did not arrive is marked as a gap, and
+  `record` events stay out of the session's buffer and the inspector. A
+  recording ends at 64 MB.
 - `@wearjs/cli` ships `testing/recorder.js`, the recorder of a development
   script. In front of a development bundle that has the developer-tools
   transport, it records each entry that the shell makes (the call and its

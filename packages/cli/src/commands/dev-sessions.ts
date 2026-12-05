@@ -153,6 +153,13 @@ export interface RegistryOptions {
     event: Record<string, unknown>,
     script: string | undefined,
   ) => void
+  /**
+   * Called for every `record` event, the records of a recording
+   * (`wear dev --record`). They never enter the session's buffer or reach its
+   * subscribers and `onEvent`: they would take the places of the events the
+   * tools read. Without this option they are dropped.
+   */
+  onRecord?: (session: SessionSummary, event: Record<string, unknown>, shell?: string) => void
 }
 
 export interface EventSubscription {
@@ -559,6 +566,16 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           continue
         }
         accepted++
+        if ((event as { type: unknown }).type === 'record') {
+          if (options.onRecord) {
+            try {
+              options.onRecord(summarize(record), event as Record<string, unknown>, record.shell)
+            } catch {
+              // A recording must not break the session.
+            }
+          }
+          continue
+        }
         const named = contentIdOf((event as { bundleId?: unknown }).bundleId)
         if ((event as { type: unknown }).type === 'hello') {
           record.script = named
@@ -744,6 +761,8 @@ export interface RelayContext {
   onHello?: (session: SessionSummary, info: HelloInfo) => void
   /** Called for every event a session reported; see `RegistryOptions.onEvent`. */
   onEvent?: RegistryOptions['onEvent']
+  /** Called for every record of a recording a session posted; see `RegistryOptions.onRecord`. */
+  onRecord?: RegistryOptions['onRecord']
   /** The current device bundle, when the server keeps one. */
   bundle?: () => { id: string; code: string } | undefined
   /** Hosts a browser page may use (`127.0.0.1:<port>` and friends). */
@@ -823,7 +842,11 @@ const sendBodyError = (res: http.ServerResponse, body: { status: number; error: 
 }
 
 export function createRelay(context: RelayContext, options: RelayOptions = {}): Relay {
-  const registry = createSessionRegistry({ ...options.registry, onEvent: context.onEvent })
+  const registry = createSessionRegistry({
+    ...options.registry,
+    onEvent: context.onEvent,
+    onRecord: context.onRecord,
+  })
   const deviceBuffer = Buffer.from(context.deviceToken)
   const pollMs = options.pollMs ?? 20_000
   const streams = new Set<http.ServerResponse>()

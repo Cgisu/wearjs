@@ -8,8 +8,9 @@ import { createConsoleParser, parseConsoleLine, startDevTarget } from './command
 import type { DevTargetDeps, DevTargetSession } from './commands/dev-target'
 import { startDevServer } from './commands/dev'
 import type { DevServer } from './commands/dev'
+import { projectShellFingerprint } from './commands/dev-fingerprint'
 import { initProject } from './commands/init'
-import { syncProject } from './commands/sync'
+import { readBundleId, syncProject } from './commands/sync'
 import { loadConfig, writeConfig } from './config'
 import { createLineSplitter, spawnStream } from './exec'
 import type { StreamExit, StreamHandle } from './exec'
@@ -822,6 +823,116 @@ describe('wear dev --target watchos', () => {
         )
         // The relay's hello with the same client id keeps one session.
         expect(started.server.sessions.list().map(item => item.id)).toEqual([sessionId])
+      },
+      WAIT,
+    )
+
+    it(
+      'records the script a reload started, from record lines on the console, to .wear/recordings/',
+      async () => {
+        withTeam()
+        const started = await startDevTarget(
+          dir,
+          {
+            target: 'watchos',
+            device: true,
+            server: {
+              record: { appData: false },
+              recordingClock: () => new Date(2026, 11, 4, 9, 5),
+            },
+          },
+          makeDeps(),
+        )
+        session = started
+        // The app's shell is the one this project generates, so a reload is taken.
+        const shell = projectShellFingerprint(dir, 'watchos')
+        expect(lines.join('\n')).toContain('recording each script start of a device session')
+        // The app runs its built-in bundle; the recording form of build 1 is
+        // not that bundle, so it is copied and a reload that keeps the app's
+        // snapshot follows.
+        consoles[0].say(`@@wear-devtools-ready client-1 ${shell}`)
+        await until(() => copied.some(file => file.name.includes('/commands/')), 'the reload')
+        const script = copied.find(file => file.name.includes('/bundle/'))!.content
+        const contentId = readBundleId(script)!
+        expect(contentId).toMatch(/^[0-9a-f]{16}$/)
+        expect(script).toContain('__wearRecorder')
+        expect(JSON.parse(copied.find(file => file.name.includes('/commands/'))!.content)).toEqual([
+          { channel: 'reload', bundle: '1', keepSnapshot: true },
+        ])
+
+        // The recorded script starts: its header, then its records, one in
+        // two parts, and one that never arrives.
+        consoles[0].say(`@@wear-devtools-ready client-1 ${shell}`)
+        const header = {
+          format: 1,
+          platform: 'watchos',
+          engine: 'quickjs',
+          bundleId: contentId,
+          startedAt: 5,
+          zone: 0,
+          seed: 7,
+          restore: null,
+        }
+        const first = JSON.stringify({ n: 0, clock: [5], random: 1, ops: [] })
+        const third = JSON.stringify({
+          n: 2,
+          enter: ['__wearTimerFire', 'n:1'],
+          clock: [],
+          random: 0,
+          ops: [],
+        })
+        const line = (events: unknown[]): string => `@@wear-devtools ${JSON.stringify(events)}`
+        consoles[0].say(
+          line([
+            { type: 'record', at: 1, seq: 0, text: JSON.stringify(header) },
+            { type: 'log', at: 1, level: 'info', message: 'hi' },
+          ]),
+        )
+        consoles[0].say(
+          line([
+            { type: 'record', at: 2, seq: 1, part: 0, of: 2, text: first.slice(0, 10) },
+            { type: 'record', at: 2, seq: 1, part: 1, of: 2, text: first.slice(10) },
+          ]),
+        )
+        consoles[0].say(line([{ type: 'record', at: 3, seq: 3, text: third }]))
+
+        const root = path.join(dir, '.wear', 'recordings')
+        const folder = path.join(root, '2026-12-04-0905-test-watch')
+        const records = path.join(folder, 'records.jsonl')
+        await until(
+          () => fs.existsSync(records) && fs.readFileSync(records, 'utf8').split('\n').length > 3,
+          'the records',
+        )
+        expect(fs.readFileSync(path.join(root, '.gitignore'), 'utf8')).toBe('*\n')
+        expect(fs.readFileSync(records, 'utf8')).toBe(`${first}\n{"gap":[1,1]}\n${third}\n`)
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))).toMatchObject(
+          {
+            ...header,
+            device: 'Test Watch',
+            appId: 'com.example.devapp.watchkitapp',
+            appData: false,
+          },
+        )
+        // Without app data the session's events are not written.
+        expect(fs.existsSync(path.join(folder, 'events.jsonl'))).toBe(false)
+        expect(fs.readFileSync(path.join(folder, 'bootstrap.js'), 'utf8')).toBe(
+          makeBootstrapJs('watchos'),
+        )
+        // app.js: the script's lines, with the recorder's left empty.
+        const app = fs.readFileSync(path.join(folder, 'app.js'), 'utf8').split('\n')
+        const delivered = script.split('\n')
+        expect(app).toHaveLength(delivered.length)
+        expect(app[0]).toBe(delivered[0])
+        expect(app[app.length - 2]).toBe(delivered[delivered.length - 2])
+        expect(app.filter(text => text.includes('__wearRecorder'))).toEqual([])
+        expect(JSON.parse(fs.readFileSync(path.join(folder, 'app.js.map'), 'utf8'))).toMatchObject({
+          version: 3,
+        })
+        // The records are not events of the session.
+        const id = started.server.sessions.list()[0].id
+        const seen: { type: string }[] = []
+        started.server.sessions.subscribeEvents(id, event => seen.push(event as { type: string }))
+        expect(seen.map(event => event.type)).toEqual(['log'])
       },
       WAIT,
     )

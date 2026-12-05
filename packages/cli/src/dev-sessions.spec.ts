@@ -157,6 +157,32 @@ describe('session registry', () => {
     registry.close()
   })
 
+  it('keeps the records of a recording out of the buffer, the subscribers and onEvent', () => {
+    const observed: unknown[] = []
+    const records: unknown[] = []
+    const registry = make({
+      onEvent: (_session, event) => observed.push(event),
+      onRecord: (session, event, shell) => records.push([session.id, event, shell]),
+    })
+    const { id } = registry.hello({ ...info(), shell: '0123456789abcdef' })
+    const seen: unknown[] = []
+    registry.subscribeEvents(id, event => seen.push(event))
+    const record = { type: 'record', at: 1, seq: 0, text: '{"format":1}' }
+    const log = { type: 'log', at: 2, level: 'info', message: 'hi' }
+    expect(registry.pushEvents(id, [record, log])).toEqual({ accepted: 2, invalid: 0 })
+    expect(records).toEqual([[id, record, '0123456789abcdef']])
+    expect(seen).toEqual([log])
+    expect(observed).toEqual([log])
+    expect(registry.stats(id)?.buffered).toBe(1)
+    // Without a recording the records are dropped.
+    const plain = make()
+    const other = plain.hello(info())
+    expect(plain.pushEvents(other.id, [record, record])).toEqual({ accepted: 2, invalid: 0 })
+    expect(plain.stats(other.id)?.buffered).toBe(0)
+    registry.close()
+    plain.close()
+  })
+
   it('agrees with the protocol guards of the core package', () => {
     const samples = [
       { type: 'log', at: 1 },
