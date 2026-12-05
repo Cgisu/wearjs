@@ -320,6 +320,27 @@ export const RENDER_TREE_CASES = {
     ]}
   ]}
 }`,
+  pickerGroups: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"title": "Timer", "body": [
+    {"type": "pickerGroup", "key": "time", "label": "Duration", "separator": ":", "body": [
+      {"type": "picker", "key": "h", "label": "Hours", "min": 0, "max": 23, "value": "1", "onChange": "k:time/h#onChange"},
+      {"type": "picker", "key": "m", "label": "Minutes", "min": 0, "max": 59, "minDigits": 2, "wrap": true, "value": "30", "onChange": "k:time/m#onChange"},
+      {"type": "picker", "key": "s", "label": "Seconds", "min": 0, "max": 59, "minDigits": 2, "wrap": true, "value": "0", "onChange": "k:time/s#onChange"}
+    ]},
+    {"type": "pickerGroup", "label": "Pace", "body": [
+      {"type": "text", "value": "min"},
+      {"type": "picker", "label": "Minutes", "min": 2, "max": 12, "value": "5", "onChange": "h1"},
+      {"type": "picker", "label": "Seconds", "min": 0, "max": 59, "value": "0", "onChange": "h2"},
+      {"type": "picker", "label": "Tenths", "min": 0, "max": 9, "value": "0", "onChange": "h3"},
+      {"type": "picker", "label": "Extra", "min": 0, "max": 9, "value": "0", "onChange": "h4"}
+    ]},
+    {"type": "pickerGroup", "label": "Empty", "body": []}
+  ]}
+}`,
   pickerColumns: `[
   {"name": "options: labels are shown and ids are sent", "picker": {"type": "picker", "label": "Sport", "options": [{"id": "run", "label": "Run"}, {"id": "swim", "label": "Swim"}, {"id": "row", "label": "Row"}], "value": "swim", "onChange": "h1"}, "count": 3, "texts": [[0, "Run"], [2, "Row"]], "values": [[1, "swim"]], "indexOf": [["swim", 1], ["walk", null], ["", null]], "sends": [[1, "swim", null], [2, "swim", "row"], [0, "walk", "run"]]},
   {"name": "options: none", "picker": {"type": "picker", "label": "Empty", "options": [], "value": "a", "onChange": "h1"}, "count": 0, "texts": [], "values": [], "indexOf": [["a", null]], "sends": []},
