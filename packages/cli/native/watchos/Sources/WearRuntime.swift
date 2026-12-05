@@ -299,17 +299,14 @@ final class WearRuntime {
         evaluateScript(WearDevChannel.bootstrapScript, filename: "devchannel.js")
       }
       offerSnapshot()
-      if let error = evaluateScript(source, filename: "app.js") {
-        reportReloadFailure(build: build, message: error)
+      // A script that throws while loading is reported once, as the error
+      // event of this reload (runEntry).
+      if evaluateScript(source, filename: "app.js", context: "reload of build \(build)") != nil {
+        DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
       } else if let phase = phase {
         tellPhase(phase)
       }
     }
-  }
-
-  private func reportReloadFailure(build: String, message: String) {
-    postErrorEvent(context: "reload of build \(build)", message: message)
-    DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
   }
 
   /// Development builds only: an `error` event for the developer tools.
@@ -413,10 +410,11 @@ final class WearRuntime {
 
   /// Evaluates a whole script file: bootstrap.js, the developer-tools transport
   /// or the app bundle. Must be called on jsQueue. Returns the engine's error
-  /// message, if any.
+  /// message, if any. `context` names the evaluation in the error event of a
+  /// development build (runEntry).
   @discardableResult
-  private func evaluateScript(_ source: String, filename: String) -> String? {
-    enter(filename) { engine in wear_engine_eval(engine, source, filename) }
+  private func evaluateScript(_ source: String, filename: String, context: String? = nil) -> String? {
+    enter(filename, context: context) { engine in wear_engine_eval(engine, source, filename) }
   }
 
   /// Calls a global function of the script with values. Thread-safe: always
@@ -464,13 +462,14 @@ final class WearRuntime {
   /// message, or nil (always nil for an entry that waited).
   @discardableResult
   private func enter(
-    _ label: String, _ body: @escaping (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
+    _ label: String, context: String? = nil,
+    _ body: @escaping (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
   ) -> String? {
     if entering {
-      waitingEntries.append { [weak self] in _ = self?.runEntry(label, body) }
+      waitingEntries.append { [weak self] in _ = self?.runEntry(label, context: context, body) }
       return nil
     }
-    let message = runEntry(label, body)
+    let message = runEntry(label, context: context, body)
     while !waitingEntries.isEmpty {
       waitingEntries.removeFirst()()
     }
@@ -478,9 +477,12 @@ final class WearRuntime {
   }
 
   /// One entry: `body`, the report of its error, and the report of the
-  /// rejections no handler took. `entering` is true for its whole length.
+  /// rejections no handler took. `entering` is true for its whole length. A
+  /// development build also sends the error to the developer tools as an
+  /// `error` event, whose context is `context`, or the entry's label.
   private func runEntry(
-    _ label: String, _ body: (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
+    _ label: String, context: String? = nil,
+    _ body: (UnsafeMutableRawPointer) -> UnsafeMutablePointer<CChar>?
   ) -> String? {
     guard let engine = engine else { return nil }
     entering = true
@@ -493,6 +495,7 @@ final class WearRuntime {
     if let message = message {
 #if DEBUG
       print("[wear js error] \(message)")
+      postErrorEvent(context: context ?? "uncaught error in \(label)", message: message)
 #else
       // Release builds print no script-provided text.
       print("[wear js error] in \(label)")

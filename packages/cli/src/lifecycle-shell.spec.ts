@@ -60,11 +60,11 @@ describe('watchOS lifecycle', () => {
 
   it('tells a reloaded script the phase it told last, once the script has loaded', () => {
     const runtime = wearRuntimeSwift()
-    const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+    const restart = between(runtime, 'func restartScript(', 'private func postErrorEvent')
     expect(restart).toContain('let phase = lastPhase\n')
     expect(restart).toContain(
-      'if let error = evaluateScript(source, filename: "app.js") {\n' +
-        '        reportReloadFailure(build: build, message: error)\n' +
+      'if evaluateScript(source, filename: "app.js", context: "reload of build \\(build)") != nil {\n' +
+        '        DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }\n' +
         '      } else if let phase = phase {\n' +
         '        tellPhase(phase)\n',
     )
@@ -98,7 +98,7 @@ describe('watchOS lifecycle', () => {
 
   it('pauses the old script on the debug script restart and offers its snapshot to the new one', () => {
     const runtime = wearRuntimeSwift()
-    const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+    const restart = between(runtime, 'func restartScript(', 'private func postErrorEvent')
     // In front, the old script leaves it first: onPause runs and the snapshot is saved.
     const pause = restart.indexOf('if phase == "active" { sendPhase("inactive") }')
     expect(pause).toBeGreaterThanOrEqual(0)
@@ -107,7 +107,7 @@ describe('watchOS lifecycle', () => {
     // Offered as at a launch: after bootstrap.js and the transport, before the new script.
     const offer = restart.indexOf('offerSnapshot()')
     expect(offer).toBeGreaterThan(restart.indexOf('WearDevChannel.bootstrapScript'))
-    expect(offer).toBeLessThan(restart.indexOf('evaluateScript(source, filename: "app.js")'))
+    expect(offer).toBeLessThan(restart.indexOf('evaluateScript(source, filename: "app.js"'))
     expect(restart).not.toContain('snapshots.remove()')
     expect(restart).not.toContain('restoreScript')
   })
@@ -181,7 +181,9 @@ describe('Wear OS lifecycle', () => {
     const channel = wearDevChannelDebugKt('com.example.a')
     const restart = between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')
     expect(restart).toContain('val error = reloadScript(\n      lastPhase,\n')
-    expect(restart).toContain('evaluate = { evaluateOnJsThread(source, "app.js") },')
+    expect(restart).toContain(
+      'evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },',
+    )
     expect(restart).toContain('tellPhase = { tellPhase(it) },')
     const load = between(channel, 'internal fun reloadScript(', 'RELOAD_FAILED =')
     expect(load).toContain(
@@ -337,7 +339,7 @@ describe('scroll position across a relaunch', () => {
       expect(init.indexOf('offerSnapshot()')).toBeLessThan(
         init.indexOf('loadBundledScript(name: "app"'),
       )
-      const restart = between(runtime, 'func restartScript(', 'private func reportReloadFailure')
+      const restart = between(runtime, 'func restartScript(', 'private func postErrorEvent')
       // The model forgets the old screens before the positions arrive: both on the main queue.
       expect(restart.indexOf('self?.model.resetForReload()')).toBeLessThan(
         restart.indexOf('offerSnapshot()'),

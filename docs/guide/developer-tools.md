@@ -314,7 +314,7 @@ Status: the Wear OS path has run on an emulator (`pnpm test:emulator:wearos` che
 
 ### Source positions on a device
 
-An error that the runtime catches for the app (a handler or listener that threw) reaches the server as an `error` event with the stack the engine printed. The server maps it to your own source file, as it does for the browser preview:
+An error that the runtime catches for the app (a handler or listener that threw) reaches the server as an `error` event with the stack the engine printed. The server maps it to your own source file, as it does for the browser preview. An error that nothing caught (the script threw while it loaded, or in a call the shell made into it) is sent by the shell of a development build as an `error` event too, with the engine's message and the context `uncaught error in <file or function>`; a reload whose script throws sends one, with the context `reload of build <id>`.
 
 - **Console panel.** With the device session on show, an entry's summary line is the first frame in your own code (`onTap (app/app.js:12:5)`), library frames stay behind the toggle, and a project frame opens the editor. The entry is drawn first and its frames are replaced when the answer arrives.
 - **Terminal.** `[<device name>:error] TypeError: x is not a function (app/app.js:12:5)`. The name is the session's name, or its id when it has none. Without a frame in your source (no stack, a script the server did not build) the line ends after the message. An identical line for the same session is printed once and not again within two seconds. It is printed for both transports, over HTTP and through the console of a physical Apple Watch.

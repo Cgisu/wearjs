@@ -113,7 +113,9 @@ describe('wearos engine sandbox and limits', () => {
     )
     // Every evaluation and every call goes through that boundary.
     expect(`${kt}\n${engine}`.match(/\.evaluateString\(/g)).toHaveLength(1)
-    expect(kt).toContain('enter(filename) { wearEvaluate(contextFactory, scope, code, filename) }')
+    expect(kt).toContain(
+      'enter(filename, context) { wearEvaluate(contextFactory, scope, code, filename) }',
+    )
     expect(kt).toContain('enter(name) { wearCall(contextFactory, scope, name, args) }')
     expect(engine).toContain(
       '): String? = wearEnter(factory) { cx ->\n  val target = ScriptableObject.getProperty(scope, name)',
@@ -182,7 +184,8 @@ describe('wearos engine sandbox and limits', () => {
       '"console" -> WearLogPolicy.console(debuggable, payload)?.let { android.util.Log.i("wear js", it) }',
     )
     expect(kt).toContain(
-      'if (error != null) android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))',
+      'if (error != null) {\n      android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))\n' +
+        '      if (debuggable) postErrorEvent(context ?: "uncaught error in $label", error)\n    }',
     )
     expect(kt).toContain(
       'android.util.Log.e("wear", WearLogPolicy.unhandledRejection(debuggable, report))',
@@ -225,7 +228,7 @@ describe('watchos fetch bodies and logging', () => {
       'case "console":\n      // Script console output reaches standard output in debug builds only.\n#if DEBUG\n      print("[wear js] \\(payload)")\n#endif\n',
     )
     expect(swift).toContain(
-      '#if DEBUG\n      print("[wear js error] \\(message)")\n#else\n      // Release builds print no script-provided text.\n      print("[wear js error] in \\(label)")\n#endif\n',
+      '#if DEBUG\n      print("[wear js error] \\(message)")\n      postErrorEvent(context: context ?? "uncaught error in \\(label)", message: message)\n#else\n      // Release builds print no script-provided text.\n      print("[wear js error] in \\(label)")\n#endif\n',
     )
     expect(swift).toContain(
       '#if DEBUG\n    print("[wear js error] \\(message)")\n    postErrorEvent(context: "unhandled promise rejection", message: message)\n#else\n    print("[wear js error] unhandled promise rejection")\n#endif\n',

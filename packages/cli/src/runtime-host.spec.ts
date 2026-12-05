@@ -7,6 +7,7 @@ import { buildDeviceBundle } from './commands/sync'
 import { engineSources } from './native-build'
 import { getPlatformDefinition } from './platforms'
 import { capabilitySetting } from './platforms/shell-constants'
+import { CONSOLE_EVENTS_PREFIX, DEV_ENV } from './platforms/watchos-devchannel'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
@@ -118,6 +119,8 @@ func json(_ value: [String: Any]) -> String {
 }
 
 func finish(_ status: Int32) -> Never {
+  // The development channel writes its lines from a queue of its own.
+  usleep(200_000)
   hostDefaults.removePersistentDomain(forName: hostDefaultsPath)
   print("[host] exit \(status)")
   exit(status)
@@ -467,6 +470,8 @@ describe('watchos runtime executed on the host', () => {
   let mismatch: Run = { lines: [], status: null }
   let reload: Run = { lines: [], status: null }
   let reloadRenamed: Run = { lines: [], status: null }
+  let brokenReload: Run = { lines: [], status: null }
+  let brokenLaunch: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -606,6 +611,7 @@ describe('watchos runtime executed on the host', () => {
       limit: number,
       mode = 'tap',
       nextBundle?: string,
+      channelEnv: Record<string, string> = {},
     ): Run => {
       fs.mkdirSync(path.join(folder, 'app'), { recursive: true })
       fs.writeFileSync(path.join(folder, 'bootstrap.js'), bootstrap)
@@ -633,14 +639,16 @@ describe('watchos runtime executed on the host', () => {
         cwd: dir,
         encoding: 'utf8',
         timeout: (limit + 30) * 1000,
-        // No WEAR_DEV_* variable: the development channel stays off. The home
-        // folder, where the snapshot file goes, is in the temporary directory.
+        // Without WEAR_DEV_* variables (channelEnv) the development channel
+        // stays off. The home folder, where the snapshot file goes, is in the
+        // temporary directory.
         env: {
           PATH: process.env.PATH ?? '/usr/bin:/bin',
           HOME: path.join(dir, 'home'),
           CFFIXED_USER_HOME: path.join(dir, 'home'),
           TMPDIR: path.join(dir, 'home'),
           WEAR_HOST_DEFAULTS: path.join(dir, 'defaults.plist'),
+          ...channelEnv,
         },
       })
       return { lines: `${run.stdout}${run.stderr}`.split('\n'), status: run.status }
@@ -673,6 +681,30 @@ describe('watchos runtime executed on the host', () => {
       30,
       'reload',
       bundle('renamed.js', reloadApp('renamed')),
+    )
+    // With the development channel on its console transport, whose events
+    // are lines on standard output.
+    const consoleChannel = { [DEV_ENV.transport]: 'console', [DEV_ENV.client]: 'host' }
+    brokenReload = runHost(
+      path.join(dir, 'broken-reload'),
+      shimObject,
+      bundle(
+        'timer.js',
+        `${reloadApp('detail')}\nsetTimeout(() => { throw new Error('thrown by a timer') }, 0)\n`,
+      ),
+      30,
+      'reload',
+      "throw new Error('broken build')\n",
+      consoleChannel,
+    )
+    brokenLaunch = runHost(
+      path.join(dir, 'broken-launch'),
+      shimObject,
+      "throw new Error('broken at load')\n",
+      4,
+      'tap',
+      undefined,
+      consoleChannel,
     )
   }, 300_000)
 
@@ -913,6 +945,33 @@ describe('watchos runtime executed on the host', () => {
     expect(savedStack(reload)).toEqual([
       { screenId: 'home', params: {} },
       { screenId: 'detail', params: { from: 'home' } },
+    ])
+  })
+
+  /** The error events the development channel wrote, as context and message. */
+  const errorEvents = (run: Run): { context: unknown; message: unknown }[] =>
+    run.lines
+      .filter(line => line.startsWith(CONSOLE_EVENTS_PREFIX))
+      .flatMap(
+        line => JSON.parse(line.slice(CONSOLE_EVENTS_PREFIX.length)) as Record<string, unknown>[],
+      )
+      .filter(event => event.type === 'error')
+      .map(event => ({ context: event.context, message: event.message }))
+
+  runIt(named('a reload whose script throws sends one error event, of the reload'), () => {
+    expect(brokenReload.status).toBe(0)
+    expect(errorEvents(brokenReload)).toEqual([
+      { context: 'reload of build 2', message: expect.stringContaining('broken build') as unknown },
+    ])
+    expect(reloadEvents(brokenReload)).toContain('render Reload failed @0')
+  })
+
+  runIt(named('an error of the script while it loads is sent as an error event'), () => {
+    expect(errorEvents(brokenLaunch)).toEqual([
+      {
+        context: 'uncaught error in app.js',
+        message: expect.stringContaining('broken at load') as unknown,
+      },
     ])
   })
 

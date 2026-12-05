@@ -387,17 +387,6 @@ class WearDevChannel internal constructor(
     }
   }
 
-  /** An event of the channel itself, posted as the app (for example a failed reload). */
-  fun postError(context: String, message: String) {
-    val event = JSONObject()
-      .put("type", "error")
-      .put("at", System.currentTimeMillis())
-      .put("context", context)
-      .put("name", "Error")
-      .put("message", message)
-    post(JSONArray().put(event).toString())
-  }
-
   /** Ends both threads, including a poll in flight. */
   fun stop() {
     lock.withLock {
@@ -642,11 +631,12 @@ internal fun WearRuntime.restartScript(source: String, build: String, channel: W
         if (channel != null) evaluateOnJsThread(WearDevChannel.TRANSPORT_SCRIPT, "devchannel.js")
       },
       offerSnapshot = { offerSnapshot() },
-      evaluate = { evaluateOnJsThread(source, "app.js") },
+      // A script that throws while loading is reported once, as the error
+      // event of this reload (runEntry).
+      evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },
       tellPhase = { tellPhase(it) },
     )
     if (error != null) {
-      channel?.postError("reload of build " + build, error)
       val failure = RenderPayload.parse(RELOAD_FAILED)
       if (failure != null) mainHandler.post { model.update(failure) }
     }

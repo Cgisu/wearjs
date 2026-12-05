@@ -1929,6 +1929,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   and a larger scale left there by an earlier run wraps the lines the steps
   read and moves the chips below them. The check now sets the font scale to
   1.0 when it starts and puts back the value it found when it ends.
+- `@wearjs/cli`: an error that nothing caught in the script (while it loads,
+  or in a call the shell made into it) reached the native log only. The
+  development build of each shell also sends it to the developer tools as an
+  `error` event, with the context `uncaught error in <file or function>`; a
+  reload whose script throws sends one such event, with the context
+  `reload of build <id>`. Generated output changes, and so does the shell
+  fingerprint.
 - `@wearjs/cli`: an error thrown by a timer callback was logged with its
   message only. The shells' `bootstrap.js` logs it as `console.error` logs an
   error: `timer error:` followed by its name, its message and its stack.

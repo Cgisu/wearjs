@@ -423,8 +423,8 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * transport script or the app bundle. Returns the error message when the
    * code threw, otherwise null.
    */
-  internal fun evaluateOnJsThread(code: String, filename: String): String? =
-    enter(filename) { wearEvaluate(contextFactory, scope, code, filename) }
+  internal fun evaluateOnJsThread(code: String, filename: String, context: String? = null): String? =
+    enter(filename, context) { wearEvaluate(contextFactory, scope, code, filename) }
 
   /**
    * Engine thread only. Calls the script's global function [name] with
@@ -456,13 +456,14 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * after another, so a chain of them does not nest. Returns the entry's
    * error message, or null (always null for an entry that waited). The
    * message reaches logcat in a debuggable build only (WearLogPolicy).
+   * [context] names the entry in the error event of a debuggable build.
    */
-  private fun enter(label: String, body: () -> String?): String? {
+  private fun enter(label: String, context: String? = null, body: () -> String?): String? {
     if (entering) {
-      waitingEntries.addLast { runEntry(label, body) }
+      waitingEntries.addLast { runEntry(label, context, body) }
       return null
     }
-    val error = runEntry(label, body)
+    val error = runEntry(label, context, body)
     while (true) {
       val next = waitingEntries.removeFirstOrNull() ?: break
       next()
@@ -470,15 +471,22 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     return error
   }
 
-  /** One entry: [body] and the report of its error. [entering] is true for its whole length. */
-  private fun runEntry(label: String, body: () -> String?): String? {
+  /**
+   * One entry: [body] and the report of its error. [entering] is true for its
+   * whole length. A debuggable build also sends the error to the developer
+   * tools as an `error` event, whose context is [context], or the entry's label.
+   */
+  private fun runEntry(label: String, context: String?, body: () -> String?): String? {
     entering = true
     val error = try {
       body()
     } finally {
       entering = false
     }
-    if (error != null) android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))
+    if (error != null) {
+      android.util.Log.e("wear", WearLogPolicy.error(debuggable, label, error))
+      if (debuggable) postErrorEvent(context ?: "uncaught error in $label", error)
+    }
     return error
   }
 
