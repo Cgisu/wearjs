@@ -498,12 +498,15 @@ of the following hold.
     debugger. A debugger attached to the engine on the watch is not
     planned. In place: `wear dev --record` (with `--include-app-data` and
     `--redact`), `wear replay` with its report and `--inspect`/`--break`,
-    and Record, Stop and Replay in the page; the conformance lanes and
-    the browser checks cover them, and one step of the Wear OS emulator
+    and Record, Stop and Replay in the page; `--until` ends a replay after
+    an entry, `--unlowered` replays the script before the lowering, and
+    the VS Code extension records, lists and replays recordings and
+    replays one under the editor's debugger. The conformance lanes and
+    the browser checks cover the command line and the page, and the
+    extension's tests cover its commands; one step of the Wear OS emulator
     check and one of the watchOS simulator check replay a recording made
-    there. Remaining: the editor commands,
-    a replay of the script before the lowering, `--until`, and a recording
-    written as a scenario file.
+    there. Remaining: a check of the extension's commands in the editor
+    itself, and a recording written as a scenario file.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.
