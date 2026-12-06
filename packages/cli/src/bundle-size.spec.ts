@@ -14,10 +14,13 @@ import { initProject } from './commands/init'
  */
 const root = path.resolve(__dirname, '../../..')
 
-/** The release bundle of each app in bytes may not exceed this. */
+/**
+ * The release bundle of each app, in bytes, may not exceed this. Each limit is
+ * the size of the bundle when the limit was set plus 20 %, at most 120 kB.
+ */
 const BUDGETS: Record<string, number> = {
-  starter: 120 * 1024,
-  workouts: 120 * 1024,
+  starter: 37_300,
+  workouts: 50_700,
   tempo: 120 * 1024,
 }
 
