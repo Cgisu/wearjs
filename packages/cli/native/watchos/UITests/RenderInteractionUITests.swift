@@ -314,8 +314,12 @@ final class RenderInteractionUITests: XCTestCase {
     let back = app.navigationBars.buttons.firstMatch
     tap(back, until: { !done.exists }, "system back button did not pop the JS stack")
 
-    // The edge swipe is the same pop, driven by the gesture.
+    // The edge swipe is the same pop, driven by the gesture. It starts once the
+    // back button of the pushed screen's navigation bar exists and is hittable.
     tap(outdoorRun, until: { done.exists }, "list tap after back did not round-trip to JS")
+    XCTAssertTrue(
+      wait(for: { back.exists && back.isHittable }, timeout: 8),
+      "the pushed screen did not settle before the edge swipe")
     let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5))
     let across = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
     edge.press(forDuration: 0.05, thenDragTo: across, withVelocity: .fast, thenHoldForDuration: 0)

@@ -39,7 +39,7 @@
     "Sources/WearShim.c": "6297dfb24c18f92e927419dc358dac20a333f0f70ef88d8e124d2ad2b826640e",
     "Sources/WearShim.h": "85ea674fa91656d299cf0e109cc3c0a61db033bc76ab0a7b906db74bb9969055",
     "Sources/WearSnapshot.swift": "6ee6fa4b5e56321f07160b7945c233aaff244f96fa4055d8d8cf9462c520ed7e",
-    "UITests/RenderInteractionUITests.swift": "328600311fa87a73df0fdeac13055015d63325acb47c253be6519face8c1a4c4",
+    "UITests/RenderInteractionUITests.swift": "77aa1f6116bf890a82426f0c1d7a5f0d316aa8b6e0d0cf676c37bc753d5e900f",
     "UnitTests/RenderTreeCases.swift": "bb10203df7bb53e56be72e53891d6dd94cdb3855858658445a3924737e37bb59",
     "UnitTests/RenderTreeDecodeTests.swift": "3e972986351a68e5f6192ac4e40e7059e528ae57661983d4a27ca466eeba663b",
     "UnitTests/WearPolicyTests.swift": "3ef47d272d0524651abf63f5f7d9259ea221ddd58f1247fd9b30d060cdc351df",
