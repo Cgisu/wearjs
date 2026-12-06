@@ -4,6 +4,7 @@
 // coordinates, identifiers or tokens. The check reads the text with
 // `uiautomator dump` and taps the chips by their labels.
 import { getBridgeInfo } from '@wearjs/core'
+import engineFacts from './engine-facts.json'
 import { defineApp, WScreen, WText, WList, WChip, WButton } from '@wearjs/ui'
 import { Storage } from '@wearjs/plugin-storage'
 import { SecureStorage } from '@wearjs/plugin-secure-storage'
@@ -31,6 +32,7 @@ const PROBES = [
   'tick',
   'limits',
   'codes',
+  'engine',
   'entries',
   'storage',
   'fetch',
@@ -182,6 +184,14 @@ const app = defineApp({
         show('codes', parts.join(' '))
       },
       render: ({ state }) => WScreen({ title: 'codes', body: [WText(state.out.codes || '-')] }),
+    },
+
+    // The script engine's standard library: the typeof facts of the conformance
+    // set, and values that the engine computes through the classes it loads by name
+    // (regular expressions, typed arrays, Continuation).
+    engine: {
+      onEnter: () => show('engine', engineLine()),
+      render: ({ state }) => WScreen({ title: 'engine', body: [WText(state.out.engine || '-')] }),
     },
 
     // Entries into the script: many awaited calls, a rejection no handler
@@ -755,6 +765,160 @@ function workoutWord(workout) {
 /** Add one word to the workout sequence. */
 function note(word) {
   app.setState(s => ({ workoutSeq: s.workoutSeq ? `${s.workoutSeq},${word}` : word }))
+}
+
+/** The value at a dotted path from the global object, as `typeof` reads it. */
+function typeAt(name) {
+  try {
+    let value = globalThis
+    for (const part of name.split('.')) {
+      if (value === undefined || value === null) return 'undefined'
+      value = value[part]
+    }
+    return typeof value
+  } catch (error) {
+    return `throws ${(error && error.name) || 'a value'}`
+  }
+}
+
+/** The checks of the engine probe: [name, outcome, expected]. */
+function engineChecks() {
+  const checks = []
+  const check = (name, make, expected) => {
+    let outcome
+    try {
+      outcome = String(make())
+    } catch (error) {
+      outcome = `throws ${(error && error.name) || 'a value'}`
+    }
+    checks.push([name, outcome, expected])
+  }
+  check('re.replace', () => '2026-12-06'.replace(/(\d+)-(\d+)-(\d+)/, '$3.$2.$1'), '06.12.2026')
+  check('re.global', () => 'a1b22c333'.match(/\d+/g).join('|'), '1|22|333')
+  check('re.split', () => 'a, b;c'.split(/[,;]\s*/).join('|'), 'a|b|c')
+  check('re.ctor', () => new RegExp('^(?:ab)+$', 'i').test('ABab'), 'true')
+  check('re.sticky', () => /a/y.test('ba'), 'false')
+  check('re.groups', () => /(a)(b)?/.exec('ac').length, '3')
+  check('re.search', () => 'hello'.search(/l+/), '2')
+  check(
+    're.lastIndex',
+    () => {
+      const re = /o/g
+      re.test('foo')
+      return re.lastIndex
+    },
+    '2',
+  )
+  const typed = [
+    'Int8Array',
+    'Uint8Array',
+    'Uint8ClampedArray',
+    'Int16Array',
+    'Uint16Array',
+    'Int32Array',
+    'Uint32Array',
+    'Float32Array',
+    'Float64Array',
+  ]
+  check(
+    'ta.types',
+    () => typed.map(name => typeof globalThis[name]).join(','),
+    typed.map(() => 'function').join(','),
+  )
+  check('ta.wrap', () => new Uint8Array([1, 2, 300])[2], '44')
+  check(
+    'ta.clamp',
+    () => new Uint8ClampedArray([300, -5])[0] + new Uint8ClampedArray([300, -5])[1],
+    '255',
+  )
+  check('ta.int16', () => new Int16Array([40000])[0], '-25536')
+  check('ta.float32', () => new Float32Array([1.5])[0], '1.5')
+  check('ta.float64', () => new Float64Array(2).length, '2')
+  check('ta.buffer', () => new ArrayBuffer(8).byteLength, '8')
+  check(
+    'ta.view',
+    () => {
+      const view = new DataView(new ArrayBuffer(4))
+      view.setInt16(0, -2)
+      return view.getInt16(0) + ':' + view.getUint8(1)
+    },
+    '-2:254',
+  )
+  check(
+    'ta.shared',
+    () => {
+      const buffer = new ArrayBuffer(4)
+      new Uint8Array(buffer)[0] = 7
+      return new Uint32Array(buffer)[0] > 0
+    },
+    'true',
+  )
+  check(
+    'ta.set',
+    () => {
+      const target = new Uint8Array(4)
+      target.set([1, 2], 1)
+      return Array.prototype.join.call(target.subarray(1, 3), '')
+    },
+    '12',
+  )
+  check('continuation', () => typeof Continuation, 'function')
+  check('num.fixed', () => (1234.5678).toFixed(2), '1234.57')
+  check('num.hex', () => (255).toString(16), 'ff')
+  check('json', () => JSON.stringify(JSON.parse('{"a":[1,{"b":null}]}')), '{"a":[1,{"b":null}]}')
+  check('date', () => new Date(Date.UTC(2026, 11, 6)).toISOString(), '2026-12-06T00:00:00.000Z')
+  check('map', () => new Map([[1, 'a']]).get(1) + new Set([1, 1, 2]).size, 'a2')
+  check('symbol', () => typeof Symbol.iterator, 'symbol')
+  check('array', () => [1, [2, [3]]].flat(2).includes(3), 'true')
+  check('string', () => 'ab'.padStart(4, '-') + 'x'.repeat(2), '--abxx')
+  check(
+    'error',
+    () => {
+      try {
+        null.x
+      } catch (error) {
+        return error instanceof TypeError
+      }
+      return false
+    },
+    'true',
+  )
+  check(
+    'stack',
+    () => {
+      const stack = new Error('x').stack
+      return typeof stack === 'string' && /:\d+/.test(stack)
+    },
+    'true',
+  )
+  check(
+    'message',
+    () => {
+      try {
+        // eslint-disable-next-line no-undef
+        undefinedName
+      } catch (error) {
+        return error.name
+      }
+      return ''
+    },
+    'ReferenceError',
+  )
+  return checks
+}
+
+/** The one line the engine probe shows: how many facts and checks differ, and which. */
+function engineLine() {
+  const library = engineFacts[0].library
+  const typeDiffs = Object.keys(library).filter(name => typeAt(name) !== library[name])
+  const bad = engineChecks().filter(([, outcome, expected]) => outcome !== expected)
+  return (
+    `engine facts ${Object.keys(library).length} differ ${typeDiffs.length} ${typeDiffs.slice(0, 4).join(',')}; ` +
+    `checks differ ${bad.length} ${bad
+      .map(([name, outcome]) => `${name}=${outcome}`)
+      .slice(0, 4)
+      .join(',')}`
+  )
 }
 
 /** Put one line of outcome on a screen. */

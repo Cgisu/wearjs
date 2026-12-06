@@ -151,6 +151,17 @@ folder, `--keep` leaves them, `--reuse` keeps projects that already exist in
 `--no-install` with `--reuse` launches the installed probe instead of building
 it again. The last three are for working on the check itself.
 
+`--variant measure` builds and installs the measure variant (`wear build wearos
+--measure`, then `adb install`) in place of the debug build that `wear run
+wearos` makes. That variant is shrunk with R8 under the release rules and is not
+debuggable, so it is the check of the keep rules: the script runs on the shrunk
+engine in every step. The steps that need a debug build (the generated
+`connectedDebugAndroidTest`, `wear dev` and recording) are skipped; the steps
+that read the shell's logcat messages look for the line a release build logs
+(`js error in <file>`), the mismatch step for the fixed text of a release
+build, the measurements step for the recorder's `start.cold` line, and the
+storage step does not read the app's private files (`run-as`).
+
 ## What is covered
 
 Each step prints `ok - <step> (<ms>): <evidence>`, `not ok - <step>: <reason>`
@@ -165,6 +176,8 @@ is non-zero when a step failed. The evidence is text read from the screen
 | probe app                    | The probe (`e2e/emulator/probe-app`, every capability on except `phoneLink` and `push`) built and launched through the CLI.                                                                                                                                                                                                                                                                              |
 | 2 renders driven by a timer  | A timer keeps the screen updating; ten writes of the same value, then a tap still counts.                                                                                                                                                                                                                                                                                                                |
 | 3 engine limits              | Endless recursion is caught by the script; deeply nested `JSON.parse` ends the evaluation with the shell's stack message; an endless loop is stopped at the 10 second limit; a tap works after each.                                                                                                                                                                                                     |
+| 23 engine                    | The probe's engine screen: the typeof facts of the conformance set for Rhino (`conformance/expected/facts.rhino.json`) hold, and regular expressions, typed arrays, `DataView`, `error.stack`, `Continuation`, number formatting, `JSON`, `Date`, `Map` and `Set` give the values the screen expects.                                                                                                    |
+| 24 tempo example             | `examples/tempo` (its configuration, with health, speech, sessions, sign-in and secure storage on) starts, opens Settings, Breathe and History and returns, with no shell error.                                                                                                                                                                                                                         |
 | 4 error codes                | `DISABLED` from a plugin whose capability is off, `INVALID_ARGUMENT`, `getBridgeInfo().shellVersion` 2, and no `java` or `Packages` in the script's scope.                                                                                                                                                                                                                                               |
 | 18 entries                   | Two thousand awaited plugin calls are each answered; a promise rejection that no handler takes is logged and the app goes on; promise jobs that queue one another without end are stopped at the 10-second limit, and the next tap counts; a chain of promises in which each one waits for the next is stopped at the heap budget with the memory message, in the same process, and the next tap counts. |
 | 7 fetch                      | An HTTPS request to an allowed host; a host outside `network.allow` and a redirect to one are refused with `blocked by network policy`.                                                                                                                                                                                                                                                                  |

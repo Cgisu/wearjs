@@ -159,15 +159,26 @@ export const LATE_STEPS = [
   {
     name: '20 mismatch: a render of another schema version shows the mismatch screen',
     run: async context => {
-      const { device, createProject, wear } = context
+      const { device, createProject, wear, launch } = context
       const applicationId = 'com.example.wearmismatch'
       device.adb(['uninstall', applicationId], { allowFail: true })
       const project = createProject('mismatch', { appName: 'Mismatch Watch', appId: applicationId })
       fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/mismatch-app/app.js'), project.appFile)
       if (!project.reused) wear(project.dir, ['add', 'wearos'])
       const since = device.now()
-      wear(project.dir, ['run', 'wearos'])
+      launch(project)
       try {
+        if (context.variant !== 'debug') {
+          // A release build shows the fixed text and logs no detail: the sentence and the
+          // script's console output are debug-only.
+          await device.waitForText(
+            /This app cannot start\. Update or reinstall it\./,
+            'the text of a release build',
+            40_000,
+          )
+          if (!device.pid(applicationId)) throw new Error('the app is not running')
+          return ['screen: This app cannot start. Update or reinstall it.']
+        }
         const shown = await device.waitForText(
           /wear\.js version mismatch: schema protocol, script (\d+), shell (\d+)\. Install one version/,
           'the mismatch sentence',
@@ -205,8 +216,12 @@ export const LATE_STEPS = [
       const started = device.shell(`am start -W -n ${app()}/${ACTIVITY}`)
       const total = /TotalTime:\s*(\d+)/.exec(started)
       await device.waitForText(/probe \w+/, 'the first screen', 20_000)
+      // A debuggable build logs the first render; the measure build's recorder logs the start.
       const marker = await context.waitFor(
-        () => /first render after (\d+) ms/.exec(device.logcat(since, 'wear:I *:S')),
+        () =>
+          context.variant === 'debug'
+            ? /first render after (\d+) ms/.exec(device.logcat(since, 'wear:I *:S'))
+            : /start\.cold_ms=(\d+)/.exec(device.logcat(since, 'wear.perf:I *:S')),
         'the first-render marker in logcat',
         { timeout: 10_000, interval: 500 },
       )
@@ -217,20 +232,24 @@ export const LATE_STEPS = [
       await sleep(120_000)
       const ticksAfter = await readNumber(device, /ticks (\d+)/)
       const pssLater = pss(device, app())
-      const apk = path.join(projects.probe.shellDir, 'app/build/outputs/apk/debug/app-debug.apk')
+      const apk = path.join(
+        projects.probe.shellDir,
+        `app/build/outputs/apk/${context.variant}/app-${context.variant}.apk`,
+      )
       const bundle = path.join(projects.probe.shellDir, 'app/src/main/assets/app/app.js')
       measurements['cold start, am start -W TotalTime (ms)'] = total ? total[1] : 'n/a'
       measurements['cold start, process start to first render (ms)'] = marker[1]
       measurements['PSS after start (kB)'] = pssStart
       measurements['PSS after 2 min on the ticking screen (kB)'] =
         `${pssLater} (${ticksAfter - ticks} ticks)`
-      measurements['debug APK (bytes)'] = fs.statSync(apk).size
+      measurements[`${context.variant} APK (bytes)`] = fs.statSync(apk).size
       measurements['bundle app.js (bytes)'] = fs.statSync(bundle).size
       return Object.entries(measurements).map(([k, v]) => `${k} ${v}`)
     },
   },
   {
     name: '5 wear dev --target wearos: channel, reload, mapped error, place kept across a reload and a relaunch',
+    debugOnly: true,
     needs: ['1 starter app: wear run wearos'],
     run: async context => {
       const { device, runner } = context
@@ -356,6 +375,7 @@ export const LATE_STEPS = [
   },
   {
     name: '22 recording: a session recorded on the emulator replays under Node without a difference',
+    debugOnly: true,
     needs: ['1 starter app: wear run wearos'],
     run: async context => {
       const { device, runner } = context

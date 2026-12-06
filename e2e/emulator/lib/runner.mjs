@@ -37,6 +37,12 @@ export function createRunner({ only } = {}) {
         console.log(`not ok - ${name}: ${detail}`)
       }
     },
+    /** Record a step that does not apply to this run. */
+    skip(name, reason) {
+      if (only && !only.some(prefix => name.startsWith(prefix))) return
+      results.push({ name, status: 'skip', detail: reason })
+      console.log(`skip - ${name}: ${reason}`)
+    },
     /** Record a part this check cannot cover, with the reason. */
     notCovered(name, reason) {
       results.push({ name, status: 'not covered', detail: reason })

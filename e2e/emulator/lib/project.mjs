@@ -43,7 +43,7 @@ export function wear(dir, args, { timeout = 900_000, env } = {}) {
 export function createProject(
   scratch,
   name,
-  { appName, appId, probe = false, reuse = false } = {},
+  { appName, appId, probe = false, example, reuse = false } = {},
 ) {
   const dir = path.join(scratch, name)
   if (reuse && fs.existsSync(path.join(dir, 'platforms/wearos'))) {
@@ -61,7 +61,18 @@ export function createProject(
   }
   listPlugins(dir)
   if (probe) copyProbe(dir)
+  if (example) copyExample(dir, example)
   return describe(dir)
+}
+
+/** An app of `examples/` in place of the starter: its sources and its configuration. */
+function copyExample(dir, example) {
+  const from = path.join(repoRoot, 'examples', example)
+  fs.rmSync(path.join(dir, 'app'), { recursive: true, force: true })
+  fs.cpSync(path.join(from, 'app'), path.join(dir, 'app'), { recursive: true })
+  const config = JSON.parse(fs.readFileSync(path.join(from, 'wear.config.json'), 'utf8'))
+  delete config.$schema
+  fs.writeFileSync(path.join(dir, 'wear.config.json'), `${JSON.stringify(config, null, 2)}\n`)
 }
 
 /**
@@ -85,6 +96,11 @@ function listPlugins(dir) {
 function copyProbe(dir) {
   fs.copyFileSync(path.join(probeAppDir, 'wear.config.json'), path.join(dir, 'wear.config.json'))
   fs.copyFileSync(path.join(probeAppDir, 'app/app.js'), path.join(dir, 'app/app.js'))
+  // The engine facts of the conformance set, which the probe's engine screen compares with.
+  fs.copyFileSync(
+    path.join(repoRoot, 'packages/cli/conformance/expected/facts.rhino.json'),
+    path.join(dir, 'app/engine-facts.json'),
+  )
 }
 
 function describe(dir) {

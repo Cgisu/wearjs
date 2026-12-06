@@ -5,10 +5,30 @@ import { openProbe, projects, readNumber, shellErrors } from './lib/probe.mjs'
 import { PLUGIN_STEPS } from './plugin-steps.mjs'
 import { LATE_STEPS } from './late-steps.mjs'
 
+/**
+ * The pattern a failed entry is logged with: a debuggable build logs the message, and a release
+ * build only that an evaluation failed (`js error in <file>`, or `js error: unhandled promise
+ * rejection` for a rejection), so the shrunk build is checked against that line.
+ */
+const logged = (context, debugPattern, releasePattern) =>
+  context.variant === 'debug' ? debugPattern : releasePattern
+
+/**
+ * A release build logs no message for the limit, so an entry that the limit stopped is told by the
+ * time it ran: close to the 10 seconds the limit allows.
+ */
+const checkElapsed = (context, startedAt, what) => {
+  if (context.variant === 'debug') return
+  const elapsed = Date.now() - startedAt
+  if (elapsed < 8000) {
+    throw new Error(`${what} stopped after ${elapsed} ms, not at the 10 second limit`)
+  }
+}
+
 const CORE_STEPS = [
   {
     name: '1 starter app: wear run wearos',
-    run: async ({ device, createProject, wear }) => {
+    run: async ({ device, createProject, wear, launch }) => {
       for (const id of ['com.example.starter', 'com.example.wearprobe']) {
         device.adb(['uninstall', id], { allowFail: true })
       }
@@ -19,7 +39,7 @@ const CORE_STEPS = [
       projects.starter = project
       if (!project.reused) wear(project.dir, ['add', 'wearos'])
       const since = device.now()
-      const output = wear(project.dir, ['run', 'wearos'])
+      const output = launch(project)
       if (!/launched/.test(output)) throw new Error(`no launch reported:\n${output.slice(-500)}`)
       await device.waitForText(/Workouts/, 'the starter title', 30_000)
       const text = await device.screenText()
@@ -49,6 +69,7 @@ const CORE_STEPS = [
   },
   {
     name: '1 starter app: connectedDebugAndroidTest',
+    debugOnly: true,
     needs: ['1 starter app: wear run wearos'],
     run: async ({ gradle }) => {
       const output = gradle(projects.starter, ['connectedDebugAndroidTest'])
@@ -60,7 +81,7 @@ const CORE_STEPS = [
   {
     name: 'probe app: wear add wearos, wear run wearos',
     run: async context => {
-      const { device, createProject, wear } = context
+      const { device, createProject, wear, launch } = context
       const project = createProject('probe', {
         appName: 'Wear Probe',
         appId: 'com.example.wearprobe',
@@ -71,7 +92,7 @@ const CORE_STEPS = [
       if (context.reuse && context.noInstall) {
         device.shell(`am start -S -n ${project.applicationId}/wearjs.shell.MainActivity`)
       } else {
-        wear(project.dir, ['run', 'wearos'])
+        launch(project)
       }
       await device.waitForText(/probe tick/, 'the probe list', 30_000)
       return 'probe list on screen'
@@ -123,22 +144,77 @@ const CORE_STEPS = [
       const nest = await context.waitFor(
         async () =>
           /nest caught \w+/.exec(await device.screenText()) ||
-          /script exceeded the stack[^\n]*/.exec(device.logcat(since, 'wear:E *:S')),
+          logged(context, /script exceeded the stack[^\n]*/, /js error in [^\n]*/).exec(
+            device.logcat(since, 'wear:E *:S'),
+          ),
         'the nesting error on screen or in logcat',
         { timeout: 30_000, interval: 1000 },
       )
       await device.tapText('Ping')
       await device.waitForText(/pings 2/, 'a tap after the nesting')
       since = device.now()
+      const loopStartedAt = Date.now()
       await device.tapText('Loop')
       const limit = await context.waitFor(
-        () => /10 second execution limit/.exec(device.logcat(since, 'wear:E *:S')),
+        () =>
+          logged(context, /10 second execution limit/, /js error in [^\n]*/).exec(
+            device.logcat(since, 'wear:E *:S'),
+          ),
         'the execution limit in logcat',
         { timeout: 25_000, interval: 1000 },
       )
+      checkElapsed(context, loopStartedAt, 'the loop')
       await device.tapText('Ping')
       await device.waitForText(/pings 3/, 'a tap after the loop was stopped', 15_000)
       return [recurse[0], `nest: ${nest[0]}`, `loop: ${limit[0]}`, 'pings 1, 2, 3 after each']
+    },
+  },
+  {
+    name: '23 engine: the standard library, regular expressions and typed arrays',
+    needs: ['probe app: wear add wearos, wear run wearos'],
+    run: async context => {
+      await openProbe(context, 'engine')
+      const line = await context.device.waitForText(
+        /engine facts (\d+) differ (\d+) (\S*); checks differ (\d+) ?(\S*)/,
+        'the engine line',
+      )
+      const [, facts, factDiffs, factNames, checkDiffs, checkNames] = line
+      if (factDiffs !== '0') throw new Error(`${factDiffs} of ${facts} facts differ: ${factNames}`)
+      if (checkDiffs !== '0') throw new Error(`${checkDiffs} checks differ: ${checkNames}`)
+      return `${facts} facts of the conformance set hold, every check holds`
+    },
+  },
+  {
+    name: '24 tempo example: home, settings, breathing and history',
+    run: async context => {
+      const { device, createProject, wear, launch } = context
+      device.adb(['uninstall', 'com.example.tempo'], { allowFail: true })
+      const project = createProject('tempo', {
+        appName: 'Tempo',
+        appId: 'com.example.tempo',
+        example: 'tempo',
+      })
+      if (!project.reused) wear(project.dir, ['add', 'wearos'])
+      const since = device.now()
+      launch(project)
+      try {
+        await device.waitForText(/Tempo/, 'the Tempo home screen', 40_000)
+        await device.tapText('Settings', { scroll: 12 })
+        await device.waitForText(/ACCENT/, 'the settings screen')
+        device.key('KEYCODE_BACK')
+        await device.tapText('Breathe', { scroll: 12 })
+        await device.waitForText(/Begin|Minutes|Inhale|Hold|Exhale/, 'the breathing screen')
+        device.key('KEYCODE_BACK')
+        await device.tapText('History', { scroll: 12 })
+        await device.waitForText(/History/, 'the history screen')
+        device.key('KEYCODE_BACK')
+        await device.waitForText(/^(?!.*ACCENT).*Settings/, 'the home screen after Back')
+        const errors = shellErrors(device, since)
+        if (errors.length > 0) throw new Error(`shell errors: ${errors.join(' / ')}`)
+        return ['home, Settings, Breathe and History open and Back returns']
+      } finally {
+        device.adb(['uninstall', 'com.example.tempo'], { allowFail: true })
+      }
     },
   },
   {
@@ -176,9 +252,11 @@ const CORE_STEPS = [
       await device.tapText('Reject')
       const rejection = await context.waitFor(
         () =>
-          /Unhandled promise rejection: [^\n]*probe rejection/.exec(
-            device.logcat(since, 'wear:E *:S'),
-          ),
+          logged(
+            context,
+            /Unhandled promise rejection: [^\n]*probe rejection/,
+            /js error: unhandled promise rejection/,
+          ).exec(device.logcat(since, 'wear:E *:S')),
         'the unhandled rejection in logcat',
         { timeout: 15_000, interval: 500 },
       )
@@ -186,12 +264,17 @@ const CORE_STEPS = [
       await device.waitForText(new RegExp(`pings ${pings + 1}`), 'a tap after the rejection')
       // Promise jobs that queue one another stop at the limit of their entry.
       since = device.now()
+      const chainStartedAt = Date.now()
       await device.tapText('Chain')
       const limit = await context.waitFor(
-        () => /10 second execution limit/.exec(device.logcat(since, 'wear:E *:S')),
+        () =>
+          logged(context, /10 second execution limit/, /js error in [^\n]*/).exec(
+            device.logcat(since, 'wear:E *:S'),
+          ),
         'the execution limit in logcat',
         { timeout: 25_000, interval: 1000 },
       )
+      checkElapsed(context, chainStartedAt, 'the chain')
       await device.tapText('Ping')
       await device.waitForText(
         new RegExp(`pings ${pings + 2}`),
@@ -206,9 +289,11 @@ const CORE_STEPS = [
       await device.tapText('Memory')
       const memory = await context.waitFor(
         () =>
-          /script failed: out of memory or uncatchable error/.exec(
-            device.logcat(since, 'wear:E *:S'),
-          ),
+          logged(
+            context,
+            /script failed: out of memory or uncatchable error/,
+            /js error in [^\n]*/,
+          ).exec(device.logcat(since, 'wear:E *:S')),
         'the memory message in logcat',
         { timeout: 25_000, interval: 1000 },
       )

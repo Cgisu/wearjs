@@ -317,17 +317,19 @@ export const PLUGIN_STEPS = [
       if (removed[0] !== 'k1 null k2 v2 s1 null keys 0')
         throw new Error(`after remove: ${removed[0]}`)
       await tapAndRead(device, 'Write', /written/)
-      const before = prefsDigest(device)
+      // run-as reads the app's private files of a debuggable build only.
+      const readsFiles = context.variant === 'debug'
+      const before = readsFiles ? prefsDigest(device) : {}
       await tapAndRead(device, 'Clear', /cleared/)
       const cleared = await tapAndRead(device, 'Read', /k1 \S+ k2 \S+ s1 \S+ keys \d+/)
       if (cleared[0] !== 'k1 null k2 null s1 null keys 0')
         throw new Error(`after clear: ${cleared[0]}`)
-      const after = prefsDigest(device)
+      const after = readsFiles ? prefsDigest(device) : {}
       const shellFiles = Object.keys(before).filter(
         f => !/^(wear|wear_secure_storage)\.xml$/.test(f),
       )
       // The notifications step ran first, so the install's secret is there to keep.
-      if (!shellFiles.includes('wearjs.notifications.xml'))
+      if (readsFiles && !shellFiles.includes('wearjs.notifications.xml'))
         throw new Error(
           `no shell preference file to compare: ${Object.keys(before).join(', ') || 'none'}`,
         )
@@ -338,7 +340,9 @@ export const PLUGIN_STEPS = [
         `after restart: ${read[0]}`,
         `after remove: ${removed[0]}`,
         `after clear: ${cleared[0]}`,
-        `shell preference files unchanged: ${shellFiles.join(', ') || 'none'}`,
+        readsFiles
+          ? `shell preference files unchanged: ${shellFiles.join(', ') || 'none'}`
+          : 'shell preference files not read: the build is not debuggable',
       ]
     },
   },

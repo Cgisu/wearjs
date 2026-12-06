@@ -266,6 +266,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   thread bridge, the standard objects it defines on first use (RegExp,
   Continuation, the typed arrays) and the names of four classes it compares
   with. The debug build and the phone module are not shrunk.
+- The Wear OS emulator check takes `--variant measure`: it builds and installs
+  the shrunk measure variant, skips the steps that need a debug build, and
+  reads the lines a release build logs. A new step reads the engine's standard
+  library (the facts of the conformance set, regular expressions, typed
+  arrays) on the app, and another runs `examples/tempo`. The check turns the
+  emulator's charger off; Wear OS shows a charging screen over the app while a
+  charger is reported.
 - Wear OS: the shell completes `Ui.render` after the payload has been
   applied on the main thread, as the watchOS shell does, and also when the
   render belongs to a script that a reload replaced. The call used to

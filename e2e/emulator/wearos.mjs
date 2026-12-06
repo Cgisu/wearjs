@@ -4,7 +4,7 @@
 // (`uiautomator dump`), logcat or `dumpsys`. See e2e/README.md.
 //
 //   node e2e/emulator/wearos.mjs [--serial <emulator serial>] [--only <step prefix>,...] [--keep]
-//     [--scratch <dir>] [--reuse] [--no-install]
+//     [--scratch <dir>] [--reuse] [--no-install] [--variant debug|measure]
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,6 +26,15 @@ const keep = args.includes('--keep')
 const reuse = args.includes('--reuse')
 // With --reuse: launch the probe that is installed instead of building it again.
 const noInstall = args.includes('--no-install')
+// `debug` (the default) installs the debug build with `wear run wearos`. `measure`
+// builds and installs the measure variant, which is shrunk with the release
+// rules and not debuggable; steps that need the development channel or `run-as`
+// are skipped.
+const variant = option('variant') ?? 'debug'
+if (!['debug', 'measure'].includes(variant)) {
+  console.error(`--variant is debug or measure, not ${variant}`)
+  process.exit(1)
+}
 
 // The CLI runs its built output; build it when it is missing.
 if (!fs.existsSync(path.join(repoRoot, 'packages/cli/dist/index.js'))) {
@@ -52,12 +61,34 @@ console.log(`# scratch projects in ${scratch}`)
 
 const runner = createRunner({ only })
 runner.cleanup(device.stayAwake())
+// Turn the charger off so the charging screen does not cover the app.
+device.adb(['emu', 'power', 'ac', 'off'], { allowFail: true })
+device.adb(['emu', 'power', 'status', 'discharging'], { allowFail: true })
+runner.cleanup(() => {
+  device.adb(['emu', 'power', 'ac', 'on'], { allowFail: true })
+  device.adb(['emu', 'power', 'status', 'charging'], { allowFail: true })
+})
 const restoreFontScale = device.defaultFontScale()
 runner.cleanup(restoreFontScale)
 console.log(`# font scale 1.0 for the run (found ${restoreFontScale.found})`)
 if (!keep) runner.cleanup(() => fs.rmSync(scratch, { recursive: true, force: true }))
 
+/** Builds the project for the variant, installs it and starts it; returns the output of `wear`. */
+const launch = project => {
+  if (variant === 'debug') return wear(project.dir, ['run', 'wearos'])
+  const built = wear(project.dir, ['build', 'wearos', '--measure'])
+  device.adb([
+    'install',
+    '-r',
+    path.join(project.shellDir, 'app/build/outputs/apk/measure/app-measure.apk'),
+  ])
+  device.shell(`am start -S -n ${project.applicationId}/wearjs.shell.MainActivity`)
+  return `${built}\nlaunched`
+}
+
 const context = {
+  variant,
+  launch,
   device,
   serial,
   scratch,
@@ -84,6 +115,10 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 for (const step of STEPS) {
   if (interrupted) break
+  if (step.debugOnly && variant !== 'debug') {
+    runner.skip(step.name, `needs the debug build, this run is ${variant}`)
+    continue
+  }
   await runner.step(step.name, () => step.run(context), { needs: step.needs })
 }
 if (Object.keys(context.measurements).length > 0) {
