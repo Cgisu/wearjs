@@ -323,3 +323,76 @@ describe('watch logs', () => {
     expect(streams.every(stream => stream.closed)).toBe(true)
   })
 })
+
+describe('recording and replay', () => {
+  const recordingsUrl = `http://127.0.0.1:5798/__wear/recording?token=${TOKEN}`
+  const writeRecording = (name: string, entries: number): void => {
+    const dir = path.join(root, '.wear', 'recordings', name)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'header.json'), JSON.stringify({ platform: 'watchos' }))
+    fs.writeFileSync(
+      path.join(dir, 'records.jsonl'),
+      Array.from({ length: entries }, (_, n) => `{"n":${n}}\n`).join(''),
+    )
+  }
+
+  it('starts and stops the recording of the running preview with the routes of its page', async () => {
+    const { children, posts } = setup()
+    await stub.handlers.get('wear.startRecording')?.()
+    expect(stub.calls.information[0]).toMatch(/no preview is running/)
+    await stub.handlers.get('wear.openPreview')?.()
+    await settle()
+    printUrls(children[0])
+    await stub.handlers.get('wear.startRecording')?.()
+    await stub.handlers.get('wear.stopRecording')?.()
+    expect(posts.map(post => [post.url, post.body])).toEqual([
+      [recordingsUrl, { action: 'start' }],
+      [recordingsUrl, { action: 'stop' }],
+    ])
+  })
+
+  it('runs wear replay for the recording picked, and lists the recordings', async () => {
+    setup()
+    writeRecording('2026-12-03-1100-apple-watch', 3)
+    writeRecording('2026-12-04-0905-apple-watch', 5)
+    stub.state.quickPickAnswer = { label: '2026-12-04-0905-apple-watch' }
+    await stub.handlers.get('wear.replayRecording')?.()
+    expect(stub.calls.quickPicks[0]).toEqual([
+      { label: '2026-12-04-0905-apple-watch', description: 'watchos, 5 entries' },
+      { label: '2026-12-03-1100-apple-watch', description: 'watchos, 3 entries' },
+    ])
+    await stub.handlers.get('wear.listRecordings')?.()
+    expect(stub.calls.tasks.map(task => task.name)).toEqual([
+      'wear: replay 2026-12-04-0905-apple-watch',
+      'wear: replay --list',
+    ])
+  })
+
+  it('attaches the debugger to the address the replay prints, and ends the replay with the session', async () => {
+    const { children } = setup()
+    writeRecording('2026-12-04-0905-apple-watch', 5)
+    stub.state.quickPickAnswer = { label: '2026-12-04-0905-apple-watch', breakAt: 'error' }
+    await stub.handlers.get('wear.replayWithDebugger')?.()
+    expect(children).toHaveLength(1)
+    children[0].stdout.emit(
+      'data',
+      'The replay stops before entry 4, the first the watch flagged error.\nWaiting for a debugger on ws://127.0.0.1:41233/3f1c\n',
+    )
+    await settle()
+    expect(stub.calls.debugConfigurations).toEqual([
+      expect.objectContaining({
+        type: 'node',
+        request: 'attach',
+        port: 41233,
+        websocketAddress: 'ws://127.0.0.1:41233/3f1c',
+        localRoot: root,
+      }),
+    ])
+    for (const listener of stub.listeners.debugEnd) {
+      listener({ type: 'node', name: 'wear.js replay 2026-12-04-0905-apple-watch' })
+    }
+    children[0].emit('close', 0, null)
+    await stub.handlers.get('wear.replayWithDebugger')?.()
+    expect(children).toHaveLength(2)
+  })
+})

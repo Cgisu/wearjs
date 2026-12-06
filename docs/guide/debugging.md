@@ -130,11 +130,14 @@ npx wear replay --inspect=0 --break error --unlowered
 It is not the script the watch ran, and where the lowering changes behavior the two differ:
 
 - A class that extends `Error`, and a getter read through `super`, behave as the language defines them, not as the lowered text does.
-- An `await` and a promise chain take the turns of Node's engine; the lowered text takes the turns of its state machine. Only the order of what is sent out is compared, so a difference shows when the order changes.
-- The lowered script's checks against an engine's syntax and library do not apply to it: it runs even when the watch's engine could not parse it.
-- Its positions are those of the bundle, not the watch's, so a position in an error report of the recording does not match a line of it.
+- The build's checks against an engine's syntax and library apply to the lowered script, not to this one.
+- Its lines and columns are those of the bundle, not the lowered script's.
 
-The report compares the replay with the same records either way. A fault that shows with the lowered script and not with this one is a fault of the lowering; one that shows with both is in the app.
+The report compares the replay with the same records either way. A fault that shows only with the lowered script may come from the lowering; one that shows with both is not caused by it.
+
+### In the editor
+
+The Visual Studio Code extension starts a replay under the debugger with `wear.js: Replay with Debugger…`: it runs `wear replay <name> --inspect=0 --break error` (or `start`), reads the address from the line `Waiting for a debugger on ws://127.0.0.1:<port>/<id>`, and attaches the editor's own JavaScript debugger to it. See [Visual Studio Code extension](developer-tools.md#visual-studio-code-extension).
 
 ## In the page
 

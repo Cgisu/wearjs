@@ -381,6 +381,8 @@ Then open `packages/vscode-extension` in the editor and start the `Run Extension
 
 `wear.js: Open Session File` asks for a saved session file ([Session files](#session-files)) and shows it in the inspector, read-only, in a panel of its own beside the editor; it needs no running preview. The panel follows the editor's theme, and a mapped frame opens its file in the editor at its line and column when the file is inside the project. A file that cannot be opened is refused with the reason as an error notification.
 
+`wear.js: Start Recording` and `wear.js: Stop Recording` do what the page's Record and Stop do for the preview that `wear.js: Open Preview on Target` started; without such a preview they say so. `wear.js: List Recordings` runs `wear replay --list`, and `wear.js: Replay Recording` asks for one of the project's recordings and runs `wear replay <name>` in a terminal. `wear.js: Replay with Debugger…` asks for a recording and for where to stop, starts `wear replay <name> --inspect=0 --break <error or start>`, and attaches the editor's JavaScript debugger, as a `node` attach configuration, to the address that the command prints; ending the debug session ends the replay ([Debugging](debugging.md)).
+
 ### Project view, welcome text, and walkthrough
 
 The Explorer has a second view, Wear Project, under Wear Devices:

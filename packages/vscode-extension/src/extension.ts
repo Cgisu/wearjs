@@ -103,6 +103,16 @@ import {
 } from './setup'
 import type { CliProbe } from './setup'
 import { isSyncTask, syncedPlatforms, syncStatus } from './syncstatus'
+import {
+  listRecordingItems,
+  listRecordingsCommand,
+  RECORDING_ROUTE,
+  recordingBody,
+  recordingDetail,
+  replayCommand,
+  ReplayDebugSession,
+} from './recording'
+import type { BreakAt } from './recording'
 import { createShellTask, createWearTask } from './tasks'
 import { DEVICES_VIEW_ID, DeviceTreeProvider, isDeviceNode } from './tree'
 
@@ -315,6 +325,112 @@ export function activate(
     await vscode.tasks.executeTask(
       createWearTask(project.folder, project.dir, cliSetting(), subcommand),
     )
+  }
+
+  /** Record or Stop on the running `wear dev` of the project, as the page's buttons do. */
+  const setRecording = async (action: 'start' | 'stop'): Promise<void> => {
+    const project = await resolveProject()
+    if (!project || !preview?.isRunning(project.dir)) {
+      void vscode.window.showInformationMessage(
+        'wear.js: no preview is running. Open Preview on Target starts a development session that can be recorded.',
+      )
+      return
+    }
+    const tools = preview.tools(project.dir)
+    if (!tools) {
+      void vscode.window.showInformationMessage(
+        'wear.js: the preview has not printed its tools line yet, or @wearjs/cli in the project is older than the extension.',
+      )
+      return
+    }
+    try {
+      await transport.postJson(routeUrl(tools, RECORDING_ROUTE), recordingBody(action))
+      output.appendLine(`[wear.js] recording ${action === 'start' ? 'started' : 'stopped'}`)
+      vscode.window.setStatusBarMessage(
+        `wear.js: recording ${action === 'start' ? 'started' : 'stopped'}`,
+        5000,
+      )
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error)
+      output.appendLine(`[wear.js] recording ${action}: ${text}`)
+      void vscode.window.showErrorMessage(
+        `wear.js: could not ${action} the recording: ${text}. A recording needs a preview opened on a target.`,
+      )
+    }
+  }
+
+  /** The recording to replay: one chosen from the project's recordings, newest first. */
+  const pickRecording = async (dir: string): Promise<string | undefined> => {
+    const items = listRecordingItems(dir)
+    if (items.length === 0) {
+      void vscode.window.showInformationMessage(
+        'wear.js: no recordings in .wear/recordings/. Record one with "Open Preview on Target" and "Start Recording".',
+      )
+      return undefined
+    }
+    const picked = await vscode.window.showQuickPick(
+      items.map(item => ({ label: item.name, description: recordingDetail(item) })),
+      { title: 'Recording to replay', placeHolder: 'Newest first' },
+    )
+    return picked?.label
+  }
+
+  const replayRecording = async (): Promise<void> => {
+    const project = await requireProject()
+    if (!project) {
+      return
+    }
+    const name = await pickRecording(project.dir)
+    if (name !== undefined) {
+      await runWear(replayCommand(name))
+    }
+  }
+
+  const replayDebug = new ReplayDebugSession({
+    spawn: deps.spawn ?? ((cwd, invocation) => spawnServer(invocation, cwd)),
+    stop: stopProcessTree,
+    startDebugging: configuration =>
+      Promise.resolve(
+        vscode.debug.startDebugging(
+          undefined,
+          configuration as unknown as vscode.DebugConfiguration,
+        ),
+      ),
+    output,
+  })
+  const replayWithDebugger = async (): Promise<void> => {
+    const project = await requireProject()
+    if (!project) {
+      return
+    }
+    if (replayDebug.running) {
+      void vscode.window.showInformationMessage('wear.js: a replay under the debugger is running.')
+      return
+    }
+    const name = await pickRecording(project.dir)
+    if (name === undefined) {
+      return
+    }
+    const where = await vscode.window.showQuickPick(
+      [
+        {
+          label: 'error',
+          description: 'Before the first entry the watch flagged error',
+          breakAt: 'error' as BreakAt,
+        },
+        { label: 'start', description: 'Before the app script runs', breakAt: 'start' as BreakAt },
+      ],
+      { title: 'Stop the replay at' },
+    )
+    if (!where) {
+      return
+    }
+    output.appendLine(`[wear.js] replay ${name} under the debugger, break ${where.breakAt}`)
+    replayDebug.start(project.dir, cliSetting(), name, where.breakAt, problem => {
+      if (problem !== undefined) {
+        void vscode.window.showErrorMessage(`wear.js: the replay did not run: ${problem}`)
+      }
+    })
   }
 
   const refreshDevices = async (): Promise<void> => {
@@ -1074,6 +1190,11 @@ export function activate(
         void vscode.window.showInformationMessage('wear.js: no preview is running.')
       }
     },
+    'wear.startRecording': () => setRecording('start'),
+    'wear.stopRecording': () => setRecording('stop'),
+    'wear.listRecordings': () => runWear(listRecordingsCommand()),
+    'wear.replayRecording': () => replayRecording(),
+    'wear.replayWithDebugger': () => replayWithDebugger(),
     'wear.createApp': () => createApp(),
     'wear.installCli': () => installCli(),
     'wear.toggleCapability': (argument, checked) => toggleCapability(argument, checked),
@@ -1174,6 +1295,13 @@ export function activate(
       }
     }),
     { dispose: () => preview?.stopAll() },
+    { dispose: () => replayDebug.stop() },
+    vscode.debug.onDidTerminateDebugSession(session => {
+      // The replay waits for the debugger to disconnect; ending the session ends it.
+      if (session.type === 'node' && session.name.startsWith('wear.js replay ')) {
+        replayDebug.stop()
+      }
+    }),
     { dispose: () => diagnostics?.dispose() },
     treeView.onDidChangeVisibility(event => {
       // The device query starts simulator tooling, so it waits until the view is shown.

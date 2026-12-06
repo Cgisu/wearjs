@@ -292,6 +292,8 @@ export const calls = {
   /** Output channels by name, with their lines and how often each was shown. */
   channels: [] as { name: string; lines: string[]; shown: number }[],
   inputBoxes: [] as unknown[],
+  /** The configurations `debug.startDebugging` was asked to start. */
+  debugConfigurations: [] as unknown[],
 }
 
 /** A webview: its page, and the messages its page posts, which a test can send. */
@@ -344,6 +346,7 @@ export const listeners = {
   checkbox: [] as ((event: { items: [unknown, TreeItemCheckboxState][] }) => unknown)[],
   taskStart: [] as ((event: { execution: { task: Task } }) => void)[],
   taskEnd: [] as ((event: { execution: { task: Task }; exitCode?: number }) => unknown)[],
+  debugEnd: [] as ((session: { type: string; name: string }) => void)[],
 }
 
 /** Command handlers by id, so `commands.executeCommand` can call them. */
@@ -357,6 +360,8 @@ export const reset = (): void => {
   calls.panels.length = 0
   calls.treeViews.length = 0
   calls.quickPicks.length = 0
+  calls.debugConfigurations.length = 0
+  listeners.debugEnd.length = 0
   calls.collections.length = 0
   calls.watchers.length = 0
   calls.edits.length = 0
@@ -439,6 +444,17 @@ const watcher = (pattern: string) => {
     onDidDelete: () => disposable,
     dispose: () => undefined,
   }
+}
+
+export const debug = {
+  startDebugging: async (_folder: unknown, configuration: unknown): Promise<boolean> => {
+    calls.debugConfigurations.push(configuration)
+    return true
+  },
+  onDidTerminateDebugSession: (listener: (session: { type: string; name: string }) => void) => {
+    listeners.debugEnd.push(listener)
+    return disposable
+  },
 }
 
 export const env = {

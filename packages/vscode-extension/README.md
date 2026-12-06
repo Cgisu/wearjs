@@ -65,24 +65,28 @@ until the publisher id is chosen.
 
 All commands are in the category `wear.js`.
 
-| Command                      | Runs                                                          |
-| ---------------------------- | ------------------------------------------------------------- |
-| Sync                         | `wear sync`                                                   |
-| Run                          | `wear run <platform>` on the selected target (asks if none)   |
-| Run on Simulator or Emulator | `wear run <platform>`; the platform of the target, else asked |
-| Run on Watch                 | `wear run <platform> --device[=name]`                         |
-| Build                        | `wear build <platform>` (`--device` for a physical target)    |
-| Build for Release            | `wear build <platform> --release`, platform asked             |
-| Doctor                       | `wear doctor`                                                 |
-| Add Platform                 | `wear add <platform>`, platform asked                         |
-| Refresh Devices              | `wear devices --json`, shown in the view                      |
-| Select Target                | picks the target for Run and Build                            |
-| Open Preview, Stop Preview   | `wear dev --port 0 --embed` in a panel                        |
-| Open Preview on Target       | the same with `--target <platform>` (and `--device=<name>`)   |
-| Open Session File            | a saved session file in the inspector, read-only              |
-| Create App                   | `npm create wear@latest <name>` in a folder you pick          |
-| Install @wearjs/cli          | the project's package manager adds the CLI (see below)        |
-| Turn Capability On or Off    | edits `capabilities` in `wear.config.json`, then `wear sync`  |
+| Command                         | Runs                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Sync                            | `wear sync`                                                                                                    |
+| Run                             | `wear run <platform>` on the selected target (asks if none)                                                    |
+| Run on Simulator or Emulator    | `wear run <platform>`; the platform of the target, else asked                                                  |
+| Run on Watch                    | `wear run <platform> --device[=name]`                                                                          |
+| Build                           | `wear build <platform>` (`--device` for a physical target)                                                     |
+| Build for Release               | `wear build <platform> --release`, platform asked                                                              |
+| Doctor                          | `wear doctor`                                                                                                  |
+| Add Platform                    | `wear add <platform>`, platform asked                                                                          |
+| Refresh Devices                 | `wear devices --json`, shown in the view                                                                       |
+| Select Target                   | picks the target for Run and Build                                                                             |
+| Open Preview, Stop Preview      | `wear dev --port 0 --embed` in a panel                                                                         |
+| Open Preview on Target          | the same with `--target <platform>` (and `--device=<name>`)                                                    |
+| Start Recording, Stop Recording | the page's Record and Stop, for the running preview's device sessions                                          |
+| List Recordings                 | `wear replay --list`                                                                                           |
+| Replay Recording                | `wear replay <recording>`, the recording asked                                                                 |
+| Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
+| Open Session File               | a saved session file in the inspector, read-only                                                               |
+| Create App                      | `npm create wear@latest <name>` in a folder you pick                                                           |
+| Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
+| Turn Capability On or Off       | edits `capabilities` in `wear.config.json`, then `wear sync`                                                   |
 
 Create App can run in any window. Install @wearjs/cli shows in the command palette in a
 folder with a `wear.config.json`, and Turn Capability On or Off and Open Preview on
@@ -291,6 +295,23 @@ shows itself at most once per window, as `wearjs.watchLogs.reveal` says: `onErro
 The extension reads the server with the token of the page's routes, which
 `wear dev --embed` prints on its `tools:` line to the process that started it; the
 same token is in the page that the embed URL serves.
+
+## Recording and replay
+
+`wear.js: Start Recording` and `wear.js: Stop Recording` do what the page's Record and
+Stop do, for the preview that `wear.js: Open Preview on Target` started: the device
+sessions reload to the recording form of the bundle, and each script start is written to
+`.wear/recordings/` in the project. They need a preview with a target; without one the
+command says so. `wear.js: List Recordings` runs `wear replay --list`, and `wear.js:
+Replay Recording` asks for one of the project's recordings and runs `wear replay <name>`
+in a terminal, which prints the report.
+
+`wear.js: Replay with Debugger` asks for a recording and for where to stop (before the
+first entry the watch flagged `error`, or before the app script), starts
+`wear replay <name> --inspect=0 --break <where>` and attaches the editor's JavaScript
+debugger to the address that the command prints, as a `node` attach configuration.
+The replayed script carries the source map. Ending the debug session ends the replay. The guide's
+Debugging page describes what a replay does and does not reproduce.
 
 ## Settings
 

@@ -138,6 +138,31 @@
         "category": "wear.js"
       },
       {
+        "command": "wear.startRecording",
+        "title": "Start Recording",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.stopRecording",
+        "title": "Stop Recording",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.listRecordings",
+        "title": "List Recordings",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.replayRecording",
+        "title": "Replay Recording…",
+        "category": "wear.js"
+      },
+      {
+        "command": "wear.replayWithDebugger",
+        "title": "Replay with Debugger…",
+        "category": "wear.js"
+      },
+      {
         "command": "wear.stopPreview",
         "title": "Stop Preview",
         "category": "wear.js"
@@ -280,6 +305,26 @@
         },
         {
           "command": "wear.openPreviewOnTarget",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.startRecording",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.stopRecording",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.listRecordings",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.replayRecording",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.replayWithDebugger",
           "when": "wear.state == ready"
         },
         {

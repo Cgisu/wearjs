@@ -512,6 +512,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The VS Code extension has the commands `wear.js: Start Recording`,
+  `Stop Recording`, `List Recordings`, `Replay Recording` and
+  `Replay with Debugger…`. The last starts
+  `wear replay <name> --inspect=0 --break <error|start>` and attaches the
+  editor's JavaScript debugger to the printed address.
 - `wear replay --unlowered` runs `app.stage1.js`, the bundle before the ES5
   lowering, in place of the script the watch ran, so a debugger steps the
   code as written. The report says `unlowered script`; the guide lists what
