@@ -13,7 +13,8 @@
 // their answers are entries of the recording.
 //
 // The run ends with `conformance.done` and the JSON text of
-// { entries, stopped, differences }; a difference is
+// { entries, stopped, until, differences }; `until` is the entry a run with
+// `until` ended after, null otherwise; a difference is
 // { entry, kind, ... } with kind identity, digest, clock, random, error,
 // thrown or gap. identity and gap stop the replay, and with `strict` every
 // kind does.
@@ -27,6 +28,8 @@
   var input = null
   var records = []
   var strict = false
+  var until = null
+  var untilReached = null
   var generator = null
 
   // The entry that runs, what it did, and the clock values it may read.
@@ -45,6 +48,7 @@
     input = JSON.parse(global.__replayText)
     records = input.records
     strict = input.strict === true
+    if (typeof input.until === 'number') until = input.until
     generator = trace.seededRandom(input.header.seed | 0)
     lastClock = typeof input.header.startedAt === 'number' ? input.header.startedAt : 0
     enter(0)
@@ -197,7 +201,12 @@
     ended = true
     host(
       'conformance.done',
-      JSON.stringify({ entries: compared, stopped: stopped, differences: differences }),
+      JSON.stringify({
+        entries: compared,
+        stopped: stopped,
+        until: untilReached,
+        differences: differences,
+      }),
     )
   }
 
@@ -244,6 +253,11 @@
     }
     var next = current + 1
     if (next >= records.length) {
+      finish()
+      return
+    }
+    if (until !== null && current >= until) {
+      untilReached = current
       finish()
       return
     }

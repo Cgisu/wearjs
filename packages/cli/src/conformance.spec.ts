@@ -176,6 +176,7 @@ describe('engine conformance in Node', () => {
           segment,
           entries: records.length,
           stopped: null,
+          until: null,
           differences: [],
         })
       })

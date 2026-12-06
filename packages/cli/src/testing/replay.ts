@@ -185,6 +185,8 @@ export interface ReplayResult {
   entries: number
   /** The entry the replay stopped at, or null when it ran to the end. */
   stopped: number | null
+  /** The entry the replay ended after because `until` asked for it, or null. */
+  until: number | null
   differences: Difference[]
 }
 
@@ -254,7 +256,12 @@ export function firstErrorEntry(recording: Recording): number | undefined {
  */
 export function replayRecording(
   recording: Recording,
-  options: { strict?: boolean; debug?: ReplayDebug; onPost?: (json: string) => void } = {},
+  options: {
+    strict?: boolean
+    until?: number
+    debug?: ReplayDebug
+    onPost?: (json: string) => void
+  } = {},
 ): ReplayResult {
   const { header } = recording
   const debug = options.debug
@@ -288,7 +295,12 @@ export function replayRecording(
       : { debug: { start: debug.start, beforeCall: debug.beforeEntry } }),
     ...(ENGINES.includes(header.engine) ? { engine: header.engine as EngineName } : {}),
     define: context => {
-      context.__replayText = JSON.stringify({ header, records, strict: options.strict === true })
+      context.__replayText = JSON.stringify({
+        header,
+        records,
+        strict: options.strict === true,
+        until: options.until ?? null,
+      })
     },
   })
   if (result.status !== 'done') {
@@ -537,6 +549,15 @@ export function replayReport(recording: Recording, result: ReplayResult): string
   }
   if (result.stopped !== null) {
     lines.push(`stopped at entry ${result.stopped}.`)
+  } else if (result.until !== null) {
+    const ran = `${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}`
+    lines.push(
+      `stopped after entry ${result.until}, as --until asked: ${ran} ran, ${
+        result.differences.length === 0
+          ? 'no difference'
+          : `${result.differences.length} difference${result.differences.length === 1 ? '' : 's'}`
+      }.`,
+    )
   } else if (result.differences.length === 0) {
     lines.push(`no difference in ${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}.`)
   } else {

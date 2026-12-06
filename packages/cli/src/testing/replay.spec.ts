@@ -95,7 +95,12 @@ afterAll(() => {
 describe('a replay of a recording', () => {
   it('runs every entry again with no difference', () => {
     const { result, lines, exitCode } = run(base)
-    expect(result).toEqual({ entries: base.records.length, stopped: null, differences: [] })
+    expect(result).toEqual({
+      entries: base.records.length,
+      stopped: null,
+      until: null,
+      differences: [],
+    })
     expect(exitCode).toBe(0)
     expect(lines).toEqual([
       `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries, lowered script)`,
@@ -110,6 +115,7 @@ describe('a replay of a recording', () => {
     expect(result).toEqual({
       entries: 3,
       stopped: 3,
+      until: null,
       differences: [{ entry: 3, kind: 'gap', from: 3, to: 3 }],
     })
     expect(exitCode).toBe(3)
@@ -123,6 +129,7 @@ describe('a replay of a recording', () => {
     expect(run(start).result).toEqual({
       entries: 0,
       stopped: 0,
+      until: null,
       differences: [{ entry: 0, kind: 'gap', from: 0, to: 0 }],
     })
     // A gap the dev server marked stops it the same way.
@@ -134,6 +141,31 @@ describe('a replay of a recording', () => {
       differences: [{ entry: 3, kind: 'gap', from: 3, to: 4 }],
     })
     expect(gap.lines[1]).toBe('entry 3  the recording has a gap: entries 3 to 4 did not arrive')
+  })
+
+  it('ends after the entry --until names and reports what ran', () => {
+    const replayed = replayRecording(base, { until: 3 })
+    expect(replayed).toEqual({ entries: 4, stopped: null, until: 3, differences: [] })
+    expect(replayExitCode(replayed)).toBe(0)
+    expect(replayReport(base, replayed).slice(1)).toEqual([
+      'stopped after entry 3, as --until asked: 4 entries ran, no difference.',
+    ])
+    // The last entry is the end of the recording, not a stop.
+    const last = base.records.length - 1
+    expect(replayRecording(base, { until: last })).toMatchObject({ until: null, stopped: null })
+    // A difference before the entry is listed and counted; a later one is not reached.
+    const changed = copy(base)
+    entryAt(changed, 1).clock?.push(1)
+    const early = replayRecording(changed, { until: 3 })
+    expect(early.until).toBe(3)
+    expect(early.differences).toHaveLength(1)
+    expect(replayReport(changed, early).pop()).toBe(
+      'stopped after entry 3, as --until asked: 4 entries ran, 1 difference.',
+    )
+    expect(replayExitCode(early)).toBe(1)
+    const late = copy(base)
+    entryAt(late, 5).clock?.push(1)
+    expect(replayRecording(late, { until: 3 }).differences).toEqual([])
   })
 
   it('stops at the entry whose input changed, and says what each side did', () => {
@@ -362,7 +394,12 @@ describe('a value read with redact', () => {
     expect(read(folder, 'events.jsonl')).not.toContain(CANARY)
     const recording = readRecording(folder)
     const result = replayRecording(recording)
-    expect(result).toEqual({ entries: recording.records.length, stopped: null, differences: [] })
+    expect(result).toEqual({
+      entries: recording.records.length,
+      stopped: null,
+      until: null,
+      differences: [],
+    })
   })
 
   it('is in the events of an app that shows it, and in no file without the app data', () => {
@@ -419,6 +456,7 @@ describe('a value read with redact', () => {
     expect(replayRecording(recording)).toEqual({
       entries: recording.records.length,
       stopped: null,
+      until: null,
       differences: [],
     })
     const answer = recording.records.find(
@@ -552,6 +590,18 @@ describe('wear replay', () => {
     })
     expect(named.exitCode).toBe(3)
     expect(named.lines[named.lines.length - 1]).toBe('stopped at entry 2.')
+  })
+
+  it('takes --until and refuses an entry the recording does not have', () => {
+    write('2026-12-04-0905-apple-watch', base)
+    const replayed = runReplay(dir, { until: 2, setTimeZone: () => {} })
+    expect(replayed.exitCode).toBe(0)
+    expect(replayed.lines[replayed.lines.length - 1]).toBe(
+      'stopped after entry 2, as --until asked: 3 entries ran, no difference.',
+    )
+    expect(() => runReplay(dir, { until: 9999 })).toThrow(
+      '2026-12-04-0905-apple-watch has no entry 9999.',
+    )
   })
 
   it('says when the zone of the watch has no zone of whole hours here', () => {
@@ -739,7 +789,12 @@ describe('a replay under a debugger', () => {
       debug: { projectDir: dir, start: true, beforeEntry: 3 },
     })
     expect(debugged).toEqual(plain)
-    expect(debugged).toEqual({ entries: recording.records.length, stopped: null, differences: [] })
+    expect(debugged).toEqual({
+      entries: recording.records.length,
+      stopped: null,
+      until: null,
+      differences: [],
+    })
   })
 
   it('opens the inspector, says where it stops and waits before the replay runs', () => {

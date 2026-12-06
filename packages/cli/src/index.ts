@@ -553,6 +553,7 @@ export function buildProgram(cwd = process.cwd()): Command {
     )
     .option('--list', 'list the recordings of the project, newest first')
     .option('--strict', 'stop at the first difference of any kind')
+    .option('--until <n>', 'end the replay after entry <n> and report what ran up to it')
     .option(
       '--inspect [port]',
       "open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>",
@@ -572,6 +573,7 @@ export function buildProgram(cwd = process.cwd()): Command {
         options: {
           list?: boolean
           strict?: boolean
+          until?: string
           inspect?: string | boolean
           break?: string
           to?: string
@@ -615,10 +617,14 @@ export function buildProgram(cwd = process.cwd()): Command {
             )
           }
         }
+        if (options.until !== undefined && !/^\d+$/.test(options.until)) {
+          throw new Error(`--until takes an entry number, not "${options.until}".`)
+        }
         const replayOptions = {
           recording,
           list: options.list,
           strict: options.strict,
+          until: options.until === undefined ? undefined : Number(options.until),
           inspect,
           breakAt,
           say: (line: string) => log.info(line),

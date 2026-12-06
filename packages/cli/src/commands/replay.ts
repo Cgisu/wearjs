@@ -25,6 +25,8 @@ export interface ReplayOptions {
   recording?: string
   list?: boolean
   strict?: boolean
+  /** Ends the replay after this entry; the report says what ran up to it. */
+  until?: number
   /**
    * Opens Node's inspector on this port of 127.0.0.1 (0 picks a free one),
    * prints the address and waits for a debugger before the replay runs.
@@ -127,6 +129,12 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
       "The watch's time zone changed during the recording; the replay keeps the offset it began with.",
     )
   }
+  if (
+    options.until !== undefined &&
+    !recording.records.some(record => 'n' in record && record.n === options.until)
+  ) {
+    throw new Error(`${recording.name} has no entry ${options.until}.`)
+  }
   let debug: ReplayDebug | undefined
   if (options.inspect !== undefined) {
     debug = { projectDir }
@@ -161,6 +169,7 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
   }
   const result = replayRecording(recording, {
     strict: options.strict,
+    until: options.until,
     debug,
     onPost: options.onPost,
   })

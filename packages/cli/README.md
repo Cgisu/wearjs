@@ -195,6 +195,7 @@ Run a recording of wear dev --record again under Node and report where it differ
 | ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `--list`           |         | list the recordings of the project, newest first                                                                                 |
 | `--strict`         |         | stop at the first difference of any kind                                                                                         |
+| `--until <n>`      |         | end the replay after entry <n> and report what ran up to it                                                                      |
 | `--inspect [port]` |         | open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>   |
 | `--break <where>`  |         | with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n> |
 | `--to <url>`       |         | run the replay as a session of a running wear dev: the address on its "device:" line (wear dev --devices)                        |

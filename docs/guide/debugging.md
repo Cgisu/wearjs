@@ -62,6 +62,7 @@ npx wear replay
 | ------------------ | ---------------------------------------------------------------------------------------------------- |
 | `--list`           | Lists the project's recordings, newest first, with their platform and number of entries.             |
 | `--strict`         | Stops at the first difference of any kind.                                                           |
+| `--until <n>`      | Ends the replay after entry `n` and reports what ran up to it.                                       |
 | `--inspect=<port>` | Opens Node's inspector and waits for a debugger ([Stopping in a debugger](#stopping-in-a-debugger)). |
 | `--break <where>`  | With `--inspect`: where a `debugger` statement runs.                                                 |
 
@@ -80,6 +81,8 @@ stopped at entry 812.
 
 - A different call, timer or request, or more or fewer operations, means the runs have parted: later records no longer fit. The replay stops at that entry, names what each side did, and exits with 3. A gap in the records stops it the same way.
 - The same identity with another digest, another number of clock reads or random draws, an error the watch did not report (or the reverse), or a call that threw on one side only, is listed and the replay goes on. For a render, the first differing line of the two trees is shown when the recording has the session's events. The exit status is 1 when only these occurred, and 0 without a difference.
+
+With `--until <n>` the replay ends after entry `n`, as if the recording ended there, and the report closes with the number of entries that ran and the differences found in them, for example `stopped after entry 812, as --until asked: 813 entries ran, no difference.` An entry the recording does not have is refused. The status is 0 or 1 as for a full replay; 3 is kept for a replay that parted from the recording.
 
 ### What a replay does not reproduce
 

@@ -512,6 +512,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear replay --until <n>` ends the replay after entry `n` and reports
+  what ran up to it: the entries replayed and the differences found so far.
+  The status is 0 or 1 as for a full replay, and an entry the recording does
+  not have is refused.
 - `wear replay --inspect=<port> --break start|error|<n>` runs a replay under
   Node's inspector, on 127.0.0.1 only. The process prints the address, waits
   for a debugger, and evaluates a `debugger` statement before the app
