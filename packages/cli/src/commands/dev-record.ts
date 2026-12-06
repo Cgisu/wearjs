@@ -30,6 +30,7 @@ import * as path from 'path'
 import { REDACTED } from '@wearjs/core'
 import { isRecordEvent } from '@wearjs/core/devtools'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
+import { realProjectDir } from '../project-root'
 import { composeMaps, inlineSourceMapComment } from '../source-map'
 import type { SessionSummary } from './dev-sessions'
 import { BUNDLE_ID_LINES, bundleIdLine, type DeviceBundleBuild } from './sync'
@@ -103,7 +104,7 @@ export interface RecordingForm {
 /** The text of a file the map names, read as it is now; null when it cannot be read. */
 const readSource = (projectDir: string, source: string): string | null => {
   try {
-    return fs.readFileSync(path.resolve(projectDir, source), 'utf8')
+    return fs.readFileSync(path.resolve(realProjectDir(projectDir), source), 'utf8')
   } catch {
     return null
   }

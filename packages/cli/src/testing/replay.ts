@@ -16,6 +16,7 @@ import * as vm from 'vm'
 import { RECORDINGS_DIR } from '../commands/dev-record'
 import type { EngineName } from '../engine-facts'
 import { devTransportScript } from '../platforms/dev-transport-script'
+import { realProjectDir } from '../project-root'
 import { inlineSourceMapComment } from '../source-map'
 import { decodeArgument, runInNode } from './node-harness'
 
@@ -218,7 +219,7 @@ export function debuggerMap(recording: Recording, projectDir: string): object | 
   const contents = Array.isArray(map.sourcesContent) ? (map.sourcesContent as unknown[]) : []
   const sources = (map.sources as unknown[]).map((source, index) => {
     const name = String(source)
-    const file = path.resolve(projectDir, name)
+    const file = path.resolve(realProjectDir(projectDir), name)
     let present: string | undefined
     try {
       present = fs.readFileSync(file, 'utf8')

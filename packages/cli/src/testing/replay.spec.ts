@@ -626,6 +626,39 @@ describe('wear replay', () => {
   })
 })
 
+/**
+ * The recording of the starter project as the dev server writes it: the sources
+ * are in the map. The recording names the project by `named`, the path the dev
+ * server was started with; the build is of `built`, which holds the packages.
+ */
+const recordStarter = (named: string, built = named): string => {
+  const recordings = createRecordings({
+    projectDir: named,
+    appData: false,
+    cliVersion: '0.0.0',
+    out: () => {},
+    now: () => new Date(2026, 11, 4, 9, 5),
+  })
+  const form = recordingForm(buildDeviceBundleDetailed(built, { dev: true }), named)
+  recordings.keep(form)
+  const session = {
+    id: 's1',
+    platform: 'watchos',
+    name: 'Apple Watch',
+    protocolVersion: 1,
+    connectedAt: 1,
+    lastSeenAt: 1,
+    status: 'connected' as const,
+  }
+  const texts = [
+    JSON.stringify({ ...base.header, bundleId: form.contentId }),
+    ...base.records.map(record => JSON.stringify(record)),
+  ]
+  texts.forEach((text, seq) => recordings.record(session, { type: 'record', at: 1, seq, text }))
+  recordings.close()
+  return path.join(named, RECORDINGS_DIR, '2026-12-04-0905-apple-watch')
+}
+
 describe('a replay under a debugger', () => {
   let dir: string
   let folder: string
@@ -635,31 +668,7 @@ describe('a replay under a debugger', () => {
     // The starter project as the dev server records it: its sources are in the map.
     fs.cpSync(path.join(project, 'app'), path.join(dir, 'app'), { recursive: true })
     fs.copyFileSync(path.join(project, 'wear.config.json'), path.join(dir, 'wear.config.json'))
-    const recordings = createRecordings({
-      projectDir: dir,
-      appData: false,
-      cliVersion: '0.0.0',
-      out: () => {},
-      now: () => new Date(2026, 11, 4, 9, 5),
-    })
-    const form = recordingForm(buildDeviceBundleDetailed(project, { dev: true }), dir)
-    recordings.keep(form)
-    const session = {
-      id: 's1',
-      platform: 'watchos',
-      name: 'Apple Watch',
-      protocolVersion: 1,
-      connectedAt: 1,
-      lastSeenAt: 1,
-      status: 'connected' as const,
-    }
-    const texts = [
-      JSON.stringify({ ...base.header, bundleId: form.contentId }),
-      ...base.records.map(record => JSON.stringify(record)),
-    ]
-    texts.forEach((text, seq) => recordings.record(session, { type: 'record', at: 1, seq, text }))
-    recordings.close()
-    folder = path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-apple-watch')
+    folder = recordStarter(dir, project)
   })
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
@@ -682,6 +691,36 @@ describe('a replay under a debugger', () => {
     // Without a map the debugger shows the lowered script.
     expect(debuggerMap({ ...recording, map: undefined }, dir)).toBeUndefined()
     expect(debuggerMap({ ...recording, map: 'not json' }, dir)).toBeUndefined()
+  })
+
+  it('finds the sources of a project that was reached through a link, from either path', () => {
+    // A project folder under a symbolic link, as the macOS temporary folder is.
+    const link = `${project}-link`
+    fs.symlinkSync(project, link, 'dir')
+    try {
+      const recordingsDir = path.join(project, RECORDINGS_DIR)
+      const linked = readRecording(recordStarter(link))
+      fs.rmSync(recordingsDir, { recursive: true, force: true })
+      const direct = readRecording(recordStarter(project))
+      const sourcesOf = (recording: Recording): string[] =>
+        (JSON.parse(recording.map as string) as { sources: string[] }).sources
+      // The map names the same sources whichever path the server was started with.
+      expect(sourcesOf(linked)).toEqual(sourcesOf(direct))
+      expect(
+        (JSON.parse(linked.map as string) as { sourcesContent: unknown[] }).sourcesContent,
+      ).not.toContain(null)
+      const appUrl = pathToFileURL(path.join(project, 'app', 'app.js')).href
+      for (const recording of [linked, direct]) {
+        for (const named of [link, project]) {
+          const map = debuggerMap(recording, named) as { sources: string[] }
+          expect(map.sources).toContain(appUrl)
+          // None is shown from the stored content: every source is found as a file.
+          expect(map.sources.filter(source => source.startsWith('recording/'))).toEqual([])
+        }
+      }
+    } finally {
+      fs.rmSync(link, { force: true })
+    }
   })
 
   it('finds the first entry the watch flagged error', () => {

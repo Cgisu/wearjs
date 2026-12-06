@@ -19,6 +19,7 @@ import { getPlatformDefinition } from '../platforms'
 import { resolveCapabilities } from '../platforms/capabilities'
 import type { ShellCapabilities } from '../platforms/capabilities'
 import { discoverPlugins } from '../plugins/discover'
+import { realProjectDir } from '../project-root'
 import { updateLock } from '../plugins/lock'
 import { addedPlatforms, platformContext, platformDirFor } from './add'
 import { applyShell, writeIfChanged } from './shell'
@@ -193,11 +194,12 @@ export function buildDeviceBundleDetailed(
   const dev = Boolean(options.dev)
   // The map is returned beside the text and the text carries no comment about
   // it; `outfile` fixes where the map's source paths start (the project
-  // directory).
+  // directory, by its real path).
+  const root = realProjectDir(projectDir)
   const withMap = {
     sourcemap: 'external' as const,
     sourcesContent: false,
-    outfile: path.join(projectDir, 'app.js'),
+    outfile: path.join(root, 'app.js'),
   }
   const stage1 = {
     entryPoints: [entry],
@@ -219,7 +221,7 @@ export function buildDeviceBundleDetailed(
     // The helpers of the class transform of stage 2 (lowering.ts). In the
     // banner, esbuild's map counts their lines.
     banner: { js: WEAR_LOWERING_HELPERS },
-    absWorkingDir: projectDir,
+    absWorkingDir: root,
     logLevel: 'silent' as const,
   }
   const bundle = buildSync({ ...stage1, ...(dev ? withMap : {}), write: false })

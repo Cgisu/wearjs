@@ -2115,6 +2115,11 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: the source map of a development bundle names its sources from
+  the real path of the project, and `wear replay` and the recording read them
+  from that path. A project reached through a symbolic link (the temporary
+  folder of macOS) had its sources named from the link, so a replay started
+  from the real path missed the project's files.
 - `@wearjs/cli`: the watchOS shell draws `chevron-left`, `chevron-right`, `send`,
   and `list` flipped in a right-to-left layout, as the Wear OS shell does.
 - `@wearjs/cli`: the scripted shell of `wear test`, `launch()` and the engine
