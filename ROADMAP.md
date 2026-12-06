@@ -465,9 +465,12 @@ of the following hold.
   reloads on the device without a rebuild, and errors are mapped to source
   with open-in-editor, in the browser preview and on a device. The loop has
   run on a paired Apple Watch, where a saved edit reaches the watch within
-  a few seconds, on a watchOS simulator and on a Wear OS emulator.
-  Remaining: the Wear OS path run on a watch, and the watchOS paths as
-  tracked checks.
+  a few seconds, on a watchOS simulator and on a Wear OS emulator. Tracked
+  checks run the loop on a watchOS simulator (`e2e/simulator`) and on a
+  Wear OS emulator (`e2e/emulator`):
+  a saved edit reloads without a rebuild, an error is mapped to the app's
+  source, and the app's place is kept across a reload and a relaunch.
+  Remaining: the Wear OS path run on a watch.
 
   Also in place: in the browser preview the script runs in the page with
   its source map, so the browser's debugger stops at a line of the app's
@@ -497,7 +500,8 @@ of the following hold.
     `--redact`), `wear replay` with its report and `--inspect`/`--break`,
     and Record, Stop and Replay in the page; the conformance lanes and
     the browser checks cover them, and one step of the Wear OS emulator
-    check replays a recording made there. Remaining: the editor commands,
+    check and one of the watchOS simulator check replay a recording made
+    there. Remaining: the editor commands,
     a replay of the script before the lowering, `--until`, and a recording
     written as a scenario file.
   - **A reload that keeps the app's place.** A development reload restores
@@ -508,7 +512,8 @@ of the following hold.
     the snapshot the runtime saves, and offers it to the new bundle; the
     shells pause the old script when the app is in front and offer its
     snapshot to the new one. A browser check, the generated watchOS runtime
-    on the Mac and the Wear OS emulator check cover it.
+    on the Mac, the Wear OS emulator check and the watchOS simulator check
+    cover it.
   - **Requests.** A view of `fetch` calls with status, timing and refusals
     by the network policy; the preview applies `network.allow` as a shell
     does. In place: the Requests panel lists each call from the script's
