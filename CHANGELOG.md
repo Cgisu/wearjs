@@ -572,6 +572,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   script writes one JSON file per run to `.measurements/`, which git ignores.
   `bundle-size.spec.ts` holds the size of the release bundle of the starter,
   `examples/workouts` and `examples/tempo` to a limit each.
+- The guide has a Performance page: what the shells measure, the measure
+  build and its scripts, the budgets for 1.0, and reference numbers.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

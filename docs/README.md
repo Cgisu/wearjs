@@ -15,6 +15,7 @@ This guide takes a reader who has not seen the project to a working watch app, a
 | [Developer tools](guide/developer-tools.md)        | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.                            |
 | [Testing](guide/testing.md)                        | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.                           |
 | [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                                 |
+| [Performance](guide/performance.md)                | What the shells measure, the measure build and its scripts, the budgets for 1.0, and reference numbers.       |
 | [Shipping](guide/shipping.md)                      | Version, build, icon, the privacy manifest, `wear build --release`, and signing.                              |
 | [Troubleshooting](guide/troubleshooting.md)        | The messages the CLI, the runtime, and the shells produce, and what to do.                                    |
 | [Tutorial: a workout tracker](guide/tutorial.md)   | One complete app, built from an empty folder in seven steps.                                                  |

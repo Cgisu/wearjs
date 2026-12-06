@@ -1,0 +1,128 @@
+# Performance
+
+This page covers what the shells measure, how to build and run the measurement, the budgets for 1.0, and reference numbers. The budgets are targets for a physical watch.
+
+## What is measured
+
+Each metric has an id, a start, and an end. "Applied" means the render payload has been handed to the view model on the main thread.
+
+| Id                  | Start                          | End                                                                              |
+| ------------------- | ------------------------------ | -------------------------------------------------------------------------------- |
+| `start.cold`        | the process starts             | the first render is applied                                                      |
+| `start.engine`      | the process starts             | `bootstrap.js` is evaluated (the engine is created and the host is installed)    |
+| `start.bundle`      | `bootstrap.js` is evaluated    | the app bundle is evaluated (top level run, queued jobs drained)                 |
+| `start.firstRender` | the app bundle is evaluated    | the first render is applied                                                      |
+| `render.apply`      | the shell receives `Ui.render` | the payload is decoded and applied                                               |
+| `action.roundTrip`  | the shell sends an action      | the next render is applied; counted as none when no render follows within 500 ms |
+
+An app renders while its bundle is evaluated, so the first render can be applied before the bundle's evaluation ends. `start.firstRender` is 0 then, and the three parts of the start overlap.
+
+The shells see a render from the moment `Ui.render` reaches them. The time the script spends building a payload is not visible to them and is not part of a release bundle, so `render.apply` covers the shell's side of a render and `action.roundTrip` covers a whole round trip. The development bundle reports the build time of each payload to the inspector ([Developer tools](developer-tools.md)); those numbers describe an unoptimised engine and are not compared with these.
+
+| Id              | What                                                                                                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it                              |
+| `mem.engine`    | watchOS: the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`). Wear OS: Java heap in use after a collection, which is the whole app heap, as Rhino has no heap of its own |
+| `mem.growth`    | `mem.footprint` after 200 renders of one screen minus the value after the first render                                                                                              |
+| `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                        |
+| `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                  |
+| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it (bundled, lowered to ES5, minified), and its gzip size                                                              |
+| `size.app`      | the download size of the app for one device configuration                                                                                                                           |
+
+The memory is sampled 5 seconds after the first render and when the app leaves the front. The measurement records processor time, not energy.
+
+## What every build marks
+
+A build of any variant carries markers that record names and times only, never script text or payload content.
+
+- **watchOS.** `OSSignposter` intervals of the subsystem `wearjs.shell`, category `perf`, named after the ids above. Instruments shows them.
+- **Wear OS.** The activity reports itself fully drawn when the first render is applied. The system logs the time from the launch, for example `ActivityTaskManager: Fully drawn com.example.app/wearjs.shell.MainActivity: +<n>ms`.
+
+The Wear OS shell acknowledges a render after the payload is applied on the main thread, as the watchOS shell does.
+
+## The measure build
+
+`wear build <platform> --measure` builds the production bundle with a recorder. It is never a store artifact, and it cannot be combined with `--release` or `--dev`.
+
+- **watchOS.** The `Measure` configuration of the generated project: the Release settings and the compilation condition `WEAR_MEASURE`. The Release check that refuses a development bundle applies to it. With `--device` it builds for a watch with the project's team, as `wear build watchos --device` does.
+- **Wear OS.** The `measure` build type: the release build with the recorder, signed with the debug key so that it installs without the release keystore, and not debuggable. `./gradlew :app:assembleMeasure` builds it, and the APK is `platforms/wearos/app/build/outputs/apk/measure/app-measure.apk`.
+
+Debug and release builds do not contain the recorder. On watchOS the file is empty outside `WEAR_MEASURE`; on Wear OS the debug and release source sets hold a stand-in with the same calls that does nothing.
+
+The recorder takes no input and prints no text from the script. It prints one line per value, to standard output on watchOS and to logcat with the tag `wear.perf` on Wear OS:
+
+```
+[wear perf] start.cold_ms=812
+[wear perf] render.apply_ms p50=1.3 p95=2.8 n=120
+[wear perf] action.roundTrip_ms p50=7.8 p95=16.7 n=200 none=0
+[wear perf] mem.footprint_kb=45472 at=first
+```
+
+## The scripts
+
+The scripts are in a checkout of wear.js, in `packages/cli/scripts/`, and need the built packages (`pnpm build`).
+
+```text
+node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 200] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
+node packages/cli/scripts/measure-watchos.mjs <project> --device <name or id> [--runs 10] [--sequence <seconds>] [--archive <dir>] [--skip-build] [--out <file>]
+```
+
+Each writes one JSON file per run, with the device class, the OS version, the build variant, the app and every metric, to `.measurements/` of the checkout, which git ignores, or to the path given as the out option. The raw captures it read go in a folder beside the file.
+
+`measure-wearos.mjs` runs on an emulator or a watch over adb. It builds the measure variant, or installs the APK named by the apk option, and then:
+
+1. starts the app ten times from a stopped process and reads the system's `Fully drawn` time, the time `am start -W` reports, and the recorder's start lines;
+2. drives a sequence of taps with `adb shell input tap`, at coordinates read from the screen with `uiautomator dump`, over the labels of the cycle option (by default the two screens of the starter), 200 taps in all;
+3. reads `dumpsys meminfo` and `/proc/<pid>/stat` around the sequence, and the recorder's summaries when the app leaves the front;
+4. waits out the idle window, 300 seconds by default;
+5. reads the download size of the app bundle of the measure variant for the attached device with `bundletool`. Without `bundletool` the size is skipped.
+
+`measure-watchos.mjs` builds the `Measure` configuration for the watch, installs it with `devicectl`, and starts it ten times with the console attached, which streams the app's standard output. A sequence of taps cannot be sent to a watch from a script. With the sequence option the script launches the app once more and waits for the summaries, which the app prints when it leaves the front: the tester taps the controls on the watch and presses the Digital Crown. The size is read from the release archive that `wear build watchos --release` writes, when it exists.
+
+## Budgets for 1.0
+
+The budgets apply to the measure variant on a physical watch of the oldest hardware generation the release supports, for the starter unless stated. A budget is revised after a measurement: one that the measurement improves on becomes the measured value plus 20 %, at most the target.
+
+| Metric                                          | watchOS                 | Wear OS                 |
+| ----------------------------------------------- | ----------------------- | ----------------------- |
+| `start.cold`                                    | 1.0 s                   | 2.0 s                   |
+| `start.cold`, `examples/tempo`                  | 1.5 s                   | 3.0 s                   |
+| `render.apply`, p95, a screen of about 20 nodes | 30 ms                   | 60 ms                   |
+| `action.roundTrip`, p95                         | 100 ms                  | 100 ms                  |
+| `mem.footprint` after the first render          | 40 MB                   | 90 MB PSS               |
+| `mem.engine` after the first render             | 8 MB                    | none: no separate heap  |
+| `mem.growth` over 200 renders                   | 1 MB                    | 2 MB                    |
+| `size.bundle`, starter                          | 37,300 bytes            | the same bundle         |
+| `size.bundle`, `examples/workouts`              | 50,700 bytes            | the same bundle         |
+| `size.bundle`, `examples/tempo`                 | 120 kB                  | the same bundle         |
+| `size.app` of the starter                       | 5 MB                    | 6 MB                    |
+| `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
+
+The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`. The other budgets are targets for a physical watch, and no test enforces them.
+
+## Results
+
+The numbers below are for the starter app, built as the measure variant. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.
+
+**Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64):
+
+| Metric                                 | Measured                | Budget on a watch |
+| -------------------------------------- | ----------------------- | ----------------- |
+| `start.cold`                           | 206 ms (361 ms)         | 2.0 s             |
+| `Fully drawn`, as the system logs it   | 244 ms (417 ms)         |                   |
+| `start.engine`                         | 126 ms (300 ms)         |                   |
+| `start.bundle`                         | 77 ms (91 ms)           |                   |
+| `start.firstRender`                    | 0 ms (15 ms)            |                   |
+| `render.apply`, 201 renders            | p50 5.3 ms, p95 14.5 ms | 60 ms             |
+| `action.roundTrip`, 200 actions        | p50 7.8 ms, p95 16.7 ms | 100 ms            |
+| `mem.footprint` after the first render | 45.5 MB PSS             | 90 MB             |
+| `mem.footprint` after 200 renders      | 48.3 MB PSS             |                   |
+| `mem.growth`                           | 2.8 MB                  | 2 MB              |
+| `mem.engine` after the first render    | 4.7 MB Java heap in use |                   |
+| `cpu.active`, 200 taps                 | 4.7 s of processor time |                   |
+| `cpu.idle`, 5 minutes                  | 40 ms                   | 1.5 s             |
+| `size.app`, for the emulator's device  | 6,265,987 bytes         | 6 MB              |
+
+**Release bundle** (`size.bundle`, bytes, with the gzip size): starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
+
+Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.
