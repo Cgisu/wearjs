@@ -8,17 +8,20 @@ Four tools show what a running app does: the `wear dev` page, the same inspector
 npx wear dev
 ```
 
-| Option                | Effect                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.                                               |
-| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                                                     |
-| `--size <id>`         | Initial device size.                                                                                     |
-| `--open`              | Opens the page in the default browser.                                                                   |
-| `--embed`             | Prints a second URL with a token that lets an editor frame the page, and a `tools:` line for the editor. |
-| `--devices`           | Prints the address and token a device-side client uses.                                                  |
-| `--editor <command>`  | The editor that a click on a stack frame opens; see below.                                               |
-| `--target <platform>` | Also builds and launches a development build on a device target.                                         |
-| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator.                                   |
+| Option                | Effect                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port <n>`          | Port on `127.0.0.1`. Default `5180`; `0` picks a free one.                                                                                               |
+| `--skin <skin>`       | Initial skin, `watchos` or `wearos`.                                                                                                                     |
+| `--size <id>`         | Initial device size.                                                                                                                                     |
+| `--open`              | Opens the page in the default browser.                                                                                                                   |
+| `--embed`             | Prints a second URL with a token that lets an editor frame the page, and a `tools:` line for the editor.                                                 |
+| `--devices`           | Prints the address and token a device-side client uses.                                                                                                  |
+| `--editor <command>`  | The editor that a click on a stack frame opens; see below.                                                                                               |
+| `--target <platform>` | Also builds and launches a development build on a device target.                                                                                         |
+| `--device [name]`     | With `--target`, uses a real watch instead of a simulator or emulator.                                                                                   |
+| `--record`            | With `--target` or `--devices`, records each script start of a device session to `.wear/recordings/`; see [Recording and replay](#recording-and-replay). |
+| `--include-app-data`  | With `--record`, also writes the session's events, with the app's state and screens.                                                                     |
+| `--redact <name>`     | With `--record`, withholds a plugin's answers and events, or a host's response bodies; it can be repeated.                                               |
 
 The terminal prints the page address as a line that starts with "wear dev:" and the address, then one line per rebuild, render, action, and navigation, and the app's `console` output and errors. The server listens on the loopback interface only, accepts loopback `Host` headers, refuses requests a browser marks as cross-site, and requires a per-start token on its event and log routes and a matching `Origin` on `POST`.
 
@@ -64,7 +67,7 @@ The preview runs the app as a script of the page, `/__wear/app.js`. It is the de
 
 A save rebuilds the bundle and reloads the page, which starts the app again, on the screen it showed when the app has `restore`. `pnpm test:e2e breakpoints` checks this in headless Chrome: it reads the map of `/__wear/app.js`, finds the file and its text in it, sets a breakpoint on a line of `app/app.js` through the map, taps a list row in the preview, and expects the pause at that file and line, the screen function's variables evaluated in the paused frame, a step to the next statement of the file, the app going on after resume, and a global scope without the app's variables. Other browsers have not been tried.
 
-What it does not cover: the preview's script is not the one a watch runs. A watch runs the bundle lowered to ES5 in its shell's engine, with the plugins' native handlers; the preview runs the unlowered bundle in the browser's engine, with the development fallbacks. A fault that shows only on a watch, in an engine, in the lowering, in a native handler's answer or in a device's timing, does not happen in the preview. On a device an error is mapped to source ([Source positions on a device](#source-positions-on-a-device)), and no debugger attaches to the engines of the shells. Recording a session on a device and replaying it on the development machine under the standard debugger is planned ([ROADMAP.md](../../ROADMAP.md)).
+What it does not cover: the preview's script is not the one a watch runs. A watch runs the bundle lowered to ES5 in its shell's engine, with the plugins' native handlers; the preview runs the unlowered bundle in the browser's engine, with the development fallbacks. A fault that shows only on a watch, in an engine, in the lowering, in a native handler's answer or in a device's timing, does not happen in the preview. On a device an error is mapped to source ([Source positions on a device](#source-positions-on-a-device)), and no debugger attaches to the engines of the shells. A session recorded on a device can be replayed on the development machine under Node's debugger ([Debugging](debugging.md)).
 
 ### A reload that keeps the app's place
 
@@ -313,6 +316,15 @@ With `--target` or `--devices`, saving a source file updates the running app wit
 Status: the Wear OS path has run on an emulator (`pnpm test:emulator:wearos` checks the channel, a reload, a reload that keeps the app's place and a mapped error) and not on a watch. The watchOS simulator path has run on a simulator: a reload, the state, navigation, and an action dispatched with the `renderId` of the render it was read from; it is not a tracked check yet. [ROADMAP.md](../../ROADMAP.md) lists what remains: the Wear OS path on a watch, and the watchOS paths as tracked checks.
 
 `wear run <platform> --dev` builds and launches a development build without a session.
+
+### Recording and replay
+
+`wear dev --target <platform> --record` keeps what the watch sent into the script, so the session can be run again on the development machine under Node's debugger. With a device session, the page's toolbar has the controls for it:
+
+- **Record** (while a device is the target) and **Stop**. Record builds the recording form of the device bundle, which has the recorder in front of the app's script, and reloads the device sessions to it; the page shows what is written to `.wear/recordings/` and what is left out. Stop reloads them to the plain bundle and ends the recording.
+- The project's recordings in a list, with **Replay** and **Replay with debugger**. A replay is a process of its own that says hello to the server as a device named after the recording. It appears in the target selector; with it chosen, the stage mirrors the replayed app and the inspector reads it. The terminal prints the replay's report with the prefix `[replay]`. With the debugger, the process waits for a client on Node's inspector and the page shows its address.
+
+`wear replay --to <url> --token <token>` starts the same kind of replay by hand; the address and the token are on the `device:` line. Recording, replaying, what a recording holds and leaves out, and the debugger are described in [Debugging](debugging.md).
 
 ### Source positions on a device
 

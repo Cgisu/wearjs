@@ -380,6 +380,66 @@ Unknown target "<name>". Use one of: <list>.
 platforms/<name> not found. Run "wear add <name>" before "wear dev --target <name>".
 ```
 
+### A recording does not start
+
+```text message
+--record needs a device session: add --target <platform> or --devices.
+```
+
+```text message
+--redact needs --record.
+```
+
+```text message
+--redact cannot withhold Ui: its answers and events carry the screens and the actions the replay needs.
+```
+
+A recording is made from the development bundle that a device session loads, so it needs `--target` or `--devices`. `--redact` names a plugin (`Health`) or a host (`api.example.com`); `Ui` is refused. The terminal prints a line when a session runs a recorded script that this server did not build, and writes nothing for it:
+
+```text message
+<device> runs a recorded script that this server did not build; it is not written
+```
+
+A device that is not reloaded (it was built from another native project) keeps its script and records nothing; [Reload without a rebuild](developer-tools.md#reload-without-a-rebuild) says when that happens.
+
+### A recording cannot be found or read
+
+```text message
+No recordings in <recordings folder>/. Record one with "wear dev --target <platform> --record".
+```
+
+```text message
+No recording "<name>". "wear replay --list" lists the recordings of the project.
+```
+
+```text message
+<name> is not a recording: <file> is missing.
+```
+
+`wear replay` takes a folder name under `.wear/recordings/` or the path of a folder. A recording of a later CLI has another format, and this CLI says so; replay it with the CLI that recorded it.
+
+### A replay stops or differs
+
+A replay that finds a difference prints the entry and what each side did ([Replaying a recording](debugging.md#replaying-a-recording)). A gap in the records stops it:
+
+```text message
+the recording has a gap: entry <n> did not arrive
+```
+
+Records are posted in batches over the developer-tools channel. A watch that is suspended, an app that exits, or a channel that drops a batch loses records, and the recording shows where. Record again, with the display on. A replay that stops at another call than the watch's usually means the app depends on something a recording does not hold: a locale, an engine's number or error text, or data the recording withheld. `--strict` stops at the first difference of any kind, which shows where the runs part.
+
+### A replay waits
+
+```text message
+--break needs --inspect.
+```
+
+`--inspect=<port>` waits for a debugger to attach before the replay runs; the address is printed as `Waiting for a debugger on ws://…`. Attach Chrome's DevTools (`chrome://inspect`) or the editor's JavaScript debugger to it. Write the port after an equals sign: `--inspect 9229` takes the next word as the port.
+
+```text message
+--inspect takes a port: --inspect=9229. "<value>" is not one; a recording's name goes before the options.
+```
+
 ## In the running app
 
 These lines appear in the terminal of `wear dev`, in the inspector's console, and in the native logs (Xcode's console, `adb logcat`).

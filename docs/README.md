@@ -11,6 +11,7 @@ This guide takes a reader who has not seen the project to a working watch app, a
 | [Plugins](guide/plugins.md)                        | The bridge, haptics, storage, health, phone-link, capabilities, and writing a native plugin.                  |
 | [Configuration](guide/configuration.md)            | The keys of `wear.config.json`, the network policy, and the JSON Schema.                                      |
 | [Security](guide/security.md)                      | What the runtime enforces, what stays with the author, and the configuration review in `wear doctor`.         |
+| [Debugging](guide/debugging.md)                    | Recording a device session, replaying it under Node's debugger, and what a recording keeps.                   |
 | [Developer tools](guide/developer-tools.md)        | `wear dev`, the inspector, device sessions, and the Chrome and VS Code extensions.                            |
 | [Testing](guide/testing.md)                        | Scenarios that drive the app on Node, `launch()` in a test runner, and `wear test`.                           |
 | [What the watch engines support](guide/engines.md) | The bundle pipeline, syntax and run-time APIs, globals, and execution limits.                                 |

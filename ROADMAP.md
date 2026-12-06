@@ -492,7 +492,13 @@ of the following hold.
     on the device (its inputs, the plugin answers and the timers) and
     replayed on the development machine under the standard JavaScript
     debugger. A debugger attached to the engine on the watch is not
-    planned.
+    planned. In place: `wear dev --record` (with `--include-app-data` and
+    `--redact`), `wear replay` with its report and `--inspect`/`--break`,
+    and Record, Stop and Replay in the page; the conformance lanes and
+    the browser checks cover them, and one step of the Wear OS emulator
+    check replays a recording made there. Remaining: the editor commands,
+    a replay of the script before the lowering, `--until`, and a recording
+    written as a scenario file.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.
