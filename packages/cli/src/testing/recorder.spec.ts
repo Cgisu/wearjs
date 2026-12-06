@@ -409,6 +409,20 @@ describe('the recorder', () => {
     expect(posted()).toBe(3)
   })
 
+  it('posts what waits when the app is told it is inactive, as a development reload tells the script it replaces', () => {
+    const run = shell()
+    run.evaluate(bundle)
+    const posted = (): number => run.events.filter(event => event.type === 'record').length
+    run.call('__wearNativeEvent', 'Clock', 'tick', '{}')
+    run.call('__wearNativeEvent', 'Clock', 'tick', '{}')
+    expect(posted()).toBe(1)
+    run.call('__wearNativeEvent', 'Ui', 'lifecycle', '{"phase":"inactive"}')
+    // The header and the three entries before the one that carries the phase;
+    // that entry itself is posted with the next one.
+    expect(posted()).toBe(4)
+    expect(entries(run.events).map(record => record.n)).toEqual([0, 1, 2])
+  })
+
   it('notes nothing of a harness turn after pause, until the next entry', () => {
     const shape = (harness: boolean): unknown[] => {
       const run = shell()

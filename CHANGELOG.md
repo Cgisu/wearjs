@@ -504,6 +504,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   content under `recording/` where a file has changed since. The check
   `e2e/replay-debugger.e2e.mjs` attaches a DevTools-protocol client to a
   stored recording and maps the paused frame to the app's file and line.
+- The recorder of a development script posts the records that wait when the
+  app is told it is `inactive`, as it did for `background`. A development
+  reload tells the script it replaces that the app leaves the front, so the
+  entries before the reload reach the recording instead of the ones that
+  waited for the next post. The entry that carries that event is the last of
+  its script and is not part of the recording.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

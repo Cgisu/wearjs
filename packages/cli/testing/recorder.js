@@ -263,12 +263,15 @@
       enter.push(trace.encode(value))
     }
     if (answered) delete redactedIds[args[0]]
+    // What the app is told when it leaves the front: `inactive`, which a
+    // development reload sends to the script it replaces, and `background`.
+    // What waited is posted before the entry that carries it begins.
     var background =
       name === '__wearNativeEvent' &&
       args[0] === 'Ui' &&
       args[1] === 'lifecycle' &&
       typeof args[2] === 'string' &&
-      args[2].indexOf('"background"') >= 0
+      (args[2].indexOf('"background"') >= 0 || args[2].indexOf('"inactive"') >= 0)
     begin(enter)
     if (redacted) flag('redacted')
     post(background)
