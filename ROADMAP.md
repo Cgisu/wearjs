@@ -134,11 +134,12 @@ around it. In order:
      Store Connect (`xcodebuild` offers that method only for this shape),
      and `wear build wearos --release` builds an Android App Bundle signed
      with the developer's
-     [upload key](https://developer.android.com/studio/publish/app-signing).
+     [upload key](https://developer.android.com/studio/publish/app-signing),
+     with the code and resources shrunk
+     ([R8](https://developer.android.com/build/shrink-code)) under keep
+     rules for the script engine that the emulator check runs against.
      Remaining: an export signed for distribution and an upload accepted by
-     each store, which need a store account and an app record; code
-     shrinking on Wear OS stays off until keep rules for the script engine
-     are verified.
+     each store, which need a store account and an app record.
    - _Verified on real hardware._ Each shell runs on physical watches, not
      only simulators and emulators: taps and navigation, Digital Crown
      scrolling, haptics, storage across a relaunch, `fetch` over the

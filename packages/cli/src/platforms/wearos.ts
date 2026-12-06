@@ -55,6 +55,7 @@ import {
   wearMeasureTestKt,
   wearMeasureTestPath,
 } from './wearos-measure'
+import { SHRINK_RULES_PATH, shrinkRules } from './wearos-shrink'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
@@ -720,17 +721,19 @@ ${SIGNING_CONFIGS}
     }
     release {
       manifestPlaceholders = [usesCleartextTraffic: 'false']
-      // Google recommends R8 shrinking for release builds but nothing
-      // requires it (developer.android.com/build/shrink-code), and no keep
-      // rules for the Rhino engine have been verified, so it stays off.
-      minifyEnabled false
+      // R8 shrinks the code and the resources (developer.android.com/build/shrink-code).
+      // The keep rules of the Rhino engine are in proguard-rules.pro.
+      minifyEnabled true
+      shrinkResources true
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       if (hasReleaseSigning) {
         signingConfig signingConfigs.release
       }
     }
     // The measure variant (wear build wearos --measure): the release build with
     // the recorder, signed with the debug key so it installs without the
-    // release keystore. It is not a store artifact and is not debuggable.
+    // release keystore. It is not a store artifact and is not debuggable, and it
+    // is shrunk with the rules of the release build, so it measures what ships.
     measure {
       initWith release
       matchingFallbacks = ['release']
@@ -761,8 +764,8 @@ dependencies {
   implementation 'androidx.wear.compose:compose-foundation:1.4.0'
   // The glyphs of icon nodes. compose-material 1.4.0 pulls this artifact (1.7.0)
   // as a runtime-only dependency, so its Icons.* references do not compile
-  // without this line. The core set only (about 0.8 MB as an aar, all of which
-  // ships, because release builds are not shrunk); never the extended set:
+  // without this line. The core set only (about 0.8 MB as an aar before
+  // the release build shrinks it); never the extended set:
   // developer.android.com/jetpack/androidx/releases/compose-material
   implementation 'androidx.compose.material:material-icons-core:1.7.0'
   // JS engine: pure-JVM Rhino — no NDK, one dependency line. The runtime
@@ -1180,6 +1183,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           path: `${sourceDir}/WearRuntime.kt`,
           content: wearRuntimeKt(SHELL_PACKAGE),
         },
+        { path: SHRINK_RULES_PATH, content: shrinkRules() },
         { path: `${sourceDir}/WearEngine.kt`, content: wearEngineKt() },
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
         {

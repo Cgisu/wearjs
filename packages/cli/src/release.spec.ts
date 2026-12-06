@@ -352,7 +352,7 @@ describe('Wear OS release signing', () => {
     '',
   ].join('\n')
 
-  it('loads keystore.properties conditionally and keeps minification off', () => {
+  it('loads keystore.properties conditionally and shrinks the release build', () => {
     const gradle = generated(makeProject(), 'wearos', 'app/build.gradle')
     expect(gradle).toContain("rootProject.file('keystore.properties')")
     expect(gradle).toContain('if (hasReleaseSigning) {\n      release {')
@@ -361,7 +361,9 @@ describe('Wear OS release signing', () => {
     expect(gradle).toContain("keyAlias keystoreProperties['keyAlias']")
     expect(gradle).toContain("keyPassword keystoreProperties['keyPassword']")
     expect(gradle).toContain('signingConfig signingConfigs.release')
-    expect(gradle).toContain('minifyEnabled false')
+    expect(gradle).toContain('minifyEnabled true')
+    expect(gradle).toContain('shrinkResources true')
+    expect(gradle).not.toContain('minifyEnabled false')
     // The debug build type never receives the release signing config.
     expect(gradle).toMatch(
       /debug \{\n\s+manifestPlaceholders = \[usesCleartextTraffic: 'true'\]\n\s+\}/,

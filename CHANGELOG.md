@@ -258,6 +258,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- Wear OS: the release and measure builds shrink the code and the resources
+  with R8 (`minifyEnabled` and `shrinkResources`, the optimize defaults, and
+  `app/proguard-rules.pro`, which `wear sync` writes). The rules keep what
+  Rhino loads by name: the interpreter and the name of its loop (which
+  `error.stack` is read by), the regular expression engine, the
+  thread bridge, the standard objects it defines on first use (RegExp,
+  Continuation, the typed arrays) and the names of four classes it compares
+  with. The debug build and the phone module are not shrunk.
 - Wear OS: the shell completes `Ui.render` after the payload has been
   applied on the main thread, as the watchOS shell does, and also when the
   render belongs to a script that a reload replaced. The call used to

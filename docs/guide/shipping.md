@@ -69,7 +69,7 @@ keyAlias=my-alias
 storeFile=<path to my-release-key.jks, absolute or relative to platforms/wearos>
 ```
 
-Keep the key outside source control. Google Play signs the apps it distributes with its own key (Play App Signing); this one is the upload key ([Android: app signing](https://developer.android.com/studio/publish/app-signing)). Upload the bundle to a release in the Play Console ([Android: upload bundle](https://developer.android.com/studio/publish/upload-bundle)). Code shrinking is off in the generated release build; [ROADMAP.md](../../ROADMAP.md) lists keep rules for the script engine as remaining work.
+Keep the key outside source control. Google Play signs the apps it distributes with its own key (Play App Signing); this one is the upload key ([Android: app signing](https://developer.android.com/studio/publish/app-signing)). Upload the bundle to a release in the Play Console ([Android: upload bundle](https://developer.android.com/studio/publish/upload-bundle)). The release build shrinks the code and the resources with R8 ([Android: shrink your app](https://developer.android.com/build/shrink-code)): `minifyEnabled` and `shrinkResources` are on for the `release` build type, which uses the default optimize rules and `platforms/wearos/app/proguard-rules.pro`. `wear sync` writes that file with the other generated files; it keeps the classes of the script engine that are loaded by name. The measure build uses the same settings, so [its numbers](performance.md) are those of the shrunk app.
 
 ## A development bundle in a release build
 
