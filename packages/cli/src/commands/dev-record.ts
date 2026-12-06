@@ -27,6 +27,7 @@
 import { createHash } from 'crypto'
 import * as fs from 'fs'
 import * as path from 'path'
+import { REDACTED } from '@wearjs/core'
 import { isRecordEvent } from '@wearjs/core/devtools'
 import { makeBootstrapJs } from '../platforms/shell-bootstrap'
 import { composeMaps, inlineSourceMapComment } from '../source-map'
@@ -35,12 +36,46 @@ import { BUNDLE_ID_LINES, bundleIdLine, type DeviceBundleBuild } from './sync'
 
 const TESTING = path.resolve(__dirname, '..', '..', 'testing')
 
-/** The text the recording form carries in front of the lowered text: trace.js, then recorder.js. */
-export const recorderScript = (): string =>
-  ['trace.js', 'recorder.js']
-    .map(name => fs.readFileSync(path.join(TESTING, name), 'utf8'))
+/**
+ * The text the recording form carries in front of the lowered text: trace.js,
+ * then recorder.js. With `redact`, a line between them hands the recorder
+ * the names of the plugins and hosts whose data it withholds
+ * (`wear dev --record --redact`); without names the text is the same as ever.
+ */
+export const recorderScript = (redact: readonly string[] = []): string => {
+  const read = (name: string): string => fs.readFileSync(path.join(TESTING, name), 'utf8')
+  return [
+    read('trace.js'),
+    ...(redact.length === 0 ? [] : [`globalThis.__wearRecordRedact = ${JSON.stringify(redact)}`]),
+    read('recorder.js'),
+  ]
     .map(text => (text.endsWith('\n') ? text : `${text}\n`))
     .join('')
+}
+
+/** A name `--redact` accepts: a plugin (`Health`) or a host (`api.example.com`). */
+const REDACT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+/**
+ * The names of a `--redact` list, checked: each is a plugin's or a host's
+ * name, none is `Ui` (the plugin that carries the screens and the actions,
+ * whose answers the app cannot take as stand-ins), and each is named once.
+ */
+export function parseRedactNames(names: readonly string[]): string[] {
+  const out: string[] = []
+  for (const name of names) {
+    if (!REDACT_NAME.test(name)) {
+      throw new Error(`--redact takes the name of a plugin or a host, not "${name}".`)
+    }
+    if (name === 'Ui') {
+      throw new Error(
+        '--redact cannot withhold Ui: its answers and events carry the screens and the actions the replay needs.',
+      )
+    }
+    if (!out.includes(name)) out.push(name)
+  }
+  return out
+}
 
 /** The folder of a project's recordings, relative to the project. */
 export const RECORDINGS_DIR = path.join('.wear', 'recordings')
@@ -85,13 +120,18 @@ const withContent = (bundleMap: string, projectDir: string): Record<string, unkn
  * The recording form of `build`, a development build of the project in
  * `projectDir`: the id line, the recorder and the lowered text, and the
  * files of its recordings. The map of `app.js` composes the build's two maps
- * and carries the sources' content as the files read now.
+ * and carries the sources' content as the files read now. The names in
+ * `redact` are plugins and hosts whose data the recorder withholds.
  */
-export function recordingForm(build: DeviceBundleBuild, projectDir: string): RecordingForm {
+export function recordingForm(
+  build: DeviceBundleBuild,
+  projectDir: string,
+  options: { redact?: readonly string[] } = {},
+): RecordingForm {
   if (build.contentId === undefined || build.maps === undefined || build.stage1 === undefined) {
     throw new Error('a recording needs a development build')
   }
-  const recorder = recorderScript()
+  const recorder = recorderScript(options.redact)
   const lowered = build.code.split('\n').slice(BUNDLE_ID_LINES).join('\n')
   const contentId = createHash('sha256')
     .update('record\0')
@@ -117,15 +157,26 @@ export function recordingForm(build: DeviceBundleBuild, projectDir: string): Rec
 }
 
 /** The statement `wear dev --record` prints when it starts. */
-export const recordingStatement = (appData: boolean): string =>
-  appData
-    ? `recording each script start of a device session to ${RECORDINGS_DIR}/: plugin answers and events, request results, tool commands and the session's events, with the app's state and screens, are written there, and a reload offers the app's saved snapshot. Answers of calls marked redact are withheld from the records.`
-    : `recording each script start of a device session to ${RECORDINGS_DIR}/: plugin answers and events, request results and tool commands are written there. Answers of calls marked redact are withheld; the app's state and screens are left out (--include-app-data includes them).`
+export const recordingStatement = (appData: boolean, redact: readonly string[] = []): string => {
+  const withheld =
+    redact.length === 0
+      ? ''
+      : ` Plugin answers and events and response bodies of ${redact.join(', ')} are withheld too (--redact).`
+  return appData
+    ? `recording each script start of a device session to ${RECORDINGS_DIR}/: plugin answers and events, request results, tool commands and the session's events, with the app's state and screens, are written there, and a reload offers the app's saved snapshot. Answers of calls marked redact are withheld from the records.${withheld}`
+    : `recording each script start of a device session to ${RECORDINGS_DIR}/: plugin answers and events, request results and tool commands are written there. Answers of calls marked redact are withheld; the app's state and screens are left out (--include-app-data includes them).${withheld}`
+}
 
 export interface RecordingsOptions {
   projectDir: string
   /** Also write the session's events (`events.jsonl`), which hold the app's state and screens. */
   appData: boolean
+  /**
+   * Plugins and hosts whose data is withheld (`--redact`): the recorder holds
+   * back their answers, events and response bodies, and the bridge events
+   * of the plugins are written to `events.jsonl` without their data.
+   */
+  redact?: readonly string[]
   /** The CLI's version, for the header. */
   cliVersion: string
   out: (line: string) => void
@@ -182,6 +233,19 @@ export function createRecordings(options: RecordingsOptions): Recordings {
   const root = path.join(options.projectDir, RECORDINGS_DIR)
   const maxBytes = options.maxBytes ?? MAX_RECORDING_BYTES
   const now = options.now ?? (() => new Date())
+  const redact = new Set(options.redact ?? [])
+  // A bridge event of a redacted plugin without its arguments and its data: the
+  // hook withholds those of a call made with `redact`, and not of a plugin
+  // that `--redact` names.
+  const withheld = (event: Record<string, unknown>): Record<string, unknown> =>
+    event.type === 'bridge' && typeof event.plugin === 'string' && redact.has(event.plugin)
+      ? {
+          ...event,
+          ...('args' in event ? { args: REDACTED } : {}),
+          ...('data' in event ? { data: REDACTED } : {}),
+          redacted: true,
+        }
+      : event
   const forms = new Map<string, RecordingForm>()
   const active = new Map<string, Active>()
   // Sessions whose script posts records that are not written: their header
@@ -264,6 +328,7 @@ export function createRecordings(options: RecordingsOptions): Recordings {
         shell: session.shell ?? null,
         cli: options.cliVersion,
         appData: options.appData,
+        ...(redact.size === 0 ? {} : { redact: Array.from(redact) }),
       },
       next: 1,
       bytes: 0,
@@ -368,7 +433,7 @@ export function createRecordings(options: RecordingsOptions): Recordings {
         writeHeader(recording)
       }
       if (options.appData) {
-        append(recording, 'events.jsonl', JSON.stringify(event))
+        append(recording, 'events.jsonl', JSON.stringify(withheld(event)))
         if (recording.bytes > maxBytes) {
           finish(session.id, `it reached ${Math.round(maxBytes / 1048576)} MB`)
           skipped.add(session.id)

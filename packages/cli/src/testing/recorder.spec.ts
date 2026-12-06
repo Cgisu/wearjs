@@ -42,7 +42,13 @@ interface Shell {
 }
 
 function shell(
-  options: { transport?: boolean; platform?: 'watchos' | 'wearos'; restore?: string } = {},
+  options: {
+    transport?: boolean
+    platform?: 'watchos' | 'wearos'
+    restore?: string
+    /** The names of `--redact`, which the dev server puts in front of the recorder. */
+    redact?: string[]
+  } = {},
 ): Shell {
   const ops: Op[] = []
   const events: Record<string, unknown>[] = []
@@ -63,6 +69,9 @@ function shell(
     evaluate('__wearRestore(__snapshot)')
   }
   evaluate(TRACE)
+  if (options.redact !== undefined) {
+    evaluate(`globalThis.__wearRecordRedact = ${JSON.stringify(options.redact)}`)
+  }
   evaluate(RECORDER)
   return {
     context,
@@ -349,6 +358,91 @@ describe('the recorder', () => {
       'u:',
       'u:',
     ])
+  })
+
+  describe('with the names of --redact', () => {
+    it('withholds the answers and the events of a plugin it names, and no other', () => {
+      const run = shell({ redact: ['Clock'] })
+      run.evaluate(bundle)
+      const now = callbackOf(run, 'now')
+      run.call('__wearNativeResponse', now, '{"time":7,"who":"canary-91","list":["canary-92"]}')
+      run.call('__wearNativeEvent', 'Clock', 'tick', '{"who":"canary-93","n":5}')
+      run.call('__wearNativeEvent', 'Other', 'tick', '{"who":"visible"}')
+      run.evaluate('__wearRecorder.flush()')
+      const [, answer, event, other] = entries(run.events)
+      expect(answer.enter).toEqual([
+        '__wearNativeResponse',
+        `s:${now}`,
+        's:{"time":0,"who":"[redacted]","list":["[redacted]"]}',
+      ])
+      expect(answer.flags).toEqual(['redacted'])
+      expect(event.enter).toEqual([
+        '__wearNativeEvent',
+        's:Clock',
+        's:tick',
+        's:{"who":"[redacted]","n":0}',
+      ])
+      expect(event.flags).toEqual(['redacted'])
+      expect(other.enter).toEqual(['__wearNativeEvent', 's:Other', 's:tick', 's:{"who":"visible"}'])
+      const text = run.events
+        .filter(item => item.type === 'record')
+        .map(item => item.text)
+        .join('\n')
+      expect(text).not.toContain('canary')
+    })
+
+    it('withholds the body of a response from a host it names, whatever its case, port and path', () => {
+      const run = shell({ redact: ['api.example.test'] })
+      run.evaluate(bundle)
+      run.evaluate("fetch('https://API.Example.test:8443/v1/token?x=1')")
+      run.evaluate("fetch('https://other.test/v1')")
+      const ids = run.ops
+        .filter(op => op[0] === 'fetch')
+        .map(op => (JSON.parse(op[1] as string) as { id: number }).id)
+      expect(ids).toHaveLength(2)
+      run.call('__wearFetchDone', ids[0], 200, '{"token":"canary-77","n":3}', '')
+      run.call('__wearFetchDone', ids[1], 200, '{"token":"visible"}', '')
+      run.evaluate('__wearRecorder.flush()')
+      const [, first, second] = entries(run.events)
+      expect(first.enter).toEqual([
+        '__wearFetchDone',
+        `n:${ids[0]}`,
+        'n:200',
+        's:{"token":"[redacted]","n":0}',
+        's:',
+      ])
+      expect(first.flags).toEqual(['redacted'])
+      expect(second.enter).toEqual([
+        '__wearFetchDone',
+        `n:${ids[1]}`,
+        'n:200',
+        's:{"token":"visible"}',
+        's:',
+      ])
+      expect(
+        run.events
+          .filter(item => item.type === 'record')
+          .map(item => item.text)
+          .join('\n'),
+      ).not.toContain('canary')
+    })
+
+    it('leaves the recording as it was without names', () => {
+      const plain = shell()
+      const empty = shell({ redact: [] })
+      for (const run of [plain, empty]) {
+        run.evaluate(bundle)
+        run.call('__wearNativeEvent', 'Clock', 'tick', '{"who":"shown"}')
+        run.evaluate('__wearRecorder.flush()')
+      }
+      expect(entries(empty.events)[1].enter).toEqual(entries(plain.events)[1].enter)
+      expect(entries(plain.events)[1].enter?.[3]).toBe('s:{"who":"shown"}')
+    })
+
+    it('takes no name of the app for a setting: the list is gone from the script after the start', () => {
+      const run = shell({ redact: ['Clock'] })
+      expect(run.evaluate('typeof __wearRecordRedact')).toBe('undefined')
+    })
   })
 
   it('flags the entry in which the hook published an error', () => {

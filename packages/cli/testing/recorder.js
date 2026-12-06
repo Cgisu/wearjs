@@ -73,6 +73,32 @@
   var redactedIds = {}
   var hook = null
 
+  // `wear dev --record --redact <name>`: the server puts the names in front of
+  // this file as __wearRecordRedact. A plugin of that name has the data of its
+  // answers and events withheld, and a host of that name has the body of its
+  // responses withheld, as an answer to a call with `redact` is.
+  var redactPlugins = {}
+  var redactHosts = {}
+  var redactList = global.__wearRecordRedact
+  if (redactList !== undefined) {
+    for (var r = 0; r < redactList.length; r++) {
+      redactPlugins[String(redactList[r])] = true
+      redactHosts[String(redactList[r]).toLowerCase()] = true
+    }
+    delete global.__wearRecordRedact
+  }
+  var redactedFetches = {}
+
+  function has(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key)
+  }
+
+  // The host of an absolute URL, lower case; an empty text for anything else.
+  function hostOf(url) {
+    var found = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?(\[[^\]]*\]|[^/?#:]*)/i.exec(String(url))
+    return found === null ? '' : found[1].toLowerCase()
+  }
+
   /* ---------------------------------------------------------------- */
   /* Records and posts                                                  */
   /* ---------------------------------------------------------------- */
@@ -253,16 +279,27 @@
     paused = false
     var enter = [name]
     var redacted = false
-    var answered = name === '__wearNativeResponse' && redactedIds[args[0]] === true
+    // The argument whose data is withheld: the data of an answer to a call
+    // that is redacted, of an event of a redacted plugin, or the body of a
+    // response from a redacted host.
+    var withhold = -1
+    if (name === '__wearNativeResponse' && has(redactedIds, args[0])) {
+      withhold = 1
+      delete redactedIds[args[0]]
+    } else if (name === '__wearNativeEvent' && has(redactPlugins, String(args[0]))) {
+      withhold = 2
+    } else if (name === '__wearFetchDone' && has(redactedFetches, String(args[0]))) {
+      withhold = 2
+      delete redactedFetches[String(args[0])]
+    }
     for (var i = 0; i < args.length; i++) {
       var value = args[i]
-      if (answered && i === 1 && typeof value === 'string') {
+      if (i === withhold && typeof value === 'string') {
         value = withheld(value)
         redacted = true
       }
       enter.push(trace.encode(value))
     }
-    if (answered) delete redactedIds[args[0]]
     // What the app is told when it leaves the front: `inactive`, which a
     // development reload sends to the script it replaces, and `background`.
     // What waited is posted before the entry that carries it begins.
@@ -353,7 +390,15 @@
       } catch (unreadable) {
         noted = [String(op)]
       }
-      if (noted !== null) entry.ops.push(noted)
+      if (noted !== null) {
+        entry.ops.push(noted)
+        // The answer to this call, or the response to this request, is withheld.
+        if (noted[0] === 'bridge' && has(redactPlugins, noted[1])) {
+          redactedIds[noted[3]] = true
+        } else if (noted[0] === 'fetch' && has(redactHosts, hostOf(noted[3]))) {
+          redactedFetches[String(noted[1])] = true
+        }
+      }
     }
     // By count: the host function of a shell may have no apply.
     switch (arguments.length) {

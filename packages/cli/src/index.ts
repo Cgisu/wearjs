@@ -7,6 +7,7 @@ import { syncProject } from './commands/sync'
 import type { SyncResult } from './commands/sync'
 import { runBuild } from './commands/build'
 import { DEFAULT_DEV_PORT, startDevServer } from './commands/dev'
+import { parseRedactNames } from './commands/dev-record'
 import { startDevTarget } from './commands/dev-target'
 import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
@@ -280,8 +281,15 @@ export function buildProgram(cwd = process.cwd()): Command {
       '--include-app-data',
       "with --record: also write the session's events, with the app's state and screens, and let a reload offer the app's saved snapshot",
     )
+    .option(
+      '--redact <name>',
+      'with --record: withhold the answers and events of a plugin, or the response bodies of a host, from the recording; repeat it for more names',
+      (name: string, names: string[]) => [...names, name],
+      [] as string[],
+    )
     .action(
       async (options: {
+        redact: string[]
         port: string
         skin?: 'watchos' | 'wearos'
         size?: string
@@ -307,6 +315,10 @@ export function buildProgram(cwd = process.cwd()): Command {
         if (options.includeAppData && !options.record) {
           throw new Error('--include-app-data needs --record.')
         }
+        if (options.redact.length > 0 && !options.record) {
+          throw new Error('--redact needs --record.')
+        }
+        const redact = parseRedactNames(options.redact)
         const serverOptions = {
           port: Number(options.port),
           skin: options.skin,
@@ -315,7 +327,9 @@ export function buildProgram(cwd = process.cwd()): Command {
           embed: options.embed,
           devices: options.devices,
           editor: options.editor,
-          ...(options.record ? { record: { appData: options.includeAppData === true } } : {}),
+          ...(options.record
+            ? { record: { appData: options.includeAppData === true, redact } }
+            : {}),
         }
         const waitForStop = (): Promise<void> =>
           new Promise<void>(resolve => {

@@ -3,6 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import {
   createRecordings,
+  parseRedactNames,
   recorderScript,
   recordingForm,
   RECORDINGS_DIR,
@@ -300,5 +301,140 @@ describe('the recordings of a dev server', () => {
     const recordings = make()
     recordings.record({ ...session, name: undefined }, header())
     expect(fs.existsSync(folderOf('2026-12-04-0905-wearos'))).toBe(true)
+  })
+})
+
+describe('the names of --redact', () => {
+  it('are plugins and hosts, without Ui, each once', () => {
+    expect(parseRedactNames(['Health', 'api.example.com', 'Health'])).toEqual([
+      'Health',
+      'api.example.com',
+    ])
+    expect(parseRedactNames([])).toEqual([])
+    expect(() => parseRedactNames(['Ui'])).toThrow(
+      '--redact cannot withhold Ui: its answers and events carry the screens and the actions the replay needs.',
+    )
+    for (const bad of ['', 'two words', 'a"b', '../x', '-flag']) {
+      expect(() => parseRedactNames([bad])).toThrow(
+        `--redact takes the name of a plugin or a host, not "${bad}".`,
+      )
+    }
+  })
+
+  it('go between trace.js and recorder.js, and change nothing without names', () => {
+    const plain = recorderScript()
+    expect(recorderScript([])).toBe(plain)
+    const named = recorderScript(['Health', 'api.example.com'])
+    const [before, after] = named.split(
+      'globalThis.__wearRecordRedact = ["Health","api.example.com"]\n',
+    )
+    expect(before + after).toBe(plain)
+    expect(before).toContain('__wearTrace')
+    expect(before).not.toContain('__wearRecorder =')
+    expect(after).toContain('__wearRecorder')
+  })
+
+  it('give the recording form an id of its own and keep its positions', () => {
+    const dir = makeProject()
+    try {
+      const build = buildDeviceBundleDetailed(dir, { dev: true })
+      const plain = recordingForm(build, dir)
+      const named = recordingForm(build, dir, { redact: ['Health'] })
+      expect(recordingForm(build, dir, { redact: [] }).contentId).toBe(plain.contentId)
+      expect(named.contentId).not.toBe(plain.contentId)
+      expect(named.leadingLines).toBe(plain.leadingLines + 1)
+      expect(named.files['app.js'].split('\n')).toHaveLength(named.code.split('\n').length)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the events of a recording with --redact', () => {
+  const session: RecordedSession = {
+    id: 's1',
+    platform: 'watchos',
+    name: 'Watch',
+    protocolVersion: 1,
+    connectedAt: 1,
+    lastSeenAt: 1,
+    status: 'connected',
+  }
+
+  it('leave out the arguments and the data of the bridge events of a named plugin, and say so', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-recordings-redact-'))
+    try {
+      const form: RecordingForm = {
+        code: '',
+        contentId: '00112233aabbccdd',
+        leadingLines: 3,
+        files: { 'app.js': 'run()\n', 'app.js.map': '{}\n', 'app.stage1.js': 'run()\n' },
+      }
+      const recordings = createRecordings({
+        projectDir: dir,
+        appData: true,
+        redact: ['Vault'],
+        cliVersion: '0.0.0',
+        out: () => {},
+        now: () => new Date(2026, 11, 4, 9, 5),
+      })
+      recordings.keep(form)
+      recordings.record(session, {
+        type: 'record',
+        at: 1,
+        seq: 0,
+        text: JSON.stringify({ format: 1, platform: 'watchos', bundleId: form.contentId }),
+      })
+      const bridge = (phase: string, extra: Record<string, unknown>) => ({
+        type: 'bridge',
+        at: 2,
+        phase,
+        callbackId: 'Vault.read.1',
+        ...extra,
+      })
+      recordings.event(
+        session,
+        bridge('request', { plugin: 'Vault', method: 'read', args: { key: 'canary-k' } }),
+      )
+      recordings.event(
+        session,
+        bridge('response', { plugin: 'Vault', method: 'read', data: { token: 'canary-t' } }),
+      )
+      recordings.event(session, {
+        type: 'bridge',
+        at: 3,
+        phase: 'event',
+        plugin: 'Vault',
+        event: 'changed',
+        data: 'canary-e',
+      })
+      recordings.event(session, {
+        type: 'bridge',
+        at: 4,
+        phase: 'request',
+        plugin: 'Clock',
+        method: 'now',
+        callbackId: 'Clock.now.2',
+        args: { shown: true },
+      })
+      const folder = path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-watch')
+      const text = fs.readFileSync(path.join(folder, 'events.jsonl'), 'utf8')
+      expect(text).not.toContain('canary')
+      const events = text
+        .split('\n')
+        .filter(Boolean)
+        .map(line => JSON.parse(line) as Record<string, unknown>)
+      expect(events[0]).toMatchObject({ plugin: 'Vault', args: '[redacted]', redacted: true })
+      expect(events[1]).toMatchObject({ data: '[redacted]', redacted: true, method: 'read' })
+      expect(events[2]).toMatchObject({ event: 'changed', data: '[redacted]', redacted: true })
+      expect(events[3]).toMatchObject({ plugin: 'Clock', args: { shown: true } })
+      expect(events[3]).not.toHaveProperty('redacted')
+      expect(JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))).toMatchObject({
+        redact: ['Vault'],
+      })
+      recordings.close()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

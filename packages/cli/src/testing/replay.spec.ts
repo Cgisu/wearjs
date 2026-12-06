@@ -243,53 +243,29 @@ describe('a value read with redact', () => {
     status: 'connected' as const,
   }
 
-  /** Records an app that reads the value (and shows it, with `show`) to a folder as wear dev does. */
-  const recordVault = (show: boolean, appData: boolean) => {
+  /**
+   * Records an app to a folder as wear dev does, with the steps of `scenario`.
+   * `redact` names the plugins and hosts of `--redact`.
+   */
+  const recordApp = (
+    source: string[],
+    scenario: string,
+    appData: boolean,
+    redact: string[] = [],
+  ) => {
     const dir = fs.mkdtempSync(path.join(work, 'vault-'))
     fs.mkdirSync(path.join(dir, 'app'))
     fs.writeFileSync(
       path.join(dir, 'wear.config.json'),
       JSON.stringify({ appId: 'com.example.vault', appName: 'Vault', appDir: 'app' }),
     )
-    fs.writeFileSync(
-      path.join(dir, 'app', 'app.js'),
-      [
-        "import { getBridge } from '@wearjs/core'",
-        "import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'",
-        'const app = defineApp({',
-        "  state: { token: '' },",
-        '  screens: {',
-        '    home: ({ set, navigate }) =>',
-        "      WScreen({ title: 'Home', body: [WButton({ label: 'Open', onTap: () =>",
-        "        getBridge().call('Vault', 'read', { key: 'k' }, { redact: true }).then(data => {",
-        show ? '          set({ token: data.token })' : '',
-        "          navigate('next')",
-        '        }) })] }),',
-        `    next: ({ state }) => WScreen({ title: 'Next', body: [WText(${show ? 'state.token' : "'opened'"})] }),`,
-        '  },',
-        '})',
-        'app.start()',
-      ].join('\n'),
-    )
+    fs.writeFileSync(path.join(dir, 'app', 'app.js'), source.join('\n'))
     for (const name of ['@wearjs/core', '@wearjs/wearx', '@wearjs/ui']) stagePackage(dir, name)
     const built = buildDeviceBundleDetailed(dir, {
       dev: true,
       entry: path.join(dir, 'app', 'app.js'),
     })
-    const form = recordingForm(built, dir)
-    const scenario = `__scenario({
-      name: 'vault',
-      plugins: { 'Vault.read': { ok: { token: ${JSON.stringify(CANARY)} } } },
-      steps: [
-        function (t) { t.tap(t.find('button')) },
-        // The hook posts its events on a timer.
-        function (t) { t.advance(100) },
-        function (t) {
-          t.expect(t.render().screen.title === 'Next', 'the next screen')
-          t.note('events', t.devtools())
-        },
-      ],
-    })\n`
+    const form = recordingForm(built, dir, { redact })
     const result = runInNode({
       id: 'vault.record',
       engine: 'quickjs',
@@ -311,6 +287,7 @@ describe('a value read with redact', () => {
     const recordings = createRecordings({
       projectDir: dir,
       appData,
+      redact,
       cliVersion: '0.0.0',
       out: () => {},
       now: () => new Date(2026, 11, 4, 9, 5),
@@ -324,6 +301,50 @@ describe('a value read with redact', () => {
     recordings.close()
     return { folder: path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-apple-watch') }
   }
+
+  /**
+   * An app that reads the value (and shows it, with `show`) with a call made
+   * with `redact`, or with a plain call when `plain` is set.
+   */
+  const recordVault = (
+    show: boolean,
+    appData: boolean,
+    options: { plain?: boolean; redact?: string[] } = {},
+  ) =>
+    recordApp(
+      [
+        "import { getBridge } from '@wearjs/core'",
+        "import { defineApp, WScreen, WText, WButton } from '@wearjs/ui'",
+        'const app = defineApp({',
+        "  state: { token: '' },",
+        '  screens: {',
+        '    home: ({ set, navigate }) =>',
+        "      WScreen({ title: 'Home', body: [WButton({ label: 'Open', onTap: () =>",
+        `        getBridge().call('Vault', 'read', { key: 'k' }${options.plain ? '' : ', { redact: true }'}).then(data => {`,
+        show ? '          set({ token: data.token })' : '',
+        "          navigate('next')",
+        '        }) })] }),',
+        `    next: ({ state }) => WScreen({ title: 'Next', body: [WText(${show ? 'state.token' : "'opened'"})] }),`,
+        '  },',
+        '})',
+        'app.start()',
+      ],
+      `__scenario({
+      name: 'vault',
+      plugins: { 'Vault.read': { ok: { token: ${JSON.stringify(CANARY)} } } },
+      steps: [
+        function (t) { t.tap(t.find('button')) },
+        // The hook posts its events on a timer.
+        function (t) { t.advance(100) },
+        function (t) {
+          t.expect(t.render().screen.title === 'Next', 'the next screen')
+          t.note('events', t.devtools())
+        },
+      ],
+    })\n`,
+      appData,
+      options.redact,
+    )
 
   const read = (folder: string, file: string): string =>
     fs.readFileSync(path.join(folder, file), 'utf8')
@@ -371,6 +392,43 @@ describe('a value read with redact', () => {
     for (const file of fs.readdirSync(left.folder)) {
       expect(`${file}: ${read(left.folder, file).includes(CANARY)}`).toBe(`${file}: false`)
     }
+  })
+
+  it('is shown by a plain call of a plugin that --redact does not name', () => {
+    const { folder } = recordVault(false, true, { plain: true })
+    expect(read(folder, 'records.jsonl')).toContain(CANARY)
+    expect(read(folder, 'events.jsonl')).toContain(CANARY)
+  })
+
+  it('is withheld from a plain call of a plugin that --redact names, in the records and the events', () => {
+    const { folder } = recordVault(false, true, { plain: true, redact: ['Vault'] })
+    expect(read(folder, 'records.jsonl')).not.toContain(CANARY)
+    expect(read(folder, 'events.jsonl')).not.toContain(CANARY)
+    const events = read(folder, 'events.jsonl')
+      .split('\n')
+      .filter(line => line !== '')
+      .map(line => JSON.parse(line) as Record<string, unknown>)
+    const bridge = events.filter(event => event.type === 'bridge' && event.plugin === 'Vault')
+    expect(bridge.map(event => [event.phase, event.redacted])).toEqual([
+      ['request', true],
+      ['response', true],
+    ])
+    expect(JSON.parse(read(folder, 'header.json'))).toMatchObject({ redact: ['Vault'] })
+    // The replay answers with the stand-in and still reaches the next screen.
+    const recording = readRecording(folder)
+    expect(replayRecording(recording)).toEqual({
+      entries: recording.records.length,
+      stopped: null,
+      differences: [],
+    })
+    const answer = recording.records.find(
+      record =>
+        'enter' in record &&
+        record.enter?.[0] === '__wearNativeResponse' &&
+        (record.enter[1] ?? '').startsWith('s:Vault.read.'),
+    ) as Entry
+    expect(answer.enter?.[2]).toBe('s:{"token":"[redacted]"}')
+    expect(answer.flags).toContain('redacted')
   })
 
   it('stops the replay at the answer that changed', () => {

@@ -78,7 +78,11 @@ export interface DevServerOptions {
    * the app's saved snapshot; without it, a reload leaves the snapshot where it
    * is, so the recording holds neither the app's state nor its screens.
    */
-  record?: { appData: boolean }
+  record?: {
+    appData: boolean
+    /** Plugins and hosts whose data the recording withholds (`--redact`); see `parseRedactNames`. */
+    redact?: string[]
+  }
   /** The clock of the recordings' folder names; tests set it. */
   recordingClock?: () => Date
   /** Timings of the device sessions; tests shorten them. */
@@ -620,6 +624,7 @@ export async function startDevServer(
     ? createRecordings({
         projectDir,
         appData: options.record.appData,
+        redact: options.record.redact,
         cliVersion: cliVersion(),
         out,
         now: options.recordingClock,
@@ -760,7 +765,9 @@ export async function startDevServer(
         throw new Error('the development bundle has no content id')
       }
       // With --record the reload delivers the recording form of the build.
-      const form = recordings ? recordingForm(detailed, projectDir) : undefined
+      const form = recordings
+        ? recordingForm(detailed, projectDir, { redact: options.record?.redact })
+        : undefined
       const code = form ? form.code : detailed.code
       const bytes = Buffer.byteLength(code)
       if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
@@ -853,7 +860,7 @@ export async function startDevServer(
     }
   })
   if (recordings && options.record) {
-    out(recordingStatement(options.record.appData))
+    out(recordingStatement(options.record.appData, options.record.redact))
   }
   const cleanup = async (): Promise<void> => {
     recordings?.close()

@@ -504,6 +504,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   content under `recording/` where a file has changed since. The check
   `e2e/replay-debugger.e2e.mjs` attaches a DevTools-protocol client to a
   stored recording and maps the paused frame to the app's file and line.
+- `wear dev --record --redact <name>` withholds from the recording the
+  answers and events of a plugin, or the response bodies of a host, as the
+  answer of a call made with `redact` is withheld: on the watch, before they
+  are posted, replaced by a value of the same shape. The option can be
+  repeated; a name is a plugin as it is on the bridge (`Health`) or a host
+  (`api.example.com`), and `Ui` is refused. The names are part of the
+  recording form, so its id differs from that of a recording without them,
+  and are written to `header.json`. With `--include-app-data`, the bridge
+  events of a named plugin are written to `events.jsonl` without their
+  arguments and data, marked `redacted`; the hook withholds those of a call
+  made with `redact` only.
 - The recorder of a development script posts the records that wait when the
   app is told it is `inactive`, as it did for `background`. A development
   reload tells the script it replaces that the app leaves the front, so the

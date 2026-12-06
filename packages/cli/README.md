@@ -90,19 +90,20 @@ Bundle the app and copy it into added platforms.
 
 Serve the app in a browser preview that rebuilds and reloads on change.
 
-| Option                | Default | Description                                                                                                                       |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `--port <n>`          | `5180`  | port on 127.0.0.1                                                                                                                 |
-| `--skin <skin>`       |         | watchos \| wearos                                                                                                                 |
-| `--size <id>`         |         | device size, e.g. watchos-45 or wearos-large                                                                                      |
-| `--open`              |         | open the page in the default browser                                                                                              |
-| `--embed`             |         | also print an embed URL that lets an editor frame the page                                                                        |
-| `--devices`           |         | print the address and token a device-side client uses to connect                                                                  |
-| `--editor <command>`  |         | editor a click on a stack frame opens (default: WEAR_EDITOR, VISUAL, EDITOR, then code)                                           |
-| `--target <platform>` |         | also build and launch a development build (watchos \| wearos) that appears as a device session                                    |
-| `--device [name]`     |         | with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)                             |
-| `--record`            |         | with --target or --devices: record each script start of a device session to .wear/recordings/                                     |
-| `--include-app-data`  |         | with --record: also write the session's events, with the app's state and screens, and let a reload offer the app's saved snapshot |
+| Option                | Default | Description                                                                                                                                |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--port <n>`          | `5180`  | port on 127.0.0.1                                                                                                                          |
+| `--skin <skin>`       |         | watchos \| wearos                                                                                                                          |
+| `--size <id>`         |         | device size, e.g. watchos-45 or wearos-large                                                                                               |
+| `--open`              |         | open the page in the default browser                                                                                                       |
+| `--embed`             |         | also print an embed URL that lets an editor frame the page                                                                                 |
+| `--devices`           |         | print the address and token a device-side client uses to connect                                                                           |
+| `--editor <command>`  |         | editor a click on a stack frame opens (default: WEAR_EDITOR, VISUAL, EDITOR, then code)                                                    |
+| `--target <platform>` |         | also build and launch a development build (watchos \| wearos) that appears as a device session                                             |
+| `--device [name]`     |         | with --target: a real watch instead of a simulator or emulator (optionally matched by name or serial)                                      |
+| `--record`            |         | with --target or --devices: record each script start of a device session to .wear/recordings/                                              |
+| `--include-app-data`  |         | with --record: also write the session's events, with the app's state and screens, and let a reload offer the app's saved snapshot          |
+| `--redact <name>`     | ``      | with --record: withhold the answers and events of a plugin, or the response bodies of a host, from the recording; repeat it for more names |
 
 ### `wear build <platform>`
 
