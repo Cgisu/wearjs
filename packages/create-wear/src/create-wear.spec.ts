@@ -313,7 +313,9 @@ describe('creating a project', () => {
       '@wearjs/testing',
       'typescript',
     ])
-    expect(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8')).toContain('node_modules/')
+    expect(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8')).toBe(
+      'node_modules/\n/.wear/\n.DS_Store\n*.log\n',
+    )
     const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8')
     expect(readme).toContain('# My App')
     expect(readme).toContain('npm run typecheck')

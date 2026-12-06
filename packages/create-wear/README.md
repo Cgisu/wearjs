@@ -53,7 +53,7 @@ each chosen watch.
 | `wear.config.json` | The app name, the id, and the app directory.                                                                                          |
 | `app/app.ts`       | The starter app, with typed routes. `app/app.js` with `--javascript`.                                                                 |
 | `tsconfig.json`    | For `npm run typecheck`. Not written with `--javascript`.                                                                             |
-| `.gitignore`       | `node_modules/`, `.DS_Store`, `*.log`.                                                                                                |
+| `.gitignore`       | `node_modules/`, `/.wear/`, `.DS_Store`, `*.log`.                                                                                     |
 | `README.md`        | The commands of the project.                                                                                                          |
 
 The config, the starter app, `tsconfig.json`, and `package.json` come from the init code of

@@ -521,6 +521,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   entries before the reload reach the recording instead of the ones that
   waited for the next post. The entry that carries that event is the last of
   its script and is not part of the recording.
+- A project made by `create-wear` ignores `/.wear/`, where `wear dev --record`
+  writes its recordings, in its `.gitignore`. The line is anchored, so the
+  `.wear/generated.json` of each generated shell is still tracked.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

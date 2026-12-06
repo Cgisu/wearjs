@@ -297,7 +297,9 @@ export function pluginPlan(names: readonly string[]): PluginPlan {
   return plan
 }
 
-const GITIGNORE = ['node_modules/', '.DS_Store', '*.log', ''].join('\n')
+// `/.wear/` holds the recordings of `wear dev --record`; it is anchored, so the
+// `.wear/generated.json` of each generated shell stays in version control.
+const GITIGNORE = ['node_modules/', '/.wear/', '.DS_Store', '*.log', ''].join('\n')
 
 const readme = (result: Pick<CreateResult, 'appName' | 'typescript'>): string =>
   [
