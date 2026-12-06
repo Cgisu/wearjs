@@ -17,6 +17,7 @@ import {
   timeZoneFor,
   type ReplayDebug,
 } from '../testing/replay'
+import { openReplayLink } from '../testing/replay-link'
 import { RECORDINGS_DIR } from './dev-record'
 
 export interface ReplayOptions {
@@ -40,6 +41,8 @@ export interface ReplayOptions {
   say?: (line: string) => void
   /** Node's inspector; tests replace it. */
   inspector?: { open(port: number): string; waitForDebugger(): void }
+  /** Receives each batch of developer-tools events (a JSON array) the replayed script posts. */
+  onPost?: (json: string) => void
   /** Sets the process's time zone; tests replace it. Default: `process.env.TZ`. */
   setTimeZone?: (zone: string) => void
 }
@@ -159,9 +162,35 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
   const result = replayRecording(recording, {
     strict: options.strict,
     debug,
+    onPost: options.onPost,
   })
   return {
     lines: [...lines, ...replayReport(recording, result)],
     exitCode: replayExitCode(result),
+  }
+}
+
+/**
+ * `wear replay --to`: the replay is a session of a running `wear dev`. It says
+ * hello to the device routes first, so the page lists it before a debugger
+ * has attached, and hands the events its script posts to the server as it
+ * runs. `to` is the address and token of the `device:` line.
+ */
+export async function runReplayOnServer(
+  projectDir: string,
+  options: ReplayOptions,
+  to: { base: string; token: string },
+): Promise<ReplayRun> {
+  const recording = readRecording(findRecording(projectDir, options.recording))
+  const link = await openReplayLink({
+    ...to,
+    name: recording.name,
+    platform: recording.header.platform,
+    ...(typeof recording.header.appId === 'string' ? { appId: recording.header.appId } : {}),
+  })
+  try {
+    return runReplay(projectDir, { ...options, recording: recording.dir, onPost: link.post })
+  } finally {
+    await link.close()
   }
 }

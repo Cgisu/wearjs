@@ -74,6 +74,11 @@ export interface HelloInfo {
    * fingerprint equals the project's.
    */
   shell?: string
+  /**
+   * `true` for the session of a replay (`wear replay --to`): the process
+   * that runs a recording again says hello as a device, and gets no reload.
+   */
+  replay?: true
 }
 
 /** A session as the page and the tests see it. */
@@ -86,6 +91,8 @@ export interface SessionSummary {
   connectedAt: number
   lastSeenAt: number
   status: SessionStatus
+  /** Set for the session of a replay (`wear replay --to`), which is no device and takes no reload. */
+  replay?: true
 }
 
 interface SessionRecord extends SessionSummary {
@@ -245,6 +252,9 @@ export const parseHello = (value: unknown): HelloInfo | undefined => {
   if (typeof value.shell === 'string' && SHELL_FINGERPRINT.test(value.shell)) {
     info.shell = value.shell
   }
+  if (value.replay === true) {
+    info.replay = true
+  }
   const appId = shortString(value.appId, 256)
   const name = shortString(value.name, 128)
   if (appId !== undefined) {
@@ -313,7 +323,7 @@ export interface SessionRegistry {
   /**
    * Queue an instruction for every session that reaches the server over HTTP
    * (not the sessions a console client speaks for) and that `accept`, when
-   * given, accepts. Returns how many got it.
+   * given, accepts; never the session of a replay. Returns how many got it.
    */
   broadcastInstruction(
     instruction: ChannelInstruction,
@@ -354,6 +364,9 @@ const summarize = (record: SessionRecord): SessionSummary => {
   }
   if (record.name !== undefined) {
     summary.name = record.name
+  }
+  if (record.replay === true) {
+    summary.replay = true
   }
   return summary
 }
@@ -489,6 +502,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
         record.transport = info.transport
         record.protocolVersion = info.protocolVersion
         record.shell = info.shell
+        record.replay = info.replay
         record.connectedAt = at
         record.lastSeenAt = at
         record.status = 'connected'
@@ -513,6 +527,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
           name: info.name,
           protocolVersion: info.protocolVersion,
           shell: info.shell,
+          replay: info.replay,
           connectedAt: at,
           lastSeenAt: at,
           status: 'connected',
@@ -673,6 +688,7 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
       for (const record of Array.from(sessions.values())) {
         if (
           record.transport !== 'console' &&
+          record.replay !== true &&
           (!accept || accept(summarize(record), record.shell))
         ) {
           queueInstruction(record, instruction)

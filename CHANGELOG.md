@@ -515,6 +515,23 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   events of a named plugin are written to `events.jsonl` without their
   arguments and data, marked `redacted`; the hook withholds those of a call
   made with `redact` only.
+- The `wear dev` page has Record, Stop and Replay for device sessions.
+  Record builds the recording form of the device bundle and reloads the
+  sessions to it, and shows the statement of what a recording writes and
+  leaves out; Stop reloads them to the plain bundle, and a recording ends
+  when its session says hello for another script. The project's recordings
+  are listed, and Replay and Replay with debugger run one as a process that
+  says hello to the server as a device named after the recording: the target
+  selector lists it, the stage mirrors it and the inspector reads it, and the
+  page shows the address of the inspector it waits on. The server's state
+  arrives as a `recordings` message on the page's event stream, and the
+  page's actions go to the token-guarded route `/__wear/recording`. A
+  session that says `replay: true` in its hello takes no reload.
+- `wear replay --to <url> --token <token>` runs a replay as a session of a
+  running `wear dev`: the address and the token are those of its `device:`
+  line (`WEAR_DEVICE_TOKEN` stands for `--token`). The events the replayed
+  script posts go to the server from a worker thread, so a debugger's pause
+  does not hold them back.
 - The recorder of a development script posts the records that wait when the
   app is told it is `inactive`, as it did for `background`. A development
   reload tells the script it replaces that the app leaves the front, so the

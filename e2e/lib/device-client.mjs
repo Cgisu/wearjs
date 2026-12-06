@@ -39,6 +39,8 @@ export const devicePayload = {
  * @param {string} [options.shell] the shell fingerprint of the build; `wear dev` reloads only
  *   an app whose fingerprint matches the project's
  * @param {number} [options.protocolVersion] the developer-tools protocol the device speaks
+ * @param {(script: string) => string[]} [options.recordScript] with `scriptFromBundle`: plays a
+ *   script that has the recorder in front of it and returns the texts of the records it posted
  */
 export function createDeviceClient({
   device,
@@ -49,6 +51,7 @@ export function createDeviceClient({
   scriptFromBundle = false,
   shell,
   protocolVersion = 1,
+  recordScript,
 }) {
   const commands = []
   const reloads = []
@@ -102,7 +105,9 @@ export function createDeviceClient({
     ])
   }
 
-  const hello = async () => {
+  // Between the session's hello and the hello event: a script that records
+  // posts its header and records first, as the recorder does.
+  const hello = async (recordsOf = []) => {
     const res = await call(
       'hello',
       {},
@@ -127,6 +132,9 @@ export function createDeviceClient({
       const served = await call('bundle', { session })
       if (!served.ok) throw new Error(`the bundle route answered HTTP ${served.status}`)
       script = readScript(await served.text())
+    }
+    if (recordsOf.length > 0) {
+      await post(recordsOf.map((text, seq) => ({ type: 'record', at: Date.now(), seq, text })))
     }
     const at = Date.now()
     await post([
@@ -159,7 +167,9 @@ export function createDeviceClient({
     if (res.status !== 200 || id !== instruction.bundle) return
     build = instruction.bundle
     if (scriptFromBundle) script = readScript(source)
-    await hello()
+    // A script with the recorder in front of it posts what the recorder
+    // records; `recordScript(source)` plays it and gives the record texts.
+    await hello(source.includes('__wearRecorder') && recordScript ? recordScript(source) : [])
     record.restarted = true
   }
 

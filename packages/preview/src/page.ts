@@ -16,6 +16,8 @@ import { createPreviewHost } from './host'
 import { createPolicyFetch } from './network'
 import { hostThemeFromMessage, pageThemeAttributes, resolvePageScheme } from './page-theme'
 import type { PageColorScheme } from './page-theme'
+import { recordingControls } from './page-recording'
+import type { RecordingAction, RecordingsState } from './page-recording'
 import {
   BoundedQueue,
   canInspect,
@@ -294,6 +296,30 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   inspectButton.type = 'button'
   inspectButton.hidden = true
   inspectButton.setAttribute('aria-pressed', 'false')
+  // Recording: shown while the dev server keeps a device bundle (the state
+  // arrives as a `recordings` message), and only the controls the state allows.
+  const recordButton = el('button', undefined, 'Record')
+  recordButton.type = 'button'
+  recordButton.title = 'Record each script start of the device sessions to .wear/recordings/'
+  recordButton.hidden = true
+  const stopButton = el('button', undefined, 'Stop')
+  stopButton.type = 'button'
+  stopButton.title = 'Stop recording; the devices load the script without the recorder'
+  stopButton.hidden = true
+  const recordingSelect = el('select', 'wear-recordings')
+  recordingSelect.setAttribute('aria-label', 'Recording')
+  recordingSelect.hidden = true
+  const replayButton = el('button', undefined, 'Replay')
+  replayButton.type = 'button'
+  replayButton.title = 'Run the recording again as a session of this page'
+  replayButton.hidden = true
+  const debugButton = el('button', undefined, 'Replay with debugger')
+  debugButton.type = 'button'
+  debugButton.title =
+    'Run the recording again under Node, waiting for a debugger before the entry that failed'
+  debugButton.hidden = true
+  const recordingNote = el('span', 'wear-recording-note')
+  recordingNote.setAttribute('role', 'status')
   const status = el('span', 'wear-status')
   const targetSelect = el('select', 'wear-target')
   targetSelect.setAttribute('aria-label', 'Target')
@@ -305,6 +331,12 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     compareButton,
     reloadButton,
     inspectButton,
+    recordButton,
+    stopButton,
+    recordingSelect,
+    replayButton,
+    debugButton,
+    recordingNote,
     status,
   )
 
@@ -873,6 +905,69 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     targetSelect.value = targets.selected ?? ''
     targetSelect.hidden = !showTargetSelector(targets)
   }
+  // Recording controls: what the dev server last said, shown as it allows.
+  let recordings: RecordingsState | undefined
+  const renderRecording = (): void => {
+    const controls = recordingControls(recordings, currentTarget(targets))
+    recordButton.hidden = !controls.record
+    stopButton.hidden = !controls.stop
+    replayButton.hidden = !controls.replay
+    debugButton.hidden = !controls.replay
+    recordingSelect.hidden = !controls.replay
+    if (controls.replay && recordings) {
+      const chosen = recordingSelect.value
+      recordingSelect.textContent = ''
+      for (const item of recordings.list) {
+        const option = el(
+          'option',
+          undefined,
+          `${item.name} (${item.entries} ${item.entries === 1 ? 'entry' : 'entries'})`,
+        )
+        option.value = item.name
+        recordingSelect.appendChild(option)
+      }
+      recordingSelect.value = recordings.list.some(item => item.name === chosen)
+        ? chosen
+        : (recordings.list[0]?.name ?? '')
+    }
+    const recording = recordings !== undefined && (recordings.on || recordings.active.length > 0)
+    recordingNote.textContent = controls.note
+    recordingNote.title = recording && recordings ? recordings.statement : ''
+    if (recording && recordings) {
+      recordingNote.textContent = `${controls.note}. ${recordings.statement}`
+    }
+  }
+  const postRecording = (action: RecordingAction): void => {
+    const url = config.session?.recordingUrl
+    if (!url || !pageFetch) {
+      return
+    }
+    pageFetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(action),
+    })
+      .then(async response => {
+        if (!response.ok) {
+          setStatus((await response.text()).trim() || 'the dev server refused the action', 'error')
+        }
+      })
+      .catch(() => setStatus('the dev server did not answer', 'error'))
+  }
+  recordButton.addEventListener('click', () => postRecording({ action: 'start' }))
+  stopButton.addEventListener('click', () => postRecording({ action: 'stop' }))
+  const replayChosen = (debug: boolean): void => {
+    if (recordingSelect.value !== '') {
+      postRecording({
+        action: 'replay',
+        name: recordingSelect.value,
+        ...(debug ? { debug: true } : {}),
+      })
+    }
+  }
+  replayButton.addEventListener('click', () => replayChosen(false))
+  debugButton.addEventListener('click', () => replayChosen(true))
+
   const applyTarget = (): void => {
     const target = currentTarget(targets)
     disarm()
@@ -888,6 +983,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     skinSelect.value = shown.skin
     sizeSelect.value = shown.size
     renderTargets()
+    renderRecording()
     for (const listener of Array.from(targetListeners)) {
       listener(target)
     }
@@ -991,6 +1087,9 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
         setTargets(parsed.sessions)
       } else if (parsed.type === 'command') {
         sendPageCommand(parsed.command)
+      } else if (parsed.type === 'recordings') {
+        recordings = parsed.state
+        renderRecording()
       } else {
         clearBuildError()
         setStatus('connected', 'ok')

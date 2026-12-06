@@ -302,6 +302,28 @@ describe('the recordings of a dev server', () => {
     recordings.record({ ...session, name: undefined }, header())
     expect(fs.existsSync(folderOf('2026-12-04-0905-wearos'))).toBe(true)
   })
+
+  it('ends a recording when the session says hello for another script, and tells the page', () => {
+    const recordings = make()
+    let changes = 0
+    const stop = recordings.onChange(() => changes++)
+    recordings.record(session, header())
+    recordings.record(session, entry(0))
+    expect(changes).toBe(1)
+    // The hello of the recorded script keeps it open.
+    recordings.event(session, { type: 'hello', at: 2, bundleId: form.contentId })
+    expect(recordings.active().size).toBe(1)
+    // A reload to a script without the recorder replaces it.
+    recordings.event(session, { type: 'hello', at: 3, bundleId: 'ffffffffffffffff' })
+    expect(recordings.active().size).toBe(0)
+    expect(changes).toBe(2)
+    expect(lines[1]).toBe(
+      `recording ${RECORDINGS_DIR}/2026-12-04-0905-pixel-watch-3 ended (the script was replaced): 1 entry`,
+    )
+    stop()
+    recordings.record(session, header())
+    expect(changes).toBe(2)
+  })
 })
 
 describe('the names of --redact', () => {

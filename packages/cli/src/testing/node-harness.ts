@@ -41,6 +41,8 @@ export interface RunInput {
    * unless a debugger is attached.
    */
   debug?: { start?: boolean; beforeCall?: number }
+  /** Called with each batch of developer-tools events (a JSON array) the script posts through the transport. */
+  onDevtoolsPost?: (json: string) => void
   /**
    * The app files, chosen once the setup files have run: a scenario names
    * the bundle it runs (`bundle`) and the platforms it is for. Without it,
@@ -214,6 +216,10 @@ export class NodeRun {
           return { status: 'fail', text: payloads[0], details: payloads[1], errors }
         } else if (op === 'conformance.idle') {
           return { status: 'idle', text: '', errors }
+        } else if (op === 'devchannel.post' && this.input.onDevtoolsPost) {
+          // A batch of developer-tools events the script posted through the transport.
+          this.input.onDevtoolsPost(payloads[0] ?? '')
+          this.driver('__conformanceHost', [op, ...payloads])
         } else if (op === 'conformance.restart') {
           this.start({ state: payloads[0], snapshot: payloads[1] ?? '' })
         } else {

@@ -12,7 +12,7 @@ import { startDevTarget } from './commands/dev-target'
 import { checkInstalledVersions, runDoctor } from './commands/doctor-config'
 import { checkBundle, formatBundleCheck } from './commands/check'
 import { runTests, runTestsOnDevice } from './commands/test'
-import { runReplay } from './commands/replay'
+import { runReplay, runReplayOnServer } from './commands/replay'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
 import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
@@ -554,16 +554,35 @@ export function buildProgram(cwd = process.cwd()): Command {
       '--break <where>',
       'with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n>',
     )
+    .option(
+      '--to <url>',
+      'run the replay as a session of a running wear dev: the address on its "device:" line (wear dev --devices)',
+    )
+    .option('--token <token>', 'with --to: the token on that line (default: WEAR_DEVICE_TOKEN)')
     .action(
-      (
+      async (
         recording: string | undefined,
         options: {
           list?: boolean
           strict?: boolean
           inspect?: string | boolean
           break?: string
+          to?: string
+          token?: string
         },
       ) => {
+        let to: { base: string; token: string } | undefined
+        if (options.to !== undefined) {
+          const token = options.token ?? process.env.WEAR_DEVICE_TOKEN
+          if (!token) {
+            throw new Error(
+              '--to needs the device token: add --token <token>, or set WEAR_DEVICE_TOKEN. "wear dev --devices" prints the address and the token on its "device:" line.',
+            )
+          }
+          to = { base: options.to.replace(/\/+$/, ''), token }
+        } else if (options.token !== undefined) {
+          throw new Error('--token needs --to.')
+        }
         let inspect: number | undefined
         if (options.inspect !== undefined) {
           const port = typeof options.inspect === 'string' ? options.inspect : '9229'
@@ -597,7 +616,10 @@ export function buildProgram(cwd = process.cwd()): Command {
           breakAt,
           say: (line: string) => log.info(line),
         }
-        const run = runReplay(cwd, replayOptions)
+        const run =
+          to !== undefined && !options.list
+            ? await runReplayOnServer(cwd, replayOptions, to)
+            : runReplay(cwd, replayOptions)
         run.lines.forEach(line => log.info(line))
         if (run.exitCode !== 0) process.exitCode = run.exitCode
       },

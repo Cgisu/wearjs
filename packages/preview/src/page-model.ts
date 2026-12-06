@@ -6,6 +6,8 @@ import { initialSizes } from './compare'
 import type { PageStorage, SkinSizes } from './compare'
 import { BACK_HANDLER } from './render'
 import type { NetworkPolicy } from './network'
+import { parseRecordingsState } from './page-recording'
+import type { RecordingsState } from './page-recording'
 
 /** The page parts the lifecycle source reads; `document` satisfies it. */
 export interface VisibilitySource {
@@ -155,6 +157,12 @@ export interface PageSession {
    * made with `sessionUrl`.
    */
   relay?: { eventsUrl: string; commandsUrl: string }
+  /**
+   * Endpoint that takes the page's recording actions (`RecordingAction`) as a
+   * JSON body. Present when the dev server keeps a device bundle, which a
+   * recording needs; its state arrives as `recordings` messages.
+   */
+  recordingUrl?: string
 }
 
 /** A device session the dev server relays. */
@@ -164,6 +172,8 @@ export interface DeviceTarget {
   appId?: string
   name?: string
   status: 'connected' | 'idle'
+  /** The session of a replay of a recording, not a device. */
+  replay?: boolean
 }
 
 /** What the page shows: the app running in the page, or a mirror of a device session. */
@@ -237,6 +247,7 @@ export type SessionMessage =
   | { type: 'build-error'; text: string }
   | { type: 'sessions'; sessions: DeviceTarget[] }
   | { type: 'command'; command: PageCommand }
+  | { type: 'recordings'; state: RecordingsState }
 
 /** The command of a `command` message; null for anything else. */
 export const pageCommandOf = (value: unknown): PageCommand | null => {
@@ -492,6 +503,9 @@ export const parseTargets = (value: unknown): DeviceTarget[] => {
     if (typeof item.name === 'string') {
       target.name = item.name
     }
+    if (item.replay === true) {
+      target.replay = true
+    }
     targets.push(target)
   }
   return targets
@@ -524,6 +538,10 @@ export const parseSessionMessage = (data: unknown): SessionMessage | null => {
     case 'command': {
       const command = pageCommandOf(value.command)
       return command ? { type: 'command', command } : null
+    }
+    case 'recordings': {
+      const state = parseRecordingsState(value.state)
+      return state ? { type: 'recordings', state } : null
     }
     default:
       return null

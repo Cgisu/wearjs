@@ -48,6 +48,14 @@ export {
   resolvePageScheme,
 } from './page-theme'
 export type { PageColorScheme } from './page-theme'
+export { parseRecordingsState, recordingControls } from './page-recording'
+export type {
+  RecordingAction,
+  RecordingControls,
+  RecordingItem,
+  RecordingsState,
+  ReplayState,
+} from './page-recording'
 export {
   BoundedQueue,
   adapterKind,

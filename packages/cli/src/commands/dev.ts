@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import type { ChildProcess } from 'child_process'
 import { createHash, randomBytes } from 'crypto'
 import * as fs from 'fs'
 import * as http from 'http'
@@ -31,7 +32,8 @@ import { loadConfig } from '../config'
 import { normalizeAllowList } from '../network-policy'
 import { cliVersion } from '../version'
 import { projectShellFingerprint, shellMismatchMessage } from './dev-fingerprint'
-import { createRecordings, recordingForm, recordingStatement } from './dev-record'
+import { listRecordings } from '../testing/replay'
+import { RECORDINGS_DIR, createRecordings, recordingForm, recordingStatement } from './dev-record'
 import { createRelay, reloadInstruction, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
 import {
@@ -85,6 +87,16 @@ export interface DevServerOptions {
   }
   /** The clock of the recordings' folder names; tests set it. */
   recordingClock?: () => Date
+  /**
+   * How long after Stop a recording whose session has not said hello for the
+   * new script stays open (default 5000 ms); tests shorten it.
+   */
+  recordStopGraceMs?: number
+  /**
+   * The command the page's Replay runs, without its arguments (default: this
+   * CLI's `bin/wear.js` under the running Node); tests replace it.
+   */
+  replayCommand?: string[]
   /** Timings of the device sessions; tests shorten them. */
   sessions?: RelayOptions
   /**
@@ -179,6 +191,19 @@ export interface DevServer {
 }
 
 export const DEFAULT_DEV_PORT = 5180
+
+/** This CLI's entry, which the page's Replay runs as `wear replay`. */
+const CLI_BIN = path.resolve(__dirname, '..', '..', 'bin', 'wear.js')
+
+/** The replay the page started last. */
+interface ReplayRun {
+  name: string
+  state: 'running' | 'done' | 'failed'
+  inspector?: string
+  /** The report's closing line, or the last line the replay printed. */
+  text: string
+  child: ChildProcess
+}
 /**
  * Device builds whose source maps the server keeps, newest first out of the
  * count: an app that reloaded to an earlier build is still read correctly.
@@ -203,6 +228,7 @@ const ROUTE = {
   resolve: '/__wear/resolve',
   open: '/__wear/open',
   command: '/__wear/command',
+  recording: '/__wear/recording',
 }
 /**
  * The query (`client=observer`) of an events stream that only watches: the
@@ -620,11 +646,17 @@ export async function startDevServer(
   if (options.record && !deviceEnabled) {
     throw new Error('A recording needs the device bundle: use --record with --target or --devices.')
   }
-  const recordings = options.record
+  // Recording is a switch of the running server: `--record` turns it on at
+  // the start, and the page's Record and Stop turn it on and off. What a
+  // recording leaves out and withholds is fixed by the options.
+  const recordAppData = options.record?.appData === true
+  const recordRedact = options.record?.redact ?? []
+  let recordMode = options.record !== undefined
+  const recordings = deviceEnabled
     ? createRecordings({
         projectDir,
-        appData: options.record.appData,
-        redact: options.record.redact,
+        appData: recordAppData,
+        redact: recordRedact,
         cliVersion: cliVersion(),
         out,
         now: options.recordingClock,
@@ -686,7 +718,8 @@ export async function startDevServer(
   // to a missing handler, so it keeps its script and the developer is told.
   const refuseReload = (sessionId: string, shell: string | undefined): boolean => {
     const session = relay.registry.get(sessionId)
-    if (!session) {
+    // The session of a replay is no device: it runs the recording's script.
+    if (!session || session.replay === true) {
       return true
     }
     const device = session.name ?? session.id
@@ -735,6 +768,7 @@ export async function startDevServer(
         const build = deviceBuild
         if (
           !deviceEnabled ||
+          info.replay === true ||
           build === undefined ||
           (deviceCount < 2 && build.recording !== true) ||
           info.bundle === build.id
@@ -765,9 +799,10 @@ export async function startDevServer(
         throw new Error('the development bundle has no content id')
       }
       // With --record the reload delivers the recording form of the build.
-      const form = recordings
-        ? recordingForm(detailed, projectDir, { redact: options.record?.redact })
-        : undefined
+      const form =
+        recordings && recordMode
+          ? recordingForm(detailed, projectDir, { redact: recordRedact })
+          : undefined
       const code = form ? form.code : detailed.code
       const bytes = Buffer.byteLength(code)
       if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
@@ -781,7 +816,7 @@ export async function startDevServer(
         code,
         bytes,
         ...(form ? { recording: true } : {}),
-        ...(form && options.record?.appData !== true ? { keepSnapshot: true } : {}),
+        ...(form && !recordAppData ? { keepSnapshot: true } : {}),
       }
       // The plain build stays readable: an app runs it until its reload.
       keepBuild(
@@ -859,11 +894,146 @@ export async function startDevServer(
       }
     }
   })
-  if (recordings && options.record) {
-    out(recordingStatement(options.record.appData, options.record.redact))
+  if (recordings && recordMode) {
+    out(recordingStatement(recordAppData, recordRedact))
+  }
+
+  // What the page shows of recording and replay: sent to every page when it
+  // changes and to each page that connects.
+  let replay: ReplayRun | undefined
+  const recordingsMessage = (): unknown => ({
+    type: 'recordings',
+    state: {
+      on: recordMode,
+      statement: recordingStatement(recordAppData, recordRedact),
+      active: Array.from(recordings?.active().values() ?? []).map(dir => path.basename(dir)),
+      list: listRecordings(projectDir).map(item => ({
+        name: item.name,
+        ...(item.platform === undefined ? {} : { platform: item.platform }),
+        ...(item.device === undefined ? {} : { device: item.device }),
+        entries: item.entries,
+        events: item.events,
+      })),
+      ...(replay
+        ? {
+            replay: {
+              name: replay.name,
+              state: replay.state,
+              ...(replay.inspector === undefined ? {} : { inspector: replay.inspector }),
+              text: replay.text,
+            },
+          }
+        : {}),
+    },
+  })
+  const sendRecordings = (): void => {
+    if (recordings && !closed) {
+      send(recordingsMessage())
+    }
+  }
+  recordings?.onChange(sendRecordings)
+  let stopTimer: NodeJS.Timeout | undefined
+  // Record and Stop of the page: the device bundle is built again in the
+  // other form, and the reload carries it to the sessions. A recording ends
+  // when its session says hello for the new script; one that is still open
+  // a few seconds later (the device did not reload) is ended here.
+  const setRecordMode = (on: boolean): void => {
+    if (recordMode === on || !recordings) {
+      return
+    }
+    recordMode = on
+    if (on) {
+      out(recordingStatement(recordAppData, recordRedact))
+    }
+    clearTimeout(stopTimer)
+    buildDevice(true)
+    if (!on) {
+      stopTimer = setTimeout(() => {
+        for (const id of Array.from(recordings.active().keys())) {
+          recordings.end(id, 'stopped')
+        }
+      }, options.recordStopGraceMs ?? 5000)
+      stopTimer.unref()
+    }
+    sendRecordings()
+  }
+  // A replay of a recording of the project as a process of its own, which
+  // says hello to the device routes as a session named after the recording.
+  const startReplay = (name: string, debug: boolean): { status: number; text: string } => {
+    if (!listRecordings(projectDir).some(item => item.name === name)) {
+      return { status: 404, text: `No recording "${name}" in ${RECORDINGS_DIR}/.` }
+    }
+    if (replay?.state === 'running') {
+      return { status: 409, text: `The replay of ${replay.name} is still running.` }
+    }
+    const command = options.replayCommand ?? [process.execPath, CLI_BIN]
+    const child = spawn(
+      command[0],
+      [
+        ...command.slice(1),
+        'replay',
+        name,
+        '--to',
+        `http://127.0.0.1:${boundPort}`,
+        ...(debug ? ['--inspect=0', '--break', 'error'] : []),
+      ],
+      {
+        cwd: projectDir,
+        env: { ...process.env, WEAR_DEVICE_TOKEN: deviceToken },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    )
+    const run: ReplayRun = { name, state: 'running', text: '', child }
+    let closing = ''
+    replay = run
+    const onText = (chunk: Buffer): void => {
+      for (const line of chunk.toString('utf8').split(/\r?\n/)) {
+        const text = cleanLogText(line.trim())
+        if (text === '') {
+          continue
+        }
+        out(`[replay] ${text}`)
+        const address = /Waiting for a debugger on (ws:\/\/\S+)/.exec(text)
+        if (address) {
+          run.inspector = address[1]
+          sendRecordings()
+        }
+        if (/^(no difference in |\d+ differences? in |stopped at entry )/.test(text)) {
+          closing = text
+          // The report is the end of the replay; a debugger that stays attached
+          // keeps the process until it disconnects.
+          run.state = 'done'
+          run.inspector = undefined
+          sendRecordings()
+        }
+        run.text = text
+      }
+    }
+    child.stdout?.on('data', onText)
+    child.stderr?.on('data', onText)
+    child.once('error', error => {
+      run.state = 'failed'
+      run.text = error.message
+      sendRecordings()
+    })
+    child.once('exit', code => {
+      if (run.state === 'running') {
+        run.state = closing !== '' ? 'done' : 'failed'
+        run.text =
+          closing !== '' ? closing : `the replay ended with status ${String(code)}: ${run.text}`
+      }
+      run.inspector = undefined
+      sendRecordings()
+    })
+    sendRecordings()
+    return { status: 204, text: '' }
   }
   const cleanup = async (): Promise<void> => {
     recordings?.close()
+    clearTimeout(stopTimer)
+    if (replay?.state === 'running') {
+      replay.child.kill()
+    }
     clearTimeout(deviceTimer)
     deviceTimer = undefined
     deviceListeners.clear()
@@ -1198,6 +1368,40 @@ export async function startDevServer(
       })
     }
 
+    // The page's Record, Stop and Replay. Recording needs the device bundle.
+    const handleRecording = (req: http.IncomingMessage, res: http.ServerResponse): void => {
+      readJson(req, res, MAX_COMMAND_BODY, parsed => {
+        if (!recordings) {
+          deny(
+            res,
+            404,
+            'Recording needs the device bundle: start wear dev with --target or --devices.',
+          )
+          return
+        }
+        const action = isRecord(parsed) ? parsed.action : undefined
+        let result = { status: 204, text: '' }
+        if (action === 'start' || action === 'stop') {
+          setRecordMode(action === 'start')
+        } else if (
+          action === 'replay' &&
+          isRecord(parsed) &&
+          typeof parsed.name === 'string' &&
+          parsed.name.length <= 200
+        ) {
+          result = startReplay(parsed.name, parsed.debug === true)
+        } else {
+          result = { status: 400, text: 'Expected start, stop or replay with a recording name.' }
+        }
+        if (result.status === 204) {
+          res.writeHead(204, securityHeaders)
+          res.end()
+        } else {
+          deny(res, result.status, result.text)
+        }
+      })
+    }
+
     const handleEvents = (res: http.ServerResponse, editor: boolean): void => {
       res.writeHead(200, {
         ...securityHeaders,
@@ -1215,6 +1419,9 @@ export async function startDevServer(
       res.write(
         `data: ${JSON.stringify({ type: 'sessions', sessions: relay.registry.list() })}\n\n`,
       )
+      if (recordings) {
+        res.write(`data: ${JSON.stringify(recordingsMessage())}\n\n`)
+      }
       clients.add(res)
       if (!editor) {
         pageClients.add(res)
@@ -1296,6 +1503,7 @@ export async function startDevServer(
         route === ROUTE.resolve ||
         route === ROUTE.open ||
         route === ROUTE.command ||
+        route === ROUTE.recording ||
         tool
       if (guarded && !tokenMatches(tokenBuffer, url.searchParams.get('token'))) {
         deny(res, 403, 'Forbidden')
@@ -1307,6 +1515,7 @@ export async function startDevServer(
           route !== ROUTE.resolve &&
           route !== ROUTE.open &&
           route !== ROUTE.command &&
+          route !== ROUTE.recording &&
           route !== TOOL_ROUTE.commands
         ) {
           deny(res, 404, 'Not found')
@@ -1327,6 +1536,8 @@ export async function startDevServer(
           handleOpen(req, res)
         } else if (route === ROUTE.command) {
           handleCommand(req, res)
+        } else if (route === ROUTE.recording) {
+          handleRecording(req, res)
         } else {
           handleLog(req, res)
         }
@@ -1353,6 +1564,7 @@ export async function startDevServer(
                   logUrl: `${ROUTE.log}?token=${token}`,
                   resolveUrl: `${ROUTE.resolve}?token=${token}`,
                   openUrl: `${ROUTE.open}?token=${token}`,
+                  ...(recordings ? { recordingUrl: `${ROUTE.recording}?token=${token}` } : {}),
                   buildId: state.id,
                   relay: {
                     eventsUrl: `${TOOL_ROUTE.events}?token=${token}`,

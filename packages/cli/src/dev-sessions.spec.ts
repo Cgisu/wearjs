@@ -415,6 +415,39 @@ describe('session registry', () => {
   })
 })
 
+describe('the session of a replay', () => {
+  it('is a session that says so, and takes no reload', () => {
+    const registry = createSessionRegistry({
+      newId: (() => {
+        let n = 0
+        return () => `s${++n}`
+      })(),
+    })
+    const device = registry.hello(info('device'))
+    const replay = registry.hello(info('replay', { replay: true, name: 'replay of a' }))
+    expect(device).not.toHaveProperty('replay')
+    expect(replay).toMatchObject({ replay: true, name: 'replay of a' })
+    expect(registry.list().map(session => session.replay)).toEqual([undefined, true])
+    expect(
+      registry.broadcastInstruction({ channel: 'reload', bundle: '2' }, session => {
+        expect(session.id).toBe(device.id)
+        return true
+      }),
+    ).toBe(1)
+    expect(registry.stats(replay.id)!.queued).toBe(0)
+    // A later hello of the same client without the marker is a device again.
+    expect(registry.hello(info('replay'))).not.toHaveProperty('replay')
+    registry.close()
+  })
+
+  it('is marked by the hello body, and only by true', () => {
+    const base = { clientId: 'c', platform: 'watchos', protocolVersion: 1 }
+    expect(parseHello({ ...base, replay: true })).toMatchObject({ replay: true })
+    expect(parseHello({ ...base, replay: 'yes' })).not.toHaveProperty('replay')
+    expect(parseHello({ ...base, replay: false })).not.toHaveProperty('replay')
+  })
+})
+
 describe('parseHello', () => {
   it('accepts a complete body and drops empty optional fields', () => {
     expect(

@@ -253,7 +253,7 @@ export function firstErrorEntry(recording: Recording): number | undefined {
  */
 export function replayRecording(
   recording: Recording,
-  options: { strict?: boolean; debug?: ReplayDebug } = {},
+  options: { strict?: boolean; debug?: ReplayDebug; onPost?: (json: string) => void } = {},
 ): ReplayResult {
   const { header } = recording
   const debug = options.debug
@@ -281,6 +281,7 @@ export function replayRecording(
             appWithMap(recording, debug.projectDir),
           ],
     ],
+    ...(options.onPost === undefined ? {} : { onDevtoolsPost: options.onPost }),
     ...(debug === undefined
       ? {}
       : { debug: { start: debug.start, beforeCall: debug.beforeEntry } }),

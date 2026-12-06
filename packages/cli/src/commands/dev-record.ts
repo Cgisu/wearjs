@@ -205,6 +205,8 @@ export interface Recordings {
   close(): void
   /** The folder of each running recording, by session id. */
   active(): ReadonlyMap<string, string>
+  /** Called when a recording starts or ends. Returns the unsubscribe function. */
+  onChange(listener: () => void): () => void
 }
 
 interface Active {
@@ -277,6 +279,13 @@ export function createRecordings(options: RecordingsOptions): Recordings {
     recording.bytes += Buffer.byteLength(line) + 1
   }
 
+  const listeners = new Set<() => void>()
+  const changed = (): void => {
+    for (const listener of Array.from(listeners)) {
+      listener()
+    }
+  }
+
   const finish = (sessionId: string, reason: string): void => {
     const recording = active.get(sessionId)
     if (!recording) {
@@ -288,6 +297,7 @@ export function createRecordings(options: RecordingsOptions): Recordings {
     options.out(
       `recording ${RECORDINGS_DIR}/${recording.name} ended (${reason}): ${recording.entries} entr${recording.entries === 1 ? 'y' : 'ies'}${gaps}`,
     )
+    changed()
   }
 
   const start = (session: RecordedSession, text: string): void => {
@@ -346,6 +356,7 @@ export function createRecordings(options: RecordingsOptions): Recordings {
     }
     active.set(session.id, recording)
     options.out(`recording ${session.name ?? session.id} to ${RECORDINGS_DIR}/${name}`)
+    changed()
   }
 
   // A whole record of a running recording: written after a gap line when
@@ -421,6 +432,12 @@ export function createRecordings(options: RecordingsOptions): Recordings {
       if (!recording) {
         return
       }
+      // The session says hello for a script that is not the recorded one: a
+      // reload replaced it, and the recording ends there.
+      if (event.type === 'hello' && event.bundleId !== recording.header.bundleId) {
+        finish(session.id, 'the script was replaced')
+        return
+      }
       if (event.type === 'hello' && event.bundleId === recording.header.bundleId) {
         recording.header = {
           ...recording.header,
@@ -447,5 +464,11 @@ export function createRecordings(options: RecordingsOptions): Recordings {
       }
     },
     active: () => new Map(Array.from(active, ([id, recording]) => [id, recording.dir])),
+    onChange(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
   }
 }

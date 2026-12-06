@@ -33,6 +33,8 @@ body { background: #15171a; color: #d7dae0; font: 13px/1.4 system-ui, sans-serif
 .wear-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--wp-bar); border-bottom: 1px solid var(--wp-border); }
 .wear-toolbar select, .wear-toolbar button, .wear-console-head button { background: var(--wp-control); color: inherit; border: 1px solid var(--wp-control-border); border-radius: 4px; padding: 3px 8px; font: inherit; }
 .wear-toolbar button, .wear-console-head button { cursor: pointer; }
+.wear-recording-note { flex: 1 1 240px; min-width: 0; color: var(--wp-muted); font-size: 12px; overflow-wrap: anywhere; }
+.wear-recording-note:empty { display: none; }
 .wear-status { margin-left: auto; color: var(--wp-muted); }
 .wear-status-ok { color: var(--wp-ok); }
 .wear-status-warn { color: var(--wp-warn); }
