@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, sleep } from '../lib/env.mjs'
-import { startDevTarget } from './lib/project.mjs'
+import { startDevTarget, wear } from './lib/project.mjs'
 import { ACTIVITY, launch, openProbe, projects, readNumber } from './lib/probe.mjs'
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
@@ -350,6 +350,58 @@ export const LATE_STEPS = [
         ]
       } finally {
         fs.writeFileSync(project.appFile, original)
+        await dev.stop()
+      }
+    },
+  },
+  {
+    name: '22 recording: a session recorded on the emulator replays under Node without a difference',
+    needs: ['1 starter app: wear run wearos'],
+    run: async context => {
+      const { device, runner } = context
+      const project = projects.starter
+      const dev = await startDevTarget(project, ['--record'])
+      runner.cleanup(() => dev.stop())
+      try {
+        await dev.waitForOutput('wearos app started on the emulator', 'the launch line', 600_000)
+        // The built-in script is not a recording: the server reloads the app to the
+        // recording form, and the script starts again with the recorder in front.
+        const started = await dev.waitForOutput(
+          'recording [^\\n]* to \\.wear/recordings/(\\d{4}-\\S+)',
+          'the recording to start',
+          120_000,
+        )
+        const name = started[1]
+        await device.waitForText(/Workouts/, 'the starter on screen', 30_000)
+        await device.tapText('Outdoor Run')
+        await device.waitForText(/Workout \| .*run/i, 'the detail screen', 20_000)
+        device.key('KEYCODE_BACK')
+        await device.waitForText(/Daily goal/, 'the home screen again', 20_000)
+        // Leaving the front sends the recorder's waiting records.
+        device.key('KEYCODE_HOME')
+        await sleep(3000)
+        await dev.stop()
+        if (!dev.exited) throw new Error('wear dev did not stop')
+        const folder = path.join(project.dir, '.wear/recordings', name)
+        const records = fs
+          .readFileSync(path.join(folder, 'records.jsonl'), 'utf8')
+          .split('\n')
+          .filter(line => line.startsWith('{"n":'))
+        if (records.length < 5) throw new Error(`the recording has ${records.length} entries`)
+        const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))
+        if (header.platform !== 'wearos' || header.engine !== 'rhino')
+          throw new Error(`unexpected header: ${JSON.stringify(header)}`)
+        if (fs.readFileSync(path.join(folder, 'records.jsonl'), 'utf8').includes('{"gap"'))
+          throw new Error('the recording has a gap')
+        // The replay exits 0 only without a difference: the CLI throws otherwise.
+        const report = wear(project.dir, ['replay', name], { timeout: 120_000 })
+        const closing = /no difference in (\d+) entries\./.exec(report)
+        if (!closing) throw new Error(`the replay did not report no difference:\n${report}`)
+        return [
+          `${name}: ${records.length} entries from the emulator`,
+          `replay under Node: ${closing[0]}`,
+        ]
+      } finally {
         await dev.stop()
       }
     },
