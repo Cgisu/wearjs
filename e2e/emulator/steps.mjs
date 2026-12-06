@@ -1,7 +1,7 @@
 // The steps of the Wear OS emulator check, least proven first. Each `run`
 // returns its evidence or throws with what it saw instead.
 
-import { openProbe, projects, readNumber, shellErrors } from './lib/probe.mjs'
+import { openProbe, projects, readNumber, shellErrors, tapAndRead } from './lib/probe.mjs'
 import { PLUGIN_STEPS } from './plugin-steps.mjs'
 import { LATE_STEPS } from './late-steps.mjs'
 
@@ -134,8 +134,7 @@ const CORE_STEPS = [
       await openProbe(context, 'limits')
       await device.tapText('Recurse')
       const recurse = await device.waitForText(/recurse caught \w+/, 'the recursion error', 30_000)
-      await device.tapText('Ping')
-      await device.waitForText(/pings 1/, 'a tap after the recursion')
+      await tapAndRead(device, 'Ping', /pings 1/, 'a tap after the recursion', 15_000)
       // Rhino's JSON.parse recurses in Java: running out of the thread's stack
       // ends the evaluation (the shell reports it and renews the engine
       // context) instead of reaching the script's catch.
@@ -150,8 +149,7 @@ const CORE_STEPS = [
         'the nesting error on screen or in logcat',
         { timeout: 30_000, interval: 1000 },
       )
-      await device.tapText('Ping')
-      await device.waitForText(/pings 2/, 'a tap after the nesting')
+      await tapAndRead(device, 'Ping', /pings 2/, 'a tap after the nesting', 15_000)
       since = device.now()
       const loopStartedAt = Date.now()
       await device.tapText('Loop')
@@ -164,8 +162,7 @@ const CORE_STEPS = [
         { timeout: 25_000, interval: 1000 },
       )
       checkElapsed(context, loopStartedAt, 'the loop')
-      await device.tapText('Ping')
-      await device.waitForText(/pings 3/, 'a tap after the loop was stopped', 15_000)
+      await tapAndRead(device, 'Ping', /pings 3/, 'a tap after the loop was stopped', 15_000)
       return [recurse[0], `nest: ${nest[0]}`, `loop: ${limit[0]}`, 'pings 1, 2, 3 after each']
     },
   },
@@ -260,8 +257,13 @@ const CORE_STEPS = [
         'the unhandled rejection in logcat',
         { timeout: 15_000, interval: 500 },
       )
-      await device.tapText('Ping')
-      await device.waitForText(new RegExp(`pings ${pings + 1}`), 'a tap after the rejection')
+      await tapAndRead(
+        device,
+        'Ping',
+        new RegExp(`pings ${pings + 1}`),
+        'a tap after the rejection',
+        15_000,
+      )
       // Promise jobs that queue one another stop at the limit of their entry.
       since = device.now()
       const chainStartedAt = Date.now()
@@ -275,8 +277,9 @@ const CORE_STEPS = [
         { timeout: 25_000, interval: 1000 },
       )
       checkElapsed(context, chainStartedAt, 'the chain')
-      await device.tapText('Ping')
-      await device.waitForText(
+      await tapAndRead(
+        device,
+        'Ping',
         new RegExp(`pings ${pings + 2}`),
         'a tap after the chain was stopped',
         15_000,
@@ -301,8 +304,9 @@ const CORE_STEPS = [
       if (/FATAL EXCEPTION/.test(crash)) throw new Error(`the app ended: ${crash.slice(0, 400)}`)
       if (device.pid(projects.probe.applicationId) !== pid)
         throw new Error('the process changed after the memory stop')
-      await device.tapText('Ping')
-      await device.waitForText(
+      await tapAndRead(
+        device,
+        'Ping',
         new RegExp(`pings ${pings + 3}`),
         'a tap after the memory stop',
         15_000,

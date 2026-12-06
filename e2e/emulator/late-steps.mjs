@@ -138,7 +138,9 @@ export const LATE_STEPS = [
       await swipeUntil(device, /r07 taps 0/, 'swipeDown', 'row r07')
       await device.tapText('r07 taps 0', { scroll: 0 })
       await device.waitForText(/r07 taps 1/, 'the first tap counted on r07')
-      await swipeUntil(device, /Insert/, 'swipeDown', 'the Insert chip')
+      // From the top the inserted row is placed below Reset, in view; with only
+      // a strip of Insert in view at the top edge it is placed above the screen.
+      await device.scrollToTop()
       await device.tapText('Insert', { scroll: 0 })
       await device.waitForText(/n1 taps 0/, 'the row inserted at the top')
       await swipeUntil(device, /r07 taps 1/, 'swipeUp', 'row r07 after the insertion')

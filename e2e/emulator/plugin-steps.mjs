@@ -8,7 +8,6 @@ import {
   readNumber,
   runAs,
   tapAndRead,
-  tapAndReadAtTop,
 } from './lib/probe.mjs'
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
@@ -25,9 +24,8 @@ export const PLUGIN_STEPS = [
       const { device } = context
       await openProbe(context, 'fetch')
       // A refusal's message takes several lines, more with a larger font
-      // scale, and pushes the next chip below the edge: each outcome is read
-      // at the top of the screen.
-      const allowed = await tapAndReadAtTop(
+      // scale, and pushes the next chip below the edge.
+      const allowed = await tapAndRead(
         device,
         'Allowed',
         /allowed \d+|[A-Z_]{4,}/,
@@ -35,7 +33,7 @@ export const PLUGIN_STEPS = [
         40_000,
       )
       if (allowed[0] !== 'allowed 204') throw new Error(`allowed host: ${allowed[0]}`)
-      const blocked = await tapAndReadAtTop(
+      const blocked = await tapAndRead(
         device,
         'Blocked',
         /blocked sent|ERR [^|]*/,
@@ -44,7 +42,7 @@ export const PLUGIN_STEPS = [
       if (!/blocked by network policy: host example\.net is not in network\.allow/.test(blocked[0]))
         throw new Error(`a host outside network.allow: ${blocked[0]}`)
       // Not the refusal of the host above, which shows until the redirect's outcome replaces it.
-      const redirect = await tapAndReadAtTop(
+      const redirect = await tapAndRead(
         device,
         'Redirect',
         /redirect \d+|ERR (?![^|]*example\.net)[^|]*/,

@@ -48,21 +48,14 @@ export function shellErrors(device, since) {
     .filter(line => /^[EF]\//.test(line))
 }
 
-/** Tap a chip and wait for the probe's outcome line to match `pattern`. */
-export async function tapAndRead(device, label, pattern, description, timeout = 20_000) {
-  await device.tapText(label)
-  return device.waitForText(pattern, description ?? `the outcome of ${label}`, timeout)
-}
-
 /**
- * As `tapAndRead`, with the outcome read at the top of the screen. The
- * outcome line is the first line of a probe screen; when a long outcome has
- * pushed the chip below the edge, reaching the chip scrolls the list, and the
- * line is then above the screen and out of the dump.
+ * Tap a chip and wait for the probe's outcome line to match `pattern`. The
+ * outcome line is the first line of a probe screen, and a lazy list leaves the
+ * lines above the screen out of the dump. When reaching the chip scrolled the
+ * list, it is brought back to its top before the line is read.
  */
-export async function tapAndReadAtTop(device, label, pattern, description, timeout = 20_000) {
-  await device.tapText(label)
-  await device.scrollToTop()
+export async function tapAndRead(device, label, pattern, description, timeout = 20_000) {
+  if (await device.tapText(label)) await device.scrollToTop()
   return device.waitForText(pattern, description ?? `the outcome of ${label}`, timeout)
 }
 

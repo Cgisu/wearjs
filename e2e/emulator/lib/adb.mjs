@@ -219,7 +219,10 @@ export class Device {
     })
   }
 
-  /** Tap the node whose text is exactly `label`, scrolling down, then up, to find it. */
+  /**
+   * Tap the node whose text is exactly `label`, scrolling down, then up, to find
+   * it. Returns whether the list was scrolled to reach it.
+   */
   async tapText(label, { scroll = 5 } = {}) {
     for (let attempt = 0; attempt <= scroll * 2 + 1; attempt++) {
       const nodes = await this.nodes()
@@ -227,7 +230,7 @@ export class Device {
       if (node && node.bounds[3] - node.bounds[1] > 4 && node.bounds[1] < this.height() - 8) {
         const [x1, y1, x2, y2] = node.bounds
         this.shell(`input tap ${Math.round((x1 + x2) / 2)} ${Math.round((y1 + y2) / 2)}`)
-        return
+        return attempt > 0
       }
       if (attempt < scroll) this.swipeUp()
       else this.swipeDown()
@@ -259,15 +262,17 @@ export class Device {
   }
 
   /**
-   * Swipe down until the screen stays the same: a list is back at its top.
-   * A lazy list leaves the nodes above the screen out of the dump.
+   * Swipe down until the nodes stay where they are: a list is back at its top.
+   * A lazy list leaves the nodes above the screen out of the dump. The bounds
+   * of the nodes are compared, not their text.
    */
   async scrollToTop({ swipes = 6 } = {}) {
-    let before = await this.screenText()
+    const places = async () => (await this.nodes()).map(n => n.bounds.join(',')).join(';')
+    let before = await places()
     for (let i = 0; i < swipes; i++) {
       this.swipeDown()
       await sleep(500)
-      const after = await this.screenText()
+      const after = await places()
       if (after === before) return
       before = after
     }
