@@ -302,6 +302,104 @@ fun rowPlan(width: Double, gap: Double, arrange: String?, children: List<RowChil
 }
 
 /**
+ * The side margin of a Wear OS list, a share of the screen width: "Side margins
+ * uses a standard percentage of 5.2% across all list types"
+ * (developer.android.com/design/ui/wear/guides/m2-5/components/lists).
+ */
+const val LIST_SIDE_MARGIN = 0.052
+
+/**
+ * The internal margin of a title, a share of the screen width: "There's an
+ * added 7.3% internal margin to ensure titles don't clip" (the same page).
+ */
+const val TITLE_INTERNAL_MARGIN = 0.073
+
+/** The least a row's children are scaled to near the round edge; below it they are clipped as other list content is. */
+const val EDGE_MIN_SCALE = 0.5
+
+/** A horizontal stretch, from its left to its right edge. */
+data class EdgeRoom(val left: Double, val right: Double) {
+  val width: Double get() = right - left
+}
+
+/**
+ * The height at which the room of content between two heights is taken: its
+ * edge farther from the screen's centre, moved inward by `inset`, at most to
+ * its middle. A round button reaches its full width at its middle, and a
+ * block of text lines in its first or last line, so the inset is about half a
+ * button or a line, and a taller block is measured near its outer edge.
+ */
+fun roomHeight(top: Double, bottom: Double, centre: Double, inset: Double): Double {
+  val middle = (top + bottom) / 2
+  val reach = minOf(inset, (bottom - top) / 2)
+  return if (middle >= centre) bottom - reach else top + reach
+}
+
+/**
+ * The room a line of content has on a round screen at a height (screen
+ * coordinates, [roomHeight]): the chord of the screen's circle there, less the
+ * list's side margin on each side, centred on the screen. At the centre it is
+ * the width of the list's items; toward the top and the bottom it narrows
+ * with the curve.
+ */
+fun roundRoom(screenWidth: Double, screenHeight: Double, height: Double): EdgeRoom {
+  val radius = minOf(screenWidth, screenHeight) / 2
+  val centreX = screenWidth / 2
+  val reach = kotlin.math.abs(height - screenHeight / 2)
+  val half = if (reach >= radius) 0.0 else kotlin.math.sqrt(radius * radius - reach * reach)
+  val room = maxOf(0.0, half - LIST_SIDE_MARGIN * screenWidth)
+  return EdgeRoom(centreX - room, centreX + room)
+}
+
+/** Where the children of one line go: the start edge of each child's box, and the scale all of them are drawn at. */
+data class EdgeFit(val xs: List<Double>, val scale: Double)
+
+/**
+ * Fits the children of one line (left to right, each its start edge and width)
+ * into a room, moving them as little as possible: unchanged when they are
+ * inside it; moved as a group when their span fits; otherwise the space
+ * between them beyond `gap` shrinks, so a spread group gathers toward the
+ * middle, up to a cluster `gap` apart; a cluster wider than the room is drawn
+ * smaller about the room's centre, at [EDGE_MIN_SCALE] at least (a line
+ * beyond the circle has no room and is drawn at that scale). A child keeps
+ * its measured width; a scale below 1 applies to each child about its centre.
+ */
+fun fitLine(pieces: List<RowSlot>, gap: Double, room: EdgeRoom): EdgeFit {
+  val unchanged = EdgeFit(pieces.map { it.x }, 1.0)
+  if (pieces.isEmpty()) return unchanged
+  val tolerance = 0.5
+  val start = pieces.first().x
+  val end = pieces.last().let { it.x + it.width }
+  if (start >= room.left - tolerance && end <= room.right + tolerance) return unchanged
+  val span = end - start
+  if (span <= room.width) {
+    val shift = if (start < room.left) room.left - start else room.right - end
+    return EdgeFit(pieces.map { it.x + shift }, 1.0)
+  }
+  val tight = pieces.sumOf { it.width } + gap * (pieces.size - 1)
+  val extras = pieces.zipWithNext { a, b -> maxOf(0.0, b.x - (a.x + a.width) - gap) }
+  if (tight <= room.width && extras.sum() > 0) {
+    // The span is wider than the room and the cluster is not, so the extras
+    // are more than the room has to spare: the group then spans the room.
+    val factor = minOf(1.0, (room.width - tight) / extras.sum())
+    val xs = mutableListOf(room.left)
+    for (index in 1 until pieces.size) {
+      xs.add(xs[index - 1] + pieces[index - 1].width + gap + extras[index - 1] * factor)
+    }
+    return EdgeFit(xs, 1.0)
+  }
+  val scale = (room.width / tight).coerceIn(EDGE_MIN_SCALE, 1.0)
+  val middle = (room.left + room.right) / 2
+  var x = middle - tight / 2
+  val xs = pieces.map { piece ->
+    val centre = x + piece.width / 2
+    x += piece.width + gap
+    middle + (centre - middle) * scale - piece.width / 2
+  }
+  return EdgeFit(xs, scale)
+}
+
+/**
  * Consecutive chips form one run, drawn as one wrapping row; every other node is a
  * run of its own. A run is identified by its first node.
  */

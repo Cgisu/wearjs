@@ -29,12 +29,19 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -637,13 +644,18 @@ private fun RenderScreenList(
   val theme = payload.theme
   val renderId = payload.renderId
   val rows = remember(payload) { screenRows(payload) }
+  // The side margins are shares of the screen width (LIST_SIDE_MARGIN,
+  // TITLE_INTERNAL_MARGIN), so a larger screen keeps the same proportions.
+  val screenWidth = LocalConfiguration.current.screenWidthDp
+  val sideMargin = (screenWidth * LIST_SIDE_MARGIN).dp
+  val titleMargin = (screenWidth * TITLE_INTERNAL_MARGIN).dp
 
   MaterialTheme(colors = themedColors(theme), typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
       modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
       horizontalAlignment = Alignment.CenterHorizontally,
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 26.dp),
+      contentPadding = PaddingValues(horizontal = sideMargin, vertical = 26.dp),
     ) {
       rows.forEach { row ->
         item(key = row.identity) {
@@ -653,7 +665,9 @@ private fun RenderScreenList(
               style = MaterialTheme.typography.title2,
               color = MaterialTheme.colors.onBackground,
               textAlign = TextAlign.Center,
-              modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
+              modifier = Modifier
+                .padding(start = titleMargin, end = titleMargin, bottom = 6.dp)
+                .semantics { heading() },
             )
             // One lazy item per entry, as watchOS has one row per entry: the
             // list scales and scrolls each entry on its own, and rotary input
@@ -983,8 +997,14 @@ private fun RowGroup(
     crowded = children.count { it.node !is BodyNode.Spacer } >= Containment.ROW_MAX_NODES,
   )
   val gap = with(LocalDensity.current) { gapDp(node.gap).roundToPx() }
+  val inset = with(LocalDensity.current) { RoundEndInset.roundToPx() }
   val merged = if (sendsActions(node)) Modifier else Modifier.semantics(mergeDescendants = true) {}
   val path = LocalNodePath.current
+  // Where the row is drawn on a round screen, read when its children are
+  // placed: a new position places them again and measures nothing.
+  val round = LocalConfiguration.current.isScreenRound
+  var drawn by remember { mutableStateOf<DrawnPosition?>(null) }
+  val tracked = if (round) Modifier.onGloballyPositioned { drawn = DrawnPosition.of(it) } else Modifier
   Layout(
     content = {
       children.forEach { (identity, child) ->
@@ -999,7 +1019,7 @@ private fun RowGroup(
         }
       }
     },
-    modifier = Modifier.fillMaxWidth().then(merged),
+    modifier = Modifier.fillMaxWidth().then(merged).then(tracked),
   ) { measurables, constraints ->
     val spacers = measurables.map { it.layoutId == ROW_SPACER }
     val natural = measurables.mapIndexed { index, child ->
@@ -1027,16 +1047,21 @@ private fun RowGroup(
         )
       }
       val height = placeables.maxOfOrNull { it.height } ?: 0
+      val shown = placeables.indices.filter { !spacers[it] }
+      val pieces = shown.map { index ->
+        RowSlot(slots[index].x + (slots[index].width - placeables[index].width) / 2, placeables[index].width.toDouble())
+      }
       layout(width, height) {
-        placeables.forEachIndexed { index, placeable ->
-          if (spacers[index]) return@forEachIndexed
-          val x = slots[index].x + (slots[index].width - placeable.width) / 2
+        val room = drawn?.room(0, height, width, inset, layoutDirection)
+        val fit = if (room == null) EdgeFit(pieces.map { it.x }, 1.0) else fitLine(pieces, gap.toDouble(), room)
+        shown.forEachIndexed { order, index ->
+          val placeable = placeables[index]
           val y = when (node.align) {
             "top" -> 0
             "bottom" -> height - placeable.height
             else -> (height - placeable.height) / 2
           }
-          placeable.placeRelative(x.roundToInt(), y)
+          placeAtScale(placeable, fit.xs[order].roundToInt(), y, fit.scale)
         }
       }
     } else {
@@ -1049,21 +1074,85 @@ private fun RowGroup(
           }
         )
       }
-      val drawn = placeables.filterIndexed { index, _ -> !spacers[index] }
-      val height = drawn.sumOf { it.height } + gap * maxOf(0, drawn.size - 1)
+      val lines = placeables.filterIndexed { index, _ -> !spacers[index] }
+      val height = lines.sumOf { it.height } + gap * maxOf(0, lines.size - 1)
       layout(width, height) {
+        val position = drawn
         var y = 0
-        drawn.forEach { placeable ->
+        lines.forEach { placeable ->
           val x = when (node.arrange) {
             "start" -> 0
             "end" -> width - placeable.width
             else -> (width - placeable.width) / 2
           }
-          placeable.placeRelative(x, y)
+          // Each child is a line of its own, fitted into the room at its height.
+          val room = position?.room(y, y + placeable.height, width, inset, layoutDirection)
+          val piece = listOf(RowSlot(x.toDouble(), placeable.width.toDouble()))
+          val fit = if (room == null) EdgeFit(listOf(x.toDouble()), 1.0) else fitLine(piece, 0.0, room)
+          placeAtScale(placeable, fit.xs[0].roundToInt(), y, fit.scale)
           y += placeable.height + gap
         }
       }
     }
+  }
+}
+
+/** Half the height of a small round button: where the room of a row's line is taken ([roomHeight]). */
+private val RoundEndInset = 24.dp
+
+/**
+ * Where a row is drawn in the window: its left and top edges and the scale the
+ * list draws it at (ScalingLazyColumn draws items near the top and the bottom
+ * smaller), with the size of the screen.
+ */
+private data class DrawnPosition(
+  val left: Float,
+  val top: Float,
+  val scale: Float,
+  val screenWidth: Int,
+  val screenHeight: Int,
+) {
+  /**
+   * The room ([roundRoom]) for the part of the row between two heights, taken
+   * at [roomHeight] with an inset of `inset` pixels, in the row's own
+   * coordinates from its start edge, within its width.
+   */
+  fun room(from: Int, to: Int, width: Int, inset: Int, direction: LayoutDirection): EdgeRoom {
+    val height = roomHeight(
+      (top + from * scale).toDouble(),
+      (top + to * scale).toDouble(),
+      screenHeight / 2.0,
+      (inset * scale).toDouble(),
+    )
+    val screen = roundRoom(screenWidth.toDouble(), screenHeight.toDouble(), height)
+    val left = (screen.left - this.left) / scale
+    val right = (screen.right - this.left) / scale
+    val start = if (direction == LayoutDirection.Rtl) width - right else left
+    val end = if (direction == LayoutDirection.Rtl) width - left else right
+    return EdgeRoom(maxOf(0.0, start), minOf(width.toDouble(), maxOf(0.0, end)))
+  }
+
+  companion object {
+    fun of(coordinates: LayoutCoordinates): DrawnPosition? {
+      val width = coordinates.size.width
+      if (width == 0) return null
+      val origin = coordinates.localToWindow(Offset.Zero)
+      val end = coordinates.localToWindow(Offset(width.toFloat(), 0f))
+      val screen = coordinates.findRootCoordinates().size
+      return DrawnPosition(origin.x, origin.y, (end.x - origin.x) / width, screen.width, screen.height)
+    }
+  }
+}
+
+/** Places a child of a row, drawn at a scale about its centre when the scale is below 1. */
+private fun Placeable.PlacementScope.placeAtScale(placeable: Placeable, x: Int, y: Int, scale: Double) {
+  if (scale < 1.0) {
+    placeable.placeRelativeWithLayer(x, y) {
+      scaleX = scale.toFloat()
+      scaleY = scale.toFloat()
+    }
+  } else {
+    placeable.placeRelative(x, y)
   }
 }
 

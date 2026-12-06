@@ -153,8 +153,31 @@ describe('the row plan', () => {
     expect(kotlinRow).toContain('child.maxIntrinsicWidth(Constraints.Infinity)')
     expect(kotlinRow).toContain('val slots = rowPlan(')
     expect(kotlinRow).toContain('it.layoutId == ROW_SPACER')
-    expect(kotlinRow).toContain('placeable.placeRelative(')
+    expect(kotlinRow).toContain('placeAtScale(')
     expect(kotlinRow).not.toContain('.place(')
+    const kotlinPlace = between(
+      kotlinScreen,
+      'private fun Placeable.PlacementScope.placeAtScale(',
+      '\n}\n',
+    )
+    expect(kotlinPlace).toContain('placeable.placeRelative(')
+    expect(kotlinPlace).toContain('placeable.placeRelativeWithLayer(')
+  })
+
+  it('fits a Wear OS row into the width a round screen leaves at its place, after the plan', () => {
+    const kotlinRow = between(kotlinScreen, 'private fun RowGroup(', '\n}\n')
+    expect(kotlinRow).toContain('LocalConfiguration.current.isScreenRound')
+    expect(kotlinRow).toContain('Modifier.onGloballyPositioned { drawn = DrawnPosition.of(it) }')
+    // The plan gets the row\'s whole width; only the placement reads the position.
+    expect(kotlinRow.indexOf('val slots = rowPlan(')).toBeLessThan(
+      kotlinRow.indexOf('drawn?.room('),
+    )
+    expect(kotlinRow).toContain('fitLine(pieces, gap.toDouble(), room)')
+    expect(kotlinRow).toContain('fitLine(piece, 0.0, room)')
+    expect(kotlinModel).toContain('const val LIST_SIDE_MARGIN = 0.052')
+    expect(kotlinScreen).toContain(
+      'contentPadding = PaddingValues(horizontal = sideMargin, vertical = 26.dp)',
+    )
   })
 })
 

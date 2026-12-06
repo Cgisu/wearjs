@@ -2136,6 +2136,17 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   from the real path missed the project's files.
 - `@wearjs/cli`: the watchOS shell draws `chevron-left`, `chevron-right`, `send`,
   and `list` flipped in a right-to-left layout, as the Wear OS shell does.
+- `@wearjs/cli`: on a round Wear OS screen the ends of a row could reach
+  the round edge toward the top and the bottom of the screen: the outer
+  buttons of a row of round buttons, a trailing unit, and a stack in a row
+  drawn top to bottom. A row now fits its nodes into the
+  width the curve leaves at its place on the screen, less the list's side
+  margin, while the list scrolls: the space beyond the gap shrinks first, and
+  nodes that still reach the edge are drawn smaller. Whether the row fits on
+  one line does not depend on its place. The list's side margin is 5.2 % of
+  the screen width and a screen title adds 7.3 %, the margins of the Wear OS
+  list guidance, instead of a fixed 10 dp. Generated output changes,
+  and so does the shell fingerprint.
 - `@wearjs/cli`: the scripted shell of `wear test`, `launch()` and the engine
   and device runs wrote the transcript as soon as the last step returned, so
   a warning that step logged without awaiting anything was missing. The

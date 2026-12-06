@@ -170,7 +170,9 @@ describe('accessibility of the static nodes', () => {
 
   it('gives the Wear OS progress ring its value and the screen title the heading role', () => {
     expect(kotlinView).toContain('progressBarRangeInfo = ProgressBarRangeInfo(')
-    expect(kotlinView).toContain('.padding(bottom = 6.dp).semantics { heading() }')
+    expect(kotlinView).toContain(
+      '.padding(start = titleMargin, end = titleMargin, bottom = 6.dp)\n                .semantics { heading() }',
+    )
   })
 
   it('shows a progress indicator on Wear OS until the first render, as on watchOS', () => {

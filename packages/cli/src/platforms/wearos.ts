@@ -45,6 +45,7 @@ import {
   renderTreeParseTestKt,
   wearSnapshotTestKt,
   wearIconsTestKt,
+  wearRoundEdgeTestKt,
 } from './wearos-kotlin-tests'
 import { wearIconTableKt } from './icon-table'
 import {
@@ -1207,6 +1208,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${sourceDir}/WearIconTable.kt`, content: wearIconTableKt(SHELL_PACKAGE) },
         { path: `${testDir}/RenderTreeParseTest.kt`, content: renderTreeParseTestKt() },
         { path: `${testDir}/RenderTreeCases.kt`, content: renderTreeCasesKt() },
+        { path: `${testDir}/WearRoundEdgeTest.kt`, content: wearRoundEdgeTestKt() },
         { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
         { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },

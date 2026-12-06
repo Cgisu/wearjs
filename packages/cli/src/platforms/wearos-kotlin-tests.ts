@@ -39,6 +39,10 @@ export const wearIconsTestKt = (packageName: string = SHELL_PACKAGE): string =>
 export const renderTreeParseTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/RenderTreeParseTest.kt'), packageName)
 
+/** The fit of a row's children into the width a round screen leaves at their place. */
+export const wearRoundEdgeTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/test/WearRoundEdgeTest.kt'), packageName)
+
 /**
  * The payloads the parser tests read, `RenderTreeCases.kt` in the unit-test
  * source set: every case of render-tree-cases.ts as a constant, and the image
