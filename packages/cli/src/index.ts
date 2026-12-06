@@ -553,6 +553,10 @@ export function buildProgram(cwd = process.cwd()): Command {
     )
     .option('--list', 'list the recordings of the project, newest first')
     .option('--strict', 'stop at the first difference of any kind')
+    .option(
+      '--unlowered',
+      "run the bundle before the ES5 lowering (app.stage1.js) instead of the watch's script",
+    )
     .option('--until <n>', 'end the replay after entry <n> and report what ran up to it')
     .option(
       '--inspect [port]',
@@ -574,6 +578,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           list?: boolean
           strict?: boolean
           until?: string
+          unlowered?: boolean
           inspect?: string | boolean
           break?: string
           to?: string
@@ -624,6 +629,7 @@ export function buildProgram(cwd = process.cwd()): Command {
           recording,
           list: options.list,
           strict: options.strict,
+          unlowered: options.unlowered,
           until: options.until === undefined ? undefined : Number(options.until),
           inspect,
           breakAt,

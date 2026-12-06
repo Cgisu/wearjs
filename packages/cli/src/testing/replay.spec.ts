@@ -85,6 +85,7 @@ beforeAll(() => {
     records: records as RecordLine[],
     bootstrap: makeBootstrapJs('watchos'),
     app: form.files['app.js'],
+    stage1: form.files['app.stage1.js'],
   }
 }, 60_000)
 
@@ -141,6 +142,24 @@ describe('a replay of a recording', () => {
       differences: [{ entry: 3, kind: 'gap', from: 3, to: 4 }],
     })
     expect(gap.lines[1]).toBe('entry 3  the recording has a gap: entries 3 to 4 did not arrive')
+  })
+
+  it('runs the script before the lowering with --unlowered, and says so', () => {
+    expect(base.stage1).toBeDefined()
+    const result = replayRecording(base, { unlowered: true })
+    expect(result).toEqual({
+      entries: base.records.length,
+      stopped: null,
+      until: null,
+      differences: [],
+    })
+    expect(replayReport(base, result, { unlowered: true })).toEqual([
+      `replay of 2026-12-04-0905-apple-watch (quickjs, ${base.records.length} entries, unlowered script)`,
+      `no difference in ${base.records.length} entries.`,
+    ])
+    expect(() => replayRecording({ ...base, stage1: undefined }, { unlowered: true })).toThrow(
+      '2026-12-04-0905-apple-watch has no app.stage1.js; --unlowered needs a recording that wear dev --record wrote.',
+    )
   })
 
   it('ends after the entry --until names and reports what ran', () => {
@@ -562,6 +581,9 @@ describe('wear replay', () => {
     )
     fs.writeFileSync(path.join(folder, 'bootstrap.js'), recording.bootstrap)
     fs.writeFileSync(path.join(folder, 'app.js'), recording.app)
+    if (recording.stage1 !== undefined) {
+      fs.writeFileSync(path.join(folder, 'app.stage1.js'), recording.stage1)
+    }
     return folder
   }
 
@@ -590,6 +612,13 @@ describe('wear replay', () => {
     })
     expect(named.exitCode).toBe(3)
     expect(named.lines[named.lines.length - 1]).toBe('stopped at entry 2.')
+  })
+
+  it('takes --unlowered and names the script in the report', () => {
+    write('2026-12-04-0905-apple-watch', base)
+    const replayed = runReplay(dir, { unlowered: true, setTimeZone: () => {} })
+    expect(replayed.exitCode).toBe(0)
+    expect(replayed.lines[0]).toContain('unlowered script)')
   })
 
   it('takes --until and refuses an entry the recording does not have', () => {

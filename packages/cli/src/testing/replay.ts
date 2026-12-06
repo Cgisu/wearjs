@@ -17,7 +17,7 @@ import { RECORDINGS_DIR } from '../commands/dev-record'
 import type { EngineName } from '../engine-facts'
 import { devTransportScript } from '../platforms/dev-transport-script'
 import { realProjectDir } from '../project-root'
-import { inlineSourceMapComment } from '../source-map'
+import { extractInlineSourceMap, inlineSourceMapComment } from '../source-map'
 import { decodeArgument, runInNode } from './node-harness'
 
 const TESTING = path.resolve(__dirname, '..', '..', 'testing')
@@ -64,6 +64,8 @@ export interface Recording {
   events?: Record<string, unknown>[]
   /** The map of `app.js` to the sources, with their content, when the folder has one. */
   map?: string
+  /** `app.stage1.js`: the bundler's output before the lowering, its map inline, when the folder has it. */
+  stage1?: string
 }
 
 const readLines = (file: string): unknown[] =>
@@ -100,6 +102,7 @@ export function readRecording(dir: string): Recording {
   }
   const eventsFile = path.join(dir, 'events.jsonl')
   const mapFile = path.join(dir, 'app.js.map')
+  const stage1File = path.join(dir, 'app.stage1.js')
   return {
     name: path.basename(dir),
     dir,
@@ -108,6 +111,7 @@ export function readRecording(dir: string): Recording {
     bootstrap: read('bootstrap.js'),
     app: read('app.js'),
     ...(fs.existsSync(mapFile) ? { map: fs.readFileSync(mapFile, 'utf8') } : {}),
+    ...(fs.existsSync(stage1File) ? { stage1: fs.readFileSync(stage1File, 'utf8') } : {}),
     ...(fs.existsSync(eventsFile)
       ? { events: readLines(eventsFile) as Record<string, unknown>[] }
       : {}),
@@ -210,10 +214,15 @@ export interface ReplayDebug {
  * recording has no readable map.
  */
 export function debuggerMap(recording: Recording, projectDir: string): object | undefined {
-  if (recording.map === undefined) return undefined
+  return mapForDebugger(recording.map, projectDir)
+}
+
+/** {@link debuggerMap} for the map text `text`. */
+function mapForDebugger(text: string | undefined, projectDir: string): object | undefined {
+  if (text === undefined) return undefined
   let map: { sources?: unknown; sourcesContent?: unknown } & Record<string, unknown>
   try {
-    map = JSON.parse(recording.map) as typeof map
+    map = JSON.parse(text) as typeof map
   } catch {
     return undefined
   }
@@ -234,10 +243,25 @@ export function debuggerMap(recording: Recording, projectDir: string): object | 
   return { ...map, sources }
 }
 
-const appWithMap = (recording: Recording, projectDir: string): string => {
-  const map = debuggerMap(recording, projectDir)
-  const text = recording.app.endsWith('\n') ? recording.app : `${recording.app}\n`
-  return map === undefined ? recording.app : `${text}${inlineSourceMapComment(map)}\n`
+/** The script of `recording` that runs: the lowered one, or with `unlowered` the bundler's output before the lowering. */
+const scriptOf = (recording: Recording, unlowered: boolean): { name: string; code: string } => {
+  if (!unlowered) return { name: 'app.js', code: recording.app }
+  if (recording.stage1 === undefined) {
+    throw new Error(
+      `${recording.name} has no app.stage1.js; --unlowered needs a recording that wear dev --record wrote.`,
+    )
+  }
+  return { name: 'app.stage1.js', code: recording.stage1 }
+}
+
+const appWithMap = (
+  script: { code: string },
+  mapText: string | undefined,
+  projectDir: string,
+): string => {
+  const map = mapForDebugger(mapText, projectDir)
+  const text = script.code.endsWith('\n') ? script.code : `${script.code}\n`
+  return map === undefined ? script.code : `${text}${inlineSourceMapComment(map)}\n`
 }
 
 /** The number of the first entry the watch flagged `error`, which `--break error` stops before. */
@@ -259,6 +283,7 @@ export function replayRecording(
   options: {
     strict?: boolean
     until?: number
+    unlowered?: boolean
     debug?: ReplayDebug
     onPost?: (json: string) => void
   } = {},
@@ -266,6 +291,7 @@ export function replayRecording(
   const { header } = recording
   const debug = options.debug
   const records = withGaps(recording.records)
+  const script = scriptOf(recording, options.unlowered === true)
   const setup: [string, string][] = [
     ['bootstrap.js', recording.bootstrap],
     ['transport.js', devTransportScript],
@@ -281,12 +307,17 @@ export function replayRecording(
     // Under a debugger the script has the name of its file and carries its map.
     app: [
       debug === undefined
-        ? ['app.js', recording.app]
+        ? [script.name, script.code]
         : [
             recording.dir === ''
-              ? 'app.js'
-              : pathToFileURL(path.join(recording.dir, 'app.js')).href,
-            appWithMap(recording, debug.projectDir),
+              ? script.name
+              : pathToFileURL(path.join(recording.dir, script.name)).href,
+            appWithMap(
+              script,
+              // The stage-one script carries its own map; the lowered one has the composed map beside it.
+              options.unlowered === true ? extractInlineSourceMap(script.code) : recording.map,
+              debug.projectDir,
+            ),
           ],
     ],
     ...(options.onPost === undefined ? {} : { onDevtoolsPost: options.onPost }),
@@ -538,10 +569,14 @@ export function replayExitCode(result: ReplayResult): 0 | 1 | 3 {
 }
 
 /** The report of a replay, line by line. */
-export function replayReport(recording: Recording, result: ReplayResult): string[] {
+export function replayReport(
+  recording: Recording,
+  result: ReplayResult,
+  options: { unlowered?: boolean } = {},
+): string[] {
   const entries = recording.records.filter(record => !('gap' in record)).length
   const lines = [
-    `replay of ${recording.name} (${recording.header.engine}, ${entries} entr${entries === 1 ? 'y' : 'ies'}, lowered script)`,
+    `replay of ${recording.name} (${recording.header.engine}, ${entries} entr${entries === 1 ? 'y' : 'ies'}, ${options.unlowered ? 'unlowered' : 'lowered'} script)`,
   ]
   for (const difference of result.differences) {
     const [first, ...rest] = differenceLines(difference, recording)

@@ -58,13 +58,14 @@ npx wear replay
 
 `wear replay [recording]` takes the newest recording of the project, or the one named by a folder name under `.wear/recordings/` or by a path. It runs the stored `bootstrap.js` and the lowered `app.js` that the watch ran, in a context made for the recorded engine, and calls each entry with the arguments, the clock values and the random draws it had on the watch. After each entry it compares what the entry sent out with its record. A replay waits for nothing, so an hour of use replays in the time its entries take to run, and it opens no network connection: a request, a timer and a plugin call go nowhere, and their results are recorded entries.
 
-| Option             | Effect                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------- |
-| `--list`           | Lists the project's recordings, newest first, with their platform and number of entries.             |
-| `--strict`         | Stops at the first difference of any kind.                                                           |
-| `--until <n>`      | Ends the replay after entry `n` and reports what ran up to it.                                       |
-| `--inspect=<port>` | Opens Node's inspector and waits for a debugger ([Stopping in a debugger](#stopping-in-a-debugger)). |
-| `--break <where>`  | With `--inspect`: where a `debugger` statement runs.                                                 |
+| Option             | Effect                                                                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--list`           | Lists the project's recordings, newest first, with their platform and number of entries.                                                   |
+| `--strict`         | Stops at the first difference of any kind.                                                                                                 |
+| `--unlowered`      | Runs the bundle before the ES5 lowering instead of the watch's script ([Stepping the script as written](#stepping-the-script-as-written)). |
+| `--until <n>`      | Ends the replay after entry `n` and reports what ran up to it.                                                                             |
+| `--inspect=<port>` | Opens Node's inspector and waits for a debugger ([Stopping in a debugger](#stopping-in-a-debugger)).                                       |
+| `--break <where>`  | With `--inspect`: where a `debugger` statement runs.                                                                                       |
 
 The report names each entry where the replay differs from the watch:
 
@@ -117,6 +118,23 @@ npx wear replay --inspect=9229 --break error
 Without `--break` the debugger's own breakpoints stop the replay. The report is printed when the replay ends; as with `node --inspect`, the process then waits until the debugger disconnects. The pause is in the replay's own call of the entry; a step into it enters the shell's bootstrap and then your callback.
 
 The replayed script carries the recording's map inline, so the debugger shows your sources. A source that is a file of the project, with the content the recording stored, is shown as that file, and a breakpoint set in the file binds. A file that has changed since the recording is shown from the stored content, under a `recording/` path, so what the debugger shows is what ran. The script is the lowered one: each statement maps to its source line, an `await` is a state machine and a class is a function, so a step over an `await` may need a breakpoint after it.
+
+### Stepping the script as written
+
+```sh
+npx wear replay --inspect=0 --break error --unlowered
+```
+
+`--unlowered` runs `app.stage1.js`, the bundler's output before the lowering to ES5, in place of the lowered `app.js`. A debugger steps it as the code is written: a class is a class, an `await` is an `await`, and a default parameter is one. The report names the script that ran (`unlowered script`), and a recording without `app.stage1.js` is refused.
+
+It is not the script the watch ran, and where the lowering changes behavior the two differ:
+
+- A class that extends `Error`, and a getter read through `super`, behave as the language defines them, not as the lowered text does.
+- An `await` and a promise chain take the turns of Node's engine; the lowered text takes the turns of its state machine. Only the order of what is sent out is compared, so a difference shows when the order changes.
+- The lowered script's checks against an engine's syntax and library do not apply to it: it runs even when the watch's engine could not parse it.
+- Its positions are those of the bundle, not the watch's, so a position in an error report of the recording does not match a line of it.
+
+The report compares the replay with the same records either way. A fault that shows with the lowered script and not with this one is a fault of the lowering; one that shows with both is in the app.
 
 ## In the page
 

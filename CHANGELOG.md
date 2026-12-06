@@ -512,6 +512,11 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear replay --unlowered` runs `app.stage1.js`, the bundle before the ES5
+  lowering, in place of the script the watch ran, so a debugger steps the
+  code as written. The report says `unlowered script`; the guide lists what
+  differs from the watch's script. A recording without `app.stage1.js` is
+  refused.
 - `wear replay --until <n>` ends the replay after entry `n` and reports
   what ran up to it: the entries replayed and the differences found so far.
   The status is 0 or 1 as for a full replay, and an entry the recording does
