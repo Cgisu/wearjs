@@ -113,11 +113,12 @@ Sync, then build with the vendor toolchain (xcodebuild, gradle).
 | ------------ | ----------------- |
 | `<platform>` | watchos \| wearos |
 
-| Option      | Default | Description                                                                                      |
-| ----------- | ------- | ------------------------------------------------------------------------------------------------ |
-| `--device`  |         | build a signed app for a real watch instead of a simulator                                       |
-| `--dev`     |         | build with developer-tools hooks enabled                                                         |
-| `--release` |         | build the store artifact: an App Store Connect export (watchOS) or a signed app bundle (Wear OS) |
+| Option      | Default | Description                                                                                                         |
+| ----------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--device`  |         | build a signed app for a real watch instead of a simulator                                                          |
+| `--dev`     |         | build with developer-tools hooks enabled                                                                            |
+| `--release` |         | build the store artifact: an App Store Connect export (watchOS) or a signed app bundle (Wear OS)                    |
+| `--measure` |         | build the measure variant: the production bundle with the recorder of the performance guide, never a store artifact |
 
 ### `wear run <platform>`
 

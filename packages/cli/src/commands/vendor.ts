@@ -147,6 +147,13 @@ export function releaseSummary(projectDir: string, name: string): string[] {
   return definition.releaseSummary?.(ctx) ?? []
 }
 
+/** Where a measure build left its artifact and how to measure it, as lines for the user. */
+export function measureSummary(projectDir: string, name: string): string[] {
+  const definition = getPlatformDefinition(name)
+  const ctx = platformContext(projectDir, definition)
+  return definition.measureSummary?.(ctx) ?? []
+}
+
 /** Run the vendor build for one platform (xcodegen/xcodebuild, gradle). */
 export async function buildPlatform(
   projectDir: string,

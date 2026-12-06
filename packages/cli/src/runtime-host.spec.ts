@@ -190,7 +190,11 @@ let renders = model.$payload.sink { payload in
     model.send(handlerId: handler, renderId: payload.renderId)
   }
   if payload.screen.title == "done" {
-    DispatchQueue.main.async { finish(0) }
+    DispatchQueue.main.async {
+      // Leaving the front prints the measure build's summaries and takes its second sample.
+      model.reportPhase("background")
+      finish(0)
+    }
   }
 }
 
@@ -459,6 +463,7 @@ const SWIFT_SOURCES = [
   'WearGenerated.swift',
   'WearSnapshot.swift',
   'WearPerf.swift',
+  'WearMeasure.swift',
   'WearDevChannel.swift',
   'WearShellFingerprint.swift',
   'AppPlugins.swift',
@@ -571,7 +576,15 @@ describe('watchos runtime executed on the host', () => {
     // the wrapper WearQuickJS.c), and the shim with its time limit and with the
     // limit lowered to 200 ms.
     const version = fs.readFileSync(path.join(quickjs, 'VERSION'), 'utf8').trim()
-    const cFlags = ['-O0', '-w', `-DCONFIG_VERSION="${version}"`, '-D_GNU_SOURCE', '-I', quickjs]
+    const cFlags = [
+      '-O0',
+      '-w',
+      `-DCONFIG_VERSION="${version}"`,
+      '-D_GNU_SOURCE',
+      '-DWEAR_MEASURE',
+      '-I',
+      quickjs,
+    ]
     xcrun(['clang', '-c', ...cFlags, ...engineSources(quickjs, src)], objects)
     const shim = (name: string, flags: string[]): string => {
       const object = path.join(shims, name)
@@ -598,6 +611,8 @@ describe('watchos runtime executed on the host', () => {
         '-Onone',
         '-D',
         'DEBUG',
+        '-D',
+        'WEAR_MEASURE',
         '-module-name',
         'RuntimeHost',
         '-import-objc-header',
@@ -817,6 +832,39 @@ describe('watchos runtime executed on the host', () => {
     // The markers carry names and ids only: nothing the script printed.
     expect(marks.every(mark => /^[a-zA-Z.]+ (begin|end|abandon)$/.test(mark))).toBe(true)
   })
+
+  runIt(
+    named('prints the lines of the measure build: the start, the summaries, one sample'),
+    () => {
+      const lines = host.lines
+        .filter(line => line.startsWith('[wear perf] '))
+        .map(line => line.slice('[wear perf] '.length))
+      const number = (pattern: RegExp): number => {
+        const found = lines.map(line => pattern.exec(line)).find(Boolean)
+        if (!found) throw new Error(`no line matches ${pattern}: ${lines.join(' | ')}`)
+        return Number(found[1])
+      }
+      const start = number(/^start\.cold_ms=(\d+)$/)
+      // The engine is up before the first render; the other parts can overlap it.
+      expect(number(/^start\.engine_ms=(\d+)$/)).toBeLessThanOrEqual(start)
+      expect(number(/^start\.bundle_ms=(\d+)$/)).toBeGreaterThanOrEqual(0)
+      expect(number(/^start\.firstRender_ms=(\d+)$/)).toBeGreaterThanOrEqual(0)
+      expect(lines).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^render\\.apply_ms p50=\\d+\\.\\d p95=\\d+\\.\\d n=${renders().length}$`),
+        ),
+      )
+      expect(lines).toContainEqual(
+        expect.stringMatching(/^action\.roundTrip_ms p50=\d+\.\d p95=\d+\.\d n=1 none=0$/),
+      )
+      // The engine holds its objects, and the process its footprint and its processor time.
+      expect(number(/^mem\.engine_kb=(\d+) at=end$/)).toBeGreaterThan(0)
+      expect(number(/^mem\.footprint_kb=(\d+) at=end$/)).toBeGreaterThan(0)
+      expect(number(/^cpu\.total_ms=(\d+) at=end$/)).toBeGreaterThan(0)
+      // Only numbers and the names of the metrics: nothing the script printed.
+      expect(lines.every(line => /^[a-zA-Z.]+_(ms|kb)[ =\w.]*$/.test(line))).toBe(true)
+    },
+  )
 
   // A debug build stops the process when a block handed to the JS thread's
   // `sync` is still held after `sync` has returned. The harness calls it with

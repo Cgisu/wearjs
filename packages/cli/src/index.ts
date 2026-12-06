@@ -374,8 +374,15 @@ export function buildProgram(cwd = process.cwd()): Command {
       '--release',
       'build the store artifact: an App Store Connect export (watchOS) or a signed app bundle (Wear OS)',
     )
+    .option(
+      '--measure',
+      'build the measure variant: the production bundle with the recorder of the performance guide, never a store artifact',
+    )
     .action(
-      async (platform: string, options: { device?: boolean; dev?: boolean; release?: boolean }) => {
+      async (
+        platform: string,
+        options: { device?: boolean; dev?: boolean; release?: boolean; measure?: boolean },
+      ) => {
         // The native project is generated: build what the current CLI and
         // wear.config.json produce, never a stale shell or bundle.
         checkVersions(cwd, true)

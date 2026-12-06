@@ -25,6 +25,7 @@ import {
   renderTreeSwift,
   renderTreeViewSwift,
   wearAppSwiftFor,
+  wearMeasureSwift,
   wearPerfSwift,
   wearRuntimeSwift,
   wearSnapshotSwift,
@@ -120,6 +121,7 @@ const deviceXcodebuild = (
   ctx: PlatformContext,
   destination: string,
   scheme = targetName(ctx),
+  configuration = 'Debug',
 ): CommandSpec => {
   const name = targetName(ctx)
   return {
@@ -130,7 +132,7 @@ const deviceXcodebuild = (
       '-scheme',
       scheme,
       '-configuration',
-      'Debug',
+      configuration,
       '-destination',
       destination,
       '-derivedDataPath',
@@ -287,10 +289,11 @@ const entitlementProperties = (context: WhenContext): string[] =>
 export const APP_YML = 'app.yml'
 
 /**
- * The Release-only check of the bundled script: a Release build of a
- * development bundle fails with an error Xcode shows. Debug builds skip it.
+ * The Release and Measure check of the bundled script: a build of either
+ * configuration with a development bundle fails with an error Xcode shows.
+ * Debug builds skip it.
  */
-export const releaseBundleCheckScript = `if [ "$CONFIGURATION" = "Release" ]; then
+export const releaseBundleCheckScript = `if [ "$CONFIGURATION" = "Release" ] || [ "$CONFIGURATION" = "Measure" ]; then
   if [ ! -f "$SRCROOT/app/app.js" ]; then
     echo "error: app/app.js is missing. Run \\"wear sync watchos\\" or \\"wear build watchos --release\\" first."
     exit 1
@@ -440,6 +443,12 @@ ${appInclude}options:
   # on the Mac's loopback (a simulator shares it): their plist is this copy with
   # NSAllowsLocalNetworking, written each time the project is generated.
   postGenCommand: ${yamlString(DEBUG_INFO_PLIST_COMMAND)}
+# Measure is Release with the recorder (WEAR_MEASURE): "wear build watchos
+# --measure". It is never a store artifact.
+configs:
+  Debug: debug
+  Release: release
+  Measure: release
 targets:
   ${name}:
     type: application
@@ -476,6 +485,8 @@ targets:
       # Xcode strips plain quotes from build settings; escape them so the
       # macro stays a C string literal.
       OTHER_CFLAGS: -DCONFIG_VERSION=\\"${quickjsVersion()}\\" -D_GNU_SOURCE
+      ${yamlString('OTHER_CFLAGS[config=Measure]')}: -DCONFIG_VERSION=\\"${quickjsVersion()}\\" -D_GNU_SOURCE -DWEAR_MEASURE
+      ${yamlString('SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Measure]')}: WEAR_MEASURE
       HEADER_SEARCH_PATHS: Vendor/quickjs
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       MARKETING_VERSION: ${yamlString(ctx.config.version ?? '1.0.0')}
@@ -732,6 +743,7 @@ export const watchosPlatform: PlatformDefinition = {
         },
         { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
         { path: 'Sources/WearPerf.swift', content: wearPerfSwift },
+        { path: 'Sources/WearMeasure.swift', content: wearMeasureSwift },
         // The enabled plugins' sources, and the files of the host features they
         // ask for; `wear sync` deletes them when a capability is turned off again.
         ...pluginFiles(ctx),
@@ -799,10 +811,11 @@ export const watchosPlatform: PlatformDefinition = {
         env: options.env ?? process.env,
       })
     }
+    const configuration = options.measure ? 'Measure' : 'Debug'
     if (options.device) {
       return [
         { command: 'xcodegen', args: ['generate'] },
-        deviceXcodebuild(ctx, 'generic/platform=watchOS'),
+        deviceXcodebuild(ctx, 'generic/platform=watchOS', targetName(ctx), configuration),
       ]
     }
     return [
@@ -814,6 +827,7 @@ export const watchosPlatform: PlatformDefinition = {
           `${name}.xcodeproj`,
           '-scheme',
           name,
+          ...(options.measure ? ['-configuration', 'Measure'] : []),
           '-destination',
           'generic/platform=watchOS Simulator',
           // Deterministic output path so `wear run` can find the .app
@@ -989,6 +1003,10 @@ export const watchosPlatform: PlatformDefinition = {
       : `The app runs on the simulator "${simulator.name}", which has no window: this Xcode has neither Simulator nor Device Hub at its usual place.`
     return specs
   },
+  measureSummary: ctx => [
+    `Measure build: platforms/watchos/${DEVICE_BUILD_DIR}/Build/Products/Measure-watchos/${targetName(ctx)}.app, or platforms/watchos/build/Build/Products/Measure-watchsimulator/${targetName(ctx)}.app without --device`,
+    'It carries the recorder; install it with devicectl, or run packages/cli/scripts/measure-watchos.mjs in a checkout of wear.js.',
+  ],
   releaseSummary: ctx => [
     `Exported to platforms/watchos/${RELEASE_DIR}/export`,
     ...(resolveCapabilities(ctx.config, ctx.plugins).phoneLink

@@ -79,6 +79,9 @@ enum WearPerf {
   /// Begins `start.cold` and `start.engine`. Called when the process starts,
   /// from the app's initializer. A second call does nothing.
   static func launch() {
+#if WEAR_MEASURE
+    WearMeasure.install()
+#endif
     lock.lock()
     defer { lock.unlock() }
     guard !launched else { return }

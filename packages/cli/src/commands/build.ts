@@ -5,6 +5,7 @@ import { LOCK_FILE, lockIsStale } from '../plugins/lock'
 import { syncProject, type SyncResult } from './sync'
 import {
   buildPlatform,
+  measureSummary,
   releaseSummary,
   type ExecutedCommand,
   type VendorCommandDeps,
@@ -15,6 +16,8 @@ export interface BuildOptions {
   dev?: boolean
   /** Produce the artifact a store accepts. */
   release?: boolean
+  /** Build the measure variant: the production bundle with the recorder of docs/guide/performance.md. */
+  measure?: boolean
   /** Environment for release credentials; defaults to `process.env`. */
   env?: Readonly<Record<string, string | undefined>>
 }
@@ -22,7 +25,7 @@ export interface BuildOptions {
 export interface BuildResult {
   synced: SyncResult[]
   executed: ExecutedCommand[]
-  /** Lines about the release artifact; empty unless `release` was set. */
+  /** Lines about the release or measure artifact; empty unless `release` or `measure` was set. */
   summary: string[]
 }
 
@@ -68,12 +71,31 @@ export async function runBuild(
       '--release cannot be combined with --dev: a store build must not carry developer-tools hooks.',
     )
   }
+  if (options.measure && options.release) {
+    throw new Error(
+      '--measure cannot be combined with --release: a measure build is never a store artifact.',
+    )
+  }
+  if (options.measure && options.dev) {
+    throw new Error(
+      '--measure cannot be combined with --dev: a measure build carries the production bundle.',
+    )
+  }
   if (options.release) requireCurrentLock(projectDir)
   const synced = syncProject(projectDir, platform, { dev: options.dev })
   const executed = await buildPlatform(projectDir, platform, deps, {
     device: options.device,
     release: options.release,
+    measure: options.measure,
     env: options.env,
   })
-  return { synced, executed, summary: options.release ? releaseSummary(projectDir, platform) : [] }
+  return {
+    synced,
+    executed,
+    summary: options.release
+      ? releaseSummary(projectDir, platform)
+      : options.measure
+        ? measureSummary(projectDir, platform)
+        : [],
+  }
 }

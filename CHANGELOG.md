@@ -553,6 +553,15 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   when the first render has been applied, and the system logs that as
   `Fully drawn`. The markers carry names and times only, never script text
   or payload content.
+- `wear build <platform> --measure` builds the measure variant: the
+  production bundle with a recorder that prints the start, the render and
+  action round trips, the engine's memory and the processor time as
+  `[wear perf]` lines (standard output on watchOS, logcat tag `wear.perf`
+  on Wear OS). On watchOS it is the `Measure` configuration of the project
+  (Release settings and the compilation condition `WEAR_MEASURE`); on Wear OS
+  it is the `measure` build type, signed with the debug key, built with
+  `assembleMeasure`. Debug and release builds carry none of the recorder, and
+  `--measure` cannot be combined with `--release` or `--dev`.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

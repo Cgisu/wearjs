@@ -427,3 +427,13 @@ char *wear_call_invoke(wear_call *call) {
   run_pending_jobs(engine, &error);
   return error;
 }
+
+#ifdef WEAR_MEASURE
+/* The measure build's sample of the engine's memory. */
+size_t wear_engine_memory_used(void *ptr) {
+  WearEngine *engine = (WearEngine *)ptr;
+  JSMemoryUsage usage;
+  JS_ComputeMemoryUsage(engine->rt, &usage);
+  return (size_t)usage.memory_used_size;
+}
+#endif

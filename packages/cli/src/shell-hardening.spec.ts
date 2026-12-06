@@ -130,7 +130,9 @@ describe('release builds refuse a development bundle', () => {
     const yml = text(generate('watchos', base), 'project.yml')
     expect(yml).toContain('    preBuildScripts:\n      # A Release build')
     expect(yml).toContain('          - $(SRCROOT)/app/app.js\n')
-    expect(releaseBundleCheckScript).toContain('if [ "$CONFIGURATION" = "Release" ]; then')
+    expect(releaseBundleCheckScript).toContain(
+      'if [ "$CONFIGURATION" = "Release" ] || [ "$CONFIGURATION" = "Measure" ]; then',
+    )
     expect(releaseBundleCheckScript).toContain(
       `if [ "$(head -c ${DEV_BUNDLE_MARKER.length} "$SRCROOT/app/app.js")" = "${DEV_BUNDLE_MARKER}" ]; then`,
     )

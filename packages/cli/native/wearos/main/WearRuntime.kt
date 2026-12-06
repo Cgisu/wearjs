@@ -111,6 +111,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
           } else if (payload != null) {
             // A render of a script that has been replaced is not drawn.
             val renderer = generation
+            val received = WearMeasure.renderReceived()
             // Acknowledged once the payload is applied, as on watchOS, so the
             // time the script sees for Ui.render means the same as on watchOS.
             wearApplyOnMain(
@@ -119,6 +120,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
               apply = {
                 model.update(payload)
                 firstRenderApplied()
+                WearMeasure.renderApplied(received)
               },
               acknowledge = { complete(WearResult.ok) },
             )
@@ -355,6 +357,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     jsHandler.post {
       newScope()
       evaluateAsset("bootstrap.js")
+      WearMeasure.milestone("bootstrap")
       // Created on the engine thread, before the app runs, so every command
       // queued afterwards runs after this block. The channel is null in release
       // builds and in debug builds started without a channel file, which only
@@ -368,6 +371,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
       if (!evaluateAsset("app/app.js")) {
         android.util.Log.w("wear", "no app/app.js asset — run \"wear sync\"")
       }
+      WearMeasure.milestone("bundle")
     }
   }
 
@@ -531,6 +535,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
   /** Forward a UI action (tap/select/back) into the JS app. */
   fun sendAction(handlerId: String, value: String?, renderId: Int? = null) {
+    WearMeasure.actionSent()
     val action = JSONObject().put("handlerId", handlerId)
     if (value != null) {
       action.put("value", value)

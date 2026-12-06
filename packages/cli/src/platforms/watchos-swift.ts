@@ -32,6 +32,13 @@ export const renderModelSwift = readNativeFile('watchos/Sources/RenderModel.swif
  */
 export const wearPerfSwift = readNativeFile('watchos/Sources/WearPerf.swift')
 
+/**
+ * The recorder of the measure build. The whole file is inside
+ * `#if WEAR_MEASURE`, which only the `Measure` configuration sets, so every
+ * other build compiles nothing from it.
+ */
+export const wearMeasureSwift = readNativeFile('watchos/Sources/WearMeasure.swift')
+
 export const appPluginsSwift = readNativeFile('watchos/Native/AppPlugins.swift')
 
 /**

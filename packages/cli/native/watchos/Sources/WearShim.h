@@ -50,4 +50,8 @@ char *wear_call_invoke(wear_call *call);
  * the entry itself. */
 char *wear_engine_take_rejection(void *engine);
 
+/* The bytes the engine's heap uses (JS_ComputeMemoryUsage). Defined in the
+ * measure build only (WEAR_MEASURE); no other build calls it. */
+size_t wear_engine_memory_used(void *engine);
+
 #endif

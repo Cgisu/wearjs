@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onStop() {
+    WearMeasure.background()
     runtime.reportPhase("background")
     super.onStop()
   }

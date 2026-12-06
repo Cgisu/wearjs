@@ -1,11 +1,12 @@
 #!/bin/sh
 # Typechecks a generated watchOS shell against the watchOS simulator SDK, run
-# from its platforms/watchos folder: the app sources as a Release build and as
-# a Debug build (the development channel is compiled in Debug only), the UI
-# tests and the unit tests; then checks that the two scripts parse.
+# from its platforms/watchos folder: the app sources as a Release build, as
+# a Debug build (the development channel is compiled in Debug only) and as a
+# Measure build (the recorder is compiled in the Measure configuration only),
+# the UI tests and the unit tests; then checks that the two scripts parse.
 set -eu
 PLAT=$(xcrun --sdk watchsimulator --show-sdk-platform-path)
-for FLAGS in "" "-D DEBUG"; do
+for FLAGS in "" "-D DEBUG" "-D WEAR_MEASURE"; do
   # shellcheck disable=SC2086 # FLAGS is empty or two words on purpose.
   xcrun -sdk watchsimulator swiftc -typecheck $FLAGS \
     -target arm64-apple-watchos9.0-simulator \

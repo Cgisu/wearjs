@@ -528,6 +528,16 @@ final class WearRuntime {
 #endif
   }
 
+#if WEAR_MEASURE
+  /// The bytes the engine holds, read on the JS thread: the measure build's
+  /// sample of the engine's memory.
+  func engineMemoryUsed(_ done: @escaping (Int) -> Void) {
+    jsQueue.async { [self] in
+      done(engine.map { Int(wear_engine_memory_used($0)) } ?? 0)
+    }
+  }
+#endif
+
   /// Forward a UI action (tap/select/back) into the JS app.
   func sendAction(handlerId: String, value: String?, renderId: Int? = nil) {
     WearPerf.actionSent()

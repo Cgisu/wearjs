@@ -84,9 +84,11 @@ export const BUNDLE_ID_HEADER = 'X-Wear-Bundle-Id'
 /** A development build refuses a script larger than this; a device bundle is a few hundred kB. */
 export const MAX_BUNDLE_BYTES = 8 * 1024 * 1024
 
-/** Relative path of the channel in a source set (`debug` or `release`). */
-export const devChannelPath = (variant: 'debug' | 'release', packagePath: string): string =>
-  `app/src/${variant}/java/${packagePath}/WearDevChannel.kt`
+/** Relative path of the channel in a source set (`debug`, `release` or `measure`). */
+export const devChannelPath = (
+  variant: 'debug' | 'release' | 'measure',
+  packagePath: string,
+): string => `app/src/${variant}/java/${packagePath}/WearDevChannel.kt`
 
 /** The debug variant: configuration, protocol helpers, HTTP seam and the channel. */
 export const wearDevChannelDebugKt = (packageName: string): string =>

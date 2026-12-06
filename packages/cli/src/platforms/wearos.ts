@@ -47,6 +47,14 @@ import {
   wearIconsTestKt,
 } from './wearos-kotlin-tests'
 import { wearIconTableKt } from './icon-table'
+import {
+  MEASURE_APK,
+  wearMeasureKt,
+  wearMeasurePath,
+  wearMeasureStandInKt,
+  wearMeasureTestKt,
+  wearMeasureTestPath,
+} from './wearos-measure'
 import { GOOGLE_SERVICES_PLUGIN_VERSION, GOOGLE_SERVICES_TARGET } from './wearos-push'
 import {
   devChannelPath,
@@ -720,6 +728,16 @@ ${SIGNING_CONFIGS}
         signingConfig signingConfigs.release
       }
     }
+    // The measure variant (wear build wearos --measure): the release build with
+    // the recorder, signed with the debug key so it installs without the
+    // release keystore. It is not a store artifact and is not debuggable.
+    measure {
+      initWith release
+      matchingFallbacks = ['release']
+      debuggable false
+      manifestPlaceholders = [usesCleartextTraffic: 'false']
+      signingConfig signingConfigs.debug
+    }
   }
 
   buildFeatures {
@@ -806,6 +824,10 @@ def wearReleaseBundleCheck = tasks.register('wearReleaseBundleCheck', WearReleas
 
 androidComponents {
   onVariants(selector().withBuildType('release')) { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(wearReleaseBundleCheck) { it.outputDir }
+  }
+  // The measure variant measures the production bundle, so the same check applies.
+  onVariants(selector().withBuildType('measure')) { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(wearReleaseBundleCheck) { it.outputDir }
   }
 }
@@ -1202,6 +1224,21 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           content: wearDevChannelReleaseKt(SHELL_PACKAGE),
         },
         { path: devChannelTestPath(packagePath), content: devChannelTestKt() },
+        // The measure variant has the recorder and, like release, no development channel.
+        { path: wearMeasurePath('measure', packagePath), content: wearMeasureKt(SHELL_PACKAGE) },
+        {
+          path: devChannelPath('measure', packagePath),
+          content: wearDevChannelReleaseKt(SHELL_PACKAGE),
+        },
+        {
+          path: wearMeasurePath('debug', packagePath),
+          content: wearMeasureStandInKt(SHELL_PACKAGE),
+        },
+        {
+          path: wearMeasurePath('release', packagePath),
+          content: wearMeasureStandInKt(SHELL_PACKAGE),
+        },
+        { path: wearMeasureTestPath(packagePath), content: wearMeasureTestKt(SHELL_PACKAGE) },
         {
           // It drives the starter screen, so it is the app's to change: created
           // once, never overwritten.
@@ -1237,8 +1274,13 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
       requireKeystoreProperties(ctx)
       return gradleSteps(ctx, ['bundleRelease'])
     }
+    if (options.measure) return gradleSteps(ctx, [':app:assembleMeasure'])
     return gradleSteps(ctx, ['assembleDebug'])
   },
+  measureSummary: () => [
+    `Measure build: platforms/wearos/${MEASURE_APK}`,
+    'It carries the recorder and is signed with the debug key; install it with adb, or run packages/cli/scripts/measure-wearos.mjs in a checkout of wear.js.',
+  ],
   releaseSummary: ctx =>
     hasWearosFeature(whenContext(ctx), 'phoneModule')
       ? [

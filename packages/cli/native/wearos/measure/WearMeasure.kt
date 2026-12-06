@@ -1,0 +1,162 @@
+package wearjs.shell
+
+import android.os.Debug
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+
+/** What a sample reads from the process. */
+data class WearMeasureSample(val footprintKilobytes: Long, val heapKilobytes: Long, val cpuMilliseconds: Long)
+
+/**
+ * Records the intervals of the start and of the round trips with a monotonic
+ * clock, and writes one line per value:
+ *
+ *     [wear perf] start.cold_ms=812
+ *     [wear perf] render.apply_ms p50=1.3 p95=2.8 n=120
+ *
+ * It takes no input and writes no text that comes from the script. The values
+ * are the metrics of docs/guide/performance.md. The clock, the sink, the
+ * scheduler and the sample are parameters so that the JVM tests can drive it.
+ */
+class WearMeasureRecorder(
+  private val clock: () -> Long,
+  private val processStart: Long,
+  private val write: (String) -> Unit,
+  private val schedule: (Long, () -> Unit) -> Unit,
+  private val sample: () -> WearMeasureSample,
+) {
+  private var bootstrapAt = 0L
+  private var bundleAt = 0L
+  private var started = false
+  private val renderApply = mutableListOf<Double>()
+  private val actionRoundTrip = mutableListOf<Double>()
+  private val pendingActions = mutableListOf<Long>()
+  private var abandoned = 0
+
+  /** The script has reached [name]: "bootstrap" (bootstrap.js evaluated) or "bundle" (the app evaluated). */
+  @Synchronized
+  fun milestone(name: String) {
+    val now = clock()
+    when (name) {
+      "bootstrap" -> {
+        bootstrapAt = now
+        write("start.engine_ms=${milliseconds(now - processStart)}")
+      }
+      "bundle" -> {
+        bundleAt = now
+        if (bootstrapAt != 0L) write("start.bundle_ms=${milliseconds(now - bootstrapAt)}")
+        // The app renders while its bundle is evaluated: a render applied
+        // before this point leaves nothing between the bundle and the first render.
+        if (started) write("start.firstRender_ms=0")
+      }
+    }
+  }
+
+  /** The shell received a render; the value is given back to [renderApplied]. */
+  fun renderReceived(): Long = clock()
+
+  /** The render received at [received] has been applied (main thread). */
+  @Synchronized
+  fun renderApplied(received: Long) {
+    val now = clock()
+    renderApply.add(millisecondsOf(now - received))
+    if (!started) {
+      started = true
+      if (bundleAt != 0L) write("start.firstRender_ms=${milliseconds(now - bundleAt)}")
+      write("start.cold_ms=${milliseconds(now - processStart)}")
+      schedule(FIRST_SAMPLE_DELAY_MS) { report("first") }
+    }
+    for (sent in pendingActions) {
+      if (now - sent > ACTION_WINDOW_NS) abandoned++ else actionRoundTrip.add(millisecondsOf(now - sent))
+    }
+    pendingActions.clear()
+  }
+
+  /** An action was sent to the script (main thread). */
+  @Synchronized
+  fun actionSent() {
+    val now = clock()
+    val stale = pendingActions.count { now - it > ACTION_WINDOW_NS }
+    abandoned += stale
+    pendingActions.removeAll { now - it > ACTION_WINDOW_NS }
+    pendingActions.add(now)
+  }
+
+  /** The app went to the background: the summaries and the second sample. */
+  @Synchronized
+  fun background() {
+    abandoned += pendingActions.size
+    pendingActions.clear()
+    if (renderApply.isNotEmpty()) write(summary("render.apply", renderApply))
+    if (actionRoundTrip.isNotEmpty() || abandoned > 0) {
+      write("${summary("action.roundTrip", actionRoundTrip)} none=$abandoned")
+    }
+    renderApply.clear()
+    actionRoundTrip.clear()
+    abandoned = 0
+    report("end")
+  }
+
+  private fun report(point: String) {
+    val value = sample()
+    write("mem.footprint_kb=${value.footprintKilobytes} at=$point")
+    write("mem.engine_kb=${value.heapKilobytes} at=$point")
+    write("cpu.total_ms=${value.cpuMilliseconds} at=$point")
+  }
+
+  private fun millisecondsOf(nanoseconds: Long): Double = nanoseconds / 1_000_000.0
+
+  private fun milliseconds(nanoseconds: Long): Long = Math.round(millisecondsOf(nanoseconds))
+
+  companion object {
+    /** The sampling point after the first render. */
+    const val FIRST_SAMPLE_DELAY_MS = 5_000L
+
+    /** The longest an action waits for the render that answers it. */
+    const val ACTION_WINDOW_NS = 500_000_000L
+
+    /** `name_ms p50=… p95=… n=…`: nearest-rank percentiles with one decimal. */
+    fun summary(name: String, values: List<Double>): String {
+      val sorted = values.sorted()
+      fun rank(fraction: Double): Double =
+        if (sorted.isEmpty()) 0.0 else sorted[maxOf(0, Math.ceil(fraction * sorted.size).toInt() - 1)]
+      return String.format(java.util.Locale.ROOT, "%s_ms p50=%.1f p95=%.1f n=%d", name, rank(0.5), rank(0.95), sorted.size)
+    }
+  }
+}
+
+/** The recorder of the measure build, on the clock and the logcat tag of the process. */
+object WearMeasure {
+  private val recorder: WearMeasureRecorder by lazy {
+    val main = Handler(Looper.getMainLooper())
+    WearMeasureRecorder(
+      clock = { SystemClock.elapsedRealtimeNanos() },
+      processStart = Process.getStartElapsedRealtime() * 1_000_000L,
+      write = { line -> Log.i("wear.perf", "[wear perf] $line") },
+      schedule = { delay, task -> main.postDelayed(task, delay) },
+      sample = {
+        // The Java heap holds the whole app, Rhino included, after a collection.
+        System.gc()
+        val runtime = Runtime.getRuntime()
+        WearMeasureSample(
+          footprintKilobytes = Debug.getPss(),
+          heapKilobytes = (runtime.totalMemory() - runtime.freeMemory()) / 1024,
+          cpuMilliseconds = Process.getElapsedCpuTime(),
+        )
+      },
+    )
+  }
+
+  fun milestone(name: String) = recorder.milestone(name)
+
+  fun renderReceived(): Long = recorder.renderReceived()
+
+  fun renderApplied(received: Long) = recorder.renderApplied(received)
+
+  fun actionSent() = recorder.actionSent()
+
+  fun background() = recorder.background()
+}
