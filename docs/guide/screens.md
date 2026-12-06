@@ -395,6 +395,8 @@ A glyph from a small cross-platform set, drawn with the platform's own symbols: 
 
 The names are `heart`, `heart-outline`, `play`, `check`, `check-circle`, `close`, `plus`, `settings`, `bell`, `location`, `star`, `star-outline`, `phone`, `mail`, `chevron-right`, `chevron-left`, `chevron-up`, `chevron-down`, `info`, `warning`, `refresh`, `share`, `search`, `person`, `home`, `calendar`, `lock`, `send`, `delete`, `edit`, `list`, `menu`, `cart`, `thumb-up`, `pause`, `stop`, `minus`, `timer`, `flame`, `bolt`, `walk`, `run`, `bike`, `moon`, `sun`, `cloud`, `drop`, `music`, `battery`, `clock`, and `message`. Every name has an SF Symbol and a Wear OS glyph. A name outside it is a validation error, and a shell that does not know a name (a newer app on an older shell) shows `unsupported: icon <name>` for an icon node and leaves the glyph out of a button or row.
 
+`chevron-left`, `chevron-right`, `send`, and `list` are flipped in a right-to-left layout on watchOS and Wear OS; the other names keep their shape.
+
 ```js
 // run
 import { defineApp, WScreen, WIcon, WText } from '@wearjs/ui'

@@ -2115,6 +2115,8 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: the watchOS shell draws `chevron-left`, `chevron-right`, `send`,
+  and `list` flipped in a right-to-left layout, as the Wear OS shell does.
 - `@wearjs/cli`: the scripted shell of `wear test`, `launch()` and the engine
   and device runs wrote the transcript as soon as the last step returned, so
   a warning that step logged without awaiting anything was missing. The

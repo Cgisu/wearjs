@@ -44,10 +44,14 @@ export const NATIVE_ICONS: readonly NativeIcon[] = [
   { name: 'mail', sf: 'envelope.fill', material: 'Filled.Email' },
   {
     name: 'chevron-right',
-    sf: 'chevron.right',
+    sf: 'chevron.forward',
     material: 'AutoMirrored.Filled.KeyboardArrowRight',
   },
-  { name: 'chevron-left', sf: 'chevron.left', material: 'AutoMirrored.Filled.KeyboardArrowLeft' },
+  {
+    name: 'chevron-left',
+    sf: 'chevron.backward',
+    material: 'AutoMirrored.Filled.KeyboardArrowLeft',
+  },
   { name: 'chevron-up', sf: 'chevron.up', material: 'Filled.KeyboardArrowUp' },
   { name: 'chevron-down', sf: 'chevron.down', material: 'Filled.KeyboardArrowDown' },
   { name: 'info', sf: 'info.circle.fill', material: 'Filled.Info' },
@@ -159,6 +163,23 @@ export const swiftSymbolCases = NATIVE_ICONS.map(
   ({ name, sf }) => `    case "${name}": return "${sf}"`,
 ).join('\n')
 
+/**
+ * Names whose Material icon is `AutoMirrored.*`: the glyph follows the layout
+ * direction on Wear OS, so it must on watchOS as well.
+ */
+export const mirroredIconNames = NATIVE_ICONS.filter(({ material }) =>
+  material?.startsWith('AutoMirrored.'),
+).map(({ name }) => name)
+
+/**
+ * Of those, the names whose SF Symbol does not flip by itself: a `.forward` or
+ * `.backward` symbol does (developer.apple.com/videos/play/wwdc2022/10107/), the
+ * others are flipped with `flipsForRightToLeftLayoutDirection`.
+ */
+export const flippedByModifierNames = NATIVE_ICONS.filter(
+  ({ name, sf }) => mirroredIconNames.includes(name) && !/\.(forward|backward)(\.|$)/.test(sf),
+).map(({ name }) => name)
+
 /** Icons drawn from a Material icon of the core artifact. */
 const materialIcons = NATIVE_ICONS.filter(
   (icon): icon is NativeIcon & { material: string } => icon.material !== undefined,
@@ -232,6 +253,16 @@ func symbolName(for icon: String) -> String? {
   switch icon {
 ${swiftSymbolCases}
   default: return nil
+  }
+}
+
+/// Whether the symbol of a semantic icon name has a direction and does not flip
+/// by itself in a right-to-left layout (the .forward and .backward symbols
+/// do), so that the view flips it.
+func mirrorsInRightToLeft(_ icon: String) -> Bool {
+  switch icon {
+  case ${flippedByModifierNames.map(name => `"${name}"`).join(', ')}: return true
+  default: return false
   }
 }
 `

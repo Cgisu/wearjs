@@ -25,13 +25,19 @@ private struct IconGlyph: View {
   var decorative = false
 
   var body: some View {
+    // A glyph with a direction is flipped in a right-to-left layout, as the
+    // Wear OS icons of the AutoMirrored group are. The .forward and .backward
+    // symbols flip by themselves; the others are flipped here
+    // (mirrorsInRightToLeft).
     if decorative {
       Image(systemName: symbol)
         .font(.system(size: pointSize))
+        .flipsForRightToLeftLayoutDirection(mirrorsInRightToLeft(name))
         .accessibilityHidden(true)
     } else {
       Image(systemName: symbol)
         .font(.system(size: pointSize))
+        .flipsForRightToLeftLayoutDirection(mirrorsInRightToLeft(name))
         .accessibilityLabel(name.replacingOccurrences(of: "-", with: " "))
     }
   }

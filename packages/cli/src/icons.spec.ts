@@ -6,6 +6,8 @@ import {
   pathIcons,
   materialAccessor,
   materialImport,
+  flippedByModifierNames,
+  mirroredIconNames,
   wearIconTableKt,
   wearIconTableSwift,
 } from './platforms/icon-table'
@@ -84,6 +86,27 @@ describe('watchOS icon renderer', () => {
     expect(swift).toContain('.accessibilityLabel(name.replacingOccurrences(of: "-", with: " "))')
     expect(swift).toContain('"unsupported: icon \\(name)"')
     expect(swift).toContain('.accessibilityHidden(true)')
+  })
+
+  it('flips exactly the glyphs that Wear OS mirrors in a right-to-left layout', () => {
+    const autoMirrored = ICON_NAMES.filter(name => {
+      const icon = ICONS[name]
+      return 'material' in icon && icon.material.startsWith('AutoMirrored.')
+    })
+    expect(autoMirrored.length).toBeGreaterThan(0)
+    expect(mirroredIconNames).toEqual(autoMirrored)
+    const lookup = wearIconTableSwift().match(/func mirrorsInRightToLeft[\s\S]*$/)?.[0] ?? ''
+    const byModifier = [...lookup.matchAll(/"([a-z-]+)"/g)].map(match => match[1])
+    expect(byModifier).toEqual(flippedByModifierNames)
+    // A glyph flips by a `.forward` or `.backward` symbol or by the modifier, once, and no other does.
+    const flipped = ICON_NAMES.filter(
+      name => /\.(forward|backward)(\.|$)/.test(ICONS[name].sf) || byModifier.includes(name),
+    )
+    expect(flipped).toEqual(autoMirrored)
+    expect(ICONS['chevron-left'].sf).toBe('chevron.backward')
+    expect(ICONS['chevron-right'].sf).toBe('chevron.forward')
+    expect(byModifier).toEqual(['send', 'list'])
+    expect(swift).toContain('.flipsForRightToLeftLayoutDirection(mirrorsInRightToLeft(name))')
   })
 
   it('draws the glyph before the label of a button and of a list row', () => {

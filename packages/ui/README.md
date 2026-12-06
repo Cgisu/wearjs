@@ -383,8 +383,8 @@ The glyphs of `icon` nodes and of the `icon` prop of buttons and list items, in 
 | `star-outline`  | `star`                          | `Outlined.Star`                          |
 | `phone`         | `phone.fill`                    | `Filled.Phone`                           |
 | `mail`          | `envelope.fill`                 | `Filled.Email`                           |
-| `chevron-right` | `chevron.right`                 | `AutoMirrored.Filled.KeyboardArrowRight` |
-| `chevron-left`  | `chevron.left`                  | `AutoMirrored.Filled.KeyboardArrowLeft`  |
+| `chevron-right` | `chevron.forward`               | `AutoMirrored.Filled.KeyboardArrowRight` |
+| `chevron-left`  | `chevron.backward`              | `AutoMirrored.Filled.KeyboardArrowLeft`  |
 | `chevron-up`    | `chevron.up`                    | `Filled.KeyboardArrowUp`                 |
 | `chevron-down`  | `chevron.down`                  | `Filled.KeyboardArrowDown`               |
 | `info`          | `info.circle.fill`              | `Filled.Info`                            |
