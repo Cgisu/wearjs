@@ -993,6 +993,7 @@ export async function startDevServer(
           continue
         }
         out(`[replay] ${text}`)
+        run.text = text
         const address = /Waiting for a debugger on (ws:\/\/\S+)/.exec(text)
         if (address) {
           run.inspector = address[1]
@@ -1006,7 +1007,6 @@ export async function startDevServer(
           run.inspector = undefined
           sendRecordings()
         }
-        run.text = text
       }
     }
     child.stdout?.on('data', onText)

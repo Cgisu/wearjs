@@ -236,7 +236,10 @@ describe('the page controls of a recording', () => {
       () => recordings().some(state => (state.replay as { state?: string })?.state === 'done'),
       'the replay to end',
     )
-    const done = recordings()[recordings().length - 1].replay
+    // The state that first says done already carries the report's line.
+    const done = recordings().find(
+      state => (state.replay as { state?: string })?.state === 'done',
+    )!.replay
     expect(done).toEqual({ name: NAME, state: 'done', text: 'no difference in 2 entries.' })
     const output = lines.join('\n')
     expect(output).toContain(`[replay] args replay ${NAME} --to http://127.0.0.1:${server.port}`)
