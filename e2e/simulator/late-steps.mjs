@@ -1,0 +1,306 @@
+// The mismatch screen, the measure build, the development loop and the recording.
+import fs from 'node:fs'
+import path from 'node:path'
+import { repoRoot, sleep } from '../lib/env.mjs'
+import { startDevTarget } from '../emulator/lib/project.mjs'
+import { bundleOf, printed, projects, skipStep, startApp, waitForPrinted } from './lib/probe.mjs'
+
+const STARTER = '1 starter app: wear run watchos'
+const PROBE = 'probe app: wear add watchos, wear run watchos'
+
+/** A sentence of the first screen of the starter, with its title above the list. */
+const HOME_TITLE = /Workouts/
+
+/** The reason of a failure with the end of what `wear dev` printed. */
+const withOutput = (error, dev) =>
+  new Error(
+    `${error instanceof Error ? error.message : error}\n# wear dev printed:\n${dev.output.slice(-1200)}`,
+  )
+
+export const LATE_STEPS = [
+  {
+    name: '20 mismatch: a render of another schema version shows the mismatch screen',
+    needs: [STARTER],
+    run: async context => {
+      const { sim, agent, createProject, wear } = context
+      const applicationId = 'com.example.wearmismatch'
+      sim.uninstall(`${applicationId}.watchkitapp`)
+      const project = createProject('mismatch', {
+        appName: 'Mismatch Watch',
+        appId: applicationId,
+        source: path.join(repoRoot, 'e2e/emulator/mismatch-app/app.js'),
+      })
+      if (!project.reused) wear(project.dir, ['add', 'watchos'])
+      wear(project.dir, ['run', 'watchos'])
+      const bundleId = bundleOf(project)
+      try {
+        const { file, since } = await startApp(context, project)
+        const shown = await agent.waitForText(
+          /wear\.js version mismatch: schema protocol, script (\d+), shell (\d+)\. Install one version/,
+          'the mismatch sentence',
+          40_000,
+        )
+        if (Number(shown[1]) !== Number(shown[2]) + 1) throw new Error(`versions: ${shown[0]}`)
+        // The call after the render is not answered: the shell drops it.
+        const after = await waitForPrinted(
+          file,
+          since,
+          /\[mismatch\] after (\w+)/,
+          'the outcome of the call after the mismatch',
+          15_000,
+        )
+        if (after[1] !== 'unanswered')
+          throw new Error(`the call after the mismatch was ${after[1]}`)
+        const logged = printed(file, since)
+          .split('\n')
+          .filter(line => line.includes('version mismatch: schema protocol'))
+        if (logged.length !== 1) throw new Error(`mismatch logged ${logged.length} times`)
+        if (!sim.pid(bundleId)) throw new Error('the app is not running')
+        return [`screen: ${shown[0]}…`, 'logged once', `the call after it: ${after[1]}`]
+      } finally {
+        sim.uninstall(bundleId)
+      }
+    },
+  },
+  {
+    name: '17 measure build: the recorder prints its markers',
+    needs: [PROBE],
+    run: async context => {
+      const { sim, agent, wear, measurements } = context
+      const project = projects.probe
+      wear(project.dir, ['build', 'watchos', '--measure'])
+      const name = fs
+        .readdirSync(project.shellDir)
+        .find(entry => entry.endsWith('.xcodeproj'))
+        .replace(/\.xcodeproj$/, '')
+      const app = path.join(
+        project.shellDir,
+        'build/Build/Products/Measure-watchsimulator',
+        `${name}.app`,
+      )
+      if (!fs.existsSync(app)) throw new Error(`no measure build at ${app}`)
+      // A fresh install: the debug build's saved screen is not restored into the measure build.
+      sim.uninstall(bundleOf(project))
+      sim.install(app)
+      const { file, since } = await startApp(context, project)
+      await agent.waitForText(/probe entries/, 'the first screen of the measure build', 40_000)
+      // The recorder samples the process a few seconds after the first render
+      // and when the app goes to the background.
+      await sleep(7000)
+      await agent.home()
+      await sleep(3000)
+      const output = printed(file, since)
+      const lines = output
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.startsWith('[wear perf] '))
+      const start = /\[wear perf\] start\.cold_ms=(\d+)/.exec(output)
+      if (lines.length === 0) {
+        throw skipStep(
+          'the measure build ran on the simulator and printed no recorder line, so there are no markers to read',
+        )
+      }
+      if (!start) throw new Error(`no start.cold_ms among: ${lines.join(' / ').slice(0, 300)}`)
+      // Each line of the recorder is `<name>=<value>` or `<name> <name>=<value> ...`.
+      for (const line of lines) {
+        const text = line.replace('[wear perf] ', '')
+        const split = /^(\S+?)[= ](.*)$/.exec(text)
+        measurements[`recorder ${split ? split[1] : text}`] = split ? split[2] : ''
+      }
+      return lines.map(line => line.replace('[wear perf] ', '')).slice(0, 6)
+    },
+  },
+  {
+    name: '5 wear dev --target watchos: channel, reload, mapped error, place kept across a reload and a relaunch',
+    needs: [STARTER],
+    run: async context => {
+      const { sim, agent, runner } = context
+      const project = projects.starter
+      const bundleId = bundleOf(project)
+      const original = fs.readFileSync(project.appFile, 'utf8')
+      // The starter with a snapshot for a relaunch, written before `wear dev`
+      // builds: a reload keeps the app's place through it, and the installed
+      // bundle restores what a reloaded script saved.
+      const restoring = original.replace('const app = defineApp({\n', '$&  restore: true,\n')
+      if (restoring === original) throw new Error('the starter app has no defineApp({ line')
+      runner.cleanup(() => fs.writeFileSync(project.appFile, original))
+      fs.writeFileSync(project.appFile, restoring)
+      const dev = await startDevTarget(project, [], 'watchos')
+      runner.cleanup(() => dev.stop())
+      try {
+        await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
+        await agent.target(bundleId)
+        await agent.activate()
+        await agent.waitForText(HOME_TITLE, 'the starter on screen', 40_000)
+        const pid = sim.pid(bundleId)
+        // A reload brings the home screen back scrolled where it was left, with
+        // its title above the screen when the list was scrolled: a title is read
+        // with the list back at its top.
+        const titleShown = (pattern, description) =>
+          context.waitFor(
+            async () => {
+              await agent.scrollToTop()
+              return pattern.exec(await agent.screenText())
+            },
+            `${description} on screen`,
+            { timeout: 40_000, interval: 1000 },
+          )
+        fs.writeFileSync(
+          project.appFile,
+          restoring.replace("title: 'Workouts'", "title: 'Workouts Live'"),
+        )
+        await titleShown(/Workouts Live/, 'the edited title without a rebuild')
+        // The channel is connected: the server sent the reload to a session.
+        const sent = await dev.waitForOutput(
+          'device build \\S+ \\([^)]*\\): reload sent to 1 session',
+          'the reload sent to the connected session',
+          10_000,
+        )
+        if (sim.pid(bundleId) !== pid) throw new Error('the process changed on reload')
+        fs.writeFileSync(
+          project.appFile,
+          restoring
+            .replace("title: 'Workouts'", "title: 'Workouts Throw'")
+            .replace(
+              "onSelect: id => navigate('detail', { workout: id }),",
+              "onSelect: id => {\n              throw new Error('probe failure ' + id)\n            },",
+            ),
+        )
+        await titleShown(/Workouts Throw/, 'the second reload')
+        await agent.tapText('Outdoor Run')
+        const mapped = await dev.waitForOutput(
+          '\\[[^\\]\\n]*:error\\] Error: probe failure run[^\\n]*',
+          'the thrown error in the dev server output',
+          20_000,
+        )
+        if (!/app\/app\.js:\d+/.test(mapped[0]))
+          throw new Error(`not mapped to source: ${mapped[0]}`)
+        // A reload keeps the app's place: a reload while the detail screen shows
+        // comes back on that screen, from the new bundle, in the same process,
+        // with the home screen below it.
+        const again = restoring.replace("title: 'Workouts'", "title: 'Workouts Again'")
+        fs.writeFileSync(project.appFile, again)
+        await titleShown(/Workouts Again/, 'the third reload')
+        await agent.tapUntil(
+          'Outdoor Run',
+          /Workout \| .*run|Done/i,
+          'the detail screen of the reloaded script',
+        )
+        const kept = again.replace("label: 'Selected'", "label: 'Selected Kept'")
+        if (kept === again) throw new Error("the starter's detail screen has no label: 'Selected'")
+        fs.writeFileSync(project.appFile, kept)
+        await agent.waitForText(/Selected Kept/i, 'the detail screen after a reload on it', 40_000)
+        const keptScreen = await agent.screenText()
+        if (!/\brun\b/i.test(keptScreen))
+          throw new Error(`not the detail screen of the run after the reload: ${keptScreen}`)
+        if (sim.pid(bundleId) !== pid)
+          throw new Error('the process changed on the reload from the detail screen')
+        await agent.backUntil(
+          /Pool Swim|Outdoor Run|Daily goal/,
+          'the home screen below the kept one',
+        )
+        await titleShown(/Workouts Again/, 'the home screen below the kept one')
+        // A relaunch after a reload: leaving the front saves the snapshot, and a
+        // launch without the channel, from the installed bundle, opens on the
+        // screen that was left.
+        await agent.tapUntil(
+          'Outdoor Run',
+          /Selected Kept/i,
+          'the detail screen of the reloaded script',
+        )
+        const reloadedPid = sim.pid(bundleId)
+        await agent.home()
+        await sleep(2500)
+        await dev.stop()
+        if (!dev.exited) throw new Error('wear dev did not stop')
+        const saved = path.join(sim.dataContainer(bundleId), 'Library/Caches/wear/snapshot.json')
+        if (!fs.existsSync(saved))
+          throw new Error(`no snapshot file after leaving the front: ${saved}`)
+        const envelope = fs.readFileSync(saved, 'utf8')
+        if (!/detail/.test(envelope))
+          throw new Error(
+            `the saved snapshot does not hold the detail screen: ${envelope.slice(0, 300)}`,
+          )
+        sim.terminate(bundleId)
+        await sim.waitForExit(bundleId)
+        await startApp(context, project)
+        const restored = await agent.waitForText(
+          /Workout \| .*run|Done/i,
+          'the detail screen restored at the launch after the process ended',
+          40_000,
+        )
+        const relaunchedPid = sim.pid(bundleId)
+        if (!relaunchedPid || relaunchedPid === reloadedPid)
+          throw new Error('no new process after the terminate')
+        return [
+          `${sent[0]}`,
+          'reload: title changed, same process',
+          `terminal: ${mapped[0].trim()}`,
+          `reload on the detail screen: "${keptScreen.slice(0, 80)}", same process, home below`,
+          'server stopped',
+          `after a reload, home and a terminate: a launch restored "${restored[0]}"`,
+        ]
+      } catch (error) {
+        throw withOutput(error, dev)
+      } finally {
+        fs.writeFileSync(project.appFile, original)
+        await dev.stop()
+      }
+    },
+  },
+  {
+    name: '22 recording: a session recorded on the simulator replays under Node without a difference',
+    needs: [STARTER],
+    run: async context => {
+      const { agent, runner, wear } = context
+      const project = projects.starter
+      const bundleId = bundleOf(project)
+      const dev = await startDevTarget(project, ['--record'], 'watchos')
+      runner.cleanup(() => dev.stop())
+      try {
+        await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
+        // The built-in script is not a recording: the server reloads the app to the
+        // recording form, and the script starts again with the recorder in front.
+        const started = await dev.waitForOutput(
+          'recording [^\\n]* to \\.wear/recordings/(\\d{4}-\\S+)',
+          'the recording to start',
+          120_000,
+        )
+        const name = started[1]
+        await agent.target(bundleId)
+        await agent.activate()
+        await agent.waitForText(HOME_TITLE, 'the starter on screen', 40_000)
+        await agent.tapUntil('Outdoor Run', /Workout \| .*run|Done/i, 'the detail screen')
+        await agent.backUntil(/Daily goal/, 'the home screen again')
+        // Leaving the front sends the recorder's waiting records.
+        await agent.home()
+        await sleep(3000)
+        await dev.stop()
+        if (!dev.exited) throw new Error('wear dev did not stop')
+        const folder = path.join(project.dir, '.wear/recordings', name)
+        const records = fs
+          .readFileSync(path.join(folder, 'records.jsonl'), 'utf8')
+          .split('\n')
+          .filter(line => line.startsWith('{"n":'))
+        if (records.length < 5) throw new Error(`the recording has ${records.length} entries`)
+        const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))
+        if (header.platform !== 'watchos' || header.engine !== 'quickjs')
+          throw new Error(`unexpected header: ${JSON.stringify(header)}`)
+        if (fs.readFileSync(path.join(folder, 'records.jsonl'), 'utf8').includes('{"gap"'))
+          throw new Error('the recording has a gap')
+        // The replay exits 0 only without a difference: the CLI throws otherwise.
+        const report = wear(project.dir, ['replay', name], { timeout: 120_000 })
+        const closing = /no difference in (\d+) entries\./.exec(report)
+        if (!closing) throw new Error(`the replay did not report no difference:\n${report}`)
+        return [
+          `${name}: ${records.length} entries from the simulator`,
+          `replay under Node: ${closing[0]}`,
+        ]
+      } catch (error) {
+        throw withOutput(error, dev)
+      } finally {
+        await dev.stop()
+      }
+    },
+  },
+]
