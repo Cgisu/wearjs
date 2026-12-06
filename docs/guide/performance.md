@@ -45,7 +45,7 @@ The Wear OS shell acknowledges a render after the payload is applied on the main
 `wear build <platform> --measure` builds the production bundle with a recorder. It is never a store artifact, and it cannot be combined with `--release` or `--dev`.
 
 - **watchOS.** The `Measure` configuration of the generated project: the Release settings and the compilation condition `WEAR_MEASURE`. The Release check that refuses a development bundle applies to it. With `--device` it builds for a watch with the project's team, as `wear build watchos --device` does.
-- **Wear OS.** The `measure` build type: the release build with the recorder, signed with the debug key so that it installs without the release keystore, and not debuggable. `./gradlew :app:assembleMeasure` builds it, and the APK is `platforms/wearos/app/build/outputs/apk/measure/app-measure.apk`.
+- **Wear OS.** The `measure` build type: the release build with the recorder, shrunk under the same rules and signed with the debug key so that it installs without the release keystore, and not debuggable. `./gradlew :app:assembleMeasure` builds it, and the APK is `platforms/wearos/app/build/outputs/apk/measure/app-measure.apk`.
 
 Debug and release builds do not contain the recorder. On watchOS the file is empty outside `WEAR_MEASURE`; on Wear OS the debug and release source sets hold a stand-in with the same calls that does nothing.
 
@@ -95,33 +95,43 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `size.bundle`, starter                          | 37,300 bytes            | the same bundle         |
 | `size.bundle`, `examples/workouts`              | 50,700 bytes            | the same bundle         |
 | `size.bundle`, `examples/tempo`                 | 120 kB                  | the same bundle         |
-| `size.app` of the starter                       | 5 MB                    | 6 MB                    |
+| `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
 
 The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`. The other budgets are targets for a physical watch, and no test enforces them.
 
 ## Results
 
-The numbers below are for the starter app, built as the measure variant. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.
+The numbers below are for the starter app, built as the measure variant, which is shrunk with R8 under the keep rules of the release build ([Shipping](shipping.md)). The unshrunk column is the same app with code and resource shrinking off, measured the same way. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.
 
 **Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64):
 
-| Metric                                 | Measured                | Budget on a watch |
-| -------------------------------------- | ----------------------- | ----------------- |
-| `start.cold`                           | 206 ms (361 ms)         | 2.0 s             |
-| `Fully drawn`, as the system logs it   | 244 ms (417 ms)         |                   |
-| `start.engine`                         | 126 ms (300 ms)         |                   |
-| `start.bundle`                         | 77 ms (91 ms)           |                   |
-| `start.firstRender`                    | 0 ms (15 ms)            |                   |
-| `render.apply`, 201 renders            | p50 5.3 ms, p95 14.5 ms | 60 ms             |
-| `action.roundTrip`, 200 actions        | p50 7.8 ms, p95 16.7 ms | 100 ms            |
-| `mem.footprint` after the first render | 45.5 MB PSS             | 90 MB             |
-| `mem.footprint` after 200 renders      | 48.3 MB PSS             |                   |
-| `mem.growth`                           | 2.8 MB                  | 2 MB              |
-| `mem.engine` after the first render    | 4.7 MB Java heap in use |                   |
-| `cpu.active`, 200 taps                 | 4.7 s of processor time |                   |
-| `cpu.idle`, 5 minutes                  | 40 ms                   | 1.5 s             |
-| `size.app`, for the emulator's device  | 6,265,987 bytes         | 6 MB              |
+| Metric                                 | Measured                | Unshrunk                | Budget on a watch |
+| -------------------------------------- | ----------------------- | ----------------------- | ----------------- |
+| `start.cold`                           | 143 ms (308 ms)         | 223 ms (271 ms)         | 2.0 s             |
+| `Fully drawn`, as the system logs it   | 183 ms (362 ms)         | 267 ms (328 ms)         |                   |
+| `start.engine`                         | 76 ms (112 ms)          | 139 ms (156 ms)         |                   |
+| `start.bundle`                         | 68 ms (196 ms)          | 86 ms (132 ms)          |                   |
+| `start.firstRender`                    | 0 ms (10 ms)            | 0 ms (2 ms)             |                   |
+| `render.apply`, 201 renders            | p50 7.2 ms, p95 15.1 ms | p50 7.0 ms, p95 14.3 ms | 60 ms             |
+| `action.roundTrip`, 200 actions        | p50 8.5 ms, p95 16.4 ms | p50 9.2 ms, p95 16.5 ms | 100 ms            |
+| `mem.footprint` after the first render | 24.8 MB PSS             | 45.3 MB PSS             | 90 MB             |
+| `mem.footprint` after 200 renders      | 28.6 MB PSS             | 48.3 MB PSS             |                   |
+| `mem.growth`                           | 3.8 MB                  | 2.9 MB                  | 2 MB              |
+| `mem.engine` after the first render    | 3.9 MB Java heap in use | 4.9 MB Java heap in use |                   |
+| `cpu.active`, 200 taps                 | 4.1 s of processor time | 4.4 s of processor time |                   |
+| `cpu.idle`, 5 minutes                  | 20 ms                   | 40 ms                   | 1.5 s             |
+| `size.app`, for the emulator's device  | 1,158,349 bytes         | 6,267,864 bytes         | 1.4 MB            |
+
+`mem.growth` is above its budget in both builds. Between 400 and 600 renders it rose 0.01 MB shrunk and 0.25 MB unshrunk. The same app after longer sequences of taps, as the memory of the process after the first render and after the sequence:
+
+| Renders | Shrunk, PSS growth | Shrunk, Java heap in use after a collection | Unshrunk, PSS growth | Unshrunk, Java heap in use after a collection |
+| ------- | ------------------ | ------------------------------------------- | -------------------- | --------------------------------------------- |
+| 200     | 3.8 MB             | +0.44 MB                                    | 2.9 MB               | +0.55 MB                                      |
+| 400     | 4.2 MB             | +0.50 MB                                    | 3.1 MB               | +0.61 MB                                      |
+| 600     | 4.2 MB             | +0.50 MB                                    | 3.3 MB               | +0.59 MB                                      |
+
+The Java heap that the engine and the shell hold changes by about half a megabyte over 600 renders and does not rise between 400 and 600. In `dumpsys meminfo` of the shrunk app after 400 renders, the native heap grew by 2.0 MB (its allocated bytes by 0.7 MB and its free bytes by 2.2 MB), Dalvik Other by 1.1 MB and Other mmap by 0.6 MB. At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
 
 **Release bundle** (`size.bundle`, bytes, with the gzip size): starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
 
