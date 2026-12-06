@@ -5,14 +5,17 @@
  */
 
 import * as fs from 'fs'
+import * as inspector from 'inspector'
 import * as path from 'path'
 import {
+  firstErrorEntry,
   listRecordings,
   readRecording,
   replayExitCode,
   replayRecording,
   replayReport,
   timeZoneFor,
+  type ReplayDebug,
 } from '../testing/replay'
 import { RECORDINGS_DIR } from './dev-record'
 
@@ -21,8 +24,35 @@ export interface ReplayOptions {
   recording?: string
   list?: boolean
   strict?: boolean
+  /**
+   * Opens Node's inspector on this port of 127.0.0.1 (0 picks a free one),
+   * prints the address and waits for a debugger before the replay runs.
+   */
+  inspect?: number
+  /**
+   * With `inspect`: where a `debugger` statement runs. `start` is before the
+   * app script, `error` before the first entry the watch flagged `error`, a
+   * number before that entry. Nothing is set without it; the debugger's own
+   * breakpoints stop the replay.
+   */
+  breakAt?: 'start' | 'error' | number
+  /** A line that is not part of the report, printed at once (the debugger's address). */
+  say?: (line: string) => void
+  /** Node's inspector; tests replace it. */
+  inspector?: { open(port: number): string; waitForDebugger(): void }
   /** Sets the process's time zone; tests replace it. Default: `process.env.TZ`. */
   setTimeZone?: (zone: string) => void
+}
+
+/** The inspector of this process, on the loopback address only. */
+const nodeInspector = {
+  open(port: number): string {
+    inspector.open(port, '127.0.0.1', false)
+    return inspector.url() ?? `ws://127.0.0.1:${port}`
+  },
+  waitForDebugger(): void {
+    inspector.waitForDebugger()
+  },
 }
 
 export interface ReplayRun {
@@ -94,7 +124,42 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
       "The watch's time zone changed during the recording; the replay keeps the offset it began with.",
     )
   }
-  const result = replayRecording(recording, { strict: options.strict })
+  let debug: ReplayDebug | undefined
+  if (options.inspect !== undefined) {
+    debug = { projectDir }
+    const say = options.say ?? (() => undefined)
+    if (options.breakAt === 'start') {
+      debug.start = true
+    } else if (options.breakAt === 'error') {
+      const entry = firstErrorEntry(recording)
+      if (entry === undefined) {
+        say(
+          `No entry of ${recording.name} is flagged error; the replay stops only at the debugger's breakpoints.`,
+        )
+      } else {
+        debug.beforeEntry = entry
+        say(`The replay stops before entry ${entry}, the first the watch flagged error.`)
+      }
+    } else if (options.breakAt !== undefined) {
+      if (!recording.records.some(record => 'n' in record && record.n === options.breakAt)) {
+        throw new Error(`${recording.name} has no entry ${options.breakAt}.`)
+      }
+      debug.beforeEntry = options.breakAt
+      say(`The replay stops before entry ${options.breakAt}.`)
+    }
+    if (recording.map === undefined) {
+      say(
+        `${recording.name} has no app.js.map; the debugger shows the lowered script, not the app's source.`,
+      )
+    }
+    const host = options.inspector ?? nodeInspector
+    say(`Waiting for a debugger on ${host.open(options.inspect)}`)
+    host.waitForDebugger()
+  }
+  const result = replayRecording(recording, {
+    strict: options.strict,
+    debug,
+  })
   return {
     lines: [...lines, ...replayReport(recording, result)],
     exitCode: replayExitCode(result),

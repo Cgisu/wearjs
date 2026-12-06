@@ -8,8 +8,8 @@ import { requireBuilt } from './env.mjs'
  * @param {string} name subject of the file, printed once at the start
  * @param {(suite: Suite) => Promise<void>} body
  */
-export async function runSuite(name, body) {
-  if (!findBrowser() && process.env.E2E_SKIP_WITHOUT_BROWSER === '1') {
+export async function runSuite(name, body, { browser = true } = {}) {
+  if (browser && !findBrowser() && process.env.E2E_SKIP_WITHOUT_BROWSER === '1') {
     console.log(`# ${name}: skipped, no browser found (E2E_SKIP_WITHOUT_BROWSER=1)`)
     process.exit(0)
   }
@@ -57,7 +57,7 @@ export async function runSuite(name, body) {
   console.log(`# ${name}`)
   try {
     requireBuilt()
-    if (!findBrowser()) throw new Error(NO_BROWSER_MESSAGE)
+    if (browser && !findBrowser()) throw new Error(NO_BROWSER_MESSAGE)
     await body(suite)
   } catch (error) {
     if (!failed) {

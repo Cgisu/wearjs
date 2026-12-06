@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { pathToFileURL } from 'url'
 import { createRecordings, recordingForm, RECORDINGS_DIR } from '../commands/dev-record'
 import { starterAppJs } from '../commands/init'
 import { runReplay } from '../commands/replay'
@@ -11,8 +12,10 @@ import { APPS, stageApp, stagePackage } from '../../conformance/inputs'
 import { testRunConfig } from './config'
 import { runInNode } from './node-harness'
 import {
+  debuggerMap,
   describeEntry,
   describeOp,
+  firstErrorEntry,
   readRecording,
   replayExitCode,
   replayRecording,
@@ -562,5 +565,116 @@ describe('wear replay', () => {
       `no difference in ${base.records.length} entries.`,
     )
     expect(replayed.exitCode).toBe(0)
+  })
+})
+
+describe('a replay under a debugger', () => {
+  let dir: string
+  let folder: string
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-replay-debug-'))
+    // The starter project as the dev server records it: its sources are in the map.
+    fs.cpSync(path.join(project, 'app'), path.join(dir, 'app'), { recursive: true })
+    fs.copyFileSync(path.join(project, 'wear.config.json'), path.join(dir, 'wear.config.json'))
+    const recordings = createRecordings({
+      projectDir: dir,
+      appData: false,
+      cliVersion: '0.0.0',
+      out: () => {},
+      now: () => new Date(2026, 11, 4, 9, 5),
+    })
+    const form = recordingForm(buildDeviceBundleDetailed(project, { dev: true }), dir)
+    recordings.keep(form)
+    const session = {
+      id: 's1',
+      platform: 'watchos',
+      name: 'Apple Watch',
+      protocolVersion: 1,
+      connectedAt: 1,
+      lastSeenAt: 1,
+      status: 'connected' as const,
+    }
+    const texts = [
+      JSON.stringify({ ...base.header, bundleId: form.contentId }),
+      ...base.records.map(record => JSON.stringify(record)),
+    ]
+    texts.forEach((text, seq) => recordings.record(session, { type: 'record', at: 1, seq, text }))
+    recordings.close()
+    folder = path.join(dir, RECORDINGS_DIR, '2026-12-04-0905-apple-watch')
+  })
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  it('shows a source that is a file of the project as that file, and others from the stored content', () => {
+    const recording = readRecording(folder)
+    const map = debuggerMap(recording, dir) as { sources: string[]; sourcesContent: string[] }
+    const appUrl = pathToFileURL(path.join(dir, 'app', 'app.js')).href
+    expect(map.sources).toContain(appUrl)
+    expect(map.sources.every(source => source === appUrl || source.startsWith('recording/'))).toBe(
+      true,
+    )
+    expect(map.sourcesContent[map.sources.indexOf(appUrl)]).toContain('defineApp')
+
+    // A file changed since the recording is shown from the stored content.
+    fs.appendFileSync(path.join(dir, 'app', 'app.js'), '\n// edited\n')
+    const changed = debuggerMap(recording, dir) as { sources: string[] }
+    expect(changed.sources).not.toContain(appUrl)
+    expect(changed.sources).toContain('recording/app/app.js')
+
+    // Without a map the debugger shows the lowered script.
+    expect(debuggerMap({ ...recording, map: undefined }, dir)).toBeUndefined()
+    expect(debuggerMap({ ...recording, map: 'not json' }, dir)).toBeUndefined()
+  })
+
+  it('finds the first entry the watch flagged error', () => {
+    const recording = readRecording(folder)
+    expect(firstErrorEntry(recording)).toBeUndefined()
+    const flagged = copy(recording)
+    ;(flagged.records[4] as Entry).flags = ['error']
+    ;(flagged.records[6] as Entry).flags = ['error']
+    expect(firstErrorEntry(flagged)).toBe((flagged.records[4] as Entry).n)
+  })
+
+  it('runs as it does without a debugger when the statements find none', () => {
+    const recording = readRecording(folder)
+    const plain = replayRecording(recording)
+    const debugged = replayRecording(recording, {
+      debug: { projectDir: dir, start: true, beforeEntry: 3 },
+    })
+    expect(debugged).toEqual(plain)
+    expect(debugged).toEqual({ entries: recording.records.length, stopped: null, differences: [] })
+  })
+
+  it('opens the inspector, says where it stops and waits before the replay runs', () => {
+    const calls: string[] = []
+    const said: string[] = []
+    const inspector = {
+      open: (port: number) => {
+        calls.push(`open ${port}`)
+        return 'ws://127.0.0.1:1/x'
+      },
+      waitForDebugger: () => calls.push('wait'),
+    }
+    const run = runReplay(dir, {
+      inspect: 0,
+      breakAt: 3,
+      inspector,
+      say: line => said.push(line),
+      setTimeZone: () => {},
+    })
+    expect(calls).toEqual(['open 0', 'wait'])
+    expect(said).toEqual([
+      'The replay stops before entry 3.',
+      'Waiting for a debugger on ws://127.0.0.1:1/x',
+    ])
+    expect(run.exitCode).toBe(0)
+    expect(run.lines[run.lines.length - 1]).toMatch(/^no difference in \d+ entries\.$/)
+
+    said.length = 0
+    runReplay(dir, { inspect: 0, breakAt: 'error', inspector, say: line => said.push(line) })
+    expect(said[0]).toMatch(/^No entry of 2026-12-04-0905-apple-watch is flagged error;/)
+    expect(() => runReplay(dir, { inspect: 0, breakAt: 9999, inspector })).toThrow(
+      '2026-12-04-0905-apple-watch has no entry 9999.',
+    )
   })
 })

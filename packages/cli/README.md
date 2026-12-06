@@ -189,10 +189,12 @@ Run a recording of wear dev --record again under Node and report where it differ
 | ------------- | -------------------------------------------------------------------------------------- |
 | `[recording]` | a folder name under .wear/recordings/, or the path of a recording; default: the newest |
 
-| Option     | Default | Description                                      |
-| ---------- | ------- | ------------------------------------------------ |
-| `--list`   |         | list the recordings of the project, newest first |
-| `--strict` |         | stop at the first difference of any kind         |
+| Option             | Default | Description                                                                                                                      |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `--list`           |         | list the recordings of the project, newest first                                                                                 |
+| `--strict`         |         | stop at the first difference of any kind                                                                                         |
+| `--inspect [port]` |         | open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>   |
+| `--break <where>`  |         | with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n> |
 
 ### `wear doctor`
 

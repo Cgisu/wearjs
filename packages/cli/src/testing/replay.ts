@@ -11,10 +11,12 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
+import { pathToFileURL } from 'url'
 import * as vm from 'vm'
 import { RECORDINGS_DIR } from '../commands/dev-record'
 import type { EngineName } from '../engine-facts'
 import { devTransportScript } from '../platforms/dev-transport-script'
+import { inlineSourceMapComment } from '../source-map'
 import { decodeArgument, runInNode } from './node-harness'
 
 const TESTING = path.resolve(__dirname, '..', '..', 'testing')
@@ -59,6 +61,8 @@ export interface Recording {
   app: string
   /** The session's events, when the recording includes app data. */
   events?: Record<string, unknown>[]
+  /** The map of `app.js` to the sources, with their content, when the folder has one. */
+  map?: string
 }
 
 const readLines = (file: string): unknown[] =>
@@ -94,6 +98,7 @@ export function readRecording(dir: string): Recording {
     )
   }
   const eventsFile = path.join(dir, 'events.jsonl')
+  const mapFile = path.join(dir, 'app.js.map')
   return {
     name: path.basename(dir),
     dir,
@@ -101,6 +106,7 @@ export function readRecording(dir: string): Recording {
     records,
     bootstrap: read('bootstrap.js'),
     app: read('app.js'),
+    ...(fs.existsSync(mapFile) ? { map: fs.readFileSync(mapFile, 'utf8') } : {}),
     ...(fs.existsSync(eventsFile)
       ? { events: readLines(eventsFile) as Record<string, unknown>[] }
       : {}),
@@ -183,6 +189,62 @@ export interface ReplayResult {
 
 const ENGINES: readonly string[] = ['quickjs', 'rhino']
 
+/** What a replay under a debugger does besides running. */
+export interface ReplayDebug {
+  /** The project's folder: a source of the map that is a file of it, with the content the recording stored, is shown as that file. */
+  projectDir: string
+  /** A `debugger` statement runs before the app script. */
+  start?: boolean
+  /** A `debugger` statement runs before the call of this entry. */
+  beforeEntry?: number
+}
+
+/**
+ * The map of a recording's `app.js` for a debugger: each source that is a
+ * file of the project whose present content equals the stored one is the
+ * file's URL, so a breakpoint set in the editor binds; any other source is
+ * shown from the stored content under a `recording/` path. Undefined when the
+ * recording has no readable map.
+ */
+export function debuggerMap(recording: Recording, projectDir: string): object | undefined {
+  if (recording.map === undefined) return undefined
+  let map: { sources?: unknown; sourcesContent?: unknown } & Record<string, unknown>
+  try {
+    map = JSON.parse(recording.map) as typeof map
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(map.sources)) return undefined
+  const contents = Array.isArray(map.sourcesContent) ? (map.sourcesContent as unknown[]) : []
+  const sources = (map.sources as unknown[]).map((source, index) => {
+    const name = String(source)
+    const file = path.resolve(projectDir, name)
+    let present: string | undefined
+    try {
+      present = fs.readFileSync(file, 'utf8')
+    } catch {
+      present = undefined
+    }
+    if (present !== undefined && present === contents[index]) return pathToFileURL(file).href
+    return `recording/${name.replace(/^(\.\.\/)+/, '').replace(/^\/+/, '')}`
+  })
+  return { ...map, sources }
+}
+
+const appWithMap = (recording: Recording, projectDir: string): string => {
+  const map = debuggerMap(recording, projectDir)
+  const text = recording.app.endsWith('\n') ? recording.app : `${recording.app}\n`
+  return map === undefined ? recording.app : `${text}${inlineSourceMapComment(map)}\n`
+}
+
+/** The number of the first entry the watch flagged `error`, which `--break error` stops before. */
+export function firstErrorEntry(recording: Recording): number | undefined {
+  for (const record of recording.records) {
+    if ('n' in record && record.flags?.includes('error')) return record.n
+  }
+  return undefined
+}
+
 /**
  * Runs `recording` again and compares each entry with its record. With
  * `strict`, the first difference of any kind stops the replay. The process's
@@ -191,9 +253,10 @@ const ENGINES: readonly string[] = ['quickjs', 'rhino']
  */
 export function replayRecording(
   recording: Recording,
-  options: { strict?: boolean } = {},
+  options: { strict?: boolean; debug?: ReplayDebug } = {},
 ): ReplayResult {
   const { header } = recording
+  const debug = options.debug
   const records = withGaps(recording.records)
   const setup: [string, string][] = [
     ['bootstrap.js', recording.bootstrap],
@@ -207,7 +270,20 @@ export function replayRecording(
   const result = runInNode({
     id: recording.name,
     setup,
-    app: [['app.js', recording.app]],
+    // Under a debugger the script has the name of its file and carries its map.
+    app: [
+      debug === undefined
+        ? ['app.js', recording.app]
+        : [
+            recording.dir === ''
+              ? 'app.js'
+              : pathToFileURL(path.join(recording.dir, 'app.js')).href,
+            appWithMap(recording, debug.projectDir),
+          ],
+    ],
+    ...(debug === undefined
+      ? {}
+      : { debug: { start: debug.start, beforeCall: debug.beforeEntry } }),
     ...(ENGINES.includes(header.engine) ? { engine: header.engine as EngineName } : {}),
     define: context => {
       context.__replayText = JSON.stringify({ header, records, strict: options.strict === true })

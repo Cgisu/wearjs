@@ -493,6 +493,17 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear replay --inspect=<port> --break start|error|<n>` runs a replay under
+  Node's inspector, on 127.0.0.1 only. The process prints the address, waits
+  for a debugger, and evaluates a `debugger` statement before the app
+  script (`start`), before the first entry the watch flagged `error`
+  (`error`) or before entry `<n>`; breakpoints of the debugger stop it
+  without `--break`. The replayed script carries the recording's map inline,
+  with the project's files as their file URLs where their content is the
+  stored content, so a breakpoint set in the editor binds, and the stored
+  content under `recording/` where a file has changed since. The check
+  `e2e/replay-debugger.e2e.mjs` attaches a DevTools-protocol client to a
+  stored recording and maps the paused frame to the app's file and line.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

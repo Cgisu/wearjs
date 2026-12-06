@@ -35,6 +35,13 @@ export interface RunInput {
    */
   define?: (context: vm.Context) => void
   /**
+   * For a run under a debugger: a `debugger` statement runs before the app
+   * script (`start`) and before the call of entry `beforeCall`, counting the
+   * calls the run makes from 1 (entry 0 is the app script). It does nothing
+   * unless a debugger is attached.
+   */
+  debug?: { start?: boolean; beforeCall?: number }
+  /**
    * The app files, chosen once the setup files have run: a scenario names
    * the bundle it runs (`bundle`) and the platforms it is for. Without it,
    * `app`.
@@ -83,15 +90,21 @@ export const decodeArgument = (text: string): unknown => {
 const message = (error: unknown): string => String(error)
 
 /** The call of a global, as a shell makes it: a name that is not a function is skipped. */
-const INVOKE = new vm.Script(
+const INVOKE_TEXT =
   '(function () { var c = globalThis.__conformanceCall; delete globalThis.__conformanceCall;' +
-    " var f = globalThis[c.name]; if (typeof f === 'function') f.apply(globalThis, c.args) })()",
-)
+  " var f = globalThis[c.name];%DEBUG% if (typeof f === 'function') f.apply(globalThis, c.args) })()"
+const INVOKE = new vm.Script(INVOKE_TEXT.replace('%DEBUG%', ''))
+/** The same call with a `debugger` statement before it, for a debugger attached to the process. */
+const INVOKE_PAUSED = new vm.Script(INVOKE_TEXT.replace('%DEBUG%', ' debugger;'), {
+  filename: 'wear-replay-entry.js',
+})
 
 /** One scripted run in a Node `vm` context, engine after engine as the run restarts them. */
 export class NodeRun {
   private queue: string[][] = []
   private current: vm.Context | undefined
+  /** The `conformance.call` operations served so far. */
+  private calls = 0
   /** Every error an evaluation or a call of the app reported. */
   readonly errors: string[] = []
 
@@ -114,10 +127,10 @@ export class NodeRun {
   }
 
   /** An entry that calls a global function; returns the error message or undefined. */
-  call(name: string, args: unknown[]): string | undefined {
+  call(name: string, args: unknown[], paused = false): string | undefined {
     this.context.__conformanceCall = { name, args }
     try {
-      INVOKE.runInContext(this.context)
+      ;(paused ? INVOKE_PAUSED : INVOKE).runInContext(this.context)
       return undefined
     } catch (error) {
       return message(error)
@@ -165,6 +178,9 @@ export class NodeRun {
       if (resume.snapshot !== '') this.reportError(this.call('__wearRestore', [resume.snapshot]))
     }
     const app = this.input.appFor ? this.input.appFor(this.current) : this.input.app
+    if (this.input.debug?.start) {
+      new vm.Script('debugger', { filename: 'wear-replay-start.js' }).runInContext(this.context)
+    }
     for (const [name, code] of app) this.reportError(this.evaluate(code, name))
   }
 
@@ -184,7 +200,14 @@ export class NodeRun {
         }
         const [op, ...payloads] = this.queue.shift() as string[]
         if (op === 'conformance.call') {
-          this.reportError(this.call(payloads[0], payloads.slice(1).map(decodeArgument)))
+          this.calls++
+          this.reportError(
+            this.call(
+              payloads[0],
+              payloads.slice(1).map(decodeArgument),
+              this.input.debug?.beforeCall === this.calls,
+            ),
+          )
         } else if (op === 'conformance.done') {
           return { status: 'done', text: payloads[0], errors }
         } else if (op === 'conformance.fail') {

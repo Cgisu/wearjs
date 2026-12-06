@@ -169,24 +169,23 @@ export class Page {
   }
 }
 
-export class Browser {
-  constructor({ child, profile, ws }) {
-    this.child = child
-    this.profile = profile
+/**
+ * One WebSocket that speaks the DevTools protocol: commands with answers by
+ * id, and events handed to `_onEvent`. A browser uses it with target
+ * sessions; Node's inspector (`connectInspector`) speaks the same protocol on
+ * a socket of its own.
+ */
+export class Connection {
+  constructor(ws, what = 'the browser') {
     this.ws = ws
     this.nextId = 0
     this.pending = new Map()
-    this.sessions = new Map()
-    this.exited = false
     ws.onmessage = event => this._onMessage(JSON.parse(event.data))
     ws.onclose = () => {
       for (const { reject } of this.pending.values())
-        reject(new Error('the browser connection closed'))
+        reject(new Error(`the connection to ${what} closed`))
       this.pending.clear()
     }
-    child.once('exit', () => {
-      this.exited = true
-    })
   }
 
   send(method, params = {}, sessionId, timeout = 15000) {
@@ -220,6 +219,48 @@ export class Browser {
       else entry.resolve(message.result ?? {})
       return
     }
+    this._onEvent(message)
+  }
+
+  _onEvent() {}
+}
+
+/** Speaks to the inspector of a Node process at `url` (`ws://127.0.0.1:<port>/<id>`). */
+export async function connectInspector(url) {
+  const ws = new WebSocket(url)
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve
+    ws.onerror = () => reject(new Error(`could not connect to ${url}`))
+  })
+  const connection = new Connection(ws, 'the inspector')
+  const listeners = []
+  connection._onEvent = message => {
+    for (const handler of listeners.slice()) handler(message)
+  }
+  return {
+    send: (method, params) => connection.send(method, params),
+    /** Subscribe to protocol events; returns an unsubscribe function. */
+    on(handler) {
+      listeners.push(handler)
+      return () => listeners.splice(listeners.indexOf(handler), 1)
+    },
+    close: () => ws.close(),
+  }
+}
+
+export class Browser extends Connection {
+  constructor({ child, profile, ws }) {
+    super(ws)
+    this.child = child
+    this.profile = profile
+    this.sessions = new Map()
+    this.exited = false
+    child.once('exit', () => {
+      this.exited = true
+    })
+  }
+
+  _onEvent(message) {
     const page = message.sessionId ? this.sessions.get(message.sessionId) : undefined
     page?._dispatch(message)
   }

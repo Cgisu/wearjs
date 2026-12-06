@@ -532,11 +532,62 @@ export function buildProgram(cwd = process.cwd()): Command {
     )
     .option('--list', 'list the recordings of the project, newest first')
     .option('--strict', 'stop at the first difference of any kind')
-    .action((recording: string | undefined, options: { list?: boolean; strict?: boolean }) => {
-      const run = runReplay(cwd, { recording, list: options.list, strict: options.strict })
-      run.lines.forEach(line => log.info(line))
-      if (run.exitCode !== 0) process.exitCode = run.exitCode
-    })
+    .option(
+      '--inspect [port]',
+      "open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>",
+    )
+    .option(
+      '--break <where>',
+      'with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n>',
+    )
+    .action(
+      (
+        recording: string | undefined,
+        options: {
+          list?: boolean
+          strict?: boolean
+          inspect?: string | boolean
+          break?: string
+        },
+      ) => {
+        let inspect: number | undefined
+        if (options.inspect !== undefined) {
+          const port = typeof options.inspect === 'string' ? options.inspect : '9229'
+          if (!/^\d{1,5}$/.test(port) || Number(port) > 65535) {
+            throw new Error(
+              `--inspect takes a port: --inspect=9229. "${port}" is not one; a recording's name goes before the options.`,
+            )
+          }
+          inspect = Number(port)
+        }
+        let breakAt: 'start' | 'error' | number | undefined
+        if (options.break !== undefined) {
+          if (inspect === undefined) {
+            throw new Error('--break needs --inspect.')
+          }
+          if (options.break === 'start' || options.break === 'error') {
+            breakAt = options.break
+          } else if (/^\d+$/.test(options.break)) {
+            breakAt = Number(options.break)
+          } else {
+            throw new Error(
+              `--break takes start, error or an entry number, not "${options.break}".`,
+            )
+          }
+        }
+        const replayOptions = {
+          recording,
+          list: options.list,
+          strict: options.strict,
+          inspect,
+          breakAt,
+          say: (line: string) => log.info(line),
+        }
+        const run = runReplay(cwd, replayOptions)
+        run.lines.forEach(line => log.info(line))
+        if (run.exitCode !== 0) process.exitCode = run.exitCode
+      },
+    )
 
   program
     .command('doctor')
