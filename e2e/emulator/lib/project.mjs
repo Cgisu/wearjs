@@ -19,6 +19,9 @@ const LINKS = {
 
 export const probeAppDir = path.join(repoRoot, 'e2e/emulator/probe-app')
 
+/** The shell folder of a platform in a project. */
+const SHELL_DIRS = { wearos: 'platforms/wearos', watchos: 'platforms/watchos' }
+
 /** Run the CLI in `dir`; throws with the end of its output when it fails. */
 export function wear(dir, args, { timeout = 900_000, env } = {}) {
   const result = spawnSync(process.execPath, [cliBin, ...args], {
@@ -43,13 +46,13 @@ export function wear(dir, args, { timeout = 900_000, env } = {}) {
 export function createProject(
   scratch,
   name,
-  { appName, appId, probe = false, example, reuse = false } = {},
+  { appName, appId, probe = false, example, reuse = false, platform = 'wearos', source } = {},
 ) {
   const dir = path.join(scratch, name)
-  if (reuse && fs.existsSync(path.join(dir, 'platforms/wearos'))) {
+  if (reuse && fs.existsSync(path.join(dir, SHELL_DIRS[platform]))) {
     listPlugins(dir)
-    if (probe) copyProbe(dir)
-    return { ...describe(dir), reused: true }
+    if (probe) copyProbe(dir, probe)
+    return { ...describe(dir, platform), reused: true }
   }
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
@@ -60,9 +63,10 @@ export function createProject(
     fs.symlinkSync(path.join(repoRoot, from), path.join(scope, link), 'dir')
   }
   listPlugins(dir)
-  if (probe) copyProbe(dir)
+  if (probe) copyProbe(dir, probe)
   if (example) copyExample(dir, example)
-  return describe(dir)
+  if (source) fs.copyFileSync(source, path.join(dir, 'app/app.js'))
+  return describe(dir, platform)
 }
 
 /** An app of `examples/` in place of the starter: its sources and its configuration. */
@@ -93,22 +97,30 @@ function listPlugins(dir) {
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
-function copyProbe(dir) {
-  fs.copyFileSync(path.join(probeAppDir, 'wear.config.json'), path.join(dir, 'wear.config.json'))
-  fs.copyFileSync(path.join(probeAppDir, 'app/app.js'), path.join(dir, 'app/app.js'))
-  // The engine facts of the conformance set, which the probe's engine screen compares with.
-  fs.copyFileSync(
-    path.join(repoRoot, 'packages/cli/conformance/expected/facts.rhino.json'),
-    path.join(dir, 'app/engine-facts.json'),
-  )
+/**
+ * The probe app and its configuration copied over the starter. `probe` is
+ * `true` for the emulator's probe, which also gets the engine facts of the
+ * conformance set that its engine screen compares with, or the folder of
+ * another probe app.
+ */
+function copyProbe(dir, probe) {
+  const from = probe === true ? probeAppDir : probe
+  fs.copyFileSync(path.join(from, 'wear.config.json'), path.join(dir, 'wear.config.json'))
+  fs.copyFileSync(path.join(from, 'app/app.js'), path.join(dir, 'app/app.js'))
+  if (probe === true) {
+    fs.copyFileSync(
+      path.join(repoRoot, 'packages/cli/conformance/expected/facts.rhino.json'),
+      path.join(dir, 'app/engine-facts.json'),
+    )
+  }
 }
 
-function describe(dir) {
+function describe(dir, platform) {
   const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
   return {
     dir,
     applicationId: config.appId,
-    shellDir: path.join(dir, 'platforms/wearos'),
+    shellDir: path.join(dir, SHELL_DIRS[platform]),
     appFile: path.join(dir, 'app/app.js'),
   }
 }
@@ -130,11 +142,11 @@ export function gradle(project, tasks, serial) {
   return output
 }
 
-/** `wear dev --target wearos` in the project, reading what it prints. */
-export async function startDevTarget(project, args = []) {
+/** `wear dev --target <target>` in the project, reading what it prints. */
+export async function startDevTarget(project, args = [], target = 'wearos') {
   const child = spawn(
     process.execPath,
-    [cliBin, 'dev', '--port', '0', '--target', 'wearos', ...args],
+    [cliBin, 'dev', '--port', '0', '--target', target, ...args],
     {
       cwd: project.dir,
       stdio: ['ignore', 'pipe', 'pipe'],

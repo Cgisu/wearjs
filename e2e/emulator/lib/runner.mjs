@@ -14,7 +14,9 @@ export function createRunner({ only } = {}) {
     },
     /**
      * Run one step. `fn` returns the evidence (a string or a list of strings).
-     * `needs` names earlier steps that must have passed.
+     * `needs` names earlier steps that must have passed. A step that finds it
+     * cannot run here throws an error with `skip` set to the reason; that is
+     * recorded as a skip, not a failure.
      */
     async step(name, fn, { needs = [] } = {}) {
       if (only && !only.some(prefix => name.startsWith(prefix))) return
@@ -32,6 +34,11 @@ export function createRunner({ only } = {}) {
         results.push({ name, status: 'ok', detail, ms: Date.now() - started })
         console.log(`ok - ${name} (${Date.now() - started} ms): ${detail}`)
       } catch (error) {
+        if (error && typeof error === 'object' && typeof error.skip === 'string') {
+          results.push({ name, status: 'skip', detail: error.skip })
+          console.log(`skip - ${name}: ${error.skip}`)
+          return
+        }
         const detail = error instanceof Error ? error.message : String(error)
         results.push({ name, status: 'fail', detail, ms: Date.now() - started })
         console.log(`not ok - ${name}: ${detail}`)
