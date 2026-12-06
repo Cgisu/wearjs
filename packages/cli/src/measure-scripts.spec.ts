@@ -1,4 +1,6 @@
 import { spawnSync } from 'child_process'
+import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 
 /**
@@ -16,6 +18,15 @@ const parse = require('../scripts/measure-parse.cjs') as {
     value?: number
     fields?: Record<string, number | string>
   }[]
+  parseSequence(text: string): {
+    source: 'end' | 'progress' | 'none'
+    'render.apply'?: Record<string, number>
+    'action.roundTrip'?: Record<string, number>
+    end: Record<string, number>
+    progress: Record<string, number>
+    roundTrips: number
+  }
+  progressRoundTrips(text: string): number
   parseFullyDrawn(text: string): number | undefined
   parseAmStart(text: string): Record<string, number>
   parseMeminfo(text: string): Record<string, number | undefined>
@@ -60,6 +71,90 @@ describe('the lines of the measure build', () => {
       },
       { metric: 'mem.footprint', unit: 'kb', value: 40960, fields: { at: 'first' } },
     ])
+  })
+})
+
+describe('the lines of the sequence of taps', () => {
+  const progress = (n: number, p50: number): string[] => [
+    `[wear perf] render.apply_ms p50=1.${p50} p95=2.5 n=${n + 5} at=progress`,
+    `[wear perf] action.roundTrip_ms p50=${p50}.5 p95=30.0 n=${n} none=0 at=progress`,
+    `[wear perf] mem.footprint_kb=${40000 + n} at=progress`,
+    `[wear perf] mem.engine_kb=9000 at=progress`,
+    `[wear perf] cpu.total_ms=${n * 10} at=progress`,
+  ]
+  const start = ['[wear perf] start.cold_ms=812', '[wear perf] mem.footprint_kb=39000 at=first']
+
+  it('reads the progress lines like the other lines, with the sampling point', () => {
+    const entries = parse.parsePerfLines(progress(20, 7).join('\n'))
+    expect(entries[1]).toEqual({
+      metric: 'action.roundTrip',
+      unit: 'ms',
+      fields: { p50: 7.5, p95: 30, n: 20, none: 0, at: 'progress' },
+    })
+    expect(entries[2]).toEqual({
+      metric: 'mem.footprint',
+      unit: 'kb',
+      value: 40020,
+      fields: { at: 'progress' },
+    })
+  })
+
+  it('takes the numbers from the last progress lines when the app printed no end', () => {
+    const text = [...start, ...progress(20, 7), ...progress(40, 8)].join('\n')
+    const found = parse.parseSequence(text)
+    expect(found.source).toBe('progress')
+    expect(found['render.apply']).toEqual({ p50: 1.8, p95: 2.5, n: 45 })
+    expect(found['action.roundTrip']).toEqual({ p50: 8.5, p95: 30, n: 40, none: 0 })
+    expect(found.roundTrips).toBe(40)
+    expect(found.progress).toEqual({ 'mem.footprint': 40040, 'mem.engine': 9000, 'cpu.total': 400 })
+    expect(found.end).toEqual({})
+  })
+
+  it('takes the numbers from the end summary when there is one, and not from the progress', () => {
+    const text = [
+      ...start,
+      ...progress(20, 7),
+      '[wear perf] render.apply_ms p50=1.1 p95=2.2 n=33',
+      '[wear perf] action.roundTrip_ms p50=6.5 p95=9.0 n=27 none=1',
+      '[wear perf] mem.footprint_kb=41000 at=end',
+      '[wear perf] mem.engine_kb=9100 at=end',
+      '[wear perf] cpu.total_ms=2200 at=end',
+    ].join('\n')
+    const found = parse.parseSequence(text)
+    expect(found.source).toBe('end')
+    expect(found['render.apply']).toEqual({ p50: 1.1, p95: 2.2, n: 33 })
+    expect(found['action.roundTrip']).toEqual({ p50: 6.5, p95: 9, n: 27, none: 1 })
+    expect(found.roundTrips).toBe(27)
+    expect(found.end).toEqual({ 'mem.footprint': 41000, 'mem.engine': 9100, 'cpu.total': 2200 })
+  })
+
+  it('reports an end that holds no round trip', () => {
+    const found = parse.parseSequence(
+      [
+        ...start,
+        '[wear perf] render.apply_ms p50=0.0 p95=0.0 n=1',
+        '[wear perf] mem.footprint_kb=41000 at=end',
+      ].join('\n'),
+    )
+    expect(found.source).toBe('end')
+    expect(found['action.roundTrip']).toBeUndefined()
+    expect(found.roundTrips).toBe(0)
+  })
+
+  it('has no sequence in a console that holds the start only', () => {
+    const found = parse.parseSequence(start.join('\n'))
+    expect(found.source).toBe('none')
+    expect(found['render.apply']).toBeUndefined()
+    expect(found.roundTrips).toBe(0)
+  })
+
+  it('counts the round trips so far from the last progress summary', () => {
+    expect(parse.progressRoundTrips(start.join('\n'))).toBe(0)
+    expect(parse.progressRoundTrips([...start, ...progress(20, 7)].join('\n'))).toBe(20)
+    expect(parse.progressRoundTrips([...progress(20, 7), ...progress(40, 8)].join('\n'))).toBe(40)
+    expect(
+      parse.progressRoundTrips('[wear perf] action.roundTrip_ms p50=1.0 p95=2.0 n=9 none=0'),
+    ).toBe(0)
   })
 })
 
@@ -143,5 +238,170 @@ describe('the scripts', () => {
       expect(run.status).toBe(2)
       expect(run.stderr).toContain(`usage: ${script}`)
     },
+  )
+})
+
+/**
+ * `measure-watchos.mjs` end to end with a fake `xcrun` first on the PATH: the
+ * fake answers every `devicectl` call, and prints the lines of the case for
+ * each launch (the first launch is the start, the second the sequence). The
+ * script needs `plutil`, so these cases run on macOS only.
+ */
+const runWatchos = process.platform === 'darwin' ? it : it.skip
+
+describe('the sequence of measure-watchos.mjs', () => {
+  const start = ['[wear perf] start.cold_ms=812', '[wear perf] mem.footprint_kb=39000 at=first']
+  const progress = [
+    '[wear perf] render.apply_ms p50=1.8 p95=2.5 n=45 at=progress',
+    '[wear perf] action.roundTrip_ms p50=8.5 p95=30.0 n=40 none=0 at=progress',
+    '[wear perf] mem.footprint_kb=40040 at=progress',
+    '[wear perf] mem.engine_kb=9000 at=progress',
+    '[wear perf] cpu.total_ms=400 at=progress',
+  ]
+
+  const measure = (
+    sequenceLines: string[],
+    holdSequence: boolean,
+    sequenceSeconds: number,
+  ): { stdout: string; result: Record<string, unknown> } => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wear-measure-watchos-')))
+    try {
+      const fake = path.join(dir, 'bin')
+      fs.mkdirSync(fake)
+      fs.writeFileSync(
+        path.join(fake, 'xcrun'),
+        [
+          '#!/bin/sh',
+          `dir=${JSON.stringify(dir)}`,
+          'if [ "$3" = "process" ]; then',
+          '  n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))',
+          '  echo $n > "$dir/count"',
+          '  cat "$dir/launch-$n.txt"',
+          '  if [ -f "$dir/hold-$n" ]; then exec sleep 30; fi',
+          'fi',
+          'exit 0',
+          '',
+        ].join('\n'),
+        { mode: 0o755 },
+      )
+      fs.writeFileSync(path.join(dir, 'launch-1.txt'), `${start.join('\n')}\n`)
+      fs.writeFileSync(path.join(dir, 'hold-1'), '')
+      fs.writeFileSync(path.join(dir, 'launch-2.txt'), `${sequenceLines.join('\n')}\n`)
+      if (holdSequence) fs.writeFileSync(path.join(dir, 'hold-2'), '')
+      const app = path.join(
+        dir,
+        'project/platforms/watchos/build-device/Build/Products/Measure-watchos/Probe.app',
+      )
+      fs.mkdirSync(app, { recursive: true })
+      fs.writeFileSync(
+        path.join(app, 'Info.plist'),
+        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.probe.watchkitapp</string></dict></plist>',
+      )
+      const out = path.join(dir, 'out.json')
+      const run = spawnSync(
+        process.execPath,
+        [
+          path.join(__dirname, '../scripts/measure-watchos.mjs'),
+          path.join(dir, 'project'),
+          '--device',
+          'X',
+          '--runs',
+          '1',
+          '--sequence',
+          String(sequenceSeconds),
+          '--skip-build',
+          '--out',
+          out,
+        ],
+        { encoding: 'utf8', env: { ...process.env, PATH: `${fake}:${process.env.PATH}` } },
+      )
+      expect(run.status).toBe(0)
+      const result = JSON.parse(fs.readFileSync(out, 'utf8')).metrics.sequence
+      return { stdout: run.stdout, result }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  runWatchos(
+    'ends on the end summary, which wins over the progress lines',
+    () => {
+      const { stdout, result } = measure(
+        [
+          ...progress,
+          '[wear perf] render.apply_ms p50=1.1 p95=2.2 n=33',
+          '[wear perf] action.roundTrip_ms p50=6.5 p95=9.0 n=27 none=1',
+          '[wear perf] mem.footprint_kb=41000 at=end',
+        ],
+        true,
+        20,
+      )
+      expect(result.ended).toBe('end')
+      expect(result.numbersFrom).toBe('end')
+      expect(result.roundTrips).toBe(27)
+      expect(result['action.roundTrip']).toEqual({ p50: 6.5, p95: 9, n: 27, none: 1 })
+      expect(stdout).toContain('round trips so far: 40')
+      expect(stdout).toContain(
+        'Sequence ended with the end summary of the app: 27 round trips recorded.',
+      )
+      expect(stdout).not.toContain('went to the background')
+    },
+    30_000,
+  )
+
+  runWatchos(
+    'keeps the progress lines when the console closes without an end summary',
+    () => {
+      const { stdout, result } = measure(progress, false, 20)
+      expect(result.ended).toBe('console closed')
+      expect(result.numbersFrom).toBe('progress')
+      expect(result.roundTrips).toBe(40)
+      expect(result['action.roundTrip']).toEqual({ p50: 8.5, p95: 30, n: 40, none: 0 })
+      expect(result.progress).toEqual({
+        'mem.footprint': 40040,
+        'mem.engine': 9000,
+        'cpu.total': 400,
+      })
+      expect(stdout).toContain(
+        'Sequence ended because the console closed before the end summary: 40 round trips recorded, from the last progress lines.',
+      )
+    },
+    30_000,
+  )
+
+  runWatchos(
+    'keeps the progress lines when the time runs out',
+    () => {
+      const { stdout, result } = measure(progress, true, 2)
+      expect(result.ended).toBe('timeout')
+      expect(result.numbersFrom).toBe('progress')
+      expect(result.roundTrips).toBe(40)
+      expect(stdout).toContain(
+        'Sequence ended at the timeout of 2 s without an end summary: 40 round trips recorded, from the last progress lines.',
+      )
+    },
+    30_000,
+  )
+
+  runWatchos(
+    'says so when the app went to the background before any round trip',
+    () => {
+      const { stdout, result } = measure(
+        [
+          '[wear perf] render.apply_ms p50=0.0 p95=0.0 n=1',
+          '[wear perf] mem.footprint_kb=41000 at=end',
+        ],
+        true,
+        20,
+      )
+      expect(result.ended).toBe('end')
+      expect(result.roundTrips).toBe(0)
+      expect(result['action.roundTrip']).toBeUndefined()
+      expect(stdout).toContain('0 round trips recorded.')
+      expect(stdout).toMatch(
+        /The app went to the background after \d+ s, before any round trip\. Start again and keep the screen on while tapping\./,
+      )
+    },
+    30_000,
   )
 })

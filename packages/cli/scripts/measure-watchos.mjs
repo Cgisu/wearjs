@@ -10,7 +10,9 @@
 //   --sequence <s>    after the starts, launch once more and wait up to <s> seconds
 //                     for the summaries, which the app prints when it leaves the
 //                     front: tap the controls of the app (the taps of the round
-//                     trips) on the watch, then press the Digital Crown
+//                     trips) on the watch, then press the Digital Crown. The app
+//                     repeats its summaries every 20 round trips, so a console
+//                     that ends early keeps the round trips recorded until then
 //   --archive <dir>   the .xcarchive or export folder to read the size from
 //                     (default: platforms/watchos/build/release, when it exists)
 //   --skip-build      install the build that exists
@@ -85,10 +87,13 @@ run('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device, app],
 
 /**
  * Launches the app with its standard output attached and collects what it
- * prints until `done(text)` holds or `timeoutMs` passes; the launch is then
- * detached (the next launch ends the app with --terminate-existing).
+ * prints until `done(text)` holds, the console ends or `timeoutMs` passes; the
+ * launch is then detached (the next launch ends the app with
+ * --terminate-existing). `onText(text)` is called with the output so far each
+ * time more arrives. Resolves with the text and how it ended: `end` (`done`
+ * held), `console closed` or `timeout`.
  */
-const launch = (done, timeoutMs) =>
+const launch = (done, timeoutMs, onText) =>
   new Promise(resolve => {
     const child = spawn(
       'xcrun',
@@ -106,18 +111,28 @@ const launch = (done, timeoutMs) =>
       { stdio: ['ignore', 'pipe', 'pipe'] },
     )
     let text = ''
-    const finish = () => {
+    let ended
+    const finish = why => {
+      ended ??= why
       clearTimeout(timer)
       clearInterval(poll)
       child.kill('SIGTERM')
-      resolve(text)
+      resolve({ text, ended })
     }
-    child.stdout.on('data', chunk => (text += chunk))
-    child.stderr.on('data', chunk => (text += chunk))
-    child.on('exit', finish)
-    const timer = setTimeout(finish, timeoutMs)
+    const read = chunk => {
+      text += chunk
+      onText?.(text)
+    }
+    child.stdout.on('data', read)
+    child.stderr.on('data', read)
+    child.on('close', () => finish('console closed'))
+    const timer = setTimeout(() => finish('timeout'), timeoutMs)
     const poll = setInterval(() => {
-      if (done(text)) setTimeout(finish, 1500)
+      if (!done(text)) return
+      // A short wait collects the lines that follow the one that matched.
+      clearInterval(poll)
+      ended = 'end'
+      setTimeout(() => finish('end'), 1500)
     }, 250)
   })
 
@@ -126,7 +141,7 @@ const starts = []
 for (let index = 0; index < runs; index++) {
   const last = index === runs - 1
   // The last start stays up for the sample five seconds after its first render.
-  const text = await launch(
+  const { text } = await launch(
     output => (last ? /at=first/.test(output) : /start\.cold_ms=/.test(output)),
     40_000,
   )
@@ -152,23 +167,58 @@ for (const key of ['start.cold', 'start.engine', 'start.bundle', 'start.firstRen
   )
 }
 
-// 3. Round trips and the second sample: the taps are made on the watch.
+// 3. Round trips and the second sample: the taps are made on the watch. The
+// recorder repeats its summaries every 20 round trips (at=progress), so the
+// numbers survive a console that ends before the app prints its end summary.
 let sequence
 if (sequenceSeconds > 0) {
   console.log('Tap the controls of the app on the watch, then press the Digital Crown to leave it.')
-  const text = await launch(output => /at=end/.test(output), sequenceSeconds * 1000)
+  console.log(
+    'Keep the screen on while tapping: the app prints its summaries when it leaves the front.',
+  )
+  const began = Date.now()
+  let shown = 0
+  const { text, ended } = await launch(
+    output => /at=end/.test(output),
+    sequenceSeconds * 1000,
+    output => {
+      const trips = parse.progressRoundTrips(output)
+      if (trips > shown) {
+        shown = trips
+        console.log(`round trips so far: ${trips}`)
+      }
+    },
+  )
   raw['sequence.txt'] = text
-  const perf = parse.parsePerfLines(text)
+  const found = parse.parseSequence(text)
+  // The end summary is what the lines say, whichever way the console closed.
+  const phase = found.source === 'end' ? 'end' : ended
   sequence = {
-    'render.apply': perf.find(
-      entry => entry.metric === 'render.apply' && entry.fields?.p50 !== undefined,
-    )?.fields,
-    'action.roundTrip': perf.find(
-      entry => entry.metric === 'action.roundTrip' && entry.fields?.p50 !== undefined,
-    )?.fields,
-    end: Object.fromEntries(
-      perf.filter(entry => entry.fields?.at === 'end').map(entry => [entry.metric, entry.value]),
-    ),
+    'render.apply': found['render.apply'],
+    'action.roundTrip': found['action.roundTrip'],
+    end: found.end,
+    progress: found.progress,
+    ended: phase,
+    numbersFrom: found.source,
+    roundTrips: found.roundTrips,
+  }
+  const count = `${found.roundTrips} round ${found.roundTrips === 1 ? 'trip' : 'trips'} recorded`
+  if (phase === 'end') {
+    console.log(`Sequence ended with the end summary of the app: ${count}.`)
+    if (found.roundTrips === 0) {
+      const seconds = Math.round((Date.now() - began) / 1000)
+      console.log(
+        `The app went to the background after ${seconds} s, before any round trip. Start again and keep the screen on while tapping.`,
+      )
+    }
+  } else if (phase === 'console closed') {
+    console.log(
+      `Sequence ended because the console closed before the end summary: ${count}, from the last progress lines.`,
+    )
+  } else {
+    console.log(
+      `Sequence ended at the timeout of ${sequenceSeconds} s without an end summary: ${count}, from the last progress lines.`,
+    )
   }
 }
 

@@ -10,12 +10,19 @@ import Darwin
 ///     [wear perf] start.cold_ms=812
 ///     [wear perf] render.apply_ms p50=1.3 p95=2.8 n=120
 ///
+/// Every 20th action round trip it prints the summaries so far again, with
+/// `at=progress` at the end of each line, and one sample of the process, so
+/// that the output holds the round trips recorded so far, also when it ends
+/// before the app leaves the front.
+///
 /// It takes no input and prints no text that comes from the script. Release
 /// and Debug builds do not compile this file's contents.
 final class WearMeasure {
   /// The sampling points: this long after the first render, and when the app
   /// goes to the background.
   static let firstSampleDelay: TimeInterval = 5
+  /// The number of action round trips between two progress reports.
+  static let progressEvery = 20
 
   private static var shared: WearMeasure?
 
@@ -92,6 +99,7 @@ final class WearMeasure {
       let started = begun.removeValue(forKey: id) ?? now
       let milliseconds = Double(now &- started) / 1_000_000
       var lines: [String] = []
+      var progress: (applies: [Double], trips: [Double], none: Int)?
       let sinceStart = Double(now &- processStart) / 1_000_000
       switch interval {
       case .startCold, .startEngine:
@@ -103,11 +111,23 @@ final class WearMeasure {
         renderApply.append(milliseconds)
       case .actionRoundTrip:
         actionRoundTrip.append(milliseconds)
+        if actionRoundTrip.count % WearMeasure.progressEvery == 0 {
+          progress = (renderApply, actionRoundTrip, abandoned)
+        }
       }
       let first = interval == .startFirstRender && !firstSampled
       if first { firstSampled = true }
       lock.unlock()
       for line in lines { write(line) }
+      if let progress = progress {
+        if !progress.applies.isEmpty {
+          write(WearMeasure.summary("render.apply", progress.applies) + " at=progress")
+        }
+        write(
+          WearMeasure.summary("action.roundTrip", progress.trips)
+            + " none=\(progress.none) at=progress")
+        report("progress")
+      }
       if first {
         DispatchQueue.main.asyncAfter(deadline: .now() + WearMeasure.firstSampleDelay) { [self] in
           report("first")

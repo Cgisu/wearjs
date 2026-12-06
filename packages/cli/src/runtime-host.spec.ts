@@ -226,6 +226,26 @@ do {
   print("[host sync] \(ran)")
 }
 
+// The recorder alone, on a clock that advances 2 ms per read: every 20th action
+// round trip prints the summaries so far and one sample, and a round trip
+// that is not 20th prints none.
+do {
+  var ticks: UInt64 = 0
+  var written: [String] = []
+  let recorder = WearMeasure(
+    clock: { ticks += 2_000_000; return ticks }, processStart: 0,
+    write: { written.append($0) },
+    sample: { done in done(WearMeasure.Sample(footprintKilobytes: 11, engineKilobytes: 22, cpuMilliseconds: 33)) })
+  for round in 1...41 {
+    recorder.observe(.renderApply, .begin, UInt64(round))
+    recorder.observe(.renderApply, .end, UInt64(round))
+    recorder.observe(.actionRoundTrip, .begin, UInt64(1000 + round))
+    recorder.observe(.actionRoundTrip, .end, UInt64(1000 + round))
+    if round == 19 || round == 20 || round == 21 || round == 40 { print("[host measure] round \(round) lines \(written.count)") }
+  }
+  for line in written { print("[host measure] \(line)") }
+}
+
 // The intervals the shell marks, in the order they are begun and ended.
 WearPerf.observer = { interval, event, _ in print("[host perf] \(interval.rawValue) \(event)") }
 WearPerf.launch()
@@ -831,6 +851,36 @@ describe('watchos runtime executed on the host', () => {
     ])
     // The markers carry names and ids only: nothing the script printed.
     expect(marks.every(mark => /^[a-zA-Z.]+ (begin|end|abandon)$/.test(mark))).toBe(true)
+  })
+
+  runIt(named('prints the progress of the recorder at every 20th round trip'), () => {
+    const lines = host.lines
+      .filter(line => line.startsWith('[host measure] '))
+      .map(line => line.slice('[host measure] '.length))
+    // Nothing before the 20th round trip, one report of 5 lines at it and at the 40th.
+    expect(lines.filter(line => line.startsWith('round '))).toEqual([
+      'round 19 lines 0',
+      'round 20 lines 5',
+      'round 21 lines 5',
+      'round 40 lines 10',
+    ])
+    const reports = lines.filter(line => !line.startsWith('round '))
+    expect(reports).toEqual([
+      expect.stringMatching(/^render\.apply_ms p50=\d+\.\d p95=\d+\.\d n=20 at=progress$/),
+      expect.stringMatching(
+        /^action\.roundTrip_ms p50=\d+\.\d p95=\d+\.\d n=20 none=0 at=progress$/,
+      ),
+      'mem.footprint_kb=11 at=progress',
+      'mem.engine_kb=22 at=progress',
+      'cpu.total_ms=33 at=progress',
+      expect.stringMatching(/^render\.apply_ms p50=\d+\.\d p95=\d+\.\d n=40 at=progress$/),
+      expect.stringMatching(
+        /^action\.roundTrip_ms p50=\d+\.\d p95=\d+\.\d n=40 none=0 at=progress$/,
+      ),
+      'mem.footprint_kb=11 at=progress',
+      'mem.engine_kb=22 at=progress',
+      'cpu.total_ms=33 at=progress',
+    ])
   })
 
   runIt(
