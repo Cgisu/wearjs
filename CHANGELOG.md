@@ -562,6 +562,16 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   it is the `measure` build type, signed with the debug key, built with
   `assembleMeasure`. Debug and release builds carry none of the recorder, and
   `--measure` cannot be combined with `--release` or `--dev`.
+- `packages/cli/scripts/measure-wearos.mjs` measures the measure variant on
+  a Wear OS emulator or watch over adb: ten cold starts (the system's
+  `Fully drawn` time, `am start -W` and the recorder's lines), a scripted
+  sequence of taps for the round trips, memory, processor time over the
+  sequence and over an idle window, and the download size with `bundletool`.
+  `measure-watchos.mjs` does the starts, the summaries of a sequence the
+  tester taps, and the size from the archive on a paired Apple Watch. Each
+  script writes one JSON file per run to `.measurements/`, which git ignores.
+  `bundle-size.spec.ts` holds the size of the release bundle of the starter,
+  `examples/workouts` and `examples/tempo` to a limit each.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

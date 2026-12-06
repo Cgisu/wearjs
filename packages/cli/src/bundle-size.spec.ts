@@ -1,0 +1,123 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import * as zlib from 'zlib'
+import { buildDeviceBundle } from './commands/sync'
+import { initProject } from './commands/init'
+
+/**
+ * `size.bundle` of the performance guide (docs/guide/performance.md): the
+ * bytes of the release bundle of an app, as `wear sync` writes it (bundled,
+ * lowered to ES5, minified), against a limit for each app. A limit changes
+ * in the commit that changes the number on purpose. `WEAR_SIZE_REPORT=1`
+ * prints the sizes.
+ */
+const root = path.resolve(__dirname, '../../..')
+
+/** The release bundle of each app in bytes may not exceed this. */
+const BUDGETS: Record<string, number> = {
+  starter: 120 * 1024,
+  workouts: 120 * 1024,
+  tempo: 120 * 1024,
+}
+
+const readManifest = (dir: string): Record<string, any> =>
+  JSON.parse(fs.readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8'))
+
+/** A `./dist/esm/…js` path of a manifest as the matching path of the sources. */
+const toSource = (file: string): string =>
+  file.replace(/^(\.\/)?dist\/esm\//, './src/').replace(/\.js$/, '.ts')
+
+/**
+ * Put a package into `node_modules` as an install does, with its own
+ * manifest, except that its ES module paths lead to a copy of its sources:
+ * the bundle is built from the ES module build of the packages, so the
+ * bundler drops what the app does not use.
+ */
+function stagePackage(project: string, dir: string): void {
+  const manifest = readManifest(dir)
+  const target = path.join(project, 'node_modules', manifest.name)
+  fs.cpSync(path.join(root, 'packages', dir, 'src'), target + '/src', {
+    recursive: true,
+    filter: source => !/\.(spec|type-test)\.ts$/.test(source),
+  })
+  fs.writeFileSync(path.join(target, 'commonjs.js'), 'exports.unused = true\n')
+  const exportsMap: Record<string, Record<string, string>> = {}
+  for (const [subpath, conditions] of Object.entries<Record<string, string>>(manifest.exports)) {
+    exportsMap[subpath] = { module: toSource(conditions.module), default: './commonjs.js' }
+  }
+  fs.writeFileSync(
+    path.join(target, 'package.json'),
+    JSON.stringify({
+      name: manifest.name,
+      main: './commonjs.js',
+      exports: exportsMap,
+      sideEffects: Array.isArray(manifest.sideEffects)
+        ? manifest.sideEffects.filter((file: string) => file.includes('/esm/')).map(toSource)
+        : manifest.sideEffects,
+    }),
+  )
+}
+
+/** The folders of `packages/` that hold the `@wearjs` packages named in a manifest. */
+const packageFolders = (names: string[]): string[] => {
+  const folders: string[] = []
+  for (const name of names) {
+    const short = name.replace('@wearjs/', '')
+    const folder = fs.existsSync(path.join(root, 'packages', short))
+      ? short
+      : `plugins/${short.replace(/^plugin-/, '')}`
+    folders.push(folder)
+  }
+  return folders
+}
+
+const projects: string[] = []
+
+/** A project for an app: the starter, or a copy of a folder of `examples/`. */
+const project = (example?: string): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-size-'))
+  projects.push(dir)
+  let names = ['@wearjs/core', '@wearjs/wearx', '@wearjs/ui']
+  if (example === undefined) {
+    initProject({ projectDir: dir, appName: 'Starter', appId: 'com.example.starter' })
+  } else {
+    const from = path.join(root, 'examples', example)
+    fs.cpSync(from, dir, {
+      recursive: true,
+      filter: source => !/(README\.md|\.spec\.ts|\.scenario\.ts|node_modules)$/.test(source),
+    })
+    const manifest = JSON.parse(fs.readFileSync(path.join(from, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>
+    }
+    names = [
+      ...new Set([
+        ...names,
+        ...Object.keys(manifest.dependencies ?? {}).filter(name => name.startsWith('@wearjs/')),
+      ]),
+    ]
+  }
+  for (const folder of packageFolders(names)) stagePackage(dir, folder)
+  return dir
+}
+
+afterAll(() => {
+  for (const dir of projects) fs.rmSync(dir, { recursive: true, force: true })
+})
+
+describe('the release bundle of', () => {
+  it.each([
+    ['starter', undefined],
+    ['workouts', 'workouts'],
+    ['tempo', 'tempo'],
+  ])('%s stays within its size limit', (name, example) => {
+    const bundle = buildDeviceBundle(project(example))
+    const bytes = Buffer.byteLength(bundle)
+    const gzip = zlib.gzipSync(bundle).length
+    if (process.env.WEAR_SIZE_REPORT) {
+      process.stderr.write(`size.bundle ${name}: ${bytes} bytes, ${gzip} bytes gzip\n`)
+    }
+    expect(bytes).toBeLessThanOrEqual(BUDGETS[name])
+    expect(gzip).toBeLessThan(bytes)
+  })
+})
