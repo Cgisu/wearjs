@@ -111,7 +111,7 @@ The files are not collected by jest: its `testMatch` lists only
   DevTools are not exercised.
 - The VS Code extension is not covered.
 - No watch simulator, emulator or device; device sessions use a scripted client.
-  The Wear OS emulator check below covers a real shell.
+  The Wear OS emulator check and the watchOS simulator check below cover a real shell.
 - Layout is not judged; look at the screenshots when changing styles.
 
 # Wear OS emulator check
@@ -211,3 +211,68 @@ The reason of a wait names what was awaited and the screen text seen last. The
 probe shows codes only; it logs the message of a failed call as
 `[probe] <screen>: <code> <message>` (tag `wear js`, debug builds), so
 `adb logcat -s "wear js"` shows it. Shell errors are under the tag `wear`.
+
+# watchOS simulator check
+
+`e2e/simulator/watchos.mjs` runs the watchOS shell on a watch simulator: it
+makes scratch projects with `wear init`, builds and installs them with the
+CLI's own `wear add watchos` and `wear run watchos`, and drives them through the
+accessibility tree. It is not part of `pnpm test:e2e`.
+
+## Run
+
+```sh
+pnpm build                       # the check builds the packages when the CLI is missing
+pnpm test:simulator:watchos      # every step
+node e2e/simulator/watchos.mjs --only 18,19    # steps whose names start with these
+```
+
+Requirements: macOS with Xcode and its watchOS simulator runtime, XcodeGen,
+Node 22, and a watch simulator (the default is set in
+`e2e/simulator/lib/simctl.mjs`; `--udid` names another). No other watch
+simulator should be booted: `wear run` and `wear dev` use a booted watch when
+one exists. The check boots the simulator and shuts it down at the end when it
+started it. `wear run watchos` also opens the simulator viewer of the selected
+Xcode.
+
+Options: `--scratch <dir>` puts the projects there instead of a new temporary
+folder, `--keep` leaves them, and `--reuse` keeps projects that already exist in
+`--scratch`. The last two are for working on the check itself.
+
+## How it reads the screen
+
+`e2e/simulator/agent/SimulatorAgentUITests.swift` is a UI test that serves
+commands from a folder until it is told to stop: read the accessibility tree of
+an app, tap or drag at a point, press Home, bring an app to the front. The
+check copies it into the first project's `platforms/watchos/UITests/`, starts it
+with `xcodebuild test-without-building`, and sends commands from Node. The test
+reaches the app that is running by its bundle id and never installs or
+launches it; `wear run`, `wear dev` and `simctl` do that. What the app prints
+(the script's errors, the mismatch line, the recorder's markers) is read from a
+file that an attached `simctl launch --console-pty` writes. The output of the xcodebuild runs is
+`agent.log` in the scratch folder, and the app's output is under `logs/`. A tap that finds no element saves a screenshot under `shots/`.
+
+## What is covered
+
+Each step prints `ok - <step> (<ms>): <evidence>`, `not ok - <step>: <reason>`
+or `skip - <step>: <reason>`, as the emulator check does, and a summary closes
+the output. The exit code is non-zero when a step failed.
+
+| Step                          | What it shows                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 starter app                 | `wear add watchos` and `wear run watchos` on the default starter; its first screen; a list row round-trips to JS and opens the detail screen, Back and Done return.                                                                                                                                                                                              |
+| probe app                     | The probe (`e2e/simulator/probe-app`) built and launched through the CLI.                                                                                                                                                                                                                                                                                        |
+| 18 entries                    | Two thousand awaited plugin calls are each answered; a promise rejection that no handler takes is reported and the app goes on; promise jobs that queue one another are stopped at the 10-second limit; a chain of promises is stopped at the heap budget, which QuickJS reports as an unhandled rejection, in the same process; the next tap counts after each. |
+| 19 keys                       | Twelve keyed rows scrolled to the tenth show it, not the first, after the app leaves the front, its process ends and it is launched again; after a row is inserted at the top, a keyed row keeps its tap count and a tap reaches its own handler.                                                                                                                |
+| 20 mismatch                   | A second project whose script sends a render of another schema version: the shell shows the mismatch sentence, logs it once, and leaves the plugin call after it unanswered.                                                                                                                                                                                     |
+| 17 measure build              | `wear build watchos --measure` installed on the simulator: the recorder's `[wear perf]` lines are printed. Skipped with the reason when the build prints none.                                                                                                                                                                                                   |
+| 5 `wear dev --target watchos` | The server reports a reload sent to the connected session; a source edit reloads the app without a rebuild, in the same process; an error thrown in a handler is mapped to `app/app.js:<line>` in the terminal; an edit while the second screen shows reloads onto that screen; with the server stopped, a launch after the process ended restores it.           |
+| 22 recording                  | `wear dev --target watchos --record` on the starter: a list row is opened and left, the app leaves the front, and the folder under `.wear/recordings/` has the QuickJS header and entries without a gap; `wear replay` of it under Node exits 0 with no difference.                                                                                              |
+
+Not covered, and listed as such at the end of the output: Health and
+motion (they need a physical watch), push through APNs (a signed
+app and a device token), the phone-link plugin (a paired iPhone), the Digital
+Crown and Double Tap hardware, haptics and wrist sensors, and Sign in with Apple
+and App Attest. The generated UI tests (`xcodebuild test` of the project) are
+not run by this check, because a second test session would replace the app
+under the first.
