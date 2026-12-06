@@ -59,6 +59,25 @@ fun wearHostAllowed(host: String, allow: List<String>): Boolean {
 }
 
 /**
+ * Applies a render on the main thread and acknowledges it there. [post] hands
+ * a task to the main thread. [apply] runs only while [current] holds (the
+ * script that rendered has not been replaced), and [acknowledge] runs after
+ * it, also when the render was dropped, so the script's call returns once the
+ * payload is applied or discarded.
+ */
+fun wearApplyOnMain(
+  post: (() -> Unit) -> Unit,
+  current: () -> Boolean,
+  apply: () -> Unit,
+  acknowledge: () -> Unit,
+) {
+  post {
+    if (current()) apply()
+    acknowledge()
+  }
+}
+
+/**
  * What reaches logcat. Text a script provides (console output, the messages of
  * its errors) is logged by a debuggable build only; a release build logs that
  * an evaluation failed and where, and no console output.

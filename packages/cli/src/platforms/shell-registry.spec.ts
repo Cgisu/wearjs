@@ -128,7 +128,9 @@ describe('the registration API of the shells', () => {
     expect(swift.indexOf('    registerAppPlugins(self)\n')).toBeGreaterThan(
       swift.indexOf('    registerWearPlugins(self)\n'),
     )
-    expect(text(watchos, 'WearApp.swift')).toContain('  init() {\n    launchWearPlugins()\n')
+    expect(text(watchos, 'WearApp.swift')).toContain(
+      '  init() {\n    WearPerf.launch()\n    launchWearPlugins()\n',
+    )
     const wearos = generate('wearos')
     expect(text(wearos, 'WearPlugins.kt')).toContain('internal fun registerWearPlugins(')
     const kotlin = text(wearos, 'WearRuntime.kt')

@@ -25,6 +25,13 @@ export const renderTreeSwift = renderNativeFile('watchos/Sources/RenderTree.swif
 
 export const renderModelSwift = readNativeFile('watchos/Sources/RenderModel.swift')
 
+/**
+ * The signposts of the start and of the round trips (`WearPerf`), compiled
+ * into every build. Foundation and os only, so the interval tests also run
+ * for macOS.
+ */
+export const wearPerfSwift = readNativeFile('watchos/Sources/WearPerf.swift')
+
 export const appPluginsSwift = readNativeFile('watchos/Native/AppPlugins.swift')
 
 /**

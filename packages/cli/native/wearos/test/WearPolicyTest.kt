@@ -159,4 +159,31 @@ class WearPolicyTest {
     assertEquals("js error: $report", WearLogPolicy.unhandledRejection(true, report))
     assertEquals("js error: unhandled promise rejection", WearLogPolicy.unhandledRejection(false, report))
   }
+
+  @Test
+  fun aRenderIsAcknowledgedOnlyAfterItIsApplied() {
+    val steps = mutableListOf<String>()
+    var main: (() -> Unit)? = null
+    wearApplyOnMain(
+      post = { task -> main = task },
+      current = { true },
+      apply = { steps.add("applied") },
+      acknowledge = { steps.add("acknowledged") },
+    )
+    assertEquals(emptyList<String>(), steps)
+    main!!.invoke()
+    assertEquals(listOf("applied", "acknowledged"), steps)
+  }
+
+  @Test
+  fun aRenderOfAReplacedScriptIsDroppedAndStillAcknowledged() {
+    val steps = mutableListOf<String>()
+    wearApplyOnMain(
+      post = { task -> task() },
+      current = { false },
+      apply = { steps.add("applied") },
+      acknowledge = { steps.add("acknowledged") },
+    )
+    assertEquals(listOf("acknowledged"), steps)
+  }
 }

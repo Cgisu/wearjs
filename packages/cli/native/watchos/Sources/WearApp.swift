@@ -7,6 +7,7 @@ struct WearShellApp: App {
   /// the app delegate receives anything: the plugins add their hooks to
   /// WearAppEvents (launchWearPlugins, Sources/WearPlugins.swift).
   init() {
+    WearPerf.launch()
     launchWearPlugins()
   }
 

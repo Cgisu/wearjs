@@ -53,6 +53,9 @@ final class RenderModel: ObservableObject {
       }
       pendingBacks = 0
     }
+    // Marked before the publish: an observer of `payload` may send an action,
+    // which belongs to the next render.
+    WearPerf.renderApplied()
     payload = incoming
     scroll.forget(levelsAbove: depth)
     levels = RenderPayload.cacheLevels(levels, incoming)
@@ -85,6 +88,7 @@ final class RenderModel: ObservableObject {
 
   /// The app's phase changed: "active", "inactive" or "background".
   func reportPhase(_ phase: String) {
+    WearPerf.phase(phase)
     self.phase = phase
     runtime?.reportPhase(phase)
   }

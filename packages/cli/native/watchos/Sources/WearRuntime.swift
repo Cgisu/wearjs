@@ -197,6 +197,7 @@ final class WearRuntime {
     jsQueue.async { [self] in
       engine = wear_engine_new()
       loadBundledScript(name: "bootstrap", subdirectory: nil)
+      WearPerf.engineReady()
 #if DEBUG
       // Gives the developer-tools hook its transport; only when a channel exists.
       if devChannel != nil {
@@ -207,6 +208,7 @@ final class WearRuntime {
       if !loadBundledScript(name: "app", subdirectory: "app") {
         print("[wear] no app/app.js in the bundle — run \"wear sync\"")
       }
+      WearPerf.bundleLoaded()
     }
   }
 
@@ -528,6 +530,7 @@ final class WearRuntime {
 
   /// Forward a UI action (tap/select/back) into the JS app.
   func sendAction(handlerId: String, value: String?, renderId: Int? = nil) {
+    WearPerf.actionSent()
     var action: [String: Any] = ["handlerId": handlerId]
     if let value = value {
       action["value"] = value
@@ -742,6 +745,7 @@ final class WearRuntime {
       }
       // The script that rendered; a render of a replaced script is not drawn.
       let generation = self?.generation
+      let applying = WearPerf.begin(.renderApply)
       do {
         // A payload of another schema version that does not decode arrives
         // as an empty payload of its version.
@@ -751,6 +755,7 @@ final class WearRuntime {
         // and no later bridge request of this script is served.
         guard payload.matchesSchema else {
           self?.handleIncompatible(protocol: "schema", scriptVersion: String(payload.version))
+          WearPerf.end(applying)
           complete(.ok)
           return
         }
@@ -758,9 +763,11 @@ final class WearRuntime {
           if let self = self, self.generation == generation {
             self.model.apply(payload)
           }
+          WearPerf.end(applying)
           complete(.ok)
         }
       } catch {
+        WearPerf.end(applying)
         complete(.fail(.invalidArgument, "invalid render payload: \(error.localizedDescription)"))
       }
     }

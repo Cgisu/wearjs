@@ -222,6 +222,9 @@ do {
   print("[host sync] \(ran)")
 }
 
+// The intervals the shell marks, in the order they are begun and ended.
+WearPerf.observer = { interval, event, _ in print("[host perf] \(interval.rawValue) \(event)") }
+WearPerf.launch()
 model.startRuntimeIfNeeded()
 model.reportPhase("active")
 dispatchMain()
@@ -455,6 +458,7 @@ const SWIFT_SOURCES = [
   'WearBridgeTypes.swift',
   'WearGenerated.swift',
   'WearSnapshot.swift',
+  'WearPerf.swift',
   'WearDevChannel.swift',
   'WearShellFingerprint.swift',
   'AppPlugins.swift',
@@ -774,6 +778,44 @@ describe('watchos runtime executed on the host', () => {
       last: '[host] exit 0',
     })
     expect(renders().map(payload => payload.title)).toEqual(['start', 'tapped', 'timer', 'done'])
+  })
+
+  runIt(named('marks the start, each render and the action that the first render answers'), () => {
+    const marks = host.lines
+      .filter(line => line.startsWith('[host perf] '))
+      .map(line => line.slice('[host perf] '.length))
+    // The start sequence: each interval begins and ends once. The app renders
+    // while its bundle is evaluated, so whether the first render is applied
+    // before or after the bundle's end is not fixed.
+    const start = marks.filter(mark => mark.startsWith('start.'))
+    expect([...start].sort()).toEqual(
+      [
+        'start.bundle begin',
+        'start.bundle end',
+        'start.cold begin',
+        'start.cold end',
+        'start.engine begin',
+        'start.engine end',
+        'start.firstRender begin',
+        'start.firstRender end',
+      ].sort(),
+    )
+    const at = (mark: string): number => start.indexOf(mark)
+    expect(start[0]).toBe('start.cold begin')
+    expect(at('start.engine end')).toBeLessThan(at('start.bundle begin'))
+    expect(at('start.bundle end')).toBeLessThan(at('start.firstRender begin'))
+    expect(at('start.firstRender begin')).toBeLessThan(at('start.firstRender end'))
+    const rendered = renders().length
+    // Every render is marked from its arrival to its application, and ended.
+    expect(marks.filter(mark => mark === 'render.apply begin')).toHaveLength(rendered)
+    expect(marks.filter(mark => mark === 'render.apply end')).toHaveLength(rendered)
+    // The tap on "Start" is an action, and the render it causes ends it.
+    expect(marks.filter(mark => mark.startsWith('action.roundTrip'))).toEqual([
+      'action.roundTrip begin',
+      'action.roundTrip end',
+    ])
+    // The markers carry names and ids only: nothing the script printed.
+    expect(marks.every(mark => /^[a-zA-Z.]+ (begin|end|abandon)$/.test(mark))).toBe(true)
   })
 
   // A debug build stops the process when a block handed to the JS thread's

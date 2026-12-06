@@ -258,6 +258,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- Wear OS: the shell completes `Ui.render` after the payload has been
+  applied on the main thread, as the watchOS shell does, and also when the
+  render belongs to a script that a reload replaced. The call used to
+  return as soon as the apply was posted.
 - `@wearjs/cli` ships a `testing/` folder: the scripted shell of the
   conformance runs (`driver.js`) and the harnesses that run it in QuickJS
   (`quickjs/harness.c`) and in Rhino (`rhino/WearConformanceTest.kt`) move
@@ -541,6 +545,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 - A project made by `create-wear` ignores `/.wear/`, where `wear dev --record`
   writes its recordings, in its `.gitignore`. The line is anchored, so the
   `.wear/generated.json` of each generated shell is still tracked.
+- The watchOS and Wear OS shells mark the start and the round trips in every
+  build. The watchOS shell begins and ends signposts of the subsystem
+  `wearjs.shell`, category `perf`, named `start.cold`, `start.engine`,
+  `start.bundle`, `start.firstRender`, `render.apply` and `action.roundTrip`,
+  which Instruments shows. The Wear OS activity reports itself fully drawn
+  when the first render has been applied, and the system logs that as
+  `Fully drawn`. The markers carry names and times only, never script text
+  or payload content.
 - `wear replay [recording]` runs a recording of `wear dev --record` again
   under Node: the stored `bootstrap.js` and the lowered `app.js` that the
   watch ran, each entry with the arguments, clock values and random draws it

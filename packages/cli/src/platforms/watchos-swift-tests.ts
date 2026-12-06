@@ -89,3 +89,6 @@ ${IMAGE_SRC_CASES.accepted.map(src => `    ${swiftLiteral(src)},\n`).join('')}  
 ${IMAGE_SRC_CASES.rejected.map(src => `    ${swiftLiteral(src)},\n`).join('')}  ]
 }
 `
+
+/** Unit tests for the intervals of `WearPerf`; the test target compiles Sources/WearPerf.swift in. */
+export const wearPerfTestsSwift = readNativeFile('watchos/UnitTests/WearPerfTests.swift')

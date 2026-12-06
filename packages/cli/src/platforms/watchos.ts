@@ -25,6 +25,7 @@ import {
   renderTreeSwift,
   renderTreeViewSwift,
   wearAppSwiftFor,
+  wearPerfSwift,
   wearRuntimeSwift,
   wearSnapshotSwift,
 } from './watchos-swift'
@@ -32,6 +33,7 @@ import {
   renderInteractionUITestsSwift,
   renderTreeCasesSwift,
   renderTreeDecodeTestsSwift,
+  wearPerfTestsSwift,
 } from './watchos-swift-tests'
 import { wearIconTableSwift } from './icon-table'
 import { wearBridgeTypesSwift, wearPolicySwift, wearPolicyTestsSwift } from './watchos-policy'
@@ -514,6 +516,7 @@ ${team}  # The render-tree decoder tests. They compile the decoder in rather tha
       - Sources/WearPolicy.swift
       - Sources/WearBridgeTypes.swift
       - Sources/WearGenerated.swift
+      - Sources/WearPerf.swift
     dependencies:
       - target: ${name}
     settings:
@@ -728,6 +731,7 @@ export const watchosPlatform: PlatformDefinition = {
           content: wearRuntimeSwift(),
         },
         { path: 'Sources/WearSnapshot.swift', content: wearSnapshotSwift },
+        { path: 'Sources/WearPerf.swift', content: wearPerfSwift },
         // The enabled plugins' sources, and the files of the host features they
         // ask for; `wear sync` deletes them when a capability is turned off again.
         ...pluginFiles(ctx),
@@ -768,6 +772,7 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'UnitTests/RenderTreeDecodeTests.swift', content: renderTreeDecodeTestsSwift },
         { path: 'UnitTests/RenderTreeCases.swift', content: renderTreeCasesSwift() },
         { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
+        { path: 'UnitTests/WearPerfTests.swift', content: wearPerfTestsSwift },
         ...quickjsFiles(),
         ...assetFiles(ctx, 'app'),
         {

@@ -111,13 +111,17 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
           } else if (payload != null) {
             // A render of a script that has been replaced is not drawn.
             val renderer = generation
-            mainHandler.post {
-              if (renderer == generation) {
+            // Acknowledged once the payload is applied, as on watchOS, so the
+            // time the script sees for Ui.render means the same as on watchOS.
+            wearApplyOnMain(
+              post = { task -> mainHandler.post { task() } },
+              current = { renderer == generation },
+              apply = {
                 model.update(payload)
-                logFirstRender()
-              }
-            }
-            complete(WearResult.ok)
+                firstRenderApplied()
+              },
+              acknowledge = { complete(WearResult.ok) },
+            )
           } else {
             complete(WearResult.fail(WearErrorCode.INVALID_ARGUMENT, "invalid render payload"))
           }
@@ -291,12 +295,22 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   /** Main thread only: whether this process has drawn a render yet. */
   private var firstRenderLogged = false
 
-  /** Logs, in a debuggable build, how long after the process started the first render was handed to Compose. */
-  private fun logFirstRender() {
+  /**
+   * Set by MainActivity: runs once, when the first render has been handed to
+   * Compose (the activity reports that it is fully drawn). Cleared on shutdown.
+   */
+  @Volatile internal var onFirstRender: (() -> Unit)? = null
+
+  /**
+   * A render was applied. The first one logs, in a debuggable build, how long
+   * after the process started it was handed to Compose, and runs [onFirstRender].
+   */
+  private fun firstRenderApplied() {
     if (firstRenderLogged) return
     firstRenderLogged = true
     val elapsed = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
     WearLogPolicy.firstRender(debuggable, elapsed)?.let { android.util.Log.i("wear", it) }
+    onFirstRender?.invoke()
   }
 
   /** The application id, which a development channel reports as the app's identity. */
@@ -383,6 +397,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
     for (hook in shutdownHooks) hook()
     activity = null
     permissionPrompt = null
+    onFirstRender = null
 
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()

@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
     // over below and cleared again in WearRuntime.shutdown.
     runtime = WearRuntime(applicationContext, model)
     runtime.activity = this
+    // The system logs the time from the launch to this point as "Fully drawn"
+    // (developer.android.com/topic/performance/vitals/launch-time).
+    runtime.onFirstRender = { reportFullyDrawn() }
     runtime.permissionPrompt = { names, done ->
       permissionWaiting.add(done)
       permissionLauncher.launch(names)

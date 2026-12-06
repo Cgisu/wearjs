@@ -1282,7 +1282,9 @@ describe('the generated shells: reload exists in debug code only', () => {
     expect(runtime).toContain(
       'callGlobal("__wearNativeResponse", wearResponseArgs(callbackId, result), owner)',
     )
-    expect(runtime).toMatch(/if \(renderer == generation\) \{\s+model\.update\(payload\)/)
+    expect(runtime).toMatch(
+      /current = \{ renderer == generation \},\s+apply = \{\s+model\.update\(payload\)/,
+    )
   })
 
   it('sends the loaded build in the hello from debug code only', () => {

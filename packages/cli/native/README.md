@@ -12,9 +12,9 @@ installed.
 
 | Folder | Contents | Generated as |
 | ------ | -------- | ------------ |
-| `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, development channel, the C shim, the file that compiles the vendored engine (`WearQuickJS.c`) and the bridging header | `Sources/` |
+| `watchos/Sources/` | app entry, runtime, bridge result types, render model and view, policy, snapshot, the interval markers (`WearPerf.swift`), development channel, the C shim, the file that compiles the vendored engine (`WearQuickJS.c`) and the bridging header | `Sources/` |
 | `watchos/Native/`, `watchos/UITests/` | the app-owned plugin file and interaction test, written once | `Native/`, `UITests/` |
-| `watchos/UnitTests/` | decoder and policy tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
+| `watchos/UnitTests/` | decoder, policy and interval tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift`, `WearPerf.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |
 | `wearos/main/` | activity, runtime, the Rhino engine wrapper (`WearEngine.kt`), bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
