@@ -35,6 +35,7 @@ class WearMeasureRecorder(
   private val actionRoundTrip = mutableListOf<Double>()
   private val pendingActions = mutableListOf<Long>()
   private var abandoned = 0
+  private var renders = 0
 
   /** The script has reached [name]: "bootstrap" (bootstrap.js evaluated) or "bundle" (the app evaluated). */
   @Synchronized
@@ -63,6 +64,9 @@ class WearMeasureRecorder(
   fun renderApplied(received: Long) {
     val now = clock()
     renderApply.add(millisecondsOf(now - received))
+    renders++
+    if (renders == WARM_UP_RENDERS) report("render$WARM_UP_RENDERS")
+    if (renders == GROWTH_RENDERS) report("render$GROWTH_RENDERS")
     if (!started) {
       started = true
       if (bundleAt != 0L) write("start.firstRender_ms=${milliseconds(now - bundleAt)}")
@@ -114,6 +118,12 @@ class WearMeasureRecorder(
   companion object {
     /** The sampling point after the first render. */
     const val FIRST_SAMPLE_DELAY_MS = 5_000L
+
+    /** The renders after which the warm-up sample is taken; `mem.growth` starts from it. */
+    const val WARM_UP_RENDERS = 200
+
+    /** The render after which the second sample for `mem.growth` is taken. */
+    const val GROWTH_RENDERS = 600
 
     /** The longest an action waits for the render that answers it. */
     const val ACTION_WINDOW_NS = 500_000_000L

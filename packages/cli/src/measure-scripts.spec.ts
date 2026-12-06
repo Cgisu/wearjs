@@ -74,6 +74,27 @@ describe('the lines of the measure build', () => {
   })
 })
 
+describe('mem.growth', () => {
+  it('is the footprint after render 600 minus the footprint after render 200', () => {
+    const text = [
+      '[wear perf] mem.footprint_kb=24800 at=first',
+      '[wear perf] mem.footprint_kb=28600 at=render200',
+      '[wear perf] mem.engine_kb=4000 at=render200',
+      '[wear perf] mem.footprint_kb=29400 at=render600',
+      '[wear perf] mem.footprint_kb=29500 at=end',
+    ].join('\n')
+    expect(parse.memGrowthKb(text)).toBe(800)
+  })
+
+  it('is undefined when a sample is missing, as on a run with fewer renders', () => {
+    const text = [
+      '[wear perf] mem.footprint_kb=24800 at=first',
+      '[wear perf] mem.footprint_kb=28600 at=render200',
+    ].join('\n')
+    expect(parse.memGrowthKb(text)).toBeUndefined()
+  })
+})
+
 describe('the lines of the sequence of taps', () => {
   const progress = (n: number, p50: number): string[] => [
     `[wear perf] render.apply_ms p50=1.${p50} p95=2.5 n=${n + 5} at=progress`,

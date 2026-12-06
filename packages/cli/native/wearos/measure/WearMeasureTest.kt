@@ -71,6 +71,14 @@ class WearMeasureTest {
   }
 
   @Test
+  fun theGrowthSamplesAreTakenAfterRender200AndRender600() {
+    val rig = Rig()
+    for (count in 1..650) rig.recorder.renderApplied(rig.recorder.renderReceived())
+    val lines = rig.lines.filter { it.startsWith("mem.footprint_kb=") }
+    assertEquals(listOf("mem.footprint_kb=40000 at=render200", "mem.footprint_kb=40000 at=render600"), lines)
+  }
+
+  @Test
   fun theSummariesComeWhenTheAppGoesToTheBackgroundAndStartOver() {
     val rig = Rig()
     for (duration in 1..10) {

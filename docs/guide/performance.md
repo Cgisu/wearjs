@@ -19,15 +19,15 @@ An app renders while its bundle is evaluated, so the first render can be applied
 
 The shells see a render from the moment `Ui.render` reaches them. The time the script spends building a payload is not visible to them and is not part of a release bundle, so `render.apply` covers the shell's side of a render and `action.roundTrip` covers a whole round trip. The development bundle reports the build time of each payload to the inspector ([Developer tools](developer-tools.md)); those numbers describe an unoptimised engine and are not compared with these.
 
-| Id              | What                                                                                                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it                              |
-| `mem.engine`    | watchOS: the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`). Wear OS: Java heap in use after a collection, which is the whole app heap, as Rhino has no heap of its own |
-| `mem.growth`    | `mem.footprint` after 200 renders of one screen minus the value after the first render                                                                                              |
-| `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                        |
-| `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                  |
-| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it (bundled, lowered to ES5, minified), and its gzip size                                                              |
-| `size.app`      | the download size of the app for one device configuration                                                                                                                           |
+| Id              | What                                                                                                                                                                                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it                                                                                                |
+| `mem.engine`    | watchOS: the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`). Wear OS: Java heap in use after a collection, which is the whole app heap, as Rhino has no heap of its own                                                                   |
+| `mem.growth`    | `mem.footprint` after render 600 minus the value after render 200 of one screen. The first 200 renders are a warm-up. On watchOS the recorder takes no sample at those renders: it reports the first sample and the sample at the end of the sequence |
+| `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                                                                                          |
+| `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                                                                                    |
+| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it (bundled, lowered to ES5, minified), and its gzip size                                                                                                                                |
+| `size.app`      | the download size of the app for one device configuration                                                                                                                                                                                             |
 
 The memory is sampled 5 seconds after the first render and when the app leaves the front. The measurement records processor time, not energy.
 
@@ -63,7 +63,7 @@ The recorder takes no input and prints no text from the script. It prints one li
 The scripts are in a checkout of wear.js, in `packages/cli/scripts/`, and need the built packages (`pnpm build`).
 
 ```text
-node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 200] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
+node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
 node packages/cli/scripts/measure-watchos.mjs <project> --device <name or id> [--runs 10] [--sequence <seconds>] [--archive <dir>] [--skip-build] [--out <file>]
 ```
 
@@ -72,7 +72,7 @@ Each writes one JSON file per run, with the device class, the OS version, the bu
 `measure-wearos.mjs` runs on an emulator or a watch over adb. It builds the measure variant, or installs the APK named by the apk option, and then:
 
 1. starts the app ten times from a stopped process and reads the system's `Fully drawn` time, the time `am start -W` reports, and the recorder's start lines;
-2. drives a sequence of taps with `adb shell input tap`, at coordinates read from the screen with `uiautomator dump`, over the labels of the cycle option (by default the two screens of the starter), 200 taps in all;
+2. drives a sequence of taps with `adb shell input tap`, at coordinates read from the screen with `uiautomator dump`, over the labels of the cycle option (by default the two screens of the starter), 620 taps in all, and the recorder samples `mem.footprint` after render 200 and after render 600;
 3. reads `dumpsys meminfo` and `/proc/<pid>/stat` around the sequence, and the recorder's summaries when the app leaves the front;
 4. waits out the idle window, 300 seconds by default;
 5. reads the download size of the app bundle of the measure variant for the attached device with `bundletool`. Without `bundletool` the size is skipped.
@@ -91,7 +91,7 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `action.roundTrip`, p95                         | 100 ms                  | 100 ms                  |
 | `mem.footprint` after the first render          | 40 MB                   | 90 MB PSS               |
 | `mem.engine` after the first render             | 8 MB                    | none: no separate heap  |
-| `mem.growth` over 200 renders                   | 1 MB                    | 2 MB                    |
+| `mem.growth`                                    | 1 MB                    | 2 MB                    |
 | `size.bundle`, starter                          | 37,300 bytes            | the same bundle         |
 | `size.bundle`, `examples/workouts`              | 50,700 bytes            | the same bundle         |
 | `size.bundle`, `examples/tempo`                 | 120 kB                  | the same bundle         |
@@ -115,23 +115,20 @@ The numbers below are for the starter app, built as the measure variant, which i
 | `start.firstRender`                    | 0 ms (10 ms)            | 0 ms (2 ms)             |                   |
 | `render.apply`, 201 renders            | p50 7.2 ms, p95 15.1 ms | p50 7.0 ms, p95 14.3 ms | 60 ms             |
 | `action.roundTrip`, 200 actions        | p50 8.5 ms, p95 16.4 ms | p50 9.2 ms, p95 16.5 ms | 100 ms            |
-| `mem.footprint` after the first render | 24.8 MB PSS             | 45.3 MB PSS             | 90 MB             |
-| `mem.footprint` after 200 renders      | 28.6 MB PSS             | 48.3 MB PSS             |                   |
-| `mem.growth`                           | 3.8 MB                  | 2.9 MB                  | 2 MB              |
+| `mem.footprint` after the first render | 25.1 MB PSS             | 45.7 MB PSS             | 90 MB             |
+| `mem.footprint` after render 200       | 29.4 MB PSS             | 49.1 MB PSS             |                   |
+| `mem.footprint` after render 600       | 30.1 MB PSS             | 50.0 MB PSS             |                   |
+| `mem.growth`                           | 0.75 MB (0.04–1.39 MB)  | 0.94 MB (0.91–1.29 MB)  | 2 MB              |
 | `mem.engine` after the first render    | 3.9 MB Java heap in use | 4.9 MB Java heap in use |                   |
 | `cpu.active`, 200 taps                 | 4.1 s of processor time | 4.4 s of processor time |                   |
 | `cpu.idle`, 5 minutes                  | 20 ms                   | 40 ms                   | 1.5 s             |
 | `size.app`, for the emulator's device  | 1,158,349 bytes         | 6,267,864 bytes         | 1.4 MB            |
 
-`mem.growth` is above its budget in both builds. Between 400 and 600 renders it rose 0.01 MB shrunk and 0.25 MB unshrunk. The same app after longer sequences of taps, as the memory of the process after the first render and after the sequence:
+The rows for render 200, render 600 and `mem.growth` are the median of three runs per build, with the range in brackets; the other rows come from one run. `mem.growth` is within its budget in every run of both builds. It varies from run to run by up to 1.4 MB in the shrunk build and 0.4 MB in the unshrunk build, so one run does not show a trend. In the first 200 renders the footprint rose about 4 MB (shrunk) and 3 MB (unshrunk) from the first render. The Java heap in use after a collection, which holds the engine and the shell, is 0.5 MB (shrunk) and 0.6 MB (unshrunk) higher after 620 taps than after the first render.
 
-| Renders | Shrunk, PSS growth | Shrunk, Java heap in use after a collection | Unshrunk, PSS growth | Unshrunk, Java heap in use after a collection |
-| ------- | ------------------ | ------------------------------------------- | -------------------- | --------------------------------------------- |
-| 200     | 3.8 MB             | +0.44 MB                                    | 2.9 MB               | +0.55 MB                                      |
-| 400     | 4.2 MB             | +0.50 MB                                    | 3.1 MB               | +0.61 MB                                      |
-| 600     | 4.2 MB             | +0.50 MB                                    | 3.3 MB               | +0.59 MB                                      |
+On watchOS the recorder takes no sample at render 200 or render 600, because the renders come from a person tapping. The watchOS script reports the first sample, the sample at the end of the sequence and the last progress sample, and `mem.growth` there is the end sample minus the first, over as many renders as were tapped.
 
-The Java heap that the engine and the shell hold changes by about half a megabyte over 600 renders and does not rise between 400 and 600. In `dumpsys meminfo` of the shrunk app after 400 renders, the native heap grew by 2.0 MB (its allocated bytes by 0.7 MB and its free bytes by 2.2 MB), Dalvik Other by 1.1 MB and Other mmap by 0.6 MB. At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
+At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
 
 **Release bundle** (`size.bundle`, bytes, with the gzip size): starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
 

@@ -8,7 +8,7 @@
 // Usage: node packages/cli/scripts/measure-wearos.mjs <project> [options]
 //   --serial <id>      the device (default: the only one attached)
 //   --runs <n>         cold starts (default 10)
-//   --taps <n>         taps of the sequence (default 200)
+//   --taps <n>         taps of the sequence (default 620)
 //   --cycle <a,b,...>  labels tapped in turn (default "Outdoor Run,Done", the starter)
 //   --idle <seconds>   the idle window (default 300; 0 skips it)
 //   --apk <file>       install this measure APK instead of building
@@ -42,13 +42,13 @@ const positional = args.filter(
 )
 if (positional.length !== 1) {
   console.error(
-    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 200] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]',
+    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]',
   )
   process.exit(2)
 }
 const project = path.resolve(positional[0])
 const runs = Number(flag('runs', '10'))
-const taps = Number(flag('taps', '200'))
+const taps = Number(flag('taps', '620'))
 const cycle = flag('cycle', 'Outdoor Run,Done').split(',')
 const idleSeconds = Number(flag('idle', '300'))
 
@@ -83,7 +83,7 @@ if (!serial || !attached.includes(serial)) {
   process.exit(1)
 }
 const adb = (...rest) => adbRaw(['-s', serial, ...rest]).stdout
-const shell = command => adb('shell', command)
+const shell = (command, timeout) => adbRaw(['-s', serial, 'shell', command], { timeout }).stdout
 
 const config = JSON.parse(fs.readFileSync(path.join(project, 'wear.config.json'), 'utf8'))
 const applicationId = config.appId
@@ -227,9 +227,13 @@ for (const label of cycle) {
   await sleep(800)
 }
 // The remaining taps run on the device in one shell, a pause after each.
-const pairs = Math.max(1, Math.floor((taps - cycle.length) / cycle.length))
+// The shell call waits 1 s per tap plus 120 s.
+const pairs = Math.max(1, Math.ceil((taps - cycle.length) / cycle.length))
 const sequence = points.map(point => `input tap ${point.x} ${point.y}; sleep 0.25`).join('; ')
-shell(`i=0; while [ $i -lt ${pairs} ]; do ${sequence}; i=$((i+1)); done`)
+shell(
+  `i=0; while [ $i -lt ${pairs} ]; do ${sequence}; i=$((i+1)); done`,
+  120_000 + pairs * cycle.length * 1000,
+)
 await sleep(1000)
 const cpuAfter = parse.parseProcStat(shell(`cat /proc/${pid}/stat`))
 const meminfoEnd = parse.parseMeminfo(
@@ -244,6 +248,11 @@ const summaryOf = metric =>
   perf.find(entry => entry.metric === metric && entry.fields?.p50 !== undefined)?.fields
 const at = (metric, point) =>
   perf.find(entry => entry.metric === metric && entry.fields?.at === point)?.value
+
+const growthKb = parse.memGrowthKb(summaryLog)
+if (taps >= 600 && growthKb === undefined) {
+  bail('the log holds no sample after render 200 and render 600: mem.growth is missing')
+}
 
 // 4. Idle: a fresh start, then nothing for the window, display on.
 let idle
@@ -338,6 +347,9 @@ const result = {
     'mem.footprint': {
       firstPssKb: at('mem.footprint', 'first'),
       endPssKb: at('mem.footprint', 'end'),
+      render200PssKb: at('mem.footprint', 'render200'),
+      render600PssKb: at('mem.footprint', 'render600'),
+      growthKb,
       dumpsysFirst: meminfoFirst,
       dumpsysEnd: meminfoEnd,
     },

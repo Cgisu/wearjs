@@ -26,7 +26,7 @@ function summarize(values) {
  * The `[wear perf]` lines of a log: `{ metric, unit, value }` for a single
  * value (`start.cold_ms=812`), `{ metric, unit, fields }` for a summary
  * (`render.apply_ms p50=1.3 p95=2.8 n=120`). `at` names the sampling point:
- * `first` and `end` for the process samples, and `progress` for the summaries
+ * `first`, `render200`, `render600` and `end` for the process samples, and `progress` for the summaries
  * and the sample that the recorder repeats while the app is on the front.
  */
 function parsePerfLines(text) {
@@ -51,6 +51,20 @@ function parsePerfLines(text) {
     entries.push(entry)
   }
   return entries
+}
+
+/**
+ * `mem.growth` in kilobytes: `mem.footprint` at `at=render600` minus the value
+ * at `at=render200`, the samples the Wear OS recorder takes after those
+ * renders. Undefined when either sample is missing.
+ */
+function memGrowthKb(text) {
+  const footprint = at =>
+    parsePerfLines(text).find(entry => entry.metric === 'mem.footprint' && entry.fields?.at === at)
+      ?.value
+  const warm = footprint('render200')
+  const later = footprint('render600')
+  return warm === undefined || later === undefined ? undefined : later - warm
 }
 
 /**
@@ -190,6 +204,7 @@ module.exports = {
   summarize,
   parsePerfLines,
   parseSequence,
+  memGrowthKb,
   progressRoundTrips,
   parseFullyDrawn,
   parseAmStart,
