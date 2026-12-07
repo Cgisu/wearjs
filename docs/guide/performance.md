@@ -104,31 +104,35 @@ The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.t
 
 The numbers below are for the starter app, built as the measure variant, which is shrunk with R8 under the keep rules of the release build ([Shipping](shipping.md)). The unshrunk column is the same app with code and resource shrinking off, measured the same way. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.
 
-**Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64, Rhino):
+**Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64, QuickJS):
 
-| Metric                                 | Measured                | Unshrunk                | Budget on a watch |
-| -------------------------------------- | ----------------------- | ----------------------- | ----------------- |
-| `start.cold`                           | 143 ms (308 ms)         | 223 ms (271 ms)         | 2.0 s             |
-| `Fully drawn`, as the system logs it   | 183 ms (362 ms)         | 267 ms (328 ms)         |                   |
-| `start.engine`                         | 76 ms (112 ms)          | 139 ms (156 ms)         |                   |
-| `start.bundle`                         | 68 ms (196 ms)          | 86 ms (132 ms)          |                   |
-| `start.firstRender`                    | 0 ms (10 ms)            | 0 ms (2 ms)             |                   |
-| `render.apply`, 201 renders            | p50 7.2 ms, p95 15.1 ms | p50 7.0 ms, p95 14.3 ms | 60 ms             |
-| `action.roundTrip`, 200 actions        | p50 8.5 ms, p95 16.4 ms | p50 9.2 ms, p95 16.5 ms | 100 ms            |
-| `mem.footprint` after the first render | 25.1 MB PSS             | 45.7 MB PSS             | 90 MB             |
-| `mem.footprint` after render 200       | 29.4 MB PSS             | 49.1 MB PSS             |                   |
-| `mem.footprint` after render 600       | 30.1 MB PSS             | 50.0 MB PSS             |                   |
-| `mem.growth`                           | 0.75 MB (0.04–1.39 MB)  | 0.94 MB (0.91–1.29 MB)  | 2 MB              |
-| `mem.engine` after the first render    | 3.9 MB Java heap in use | 4.9 MB Java heap in use |                   |
-| `cpu.active`, 200 taps                 | 4.1 s of processor time | 4.4 s of processor time |                   |
-| `cpu.idle`, 5 minutes                  | 20 ms                   | 40 ms                   | 1.5 s             |
-| `size.app`, for the emulator's device  | 1,158,349 bytes         | 6,267,864 bytes         | 1.4 MB            |
+| Metric                                 | Measured                      | Unshrunk                      | Budget on a watch |
+| -------------------------------------- | ----------------------------- | ----------------------------- | ----------------- |
+| `start.cold`                           | 108 ms (168 ms)               | 187 ms (204 ms)               | 2.0 s             |
+| `Fully drawn`, as the system logs it   | 155 ms (289 ms)               | 229 ms (312 ms)               |                   |
+| `start.engine`                         | 58 ms (104 ms)                | 99 ms (117 ms)                |                   |
+| `start.bundle`                         | 3 ms (10 ms)                  | 3 ms (34 ms)                  |                   |
+| `start.firstRender`                    | 49 ms (58 ms)                 | 82 ms (88 ms)                 |                   |
+| `render.apply`, 621 renders            | p50 7.9 ms, p95 16.0 ms       | p50 8.5 ms, p95 16.0 ms       | 60 ms             |
+| `action.roundTrip`, 620 actions        | p50 8.4 ms, p95 16.6 ms       | p50 9.2 ms, p95 16.5 ms       | 100 ms            |
+| `mem.footprint` after the first render | 25.9 MB PSS                   | 46.0 MB PSS                   | 90 MB             |
+| `mem.footprint` after render 200       | 28.61 MB PSS (28.56 to 28.63) | 47.93 MB PSS (47.89 to 47.97) |                   |
+| `mem.footprint` after render 600       | 29.17 MB PSS (29.01 to 29.71) | 48.86 MB PSS (48.79 to 48.93) |                   |
+| `mem.growth`                           | 0.54 MB (0.39 to 1.15 MB)     | 0.96 MB (0.82 to 0.99 MB)     | 2 MB              |
+| `mem.engine` after the first render    | 0.21 MB in the QuickJS heap   | 0.21 MB in the QuickJS heap   |                   |
+| `cpu.active`, 620 taps                 | 10.1 s of processor time      | 10.9 s of processor time      |                   |
+| `cpu.idle`, 5 minutes                  | 40 ms                         | 50 ms                         | 1.5 s             |
+| `size.app`, for the emulator's device  | 1,250,673 bytes               | 6,041,096 bytes               | 1.4 MB            |
 
-The rows for render 200, render 600 and `mem.growth` are the median of three runs per build, with the range in brackets; the other rows come from one run. `mem.growth` is within its budget in every run of both builds. It varies from run to run by up to 1.4 MB in the shrunk build and 0.4 MB in the unshrunk build, so one run does not show a trend. In the first 200 renders the footprint rose about 4 MB (shrunk) and 3 MB (unshrunk) from the first render. The Java heap in use after a collection, which holds the engine and the shell, is 0.5 MB (shrunk) and 0.6 MB (unshrunk) higher after 620 taps than after the first render.
+The rows for render 200, render 600 and `mem.growth` are the median of three runs per build, with the range in brackets; `mem.growth` is the median of the three growths, not the difference of the two medians above it. The recorder collects the Java heap before those two samples; the collection took 12 to 29 ms on the thread that applies the render. The other rows come from one run of 620 taps without a collection before the samples. `cpu.active` covers 620 taps and is not comparable with a sequence of 200 taps. `mem.growth` is within its budget in each of the three runs with a collection, for both builds.
+
+Without a collection, `mem.growth` ranged from -1.34 to 3.52 MB (shrunk) and from -0.37 to 5.40 MB (unshrunk) in three runs, and the PSS of the Java heap read between 2.5 and 5.9 MB at the 16 points of a 2,000-tap run, so a footprint taken without a collection can differ by about 3 MB from one reading to the next. In two runs of 2,000 taps of the shrunk build, read every 50 to 200 taps, the footprint without the Java heap rose 3.2 to 3.5 MB in the first 50 taps and 1.7 to 1.9 MB up to tap 1,000, and did not rise after that (0.2 and -0.1 MB between tap 1,000 and tap 2,000). The QuickJS heap was 212 kB after the first render and 217 kB after render 200 and after render 600, in every run.
+
+On QuickJS the first render is applied after the bundle is evaluated, so `start.firstRender` is not 0 ms. The shrunk build starts in 108 ms against 187 ms for the unshrunk build; `start.engine` was 58 and 99 ms, and `start.firstRender` 49 and 82 ms. The two builds apply renders and answer actions at about the same speed. The shrunk build's download is 1,250,673 bytes, within its budget of 1.4 MB, and includes the engine's native library.
 
 On watchOS the recorder takes no sample at render 200 or render 600, because the renders come from a person tapping. The watchOS script reports the first sample, the sample at the end of the sequence and the last progress sample, and `mem.growth` there is the end sample minus the first, over as many renders as were tapped.
 
-At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
+At the first sample the shrunk app has 14.5 MB less of its APK mapped, 2.0 MB less native heap, 1.9 MB less Dalvik Other and 1.6 MB less Dalvik heap than the unshrunk app.
 
 **Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the watchOS shell and the Wear OS shell with QuickJS load: starter 23,242 (8,375), `examples/workouts` 28,497 (10,361), `examples/tempo` 76,533 (24,733). The ES5 form, which a Rhino shell loads: starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
 
