@@ -46,12 +46,22 @@ export function wear(dir, args, { timeout = 900_000, env } = {}) {
 export function createProject(
   scratch,
   name,
-  { appName, appId, probe = false, example, reuse = false, platform = 'wearos', source } = {},
+  {
+    appName,
+    appId,
+    probe = false,
+    example,
+    reuse = false,
+    platform = 'wearos',
+    source,
+    engine = DEFAULT_ENGINE,
+  } = {},
 ) {
   const dir = path.join(scratch, name)
   if (reuse && fs.existsSync(path.join(dir, SHELL_DIRS[platform]))) {
     listPlugins(dir)
-    if (probe) copyProbe(dir, probe)
+    if (probe) copyProbe(dir, probe, engine)
+    setEngine(dir, engine)
     return { ...describe(dir, platform), reused: true }
   }
   fs.rmSync(dir, { recursive: true, force: true })
@@ -63,10 +73,33 @@ export function createProject(
     fs.symlinkSync(path.join(repoRoot, from), path.join(scope, link), 'dir')
   }
   listPlugins(dir)
-  if (probe) copyProbe(dir, probe)
+  if (probe) copyProbe(dir, probe, engine)
   if (example) copyExample(dir, example)
   if (source) fs.copyFileSync(source, path.join(dir, 'app/app.js'))
+  setEngine(dir, engine)
   return describe(dir, platform)
+}
+
+/** The engine of the Wear OS shell when the check is not told another: the default of `wearos.engine`. */
+export const DEFAULT_ENGINE = 'quickjs'
+
+/** The engines `--engine` accepts. */
+export const ENGINES = ['quickjs', 'rhino']
+
+/**
+ * The engine of the Wear OS shell in the project's configuration. The default
+ * engine is left to the default of `wearos.engine`, so the check covers a
+ * project that sets nothing; `rhino` is written.
+ */
+function setEngine(dir, engine) {
+  const file = path.join(dir, 'wear.config.json')
+  const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const wearos = { ...config.wearos }
+  if (engine === DEFAULT_ENGINE) delete wearos.engine
+  else wearos.engine = engine
+  if (Object.keys(wearos).length > 0) config.wearos = wearos
+  else delete config.wearos
+  fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`)
 }
 
 /** An app of `examples/` in place of the starter: its sources and its configuration. */
@@ -100,17 +133,23 @@ function listPlugins(dir) {
 /**
  * The probe app and its configuration copied over the starter. `probe` is
  * `true` for the emulator's probe, which also gets the engine facts of the
- * conformance set that its engine screen compares with, or the folder of
- * another probe app.
+ * conformance set for `engine`, that its engine screen compares with (with a
+ * last entry that names the engine), or the folder of another probe app.
  */
-function copyProbe(dir, probe) {
+function copyProbe(dir, probe, engine) {
   const from = probe === true ? probeAppDir : probe
   fs.copyFileSync(path.join(from, 'wear.config.json'), path.join(dir, 'wear.config.json'))
   fs.copyFileSync(path.join(from, 'app/app.js'), path.join(dir, 'app/app.js'))
   if (probe === true) {
-    fs.copyFileSync(
-      path.join(repoRoot, 'packages/cli/conformance/expected/facts.rhino.json'),
+    const facts = JSON.parse(
+      fs.readFileSync(
+        path.join(repoRoot, `packages/cli/conformance/expected/facts.${engine}.json`),
+        'utf8',
+      ),
+    )
+    fs.writeFileSync(
       path.join(dir, 'app/engine-facts.json'),
+      `${JSON.stringify([...facts, { engine }], null, 2)}\n`,
     )
   }
 }

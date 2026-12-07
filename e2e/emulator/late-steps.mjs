@@ -239,6 +239,11 @@ export const LATE_STEPS = [
         `app/build/outputs/apk/${context.variant}/app-${context.variant}.apk`,
       )
       const bundle = path.join(projects.probe.shellDir, 'app/src/main/assets/app/app.js')
+      // mem.engine reads the engine's own heap with QuickJS, and the whole Java heap with Rhino.
+      measurements.engine =
+        context.engine === 'quickjs'
+          ? 'QuickJS (mem.engine is the bytes in its own heap)'
+          : 'Rhino (mem.engine is the Java heap in use after a collection)'
       measurements['cold start, am start -W TotalTime (ms)'] = total ? total[1] : 'n/a'
       measurements['cold start, process start to first render (ms)'] = marker[1]
       measurements['PSS after start (kB)'] = pssStart
@@ -411,8 +416,17 @@ export const LATE_STEPS = [
           .filter(line => line.startsWith('{"n":'))
         if (records.length < 5) throw new Error(`the recording has ${records.length} entries`)
         const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))
-        if (header.platform !== 'wearos' || header.engine !== 'rhino')
+        // The header names the engine; the script of QuickJS on Wear OS is not lowered and says so.
+        const stage1 = context.engine === 'quickjs'
+        if (
+          header.platform !== 'wearos' ||
+          header.engine !== context.engine ||
+          (header.form === 'stage1') !== stage1
+        )
           throw new Error(`unexpected header: ${JSON.stringify(header)}`)
+        // A script that is not lowered has no stage-one file: app.js is that script.
+        if (fs.existsSync(path.join(folder, 'app.stage1.js')) === stage1)
+          throw new Error(`app.stage1.js ${stage1 ? 'is' : 'is not'} in the recording`)
         if (fs.readFileSync(path.join(folder, 'records.jsonl'), 'utf8').includes('{"gap"'))
           throw new Error('the recording has a gap')
         // The replay exits 0 only without a difference: the CLI throws otherwise.

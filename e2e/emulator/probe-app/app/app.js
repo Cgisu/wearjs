@@ -19,6 +19,9 @@ import { Speech } from '@wearjs/plugin-speech'
 import { SignIn } from '@wearjs/plugin-sign-in'
 import { Attestation } from '@wearjs/plugin-attestation'
 
+/** The engine the facts are those of, named by the last entry the check appends to them. */
+const engineName = engineFacts.find(entry => 'engine' in entry)?.engine
+
 const bootedAt = Date.now()
 const uptime = () => `up ${Math.floor((Date.now() - bootedAt) / 1000)}s`
 
@@ -862,7 +865,12 @@ function engineChecks() {
     },
     '12',
   )
-  check('continuation', () => typeof Continuation, 'function')
+  // Rhino's Continuation is the one global the engines differ by that the facts of the library do not list.
+  check(
+    'continuation',
+    () => typeof Continuation,
+    engineName === 'rhino' ? 'function' : 'undefined',
+  )
   check('num.fixed', () => (1234.5678).toFixed(2), '1234.57')
   check('num.hex', () => (255).toString(16), 'ff')
   check('json', () => JSON.stringify(JSON.parse('{"a":[1,{"b":null}]}')), '{"a":[1,{"b":null}]}')
