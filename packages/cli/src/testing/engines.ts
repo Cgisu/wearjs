@@ -8,6 +8,7 @@ import { GRADLE_WRAPPER_ARGS } from '../platforms/wearos'
 import { JS_THREAD_STACK_BYTES } from '../platforms/watchos-policy'
 import type { RunFile } from './node-harness'
 import {
+  projectEngine,
   runScenario,
   settleSnapshots,
   type RunRecord,
@@ -65,6 +66,9 @@ export function engineUnavailable(engine: TestEngine, projectDir: string): strin
   }
   if (!addedPlatforms(projectDir).includes('wearos')) {
     return '--engine rhino runs the scenarios in a test of the Wear OS project: run "wear add wearos" first'
+  }
+  if (projectEngine(projectDir, 'wearos') !== 'rhino') {
+    return 'The Wear OS shell of this project runs QuickJS (wearos.engine), so it has no Rhino: run --engine quickjs'
   }
   return undefined
 }

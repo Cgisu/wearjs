@@ -17,7 +17,14 @@ import {
   pickPhysicalPhone,
   pickPhysicalWatch,
 } from './watchos-device'
-import { bridgingHeader, wearQuickJsC, wearShimC, wearShimH } from './watchos-shim'
+import {
+  bridgingHeader,
+  quickjsFiles,
+  quickjsVersion,
+  wearQuickJsC,
+  wearShimC,
+  wearShimH,
+} from './watchos-shim'
 import { wearDevChannelSwift } from './watchos-devchannel'
 import {
   appPluginsSwift,
@@ -579,25 +586,6 @@ export const pickWatchSimulator = (simctlJson: string): WatchSimulator | undefin
   return watches.find(device => device.state === 'Booted') ?? watches[0]
 }
 
-/** The vendored QuickJS sources shipped inside the CLI package. */
-const quickjsAssetDir = (): string => path.join(__dirname, '..', '..', 'assets', 'quickjs')
-
-/** The release the vendored sources come from; the engine reports it as its version. */
-export const quickjsVersion = (): string =>
-  fs.readFileSync(path.join(quickjsAssetDir(), 'VERSION'), 'utf8').trim()
-
-const quickjsFiles = (): GeneratedFile[] =>
-  fs
-    .readdirSync(quickjsAssetDir())
-    .filter(
-      name =>
-        name.endsWith('.c') || name.endsWith('.h') || name === 'LICENSE' || name === 'VERSION',
-    )
-    .map(name => ({
-      path: `Vendor/quickjs/${name}`,
-      content: fs.readFileSync(path.join(quickjsAssetDir(), name)),
-    }))
-
 /** The JSON of an asset catalog's `Contents.json`, as Xcode writes it. */
 const assetCatalogJson = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`
 
@@ -785,7 +773,7 @@ export const watchosPlatform: PlatformDefinition = {
         { path: 'UnitTests/RenderTreeCases.swift', content: renderTreeCasesSwift() },
         { path: 'UnitTests/WearPolicyTests.swift', content: wearPolicyTestsSwift },
         { path: 'UnitTests/WearPerfTests.swift', content: wearPerfTestsSwift },
-        ...quickjsFiles(),
+        ...quickjsFiles('Vendor/quickjs'),
         ...assetFiles(ctx, 'app'),
         {
           path: '.gitignore',

@@ -10,7 +10,7 @@ This page is for the author of a watch app. It lists what the runtime enforces, 
 
 ## What the engines prevent
 
-- **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), which leaves out `java`, `Packages` and `getClass`, and every engine context has a class shutter that hides all Java classes from scripts. Without the shutter, Rhino hands a caught error the Java exception behind it (`e.javaException`, `e.rhinoException`), a Java object a script could call methods on. The watchOS engine is QuickJS with the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
+- **No host-language APIs.** The Wear OS script scope is Rhino's safe standard scope (`initSafeStandardObjects`), which leaves out `java`, `Packages` and `getClass`, and every engine context has a class shutter that hides all Java classes from scripts. Without the shutter, Rhino hands a caught error the Java exception behind it (`e.javaException`, `e.rhinoException`), a Java object a script could call methods on. QuickJS, on watchOS and in a Wear OS shell that runs it, has the globals the shells define ([Engines](engines.md#globals-the-shells-define)). Device functions go through the plugin bridge.
 - **Execution time.** An evaluation that runs longer than 10 seconds is aborted on each platform and the runtime stays usable.
 - **Memory.** The watchOS engine heap is capped at 64 MB.
 - **Recursion.** Deep recursion of script functions fails as an error the script can catch on each platform instead of ending the process. The watchOS engine runs on its own thread with a 4 MiB stack and stops at 3 MiB; the Wear OS engine allows 10,000 nested calls.

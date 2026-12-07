@@ -1,5 +1,6 @@
 package wearjs.shell
 
+import org.mozilla.javascript.BaseFunction
 import org.mozilla.javascript.Callable
 import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.ContextFactory
@@ -158,6 +159,77 @@ sealed class WearArg {
     Undefined -> RhinoUndefined.instance
   }
 }
+
+/**
+ * The script engine of the shell: Rhino, entered through
+ * [WearContextFactory], [wearEvaluate] and [wearCall]. One global scope at a
+ * time, with the global function `__wearHost` that reaches [host]. Every
+ * function runs on the engine thread (WearRuntime), where [reset]
+ * entered the context: Rhino contexts are bound to a thread.
+ *
+ * The rejections no handler took by the end of an entry are handed to
+ * [onUnhandledRejection] as `Unhandled promise rejection: <reason>`.
+ */
+class WearScriptEngine(
+  private val host: (String, List<String>) -> String?,
+  onUnhandledRejection: (String) -> Unit,
+) {
+  private val factory = WearContextFactory().also { it.onUnhandledRejection = onUnhandledRejection }
+  private var entered = false
+  private lateinit var scope: ScriptableObject
+
+  /** Rhino has no heap of its own: the script's objects are in the Java heap. */
+  val hasOwnHeap: Boolean get() = false
+
+  /**
+   * Enters a new context and builds a new global scope with the host
+   * function, so the old script's globals, closures and objects are
+   * unreachable. Safe objects omit Packages, java and getClass, and the
+   * factory's class shutter hides every Java class, so scripts cannot reach
+   * host-language APIs.
+   */
+  fun reset() {
+    if (entered) RhinoContext.exit()
+    val cx = factory.enterContext()
+    entered = true
+    scope = cx.initSafeStandardObjects()
+    val function = object : BaseFunction() {
+      override fun call(
+        cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
+      ): Any? {
+        val op = args.getOrNull(0) as? CharSequence ?: return null
+        // The payloads as text; undefined and null are empty, as in the watchOS shell.
+        val payloads = (1 until args.size).map { index ->
+          when (val value = args[index]) {
+            null, is RhinoUndefined -> ""
+            is CharSequence -> value.toString()
+            else -> RhinoContext.toString(value)
+          }
+        }
+        return host(op.toString(), payloads)
+      }
+    }
+    ScriptableObject.putProperty(scope, "__wearHost", function)
+  }
+
+  /** Evaluates a whole script file; the error message or null ([wearEvaluate]). */
+  fun evaluate(code: String, filename: String): String? = wearEvaluate(factory, scope, code, filename)
+
+  /** Calls the global function [name] with [args]; the error message or null ([wearCall]). */
+  fun call(name: String, args: List<WearArg>): String? = wearCall(factory, scope, name, args)
+
+  /** Always -1: the engine has no heap of its own to read. */
+  fun memoryUsed(): Long = -1L
+
+  /** Leaves the context; [reset] enters a new one. */
+  fun close() {
+    if (entered) RhinoContext.exit()
+    entered = false
+  }
+}
+
+/** The stack of the engine thread: 0, the platform's default. */
+const val ENGINE_STACK_BYTES = 0L
 
 /**
  * Evaluates the whole script file [code] in [scope] in the calling thread's

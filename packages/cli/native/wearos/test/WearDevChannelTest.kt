@@ -7,8 +7,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+//#wear if rhino
 import org.mozilla.javascript.Context as RhinoContext
 import org.mozilla.javascript.ScriptableObject
+//#wear end
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -418,6 +420,10 @@ class WearDevChannelTest {
     assertTrue(seen.indexOfFirst { it.endsWith(" [2]") } > hellos[1])
   }
 
+//#wear if rhino
+  // The reload of a script in the engine itself: Rhino runs on the JVM, so
+  // these tests run in a Rhino project only.
+
   /** Records each event the shell hands it; defined by the script itself, as the app bundle defines its handler. */
   private val recordingScript =
     "var told = []; function __wearNativeEvent(plugin, event, data) { told.push(plugin + ' ' + event + ' ' + data) }"
@@ -524,6 +530,8 @@ class WearDevChannelTest {
     }
   }
 
+//#wear end
+
   @Test
   fun aReloadAwayFromTheFrontDoesNotPauseTheOldScriptAgain() {
     // The old script ran onPause and saved when the app left the front.
@@ -545,6 +553,7 @@ class WearDevChannelTest {
     }
   }
 
+//#wear if rhino
   @Test
   fun aScriptThatDidNotLoadOrAShellWithoutAPhaseTellsNothing() {
     val factory = WearContextFactory()
@@ -568,4 +577,5 @@ class WearDevChannelTest {
       RhinoContext.exit()
     }
   }
+//#wear end
 }

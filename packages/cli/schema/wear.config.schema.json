@@ -138,6 +138,13 @@
           "default": 35,
           "examples": [35]
         },
+        "engine": {
+          "type": "string",
+          "description": "The engine the shell runs the app in. `rhino` runs on the JVM. `quickjs` is the engine of the watchOS shell, compiled into the app with the Android NDK 30.0.16248370 and CMake 3.22.1, which the build then needs.",
+          "enum": ["rhino", "quickjs"],
+          "default": "rhino",
+          "examples": ["quickjs"]
+        },
         "googleServicesFile": {
           "type": "string",
           "description": "The google-services.json of the Firebase Android app for this application id, relative to the project or starting with `~`. Needed with `capabilities.push`; `wear sync` copies it into the Wear OS project.",

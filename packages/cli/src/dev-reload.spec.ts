@@ -1254,7 +1254,9 @@ describe('the generated shells: reload exists in debug code only', () => {
     expect(debug?.content).toContain('const val BUNDLE = "/__wear/device/bundle"')
     expect(debug?.content).toContain('const val MAX_BUNDLE_BYTES = 8388608')
     expect(debug?.content).toContain('response.header(DevProtocol.BUNDLE_ID_HEADER) != bundle')
-    expect(debug?.content).toContain('RhinoContext.exit()')
+    // A new global scope for the new script, from the engine of the project.
+    expect(debug?.content).toContain('        newScope()\n')
+    expect(debug?.content).not.toContain('Rhino')
     expect(debug?.content).toContain('timers.clear()')
     // The release stand-in has no bundle loading, no restart and no reload handling.
     expect(release?.content ?? '').not.toMatch(/reload|bundle|restart|HttpURLConnection|URL\(/i)

@@ -89,10 +89,15 @@ export const devChannelTestPath = (packagePath: string): string =>
  * JVM tests for the development channel of debug builds. The pure parts
  * (URLs, hello body, back-off, outbox, command parsing) run directly; the
  * threaded flow runs against a scripted DevHttp, so no device or server is
- * needed (`gradle testDebugUnitTest`).
+ * needed (`gradle testDebugUnitTest`). The tests of a reload in the engine
+ * itself run in a Rhino project only (`rhino`), where the engine runs on the
+ * JVM.
  */
-export const devChannelTestKt = (packageName: string = SHELL_PACKAGE): string =>
-  withKotlinPackage(readNativeFile('wearos/test/WearDevChannelTest.kt'), packageName)
+export const devChannelTestKt = (packageName: string = SHELL_PACKAGE, rhino = true): string =>
+  withKotlinPackage(
+    renderNativeFile('wearos/test/WearDevChannelTest.kt', { flags: { rhino } }),
+    packageName,
+  )
 
 /**
  * JVM tests for the SecureStorage envelope, run against a software AES-GCM

@@ -2,11 +2,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 import type { Message } from 'esbuild'
 import { CONFIG_FILE } from '../config'
-import { enginesFor } from '../engine-facts'
 import type { EngineFinding, EngineName } from '../engine-facts'
 import { lockIsStale, LOCK_FILE } from '../plugins/lock'
-import { addedPlatforms } from './add'
-import { buildDeviceBundleDetailed } from './sync'
+import { buildDeviceBundleDetailed, projectEngineCheck } from './sync'
 import type { DeviceBundleBuild } from './sync'
 
 /**
@@ -83,7 +81,11 @@ const isBuildFailure = (error: unknown): error is BuildFailureLike =>
 
 export type BundleBuilder = (
   projectDir: string,
-  options: { dev?: boolean; engines?: readonly EngineName[] },
+  options: {
+    dev?: boolean
+    engines?: readonly EngineName[]
+    labels?: Partial<Record<EngineName, string>>
+  },
 ) => DeviceBundleBuild
 
 /** A finding of the engine check as a problem of the check: the level becomes the list it is in. */
@@ -125,7 +127,7 @@ export function checkBundle(
   try {
     const result = build(projectDir, {
       dev: options.dev,
-      engines: enginesFor(addedPlatforms(projectDir)),
+      ...projectEngineCheck(projectDir),
     })
     const engine = result.engine ?? []
     const lock = lockProblems(projectDir)

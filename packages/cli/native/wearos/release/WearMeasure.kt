@@ -22,4 +22,9 @@ object WearMeasure {
 
   fun background() {
   }
+
+  /** Nothing is sampled, so [read] is not kept. */
+  @Suppress("UNUSED_PARAMETER")
+  fun engineMemory(read: (() -> Long)?) {
+  }
 }

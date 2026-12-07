@@ -259,6 +259,33 @@ function writeRuns(dir, prepared, engine, platforms = PLATFORMS) {
   }
 }
 
+/** The allocation loop of the memory run: one entry that never ends by itself. */
+const ALLOCATE =
+  "(function () { var keep = []; for (;;) keep.push(new Array(100000).join('x') + keep.length) })()\n"
+
+/** The transcript of the memory run: the entry fails out of memory, and the next one works. */
+const MEMORY_TRANSCRIPT = [{ error: true }, { outOfMemory: true }, { usable: 1000 }]
+
+/**
+ * Writes the memory run, QuickJS only (Rhino has no heap of its own to fill),
+ * into `folder`: the watchOS bootstrap, the scenario of `quickjs/memory.js`
+ * and the allocation loop, with `order.txt` and `expected.json`. The engine
+ * runs it with its 64 MB memory limit.
+ */
+function writeMemoryRun(folder, prepared) {
+  fs.mkdirSync(folder, { recursive: true })
+  fs.writeFileSync(path.join(folder, 'bootstrap.js'), prepared.bootstrap.watchos)
+  fs.writeFileSync(path.join(folder, 'trace.js'), prepared.trace)
+  fs.writeFileSync(path.join(folder, 'driver.js'), prepared.driver)
+  fs.copyFileSync(path.join(HERE, 'quickjs', 'memory.js'), path.join(folder, 'memory.js'))
+  fs.writeFileSync(path.join(folder, 'allocate.js'), ALLOCATE)
+  fs.writeFileSync(
+    path.join(folder, 'order.txt'),
+    'bootstrap.js\ntrace.js\ndriver.js\nmemory.js\n--\nallocate.js\n',
+  )
+  fs.writeFileSync(path.join(folder, 'expected.json'), `${JSON.stringify(MEMORY_TRANSCRIPT)}\n`)
+}
+
 /**
  * Stores a transcript as the repository's formatter lays it out, so a
  * rewrite passes its check. The formatter runs in a process of its own.
@@ -281,6 +308,8 @@ module.exports = {
   prepareRuns,
   runFiles,
   writeRuns,
+  writeMemoryRun,
+  MEMORY_TRANSCRIPT,
   expectedFile,
   writeExpected,
   stagePackage,

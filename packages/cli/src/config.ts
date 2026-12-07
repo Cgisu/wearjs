@@ -58,6 +58,12 @@ export interface WearConfig {
     applicationId?: string
     minSdkVersion?: number
     targetSdkVersion?: number
+    /**
+     * The engine the Wear OS shell runs the script in: `rhino` (default) or
+     * `quickjs`, the engine of the watchOS shell, compiled with the Android
+     * NDK when the app is built.
+     */
+    engine?: 'rhino' | 'quickjs'
     /** Firebase google-services.json for push on Wear OS (relative to the project, or `~/…`). */
     googleServicesFile?: string
     /** Special-use subtype text of the session service; required for the Wear OS shell when `capabilities.sessions` is on. */
@@ -439,6 +445,14 @@ export function validateConfig(raw: unknown): WearConfig {
     throw new ConfigError(
       'push.fcmServiceAccountPath must be a path to the service account JSON file',
       ['push', 'fcmServiceAccountPath'],
+    )
+  }
+  const engine = config.wearos?.engine as unknown
+  const engines = CONFIG_SPEC.wearos.fields.engine.enum as readonly string[]
+  if (engine !== undefined && (typeof engine !== 'string' || !engines.includes(engine))) {
+    throw new ConfigError(
+      `wearos.engine "${String(engine)}" must be one of ${engines.join(', ')}`,
+      ['wearos', 'engine'],
     )
   }
   const sessionType = config.watchos?.sessionType as unknown

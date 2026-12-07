@@ -1,5 +1,6 @@
 /**
- * Kotlin sources for the Wear OS host shell: Rhino-backed JS runtime and a
+ * Kotlin sources for the Wear OS host shell: the JS runtime (Rhino, or QuickJS
+ * when the project chooses it; see wearos-quickjs.ts) and a
  * Compose for Wear OS renderer for @wearjs/ui render-tree schema v1.
  * Rhino runs interpreted (optimizationLevel -1) — Android has no JVM
  * bytecode generation, and glance-sized apps do not need a JIT.

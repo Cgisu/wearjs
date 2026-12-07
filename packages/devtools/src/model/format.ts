@@ -41,8 +41,10 @@ const functionName = (line: string): string | undefined => {
 /**
  * Split a stack into lines and pick the file, line, column and function name
  * out of each frame. Reads the Chromium form (`at fn (url:L:C)`, `at url:L:C`),
- * the WebKit and Gecko form (`fn@url:L:C`), which QuickJS on watchOS shares
- * with Chromium, and Rhino's on Wear OS (`at app.js:L`, `at app.js:L (fn)`).
+ * the WebKit and Gecko form (`fn@url:L:C`), the form of QuickJS, which is
+ * Chromium's (`at fn (app/app.js:L:C)`) on watchOS and on a Wear OS shell that
+ * runs it (`wearos.engine`), and Rhino's on Wear OS (`at app.js:L`,
+ * `at app.js:L (fn)`, lines only).
  */
 export function parseStack(stack: string | undefined, headline?: string): StackFrame[] {
   if (!stack) {

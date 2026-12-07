@@ -49,7 +49,7 @@ class RenderInteractionTest {
 
   @Test
   fun tappingAListRowRoundTripsThroughJsToTheDetailScreen() {
-    // The JS app renders asynchronously (Rhino on a background thread).
+    // The JS app renders asynchronously (the engine runs on a thread of its own).
     awaitText("Workouts")
 
     // Tapping must reach JS (list onSelect -> navigate('detail')) and cause a

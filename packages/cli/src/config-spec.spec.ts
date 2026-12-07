@@ -16,6 +16,7 @@ import {
 import type { FieldSpec } from './config-spec'
 import { FULL_CONFIG } from './config-spec.type-test'
 import { configWarnings, loadConfig, validateConfig, writeConfig } from './config'
+import { wearosEngine } from './engine-facts'
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
 import { getPlatformDefinition } from './platforms'
@@ -194,6 +195,12 @@ describe('config spec defaults', () => {
     'wearos.targetSdkVersion': () => {
       expect(gradle()).toContain(`targetSdk ${def('wearos.targetSdkVersion')}`)
       expect(gradle()).toContain(`compileSdk ${def('wearos.targetSdkVersion')}`)
+    },
+    'wearos.engine': () => {
+      expect(def('wearos.engine')).toBe('rhino')
+      expect(wearosEngine(validateConfig(MINIMAL))).toBe(def('wearos.engine'))
+      expect(gradle()).toContain("implementation 'org.mozilla:rhino:1.7.15.1'")
+      expect(gradle()).not.toContain('externalNativeBuild')
     },
     'capabilities.haptics': () => {
       expect(resolveCapabilities(validateConfig(MINIMAL), workspacePlugins()).haptics).toBe(

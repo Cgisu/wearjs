@@ -343,7 +343,7 @@ How a position finds its map: the device bundle of a development build, which is
 What is and is not mapped:
 
 - Only frames of the app's script, which the shells evaluate as `app.js` (watchOS, and Wear OS after a reload) or `app/app.js` (the Wear OS asset). Frames of other scripts and native frames (`at map (native)`) keep the text the engine printed.
-- QuickJS on watchOS prints a line and a column (`at onTap (app.js:12:5)`), and the frame is mapped to a line and a column. Rhino on Wear OS prints a line only (`at app.js:12 (onTap)`), so the frame is mapped to a line and shows no column: the line is that of the first mapping of the generated line, which is the statement that starts it.
+- QuickJS prints a line and a column (`at onTap (app.js:12:5)` on watchOS, `at onTap (app/app.js:12:5)` in a Wear OS shell that runs it), and the frame is mapped to a line and a column. It has no `Error.captureStackTrace`. Rhino on Wear OS prints a line only (`at app.js:12 (onTap)`), so the frame is mapped to a line and shows no column: the line is that of the first mapping of the generated line, which is the statement that starts it.
 - A `console.log` or `console.error` call has no stack. An exception that nothing caught while the script loads is reported by the shell as its message only, so it has no frame to map.
 - A release bundle has no id and no maps; a device never reports one.
 

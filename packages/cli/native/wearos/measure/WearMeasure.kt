@@ -8,7 +8,8 @@ import android.os.SystemClock
 import android.util.Log
 
 /** What a sample reads from the process. */
-data class WearMeasureSample(val footprintKilobytes: Long, val heapKilobytes: Long, val cpuMilliseconds: Long)
+/** One sample; [heapKilobytes] is null when the engine's heap could not be read. */
+data class WearMeasureSample(val footprintKilobytes: Long, val heapKilobytes: Long?, val cpuMilliseconds: Long)
 
 /**
  * Records the intervals of the start and of the round trips with a monotonic
@@ -107,7 +108,8 @@ class WearMeasureRecorder(
   private fun report(point: String) {
     val value = sample()
     write("mem.footprint_kb=${value.footprintKilobytes} at=$point")
-    write("mem.engine_kb=${value.heapKilobytes} at=$point")
+    // Without a reading the line has no value, which the measure scripts read as none.
+    write(if (value.heapKilobytes == null) "mem.engine_kb at=$point" else "mem.engine_kb=${value.heapKilobytes} at=$point")
     write("cpu.total_ms=${value.cpuMilliseconds} at=$point")
   }
 
@@ -140,6 +142,12 @@ class WearMeasureRecorder(
 
 /** The recorder of the measure build, on the clock and the logcat tag of the process. */
 object WearMeasure {
+  /** Whether the engine has a heap of its own (QuickJS); it stays so for the process. */
+  @Volatile private var ownHeap = false
+
+  /** Reads the bytes of the engine's own heap, or -1 without a reading; set by the running WearRuntime. */
+  @Volatile private var engineBytes: (() -> Long)? = null
+
   private val recorder: WearMeasureRecorder by lazy {
     val main = Handler(Looper.getMainLooper())
     WearMeasureRecorder(
@@ -148,12 +156,20 @@ object WearMeasure {
       write = { line -> Log.i("wear.perf", "[wear perf] $line") },
       schedule = { delay, task -> main.postDelayed(task, delay) },
       sample = {
-        // The Java heap holds the whole app, Rhino included, after a collection.
-        System.gc()
-        val runtime = Runtime.getRuntime()
+        // QuickJS: the bytes of its own heap, as on watchOS, or no reading
+        // (no runtime, or no answer in time); never the Java heap. Rhino has
+        // no heap of its own: the Java heap after a collection, which holds
+        // the whole app, Rhino included.
+        val heap = if (ownHeap) {
+          engineBytes?.invoke()?.takeIf { it >= 0 }
+        } else {
+          System.gc()
+          val runtime = Runtime.getRuntime()
+          runtime.totalMemory() - runtime.freeMemory()
+        }
         WearMeasureSample(
           footprintKilobytes = Debug.getPss(),
-          heapKilobytes = (runtime.totalMemory() - runtime.freeMemory()) / 1024,
+          heapKilobytes = heap?.let { it / 1024 },
           cpuMilliseconds = Process.getElapsedCpuTime(),
         )
       },
@@ -169,4 +185,13 @@ object WearMeasure {
   fun actionSent() = recorder.actionSent()
 
   fun background() = recorder.background()
+
+  /**
+   * How a sample reads the engine's own heap: set by a runtime whose engine
+   * has one when it starts, and cleared (null) when it shuts down.
+   */
+  fun engineMemory(read: (() -> Long)?) {
+    if (read != null) ownHeap = true
+    engineBytes = read
+  }
 }

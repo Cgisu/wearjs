@@ -133,7 +133,7 @@ describe('checkBundle', () => {
       seen.push(options)
       return { code: '' }
     })
-    expect(seen).toEqual([{ dev: true, engines: [] }])
+    expect(seen).toEqual([{ dev: true, engines: [], labels: {} }])
   })
 
   it('reports what the engines of the added platforms lack', () => {

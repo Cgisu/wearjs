@@ -12,7 +12,7 @@ class WearMeasureTest {
     var now = 0L
     val lines = mutableListOf<String>()
     val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
-    val sample = WearMeasureSample(footprintKilobytes = 40_000, heapKilobytes = 6_000, cpuMilliseconds = 900)
+    var sample = WearMeasureSample(footprintKilobytes = 40_000, heapKilobytes = 6_000, cpuMilliseconds = 900)
     val recorder = WearMeasureRecorder(
       clock = { now },
       processStart = 0L,
@@ -66,6 +66,20 @@ class WearMeasureTest {
     rig.scheduled.single().second()
     assertEquals(
       listOf("mem.footprint_kb=40000 at=first", "mem.engine_kb=6000 at=first", "cpu.total_ms=900 at=first"),
+      rig.lines.takeLast(3),
+    )
+  }
+
+  @Test
+  fun aSampleWithoutAReadingOfTheEngineHeapWritesTheLineWithoutAValue() {
+    val rig = Rig()
+    rig.sample = rig.sample.copy(heapKilobytes = null)
+    rig.recorder.milestone("bootstrap")
+    rig.recorder.milestone("bundle")
+    rig.recorder.renderApplied(rig.recorder.renderReceived())
+    rig.scheduled.single().second()
+    assertEquals(
+      listOf("mem.footprint_kb=40000 at=first", "mem.engine_kb at=first", "cpu.total_ms=900 at=first"),
       rig.lines.takeLast(3),
     )
   }

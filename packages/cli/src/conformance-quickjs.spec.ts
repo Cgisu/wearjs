@@ -13,10 +13,12 @@ import { testRunConfig } from './testing/config'
 import {
   expectedFile,
   LIMIT_MS,
+  MEMORY_TRANSCRIPT,
   PLATFORMS,
   prepareRuns,
   ROOT,
   writeExpected,
+  writeMemoryRun,
   writeRuns,
 } from '../conformance/inputs'
 
@@ -31,7 +33,6 @@ import {
  * the native cases are skipped.
  */
 
-const CONFORMANCE = path.join(ROOT, 'packages', 'cli', 'conformance')
 const tools = {
   buildDeviceBundleDetailed,
   makeBootstrapJs,
@@ -46,10 +47,6 @@ const reason = nativeUnavailable([['--find', 'clang']])
 const runIt = reason === undefined ? it : it.skip
 const named = (title: string): string =>
   reason === undefined ? title : `${title} (skipped: ${reason})`
-
-/** The allocation loop of the memory run: one entry that never ends by itself. */
-const ALLOCATE =
-  "(function () { var keep = []; for (;;) keep.push(new Array(100000).join('x') + keep.length) })()\n"
 
 describe('engine conformance in QuickJS', () => {
   let work = ''
@@ -69,16 +66,7 @@ describe('engine conformance in QuickJS', () => {
     }
     // The memory limit, in a run of its own.
     const memory = path.join(runs, 'memory')
-    fs.mkdirSync(memory)
-    fs.writeFileSync(path.join(memory, 'bootstrap.js'), prepared.bootstrap.watchos)
-    fs.writeFileSync(path.join(memory, 'trace.js'), prepared.trace)
-    fs.writeFileSync(path.join(memory, 'driver.js'), prepared.driver)
-    fs.copyFileSync(path.join(CONFORMANCE, 'quickjs', 'memory.js'), path.join(memory, 'memory.js'))
-    fs.writeFileSync(path.join(memory, 'allocate.js'), ALLOCATE)
-    fs.writeFileSync(
-      path.join(memory, 'order.txt'),
-      'bootstrap.js\ntrace.js\ndriver.js\nmemory.js\n--\nallocate.js\n',
-    )
+    writeMemoryRun(memory, prepared)
     folders.push({ platform: 'watchos', id: 'memory', folder: memory })
 
     /** Builds the harness with `flags` and runs `entries` with it, under `key`. */
@@ -195,7 +183,7 @@ describe('engine conformance in QuickJS', () => {
       const outcome = outcomes[level]['memory watchos']
       expect({ level, transcript: JSON.parse(outcome.actual || '[]') }).toEqual({
         level,
-        transcript: [{ error: true }, { outOfMemory: true }, { usable: 1000 }],
+        transcript: MEMORY_TRANSCRIPT,
       })
     }
   })

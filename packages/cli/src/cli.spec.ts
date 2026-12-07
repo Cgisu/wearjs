@@ -284,6 +284,66 @@ describe('wearos template', () => {
     expect(interaction).toContain('performClick')
   })
 
+  it('generates QuickJS through JNI instead of Rhino when wearos.engine is "quickjs"', () => {
+    const base = ctx()
+    const files = getPlatformDefinition('wearos').generate({
+      ...base,
+      config: { ...base.config, wearos: { engine: 'quickjs' as const } },
+    })
+    const paths = files.map(f => f.path)
+    const text = (file: string): string => files.find(f => f.path === file)!.content.toString()
+
+    const gradle = text('app/build.gradle')
+    expect(gradle).not.toContain('org.mozilla:rhino')
+    expect(gradle).toContain("ndkVersion '30.0.16248370'")
+    expect(gradle).toContain("path 'src/main/cpp/CMakeLists.txt'")
+    expect(gradle).toContain("version '3.22.1'")
+    expect(gradle).toContain("abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'")
+
+    // The engine of the shell: the JNI layer, the shim of the watchOS shell
+    // and the vendored engine, built by CMake into one library.
+    const engine = text('app/src/main/java/wearjs/shell/WearEngine.kt')
+    expect(engine).toContain('System.loadLibrary("wearjs")')
+    expect(engine).toContain('class WearScriptEngine(')
+    expect(engine).not.toContain('mozilla')
+    for (const file of [
+      'app/src/main/cpp/CMakeLists.txt',
+      'app/src/main/cpp/wear_jni.c',
+      'app/src/main/cpp/shim/WearShim.c',
+      'app/src/main/cpp/shim/WearShim.h',
+      'app/src/main/cpp/shim/WearQuickJS.c',
+      'app/src/main/cpp/quickjs/quickjs.c',
+      'app/src/main/cpp/quickjs/VERSION',
+    ]) {
+      expect(paths).toContain(file)
+    }
+    const watchosShim = getPlatformDefinition('watchos')
+      .generate({ ...base, platformDir: '/project/platforms/watchos' })
+      .find(f => f.path === 'Sources/WearShim.c')!
+      .content.toString()
+    expect(text('app/src/main/cpp/shim/WearShim.c')).toBe(watchosShim)
+    const jni = text('app/src/main/cpp/wear_jni.c')
+    expect(jni).toContain('"wearjs/shell/WearQuickJs"')
+    // A failed JNI allocation leaves no exception pending while the script
+    // runs or calls the host: in the host callback, before an evaluation,
+    // and for a string argument, whose call still ends.
+    expect(jni.match(/\(\*env\)->ExceptionClear\(env\)/g)).toHaveLength(5)
+    expect(jni).toContain('if (size > 0 && bytes == NULL) (*env)->ExceptionClear(env);')
+    expect(jni).toContain('{"callCancel", "(J)V", (void *)n_call_cancel}')
+    // A call whose arguments throw on the Kotlin side is cancelled, not left open.
+    expect(engine).toContain('} finally {\n      if (!ended) WearQuickJs.callCancel(call)\n    }')
+
+    // The runtime is the same file for each engine; the Rhino tests go.
+    const rhino = getPlatformDefinition('wearos').generate(base)
+    const runtime = 'app/src/main/java/wearjs/shell/WearRuntime.kt'
+    expect(text(runtime)).toBe(rhino.find(f => f.path === runtime)!.content.toString())
+    expect(paths.filter(p => /WearEngine(Call)?Test|WearBundleSmokeTest/.test(p))).toEqual([])
+    expect(paths).toContain('app/src/test/java/wearjs/shell/RenderTreeParseTest.kt')
+    expect(text('app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt')).not.toContain('Rhino')
+    expect(text('app/proguard-rules.pro')).toContain('-keep class wearjs.shell.WearQuickJs { *; }')
+    expect(text('app/proguard-rules.pro')).not.toContain('mozilla')
+  })
+
   it('the shells share one bootstrap contract', () => {
     const watchosBootstrap = getPlatformDefinition('watchos')
       .generate({ ...ctx(), platformDir: '/project/platforms/watchos' })

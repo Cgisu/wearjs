@@ -138,6 +138,38 @@ describe('wear sync keeps the shell current', () => {
     expect(result.refreshed).toEqual(['app/build.gradle', SHELL_FINGERPRINT_PATH.wearos])
   })
 
+  it('changes the engine of the Wear OS shell both ways and leaves no file of the other', () => {
+    const dir = makeProject()
+    addPlatform(dir, 'wearos')
+    syncProject(dir, 'wearos')
+    const main = 'platforms/wearos/app/src/main'
+    const rhinoFiles = Object.keys(walk(path.join(dir, 'platforms/wearos/app/src'))).sort()
+    expect(rhinoFiles.some(file => file.startsWith('main/cpp/'))).toBe(false)
+    expect(rhinoFiles).toContain('test/java/wearjs/shell/WearEngineTest.kt')
+
+    updateConfig(dir, c => {
+      c.wearos = { engine: 'quickjs' }
+    })
+    syncProject(dir, 'wearos')
+    expect(exists(dir, `${main}/cpp/wear_jni.c`)).toBe(true)
+    expect(exists(dir, `${main}/cpp/quickjs/quickjs.c`)).toBe(true)
+    expect(read(dir, `${main}/cpp/quickjs/quickjs.c`)).not.toMatch(/^\/\/ .*wear sync/)
+    expect(read(dir, `${main}/cpp/wear_jni.c`)).toMatch(/^\/\/ .*wear sync/)
+    expect(read(dir, `${main}/java/wearjs/shell/WearEngine.kt`)).toContain('WearQuickJs')
+    expect(read(dir, 'platforms/wearos/app/build.gradle')).not.toContain('org.mozilla:rhino')
+    for (const test of ['WearEngineTest.kt', 'WearEngineCallTest.kt', 'WearBundleSmokeTest.kt']) {
+      expect(exists(dir, `platforms/wearos/app/src/test/java/wearjs/shell/${test}`)).toBe(false)
+    }
+
+    updateConfig(dir, c => {
+      c.wearos = { engine: 'rhino' }
+    })
+    syncProject(dir, 'wearos')
+    expect(Object.keys(walk(path.join(dir, 'platforms/wearos/app/src'))).sort()).toEqual(rhinoFiles)
+    expect(exists(dir, `${main}/cpp`)).toBe(false)
+    expect(read(dir, `${main}/java/wearjs/shell/WearEngine.kt`)).toContain('org.mozilla.javascript')
+  })
+
   it('keeps files the user created in the platform directory', () => {
     const dir = makeProject()
     addPlatform(dir, 'wearos')

@@ -3,17 +3,15 @@ package wearjs.shell
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
-import org.mozilla.javascript.BaseFunction
-import org.mozilla.javascript.Scriptable
-import org.mozilla.javascript.ScriptableObject
 import java.net.HttpURLConnection
 import java.net.URL
-import org.mozilla.javascript.Context as RhinoContext
-import org.mozilla.javascript.Undefined as RhinoUndefined
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** The platform name a NOT_IMPLEMENTED answer of this shell gives. */
 private const val WEAR_PLATFORM = "wearos"
@@ -35,25 +33,38 @@ internal fun wearLifecycleEvent(phase: String): List<WearArg> =
 
 /**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
- * dedicated thread (Rhino contexts are thread-bound); host operations are
- * multiplexed through the single __wearHost(op, payloads…) funnel that
- * bootstrap.js uses, mirroring the watchOS shell. The shell enters the
- * script only to evaluate a whole script file (bootstrap.js, the transport
- * script, the app bundle) or to call one of its global functions with
- * argument values; no script text is built from data.
+ * dedicated thread, the engine thread, which every entry into the engine
+ * uses; host operations are multiplexed through the single
+ * __wearHost(op, payloads…) funnel that bootstrap.js uses, mirroring the
+ * watchOS shell. The shell enters the script only to evaluate a whole script
+ * file (bootstrap.js, the transport script, the app bundle) or to call one of
+ * its global functions with argument values; no script text is built from
+ * data. The engine is the project's choice (WearEngine.kt, wearos.engine in
+ * wear.config.json); this file is the same for each.
  */
 class WearRuntime(private val appContext: Context, internal val model: RenderModel) {
 
-  private val jsThread = HandlerThread("wear-js").apply { start() }
+  /** The engine thread, a looper thread with the stack the engine asks for (ENGINE_STACK_BYTES). */
+  private val jsLooper: Looper = run {
+    val ready = SynchronousQueue<Looper>()
+    Thread(null, {
+      Looper.prepare()
+      ready.put(Looper.myLooper()!!)
+      Looper.loop()
+    }, "wear-js", ENGINE_STACK_BYTES).start()
+    ready.take()
+  }
   // Internal, not private: the debug source set restarts the script from outside this file.
-  internal val jsHandler = Handler(jsThread.looper)
+  internal val jsHandler = Handler(jsLooper)
   internal val mainHandler = Handler(Looper.getMainLooper())
-  private val contextFactory = WearContextFactory()
   /** A debuggable (debug) build: script console output and error text reach logcat only then. */
   private val debuggable =
     (appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-  private lateinit var rhino: RhinoContext
-  private lateinit var scope: ScriptableObject
+  /** Engine thread only, from [newScope] on: the engine of the running script. */
+  private val engine = WearScriptEngine(
+    { op, payloads -> handleHost(op, payloads) },
+    { report -> reportUnhandledRejection(report) },
+  )
   internal val timers = mutableMapOf<Int, Runnable>()
   private val plugins = mutableMapOf<String, WearPluginHandler>()
   /** Engine thread only: an entry into the engine is running (see [enter]). */
@@ -97,7 +108,12 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   init {
     // Compose click handlers reach JS through model.send → runtime.sendAction.
     model.runtime = this
-    contextFactory.onUnhandledRejection = { report -> reportUnhandledRejection(report) }
+    // The measure build samples the engine's own heap through this; the
+    // other builds keep nothing.
+    if (engine.hasOwnHeap) {
+      WearMeasure.engineMemory { engineMemoryUsed() }
+      shutdownHooks.add { WearMeasure.engineMemory(null) }
+    }
     registerPlugin("Ui") { method, argsJson, complete ->
       when (method) {
         "render" -> {
@@ -324,33 +340,35 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
   }
 
   /**
-   * Enter an engine context on the engine thread and build its global scope
-   * with the host funnel. Safe objects omit Packages, java and getClass, and
-   * the factory's class shutter hides every Java class, so scripts cannot
-   * reach host-language APIs. A new scope belongs to a new script, which has
-   * reported no protocol mismatch yet.
+   * Engine thread only. Gives the script a new global scope, with the host
+   * funnel and nothing of the script before it (WearScriptEngine.reset). A
+   * new scope belongs to a new script, which has reported no protocol
+   * mismatch yet.
    */
   internal fun newScope() {
-    rhino = contextFactory.enterContext()
-    scope = rhino.initSafeStandardObjects()
+    engine.reset()
     incompatible = false
-    val host = object : BaseFunction() {
-      override fun call(
-        cx: RhinoContext, callScope: Scriptable, thisObj: Scriptable, args: Array<Any?>
-      ): Any? {
-        val op = args.getOrNull(0) as? CharSequence ?: return null
-        // The payloads as text; undefined and null are empty, as in the watchOS shell.
-        val payloads = (1 until args.size).map { index ->
-          when (val value = args[index]) {
-            null, is RhinoUndefined -> ""
-            is CharSequence -> value.toString()
-            else -> RhinoContext.toString(value)
-          }
-        }
-        return handleHost(op.toString(), payloads)
-      }
+  }
+
+  /**
+   * The bytes the engine's own heap uses, read on the engine thread, or -1:
+   * an engine without a heap of its own (Rhino, whose objects are in the Java
+   * heap), a build that does not measure, an engine thread that has ended, or
+   * no reading within two seconds.
+   * The caller waits while the engine thread finishes the entry it runs.
+   */
+  private fun engineMemoryUsed(): Long {
+    if (!engine.hasOwnHeap) return -1L
+    if (Looper.myLooper() == jsLooper) return engine.memoryUsed()
+    val bytes = AtomicLong(-1L)
+    val done = CountDownLatch(1)
+    val posted = jsHandler.post {
+      bytes.set(engine.memoryUsed())
+      done.countDown()
     }
-    ScriptableObject.putProperty(scope, "__wearHost", host)
+    if (!posted) return -1L
+    done.await(2, TimeUnit.SECONDS)
+    return bytes.get()
   }
 
   fun start() {
@@ -405,9 +423,9 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
 
     jsHandler.post {
       if (discardSnapshot) snapshots.remove()
-      RhinoContext.exit()
+      engine.close()
     }
-    jsThread.quitSafely()
+    jsLooper.quitSafely()
   }
 
   /**
@@ -443,7 +461,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * code threw, otherwise null.
    */
   internal fun evaluateOnJsThread(code: String, filename: String, context: String? = null): String? =
-    enter(filename, context) { wearEvaluate(contextFactory, scope, code, filename) }
+    enter(filename, context) { engine.evaluate(code, filename) }
 
   /**
    * Engine thread only. Calls the script's global function [name] with
@@ -451,7 +469,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * message when the call failed, otherwise null.
    */
   internal fun callOnJsThread(name: String, args: List<WearArg>): String? =
-    enter(name) { wearCall(contextFactory, scope, name, args) }
+    enter(name) { engine.call(name, args) }
 
   /**
    * Thread-safe: always posted to the engine thread, never run inline. With

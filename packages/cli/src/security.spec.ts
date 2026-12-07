@@ -66,8 +66,8 @@ describe('wearos engine sandbox and limits', () => {
   const engine = wearEngineKt('com.example.a')
 
   it('uses the safe standard objects', () => {
-    expect(kt).toContain('initSafeStandardObjects()')
-    expect(kt).not.toContain('initStandardObjects()')
+    expect(engine).toContain('scope = cx.initSafeStandardObjects()')
+    expect(`${kt}\n${engine}`).not.toContain('initStandardObjects()')
   })
 
   it('sets a deny-all class shutter and a call depth on every context it makes', () => {
@@ -86,10 +86,13 @@ describe('wearos engine sandbox and limits', () => {
     expect(engine).toContain('import org.mozilla.javascript.ClassShutter')
     // Contexts come from this factory only.
     expect(`${kt}\n${engine}`.match(/\S*enterContext\(\)/g)?.sort()).toEqual([
-      'contextFactory.enterContext()',
+      'factory.enterContext()',
       'factory.enterContext()',
     ])
-    expect(kt).toContain('rhino = contextFactory.enterContext()')
+    expect(engine).toContain('val cx = factory.enterContext()')
+    expect(engine).toContain(
+      'private val factory = WearContextFactory().also { it.onUnhandledRejection = onUnhandledRejection }',
+    )
   })
 
   it('has an instruction-count watchdog that is caught at the evaluation boundary', () => {
@@ -97,7 +100,6 @@ describe('wearos engine sandbox and limits', () => {
     expect(engine).toContain('override fun observeInstructionCount')
     expect(engine).toContain('cx.instructionObserverThreshold = 10000')
     expect(engine).toContain('class WearScriptTimeout(message: String) : Error(message)')
-    expect(kt).toContain('contextFactory.enterContext()')
     // Each promise job starts a top call, which checks the same deadline.
     expect(engine).toContain(
       '  ): Any? {\n    checkLimits()\n    return super.doTopCall(callable, cx, scope, thisObj, args)',
@@ -113,10 +115,15 @@ describe('wearos engine sandbox and limits', () => {
     )
     // Every evaluation and every call goes through that boundary.
     expect(`${kt}\n${engine}`.match(/\.evaluateString\(/g)).toHaveLength(1)
-    expect(kt).toContain(
-      'enter(filename, context) { wearEvaluate(contextFactory, scope, code, filename) }',
+    // The runtime enters only through the engine's two functions, which use that boundary.
+    expect(kt).toContain('enter(filename, context) { engine.evaluate(code, filename) }')
+    expect(kt).toContain('enter(name) { engine.call(name, args) }')
+    expect(engine).toContain(
+      'fun evaluate(code: String, filename: String): String? = wearEvaluate(factory, scope, code, filename)',
     )
-    expect(kt).toContain('enter(name) { wearCall(contextFactory, scope, name, args) }')
+    expect(engine).toContain(
+      'fun call(name: String, args: List<WearArg>): String? = wearCall(factory, scope, name, args)',
+    )
     expect(engine).toContain(
       '): String? = wearEnter(factory) { cx ->\n  val target = ScriptableObject.getProperty(scope, name)',
     )

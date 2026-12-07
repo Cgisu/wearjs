@@ -144,6 +144,8 @@ export interface PlatformDefinition {
     deps: RunQueryDeps,
     options?: TargetOptions,
   ): Promise<CommandSpec[]>
+  /** What a build of this project needs beyond the platform's tools, one line each, shown before it starts. */
+  buildNotes?(ctx: PlatformContext): string[]
   /** Where a release build left its artifact and what to do with it, one line each. */
   releaseSummary?(ctx: PlatformContext): string[]
   /** Where a measure build left its artifact and how to measure it, one line each. */

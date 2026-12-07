@@ -125,6 +125,24 @@ __scenario({ name: 'state', steps: [function (t) { t.state() }] })
       exitCode: 2,
       results: [],
     })
+    // A Wear OS shell that runs QuickJS has no Rhino to run them in.
+    fs.mkdirSync(path.join(project, 'platforms', 'wearos'), { recursive: true })
+    fs.writeFileSync(
+      path.join(project, 'wear.config.json'),
+      JSON.stringify({
+        appId: 'com.example.starter',
+        appName: 'Starter',
+        appDir: 'app',
+        wearos: { engine: 'quickjs' },
+      }),
+    )
+    expect(runTests(project, { engine: 'rhino' })).toEqual({
+      lines: [
+        'The Wear OS shell of this project runs QuickJS (wearos.engine), so it has no Rhino: run --engine quickjs',
+      ],
+      exitCode: 2,
+      results: [],
+    })
   })
 
   it('is a command of the program with its flags', () => {

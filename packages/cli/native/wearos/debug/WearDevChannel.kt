@@ -4,7 +4,6 @@ import android.os.Build
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
-import org.mozilla.javascript.Context as RhinoContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -595,8 +594,8 @@ class WearDevChannel internal constructor(
  * - the generation moves on, so no answer to a request of the old script
  *   (fetch, plugin call, render) reaches the new one, and every timer of the
  *   old script is removed (their ids start again at 1);
- * - the Rhino context is exited and a new one entered, with a new global
- *   scope, so globals, closures and the old script's objects are unreachable;
+ * - the engine's global scope is replaced by a new one ([WearRuntime.newScope]),
+ *   so globals, closures and the old script's objects are unreachable;
  * - the channel says hello again and drops what the old script posted;
  * - the render model forgets the old screens;
  * - bootstrap.js and the transport script are evaluated, the snapshot is
@@ -629,7 +628,6 @@ internal fun WearRuntime.restartScript(
         for (task in timers.values) jsHandler.removeCallbacks(task)
         timers.clear()
         scriptResetHooks.forEach { it() }
-        RhinoContext.exit()
         channel?.restarting()
         mainHandler.post {
           model.payload.value = null

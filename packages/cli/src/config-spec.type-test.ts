@@ -76,6 +76,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
     applicationId: 'com.example.mywatchapp',
     minSdkVersion: 33,
     targetSdkVersion: 35,
+    engine: 'quickjs',
     googleServicesFile: 'firebase/google-services.json',
     sessionDescription: 'Keeps a breathing exercise running.',
   },

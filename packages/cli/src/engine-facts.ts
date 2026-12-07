@@ -1,10 +1,13 @@
 import * as ts from 'typescript'
+import type { WearConfig } from './config'
 import { parseSourceMap } from './source-map'
 import type { SourceMapIndex } from './source-map'
 
 /**
  * What the watch engines lack, and the build-time check of a bundle against
- * it. QuickJS runs the script on watchOS and Rhino 1.7.15.1 on Wear OS.
+ * it. QuickJS runs the script on watchOS. On Wear OS the project chooses
+ * (`wearos.engine`): Rhino 1.7.15.1 by default, or QuickJS, the same sources
+ * and shim as on watchOS.
  *
  * The table holds what was measured, nothing more: the probes of the
  * conformance set (packages/cli/conformance/probes.js) ran in each engine as
@@ -42,25 +45,80 @@ export const ENGINE_FACTS: readonly EngineFact[] = [
   { kind: 'regexp-syntax', name: 'lookbehind', missing: ['rhino'] },
 ]
 
-/** The engine each platform's shell runs the script in. */
+/** The engine each platform's shell runs the script in when the configuration chooses none. */
 export const PLATFORM_ENGINES: Readonly<Record<string, EngineName>> = {
   watchos: 'quickjs',
   wearos: 'rhino',
 }
 
+/** The engine of the Wear OS shell: `wearos.engine`, Rhino when it is not set. */
+export const wearosEngine = (config: Pick<WearConfig, 'wearos'> | undefined): EngineName =>
+  config?.wearos?.engine ?? 'rhino'
+
+/** The engine `platform`'s shell runs the script in, for a project with `config`. */
+export const platformEngine = (
+  platform: string,
+  config?: Pick<WearConfig, 'wearos'>,
+): EngineName | undefined =>
+  platform === 'wearos' ? wearosEngine(config) : PLATFORM_ENGINES[platform]
+
 /** The engines of `platforms`, each once; a platform without a known engine adds none. */
-export const enginesFor = (platforms: readonly string[]): EngineName[] => {
+export const enginesFor = (
+  platforms: readonly string[],
+  config?: Pick<WearConfig, 'wearos'>,
+): EngineName[] => {
   const engines: EngineName[] = []
   for (const platform of platforms) {
-    const engine = PLATFORM_ENGINES[platform]
+    const engine = platformEngine(platform, config)
     if (engine !== undefined && !engines.includes(engine)) engines.push(engine)
   }
   return engines
 }
 
+/**
+ * The heap a script may fill, one rule per engine as its shell sets it. QuickJS
+ * has a heap of its own, capped at 64 MB (`JS_SetMemoryLimit`, the default of
+ * `wear_set_limits` in the shim), on watchOS and on Wear OS. Rhino keeps the
+ * script's objects in the app's Java heap, whose maximum the device sets: the
+ * script is stopped above three quarters of that maximum (`WearHeapBudget`).
+ * An entry over the cap fails with `ENGINE_MEMORY_MESSAGE` and the app goes on.
+ */
+export const ENGINE_MEMORY: Readonly<Record<EngineName, { readonly rule: string }>> = {
+  quickjs: { rule: 'a heap of its own, capped at 64 MB' },
+  rhino: { rule: "three quarters of the most the app's Java heap may grow to" },
+}
+
+/** The cap of the QuickJS heap, in bytes. */
+export const QUICKJS_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024
+
+/** The error of an entry that went over the memory cap, with either engine. */
+export const ENGINE_MEMORY_MESSAGE = 'script failed: out of memory or uncatchable error'
+
+/** The name of an engine in a finding, with the platforms that run it by default. */
 const ENGINE_LABEL: Record<EngineName, string> = {
   quickjs: 'QuickJS (watchOS)',
   rhino: 'Rhino (Wear OS)',
+}
+
+const PLATFORM_LABEL: Record<string, string> = { watchos: 'watchOS', wearos: 'Wear OS' }
+
+/**
+ * The name of each engine of a project in its findings, with the platforms
+ * of `platforms` that run it: `QuickJS (watchOS, Wear OS)` for a project whose
+ * Wear OS shell runs QuickJS.
+ */
+export const engineLabels = (
+  platforms: readonly string[],
+  config?: Pick<WearConfig, 'wearos'>,
+): Partial<Record<EngineName, string>> => {
+  const labels: Partial<Record<EngineName, string>> = {}
+  for (const engine of enginesFor(platforms, config)) {
+    const names = platforms
+      .filter(platform => platformEngine(platform, config) === engine)
+      .map(platform => PLATFORM_LABEL[platform] ?? platform)
+    labels[engine] = `${engine === 'quickjs' ? 'QuickJS' : 'Rhino'} (${names.join(', ')})`
+  }
+  return labels
 }
 
 const SYNTAX_LABEL: Record<string, string> = {
@@ -120,6 +178,8 @@ export interface EngineCheckMaps {
 export interface EngineCheckOptions {
   /** The engines to check for: those of the platforms the project has added. */
   engines: readonly EngineName[]
+  /** The name of each engine in the messages (`engineLabels`); `QuickJS (watchOS)` and `Rhino (Wear OS)` otherwise. */
+  labels?: Partial<Record<EngineName, string>>
   /** With the maps of a development bundle, findings point into the developer's files. */
   maps?: EngineCheckMaps
 }
@@ -141,7 +201,7 @@ export function checkEngineSupport(code: string, options: EngineCheckOptions): E
   const lacking = (fact: EngineFact): string =>
     fact.missing
       .filter(engine => engines.includes(engine))
-      .map(engine => ENGINE_LABEL[engine])
+      .map(engine => options.labels?.[engine] ?? ENGINE_LABEL[engine])
       .join(' and ')
   const names = (kind: EngineFact['kind']): Map<string, EngineFact> =>
     new Map(facts.filter(fact => fact.kind === kind).map(fact => [fact.name, fact]))

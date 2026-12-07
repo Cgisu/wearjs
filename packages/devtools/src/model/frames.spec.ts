@@ -77,6 +77,24 @@ describe('parseStack formats', () => {
     ])
   })
 
+  it('reads QuickJS frames with a line and a column, the Wear OS asset path included', () => {
+    expect(
+      parseStack(
+        [
+          'TypeError: cannot read property of undefined',
+          '    at onTap (app/app.js:12:5)',
+          '    at <anonymous> (app/app.js:3:1)',
+          '    at call (native)',
+        ].join('\n'),
+        'TypeError: cannot read property of undefined',
+      ),
+    ).toEqual([
+      { text: 'at onTap (app/app.js:12:5)', file: 'app/app.js', line: 12, column: 5, fn: 'onTap' },
+      { text: 'at <anonymous> (app/app.js:3:1)', file: 'app/app.js', line: 3, column: 1 },
+      { text: 'at call (native)' },
+    ])
+  })
+
   it('keeps plain paths and a line without a column', () => {
     expect(parseStack('at run (/srv/app.js:3)\nat C:\\app\\a.js:4:1')).toEqual([
       { text: 'at run (/srv/app.js:3)', file: '/srv/app.js', line: 3, fn: 'run' },

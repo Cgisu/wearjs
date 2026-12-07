@@ -6,9 +6,15 @@ import { buildDeviceBundleDetailed, lowerToEs5 } from './commands/sync'
 import {
   checkEngineSupport,
   ENGINE_FACTS,
+  ENGINE_MEMORY,
+  ENGINE_MEMORY_MESSAGE,
+  engineLabels,
   enginesFor,
   formatEngineFinding,
+  platformEngine,
+  QUICKJS_MEMORY_LIMIT_BYTES,
   regexpSyntaxOf,
+  wearosEngine,
 } from './engine-facts'
 import type { EngineFinding } from './engine-facts'
 
@@ -49,6 +55,65 @@ describe('ENGINE_FACTS', () => {
   it('maps each platform to the engine of its shell', () => {
     expect(enginesFor(['watchos', 'wearos', 'wearos', 'other'])).toEqual(['quickjs', 'rhino'])
     expect(enginesFor([])).toEqual([])
+  })
+
+  it('follows wearos.engine for the Wear OS shell, with Rhino when it is not set', () => {
+    const quickjs = { wearos: { engine: 'quickjs' as const } }
+    expect(wearosEngine(undefined)).toBe('rhino')
+    expect(wearosEngine({ wearos: {} })).toBe('rhino')
+    expect(platformEngine('wearos', quickjs)).toBe('quickjs')
+    expect(platformEngine('watchos', quickjs)).toBe('quickjs')
+    expect(enginesFor(['watchos', 'wearos'], quickjs)).toEqual(['quickjs'])
+    expect(enginesFor(['wearos'], { wearos: { engine: 'rhino' } })).toEqual(['rhino'])
+  })
+
+  it('names each engine with the platforms that run it', () => {
+    expect(engineLabels(['watchos', 'wearos'])).toEqual({
+      quickjs: 'QuickJS (watchOS)',
+      rhino: 'Rhino (Wear OS)',
+    })
+    expect(engineLabels(['watchos', 'wearos'], { wearos: { engine: 'quickjs' } })).toEqual({
+      quickjs: 'QuickJS (watchOS, Wear OS)',
+    })
+    const labelled = checkEngineSupport('[1].findLast(function (n) { return n > 0 })', {
+      engines: ['rhino'],
+      labels: { rhino: 'Rhino (Wear OS)' },
+    })
+    expect(labelled.map(entry => entry.message).join('\n')).toContain('Rhino (Wear OS)')
+    const named = checkEngineSupport('queueMicrotask(() => {})', {
+      engines: ['quickjs'],
+      labels: { quickjs: 'QuickJS (watchOS, Wear OS)' },
+    })
+    expect(named.map(entry => entry.message).join('\n')).toContain('QuickJS (watchOS, Wear OS)')
+  })
+})
+
+describe('ENGINE_MEMORY', () => {
+  const native = (file: string): string =>
+    fs.readFileSync(path.join(__dirname, '..', 'native', file), 'utf8')
+
+  it('states the cap each shell sets', () => {
+    expect(QUICKJS_MEMORY_LIMIT_BYTES).toBe(64 * 1024 * 1024)
+    expect(ENGINE_MEMORY.quickjs.rule).toContain('64 MB')
+    expect(native('watchos/Sources/WearShim.c')).toContain(
+      '#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)',
+    )
+    expect(native('wearos/quickjs/WearEngine.kt')).toContain(
+      'const val MEMORY_LIMIT_BYTES = 64L * 1024 * 1024',
+    )
+    expect(ENGINE_MEMORY.rhino.rule).toContain('three quarters')
+    expect(native('wearos/main/WearEngine.kt')).toContain(
+      'val limitBytes: Long = Runtime.getRuntime().maxMemory() / 4 * 3,',
+    )
+  })
+
+  it('gives one message for an entry over the cap, with either engine', () => {
+    for (const file of ['wearos/main/WearEngine.kt', 'wearos/quickjs/WearEngine.kt']) {
+      expect(native(file)).toContain(`const val MEMORY_MESSAGE = "${ENGINE_MEMORY_MESSAGE}"`)
+    }
+    expect(native('watchos/Sources/WearShim.c')).toContain(
+      `#define WEAR_MEMORY_MESSAGE "${ENGINE_MEMORY_MESSAGE}"`,
+    )
   })
 })
 

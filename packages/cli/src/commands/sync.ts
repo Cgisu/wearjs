@@ -8,6 +8,7 @@ import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
 import {
   checkEngineSupport,
+  engineLabels,
   enginesFor,
   formatEngineFinding,
   locateBeforeLowering,
@@ -168,6 +169,20 @@ const contentIdOf = (lowered: string, maps: DeviceBundleMaps): string =>
 const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=[^\r\n]*\s*$/
 
 /**
+ * The engines the bundle is checked against: those of the platforms the
+ * project has added, as its configuration chooses them (`wearos.engine`),
+ * with the name of each in the findings.
+ */
+export function projectEngineCheck(projectDir: string): {
+  engines: EngineName[]
+  labels: Partial<Record<EngineName, string>>
+} {
+  const platforms = addedPlatforms(projectDir)
+  const config = loadConfig(projectDir)
+  return { engines: enginesFor(platforms, config), labels: engineLabels(platforms, config) }
+}
+
+/**
  * The device bundle: the app bundled with esbuild, lowered to ES5 and, for a
  * release, minified. It is what `wear sync` writes into the platform
  * projects and what `wear dev` hands to a running debug build; it is built
@@ -187,6 +202,8 @@ export function buildDeviceBundleDetailed(
     dev?: boolean
     entry?: string
     engines?: readonly EngineName[]
+    /** The name of each engine in the findings (`engineLabels`). */
+    labels?: Partial<Record<EngineName, string>>
     minify?: boolean
   } = {},
 ): DeviceBundleBuild {
@@ -251,7 +268,11 @@ export function buildDeviceBundleDetailed(
     options.engines !== undefined
       ? {
           engine: [
-            ...checkEngineSupport(lowered, { engines: options.engines, maps }),
+            ...checkEngineSupport(lowered, {
+              engines: options.engines,
+              labels: options.labels,
+              maps,
+            }),
             ...unloweredFindings(bundleText, transpiled.unlowered, unloweredMap),
           ],
         }
@@ -370,7 +391,7 @@ export function syncProject(
   // the engines of all of them, whichever platform this sync writes.
   const build = buildDeviceBundleDetailed(projectDir, {
     dev: options.dev,
-    engines: enginesFor(addedPlatforms(projectDir)),
+    ...projectEngineCheck(projectDir),
   })
   const findings = build.engine ?? []
   if (findings.some(finding => finding.level === 'error')) {

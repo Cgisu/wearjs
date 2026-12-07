@@ -7,6 +7,9 @@
  * rules the libraries carry.
  */
 
+import type { EngineName } from '../engine-facts'
+import { quickjsShrinkRules } from './wearos-quickjs'
+
 /** Relative path of the rules file of the app module. */
 export const SHRINK_RULES_PATH = 'app/proguard-rules.pro'
 
@@ -27,8 +30,11 @@ const LAZY_CLASSES = [
   'typedarrays.NativeUint8ClampedArray',
 ]
 
-/** The text of `app/proguard-rules.pro`. */
-export const shrinkRules = (): string =>
+/** The text of `app/proguard-rules.pro` for the project's engine. */
+export const shrinkRules = (engine: EngineName = 'rhino'): string =>
+  engine === 'quickjs' ? quickjsShrinkRules : rhinoShrinkRules()
+
+const rhinoShrinkRules = (): string =>
   `# Keep rules of the Rhino script engine. Rhino loads these classes by name
 # (Kit.classOrNull and Class.newInstance), which R8 cannot follow, so each is
 # named here with the members the lookup uses.

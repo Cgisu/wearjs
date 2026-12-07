@@ -1,6 +1,21 @@
 # What the watch engines support
 
-A wear.js app does not run in a browser or in Node.js. The watchOS shell runs the bundled script in QuickJS, and the Wear OS shell runs it in Rhino 1.7.15.1, interpreted. The script talks to the watch through globals that each shell defines before the app starts, and through the plugin bridge ([Plugins](plugins.md)). Neither engine has a DOM, `window`, `localStorage`, or a web view.
+A wear.js app does not run in a browser or in Node.js. The watchOS shell runs the bundled script in QuickJS, and the Wear OS shell runs it in Rhino 1.7.15.1, interpreted, or in QuickJS when the project sets `wearos.engine` ([The Wear OS engine](#the-wear-os-engine)). Where this page says Wear OS, it means the Rhino shell, unless it names QuickJS. The script talks to the watch through globals that each shell defines before the app starts, and through the plugin bridge ([Plugins](plugins.md)). Neither engine has a DOM, `window`, `localStorage`, or a web view.
+
+## The Wear OS engine
+
+`wearos.engine` in `wear.config.json` chooses the engine of the Wear OS shell:
+
+```json wear.config.json fragment
+{
+  "wearos": { "engine": "quickjs" }
+}
+```
+
+- `rhino` (the default) runs the script in Rhino 1.7.15.1 on the JVM, from Maven.
+- `quickjs` runs it in the QuickJS of the watchOS shell, with the same C code between the engine and the shell. The build compiles it into a native library for `arm64-v8a`, `armeabi-v7a` and `x86_64` with the Android NDK 30.0.16248370 and CMake 3.22.1, which the Android SDK Manager installs (`sdkmanager "ndk;30.0.16248370" "cmake;3.22.1"`); `wear doctor` checks for both in such a project. The app has no Rhino then, and what the script can use is what QuickJS has ([Run-time APIs](#run-time-apis)): `Proxy` and the other functions Rhino lacks work, and `wear sync` checks the bundle against QuickJS alone.
+
+`wear sync` writes the shell for the engine and removes the files of the other one. The bundle is the same ES5 script for each engine.
 
 ## The bundle pipeline
 
@@ -156,9 +171,9 @@ defineApp({
 ## Execution limits
 
 - **Time.** An evaluation that runs longer than 10 seconds is aborted and the runtime stays usable. The error is `script exceeded the 10 second execution limit`, with the code `TIMEOUT`, on each platform, whatever text the engine itself produces. The limit is per entry, not per app lifetime: the script's startup is one, and each call the shell makes into the script after that is another. An entry's limit covers the promise jobs it queues as well, so a chain of jobs that keep queueing the next one is stopped too. When an entry reaches the limit, the promise jobs still queued are dropped on each platform; the promises they would have settled stay pending, and the script's globals stay as they were.
-- **Memory.** The watchOS engine heap is capped at 64 MB. An evaluation that runs out of memory reports `script failed: out of memory or uncatchable error`. A promise job that runs out of it rejects its promise instead, so a chain of promises in which each one waits for the next, such as a callback that returns the promise of its own next run, ends at the cap with an unhandled-rejection report and no error of the entry; its memory comes back and the app keeps running. On Wear OS the script shares the app's Java heap, whose size the device sets. An entry that takes the heap above three quarters of what the device allows is stopped like one that reaches the time limit: its error is `script failed: out of memory or uncatchable error`, the promise jobs still queued are dropped, and the app keeps running. The same holds for a single allocation larger than the heap can hold. Memory the script keeps reachable from its globals stays in use, so later entries can be stopped the same way.
-- **Recursion.** Too deep a recursion of script functions fails as an error the script can catch on each platform, and the runtime stays usable. On watchOS QuickJS reports `InternalError: stack overflow`; it runs on a thread with a 4 MiB stack and stops at 3 MiB. On Wear OS a script may nest 10,000 calls before Rhino reports `Exceeded maximum stack depth`.
-- **Nested data.** On watchOS, `JSON.parse` of too deeply nested text throws a `SyntaxError` (`stack overflow`), and `JSON.stringify` of too deeply nested values an `InternalError`; the script can catch both. On Wear OS, recursion inside the engine's own code, such as `JSON.parse` of deeply nested text, runs out of the thread's stack before the script's `catch` is reached: the shell ends that call, logs `script exceeded the stack: recursion or nesting is too deep` in debug builds, and the app keeps working.
+- **Memory.** One rule per engine. QuickJS, on watchOS and in a Wear OS shell that runs it, has a heap of its own, capped at 64 MB. An evaluation that runs out of memory reports `script failed: out of memory or uncatchable error`. A promise job that runs out of it rejects its promise instead, so a chain of promises in which each one waits for the next, such as a callback that returns the promise of its own next run, ends at the cap with an unhandled-rejection report and no error of the entry; its memory comes back and the app keeps running. Rhino keeps the script's objects in the app's Java heap, whose size the device sets. An entry that takes the heap above three quarters of what the device allows is stopped like one that reaches the time limit: its error is `script failed: out of memory or uncatchable error`, the promise jobs still queued are dropped, and the app keeps running. The same holds for a single allocation larger than the heap can hold. Memory the script keeps reachable from its globals stays in use, so later entries can be stopped the same way.
+- **Recursion.** Too deep a recursion of script functions fails as an error the script can catch on each platform, and the runtime stays usable. QuickJS reports `InternalError: stack overflow`; it runs on a thread with a 4 MiB stack and stops at 3 MiB, on watchOS and on Wear OS. On Wear OS a script may nest 10,000 calls before Rhino reports `Exceeded maximum stack depth`.
+- **Nested data.** In QuickJS, `JSON.parse` of too deeply nested text throws a `SyntaxError` (`stack overflow`), and `JSON.stringify` of too deeply nested values an `InternalError`; the script can catch both. On Wear OS, recursion inside the engine's own code, such as `JSON.parse` of deeply nested text, runs out of the thread's stack before the script's `catch` is reached: the shell ends that call, logs `script exceeded the stack: recursion or nesting is too deep` in debug builds, and the app keeps working.
 - **Response size.** `fetch` reads at most 8 MB of a response body; a larger body rejects the promise with `response body exceeds the 8 MB fetch limit`.
 - **Logs.** A failed evaluation is logged with its message in debug builds only; a release build logs that it failed and in which file, and no `console` output.
 - **Threads.** Scripts run on one thread on each platform, so callbacks never run in parallel. A long synchronous loop delays every timer and every tap.

@@ -1,11 +1,22 @@
 /* global process, console */
-// Prepares a Wear OS project that runs the conformance set in Rhino: the
-// starter project with the wearos platform added and synced, the runs of
-// packages/cli/conformance written into its JVM test resources, and the
-// test class WearConformanceTest beside the shell's own tests. Then, in
+// Prepares a Wear OS project that runs the conformance set in the engine of
+// its shell: the starter project with the wearos platform added and synced
+// (wearos.engine set to the engine chosen), the runs of
+// packages/cli/conformance written out, and the test class
+// WearConformanceTest beside the shell's own tests.
+//
+// Rhino (the default) runs on the JVM: the runs go into the JVM test
+// resources, with the Wear OS bootstrap only. Then, in
 // <out>/platforms/wearos: ./gradlew testDebugUnitTest
 //
-// Usage: node packages/cli/scripts/conformance-project.mjs <out>
+// QuickJS runs in the shell's native library, so on a device or an
+// emulator: the runs go into the assets of the instrumented tests, with the
+// bootstrap of each platform and the memory run (37 runs). Then, in
+// <out>/platforms/wearos with one device attached:
+// ./gradlew connectedDebugAndroidTest
+//   -Pandroid.testInstrumentationRunnerArguments.class=wearjs.shell.WearConformanceTest
+//
+// Usage: node packages/cli/scripts/conformance-project.mjs <out> [--engine rhino|quickjs]
 // <out> is a new folder, or a project made by `wear init` that has the
 // wearos platform. Needs the built packages (pnpm build).
 import { execFileSync } from 'node:child_process'
@@ -18,9 +29,12 @@ import { fileURLToPath } from 'node:url'
 const require = createRequire(import.meta.url)
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(cli, '..', '..')
-const out = process.argv[2]
-if (!out) {
-  console.error('usage: conformance-project.mjs <out>')
+const args = process.argv.slice(2)
+const engineAt = args.indexOf('--engine')
+const engine = engineAt >= 0 ? args.splice(engineAt, 2)[1] : 'rhino'
+const out = args[0]
+if (!out || args.length !== 1 || !['rhino', 'quickjs'].includes(engine)) {
+  console.error('usage: conformance-project.mjs <out> [--engine rhino|quickjs]')
   process.exit(2)
 }
 const project = path.resolve(out)
@@ -39,8 +53,13 @@ if (!fs.existsSync(path.join(project, 'wear.config.json'))) {
     fs.symlinkSync(path.join(repo, 'packages', name), path.join(modules, name))
   }
   wear('add', 'wearos')
-  wear('sync', 'wearos')
 }
+// The engine of the shell; a sync writes the shell for it.
+const configFile = path.join(project, 'wear.config.json')
+const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+config.wearos = { ...config.wearos, engine }
+fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`)
+wear('sync', 'wearos')
 const app = path.join(project, 'platforms', 'wearos', 'app')
 if (!fs.existsSync(app)) {
   console.error(`${project} has no wearos platform: run "wear add wearos" there first`)
@@ -63,17 +82,42 @@ const tools = {
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
 try {
-  const resources = path.join(app, 'src', 'test', 'resources', 'conformance')
-  fs.rmSync(resources, { recursive: true, force: true })
-  // Rhino runs with the Wear OS bootstrap only, as the Wear OS shell does.
-  inputs.writeRuns(resources, inputs.prepareRuns(tools, work), 'rhino', ['wearos'])
-  const tests = path.join(app, 'src', 'test', 'java', 'wearjs', 'shell')
+  // Each kind of test keeps its runs and its class in its own source set;
+  // those of the other engine go.
+  const sets = { rhino: 'test', quickjs: 'androidTest' }
+  for (const set of Object.values(sets)) {
+    const source = path.join(app, 'src', set)
+    fs.rmSync(path.join(source, 'resources', 'conformance'), { recursive: true, force: true })
+    fs.rmSync(path.join(source, 'assets', 'conformance'), { recursive: true, force: true })
+    fs.rmSync(path.join(source, 'java', 'wearjs', 'shell', 'WearConformanceTest.kt'), {
+      force: true,
+    })
+  }
+  const prepared = inputs.prepareRuns(tools, work)
+  let runs
+  if (engine === 'rhino') {
+    runs = path.join(app, 'src', 'test', 'resources', 'conformance')
+    // Rhino runs with the Wear OS bootstrap only, as the Wear OS shell does.
+    inputs.writeRuns(runs, prepared, 'rhino', ['wearos'])
+  } else {
+    runs = path.join(app, 'src', 'androidTest', 'assets', 'conformance')
+    // QuickJS runs with the bootstrap of each platform, as the conformance
+    // spec on the Mac does, and the memory run.
+    inputs.writeRuns(runs, prepared, 'quickjs')
+    inputs.writeMemoryRun(path.join(runs, 'memory', 'memory'), prepared)
+    let count = 0
+    for (const platform of fs.readdirSync(runs)) {
+      count += fs.readdirSync(path.join(runs, platform)).length
+    }
+    fs.writeFileSync(path.join(runs, 'count.txt'), `${count}\n`)
+  }
+  const tests = path.join(app, 'src', sets[engine], 'java', 'wearjs', 'shell')
   fs.mkdirSync(tests, { recursive: true })
   fs.copyFileSync(
-    path.join(cli, 'testing', 'rhino', 'WearConformanceTest.kt'),
+    path.join(cli, 'testing', engine, 'WearConformanceTest.kt'),
     path.join(tests, 'WearConformanceTest.kt'),
   )
-  console.log(`conformance runs written to ${resources}`)
+  console.log(`conformance runs for ${engine} written to ${runs}`)
 } finally {
   fs.rmSync(work, { recursive: true, force: true })
 }

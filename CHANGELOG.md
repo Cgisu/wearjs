@@ -512,6 +512,16 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wearos.engine` chooses the engine of the Wear OS shell: `rhino` (the
+  default) or `quickjs`, the engine of the watchOS shell with the same shim,
+  compiled through JNI by CMake with the Android NDK 30.0.16248370. A
+  QuickJS shell has no Rhino dependency and no Rhino tests; `wear sync`
+  checks the bundle against QuickJS for it, `wear doctor` checks for the NDK
+  and CMake, and `wear build` and `wear run` say that the build needs them.
+  The script's heap follows one rule per engine: QuickJS has its own, capped
+  at 64 MB; Rhino is stopped above three quarters of the Java heap maximum.
+  `scripts/conformance-project.mjs --engine quickjs` prepares the
+  conformance runs as an instrumented test for a device or an emulator.
 - The VS Code extension has the commands `wear.js: Start Recording`,
   `Stop Recording`, `List Recordings`, `Replay Recording` and
   `Replay with Debugger…`. The last starts
