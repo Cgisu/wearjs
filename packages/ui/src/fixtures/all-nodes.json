@@ -11,9 +11,16 @@
         "label": "Heart rate",
         "value": "72",
         "unit": "bpm",
-        "color": "positive"
+        "color": "positive",
+        "dimmed": "placeholder"
       },
-      { "type": "progressRing", "value": 0.65, "label": "Daily goal", "color": "warning" },
+      {
+        "type": "progressRing",
+        "value": 0.65,
+        "label": "Daily goal",
+        "color": "warning",
+        "dimmed": "hide"
+      },
       { "type": "divider" },
       {
         "type": "list",

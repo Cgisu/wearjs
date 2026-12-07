@@ -164,6 +164,9 @@ function checkNode(
   }
   if (!isRoot) {
     checkProps(COMMON_NODE_PROPS, node, path, problems)
+    if (node.dimmed === 'placeholder' && type !== 'text' && type !== 'metric') {
+      problems.push(`${path}.dimmed: placeholder only on text and metric`)
+    }
   }
   const before = problems.length
   checkProps(NODE_SPECS[type].props, node, path, problems, inRow || type === 'row')

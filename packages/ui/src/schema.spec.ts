@@ -56,8 +56,14 @@ describe('golden fixtures', () => {
         body: [
           sectionHeader('Summary'),
           text('Hello', { role: 'title', color: 'accent' }),
-          metric({ label: 'Heart rate', value: 72, unit: 'bpm', color: 'positive' }),
-          progressRing({ value: 0.65, label: 'Daily goal', color: 'warning' }),
+          metric({
+            label: 'Heart rate',
+            value: 72,
+            unit: 'bpm',
+            color: 'positive',
+            dimmed: 'placeholder',
+          }),
+          progressRing({ value: 0.65, label: 'Daily goal', color: 'warning', dimmed: 'hide' }),
           divider(),
           list({
             items: [
@@ -556,6 +562,30 @@ describe('validatePayload', () => {
       expect(
         validatePayload(withBody([{ type: 'button', label: 'Go', onTap: 'h1', iconOnly: true }])),
       ).toEqual(['screen.body[0].icon: required with iconOnly'])
+    })
+
+    it('takes a dimmed hint on any body node, the placeholder on text and metric only', () => {
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'text', value: 'Pace', dimmed: 'placeholder' },
+            { type: 'metric', label: 'HR', value: '72', dimmed: 'placeholder' },
+            { type: 'button', label: 'Go', onTap: 'h1', dimmed: 'hide' },
+            { type: 'card', dimmed: 'hide', body: [{ type: 'divider', dimmed: 'hide' }] },
+          ]),
+        ),
+      ).toEqual([])
+      expect(
+        validatePayload(
+          withBody([
+            { type: 'button', label: 'Go', onTap: 'h1', dimmed: 'placeholder' },
+            { type: 'text', value: 'Pace', dimmed: 'keep' },
+          ]),
+        ),
+      ).toEqual([
+        'screen.body[0].dimmed: placeholder only on text and metric',
+        'screen.body[1].dimmed: expected one of hide, placeholder, got "keep"',
+      ])
     })
 
     it('reports a child of an unknown type once, as unknown', () => {

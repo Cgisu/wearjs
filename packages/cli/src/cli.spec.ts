@@ -174,7 +174,11 @@ describe('watchos template', () => {
     // The items of a top-level list are rows of their own.
     expect(view).toContain(
       'for entry in identifiedItems(items) {\n' +
-        '        rows.append((run.identity + "/" + entry.identity, .item(entry.item, onSelect: onSelect)))\n' +
+        '        rows.append(\n' +
+        '          (\n' +
+        '            run.identity + "/" + entry.identity,\n' +
+        '            .item(entry.item, onSelect: onSelect, hint: run.nodes[0].dimmed)\n' +
+        '          ))\n' +
         '      }',
     )
     // Rows are identified by their identity, and the key path survives the

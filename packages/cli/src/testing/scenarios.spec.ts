@@ -461,7 +461,7 @@ describe('snapshots', () => {
 })
 
 describe('dimming', () => {
-  const dimmingApp = `import { defineApp, WScreen, WText } from '@wearjs/ui'
+  const dimmingApp = `import { defineApp, WMetric, WScreen, WText } from '@wearjs/ui'
 
 const app = defineApp({
   state: { dimmed: false, updates: '' },
@@ -472,7 +472,10 @@ const app = defineApp({
     home: ({ state }) =>
       WScreen({
         title: 'Dim',
-        body: [WText(state.dimmed ? 'Dimmed ' + state.updates : 'Awake')],
+        body: [
+          WText(state.dimmed ? 'Dimmed ' + state.updates : 'Awake'),
+          WMetric({ label: 'HR', value: 72, dimmed: 'placeholder' }),
+        ],
       }),
   },
 })
@@ -505,6 +508,9 @@ app.start()
           async function (t) {
             await t.phase('active')
             t.equal(t.text(), ['Awake'])
+            // The hint travels in the payload; the renderers apply it.
+            t.equal(t.get('metric').dimmed, 'placeholder')
+            t.equal(t.tree().split('\\n')[2], '  metric "HR" value="72" dimmed="placeholder"')
             await t.dim()
             t.equal(t.text(), ['Dimmed minute'])
             await t.wake()

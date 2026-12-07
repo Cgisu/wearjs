@@ -128,6 +128,7 @@ final class BundledImages {
 /// decorative and hidden from VoiceOver. Values outside the schema's ranges are
 /// clamped so a malformed payload cannot size a view beyond them.
 private struct BundledImageView: View {
+  @WearDimmed private var isLuminanceReduced
   let src: String
   let alt: String?
   let height: Double?
@@ -141,6 +142,8 @@ private struct BundledImageView: View {
     if let image = BundledImages.shared.image(for: src) {
       framed(image)
         .clipShape(RoundedRectangle(cornerRadius: min(max(radius ?? 0, 0), 32), style: .continuous))
+        // Dimmed with the screen, as Apple asks of images in Always On.
+        .opacity(isLuminanceReduced ? 0.5 : 1)
         .modifier(ImageAccessibility(alt: alt))
     } else {
       // Same treatment as a node this shell cannot draw, with the file name.
@@ -185,6 +188,90 @@ private struct ImageAccessibility: ViewModifier {
     } else {
       content.accessibilityHidden(true)
     }
+  }
+}
+
+/// A colour toned down for the dimmed screen: the system lowers the
+/// brightness, and accents are drawn at a lower opacity on top of that
+/// (developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state).
+private func dimmedTone(_ color: Color) -> Color {
+  color.opacity(0.7)
+}
+
+/// A node's dimmed hint. `hide` keeps the node's space and draws nothing
+/// there, also for VoiceOver. `placeholder` is drawn by NodeView: "--" in
+/// place of the value of a text or a metric (dimmedNode).
+private struct DimmedHint: ViewModifier {
+  let hint: String?
+  @WearDimmed private var isLuminanceReduced
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    switch hint {
+    // A branch: with only the value of accessibilityHidden changed, the
+    // element stays in the accessibility tree.
+    case "hide" where isLuminanceReduced:
+      content
+        .hidden()
+        .accessibilityHidden(true)
+    default:
+      content
+    }
+  }
+}
+
+/// A filled surface (a list row, a card, a chip): the fill while the screen
+/// is on, a thin outline on black while it is dimmed, so the dimmed screen
+/// stays mostly black ("stroked outlines and dimmed interiors", Apple's
+/// Always On guidance).
+private struct DimmableSurface<S: Shape>: ViewModifier {
+  let shape: S
+  let fill: Color
+  /// The outline's colour; a light grey without one.
+  var outline: Color? = nil
+  @WearDimmed private var isLuminanceReduced
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if isLuminanceReduced {
+      content.overlay(shape.stroke(outline ?? Color.white.opacity(0.35), lineWidth: 1.5))
+    } else {
+      content.background(fill, in: shape)
+    }
+  }
+}
+
+/// The bordered button style while the screen is on; while it is dimmed the
+/// same label with an outline in the button's colour (DimmedButtonStyle).
+private struct ButtonSurface: ViewModifier {
+  let outline: Color
+  let capsule: Bool
+  @WearDimmed private var isLuminanceReduced
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if isLuminanceReduced {
+      content.buttonStyle(DimmedButtonStyle(outline: outline, capsule: capsule))
+    } else {
+      content.buttonStyle(.bordered)
+    }
+  }
+}
+
+/// A button drawn as an outline on black, about the height of a bordered
+/// button, so the rows keep their places when the screen dims.
+private struct DimmedButtonStyle: ButtonStyle {
+  let outline: Color
+  let capsule: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .padding(.horizontal, 12)
+      .frame(minHeight: capsule ? 40 : 44)
+      .frame(maxWidth: .infinity)
+      .overlay(
+        RoundedRectangle(cornerRadius: capsule ? 20 : 12, style: .continuous)
+          .stroke(outline, lineWidth: 1.5))
   }
 }
 
@@ -320,8 +407,10 @@ private struct LevelView: View {
 /// so the Digital Crown ticks once per item, as it does in a system list.
 private struct ScreenRow {
   enum Content {
-    case node(BodyNode)
-    case item(ListItem, onSelect: String?)
+    /// A node with its dimmed hint.
+    case node(BodyNode, hint: String?)
+    /// An item of a list at the top of the body, with the list's dimmed hint.
+    case item(ListItem, onSelect: String?, hint: String?)
     /// Consecutive chips: one row that scrolls sideways.
     case chips([IdentifiedNode])
   }
@@ -377,10 +466,14 @@ private func screenRows(_ body: [KeyedNode]) -> [ScreenRow] {
       rows.append((run.identity, .chips(run.nodes)))
     } else if case let .list(items, onSelect) = run.first {
       for entry in identifiedItems(items) {
-        rows.append((run.identity + "/" + entry.identity, .item(entry.item, onSelect: onSelect)))
+        rows.append(
+          (
+            run.identity + "/" + entry.identity,
+            .item(entry.item, onSelect: onSelect, hint: run.nodes[0].dimmed)
+          ))
       }
     } else {
-      rows.append((run.identity, .node(run.first)))
+      rows.append((run.identity, .node(run.first, hint: run.nodes[0].dimmed)))
     }
   }
   let identities = uniqueIdentities(rows.map { $0.identity })
@@ -541,10 +634,11 @@ private struct ScreenScroll: View {
   @ViewBuilder
   private func rowContent(_ row: ScreenRow) -> some View {
     switch row.content {
-    case let .node(node):
-      NodeView(node: node, model: model, renderId: payload.renderId)
-    case let .item(item, onSelect):
+    case let .node(node, hint):
+      NodeView(node: node, model: model, renderId: payload.renderId, hint: hint)
+    case let .item(item, onSelect, hint):
       ListItemButton(item: item, onSelect: onSelect, model: model, renderId: payload.renderId)
+        .modifier(DimmedHint(hint: hint))
     case let .chips(chips):
       ChipRow(chips: chips, model: model, renderId: payload.renderId)
     }
@@ -586,7 +680,7 @@ private struct ListItemButton: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 10)
       .padding(.horizontal, 14)
-      .background(Color.white.opacity(0.12), in: Capsule())
+      .modifier(DimmableSurface(shape: Capsule(), fill: Color.white.opacity(0.12)))
     }
     .buttonStyle(.plain)
   }
@@ -756,7 +850,7 @@ private struct PickerGroupField: View {
         label: label, shown: parts.shown.joined(separator: separator ?? " "), wheels: parts.wheels,
         separator: separator)
       ForEach(parts.others, id: \.identity) { child in
-        NodeView(node: child.node, model: model, renderId: renderId)
+        NodeView(node: child.node, model: model, renderId: renderId, hint: child.dimmed)
       }
     }
   }
@@ -906,6 +1000,7 @@ private struct ChipRow: View {
   let chips: [IdentifiedNode]
   let model: RenderModel
   let renderId: Int
+  @WearDimmed private var isLuminanceReduced
 
   /// The app theme's accent when it sets one, else the brand default.
   private var accent: Color {
@@ -929,13 +1024,20 @@ private struct ChipRow: View {
               }
               .padding(.vertical, 6)
               .padding(.horizontal, 12)
-              .foregroundStyle(selected == true ? Color.black : Color.primary)
-              .background(
-                selected == true ? accent : Color.white.opacity(0.12), in: Capsule())
+              // While dimmed the selected chip is an outline in the accent,
+              // with its label in the accent, as every surface is.
+              .foregroundStyle(
+                selected == true
+                  ? (isLuminanceReduced ? dimmedTone(accent) : Color.black) : Color.primary)
+              .modifier(
+                DimmableSurface(
+                  shape: Capsule(), fill: selected == true ? accent : Color.white.opacity(0.12),
+                  outline: selected == true ? dimmedTone(accent) : nil))
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected == true ? .isSelected : [])
             .accessibilityIdentifier("wear-chip:" + label)
+            .modifier(DimmedHint(hint: chip.dimmed))
           }
         }
       }
@@ -1166,7 +1268,7 @@ private struct RowGroup: View {
         if isSpacer(child.node) {
           Color.clear.frame(width: 0, height: 0).layoutValue(key: RowSpacerKey.self, value: true)
         } else {
-          NodeView(node: child.node, model: model, renderId: renderId)
+          NodeView(node: child.node, model: model, renderId: renderId, hint: child.dimmed)
         }
       }
     }
@@ -1193,7 +1295,7 @@ private struct BodyNodes: View {
       if isChip(run.first) {
         ChipRow(chips: run.nodes, model: model, renderId: renderId)
       } else {
-        NodeView(node: run.first, model: model, renderId: renderId)
+        NodeView(node: run.first, model: model, renderId: renderId, hint: run.nodes[0].dimmed)
       }
     }
   }
@@ -1206,10 +1308,18 @@ private struct NodeView: View {
   let model: RenderModel
   /// The render this node was drawn from; sent back with every action.
   let renderId: Int
+  /// The node's dimmed hint, applied in the frame the screen dims in.
+  var hint: String? = nil
   @Environment(\.wearPlace) private var place
+  @WearDimmed private var isLuminanceReduced
+
+  var body: some View {
+    content(isLuminanceReduced ? dimmedNode(node, hint: hint) : node)
+      .modifier(DimmedHint(hint: hint))
+  }
 
   @ViewBuilder
-  var body: some View {
+  private func content(_ node: BodyNode) -> some View {
     switch node {
     case let .text(value, role, color):
       Text(value)
@@ -1264,8 +1374,13 @@ private struct NodeView: View {
         }
       }
       // Explicit, because a button in a list row would otherwise take the
-      // row's style and lose its own background.
-      .buttonStyle(.bordered)
+      // row's style and lose its own background. While dimmed: an outline.
+      .modifier(
+        ButtonSurface(
+          outline: role == "primary"
+            ? style(for: "accent")
+            : role == "destructive" ? style(for: "critical") : Color.white.opacity(0.35),
+          capsule: place.inRow))
       // Inline buttons are capsules (developer.apple.com/design/human-interface-guidelines/buttons);
       // buttonBorderShape is watchOS 8.0.
       .modifier(CapsuleInRow(enabled: place.inRow))
@@ -1294,7 +1409,8 @@ private struct NodeView: View {
       }
       .frame(maxWidth: .infinity)
       .padding(12)
-      .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+      .modifier(
+        DimmableSurface(shape: RoundedRectangle(cornerRadius: 18), fill: Color.white.opacity(0.08)))
     case let .stack(children, gap, align):
       StackGroup(children: children, gap: gap, align: align, model: model, renderId: renderId)
     case let .row(children, gap, align, arrange):
@@ -1375,7 +1491,14 @@ private struct NodeView: View {
     }
   }
 
+  /// A semantic colour, toned down while the screen is dimmed.
   private func style(for color: String?) -> Color {
+    let full = fullStyle(for: color)
+    return isLuminanceReduced && color != nil && color != "default" && color != "muted"
+      ? dimmedTone(full) : full
+  }
+
+  private func fullStyle(for color: String?) -> Color {
     // An app theme override wins for any semantic name; else the brand default.
     if let color = color, let hex = model.payload?.theme?[color], let themed = Color(wearHex: hex) {
       return themed

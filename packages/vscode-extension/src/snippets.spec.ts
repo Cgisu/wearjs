@@ -124,8 +124,8 @@ describe('generated snippets', () => {
       /No builder named/,
     )
     const wrong = source.replace(
-      'export const sectionHeader = (label: string,',
-      'export const sectionHeader = (title: string,',
+      'export const sectionHeader = (\n  label: string,',
+      'export const sectionHeader = (\n  title: string,',
     )
     expect(() => generateSnippets(wrong)).toThrow(/positional parameter "title"/)
   })

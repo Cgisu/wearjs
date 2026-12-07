@@ -357,11 +357,14 @@ An entry of a plugin's failure table, resolved for the call it answers.
 interface TreeNode {
   type: string
   key?: string
+  dimmed?: 'hide' | 'placeholder'
   [prop: string]: unknown
 }
 ```
 
 A node of the render tree, as the app's payload carries it.
+
+- `dimmed`: How the renderers draw the node while the screen is dimmed: `hide` or `placeholder`.
 
 ## Types
 

@@ -185,11 +185,17 @@ describe('Wear OS list layout', () => {
   it('gives each entry of a top-level list its own lazy item, counted for scroll restore', () => {
     expect(kotlinModel).toContain(
       'list.items.forEachIndexed { index, entry ->\n' +
-        '        rows.add(ScreenRow.Entry(first.identity + "/" + entries[index], list, entry))\n' +
+        '        rows.add(ScreenRow.Entry(first.identity + "/" + entries[index], list, entry, first.dimmed))\n' +
         '      }',
     )
     expect(kotlinView).toContain(
-      'is ScreenRow.Entry -> ListEntryChip(row.list, row.entry, model, renderId)',
+      'is ScreenRow.Entry -> ListEntryChip(\n' +
+        '              row.list,\n' +
+        '              row.entry,\n' +
+        '              model,\n' +
+        '              renderId,\n' +
+        '              Modifier.hiddenWhileDimmed(row.dimmed, dimmed),\n' +
+        '            )',
     )
     // The count the saved position is checked against is the number of lazy items drawn.
     expect(kotlinView).toContain(

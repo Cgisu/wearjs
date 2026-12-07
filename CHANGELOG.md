@@ -565,6 +565,24 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- Body nodes take an optional `dimmed` hint, which the renderers apply in
+  the same frame as the dimming:
+  - `hide` keeps the node's space and draws nothing there.
+  - `placeholder`, on text and metric only, draws `--` in place of the
+    value.
+
+  `validatePayload` reports a placeholder on any other node. The schema
+  version stays 1, and an older shell draws the node as before.
+
+  While the screen is dimmed, the renderers draw:
+  - filled list rows, cards, chips, buttons and toggles as outlines on black;
+  - accent colours toned down;
+  - images at half opacity.
+
+  On Wear OS the dimmed screen also has a black background and shows the
+  current time at the top. A low-bit display gets white in place of colours.
+  The renderers do not shift the content.
+
 - `display.alwaysOn` in `wear.config.json` sets whether the app stays on the
   dimmed always-on screen while the wrist is down. When the key is unset,
   it is on for watchOS and off for Wear OS. `true` turns it on and `false`

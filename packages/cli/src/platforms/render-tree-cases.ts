@@ -157,6 +157,28 @@ export const RENDER_TREE_CASES = {
     {"type": "text", "value": "66 UTF-16 units", "key": "${RUNNER.repeat(33)}"}
   ]}
 }`,
+  dimmedNodes: `{
+  "version": 1,
+  "canGoBack": false,
+  "renderId": 1,
+  "depth": 0,
+  "screen": {"body": [
+    {"type": "text", "value": "5:12", "dimmed": "placeholder"},
+    {"type": "metric", "label": "HR", "value": "72", "unit": "bpm", "dimmed": "placeholder"},
+    {"type": "button", "label": "Stop", "onTap": "h1", "dimmed": "hide"},
+    {"type": "button", "label": "Go", "onTap": "h2", "dimmed": "placeholder"},
+    {"type": "text", "value": "kept", "dimmed": "keep"},
+    {"type": "text", "value": "number", "dimmed": 1},
+    {"type": "list", "key": "runs", "dimmed": "hide", "items": [{"id": "x", "label": "X"}], "onSelect": "h3"},
+    {"type": "card", "body": [{"type": "text", "value": "inner", "dimmed": "hide"}]},
+    {"type": "chip", "label": "A", "onTap": "h4", "dimmed": "hide"},
+    {"type": "future", "dimmed": "hide"},
+    {"type": "row", "body": [
+      {"type": "text", "value": "in row", "dimmed": "hide"},
+      {"type": "list", "items": [{"id": "y", "label": "Y"}], "onSelect": "h5", "dimmed": "hide"}
+    ]}
+  ]}
+}`,
   stackNodes: `{
   "version": 1,
   "canGoBack": false,

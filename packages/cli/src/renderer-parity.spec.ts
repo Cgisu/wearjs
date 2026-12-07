@@ -176,11 +176,15 @@ describe('renderer parity of the props every body node takes', () => {
   it('finds the wrappers it inspects', () => {
     expect(props.length).toBeGreaterThan(0)
     expect(swiftKeyedNode).toContain('node = try BodyNode(from: decoder)')
-    expect(kotlinKeyOf).toContain('body.add(KeyedNode(keyOf(json), parseNode(json)))')
+    expect(kotlinKeyOf).toContain(
+      'body.add(KeyedNode(keyOf(json), parseNode(json), dimmedOf(json)))',
+    )
   })
 
   it.each(props)('%s is decoded by the Swift KeyedNode', prop => {
-    expect(swiftKeyedNode).toContain(`private enum CodingKeys: String, CodingKey { case ${prop} }`)
+    expect(swiftKeyedNode).toMatch(
+      new RegExp(`private enum CodingKeys: String, CodingKey \\{ case [\\w, ]*\\b${prop}\\b`),
+    )
     expect(swiftReadsProp(swiftKeyedNode, prop)).toBe(true)
   })
 

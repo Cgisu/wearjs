@@ -585,12 +585,14 @@ describe('session files', () => {
       value: REMOVED_TEXT,
       unit: REMOVED_TEXT,
       color: 'positive',
+      dimmed: 'placeholder',
     })
     expect(byType('progressRing')).toEqual({
       type: 'progressRing',
       value: 0,
       label: REMOVED_TEXT,
       color: 'warning',
+      dimmed: 'hide',
     })
     expect(byType('list')).toEqual({
       type: 'list',

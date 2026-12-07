@@ -8,9 +8,9 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 
 - Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
-- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
+- Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`DIMMED_HINTS`](#dimmed_hints), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
 - Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DimmedHint`](#dimmedhint), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -146,6 +146,7 @@ function WButton(props: {
   primaryAction?: boolean
   iconOnly?: boolean
   key?: string
+  dimmed?: 'hide'
 }): AuthoredButton
 ```
 
@@ -155,7 +156,7 @@ hardware button, and `iconOnly` draws its `icon` without the label.
 ### `WCard`
 
 ```ts
-function WCard(props: { body: AuthoredBodyNode[]; key?: string }): AuthoredCard
+function WCard(props: { body: AuthoredBodyNode[]; key?: string; dimmed?: 'hide' }): AuthoredCard
 ```
 
 A rounded group of nodes.
@@ -169,6 +170,7 @@ function WChip(props: {
   icon?: IconName
   onTap: TapHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredChip
 ```
 
@@ -177,7 +179,7 @@ A compact pill that is tapped, optionally drawn as selected.
 ### `WDivider`
 
 ```ts
-function WDivider(props?: { key?: string }): DividerNode
+function WDivider(props?: { key?: string; dimmed?: 'hide' }): DividerNode
 ```
 
 A thin line between two groups.
@@ -190,6 +192,7 @@ function WIcon(props: {
   color?: GlanceColor
   size?: IconSize
   key?: string
+  dimmed?: 'hide'
 }): IconNode
 ```
 
@@ -205,6 +208,7 @@ function WImage(props: {
   fit?: ImageFit
   radius?: number
   key?: string
+  dimmed?: 'hide'
 }): ImageNode
 ```
 
@@ -215,7 +219,12 @@ the shells check it again before opening a file.
 ### `WList`
 
 ```ts
-function WList(props: { items: ListItem[]; onSelect?: SelectHandler; key?: string }): AuthoredList
+function WList(props: {
+  items: ListItem[]
+  onSelect?: SelectHandler
+  key?: string
+  dimmed?: 'hide'
+}): AuthoredList
 ```
 
 Tappable rows; `onSelect` receives the id of the row the user chose.
@@ -229,6 +238,7 @@ function WMetric(props: {
   unit?: string
   color?: GlanceColor
   key?: string
+  dimmed?: DimmedHint
 }): MetricNode
 ```
 
@@ -252,6 +262,7 @@ function WPickerGroup(props: {
   separator?: string
   body: AuthoredPicker[]
   key?: string
+  dimmed?: 'hide'
 }): AuthoredPickerGroup
 ```
 
@@ -267,6 +278,7 @@ function WProgressRing(props: {
   label?: string
   color?: GlanceColor
   key?: string
+  dimmed?: 'hide'
 }): ProgressRingNode
 ```
 
@@ -281,6 +293,7 @@ function WRow(props: {
   align?: RowAlignment
   arrange?: RowArrangement
   key?: string
+  dimmed?: 'hide'
 }): AuthoredRow
 ```
 
@@ -299,7 +312,7 @@ The root of a render tree: an optional `title` and the `body` nodes, top to bott
 ### `WSectionHeader`
 
 ```ts
-function WSectionHeader(label: string, props?: { key?: string }): SectionHeaderNode
+function WSectionHeader(label: string, props?: { key?: string; dimmed?: 'hide' }): SectionHeaderNode
 ```
 
 A heading above a group of rows: the label first, then an optional `{ key }`.
@@ -316,6 +329,7 @@ function WSlider(props: {
   color?: GlanceColor
   onChange: NumberChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredSlider
 ```
 
@@ -325,7 +339,7 @@ from `min`; `validatePayload` checks the range.
 ### `WSpacer`
 
 ```ts
-function WSpacer(props?: { key?: string }): SpacerNode
+function WSpacer(props?: { key?: string; dimmed?: 'hide' }): SpacerNode
 ```
 
 Empty space between two nodes.
@@ -338,6 +352,7 @@ function WStack(props: {
   gap?: Gap
   align?: StackAlignment
   key?: string
+  dimmed?: 'hide'
 }): AuthoredStack
 ```
 
@@ -357,6 +372,7 @@ function WStepper(props: {
   unit?: string
   onChange: NumberChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredStepper
 ```
 
@@ -367,7 +383,7 @@ Raise or lower a number one step at a time; a bound left out leaves that side op
 ```ts
 function WText(
   value: string,
-  props?: { role?: TextRole; color?: GlanceColor; key?: string },
+  props?: { role?: TextRole; color?: GlanceColor; key?: string; dimmed?: DimmedHint },
 ): TextNode
 ```
 
@@ -381,6 +397,7 @@ function WToggle(props: {
   value: boolean
   onChange: ChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredToggle
 ```
 
@@ -441,6 +458,16 @@ const DEFAULT_RESTORE_SECONDS = 600
 ```
 
 The window `restore: true` uses, in seconds.
+
+### `DIMMED_HINTS`
+
+```ts
+const DIMMED_HINTS: readonly ['hide', 'placeholder']
+```
+
+How a node is drawn while the screen is dimmed (the always-on display):
+`hide` keeps its space and draws nothing; `placeholder` draws `--` in
+place of the value, on text and metric only.
 
 ### `GAPS`
 
@@ -906,6 +933,7 @@ A labelled value — the workhorse of glanceable watch UIs.
 ```ts
 interface NodeBase {
   key?: string
+  dimmed?: DimmedHint
 }
 ```
 
@@ -916,6 +944,11 @@ Props every body node may carry.
   it moves, keeps its place in the scroll and keeps its transient state.
   1 to 64 characters, unique among the nodes of one body. Optional; a node
   without one is identified by its position.
+- `dimmed`: How the node is drawn while the screen is dimmed, applied by the
+  renderer in the same frame as the dimming. `hide` keeps the node's
+  space and draws nothing there; `placeholder` (text and metric only)
+  draws `--` in place of the value. Without it the node is drawn as the
+  renderer dims every node. Optional.
 
 ### `PickerGroupNode`
 
@@ -1352,6 +1385,12 @@ type DefaultRoutes = RoutesBase & Record<string, RouteParams | undefined>
 ```
 
 Default when no routes are declared: any id, untyped params.
+
+### `DimmedHint`
+
+```ts
+type DimmedHint = (typeof DIMMED_HINTS)[number]
+```
 
 ### `DisplayEvent`
 

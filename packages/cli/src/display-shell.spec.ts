@@ -134,6 +134,13 @@ describe('watchOS', () => {
     ).toHaveLength(3)
   })
 
+  it('draws a hidden node through a branch, so it leaves the accessibility tree', () => {
+    const hint = between(renderTreeViewSwift, 'struct DimmedHint: ViewModifier {', '\n}\n')
+    expect(hint).toContain('case "hide" where isLuminanceReduced:')
+    expect(hint).toContain('.hidden()')
+    expect(hint).not.toContain('.accessibilityHidden(isLuminanceReduced)')
+  })
+
   it('tells the script the display event on the JS queue, and a reloaded script before its phase', () => {
     const runtime = wearRuntimeSwift()
     expect(between(runtime, 'func reportDisplay(', 'private func tellDisplay(')).toContain(

@@ -2,6 +2,7 @@ import { ICON_NAMES } from './icons'
 import { IMAGE_SRC_PATTERN } from './image'
 import {
   BUTTON_ROLES,
+  DIMMED_HINTS,
   GAPS,
   GLANCE_COLORS,
   ICON_SIZES,
@@ -667,6 +668,12 @@ export const COMMON_NODE_PROPS = {
     required: false,
     pattern: '^[\\s\\S]{1,64}$',
     doc: 'Identity among siblings, stable across renders; 1 to 64 characters, unique within one body. A node without one is identified by its position.',
+  },
+  dimmed: {
+    kind: 'enum',
+    required: false,
+    values: DIMMED_HINTS,
+    doc: 'How the node is drawn while the screen is dimmed, in the same frame as the dimming: `hide` keeps its space and draws nothing, `placeholder` draws `--` in place of the value (text and metric only). Without it the node is drawn as the renderer dims every node.',
   },
 } as const satisfies Record<string, PropSpec>
 

@@ -119,11 +119,33 @@ sealed class BodyNode {
     }
 }
 
-/** A body node with the identity the payload gave it, if any. */
-data class KeyedNode(val key: String?, val node: BodyNode)
+/**
+ * A body node with the identity the payload gave it, if any, and how it is
+ * drawn while the screen is dimmed ("hide" or "placeholder", see [dimmedNode]).
+ */
+data class KeyedNode(val key: String?, val node: BodyNode, val dimmed: String? = null)
 
 /** A body node with the identity it is drawn under: its key, or its position. */
-data class IdentifiedNode(val identity: String, val node: BodyNode)
+data class IdentifiedNode(val identity: String, val node: BodyNode, val dimmed: String? = null)
+
+/** The hint that draws `--` in place of the value of a text or a metric while dimmed. */
+const val DIMMED_PLACEHOLDER = "placeholder"
+
+/** The hint that keeps a node's space and draws nothing there while dimmed. */
+const val DIMMED_HIDE = "hide"
+
+/**
+ * The node as it is drawn while the screen is dimmed: with the placeholder
+ * hint, a text or a metric shows `--` in place of its value, the static
+ * placeholder the Wear OS guidance names for live values. Every other node,
+ * and every other hint, is drawn as it is.
+ */
+fun dimmedNode(node: BodyNode, hint: String?): BodyNode = when {
+  hint != DIMMED_PLACEHOLDER -> node
+  node is BodyNode.Text -> node.copy(value = "--")
+  node is BodyNode.Metric -> node.copy(value = "--")
+  else -> node
+}
 
 /** The longest key the schema allows. */
 const val MAX_KEY_LENGTH = 64
@@ -160,7 +182,9 @@ fun uniqueIdentities(identities: List<String>): List<String> {
 
 /** The nodes of a body with their identities. */
 fun identified(body: List<KeyedNode>): List<IdentifiedNode> =
-  rowIdentities(body.map { it.key }).zip(body) { identity, keyed -> IdentifiedNode(identity, keyed.node) }
+  rowIdentities(body.map { it.key }).zip(body) { identity, keyed ->
+    IdentifiedNode(identity, keyed.node, keyed.dimmed)
+  }
 
 /**
  * What the layout containers hold, the rules of the render-tree schema
@@ -208,7 +232,7 @@ fun layoutChildren(container: String, body: List<IdentifiedNode>, inRow: Boolean
         break
       }
       val type = child.node.typeName
-      drawn.add(if (type in Containment.PICKER_GROUP_HOLDS) child else IdentifiedNode(child.identity, BodyNode.Unknown("$type in pickerGroup")))
+      drawn.add(if (type in Containment.PICKER_GROUP_HOLDS) child else IdentifiedNode(child.identity, BodyNode.Unknown("$type in pickerGroup"), child.dimmed))
     }
     return drawn
   }
@@ -240,7 +264,7 @@ fun layoutChildren(container: String, body: List<IdentifiedNode>, inRow: Boolean
       buttonCount += 1
       if (labelled && buttonCount > Containment.ROW_MAX_LABELLED_BUTTONS) refused = true
     }
-    drawn.add(if (refused) IdentifiedNode(child.identity, BodyNode.Unknown("$type in $container")) else child)
+    drawn.add(if (refused) IdentifiedNode(child.identity, BodyNode.Unknown("$type in $container"), child.dimmed) else child)
   }
   return drawn
 }
@@ -422,9 +446,16 @@ sealed class ScreenRow {
 
   data class Title(override val identity: String, val text: String) : ScreenRow()
 
-  /** An entry of a list node at the top of the body: one item per entry. */
-  data class Entry(override val identity: String, val list: BodyNode.ListView, val entry: ListEntry) :
-    ScreenRow()
+  /**
+   * An entry of a list node at the top of the body: one item per entry, with
+   * the list's dimmed hint.
+   */
+  data class Entry(
+    override val identity: String,
+    val list: BodyNode.ListView,
+    val entry: ListEntry,
+    val dimmed: String? = null,
+  ) : ScreenRow()
 
   /** One node, or a run of consecutive chips. */
   data class Run(override val identity: String, val nodes: List<IdentifiedNode>) : ScreenRow()
@@ -453,7 +484,7 @@ fun screenRows(payload: RenderPayload): List<ScreenRow> {
     if (list != null) {
       val entries = itemIdentities(list.items)
       list.items.forEachIndexed { index, entry ->
-        rows.add(ScreenRow.Entry(first.identity + "/" + entries[index], list, entry))
+        rows.add(ScreenRow.Entry(first.identity + "/" + entries[index], list, entry, first.dimmed))
       }
     } else {
       rows.add(ScreenRow.Run(first.identity, run))
@@ -673,11 +704,21 @@ data class RenderPayload(
     fun keyOf(json: JSONObject): String? =
       (json.opt("key") as? String)?.takeIf { it.length in 1..MAX_KEY_LENGTH }
 
+    /**
+     * The dimmed hint of a node: "hide", or "placeholder" on a text or a
+     * metric. Any other value is ignored and the node is dimmed as every node is.
+     */
+    fun dimmedOf(json: JSONObject): String? = when (json.opt("dimmed")) {
+      DIMMED_HIDE -> DIMMED_HIDE
+      DIMMED_PLACEHOLDER -> DIMMED_PLACEHOLDER.takeIf { json.optString("type") in setOf("text", "metric") }
+      else -> null
+    }
+
     private fun parseBody(bodyJson: org.json.JSONArray): List<KeyedNode> {
       val body = mutableListOf<KeyedNode>()
       for (index in 0 until bodyJson.length()) {
         val json = bodyJson.getJSONObject(index)
-        body.add(KeyedNode(keyOf(json), parseNode(json)))
+        body.add(KeyedNode(keyOf(json), parseNode(json), dimmedOf(json)))
       }
       return body
     }

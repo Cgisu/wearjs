@@ -7,6 +7,8 @@ export type Platform = 'watchos' | 'wearos'
 export interface TreeNode {
   type: string
   key?: string
+  /** How the renderers draw the node while the screen is dimmed: `hide` or `placeholder`. */
+  dimmed?: 'hide' | 'placeholder'
   [prop: string]: unknown
 }
 

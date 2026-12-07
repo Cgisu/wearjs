@@ -432,6 +432,39 @@ class RenderTreeParseTest {
     assertNull(model.surface.value)
   }
 
+  /**
+   * Dimmed hints as the payload gives them: "hide" on any node, "placeholder"
+   * on a text or a metric; any other value, or a placeholder on another node,
+   * is ignored without failing the node. dimmedNode draws "--" in place of the
+   * value of a text or a metric with the placeholder hint.
+   */
+  @Test
+  fun decodesDimmedHints() {
+    val payload = parse(RenderTreeCases.dimmedNodes)
+    assertEquals(
+      listOf("placeholder", "placeholder", "hide", null, null, null, "hide", null, "hide", "hide", null),
+      payload.body.map { it.dimmed },
+    )
+    // A node of an unknown type keeps `hide`; a refused child keeps its hint.
+    assertEquals(BodyNode.Unknown("future"), payload.nodes[9])
+    val row = payload.nodes[10] as BodyNode.Row
+    assertEquals(
+      listOf("text" to "hide", "list in row" to "hide"),
+      layoutChildren("row", identified(row.body)).map { it.node.typeName to it.dimmed },
+    )
+    val card = payload.nodes[7] as BodyNode.Card
+    assertEquals(listOf("hide"), identified(card.body).map { it.dimmed })
+    assertEquals(BodyNode.Text("--", null, null), dimmedNode(payload.nodes[0], "placeholder"))
+    assertEquals(BodyNode.Metric("HR", "--", "bpm", null), dimmedNode(payload.nodes[1], "placeholder"))
+    assertEquals(payload.nodes[0], dimmedNode(payload.nodes[0], "hide"))
+    assertEquals(payload.nodes[2], dimmedNode(payload.nodes[2], "placeholder"))
+    // The entries of a list at the top of the body carry the list's hint.
+    assertEquals(
+      listOf("hide"),
+      screenRows(payload).filterIsInstance<ScreenRow.Entry>().map { it.dimmed },
+    )
+  }
+
   @Test
   fun identitiesAreUniqueAcrossAScreen() {
     assertEquals(emptyList<String>(), rowIdentities(emptyList()))

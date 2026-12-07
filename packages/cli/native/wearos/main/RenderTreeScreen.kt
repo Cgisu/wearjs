@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
@@ -46,6 +48,7 @@ import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -56,6 +59,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -75,6 +80,12 @@ import androidx.wear.compose.material.CompactChip
 import androidx.wear.compose.material.InlineSlider
 import androidx.wear.compose.material.InlineSliderDefaults
 import androidx.wear.compose.material.ChipDefaults
+import androidx.wear.compose.material.ChipBorder
+import androidx.wear.compose.material.ChipColors
+import androidx.wear.compose.material.ButtonBorder
+import androidx.wear.compose.material.ButtonColors
+import androidx.wear.compose.material.TimeText
+import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
@@ -111,6 +122,76 @@ private val wearColors = Colors(
 /** The shell's colours with the app's accent, when it sets one, as the brand primary. */
 private fun themedColors(theme: Map<String, String>): Colors =
   themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
+
+/**
+ * The dimmed screen of the always-on display, or null while the screen is on.
+ * Provided by [RenderTreeScreen] from [RenderModel.dimmed].
+ */
+private val LocalDimmed = compositionLocalOf<WearDimmed?> { null }
+
+/**
+ * A colour toned down for the dimmed screen. With a low-bit display, white:
+ * the screen draws few colours, and a plain colour has no blended edge of
+ * the renderer's own (Compose names no anti-aliasing switch for text and
+ * shapes; developer.android.com/training/wearables/views/always-on).
+ */
+private fun dimmedTone(color: Color, dimmed: WearDimmed): Color =
+  if (dimmed.lowBit) Color.White else lerp(color, Color.Black, 0.3f)
+
+/** The outline of a control while dimmed: grey, or white on a low-bit display. */
+private fun dimmedOutline(dimmed: WearDimmed): Color =
+  if (dimmed.lowBit) Color.White else Color(0xFF6E6E76)
+
+/**
+ * The shell's colours while dimmed: a black background and surface, at
+ * least 85% of the screen black as the Wear OS guidance asks, and the
+ * accent toned down.
+ */
+private fun dimmedColors(colors: Colors, dimmed: WearDimmed): Colors = colors.copy(
+  primary = dimmedTone(colors.primary, dimmed),
+  surface = Color.Black,
+  background = Color.Black,
+  onSurfaceVariant = if (dimmed.lowBit) Color.White else colors.onSurfaceVariant,
+)
+
+/** A chip's colours: as given while the screen is on, an outline on black while it is dimmed. */
+@Composable
+private fun chipColorsFor(normal: ChipColors, outline: Color?): ChipColors {
+  val dimmed = LocalDimmed.current ?: return normal
+  return ChipDefaults.outlinedChipColors(
+    contentColor = outline ?: if (dimmed.lowBit) Color.White else MaterialTheme.colors.onBackground,
+  )
+}
+
+/** A chip's border: none while the screen is on, a thin outline while it is dimmed. */
+@Composable
+private fun chipBorderFor(outline: Color?): ChipBorder {
+  val dimmed = LocalDimmed.current ?: return ChipDefaults.chipBorder()
+  return ChipDefaults.outlinedChipBorder(borderColor = outline ?: dimmedOutline(dimmed))
+}
+
+/** A round button's colours: as given while the screen is on, an outline on black while it is dimmed. */
+@Composable
+private fun buttonColorsFor(normal: ButtonColors, outline: Color?): ButtonColors {
+  val dimmed = LocalDimmed.current ?: return normal
+  return ButtonDefaults.outlinedButtonColors(
+    contentColor = outline ?: if (dimmed.lowBit) Color.White else MaterialTheme.colors.onBackground,
+  )
+}
+
+/** A round button's border: none while the screen is on, a thin outline while it is dimmed. */
+@Composable
+private fun buttonBorderFor(outline: Color?): ButtonBorder {
+  val dimmed = LocalDimmed.current ?: return ButtonDefaults.buttonBorder()
+  return ButtonDefaults.outlinedButtonBorder(borderColor = outline ?: dimmedOutline(dimmed))
+}
+
+/**
+ * The `hide` hint while dimmed: the node keeps its space and draws nothing
+ * there, also for TalkBack.
+ */
+private fun Modifier.hiddenWhileDimmed(hint: String?, dimmed: WearDimmed?): Modifier =
+  if (hint == DIMMED_HIDE && dimmed != null) this.alpha(0f).clearAndSetSemantics {} else this
 
 /** Parse a "#RRGGBB" theme override, or null when absent/invalid. */
 private fun themeColor(theme: Map<String, String>, name: String): Color? =
@@ -240,7 +321,9 @@ private fun BundledImage(node: BodyNode.Image, inRow: Boolean = false) {
   Image(
     bitmap = bitmap,
     contentDescription = node.alt,
-    modifier = sized.clip(RoundedCornerShape((node.radius ?: 0).coerceIn(0, 32).dp)),
+    // Dimmed with the screen, so it is no large bright area.
+    modifier = sized.clip(RoundedCornerShape((node.radius ?: 0).coerceIn(0, 32).dp))
+      .alpha(if (LocalDimmed.current == null) 1f else 0.5f),
     contentScale = when {
       height == null -> ContentScale.FillWidth
       node.fit == "cover" -> ContentScale.Crop
@@ -286,6 +369,29 @@ fun RenderTreeScreen(model: RenderModel) {
   val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
   listStates.keys.removeAll { it > depth }
   val background = model.levels.value.getOrNull(depth - 1) ?: payload
+  // While dimmed the screen keeps every node in its place and shows the
+  // current time, as the Wear OS guidance asks
+  // (developer.android.com/training/wearables/views/always-on); the time is
+  // drawn over the top edge, where the list keeps its padding.
+  val dimmed = model.dimmed.value
+  CompositionLocalProvider(LocalDimmed provides dimmed) {
+    Box(Modifier.fillMaxSize()) {
+      DimmableScreen(model, payload, depth, open, background, listStates)
+      if (dimmed != null) TimeText(modifier = Modifier.testTag("wear-dimmed-time"))
+    }
+  }
+}
+
+/** The screen of [RenderTreeScreen] with its surface and its back swipe. */
+@Composable
+private fun DimmableScreen(
+  model: RenderModel,
+  payload: RenderPayload,
+  depth: Int,
+  open: OpenSurface?,
+  background: RenderPayload,
+  listStates: MutableMap<Int, ScalingLazyListState>,
+) {
   // With a surface open the surface is the content and this level's screen
   // the background, under the key it has as content, so the swipe closes the
   // surface and shows the same level. The keys tell the box which slot holds
@@ -650,7 +756,9 @@ private fun RenderScreenList(
   val sideMargin = (screenWidth * LIST_SIDE_MARGIN).dp
   val titleMargin = (screenWidth * TITLE_INTERNAL_MARGIN).dp
 
-  MaterialTheme(colors = themedColors(theme), typography = contentDirection) {
+  val dimmed = LocalDimmed.current
+  val colors = themedColors(theme).let { if (dimmed == null) it else dimmedColors(it, dimmed) }
+  MaterialTheme(colors = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
       modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
@@ -672,7 +780,13 @@ private fun RenderScreenList(
             // One lazy item per entry, as watchOS has one row per entry: the
             // list scales and scrolls each entry on its own, and rotary input
             // and the saved scroll position count entries.
-            is ScreenRow.Entry -> ListEntryChip(row.list, row.entry, model, renderId)
+            is ScreenRow.Entry -> ListEntryChip(
+              row.list,
+              row.entry,
+              model,
+              renderId,
+              Modifier.hiddenWhileDimmed(row.dimmed, dimmed),
+            )
             is ScreenRow.Run -> CompositionLocalProvider(
               LocalNodePath provides listOf(row.nodes.first().identity),
             ) { RenderRun(row.nodes, model, theme, renderId) }
@@ -690,10 +804,12 @@ private fun ListEntryChip(
   entry: ListEntry,
   model: RenderModel,
   renderId: Int?,
+  modifier: Modifier = Modifier,
 ) {
   Chip(
-    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-    colors = ChipDefaults.secondaryChipColors(),
+    modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
+    colors = chipColorsFor(ChipDefaults.secondaryChipColors(), null),
+    border = chipBorderFor(null),
     // A name this shell does not know leaves the row without a glyph.
     icon = iconVector(entry.icon)?.let { vector ->
       { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
@@ -777,7 +893,31 @@ private fun RenderRun(
   if (run.first().node is BodyNode.Chip) {
     ChipFlow(run, model, renderId, place)
   } else {
-    RenderNodeContent(run.first().node, model, theme, renderId, place)
+    DimmableNode(run.first(), model, theme, renderId, place)
+  }
+}
+
+/**
+ * One node with its dimmed hint: while the screen is dimmed, `placeholder`
+ * draws `--` in place of the value of a text or a metric ([dimmedNode]) and
+ * `hide` keeps the node's space and draws nothing there.
+ */
+@Composable
+private fun DimmableNode(
+  identified: IdentifiedNode,
+  model: RenderModel,
+  theme: Map<String, String>,
+  renderId: Int?,
+  place: NodePlace,
+) {
+  val dimmed = LocalDimmed.current
+  val node = if (dimmed == null) identified.node else dimmedNode(identified.node, identified.dimmed)
+  if (identified.dimmed == DIMMED_HIDE) {
+    Box(Modifier.hiddenWhileDimmed(identified.dimmed, dimmed)) {
+      RenderNodeContent(node, model, theme, renderId, place)
+    }
+  } else {
+    RenderNodeContent(node, model, theme, renderId, place)
   }
 }
 
@@ -802,15 +942,23 @@ private fun ChipFlow(
   ) {
     // Each chip is composed under its identity, so a keyed chip keeps its
     // state when chips are inserted or removed before it.
-    chips.forEach { (identity, node) ->
+    val dimmed = LocalDimmed.current
+    chips.forEach { (identity, node, hint) ->
       val chip = node as? BodyNode.Chip
       if (chip != null) key(identity) {
+        val outline = if (chip.selected) MaterialTheme.colors.primary else null
         CompactChip(
           onClick = { model.send(chip.onTap, null, renderId) },
+          // The hint comes last: its cleared semantics also remove the tag.
           modifier = Modifier
             .testTag("wear-chip:" + chip.label)
-            .semantics { selected = chip.selected },
-          colors = if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+            .semantics { selected = chip.selected }
+            .hiddenWhileDimmed(hint, dimmed),
+          colors = chipColorsFor(
+            if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+            outline,
+          ),
+          border = chipBorderFor(outline),
           // A name this shell does not know leaves the chip without a glyph.
           icon = iconVector(chip.icon)?.let { vector ->
             { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
@@ -895,7 +1043,8 @@ private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int
       Button(
         onClick = { model.send(node.onChange, grid.text(k - 1), renderId) },
         enabled = canDecrease,
-        colors = ButtonDefaults.secondaryButtonColors(),
+        colors = buttonColorsFor(ButtonDefaults.secondaryButtonColors(), null),
+        border = buttonBorderFor(null),
         modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-decrease:" + name),
       ) { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) }
       Text(
@@ -906,7 +1055,8 @@ private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int
       Button(
         onClick = { model.send(node.onChange, grid.text(k + 1), renderId) },
         enabled = canIncrease,
-        colors = ButtonDefaults.secondaryButtonColors(),
+        colors = buttonColorsFor(ButtonDefaults.secondaryButtonColors(), null),
+        border = buttonBorderFor(null),
         modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-increase:" + name),
       ) { Icon(InlineSliderDefaults.Increase, "Increase " + name) }
     }
@@ -1007,13 +1157,14 @@ private fun RowGroup(
   val tracked = if (round) Modifier.onGloballyPositioned { drawn = DrawnPosition.of(it) } else Modifier
   Layout(
     content = {
-      children.forEach { (identity, child) ->
+      children.forEach { identified ->
+        val identity = identified.identity
         key(identity) {
-          if (child is BodyNode.Spacer) {
+          if (identified.node is BodyNode.Spacer) {
             Box(Modifier.layoutId(ROW_SPACER))
           } else {
             CompositionLocalProvider(LocalNodePath provides path + identity) {
-              Box { RenderNodeContent(child, model, theme, renderId, place) }
+              Box { DimmableNode(identified, model, theme, renderId, place) }
             }
           }
         }
@@ -1156,27 +1307,41 @@ private fun Placeable.PlacementScope.placeAtScale(placeable: Placeable, x: Int, 
   }
 }
 
-/** The colours of a chip for a button role. */
+/** The colours of a chip for a button role; an outline while dimmed. */
 @Composable
-private fun chipColors(role: String?, theme: Map<String, String>) = when (role) {
-  "primary" -> ChipDefaults.primaryChipColors()
-  "destructive" -> ChipDefaults.primaryChipColors(
-    backgroundColor = glanceColor("critical", theme),
-    contentColor = Color.Black,
-    iconColor = Color.Black,
-  )
-  else -> ChipDefaults.secondaryChipColors()
-}
+private fun chipColors(role: String?, theme: Map<String, String>) = chipColorsFor(
+  when (role) {
+    "primary" -> ChipDefaults.primaryChipColors()
+    "destructive" -> ChipDefaults.primaryChipColors(
+      backgroundColor = glanceColor("critical", theme),
+      contentColor = Color.Black,
+      iconColor = Color.Black,
+    )
+    else -> ChipDefaults.secondaryChipColors()
+  },
+  roleOutline(role, theme),
+)
 
-/** The colours of a round button for a button role. */
+/** The colours of a round button for a button role; an outline while dimmed. */
 @Composable
-private fun roundButtonColors(role: String?, theme: Map<String, String>) = when (role) {
-  "primary" -> ButtonDefaults.primaryButtonColors()
-  "destructive" -> ButtonDefaults.primaryButtonColors(
-    backgroundColor = glanceColor("critical", theme),
-    contentColor = Color.Black,
-  )
-  else -> ButtonDefaults.secondaryButtonColors()
+private fun roundButtonColors(role: String?, theme: Map<String, String>) = buttonColorsFor(
+  when (role) {
+    "primary" -> ButtonDefaults.primaryButtonColors()
+    "destructive" -> ButtonDefaults.primaryButtonColors(
+      backgroundColor = glanceColor("critical", theme),
+      contentColor = Color.Black,
+    )
+    else -> ButtonDefaults.secondaryButtonColors()
+  },
+  roleOutline(role, theme),
+)
+
+/** The outline of a button of a role while dimmed: its colour, or the grey outline. */
+@Composable
+private fun roleOutline(role: String?, theme: Map<String, String>): Color? = when (role) {
+  "primary" -> MaterialTheme.colors.primary
+  "destructive" -> glanceColor("critical", theme)
+  else -> null
 }
 
 /**
@@ -1203,6 +1368,7 @@ private fun ButtonNode(
     node.iconOnly && vector != null -> Button(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = roundButtonColors(node.role, theme),
+      border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier
         .size(if (place.crowded) ButtonDefaults.SmallButtonSize else ButtonDefaults.DefaultButtonSize)
         .semantics { contentDescription = node.label }
@@ -1211,6 +1377,7 @@ private fun ButtonNode(
     place.inRow -> CompactChip(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = chipColors(node.role, theme),
+      border = chipBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier.testTag("wear-button:" + node.label),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -1218,6 +1385,7 @@ private fun ButtonNode(
     else -> Chip(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = chipColors(node.role, theme),
+      border = chipBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = {
@@ -1242,6 +1410,7 @@ private fun RenderNodeContent(
   renderId: Int?,
   place: NodePlace = FullWidth,
 ) {
+  val dimmed = LocalDimmed.current
   when (node) {
     is BodyNode.Text -> Text(
       text = node.value,
@@ -1266,16 +1435,34 @@ private fun RenderNodeContent(
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
     is BodyNode.Toggle -> ToggleChip(
-      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).then(
+        dimmed?.let { Modifier.border(1.dp, dimmedOutline(it), RoundedCornerShape(percent = 50)) }
+          ?: Modifier,
+      ),
       checked = node.value,
       onCheckedChange = { model.send(node.onChange, it.toString(), renderId) },
       label = { Text(node.label) },
-      // A real switch (track + thumb) so it reads as a toggle, not a button.
+      colors = if (dimmed == null) {
+        ToggleChipDefaults.toggleChipColors()
+      } else {
+        ToggleChipDefaults.toggleChipColors(
+          checkedStartBackgroundColor = Color.Black,
+          checkedEndBackgroundColor = Color.Black,
+          uncheckedStartBackgroundColor = Color.Black,
+          uncheckedEndBackgroundColor = Color.Black,
+        )
+      },
+      // A real switch (track + thumb) so it reads as a toggle, not a button;
+      // while dimmed the track is an outline.
       toggleControl = {
+        val track = if (node.value) MaterialTheme.colors.primary else Color(0x40FFFFFF)
         Box(
-          Modifier.width(34.dp).height(20.dp).background(
-            if (node.value) MaterialTheme.colors.primary else Color(0x40FFFFFF),
-            RoundedCornerShape(10.dp),
+          Modifier.width(34.dp).height(20.dp).then(
+            if (dimmed == null) {
+              Modifier.background(track, RoundedCornerShape(10.dp))
+            } else {
+              Modifier.border(1.dp, if (node.value) track else dimmedOutline(dimmed), RoundedCornerShape(10.dp))
+            },
           ),
           contentAlignment = if (node.value) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
@@ -1286,7 +1473,13 @@ private fun RenderNodeContent(
     is BodyNode.Card -> Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-        .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+        .then(
+          if (dimmed == null) {
+            Modifier.background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+          } else {
+            Modifier.border(1.dp, dimmedOutline(dimmed), RoundedCornerShape(18.dp))
+          },
+        )
         .padding(12.dp),
     ) {
       RenderNodes(identified(node.body), model, theme, renderId)
@@ -1382,7 +1575,7 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
       progress = node.value.toFloat(),
       modifier = Modifier.fillMaxSize(),
       indicatorColor = glanceColor(node.color, theme),
-      trackColor = Color(0x22FFFFFF),
+      trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
       strokeWidth = 6.dp,
     )
     node.label?.let {
@@ -1396,8 +1589,22 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
   }
 }
 
+/**
+ * A semantic colour. While dimmed the colours are toned down; the accent
+ * already is, through the dimmed theme.
+ */
 @Composable
 private fun glanceColor(name: String?, theme: Map<String, String>): Color {
+  val full = fullGlanceColor(name, theme)
+  val dimmed = LocalDimmed.current ?: return full
+  return when (name) {
+    null, "default", "muted", "accent" -> full
+    else -> dimmedTone(full, dimmed)
+  }
+}
+
+@Composable
+private fun fullGlanceColor(name: String?, theme: Map<String, String>): Color {
   // An app theme override wins for any semantic name; else the brand default.
   if (name != null) themeColor(theme, name)?.let { return it }
   return when (name) {

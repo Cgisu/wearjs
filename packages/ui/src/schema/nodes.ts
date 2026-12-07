@@ -35,6 +35,14 @@ export type GlanceColor = (typeof GLANCE_COLORS)[number]
 export const TEXT_ROLES = ['title', 'body', 'caption'] as const
 export type TextRole = (typeof TEXT_ROLES)[number]
 
+/**
+ * How a node is drawn while the screen is dimmed (the always-on display):
+ * `hide` keeps its space and draws nothing; `placeholder` draws `--` in
+ * place of the value, on text and metric only.
+ */
+export const DIMMED_HINTS = ['hide', 'placeholder'] as const
+export type DimmedHint = (typeof DIMMED_HINTS)[number]
+
 /** Button roles — mapped to platform button styles. */
 export const BUTTON_ROLES = ['primary', 'destructive'] as const
 export type ButtonRole = (typeof BUTTON_ROLES)[number]
@@ -83,6 +91,14 @@ export interface NodeBase {
    * without one is identified by its position.
    */
   key?: string
+  /**
+   * How the node is drawn while the screen is dimmed, applied by the
+   * renderer in the same frame as the dimming. `hide` keeps the node's
+   * space and draws nothing there; `placeholder` (text and metric only)
+   * draws `--` in place of the value. Without it the node is drawn as the
+   * renderer dims every node. Optional.
+   */
+  dimmed?: DimmedHint
 }
 
 export interface TextNode extends NodeBase {

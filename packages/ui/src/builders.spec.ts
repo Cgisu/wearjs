@@ -190,4 +190,35 @@ describe('builders', () => {
       ])
     })
   })
+
+  describe('dimmed', () => {
+    const noop = () => undefined
+
+    it('is passed through with the key, the placeholder on text and metric', () => {
+      expect(text('T', { dimmed: 'placeholder' })).toEqual({
+        type: 'text',
+        value: 'T',
+        dimmed: 'placeholder',
+      })
+      expect(metric({ label: 'L', value: 1, dimmed: 'placeholder' }).dimmed).toBe('placeholder')
+      expect(button({ label: 'B', onTap: noop, dimmed: 'hide' }).dimmed).toBe('hide')
+      expect(card({ body: [], key: 'k', dimmed: 'hide' })).toEqual({
+        type: 'card',
+        body: [],
+        key: 'k',
+        dimmed: 'hide',
+      })
+      expect(sectionHeader('S', { dimmed: 'hide' })).toEqual({
+        type: 'sectionHeader',
+        label: 'S',
+        dimmed: 'hide',
+      })
+      expect(spacer({ key: 'k', dimmed: 'hide' })).toEqual({
+        type: 'spacer',
+        key: 'k',
+        dimmed: 'hide',
+      })
+      expect(divider({ dimmed: 'hide' })).toEqual({ type: 'divider', dimmed: 'hide' })
+    })
+  })
 })

@@ -89,9 +89,10 @@ repository root to regenerate this section.
 
 Every node of a body takes these props besides its own; the `screen` root does not. They are not repeated in the tables below.
 
-| Prop  | Kind            | Required | Description                                                                                                                                   |
-| ----- | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key` | string, pattern | no       | Identity among siblings, stable across renders; 1 to 64 characters, unique within one body. A node without one is identified by its position. |
+| Prop     | Kind                    | Required | Description                                                                                                                                                                                                                                                        |
+| -------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `key`    | string, pattern         | no       | Identity among siblings, stable across renders; 1 to 64 characters, unique within one body. A node without one is identified by its position.                                                                                                                      |
+| `dimmed` | enum: hide, placeholder | no       | How the node is drawn while the screen is dimmed, in the same frame as the dimming: `hide` keeps its space and draws nothing, `placeholder` draws `--` in place of the value (text and metric only). Without it the node is drawn as the renderer dims every node. |
 
 ### `screen`
 

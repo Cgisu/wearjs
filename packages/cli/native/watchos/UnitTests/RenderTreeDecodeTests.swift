@@ -387,6 +387,37 @@ final class RenderTreeDecodeTests: XCTestCase {
     XCTAssertEqual(onChange, "k:settings/volume#onChange")
   }
 
+  /// Dimmed hints as the payload gives them: "hide" on any node, "placeholder"
+  /// on a text or a metric; any other value, or a placeholder on another node,
+  /// is ignored without failing the node. dimmedNode draws "--" in place of the
+  /// value of a text or a metric with the placeholder hint.
+  func testDecodesDimmedHints() throws {
+    let body = try decode(RenderTreeCases.dimmedNodes).screen.body
+    XCTAssertEqual(
+      body.map { $0.dimmed },
+      ["placeholder", "placeholder", "hide", nil, nil, nil, "hide", nil, "hide", "hide", nil])
+    // A node of an unknown type keeps `hide`; a refused child keeps its hint.
+    guard case .unknown(type: "future") = body[9].node else { return XCTFail("unknown") }
+    guard case let .row(rowBody, _, _, _) = body[10].node else { return XCTFail("row") }
+    let laid = layoutChildren("row", identified(rowBody))
+    XCTAssertEqual(laid.map { $0.node.typeName }, ["text", "list in row"])
+    XCTAssertEqual(laid.map { $0.dimmed }, ["hide", "hide"])
+    guard case let .card(cardBody) = body[7].node else { return XCTFail("card") }
+    XCTAssertEqual(identified(cardBody).map { $0.dimmed }, ["hide"])
+    guard case let .text(value, _, _) = dimmedNode(body[0].node, hint: "placeholder") else {
+      return XCTFail("text")
+    }
+    XCTAssertEqual(value, "--")
+    guard case let .metric(label, metricValue, unit, _) = dimmedNode(body[1].node, hint: "placeholder")
+    else { return XCTFail("metric") }
+    XCTAssertEqual([label, metricValue, unit], ["HR", "--", "bpm"])
+    guard case let .text(kept, _, _) = dimmedNode(body[0].node, hint: "hide") else {
+      return XCTFail("text")
+    }
+    XCTAssertEqual(kept, "5:12")
+    guard case .button = dimmedNode(body[2].node, hint: "placeholder") else { return XCTFail("button") }
+  }
+
   func testIdentitiesAreUniqueAcrossAScreen() {
     XCTAssertEqual(rowIdentities([]), [])
     XCTAssertEqual(rowIdentities([nil, nil]), ["i:0", "i:1"])

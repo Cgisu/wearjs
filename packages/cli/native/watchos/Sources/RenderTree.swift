@@ -81,12 +81,16 @@ struct ScreenNode: Codable {
 struct KeyedNode: Codable {
   let key: String?
   let node: BodyNode
+  /// How the node is drawn while the screen is dimmed: "hide", or
+  /// "placeholder" on a text or a metric (see dimmedNode).
+  let dimmed: String?
 
-  private enum CodingKeys: String, CodingKey { case key }
+  private enum CodingKeys: String, CodingKey { case key, dimmed }
 
-  init(key: String?, node: BodyNode) {
+  init(key: String?, node: BodyNode, dimmed: String? = nil) {
     self.key = key
     self.node = node
+    self.dimmed = dimmed
   }
 
   init(from decoder: Decoder) throws {
@@ -94,12 +98,33 @@ struct KeyedNode: Codable {
     let raw = try? container.decodeIfPresent(String.self, forKey: .key)
     key = raw.flatMap { $0.isEmpty || $0.utf16.count > 64 ? nil : $0 }
     node = try BodyNode(from: decoder)
+    // Any other value, or a placeholder on another node, is ignored and the
+    // node is dimmed as every node is.
+    let hint = try? container.decodeIfPresent(String.self, forKey: .dimmed)
+    switch (hint, node) {
+    case ("hide", _), ("placeholder", .text), ("placeholder", .metric): dimmed = hint
+    default: dimmed = nil
+    }
   }
 
   func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encodeIfPresent(key, forKey: .key)
+    try container.encodeIfPresent(dimmed, forKey: .dimmed)
     try node.encode(to: encoder)
+  }
+}
+
+/// The node as it is drawn while the screen is dimmed: with the placeholder
+/// hint, a text or a metric shows "--" in place of its value. Every other
+/// node, and every other hint, is drawn as it is.
+func dimmedNode(_ node: BodyNode, hint: String?) -> BodyNode {
+  guard hint == "placeholder" else { return node }
+  switch node {
+  case let .text(_, role, color): return .text(value: "--", role: role, color: color)
+  case let .metric(label, _, unit, color):
+    return .metric(label: label, value: "--", unit: unit, color: color)
+  default: return node
   }
 }
 
@@ -124,11 +149,15 @@ func itemIdentities(_ items: [ListItem]) -> [String] {
 struct IdentifiedNode {
   let identity: String
   let node: BodyNode
+  /// The node's dimmed hint (KeyedNode.dimmed).
+  var dimmed: String? = nil
 }
 
 /// The nodes of a body with their identities (see rowIdentities).
 func identified(_ body: [KeyedNode]) -> [IdentifiedNode] {
-  zip(rowIdentities(body.map { $0.key }), body).map { IdentifiedNode(identity: $0, node: $1.node) }
+  zip(rowIdentities(body.map { $0.key }), body).map {
+    IdentifiedNode(identity: $0, node: $1.node, dimmed: $1.dimmed)
+  }
 }
 
 /// Identities that are unique across a screen's rows. A composed identity (a
@@ -414,7 +443,9 @@ func layoutChildren(_ container: String, _ body: [IdentifiedNode], inRow: Bool =
       let type = child.node.typeName
       drawn.append(
         Containment.pickerGroupHolds.contains(type)
-          ? child : IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in pickerGroup")))
+          ? child
+          : IdentifiedNode(
+            identity: child.identity, node: .unknown(type: type + " in pickerGroup"), dimmed: child.dimmed))
     }
     return drawn
   }
@@ -452,7 +483,8 @@ func layoutChildren(_ container: String, _ body: [IdentifiedNode], inRow: Bool =
     }
     drawn.append(
       refused
-        ? IdentifiedNode(identity: child.identity, node: .unknown(type: type + " in " + container))
+        ? IdentifiedNode(
+          identity: child.identity, node: .unknown(type: type + " in " + container), dimmed: child.dimmed)
         : child)
   }
   return drawn

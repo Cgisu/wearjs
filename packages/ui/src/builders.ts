@@ -1,6 +1,7 @@
 import type {
   BodyNode,
   ButtonNode,
+  DimmedHint,
   CardNode,
   ChipNode,
   DividerNode,
@@ -91,6 +92,7 @@ interface PickerCommon {
   /** The values form a cycle; honoured on Wear OS only. */
   wrap?: boolean
   key?: string
+  dimmed?: 'hide'
 }
 
 /**
@@ -186,7 +188,7 @@ export const screen = (props: { title?: string; body: AuthoredBodyNode[] }): Aut
 
 export const text = (
   value: string,
-  props: { role?: TextRole; color?: GlanceColor; key?: string } = {},
+  props: { role?: TextRole; color?: GlanceColor; key?: string; dimmed?: DimmedHint } = {},
 ): TextNode =>
   withText<TextNode>(
     {
@@ -203,6 +205,7 @@ export const metric = (props: {
   unit?: string
   color?: GlanceColor
   key?: string
+  dimmed?: DimmedHint
 }): MetricNode =>
   withText<MetricNode>(
     {
@@ -217,6 +220,7 @@ export const list = (props: {
   items: ListItem[]
   onSelect?: SelectHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredList =>
   withText<AuthoredList>(
     {
@@ -237,6 +241,7 @@ export const button = (props: {
   primaryAction?: boolean
   iconOnly?: boolean
   key?: string
+  dimmed?: 'hide'
 }): AuthoredButton => withText<AuthoredButton>({ type: 'button', ...props }, ['label', 'key'])
 
 export const progressRing = (props: {
@@ -244,6 +249,7 @@ export const progressRing = (props: {
   label?: string
   color?: GlanceColor
   key?: string
+  dimmed?: 'hide'
 }): ProgressRingNode =>
   withText<ProgressRingNode>(
     {
@@ -254,16 +260,19 @@ export const progressRing = (props: {
     ['label', 'key'],
   )
 
-// The key of a builder whose only props object is optional. Anything but an
-// object is ignored, so `labels.map(WSectionHeader)` (which passes the index
-// as the second argument) keeps working.
-const keyOnly = (props: unknown): { key?: string } => {
-  const key =
-    typeof props === 'object' && props !== null ? (props as { key?: unknown }).key : undefined
-  return key === undefined || key === null ? {} : { key: String(key) }
+// The key and the dimmed hint of a builder whose only props object is
+// optional. Anything but an object is ignored, so `labels.map(WSectionHeader)`
+// (which passes the index as the second argument) keeps working.
+const keyOnly = (props: unknown): { key?: string; dimmed?: 'hide' } => {
+  if (typeof props !== 'object' || props === null) return {}
+  const { key, dimmed } = props as { key?: unknown; dimmed?: unknown }
+  return {
+    ...(key === undefined || key === null ? {} : { key: String(key) }),
+    ...(dimmed === undefined || dimmed === null ? {} : { dimmed: dimmed as 'hide' }),
+  }
 }
 
-export const spacer = (props: { key?: string } = {}): SpacerNode => ({
+export const spacer = (props: { key?: string; dimmed?: 'hide' } = {}): SpacerNode => ({
   type: 'spacer',
   ...keyOnly(props),
 })
@@ -273,10 +282,14 @@ export const toggle = (props: {
   value: boolean
   onChange: ChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredToggle => withText<AuthoredToggle>({ type: 'toggle', ...props }, ['label', 'key'])
 
-export const card = (props: { body: AuthoredBodyNode[]; key?: string }): AuthoredCard =>
-  withText<AuthoredCard>({ type: 'card', ...props }, ['key'])
+export const card = (props: {
+  body: AuthoredBodyNode[]
+  key?: string
+  dimmed?: 'hide'
+}): AuthoredCard => withText<AuthoredCard>({ type: 'card', ...props }, ['key'])
 
 /**
  * Children top to bottom as one group, without a card's surface. A stack,
@@ -288,6 +301,7 @@ export const stack = (props: {
   gap?: Gap
   align?: StackAlignment
   key?: string
+  dimmed?: 'hide'
 }): AuthoredStack => withText<AuthoredStack>({ type: 'stack', ...props }, ['key'])
 
 /**
@@ -301,15 +315,19 @@ export const row = (props: {
   align?: RowAlignment
   arrange?: RowArrangement
   key?: string
+  dimmed?: 'hide'
 }): AuthoredRow => withText<AuthoredRow>({ type: 'row', ...props }, ['key'])
 
-export const sectionHeader = (label: string, props: { key?: string } = {}): SectionHeaderNode => ({
+export const sectionHeader = (
+  label: string,
+  props: { key?: string; dimmed?: 'hide' } = {},
+): SectionHeaderNode => ({
   type: 'sectionHeader',
   label: String(label),
   ...keyOnly(props),
 })
 
-export const divider = (props: { key?: string } = {}): DividerNode => ({
+export const divider = (props: { key?: string; dimmed?: 'hide' } = {}): DividerNode => ({
   type: 'divider',
   ...keyOnly(props),
 })
@@ -319,6 +337,7 @@ export const icon = (props: {
   color?: GlanceColor
   size?: IconSize
   key?: string
+  dimmed?: 'hide'
 }): IconNode => withText<IconNode>({ type: 'icon', ...props }, ['key'])
 
 /**
@@ -333,6 +352,7 @@ export const image = (props: {
   fit?: ImageFit
   radius?: number
   key?: string
+  dimmed?: 'hide'
 }): ImageNode => withText<ImageNode>({ type: 'image', ...props }, ['alt', 'key'])
 
 /**
@@ -348,6 +368,7 @@ export const slider = (props: {
   color?: GlanceColor
   onChange: NumberChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredSlider =>
   withText<AuthoredSlider>(
     { type: 'slider', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
@@ -364,6 +385,7 @@ export const stepper = (props: {
   unit?: string
   onChange: NumberChangeHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredStepper =>
   withText<AuthoredStepper>(
     { type: 'stepper', ...props, value: finiteOr(props.value, finiteOr(props.min, 0)) },
@@ -377,6 +399,7 @@ export const chip = (props: {
   icon?: IconName
   onTap: TapHandler
   key?: string
+  dimmed?: 'hide'
 }): AuthoredChip => withText<AuthoredChip>({ type: 'chip', ...props }, ['label', 'key'])
 
 /**
@@ -407,6 +430,7 @@ export const pickerGroup = (props: {
   separator?: string
   body: AuthoredPicker[]
   key?: string
+  dimmed?: 'hide'
 }): AuthoredPickerGroup =>
   withText<AuthoredPickerGroup>({ type: 'pickerGroup', ...props }, ['label', 'separator', 'key'])
 
