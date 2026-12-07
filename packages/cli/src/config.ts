@@ -60,8 +60,8 @@ export interface WearConfig {
     targetSdkVersion?: number
     /**
      * The engine the Wear OS shell runs the script in: `rhino` (default) or
-     * `quickjs`, the engine of the watchOS shell, compiled with the Android
-     * NDK when the app is built.
+     * `quickjs`, the engine of the watchOS shell, as a prebuilt library of
+     * the CLI (the app build needs no NDK).
      */
     engine?: 'rhino' | 'quickjs'
     /** Firebase google-services.json for push on Wear OS (relative to the project, or `~/…`). */

@@ -514,10 +514,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 - `wearos.engine` chooses the engine of the Wear OS shell: `rhino` (the
   default) or `quickjs`, the engine of the watchOS shell with the same shim,
-  compiled through JNI by CMake with the Android NDK 30.0.16248370. A
+  reached through JNI. The CLI ships its library, `libwearjs.so`, prebuilt
+  for `arm64-v8a`, `armeabi-v7a` and `x86_64` in `assets/wearos-engine/`
+  with `provenance.json` (SHA-256 checksum, NDK 30.0.16248370, flags,
+  script version and a hash of the sources for each build).
+  `scripts/build-wearos-engine.mjs` builds them without build paths, stripped,
+  with 16 KB aligned segments; a rebuild with the same NDK on the same host
+  gives the same bytes, and a CI job compares a rebuild with the checksums. A QuickJS project gets
+  the libraries as `app/src/main/jniLibs/<abi>/libwearjs.so`, has no CMake
+  and no `externalNativeBuild`, and builds without the NDK; `wear build` and
+  `wear run` stop when a library is not the recorded one. One library
+  serves every variant, the measure variant's memory reading included. A
   QuickJS shell has no Rhino dependency and no Rhino tests; `wear sync`
-  checks the bundle against QuickJS for it, `wear doctor` checks for the NDK
-  and CMake, and `wear build` and `wear run` say that the build needs them.
+  checks the bundle against QuickJS for it.
   The script's heap follows one rule per engine: QuickJS has its own, capped
   at 64 MB; Rhino is stopped above three quarters of the Java heap maximum.
   `scripts/conformance-project.mjs --engine quickjs` prepares the

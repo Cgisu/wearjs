@@ -44,7 +44,7 @@ object WearQuickJs {
   /** Ends a call without running it, freeing its values. */
   @JvmStatic external fun callCancel(call: Long)
   @JvmStatic external fun takeRejection(engine: Long): ByteArray?
-  /** The bytes of the engine's heap in the measure build, else -1. */
+  /** The bytes of the engine's heap; only the measure variant's recorder calls it. */
   @JvmStatic external fun memoryUsed(engine: Long): Long
 }
 
@@ -131,7 +131,7 @@ class WearScriptEngine(
     return error
   }
 
-  /** The bytes the engine's heap uses (measure build), or -1. */
+  /** The bytes the engine's heap uses, or -1 when the engine is closed. */
   fun memoryUsed(): Long = if (handle == 0L) -1L else WearQuickJs.memoryUsed(handle)
 
   /** Frees the engine; [reset] makes a new one. */

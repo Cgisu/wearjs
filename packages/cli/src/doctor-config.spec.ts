@@ -7,7 +7,6 @@ import { USAGE_PLACEHOLDERS } from './config'
 import { cliVersion } from './version'
 import type { ConfigEdit, WearConfig } from './config'
 import {
-  androidSdkDir,
   checkInstalledVersions,
   ENCRYPTION_DOCS_URL,
   Finding,
@@ -810,51 +809,15 @@ describe('wear doctor', () => {
     )
   })
 
-  it('checks the NDK and CMake only for a project whose Wear OS shell runs QuickJS', () => {
-    const sdk = path.join(dir, 'sdk')
-    const doctorWith = (installed: string[]) =>
-      runDoctor(
-        dir,
-        {
-          checker: () => true,
-          nodeVersion: 'v22.1.0',
-          listTracked: () => [],
-          androidSdk: sdk,
-          exists: file => installed.some(entry => file === path.join(sdk, entry)),
-        },
-        {},
-      ).lines.join('\n')
-    writeProject({ ...COMPLETE })
-    expect(doctorWith([])).not.toMatch(/ndk|cmake/)
+  it('asks for no NDK or CMake, also for a project whose Wear OS shell runs QuickJS', () => {
+    // The shell carries prebuilt libraries (assets/wearos-engine).
     writeProject({ ...COMPLETE, wearos: { engine: 'quickjs' } })
-    const missing = doctorWith([])
-    expect(missing).toContain('[wearos] ndk 30.0.16248370')
-    expect(missing).toContain('sdkmanager "ndk;30.0.16248370"')
-    expect(missing).toContain('[wearos] cmake 3.22.1')
-    expect(missing).toContain('sdkmanager "cmake;3.22.1"')
-    const present = doctorWith(['ndk/30.0.16248370/source.properties', 'cmake/3.22.1/bin/cmake'])
-    expect(present).toContain('[wearos] ndk 30.0.16248370')
-    expect(present).not.toContain('sdkmanager')
-    const noSdk = runDoctor(
+    const { lines } = runDoctor(
       dir,
-      { checker: () => true, nodeVersion: 'v22.1.0', listTracked: () => [], androidSdk: undefined },
+      { checker: () => true, nodeVersion: 'v22.1.0', listTracked: () => [] },
       {},
-    ).lines.join('\n')
-    expect(noSdk).toContain(
-      'set ANDROID_HOME to the Android SDK, then: sdkmanager "ndk;30.0.16248370"',
     )
-  })
-
-  it('finds the Android SDK from local.properties, then the environment', () => {
-    fs.mkdirSync(path.join(dir, 'platforms', 'wearos'), { recursive: true })
-    expect(androidSdkDir(dir, { ANDROID_HOME: '/a', ANDROID_SDK_ROOT: '/b' }, dir)).toBe('/a')
-    expect(androidSdkDir(dir, { ANDROID_SDK_ROOT: '/b' }, dir)).toBe('/b')
-    expect(androidSdkDir(dir, {}, dir)).toBeUndefined()
-    fs.writeFileSync(
-      path.join(dir, 'platforms', 'wearos', 'local.properties'),
-      '# written by Android Studio\nsdk.dir=C\\:\\\\Android\\\\sdk\n',
-    )
-    expect(androidSdkDir(dir, { ANDROID_HOME: '/a' }, dir)).toBe('C:\\Android\\sdk')
+    expect(lines.join('\n')).not.toMatch(/ndk|cmake|sdkmanager/i)
   })
 
   it('prints the toolchain checks, then the Configuration section', () => {

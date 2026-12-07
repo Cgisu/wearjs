@@ -15,13 +15,7 @@ import { runTests, runTestsOnDevice } from './commands/test'
 import { runReplay, runReplayOnServer } from './commands/replay'
 import type { PushOptions } from './commands/push'
 import { defaultPushDeps, runPush } from './commands/push'
-import {
-  buildNotes,
-  formatDevicesJson,
-  listDevices,
-  openPlatform,
-  runPlatform,
-} from './commands/vendor'
+import { formatDevicesJson, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { captureCommand, commandExists, runCommand, runCommandToStderr, spawnStream } from './exec'
 import { colors, log } from './log'
 import { PLATFORM_NAMES } from './platforms'
@@ -392,7 +386,6 @@ export function buildProgram(cwd = process.cwd()): Command {
         // The native project is generated: build what the current CLI and
         // wear.config.json produce, never a stale shell or bundle.
         checkVersions(cwd, true)
-        for (const line of buildNotes(cwd, platform)) log.info(line)
         const result = await runBuild(cwd, platform, options, deps)
         for (const synced of result.synced) {
           log.step(
@@ -428,7 +421,6 @@ export function buildProgram(cwd = process.cwd()): Command {
         )
       }
       warnSkippedImages(synced)
-      for (const line of buildNotes(cwd, platform)) log.info(line)
       const { executed, notes } = await runPlatform(cwd, platform, deps, {
         device: options.device,
       })

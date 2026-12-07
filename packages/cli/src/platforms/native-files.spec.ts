@@ -123,8 +123,10 @@ describe('the real files', () => {
         named.add(match[1])
       }
     }
+    // Compiled into the prebuilt Wear OS engine (scripts/build-wearos-engine.mjs), never written to a project.
+    const prebuilt = new Set(['wearos/quickjs/wear_jni.c'])
     const files = all('').filter(name => name !== 'README.md')
-    expect(files.filter(file => !named.has(file))).toEqual([])
+    expect(files.filter(file => !named.has(file) && !prebuilt.has(file))).toEqual([])
     expect([...named].filter(file => !files.includes(file))).toEqual([])
   })
 

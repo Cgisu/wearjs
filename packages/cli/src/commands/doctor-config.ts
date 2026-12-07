@@ -1,6 +1,5 @@
 import { execFileSync } from 'child_process'
 import * as fs from 'fs'
-import * as os from 'os'
 import * as path from 'path'
 import { colors } from '../log'
 import { CONFIG_FILE, ConfigError, loadConfig, USAGE_PLACEHOLDERS, WearConfig } from '../config'
@@ -17,8 +16,6 @@ import {
 } from '../plugins/builtin'
 import type { EmbeddedDescriptor } from '../plugins/builtin'
 import { GOOGLE_SERVICES_TARGET } from '../platforms/wearos-push'
-import { QUICKJS_CMAKE_VERSION, QUICKJS_NDK_VERSION } from '../platforms/wearos-quickjs'
-import { wearosEngine } from '../engine-facts'
 import { hasNodeModules, resolvePackage } from '../plugins/resolve-package'
 import { holds, ownCapability } from '../plugins/contributions'
 import { discoverPlugins, InstallError } from '../plugins/discover'
@@ -27,7 +24,7 @@ import type { ResolvedPlugin } from '../plugins/resolved'
 import { cliVersion as runningCliVersion } from '../version'
 import { firstPartyRange } from './init'
 import { parseVersion } from './shell'
-import { doctor, DoctorReport, type DoctorCheck } from './vendor'
+import { doctor, DoctorReport } from './vendor'
 
 /**
  * The configuration review of `wear doctor`: findings about the project's own
@@ -791,79 +788,6 @@ export interface DoctorDeps {
   listTracked?: TrackedFiles
   /** The version the installed @wearjs packages are compared with; the running CLI's by default. */
   cliVersion?: string
-  /** The Android SDK folder, when known; `androidSdkDir()` by default. */
-  androidSdk?: string
-  /** Whether a path exists; `fs.existsSync` by default. */
-  exists?: (file: string) => boolean
-}
-
-/**
- * The Android SDK folder: `sdk.dir` of the project's `platforms/wearos/local.properties`,
- * which Gradle reads first, else `ANDROID_HOME`, else `ANDROID_SDK_ROOT`, else
- * the folder Android Studio installs it to on macOS and Linux.
- */
-export function androidSdkDir(
-  projectDir: string,
-  env: NodeJS.ProcessEnv = process.env,
-  home: string = os.homedir(),
-): string | undefined {
-  const local = path.join(projectDir, 'platforms', 'wearos', 'local.properties')
-  if (fs.existsSync(local)) {
-    const line = fs
-      .readFileSync(local, 'utf8')
-      .split(/\r?\n/)
-      .find(entry => /^\s*sdk\.dir\s*[=:]/.test(entry))
-    if (line !== undefined)
-      return line.replace(/^\s*sdk\.dir\s*[=:]\s*/, '').replace(/\\(.)/g, '$1')
-  }
-  const fromEnv = env.ANDROID_HOME ?? env.ANDROID_SDK_ROOT
-  if (fromEnv !== undefined && fromEnv !== '') return fromEnv
-  const studio =
-    process.platform === 'darwin'
-      ? path.join(home, 'Library', 'Android', 'sdk')
-      : path.join(home, 'Android', 'Sdk')
-  return fs.existsSync(studio) ? studio : undefined
-}
-
-/**
- * The tools a project whose Wear OS shell runs QuickJS (`wearos.engine`)
- * needs to build: the pinned NDK and CMake of the Android SDK. None for
- * another project, or one without a readable configuration.
- */
-export function quickjsToolChecks(
-  projectDir: string,
-  sdk: string | undefined,
-  exists: (file: string) => boolean = fs.existsSync,
-): DoctorCheck[] {
-  let engine: string
-  try {
-    engine = wearosEngine(loadConfig(projectDir))
-  } catch {
-    return []
-  }
-  if (engine !== 'quickjs') return []
-  const tool = (command: string, package_: string, file: string[]): DoctorCheck => ({
-    platform: 'wearos',
-    command,
-    ok: sdk !== undefined && exists(path.join(sdk, ...file)),
-    hint:
-      sdk === undefined
-        ? `set ANDROID_HOME to the Android SDK, then: sdkmanager "${package_}"`
-        : `sdkmanager "${package_}"`,
-  })
-  return [
-    tool(`ndk ${QUICKJS_NDK_VERSION}`, `ndk;${QUICKJS_NDK_VERSION}`, [
-      'ndk',
-      QUICKJS_NDK_VERSION,
-      'source.properties',
-    ]),
-    tool(`cmake ${QUICKJS_CMAKE_VERSION}`, `cmake;${QUICKJS_CMAKE_VERSION}`, [
-      'cmake',
-      QUICKJS_CMAKE_VERSION,
-      'bin',
-      'cmake',
-    ]),
-  ]
 }
 
 const toolchainLines = (report: DoctorReport, paint = colors()): string[] => [
@@ -881,13 +805,6 @@ export function runDoctor(
   { json = false }: { json?: boolean } = {},
 ): DoctorRun {
   const report = doctor(deps.checker, deps.nodeVersion)
-  report.checks.push(
-    ...quickjsToolChecks(
-      projectDir,
-      'androidSdk' in deps ? deps.androidSdk : androidSdkDir(projectDir),
-      deps.exists,
-    ),
-  )
   const review = reviewProject(projectDir, deps.listTracked, deps.cliVersion)
   const findings = review.state === 'reviewed' ? review.findings : []
   const exitCode = findings.some(finding => finding.level === 'problem') ? 1 : 0

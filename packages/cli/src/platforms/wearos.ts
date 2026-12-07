@@ -88,12 +88,10 @@ import {
 import { readNativeFile } from './native-files'
 import { wearosEngine } from '../engine-facts'
 import {
-  QUICKJS_CMAKE_VERSION,
-  QUICKJS_NDK_VERSION,
-  QUICKJS_SDK_INSTALL,
+  engineLibraryProblems,
   quickjsGradleAndroid,
   quickjsGradleDefaultConfig,
-  quickjsGradleMeasure,
+  quickjsGradleVerify,
   quickjsNativeFiles,
   wearQuickJsEngineKt,
 } from './wearos-quickjs'
@@ -529,11 +527,27 @@ export const GRADLE_WRAPPER_ARGS = [
  * the pinned Gradle. On Windows the wrapper is gradlew.bat, which the CLI
  * starts through cmd.exe with checked arguments (exec.ts).
  */
+/**
+ * A QuickJS project builds with the prebuilt libraries of the CLI: the build
+ * stops when one under jniLibs is missing or is not the one provenance.json
+ * records. `wear sync` restores them.
+ */
+const requireEngineLibraries = (ctx: PlatformContext): void => {
+  if (wearosEngine(ctx.config) !== 'quickjs') return
+  const problems = engineLibraryProblems(ctx.platformDir)
+  if (problems.length > 0) {
+    throw new Error(
+      `The QuickJS engine of this project is not the one that ships with the CLI:\n  ${problems.join('\n  ')}\nRun "wear sync wearos" to write the libraries again.`,
+    )
+  }
+}
+
 export const gradleSteps = (
   ctx: PlatformContext,
   args: string[],
   host: NodeJS.Platform = process.platform,
 ): CommandSpec[] => {
+  requireEngineLibraries(ctx)
   const wrapper = host === 'win32' ? 'gradlew.bat' : 'gradlew'
   const build: CommandSpec = { command: `./${wrapper}`, args }
   return fs.existsSync(path.join(ctx.platformDir, wrapper))
@@ -736,7 +750,7 @@ ${quickjs ? quickjsGradleAndroid : ''}
     versionCode ${versionCode}
     versionName '${versionName}'
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
-${quickjs ? quickjsGradleDefaultConfig : ''}  }
+${quickjs ? quickjsGradleDefaultConfig() : ''}  }
 
 ${SIGNING_CONFIGS}
 
@@ -766,7 +780,7 @@ ${SIGNING_CONFIGS}
       debuggable false
       manifestPlaceholders = [usesCleartextTraffic: 'false']
       signingConfig signingConfigs.debug
-${quickjs ? quickjsGradleMeasure : ''}    }
+    }
   }
 
   buildFeatures {
@@ -780,7 +794,7 @@ ${quickjs ? quickjsGradleMeasure : ''}    }
     jvmTarget = '17'
   }
 }
-
+${quickjs ? quickjsGradleVerify : ''}
 dependencies {
   implementation 'androidx.activity:activity-compose:1.9.3'
   // Splash screen showing the app icon on black (Wear OS quality WO-V15):
@@ -1313,12 +1327,6 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
     if (options.measure) return gradleSteps(ctx, [':app:assembleMeasure'])
     return gradleSteps(ctx, ['assembleDebug'])
   },
-  buildNotes: ctx =>
-    wearosEngine(ctx.config) === 'quickjs'
-      ? [
-          `This project runs QuickJS (wearos.engine), which the build compiles with the Android NDK ${QUICKJS_NDK_VERSION} and CMake ${QUICKJS_CMAKE_VERSION}; install them with: ${QUICKJS_SDK_INSTALL}`,
-        ]
-      : [],
   measureSummary: () => [
     `Measure build: platforms/wearos/${MEASURE_APK}`,
     'It carries the recorder and is signed with the debug key; install it with adb, or run packages/cli/scripts/measure-wearos.mjs in a checkout of wear.js.',

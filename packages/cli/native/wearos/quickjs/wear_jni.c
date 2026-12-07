@@ -4,7 +4,10 @@
  * shim, as WearRuntime.swift does on watchOS. Text crosses as UTF-8 byte
  * arrays in both directions, so text that holds NUL or characters outside the
  * Basic Multilingual Plane arrives whole (the string functions of JNI use
- * modified UTF-8). The natives are registered in JNI_OnLoad. */
+ * modified UTF-8). The natives are registered in JNI_OnLoad.
+ *
+ * libwearjs.so is built from this file, the shim and the vendored QuickJS by
+ * scripts/build-wearos-engine.mjs, and the CLI ships the result. */
 #include <jni.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -189,16 +192,16 @@ static jbyteArray n_take_rejection(JNIEnv *env, jclass cls, jlong engine) {
   return take_message(env, wear_engine_take_rejection((void *)(intptr_t)engine));
 }
 
-/* The bytes of the engine's heap in the measure build (WEAR_MEASURE), else -1. */
+/*
+ * The bytes of the engine's heap. The prebuilt library is one for every
+ * variant of the shell: it is compiled with WEAR_MEASURE, so the reading
+ * exists in it, and only the measure variant's recorder calls it. It reads
+ * the engine's memory statistics and changes nothing.
+ */
 static jlong n_memory_used(JNIEnv *env, jclass cls, jlong engine) {
   (void)env;
   (void)cls;
-#ifdef WEAR_MEASURE
   return (jlong)wear_engine_memory_used((void *)(intptr_t)engine);
-#else
-  (void)engine;
-  return -1;
-#endif
 }
 
 static const JNINativeMethod methods[] = {

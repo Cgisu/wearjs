@@ -1,0 +1,195 @@
+{
+  "script": "packages/cli/scripts/build-wearos-engine.mjs",
+  "scriptVersion": 1,
+  "ndk": "30.0.16248370",
+  "apiLevel": 30,
+  "quickjs": "2026-06-04",
+  "sourceHash": "0dc056e837ed5dadf2adf2f1491b373341c07b238955027e77643a1423cd624f",
+  "sources": [
+    "assets/quickjs/VERSION",
+    "assets/quickjs/cutils.c",
+    "assets/quickjs/cutils.h",
+    "assets/quickjs/dtoa.c",
+    "assets/quickjs/dtoa.h",
+    "assets/quickjs/libregexp-opcode.h",
+    "assets/quickjs/libregexp.c",
+    "assets/quickjs/libregexp.h",
+    "assets/quickjs/libunicode-table.h",
+    "assets/quickjs/libunicode.c",
+    "assets/quickjs/libunicode.h",
+    "assets/quickjs/list.h",
+    "assets/quickjs/quickjs-atom.h",
+    "assets/quickjs/quickjs-opcode.h",
+    "assets/quickjs/quickjs.c",
+    "assets/quickjs/quickjs.h",
+    "native/watchos/Sources/WearQuickJS.c",
+    "native/watchos/Sources/WearShim.c",
+    "native/watchos/Sources/WearShim.h",
+    "native/wearos/quickjs/wear_jni.c"
+  ],
+  "flags": {
+    "arm64-v8a": {
+      "compile": [
+        "--target=aarch64-linux-android30",
+        "--sysroot=$NDK/toolchains/llvm/prebuilt/$HOST/sysroot",
+        "-DCONFIG_VERSION=\"2026-06-04\"",
+        "-D_GNU_SOURCE",
+        "-DANDROID",
+        "-DNDEBUG",
+        "-DWEAR_MEASURE",
+        "-D_FORTIFY_SOURCE=2",
+        "-Os",
+        "-fPIC",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-funwind-tables",
+        "-fstack-protector-strong",
+        "-fvisibility=hidden",
+        "-no-canonical-prefixes",
+        "-ffile-prefix-map=$SRC=.",
+        "-ffile-prefix-map=$NDK=/ndk",
+        "-Wformat",
+        "-Werror=format-security",
+        "-Wno-sign-compare",
+        "-Wno-unused-parameter",
+        "-Wno-implicit-fallthrough",
+        "-Iassets/quickjs",
+        "-Inative/watchos/Sources"
+      ],
+      "link": [
+        "-shared",
+        "-nostdlib++",
+        "-Wl,-soname,libwearjs.so",
+        "-Wl,--build-id=sha1",
+        "-Wl,--gc-sections",
+        "-Wl,--exclude-libs,ALL",
+        "-Wl,--no-undefined",
+        "-Wl,--no-undefined-version",
+        "-Wl,--fatal-warnings",
+        "-Wl,-z,max-page-size=16384",
+        "-Qunused-arguments",
+        "-latomic",
+        "-lm"
+      ],
+      "strip": [
+        "--strip-unneeded",
+        "--remove-section=.comment"
+      ]
+    },
+    "armeabi-v7a": {
+      "compile": [
+        "--target=armv7-none-linux-androideabi30",
+        "--sysroot=$NDK/toolchains/llvm/prebuilt/$HOST/sysroot",
+        "-DCONFIG_VERSION=\"2026-06-04\"",
+        "-D_GNU_SOURCE",
+        "-DANDROID",
+        "-DNDEBUG",
+        "-DWEAR_MEASURE",
+        "-D_FORTIFY_SOURCE=2",
+        "-Os",
+        "-fPIC",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-funwind-tables",
+        "-fstack-protector-strong",
+        "-fvisibility=hidden",
+        "-no-canonical-prefixes",
+        "-ffile-prefix-map=$SRC=.",
+        "-ffile-prefix-map=$NDK=/ndk",
+        "-Wformat",
+        "-Werror=format-security",
+        "-Wno-sign-compare",
+        "-Wno-unused-parameter",
+        "-Wno-implicit-fallthrough",
+        "-march=armv7-a",
+        "-mthumb",
+        "-Iassets/quickjs",
+        "-Inative/watchos/Sources"
+      ],
+      "link": [
+        "-shared",
+        "-nostdlib++",
+        "-Wl,-soname,libwearjs.so",
+        "-Wl,--build-id=sha1",
+        "-Wl,--gc-sections",
+        "-Wl,--exclude-libs,ALL",
+        "-Wl,--no-undefined",
+        "-Wl,--no-undefined-version",
+        "-Wl,--fatal-warnings",
+        "-Wl,-z,max-page-size=16384",
+        "-Qunused-arguments",
+        "-latomic",
+        "-lm"
+      ],
+      "strip": [
+        "--strip-unneeded",
+        "--remove-section=.comment"
+      ]
+    },
+    "x86_64": {
+      "compile": [
+        "--target=x86_64-linux-android30",
+        "--sysroot=$NDK/toolchains/llvm/prebuilt/$HOST/sysroot",
+        "-DCONFIG_VERSION=\"2026-06-04\"",
+        "-D_GNU_SOURCE",
+        "-DANDROID",
+        "-DNDEBUG",
+        "-DWEAR_MEASURE",
+        "-D_FORTIFY_SOURCE=2",
+        "-Os",
+        "-fPIC",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-funwind-tables",
+        "-fstack-protector-strong",
+        "-fvisibility=hidden",
+        "-no-canonical-prefixes",
+        "-ffile-prefix-map=$SRC=.",
+        "-ffile-prefix-map=$NDK=/ndk",
+        "-Wformat",
+        "-Werror=format-security",
+        "-Wno-sign-compare",
+        "-Wno-unused-parameter",
+        "-Wno-implicit-fallthrough",
+        "-Iassets/quickjs",
+        "-Inative/watchos/Sources"
+      ],
+      "link": [
+        "-shared",
+        "-nostdlib++",
+        "-Wl,-soname,libwearjs.so",
+        "-Wl,--build-id=sha1",
+        "-Wl,--gc-sections",
+        "-Wl,--exclude-libs,ALL",
+        "-Wl,--no-undefined",
+        "-Wl,--no-undefined-version",
+        "-Wl,--fatal-warnings",
+        "-Wl,-z,max-page-size=16384",
+        "-Qunused-arguments",
+        "-latomic",
+        "-lm"
+      ],
+      "strip": [
+        "--strip-unneeded",
+        "--remove-section=.comment"
+      ]
+    }
+  },
+  "libraries": {
+    "arm64-v8a": {
+      "file": "arm64-v8a/libwearjs.so",
+      "bytes": 683672,
+      "sha256": "430e16f1cbb829fe6645d14f743f0879db6134134fb953eed635f9d2a3b43b5c"
+    },
+    "armeabi-v7a": {
+      "file": "armeabi-v7a/libwearjs.so",
+      "bytes": 487852,
+      "sha256": "9e057aa76011b7cae04718a75a41f6ae6ea2be54caa9424fe7c084d5820801ba"
+    },
+    "x86_64": {
+      "file": "x86_64/libwearjs.so",
+      "bytes": 699024,
+      "sha256": "87bbca2cd70c7ed76e6bc531df912e565fa3ac621b6e360018e00b7c191cf483"
+    }
+  }
+}

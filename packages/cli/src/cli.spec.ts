@@ -10,6 +10,7 @@ import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
 import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
 import { getPlatformDefinition } from './platforms'
+import { readNativeFile } from './platforms/native-files'
 import { parallelJobsArgs } from './platforms/watchos'
 import { describeWatch, parseDevicectlDevices, pickPhysicalWatch } from './platforms/watchos-device'
 import { GRADLE_WRAPPER_ARGS, parseAdbDevices } from './platforms/wearos'
@@ -284,7 +285,7 @@ describe('wearos template', () => {
     expect(interaction).toContain('performClick')
   })
 
-  it('generates QuickJS through JNI instead of Rhino when wearos.engine is "quickjs"', () => {
+  it('generates QuickJS with prebuilt libraries instead of Rhino when wearos.engine is "quickjs"', () => {
     const base = ctx()
     const files = getPlatformDefinition('wearos').generate({
       ...base,
@@ -295,34 +296,26 @@ describe('wearos template', () => {
 
     const gradle = text('app/build.gradle')
     expect(gradle).not.toContain('org.mozilla:rhino')
-    expect(gradle).toContain("ndkVersion '30.0.16248370'")
-    expect(gradle).toContain("path 'src/main/cpp/CMakeLists.txt'")
-    expect(gradle).toContain("version '3.22.1'")
+    // No native build: no NDK, no CMake, no C sources in the project.
+    expect(gradle).not.toMatch(/ndkVersion|externalNativeBuild|cmake/i)
     expect(gradle).toContain("abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'")
+    expect(gradle).toContain('useLegacyPackaging = false')
+    expect(paths.filter(p => /\/cpp\/|CMakeLists|\.(c|h)$/.test(p))).toEqual([])
 
-    // The engine of the shell: the JNI layer, the shim of the watchOS shell
-    // and the vendored engine, built by CMake into one library.
+    // The engine of the shell: the Kotlin side of the prebuilt library.
     const engine = text('app/src/main/java/wearjs/shell/WearEngine.kt')
     expect(engine).toContain('System.loadLibrary("wearjs")')
     expect(engine).toContain('class WearScriptEngine(')
     expect(engine).not.toContain('mozilla')
-    for (const file of [
-      'app/src/main/cpp/CMakeLists.txt',
-      'app/src/main/cpp/wear_jni.c',
-      'app/src/main/cpp/shim/WearShim.c',
-      'app/src/main/cpp/shim/WearShim.h',
-      'app/src/main/cpp/shim/WearQuickJS.c',
-      'app/src/main/cpp/quickjs/quickjs.c',
-      'app/src/main/cpp/quickjs/VERSION',
-    ]) {
-      expect(paths).toContain(file)
+    for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
+      const library = files.find(f => f.path === `app/src/main/jniLibs/${abi}/libwearjs.so`)
+      expect(Buffer.isBuffer(library?.content)).toBe(true)
+      expect(library?.scaffold).toBeUndefined()
     }
-    const watchosShim = getPlatformDefinition('watchos')
-      .generate({ ...base, platformDir: '/project/platforms/watchos' })
-      .find(f => f.path === 'Sources/WearShim.c')!
-      .content.toString()
-    expect(text('app/src/main/cpp/shim/WearShim.c')).toBe(watchosShim)
-    const jni = text('app/src/main/cpp/wear_jni.c')
+    expect(paths).toContain('app/engine/provenance.json')
+    expect(paths).toContain('app/engine/quickjs-LICENSE')
+    // The JNI layer the libraries are built from.
+    const jni = readNativeFile('wearos/quickjs/wear_jni.c')
     expect(jni).toContain('"wearjs/shell/WearQuickJs"')
     // A failed JNI allocation leaves no exception pending while the script
     // runs or calls the host: in the host callback, before an evaluation,

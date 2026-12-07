@@ -16,6 +16,7 @@ installed.
 | `watchos/Native/`, `watchos/UITests/` | the app-owned plugin file and interaction test, written once | `Native/`, `UITests/` |
 | `watchos/UnitTests/` | decoder, policy and interval tests; the unit-test target also compiles `RenderTree.swift`, `WearPolicy.swift`, `WearBridgeTypes.swift`, `WearPerf.swift` and the generated `WearGenerated.swift` | `UnitTests/` |
 | `watchos/Companion/` | the iPhone side of the phone link and the sample iPhone app | `Companion/` |
+| `wearos/quickjs/` | the Kotlin side of the QuickJS engine (`WearEngine.kt`) and its JNI layer (`wear_jni.c`), which `scripts/build-wearos-engine.mjs` compiles into the prebuilt library of `assets/wearos-engine/` | `app/src/main/java/wearjs/shell/WearEngine.kt` (the C file is not written to a project) |
 | `wearos/main/` | activity, runtime, the Rhino engine wrapper (`WearEngine.kt`), bridge result types, render model and screen, icons, policy, snapshot | `app/src/main/java/wearjs/shell/` |
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
 | `wearos/measure/` | the recorder of the measure build type and its JVM tests; `wearos/release/WearMeasure.kt` is the stand-in of the debug and release builds | `app/src/measure/…`, `app/src/testMeasure/…` |

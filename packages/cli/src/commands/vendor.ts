@@ -147,20 +147,6 @@ export function releaseSummary(projectDir: string, name: string): string[] {
   return definition.releaseSummary?.(ctx) ?? []
 }
 
-/**
- * What a build of the project needs beyond the platform's tools, as lines for
- * the user. None when the platform or the project cannot be read: the build
- * itself reports that.
- */
-export function buildNotes(projectDir: string, name: string): string[] {
-  try {
-    const definition = getPlatformDefinition(name)
-    return definition.buildNotes?.(platformContext(projectDir, definition)) ?? []
-  } catch {
-    return []
-  }
-}
-
 /** Where a measure build left its artifact and how to measure it, as lines for the user. */
 export function measureSummary(projectDir: string, name: string): string[] {
   const definition = getPlatformDefinition(name)
