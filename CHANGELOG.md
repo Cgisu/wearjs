@@ -565,6 +565,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The inspector's bar shows the app's phase from the last `Ui` events, and
+  `dimmed` while the screen is dimmed, for example `inactive · dimmed`. It
+  also counts the renders sent while dimmed.
+  - For a watch session, the bar has a Dim button. It sends the development
+    channel's `display` instruction to a debug build.
+  - The dev server accepts that one instruction from the tools
+    (`{ "channel": "display", "state": "dimmed" | "on" }`). A reload
+    instruction still comes only from the server.
 - The `wear dev` page has a Dim toggle beside Inspect, which dims the
   screen of the page's app:
   - The app hears the display event, then `inactive`, so `onDim` and

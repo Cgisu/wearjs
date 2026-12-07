@@ -26,6 +26,7 @@ import type {
   BridgeNativeEvent,
   ConsoleEntry,
   ConsoleLevel,
+  DisplayModel,
   ConsoleState,
   NavigationState,
   PerformanceStats,
@@ -128,7 +129,28 @@ const initial = (): SessionSnapshot => ({
   requests: { entries: [], pending: 0 },
   performance: EMPTY_PERFORMANCE,
   answers: NO_ANSWERS,
+  display: { phase: null, dimmed: false, rendersWhileDimmed: 0 },
 })
+
+/**
+ * The display model after a `Ui` event: `lifecycle` sets the phase, and
+ * `active` means the screen is on, as the runtime reads it; `display` sets
+ * whether the screen is dimmed. Other events leave it.
+ */
+const displayAfter = (display: DisplayModel, event: string, data: unknown): DisplayModel => {
+  const value = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
+  if (event === 'lifecycle' && typeof value.phase === 'string') {
+    return {
+      ...display,
+      phase: value.phase,
+      dimmed: value.phase === 'active' ? false : display.dimmed,
+    }
+  }
+  if (event === 'display' && (value.state === 'dimmed' || value.state === 'on')) {
+    return { ...display, dimmed: value.state === 'dimmed' }
+  }
+  return display
+}
 
 /**
  * The model behind every inspector panel: consumes protocol events, keeps the
@@ -244,9 +266,13 @@ export function createSession(options: SessionOptions = {}): Session {
       averageDurationMs: totalDuration / count,
       maxDurationMs: Math.max(previous.maxDurationMs, summary.durationMs),
     }
+    const display = snapshot.display.dimmed
+      ? { ...snapshot.display, rendersWhileDimmed: snapshot.display.rendersWhileDimmed + 1 }
+      : snapshot.display
     return {
       render: { ...summary, payload: event.payload, tree },
       renders: append(snapshot.renders, summary, limits.renders),
+      display,
     }
   }
 
@@ -368,7 +394,14 @@ export function createSession(options: SessionOptions = {}): Session {
         data: event.data,
         at: event.at,
       }
-      return { bridge: { ...bridge, events: append(bridge.events, entry, limits.bridge) } }
+      const events = append(bridge.events, entry, limits.bridge)
+      if (entry.plugin === 'Ui') {
+        return {
+          bridge: { ...bridge, events },
+          display: displayAfter(snapshot.display, entry.event, event.data),
+        }
+      }
+      return { bridge: { ...bridge, events } }
     }
     const id = str(event.callbackId)
     let calls: BridgeCall[]

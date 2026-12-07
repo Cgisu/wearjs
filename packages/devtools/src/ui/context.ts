@@ -1,7 +1,7 @@
 import { inject } from 'vue'
 import type { InjectionKey, ShallowRef } from 'vue'
 import type { DevtoolsCommand } from '@wearjs/core/devtools'
-import type { HostAdapter } from '../host'
+import type { DisplayInstruction, HostAdapter } from '../host'
 import type { SaveOptions, Session, SessionFileInfo, SessionSnapshot, Thresholds } from '../model'
 
 /**
@@ -23,6 +23,11 @@ export interface DevtoolsContext {
   adapter: HostAdapter
   snapshot: Readonly<ShallowRef<SessionSnapshot>>
   send(command: DevtoolsCommand): void
+  /**
+   * Instructions for the shell's development channel: present for a device
+   * session reached through the dev server (the inspector's Dim).
+   */
+  instruct?(instruction: DisplayInstruction): void
   /** The limits the Bridge and Performance panels measure against. */
   thresholds: Thresholds
   files: SessionFiles

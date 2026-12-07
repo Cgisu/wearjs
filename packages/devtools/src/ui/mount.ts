@@ -2,7 +2,7 @@ import { createApp, shallowRef } from 'vue'
 import type { App } from 'vue'
 import type { DevtoolsEvent } from '@wearjs/core/devtools'
 import { createPlaybackAdapter } from '../host'
-import type { HostAdapter } from '../host'
+import type { DisplayInstruction, HostAdapter } from '../host'
 import {
   commandsAllowed,
   createSession,
@@ -192,6 +192,15 @@ export function mountDevtools(
         connection?.send(command)
       }
     },
+    ...(connection?.instruct
+      ? {
+          instruct: (instruction: DisplayInstruction) => {
+            if (commandsAllowed(session.snapshot)) {
+              connection?.instruct?.(instruction)
+            }
+          },
+        }
+      : {}),
     thresholds,
     files: files(),
   })

@@ -693,3 +693,41 @@ describe('latestAt', () => {
     expect(session.snapshot.latestAt).toBe(0)
   })
 })
+
+describe('the phase and the dimmed screen', () => {
+  const ui = (event: string, data: unknown, at: number): DevtoolsEvent => ({
+    type: 'bridge',
+    phase: 'event',
+    plugin: 'Ui',
+    event,
+    data,
+    at,
+  })
+
+  it('follows the Ui events and counts the renders sent while dimmed', () => {
+    const session = createSession()
+    expect(session.snapshot.display).toEqual({ phase: null, dimmed: false, rendersWhileDimmed: 0 })
+    session.push(ui('lifecycle', { phase: 'active' }, 1))
+    session.push(render(1, 2))
+    session.push(ui('display', { state: 'dimmed', updates: 'minute' }, 3))
+    session.push(ui('lifecycle', { phase: 'inactive' }, 4))
+    session.push(render(2, 5))
+    session.push(render(3, 6))
+    expect(session.snapshot.display).toEqual({
+      phase: 'inactive',
+      dimmed: true,
+      rendersWhileDimmed: 2,
+    })
+    // Active means the screen is on, also without a display event.
+    session.push(ui('lifecycle', { phase: 'active' }, 7))
+    session.push(render(4, 8))
+    expect(session.snapshot.display).toEqual({
+      phase: 'active',
+      dimmed: false,
+      rendersWhileDimmed: 2,
+    })
+    session.push(ui('display', { state: 'other' }, 9))
+    session.push(ui('lifecycle', { phase: 3 }, 10))
+    expect(session.snapshot.display.phase).toBe('active')
+  })
+})

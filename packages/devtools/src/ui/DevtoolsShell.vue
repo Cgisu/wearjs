@@ -15,7 +15,7 @@ import type { PanelDefinition } from './panels'
 
 const props = defineProps<{ panels: readonly PanelDefinition[] }>()
 
-const { adapter, snapshot, send, thresholds, files, file } = useDevtools()
+const { adapter, snapshot, send, instruct, thresholds, files, file } = useDevtools()
 
 const TAB_KEY = 'tab'
 const stored = adapter.storage.get(TAB_KEY)
@@ -82,6 +82,11 @@ const mismatch = computed(() => {
   return compatibility.ok ? undefined : compatibility.message
 })
 const canSend = computed(() => !file && commandsAllowed(snapshot.value))
+// A watch session takes the shell's display instruction; a page has its own Dim.
+const isWatch = computed(() => {
+  const platform = snapshot.value.connection.hello?.platform
+  return platform === 'watchos' || platform === 'wearos'
+})
 
 // Session files: Save asks for a name and whether to include app data; Open
 // and Save report one line (where the file went, or why it was refused).
@@ -187,6 +192,16 @@ function badgeOf(panel: PanelDefinition): string | undefined {
           >{{ snapshot.performance.renderCount }}
           {{ snapshot.performance.renderCount === 1 ? 'render' : 'renders' }}</span
         >
+        <span v-if="snapshot.display.phase" title="The app's phase and the screen">
+          {{ snapshot.display.phase }}{{ snapshot.display.dimmed ? ' · dimmed' : '' }}
+        </span>
+        <span
+          v-if="snapshot.display.rendersWhileDimmed > 0"
+          title="Renders sent while the screen was dimmed"
+        >
+          {{ snapshot.display.rendersWhileDimmed }}
+          {{ snapshot.display.rendersWhileDimmed === 1 ? 'render' : 'renders' }} while dimmed
+        </span>
         <span v-if="snapshot.console.errors > 0" class="wd-count-error">
           {{ snapshot.console.errors }} {{ snapshot.console.errors === 1 ? 'error' : 'errors' }}
         </span>
@@ -204,6 +219,19 @@ function badgeOf(panel: PanelDefinition): string | undefined {
         @click="send({ type: 'requestSnapshot' })"
       >
         Refresh
+      </button>
+      <button
+        v-if="!file && instruct && isWatch"
+        type="button"
+        class="wd-btn"
+        :aria-pressed="snapshot.display.dimmed ? 'true' : 'false'"
+        title="Dim the watch's screen as the always-on display does (debug builds)"
+        :disabled="!canSend"
+        @click="
+          instruct?.({ channel: 'display', state: snapshot.display.dimmed ? 'on' : 'dimmed' })
+        "
+      >
+        Dim
       </button>
       <button
         v-if="files.save"

@@ -4,9 +4,21 @@ import { frameAnswers } from './model/frames'
 
 export type { ColorScheme } from './model'
 
+/**
+ * An instruction for the shell's development channel of a device session,
+ * never passed to the script: `display` dims the screen of a debug build, as
+ * the always-on display does, or turns it on again.
+ */
+export interface DisplayInstruction {
+  channel: 'display'
+  state: 'dimmed' | 'on'
+}
+
 /** A live link to an app: send commands, stop listening. */
 export interface Connection {
   send(command: DevtoolsCommand): void
+  /** Present for a device session reached through the dev server. */
+  instruct?(instruction: DisplayInstruction): void
   disconnect(): void
 }
 
@@ -364,32 +376,36 @@ export function createRelayAdapter(options: RelayOptions): HostAdapter {
       } else {
         report({ kind: 'stream', message: 'EventSource is not available' })
       }
+      // A command for the script and an instruction for the shell go the
+      // same way; the dev server tells them apart by the `channel` key.
+      const postBody = (body: DevtoolsCommand | DisplayInstruction): void => {
+        if (stopped) {
+          return
+        }
+        if (!post) {
+          report({ kind: 'send', message: 'fetch is not available' })
+          return
+        }
+        try {
+          post(commandsUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }).then(
+            response => {
+              if (!response.ok) {
+                report({ kind: 'send', message: `command refused (${response.status})` })
+              }
+            },
+            (error: unknown) => report({ kind: 'send', message: describe(error) }),
+          )
+        } catch (error) {
+          report({ kind: 'send', message: describe(error) })
+        }
+      }
       return {
-        send(command) {
-          if (stopped) {
-            return
-          }
-          if (!post) {
-            report({ kind: 'send', message: 'fetch is not available' })
-            return
-          }
-          try {
-            post(commandsUrl, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(command),
-            }).then(
-              response => {
-                if (!response.ok) {
-                  report({ kind: 'send', message: `command refused (${response.status})` })
-                }
-              },
-              (error: unknown) => report({ kind: 'send', message: describe(error) }),
-            )
-          } catch (error) {
-            report({ kind: 'send', message: describe(error) })
-          }
-        },
+        send: postBody,
+        instruct: postBody,
         disconnect() {
           stopped = true
           if (source) {

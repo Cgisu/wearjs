@@ -12,6 +12,7 @@ import {
   BUNDLE_ID_HEADER,
   createSessionRegistry,
   isCommand,
+  isDisplayInstruction,
   reloadInstruction,
   parseHello,
 } from './commands/dev-sessions'
@@ -164,6 +165,20 @@ describe('channel instructions in the session registry', () => {
       'invalid',
     )
     expect(registry.stats(id)).toMatchObject({ queued: 0 })
+    registry.close()
+  })
+
+  it("queues a tool's display instruction for the shell, and no other key with it", async () => {
+    const registry = make()
+    const { id } = registry.hello(hello('c1'))
+    expect(isDisplayInstruction({ channel: 'display', state: 'dimmed' })).toBe(true)
+    expect(isDisplayInstruction({ channel: 'display', state: 'off' })).toBe(false)
+    expect(isDisplayInstruction({ channel: 'display', state: 'on', bundle: '1' })).toBe(false)
+    expect(isDisplayInstruction({ channel: 'reload', bundle: '1' })).toBe(false)
+    expect(registry.sendDisplay(id, { channel: 'display', state: 'dimmed' })).toBe('queued')
+    expect(registry.sendDisplay('nope', { channel: 'display', state: 'on' })).toBe('unknown')
+    expect(registry.stats(id)).toMatchObject({ queued: 1, instructions: 1 })
+    expect(await registry.takeCommands(id, 0)).toEqual([{ channel: 'display', state: 'dimmed' }])
     registry.close()
   })
 

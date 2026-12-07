@@ -18,8 +18,10 @@ import { SHELL_FINGERPRINT } from '../platforms/shell-fingerprint'
  *   string `type`; a channel instruction (`{ "channel": "reload", "bundle":
  *   "<id>" }`) has a string `channel` and no `type`. The app's channel acts on
  *   instructions itself and passes only commands on to JavaScript. Only this
- *   process queues instructions: a tool's command that carries a `channel`
- *   key is refused, so a page cannot forge one.
+ *   process queues a reload: a tool's command that carries a `channel` key
+ *   is refused, so a page cannot forge one. The one instruction a tool may
+ *   send is `display` (`{ "channel": "display", "state": "dimmed" | "on" }`),
+ *   which dims the screen of a debug build or turns it on again.
  * - The guards below mirror `isDevtoolsEvent` / `isDevtoolsCommand` of
  *   `@wearjs/core/devtools`.
  * - A session whose developer-tools protocol differs from this release's
@@ -203,6 +205,19 @@ const contentIdOf = (value: unknown): string | undefined =>
 export const isCommand = (value: unknown): boolean =>
   isRecord(value) && typeof value.type === 'string' && !('channel' in value)
 
+/** The display instruction a tool may send: dim the screen of a debug build, or turn it on. */
+export interface DisplayInstruction {
+  channel: 'display'
+  state: 'dimmed' | 'on'
+}
+
+/** A display instruction with no other key. */
+export const isDisplayInstruction = (value: unknown): value is DisplayInstruction =>
+  isRecord(value) &&
+  value.channel === 'display' &&
+  (value.state === 'dimmed' || value.state === 'on') &&
+  Object.keys(value).length === 2
+
 /** A channel instruction as the server queues it. */
 export const isInstruction = (value: unknown): value is ChannelInstruction =>
   isRecord(value) &&
@@ -320,6 +335,8 @@ export interface SessionRegistry {
    * newest build matters.
    */
   sendInstruction(id: string, instruction: unknown): 'queued' | 'invalid' | 'unknown'
+  /** Queue a display instruction a tool sent, as {@link sendInstruction} does. */
+  sendDisplay(id: string, instruction: DisplayInstruction): 'queued' | 'unknown'
   /**
    * Queue an instruction for every session that reaches the server over HTTP
    * (not the sessions a console client speaks for) and that `accept`, when
@@ -682,6 +699,15 @@ export function createSessionRegistry(options: RegistryOptions = {}): SessionReg
       queueInstruction(record, instruction)
       return 'queued'
     },
+    sendDisplay(id, instruction) {
+      const record = known(id)
+      if (!record) {
+        return 'unknown'
+      }
+      record.instructions++
+      enqueue(record, { channel: 'display', state: instruction.state })
+      return 'queued'
+    },
     broadcastInstruction(instruction, accept) {
       sweep()
       let count = 0
@@ -1010,7 +1036,11 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
             sendBodyError(res, body)
             return
           }
-          const outcome = registry.sendCommand(id, body.value)
+          // The inspector's Dim for a device session: an instruction for the
+          // shell's development channel, never passed to the script.
+          const outcome = isDisplayInstruction(body.value)
+            ? registry.sendDisplay(id, body.value)
+            : registry.sendCommand(id, body.value)
           if (outcome === 'queued') {
             res.writeHead(204, SECURITY_HEADERS)
             res.end()

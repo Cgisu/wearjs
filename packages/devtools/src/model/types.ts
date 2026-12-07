@@ -363,6 +363,19 @@ export interface PerformanceStats {
   readonly maxDurationMs: number
 }
 
+/**
+ * The app's phase and the screen, from the last `Ui` `lifecycle` and
+ * `display` events the shell sent.
+ */
+export interface DisplayModel {
+  /** The phase the shell reported last; null before the first. */
+  readonly phase: string | null
+  /** True while the screen is dimmed (the always-on display). */
+  readonly dimmed: boolean
+  /** Renders the app sent while the screen was dimmed. */
+  readonly rendersWhileDimmed: number
+}
+
 export interface SessionSnapshot {
   /** Increases with every change. */
   readonly version: number
@@ -385,6 +398,8 @@ export interface SessionSnapshot {
   readonly performance: PerformanceStats
   /** What the app reported about the answers the tools give to plugin calls. */
   readonly answers: AnswersModel
+  /** The app's phase and whether the screen is dimmed. */
+  readonly display: DisplayModel
 }
 
 export type SessionSection =
