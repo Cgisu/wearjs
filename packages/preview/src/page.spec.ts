@@ -576,6 +576,44 @@ describe('createPageLifecycle', () => {
     expect(first).toEqual(['active', 'inactive'])
     expect(second).toEqual(['active', 'inactive'])
   })
+
+  it('dims as a watch does: the display event, then inactive; on again, then active', () => {
+    const source = visibility('visible')
+    const lifecycle = createPageLifecycle(source)
+    const told: string[] = []
+    lifecycle.onDisplay(display => told.push('display ' + display.state))
+    lifecycle.subscribe(phase => told.push(phase))
+    lifecycle.setDimmed(true)
+    expect(lifecycle.dimmed).toBe(true)
+    expect(lifecycle.visible).toBe(true)
+    // Visible again while dimmed: still inactive.
+    source.set('hidden')
+    source.set('visible')
+    lifecycle.setDimmed(true)
+    lifecycle.setDimmed(false)
+    expect(told).toEqual([
+      'active',
+      'display dimmed',
+      'inactive',
+      'inactive',
+      'inactive',
+      'display on',
+      'active',
+    ])
+  })
+
+  it('keeps a hidden page inactive when the screen comes on, and dims no more after it left', () => {
+    const source = visibility('hidden')
+    const lifecycle = createPageLifecycle(source)
+    const told: string[] = []
+    lifecycle.onDisplay(display => told.push('display ' + display.state))
+    lifecycle.subscribe(phase => told.push(phase))
+    lifecycle.setDimmed(true)
+    lifecycle.setDimmed(false)
+    lifecycle.leave()
+    lifecycle.setDimmed(true)
+    expect(told).toEqual(['inactive', 'display dimmed', 'display on', 'inactive'])
+  })
 })
 
 describe('the snapshot a reload for a new build carries', () => {

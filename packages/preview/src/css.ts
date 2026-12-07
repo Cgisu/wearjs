@@ -239,4 +239,12 @@ export const PREVIEW_CSS = `
 .wear-skin-wearos .wear-slider, .wear-skin-wearos .wear-stepper { align-items: center; }
 .wear-skin-wearos .wear-section-header { font-size: 11px; padding-top: 10px; padding-bottom: 2px; }
 @media (prefers-reduced-motion: reduce) { .wear-toggle-track, .wear-toggle-thumb { transition: none; } }
+.wear-dimmed .wear-dimmed-hide { visibility: hidden; }
+.wear-dimmed .wear-toggle-track, .wear-dimmed .wear-toggle-thumb { transition: none; }
+.wear-skin-watchos.wear-dimmed .wear-screen { filter: brightness(0.55); }
+.wear-dimmed .wear-card, .wear-dimmed .wear-button, .wear-dimmed .wear-chip, .wear-dimmed .wear-list button, .wear-dimmed .wear-step-button { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+.wear-dimmed .wear-button-primary, .wear-dimmed .wear-chip-selected { color: var(--wear-accent); box-shadow: inset 0 0 0 1.5px var(--wear-accent); }
+.wear-dimmed .wear-image { opacity: 0.5; }
+.wear-skin-wearos.wear-dimmed, .wear-skin-wearos.wear-dimmed .wear-screen { background: #000; }
+.wear-skin-wearos.wear-dimmed .wear-toggle-track { background: transparent; box-shadow: inset 0 0 0 1px #6e6e76; }
 `

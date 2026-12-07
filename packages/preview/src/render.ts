@@ -180,6 +180,26 @@ interface Context {
   found?: { node?: NodeOf<'picker'> | NodeOf<'pickerGroup'> }
   /** True for the pickers of a picker group, whose field shows their values. */
   inGroup?: boolean
+  /** The dimmed screen: the nodes' `dimmed` hints apply. */
+  dimmed?: boolean
+}
+
+/**
+ * A node as the dimmed screen draws it: with the `placeholder` hint, a text
+ * or a metric shows `--` in place of its value, as the shells draw it.
+ */
+export const dimmedNode = (value: unknown, dimmed: boolean | undefined): unknown => {
+  const n = value as { type?: unknown; dimmed?: unknown } | null
+  if (
+    dimmed !== true ||
+    n === null ||
+    typeof n !== 'object' ||
+    n.dimmed !== 'placeholder' ||
+    (n.type !== 'text' && n.type !== 'metric')
+  ) {
+    return value
+  }
+  return { ...n, value: '--' }
 }
 type Renderers = {
   [T in BodyNode['type']]: (n: NodeOf<T>, path: string, ctx: Context) => PreviewNode
@@ -299,10 +319,19 @@ const renderChildren = (
     const childPath = `${path}.${segment}`
     const rendered =
       refused === undefined
-        ? renderBody(child, childPath, ctx)
+        ? renderBody(dimmedNode(child, ctx.dimmed), childPath, ctx)
         : node('div', ['wear-unsupported'], childPath, { text: `unsupported: ${refused}` })
     if (key !== undefined) {
       rendered.attrs['data-wear-key'] = key
+    }
+    const hint = (child as { dimmed?: unknown } | null)?.dimmed
+    if (hint === 'hide' || hint === 'placeholder') {
+      rendered.attrs['data-wear-dimmed'] = hint
+      if (ctx.dimmed === true && hint === 'hide') {
+        // The node keeps its space and draws nothing, also for a screen reader.
+        rendered.classes.push('wear-dimmed-hide')
+        rendered.attrs['aria-hidden'] = 'true'
+      }
     }
     if (refused !== undefined || !isChip(child)) {
       row = undefined
@@ -802,6 +831,7 @@ export const renderPreview = (
     'wear-device',
     `wear-skin-${options.skin === 'wearos' ? 'wearos' : 'watchos'}`,
     size.round ? 'wear-shape-round' : 'wear-shape-rect',
+    ...(options.dimmed === true ? ['wear-dimmed'] : []),
   ]
   const style = styleOf({
     width: `${size.width}px`,
@@ -833,6 +863,7 @@ export const renderPreview = (
         skin,
         surface: state.surface,
         found,
+        dimmed: options.dimmed === true,
       }),
     }),
   )

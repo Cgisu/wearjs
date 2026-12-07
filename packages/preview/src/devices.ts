@@ -33,6 +33,13 @@ export interface PreviewOptions {
    * Without it images are drawn as labelled boxes and nothing is requested.
    */
   assetBase?: string
+  /**
+   * The always-on display's dimmed screen: the frame takes the skin's dimmed
+   * look and each node's `dimmed` hint applies (`hide` keeps the node's space
+   * and draws nothing; `placeholder` draws `--` in place of the value of a
+   * text or a metric).
+   */
+  dimmed?: boolean
 }
 
 export const defaultSize = (skin: Skin): DeviceSizeName =>

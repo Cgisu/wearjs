@@ -8,6 +8,7 @@ import { BACK_HANDLER } from './render'
 import type { NetworkPolicy } from './network'
 import { parseRecordingsState } from './page-recording'
 import type { RecordingsState } from './page-recording'
+import type { DisplayEvent } from '@wearjs/ui'
 
 /** The page parts the lifecycle source reads; `document` satisfies it. */
 export interface VisibilitySource {
@@ -29,6 +30,21 @@ export interface PageLifecycle {
   subscribe(listener: (phase: PagePhase) => void): () => void
   /** Whether the page is visible: the app is in front. */
   readonly visible: boolean
+  /** Whether the Dim toggle has dimmed the screen. */
+  readonly dimmed: boolean
+  /**
+   * Listen for the display events of the Dim toggle, as a shell sends them on
+   * wrist down with the always-on display. Returns the unsubscribe.
+   */
+  onDisplay(listener: (display: DisplayEvent) => void): () => void
+  /**
+   * Dim the screen or turn it on again, as a watch does: each display
+   * listener hears the display event first, then each phase listener the
+   * phase, `inactive` while dimmed and the page's own phase after. A hidden
+   * page stays `inactive`; a dimmed page that becomes visible stays
+   * `inactive` until the screen is on again.
+   */
+  setDimmed(dimmed: boolean): void
   /**
    * Tell every listener `inactive`, as when the app leaves the front, before
    * the page reloads for a new build: the app runs `onPause` and, with
@@ -43,11 +59,41 @@ export interface PageLifecycle {
  */
 export const createPageLifecycle = (source: VisibilitySource): PageLifecycle => {
   const listeners = new Set<(phase: PagePhase) => void>()
-  const current = (): PagePhase => (source.visibilityState === 'hidden' ? 'inactive' : 'active')
+  const displayListeners = new Set<(display: DisplayEvent) => void>()
+  let dimmed = false
+  const current = (): PagePhase =>
+    source.visibilityState === 'hidden' || dimmed ? 'inactive' : 'active'
   let left = false
   return {
     get visible() {
-      return current() === 'active'
+      return source.visibilityState !== 'hidden'
+    },
+    get dimmed() {
+      return dimmed
+    },
+    onDisplay(listener) {
+      displayListeners.add(listener)
+      return () => {
+        displayListeners.delete(listener)
+      }
+    },
+    setDimmed(next) {
+      if (next === dimmed || left) {
+        return
+      }
+      const before = current()
+      dimmed = next
+      const display: DisplayEvent = next
+        ? { state: 'dimmed', updates: 'minute', burnIn: false, lowBit: false }
+        : { state: 'on' }
+      for (const listener of Array.from(displayListeners)) {
+        listener(display)
+      }
+      if (current() !== before) {
+        for (const listener of Array.from(listeners)) {
+          listener(current())
+        }
+      }
     },
     subscribe(listener) {
       const onChange = (): void => {

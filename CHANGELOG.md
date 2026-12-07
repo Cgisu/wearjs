@@ -565,6 +565,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The `wear dev` page has a Dim toggle beside Inspect, which dims the
+  screen of the page's app:
+  - The app hears the display event, then `inactive`, so `onDim` and
+    `onPause` run. A second press sends `on`, then the page's own phase.
+  - The watchOS and Wear OS skins draw the dimmed screen with the nodes' hints, also in
+    Compare. The watchOS skin lowers the brightness. The Wear OS skin draws
+    a black screen with outlined controls.
+  - A hidden page stays `inactive`.
 - Body nodes take an optional `dimmed` hint, which the renderers apply in
   the same frame as the dimming:
   - `hide` keeps the node's space and draws nothing there.

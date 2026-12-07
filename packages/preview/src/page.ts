@@ -296,6 +296,10 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   inspectButton.type = 'button'
   inspectButton.hidden = true
   inspectButton.setAttribute('aria-pressed', 'false')
+  const dimButton = el('button', undefined, 'Dim')
+  dimButton.type = 'button'
+  dimButton.title = 'Dim the screen as the always-on display does when the wrist is lowered'
+  dimButton.setAttribute('aria-pressed', 'false')
   // Recording: shown while the dev server keeps a device bundle (the state
   // arrives as a `recordings` message), and only the controls the state allows.
   const recordButton = el('button', undefined, 'Record')
@@ -331,6 +335,7 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
     compareButton,
     reloadButton,
     inspectButton,
+    dimButton,
     recordButton,
     stopButton,
     recordingSelect,
@@ -437,11 +442,21 @@ export const createPreviewPage = (root: HTMLElement, options?: PreviewPageOption
   const host = {
     ...createPreviewHost(preview),
     onLifecycle: lifecycle.subscribe,
+    onDisplay: lifecycle.onDisplay,
     saveSnapshot: (text: string, maxAgeSeconds: number) => {
       saved = { text, maxAgeSeconds, savedAt: Date.now() }
     },
   }
   ;(globalThis as { __WEAR_HOST__?: unknown }).__WEAR_HOST__ = host
+  // Dim: the app hears the display event, then `inactive`, and the page's
+  // frames draw the dimmed screen with the nodes' hints; again: on, then the
+  // page's own phase.
+  dimButton.addEventListener('click', () => {
+    lifecycle.setDimmed(!lifecycle.dimmed)
+    dimButton.setAttribute('aria-pressed', String(lifecycle.dimmed))
+    dimButton.classList.toggle('wear-active', lifecycle.dimmed)
+    for (const pane of frames.web) pane.handle.setOptions({ dimmed: lifecycle.dimmed })
+  })
   // A reload for a new build: an app in front leaves it first, so it runs
   // `onPause` and saves its snapshot; a hidden page's app did that when it was
   // hidden. The toolbar's Reload starts the app again without one. A new

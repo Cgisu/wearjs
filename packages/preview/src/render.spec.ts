@@ -28,7 +28,7 @@ import {
   toHtml,
   type PreviewNode,
 } from './index'
-import { bodySegments } from './render'
+import { bodySegments, dimmedNode } from './render'
 
 const payload = JSON.parse(
   readFileSync(join(__dirname, '../../ui/src/fixtures/all-nodes.json'), 'utf8'),
@@ -170,6 +170,46 @@ describe('node coverage', () => {
     expect(paths).toEqual(
       expect.arrayContaining(['screen', 'body.5.items.1', 'body.k:settings.body.2.body.0']),
     )
+  })
+})
+
+describe('the dimmed screen', () => {
+  const body = [
+    { type: 'text', value: '5:12', dimmed: 'placeholder' },
+    { type: 'metric', label: 'HR', value: '72', unit: 'bpm', dimmed: 'placeholder' },
+    { type: 'button', label: 'Stop', onTap: 'h1', dimmed: 'hide' },
+    { type: 'text', value: 'Plain' },
+  ]
+
+  it('draws the hints only while dimmed, and marks the frame', () => {
+    const on = renderPreview(withBody(body), options)
+    expect(textOf(on)).toContain('5:12')
+    expect(byClass(on, 'wear-dimmed-hide')).toHaveLength(0)
+    expect(byClass(on, 'wear-device')[0].classes).not.toContain('wear-dimmed')
+
+    const dimmed = renderPreview(withBody(body), { ...options, dimmed: true })
+    expect(byClass(dimmed, 'wear-device')[0].classes).toContain('wear-dimmed')
+    expect(textOf(dimmed)).not.toContain('5:12')
+    expect(textOf(dimmed)).not.toContain('72')
+    expect(byClass(dimmed, 'wear-metric-value').map(textOf)).toEqual(['--'])
+    const hidden = byClass(dimmed, 'wear-dimmed-hide')
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0].attrs['aria-hidden']).toBe('true')
+    expect(hidden[0].attrs['data-wear-dimmed']).toBe('hide')
+    expect(textOf(dimmed)).toContain('Plain')
+  })
+
+  it('draws a placeholder only on text and metric', () => {
+    expect(dimmedNode({ type: 'button', label: 'B', dimmed: 'placeholder' }, true)).toEqual({
+      type: 'button',
+      label: 'B',
+      dimmed: 'placeholder',
+    })
+    expect(dimmedNode({ type: 'text', value: 'x', dimmed: 'placeholder' }, false)).toEqual({
+      type: 'text',
+      value: 'x',
+      dimmed: 'placeholder',
+    })
   })
 })
 
