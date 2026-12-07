@@ -221,9 +221,9 @@ const bundleOf = (entry: string, source: string, dev: boolean): string => {
   initProject({ projectDir: dir, appName: 'Equivalence', appId: 'com.example.equivalence' })
   fs.rmSync(path.join(dir, 'app/app.js'))
   put(dir, entry, source)
-  addPlatform(dir, 'wearos')
-  syncProject(dir, 'wearos', { dev })
-  return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
+  addPlatform(dir, 'watchos')
+  syncProject(dir, 'watchos', { dev })
+  return fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
 }
 
 /** Run a bundle in a context with a stub host and return what it rendered first. */
@@ -330,12 +330,16 @@ describe('a TypeScript entry', () => {
     initProject({ projectDir: dir, appName: 'Same', appId: 'com.example.same', typescript: true })
     fs.writeFileSync(path.join(dir, 'app/app.ts'), TYPED)
     addPlatform(dir, 'wearos')
-    syncProject(dir, 'wearos', { dev: true })
-    const written = fs.readFileSync(
+    addPlatform(dir, 'watchos')
+    syncProject(dir, undefined, { dev: true })
+    const wearos = fs.readFileSync(
       path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'),
       'utf8',
     )
-    expect(written).toBe(buildDeviceBundleDetailed(dir, { dev: true }).code)
+    const watchos = fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
+    // Each shell gets the form it loads: QuickJS on Wear OS the bundler's output, watchOS the lowered one.
+    expect(wearos).toBe(buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code)
+    expect(watchos).toBe(buildDeviceBundleDetailed(dir, { dev: true }).code)
   })
 
   it('maps a device position to the line of app/app.ts, not to the line of the bundle', () => {
@@ -398,9 +402,9 @@ const starterBundle = (typescript: boolean): string => {
   stagePackage(dir, 'core', 'core')
   stagePackage(dir, 'wearx', 'wearx')
   stagePackage(dir, 'ui', 'ui')
-  addPlatform(dir, 'wearos')
-  syncProject(dir, 'wearos')
-  return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
+  addPlatform(dir, 'watchos')
+  syncProject(dir, 'watchos')
+  return fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
 }
 
 describe('wear init', () => {

@@ -67,6 +67,7 @@ import {
 import {
   wearEngineCallTestKt,
   wearBundleSmokeTestKt,
+  wearQuickJsBundleSmokeTestKt,
   wearEngineTestKt,
   wearPolicyKt,
   wearPolicyTestKt,
@@ -1225,6 +1226,15 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           content: rhino ? wearEngineKt() : wearQuickJsEngineKt(),
         },
         ...(rhino ? [] : quickjsNativeFiles()),
+        // The smoke test of the project's own script: on the JVM for Rhino, on a device for QuickJS.
+        ...(rhino
+          ? []
+          : [
+              {
+                path: `${androidTestDir}/WearBundleSmokeTest.kt`,
+                content: wearQuickJsBundleSmokeTestKt(),
+              },
+            ]),
         { path: `${sourceDir}/WearBridgeTypes.kt`, content: wearBridgeTypesKt() },
         {
           path: `${sourceDir}/WearPlugins.kt`,
@@ -1496,7 +1506,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
     { command: 'adb', hint: 'Android SDK platform-tools — https://developer.android.com/studio' },
   ],
   notes: [
-    'Wear OS has no WebView, so the shell runs your bundled app in Rhino, or in QuickJS when wear.config.json sets "wearos.engine" to "quickjs", and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
+    'Wear OS has no WebView, so the shell runs your bundled app in QuickJS, or in Rhino when wear.config.json sets "wearos.engine" to "rhino", and renders with Compose for Wear OS. Samsung Galaxy Watch 4+ runs Wear OS.',
     `The project pins Gradle ${GRADLE_VERSION} and its checksum in gradle/wrapper/gradle-wrapper.properties, and "wear sync" keeps that pin. The first "wear build wearos" or "wear run wearos" creates the wrapper scripts with the system Gradle, at the pinned version and checksum; commit gradlew, gradlew.bat and gradle/wrapper/gradle-wrapper.jar. Builds run the wrapper: ./gradlew, and gradlew.bat on Windows.`,
     'Set "icon" in wear.config.json to a 1024x1024 opaque PNG to replace the default launcher icon and splash image. "wear build wearos --release" produces a signed app bundle for Google Play once platforms/wearos/keystore.properties describes your upload key; the command prints how when it is missing.',
   ],

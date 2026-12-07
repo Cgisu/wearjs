@@ -170,7 +170,14 @@ describe('wearos engine sandbox and limits', () => {
   })
 
   it('ships JVM tests of the sandbox, the limits and the policy', () => {
-    const files = generate('wearos')
+    // The tests of the sandbox run Rhino on the JVM: a QuickJS shell has none.
+    const files = getPlatformDefinition('wearos').generate({
+      plugins: workspacePlugins(),
+      projectDir: '/p',
+      platformDir: '/p/platforms/wearos',
+      config: { ...base, wearos: { engine: 'rhino' } },
+    })
+    expect(generate('wearos').some(file => file.path.endsWith('/WearEngineTest.kt'))).toBe(false)
     const engine = fileContent(files, '/WearEngineTest.kt')
     expect(engine).toContain('fun aCaughtErrorCarriesNoJavaObjects()')
     expect(engine).toContain('e.javaException')

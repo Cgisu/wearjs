@@ -218,9 +218,9 @@ export const CONFIG_SPEC = {
       engine: {
         type: 'string',
         enum: ['rhino', 'quickjs'],
-        default: 'rhino',
+        default: 'quickjs',
         description:
-          'The engine the shell runs the app in. `rhino` runs on the JVM. `quickjs` is the engine of the watchOS shell, as a prebuilt native library that the CLI ships for each ABI.',
+          'The engine the shell runs the app in. `quickjs` is the engine of the watchOS shell, as a prebuilt native library that the CLI ships for each ABI. `rhino` runs on the JVM and is planned for removal before 1.0.',
         example: 'quickjs',
       },
       googleServicesFile: pluginKey(NOTIFICATIONS, 'wearos.googleServicesFile'),

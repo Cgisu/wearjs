@@ -242,12 +242,21 @@ describe('a plugin package outside the built-in table', () => {
 
 describe("the shell's own libraries", () => {
   it('are exactly the ones its Gradle script declares, which a plugin package cannot declare again', () => {
-    const gradle = text(generate('wearos', base, []), 'app/build.gradle')
-    const declared = [
-      ...gradle.matchAll(
-        /^\s*(?:implementation|testImplementation|androidTestImplementation|debugImplementation) (?:platform\()?'([^':]+:[^':]+)/gm,
-      ),
-    ].map(match => match[1])
-    expect([...new Set(declared)].sort()).toEqual([...SHELL_ARTIFACTS].sort())
+    const declaredBy = (config: WearConfig): string[] => {
+      const gradle = text(generate('wearos', config, []), 'app/build.gradle')
+      const declared = [
+        ...gradle.matchAll(
+          /^\s*(?:implementation|testImplementation|androidTestImplementation|debugImplementation) (?:platform\()?'([^':]+:[^':]+)/gm,
+        ),
+      ].map(match => match[1])
+      return [...new Set(declared)].sort()
+    }
+    // A Rhino project declares every one of them; a QuickJS project, the default, has no Rhino.
+    expect(declaredBy({ ...base, wearos: { engine: 'rhino' } })).toEqual(
+      [...SHELL_ARTIFACTS].sort(),
+    )
+    expect(declaredBy(base)).toEqual(
+      SHELL_ARTIFACTS.filter(name => name !== 'org.mozilla:rhino').sort(),
+    )
   })
 })

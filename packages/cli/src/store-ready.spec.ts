@@ -355,6 +355,7 @@ describe('Wear OS store readiness', () => {
 
   it('creates the Gradle wrapper at the pinned version and checksum before the first build', async () => {
     const dir = makeProject()
+    addPlatform(dir, 'wearos')
     const definition = getPlatformDefinition('wearos')
     const ctx = platformContext(dir, definition)
     const wrapperStep = {
@@ -387,6 +388,7 @@ describe('Wear OS store readiness', () => {
 
   it('takes the checksum from the CLI, not from the properties file on disk', () => {
     const dir = makeProject()
+    addPlatform(dir, 'wearos')
     const definition = getPlatformDefinition('wearos')
     const ctx = platformContext(dir, definition)
     fs.mkdirSync(path.join(ctx.platformDir, 'gradle/wrapper'), { recursive: true })
@@ -400,6 +402,7 @@ describe('Wear OS store readiness', () => {
 
   it('runs an existing wrapper with no wrapper step', async () => {
     const dir = makeProject()
+    addPlatform(dir, 'wearos')
     const definition = getPlatformDefinition('wearos')
     const ctx = platformContext(dir, definition)
     fs.mkdirSync(ctx.platformDir, { recursive: true })
@@ -417,6 +420,7 @@ describe('Wear OS store readiness', () => {
 
   it('runs gradlew.bat on Windows, with arguments the command shell check accepts', () => {
     const dir = makeProject()
+    addPlatform(dir, 'wearos')
     const ctx = platformContext(dir, getPlatformDefinition('wearos'))
     expect(gradleSteps(ctx, ['assembleDebug'], 'win32')).toEqual([
       { command: 'gradle', args: GRADLE_WRAPPER_ARGS },

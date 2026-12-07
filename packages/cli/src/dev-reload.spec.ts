@@ -870,8 +870,9 @@ describe('wear sync and the exposed device bundling', () => {
       addPlatform(dir, 'wearos')
       addPlatform(dir, 'watchos')
       for (const dev of [true, false]) {
-        const text = buildDeviceBundle(dir, { dev })
         for (const name of ['wearos', 'watchos'] as const) {
+          // The form each shell loads: not lowered on Wear OS (QuickJS), lowered on watchOS.
+          const text = buildDeviceBundle(dir, { dev, form: name === 'wearos' ? 'stage1' : 'es5' })
           const definition = getPlatformDefinition(name)
           const results = syncProject(dir, name, { dev })
           const written = fs.readFileSync(

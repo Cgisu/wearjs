@@ -5,18 +5,19 @@
 // packages/cli/conformance written out, and the test class
 // WearConformanceTest beside the shell's own tests.
 //
-// Rhino (the default) runs on the JVM: the runs go into the JVM test
-// resources, with the Wear OS bootstrap only. Then, in
-// <out>/platforms/wearos: ./gradlew testDebugUnitTest
-//
-// QuickJS runs in the shell's native library, so on a device or an
-// emulator: the runs go into the assets of the instrumented tests, with the
-// bootstrap of each platform and the memory run (37 runs). Then, in
-// <out>/platforms/wearos with one device attached:
+// QuickJS (the default) runs in the shell's native library, so on a device or
+// an emulator: the runs go into the assets of the instrumented tests, with the
+// bootstrap of each platform (the Wear OS runs with the script that is not
+// lowered) and the memory run (37 runs). Then, in <out>/platforms/wearos with
+// one device attached:
 // ./gradlew connectedDebugAndroidTest
 //   -Pandroid.testInstrumentationRunnerArguments.class=wearjs.shell.WearConformanceTest
 //
-// Usage: node packages/cli/scripts/conformance-project.mjs <out> [--engine rhino|quickjs]
+// Rhino runs on the JVM: the runs go into the JVM test resources, with the
+// Wear OS bootstrap only. Then, in <out>/platforms/wearos:
+// ./gradlew testDebugUnitTest
+//
+// Usage: node packages/cli/scripts/conformance-project.mjs <out> [--engine quickjs|rhino]
 // <out> is a new folder, or a project made by `wear init` that has the
 // wearos platform. Needs the built packages (pnpm build).
 import { execFileSync } from 'node:child_process'
@@ -31,10 +32,10 @@ const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(cli, '..', '..')
 const args = process.argv.slice(2)
 const engineAt = args.indexOf('--engine')
-const engine = engineAt >= 0 ? args.splice(engineAt, 2)[1] : 'rhino'
+const engine = engineAt >= 0 ? args.splice(engineAt, 2)[1] : 'quickjs'
 const out = args[0]
 if (!out || args.length !== 1 || !['rhino', 'quickjs'].includes(engine)) {
-  console.error('usage: conformance-project.mjs <out> [--engine rhino|quickjs]')
+  console.error('usage: conformance-project.mjs <out> [--engine quickjs|rhino]')
   process.exit(2)
 }
 const project = path.resolve(out)

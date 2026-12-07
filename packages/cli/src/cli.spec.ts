@@ -3,7 +3,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vm from 'vm'
 import { transformSync } from 'esbuild'
-import { ConfigError, loadConfig, validateConfig } from './config'
+import { ConfigError, loadConfig, validateConfig, writeConfig } from './config'
 import { spawnPlan } from './exec'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
@@ -24,6 +24,12 @@ const createsWrapper = (command: string, args: string[], options?: { cwd?: strin
   if (command === 'gradle' && args[0] === 'wrapper' && options?.cwd) {
     fs.writeFileSync(path.join(options.cwd, 'gradlew'), '#!/bin/sh\n')
   }
+}
+
+/** Chooses the Rhino shell, which the tests of the lowered script and of its checks need. */
+const useRhino = (dir: string): void => {
+  const config = loadConfig(dir)
+  writeConfig(dir, { ...config, wearos: { ...config.wearos, engine: 'rhino' } })
 }
 
 const makeProject = (): string => {
@@ -234,8 +240,11 @@ describe('wearos template', () => {
     plugins: workspacePlugins(),
   })
 
-  it('generates a standalone compose project with the rhino engine', () => {
-    const files = getPlatformDefinition('wearos').generate(ctx())
+  it('generates a standalone compose project with the rhino engine when wearos.engine is "rhino"', () => {
+    const files = getPlatformDefinition('wearos').generate({
+      ...ctx(),
+      config: { ...ctx().config, wearos: { engine: 'rhino' as const } },
+    })
     const paths = files.map(f => f.path)
 
     expect(paths).toContain('app/src/main/java/wearjs/shell/MainActivity.kt')
@@ -285,7 +294,7 @@ describe('wearos template', () => {
     expect(interaction).toContain('performClick')
   })
 
-  it('generates QuickJS with prebuilt libraries instead of Rhino when wearos.engine is "quickjs"', () => {
+  it('generates QuickJS with prebuilt libraries instead of Rhino by default and when wearos.engine is "quickjs"', () => {
     const base = ctx()
     const files = getPlatformDefinition('wearos').generate({
       ...base,
@@ -293,6 +302,12 @@ describe('wearos template', () => {
     })
     const paths = files.map(f => f.path)
     const text = (file: string): string => files.find(f => f.path === file)!.content.toString()
+    // A project without the key gets the same shell.
+    expect(
+      getPlatformDefinition('wearos')
+        .generate(base)
+        .map(f => f.path),
+    ).toEqual(paths)
 
     const gradle = text('app/build.gradle')
     expect(gradle).not.toContain('org.mozilla:rhino')
@@ -327,10 +342,16 @@ describe('wearos template', () => {
     expect(engine).toContain('} finally {\n      if (!ended) WearQuickJs.callCancel(call)\n    }')
 
     // The runtime is the same file for each engine; the Rhino tests go.
-    const rhino = getPlatformDefinition('wearos').generate(base)
+    const rhino = getPlatformDefinition('wearos').generate({
+      ...base,
+      config: { ...base.config, wearos: { engine: 'rhino' as const } },
+    })
     const runtime = 'app/src/main/java/wearjs/shell/WearRuntime.kt'
     expect(text(runtime)).toBe(rhino.find(f => f.path === runtime)!.content.toString())
-    expect(paths.filter(p => /WearEngine(Call)?Test|WearBundleSmokeTest/.test(p))).toEqual([])
+    // The engine's own tests run on the JVM with Rhino; QuickJS has its smoke test on a device.
+    expect(paths.filter(p => /WearEngine(Call)?Test|WearBundleSmokeTest/.test(p))).toEqual([
+      'app/src/androidTest/java/wearjs/shell/WearBundleSmokeTest.kt',
+    ])
     expect(paths).toContain('app/src/test/java/wearjs/shell/RenderTreeParseTest.kt')
     expect(text('app/src/testDebug/java/wearjs/shell/WearDevChannelTest.kt')).not.toContain('Rhino')
     expect(text('app/proguard-rules.pro')).toContain('-keep class wearjs.shell.WearQuickJs { *; }')
@@ -440,6 +461,7 @@ describe('add and sync', () => {
 
   it('lowers the bundle to ES5 for Rhino (no default/destructured params, no arrows)', () => {
     const dir = makeProject()
+    useRhino(dir)
     // The syntax Rhino 1.7.15 rejects at parse time even in ES6 mode:
     fs.writeFileSync(
       path.join(dir, 'app/app.js'),
@@ -468,6 +490,7 @@ describe('add and sync', () => {
 
   it('keeps Set, Map, and generator iteration working after ES5 lowering', () => {
     const dir = makeProject()
+    useRhino(dir)
     fs.writeFileSync(
       path.join(dir, 'app/app.js'),
       [
@@ -506,6 +529,7 @@ describe('add and sync', () => {
 
   it('stops on syntax a watch engine cannot parse and reports what fails at run time', () => {
     const dir = makeProject()
+    useRhino(dir)
     addPlatform(dir, 'wearos')
     const bundle = path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
     fs.writeFileSync(path.join(dir, 'app/app.js'), 'console.log(/a/u.test("a"))\n')
@@ -529,6 +553,30 @@ describe('add and sync', () => {
     expect(syncProject(dir)[0].engineWarnings).toEqual([
       expect.stringContaining('does not support the "u" flag in regular expressions'),
     ])
+  })
+
+  it('does not lower the bundle for the Wear OS shell by default, which runs QuickJS', () => {
+    const dir = makeProject()
+    fs.writeFileSync(
+      path.join(dir, 'app/app.js'),
+      [
+        'const make = (value, props = {}) => Object.assign({ value }, props)',
+        'const pick = ({ state, set }) => set(state?.selected ?? make(1))',
+        'pick({ state: {}, set: x => console.log(`got ${x.value}`) })',
+        'console.log(/a/u.test("a"), [1].findLast(n => n))',
+      ].join('\n'),
+    )
+    addPlatform(dir, 'wearos')
+    const [result] = syncProject(dir)
+    expect(result.engineWarnings).toEqual([])
+    const bundled = fs.readFileSync(
+      path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'),
+      'utf8',
+    )
+    expect(bundled).toContain('=>')
+    expect(bundled).toContain('`got ${')
+    expect(bundled).toContain('/a/u')
+    expect(() => transformSync(bundled, { target: 'es2017' })).not.toThrow()
   })
 
   it('refuses to regenerate and reports missing platforms', () => {

@@ -168,6 +168,19 @@ jobs:
           # the release Kotlin too (release-only code paths).
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
+      - name: Generate, test, and build the Wear OS shell with Rhino (wearos.engine)
+        run: |
+          mkdir -p /tmp/rhino && cd /tmp/rhino
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js init "CI Watch" com.example.ciwatch
+          npm install --no-audit --no-fund \
+            $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
+          node -e "const fs = require('fs'); const c = JSON.parse(fs.readFileSync('wear.config.json', 'utf8')); c.wearos = { engine: 'rhino' }; fs.writeFileSync('wear.config.json', JSON.stringify(c, null, 2))"
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
+          node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
+          cd platforms/wearos
+          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
+
       - name: Generate, test, and build the Wear OS shell with every capability on
         run: |
           mkdir -p /tmp/allcaps && cd /tmp/allcaps
@@ -205,7 +218,7 @@ jobs:
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
   wearos-interaction:
-    # Drives a real tap through Compose → bridge → Rhino → JS and back, on an
+    # Drives a real tap through Compose → bridge → the engine → JS and back, on an
     # emulator. Catches the interaction bugs compile checks and unit tests
     # can't — e.g. a tap that never reaches JS.
     runs-on: ubuntu-latest

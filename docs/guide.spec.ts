@@ -27,10 +27,12 @@ import {
   addPlatform,
   buildProgram,
   initProject,
+  loadConfig,
   specAt,
   syncProject,
   unknownConfigKeys,
   validateConfig,
+  writeConfig,
 } from '@wearjs/cli'
 import { FLAGS as CREATE_WEAR_FLAGS } from '../packages/create-wear/src'
 import { ok, type AnswerRule } from '@wearjs/testing'
@@ -681,10 +683,36 @@ function stagePackage(project: string, name: string, from: string): void {
 }
 
 describe('the example through "wear sync"', () => {
-  it('bundles, lowers and minifies, then runs on a Wear OS-like engine', async () => {
+  it('bundles for QuickJS on Wear OS without the lowering, and minifies', () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-bundle-quickjs-'))
+    try {
+      fs.cpSync(EXAMPLE, project, { recursive: true, filter: s => !/README\.md$/.test(s) })
+      stagePackage(project, 'core', 'core')
+      stagePackage(project, 'wearx', 'wearx')
+      stagePackage(project, 'ui', 'ui')
+      stagePackage(project, 'plugin-haptics', 'plugins/haptics')
+      stagePackage(project, 'plugin-storage', 'plugins/storage')
+      addPlatform(project, 'wearos')
+      syncProject(project, 'wearos')
+      const bundle = fs.readFileSync(
+        path.join(project, 'platforms/wearos/app/src/main/assets/app/app.js'),
+        'utf8',
+      )
+      expect(bundle).toMatch(/=>/)
+      expect(bundle).not.toContain('celebrate')
+      expect(bundle).not.toContain('__WEAR_DEV__')
+    } finally {
+      fs.rmSync(project, { recursive: true, force: true })
+    }
+  })
+
+  it('bundles, lowers and minifies, then runs on a Rhino-like engine', async () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-guide-bundle-'))
     try {
       fs.cpSync(EXAMPLE, project, { recursive: true, filter: s => !/README\.md$/.test(s) })
+      // Rhino is chosen on purpose: the lowered script and an engine without Proxy.
+      const config = loadConfig(project)
+      writeConfig(project, { ...config, wearos: { ...config.wearos, engine: 'rhino' } })
       stagePackage(project, 'core', 'core')
       stagePackage(project, 'wearx', 'wearx')
       stagePackage(project, 'ui', 'ui')
@@ -889,9 +917,10 @@ describe('examples/tempo through "wear sync"', () => {
     fs.rmSync(project, { recursive: true, force: true })
   })
 
-  it('lowers the TypeScript app to ES5 for each shell', () => {
+  it('lowers the TypeScript app to ES5 for watchOS and leaves it as esbuild writes it for QuickJS on Wear OS', () => {
+    expect(bundles.watchos).not.toMatch(/=>/)
+    expect(bundles.wearos).toMatch(/=>/)
     for (const bundle of Object.values(bundles)) {
-      expect(bundle).not.toMatch(/=>/)
       expect(bundle).not.toContain('__WEAR_DEV__')
     }
   })

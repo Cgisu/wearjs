@@ -6,8 +6,8 @@ import type { SourceMapIndex } from './source-map'
 /**
  * What the watch engines lack, and the build-time check of a bundle against
  * it. QuickJS runs the script on watchOS. On Wear OS the project chooses
- * (`wearos.engine`): Rhino 1.7.15.1 by default, or QuickJS, the same sources
- * and shim as on watchOS.
+ * (`wearos.engine`): QuickJS by default, the same sources and shim as on
+ * watchOS, or Rhino 1.7.15.1, which is planned for removal before 1.0.
  *
  * The table holds what was measured, nothing more: the probes of the
  * conformance set (packages/cli/conformance/probes.js) ran in each engine as
@@ -48,12 +48,12 @@ export const ENGINE_FACTS: readonly EngineFact[] = [
 /** The engine each platform's shell runs the script in when the configuration chooses none. */
 export const PLATFORM_ENGINES: Readonly<Record<string, EngineName>> = {
   watchos: 'quickjs',
-  wearos: 'rhino',
+  wearos: 'quickjs',
 }
 
-/** The engine of the Wear OS shell: `wearos.engine`, Rhino when it is not set. */
+/** The engine of the Wear OS shell: `wearos.engine`, QuickJS when it is not set. */
 export const wearosEngine = (config: Pick<WearConfig, 'wearos'> | undefined): EngineName =>
-  config?.wearos?.engine ?? 'rhino'
+  config?.wearos?.engine ?? 'quickjs'
 
 /** The engine `platform`'s shell runs the script in, for a project with `config`. */
 export const platformEngine = (

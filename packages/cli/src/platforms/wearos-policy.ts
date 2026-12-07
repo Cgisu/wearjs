@@ -51,3 +51,10 @@ export const wearEngineCallTestKt = (packageName: string = SHELL_PACKAGE): strin
 /** The project's own bootstrap.js and app/app.js, run in the engine with a host that answers every call. */
 export const wearBundleSmokeTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/WearBundleSmokeTest.kt'), packageName)
+
+/**
+ * The same smoke test for a QuickJS project: the engine's native library cannot
+ * run on the JVM, so the test is an instrumented one (`connectedDebugAndroidTest`).
+ */
+export const wearQuickJsBundleSmokeTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/quickjs/WearBundleSmokeTest.kt'), packageName)

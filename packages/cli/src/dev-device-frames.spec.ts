@@ -219,14 +219,14 @@ describe('the device bundle with its maps', () => {
   })
 
   it('writes the same text with `wear sync --dev` as the server builds, and nothing new with a release sync', () => {
-    addPlatform(dir, 'wearos')
-    const written = path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js')
-    syncProject(dir, 'wearos', { dev: true })
+    addPlatform(dir, 'watchos')
+    const written = path.join(dir, 'platforms/watchos/app/app.js')
+    syncProject(dir, 'watchos', { dev: true })
     const text = fs.readFileSync(written, 'utf8')
     const built = buildDeviceBundleDetailed(dir, { dev: true })
     expect(text).toBe(built.code)
     expect(readBundleId(text)).toBe(built.contentId)
-    syncProject(dir, 'wearos')
+    syncProject(dir, 'watchos')
     expect(fs.readFileSync(written, 'utf8')).toBe(legacy(false))
   })
 

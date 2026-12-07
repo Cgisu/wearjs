@@ -236,7 +236,7 @@ A run shows the app's logic against the bridge as the shells speak it, on the sc
 
 ## In a watch engine
 
-`wear test --engine quickjs` runs each scenario on Node for watchOS and then in QuickJS, compiled from the watchOS shell's engine code with Xcode's clang on macOS. `wear test --engine rhino` runs each scenario on Node for Wear OS and then in Rhino, in a JVM test that Gradle runs in a copy of `platforms/wearos`; the project needs `wear add wearos`, with Rhino as its Wear OS engine. A project whose Wear OS shell runs QuickJS (`wearos.engine`) tests that engine with `--engine quickjs`, which runs the same QuickJS code as its shell. A scenario passes in the engine when its transcript there (the renders, the plugin calls, the requests, the warnings and errors, in their order) equals the one on Node. A difference prints as the entries that differ, the one on Node first:
+`wear test --engine quickjs` runs each scenario on Node for watchOS and then in QuickJS, compiled from the watchOS shell's engine code with Xcode's clang on macOS. `wear test --engine rhino` runs each scenario on Node for Wear OS and then in Rhino, in a JVM test that Gradle runs in a copy of `platforms/wearos`; the project needs `wear add wearos`, with `wearos.engine` set to `rhino`. A project whose Wear OS shell runs QuickJS (the default) tests that engine with `--engine quickjs`, which runs the same QuickJS code as its shell. A scenario passes in the engine when its transcript there (the renders, the plugin calls, the requests, the warnings and errors, in their order) equals the one on Node. A difference prints as the entries that differ, the one on Node first:
 
 ```text
 pass  app/app.scenario.js  watchOS  a workout opens its detail screen

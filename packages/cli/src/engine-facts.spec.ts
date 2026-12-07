@@ -53,14 +53,19 @@ describe('ENGINE_FACTS', () => {
   })
 
   it('maps each platform to the engine of its shell', () => {
-    expect(enginesFor(['watchos', 'wearos', 'wearos', 'other'])).toEqual(['quickjs', 'rhino'])
+    expect(enginesFor(['watchos', 'wearos', 'wearos', 'other'])).toEqual(['quickjs'])
+    expect(enginesFor(['watchos', 'wearos'], { wearos: { engine: 'rhino' } })).toEqual([
+      'quickjs',
+      'rhino',
+    ])
     expect(enginesFor([])).toEqual([])
   })
 
-  it('follows wearos.engine for the Wear OS shell, with Rhino when it is not set', () => {
+  it('follows wearos.engine for the Wear OS shell, with QuickJS when it is not set', () => {
     const quickjs = { wearos: { engine: 'quickjs' as const } }
-    expect(wearosEngine(undefined)).toBe('rhino')
-    expect(wearosEngine({ wearos: {} })).toBe('rhino')
+    expect(wearosEngine(undefined)).toBe('quickjs')
+    expect(wearosEngine({ wearos: {} })).toBe('quickjs')
+    expect(wearosEngine({ wearos: { engine: 'rhino' } })).toBe('rhino')
     expect(platformEngine('wearos', quickjs)).toBe('quickjs')
     expect(platformEngine('watchos', quickjs)).toBe('quickjs')
     expect(enginesFor(['watchos', 'wearos'], quickjs)).toEqual(['quickjs'])
@@ -68,11 +73,11 @@ describe('ENGINE_FACTS', () => {
   })
 
   it('names each engine with the platforms that run it', () => {
-    expect(engineLabels(['watchos', 'wearos'])).toEqual({
+    expect(engineLabels(['watchos', 'wearos'], { wearos: { engine: 'rhino' } })).toEqual({
       quickjs: 'QuickJS (watchOS)',
       rhino: 'Rhino (Wear OS)',
     })
-    expect(engineLabels(['watchos', 'wearos'], { wearos: { engine: 'quickjs' } })).toEqual({
+    expect(engineLabels(['watchos', 'wearos'])).toEqual({
       quickjs: 'QuickJS (watchOS, Wear OS)',
     })
     const labelled = checkEngineSupport('[1].findLast(function (n) { return n > 0 })', {

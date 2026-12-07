@@ -128,7 +128,7 @@ A warning: there is no `node_modules` directory in the project or above it (a Pl
 <engine> cannot parse the regular expression <literal>: it uses <feature>. The engine refuses the whole script.
 ```
 
-`wear sync` stops, after this line and `A watch engine cannot parse the bundle; nothing was written.`, when the project has the Wear OS platform (`<engine>` is `Rhino (Wear OS)`) and the script has a regular-expression literal with the `u` flag that stays a literal through the bundle stages, such as `/x/u`. Remove the flag, or write the expression without what needs it. A named group, a lookbehind or a `\p{…}` class becomes `new RegExp(…)` in the bundle, so it is reported as a warning (`<engine> does not support … in regular expressions`) and throws only when it runs; a numbered group in place of a named one, or a character range in place of `\p{…}`, avoids it. The line names the file and position in a `--dev` sync, and the module in a release sync.
+`wear sync` stops, after this line and `A watch engine cannot parse the bundle; nothing was written.`, when the project has the Wear OS platform with `wearos.engine` set to `rhino` (`<engine>` is `Rhino (Wear OS)`) and the script has a regular-expression literal with the `u` flag that stays a literal through the bundle stages, such as `/x/u`. Remove the flag, or write the expression without what needs it. A named group, a lookbehind or a `\p{…}` class becomes `new RegExp(…)` in the bundle, so it is reported as a warning (`<engine> does not support … in regular expressions`) and throws only when it runs; a numbered group in place of a named one, or a character range in place of `\p{…}`, avoids it. The line names the file and position in a `--dev` sync, and the module in a release sync.
 
 ```text message
 <engine> has no <name>; this fails when it runs there. Guard it with a typeof test or leave it out.
@@ -138,7 +138,7 @@ A warning: there is no `node_modules` directory in the project or above it (a Pl
 <engine> has no built-in <name> method; this call fails when it runs there. If this is a method of your own, ignore it.
 ```
 
-Warnings, where `<engine>` is `Rhino (Wear OS)`: the script parses, and the call fails on Wear OS when it runs. The list of what each engine lacks is in [What the watch engines support](engines.md#run-time-apis).
+Warnings, where `<engine>` is `Rhino (Wear OS)` or `QuickJS (watchOS, Wear OS)`: the script parses, and the call fails on the watch when it runs. The list of what each engine lacks is in [What the watch engines support](engines.md#run-time-apis).
 
 ### The bundle cannot resolve a package
 
@@ -354,7 +354,7 @@ The server maps only positions of the build the page loaded, so an error from be
 
 ### A frame of a device shows `app.js` and a line
 
-A frame that reads `at app.js:<line>:<column>` (watchOS) or `at app.js:<line>` (Wear OS) was not mapped; the Console panel marks it with a tooltip:
+A frame that reads `at app.js:<line>:<column>` (QuickJS) or `at app.js:<line>` (Rhino) was not mapped; the Console panel marks it with a tooltip:
 
 ```text message
 This position could not be mapped to a source file. The app runs a script this server did not build, or one it no longer keeps.

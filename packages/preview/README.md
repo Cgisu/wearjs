@@ -201,7 +201,7 @@ page.setStatus('ready', 'ok')
 
 `wear dev` serves this page. Its bundle runs in the browser's engine and is
 not lowered to ES5, so the preview does not enforce the limits of the watch
-engines (Rhino on Wear OS, QuickJS on watchOS). `wear sync` enforces them.
+engines (QuickJS, and Rhino where a Wear OS project chooses it). `wear sync` enforces them.
 
 ## Not covered
 

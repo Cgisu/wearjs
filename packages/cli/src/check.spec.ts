@@ -143,6 +143,17 @@ describe('checkBundle', () => {
     // No probe has run in QuickJS, so a watchOS project gets no engine findings.
     expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
     fs.mkdirSync(path.join(dir, 'platforms', 'wearos'))
+    // The Wear OS shell runs QuickJS unless the project chooses Rhino: it lacks nothing here.
+    expect(checkBundle(dir)).toEqual({ errors: [], warnings: [] })
+    fs.writeFileSync(
+      path.join(dir, 'wear.config.json'),
+      JSON.stringify({
+        appId: 'com.example.app',
+        appName: 'App',
+        appDir: 'app',
+        wearos: { engine: 'rhino' },
+      }),
+    )
     const check = checkBundle(dir)
     expect(check.errors).toEqual([
       {

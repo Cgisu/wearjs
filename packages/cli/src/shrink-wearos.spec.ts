@@ -6,17 +6,22 @@ import { workspacePlugins } from '../test/workspace-plugins'
  * Code shrinking of the Wear OS app: the release build type and the measure
  * build type (which starts from it) turn on R8 and resource shrinking with
  * the optimize defaults and the generated rules file, and the rules file keeps
- * what Rhino reaches by name.
+ * what Rhino reaches by name (a Rhino project) or what the JNI layer reaches by name (QuickJS).
  */
 
-const generated = (): Map<string, string> =>
+const generated = (engine: 'rhino' | 'quickjs' = 'rhino'): Map<string, string> =>
   new Map(
     getPlatformDefinition('wearos')
       .generate({
         plugins: workspacePlugins(),
         projectDir: '/p',
         platformDir: '/p/platforms/wearos',
-        config: { appId: 'com.example.probe', appName: 'Probe', appDir: 'app' },
+        config: {
+          appId: 'com.example.probe',
+          appName: 'Probe',
+          appDir: 'app',
+          wearos: { engine },
+        },
       })
       .map(file => [file.path, file.content.toString()]),
   )
@@ -73,6 +78,22 @@ describe('Wear OS code shrinking', () => {
       expect(rules).toContain(`-keep class org.mozilla.javascript.${name} { static void init(`)
     }
     expect(rules).not.toMatch(/-keep class org\.mozilla\.(javascript\.)?\*\*/)
+  })
+
+  it('keeps what the JNI layer reaches by name for QuickJS, the default, and no Rhino class', () => {
+    const quickjs = generated('quickjs').get(SHRINK_RULES_PATH) as string
+    expect(quickjs).toContain('-keep class wearjs.shell.WearQuickJs { *; }')
+    expect(quickjs).not.toContain('mozilla')
+    const config = { appId: 'com.example.probe', appName: 'Probe', appDir: 'app' }
+    const byDefault = getPlatformDefinition('wearos')
+      .generate({
+        plugins: workspacePlugins(),
+        projectDir: '/p',
+        platformDir: '/p/platforms/wearos',
+        config,
+      })
+      .find(file => file.path === SHRINK_RULES_PATH)
+    expect(byDefault?.content.toString()).toBe(quickjs)
   })
 
   it('gives the phone module no rules file', () => {

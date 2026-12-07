@@ -73,9 +73,9 @@ afterAll(() => {
 })
 
 describe('the form of the script of each shell', () => {
-  it('is the lowered one except on Wear OS with QuickJS', () => {
+  it('is the lowered one except on Wear OS with QuickJS, the default', () => {
     expect(bundleFormOf('watchos')).toBe('es5')
-    expect(bundleFormOf('wearos')).toBe('es5')
+    expect(bundleFormOf('wearos')).toBe('stage1')
     expect(bundleFormOf('wearos', { wearos: { engine: 'rhino' } })).toBe('es5')
     expect(bundleFormOf('wearos', { wearos: { engine: 'quickjs' } })).toBe('stage1')
     expect(bundleFormOf('watchos', { wearos: { engine: 'quickjs' } })).toBe('es5')
@@ -85,7 +85,8 @@ describe('the form of the script of each shell', () => {
     const quickjs = { wearos: { engine: 'quickjs' as const } }
     expect(bundleFormsFor(['wearos', 'watchos'], quickjs)).toEqual(['es5', 'stage1'])
     expect(bundleFormsFor(['wearos'], quickjs)).toEqual(['stage1'])
-    expect(bundleFormsFor(['wearos', 'watchos'])).toEqual(['es5'])
+    expect(bundleFormsFor(['wearos', 'watchos'])).toEqual(['es5', 'stage1'])
+    expect(bundleFormsFor(['wearos', 'watchos'], { wearos: { engine: 'rhino' } })).toEqual(['es5'])
     expect(bundleFormsFor([], quickjs)).toEqual([])
   })
 
@@ -104,6 +105,8 @@ describe('the form of the script of each shell', () => {
       forms: ['es5', 'stage1'],
       checkForm: 'es5',
     })
+    // A project that does not set wearos.engine.
+    expect(projectBundlePlan(makeProject(APP, undefined, ['wearos'])).forms).toEqual(['stage1'])
     const rhino = makeProject(APP, 'rhino', ['watchos', 'wearos'])
     expect(projectBundlePlan(rhino)).toMatchObject({ forms: ['es5'], checkForm: 'es5' })
   })

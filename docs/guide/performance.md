@@ -19,15 +19,15 @@ An app renders while its bundle is evaluated, so the first render can be applied
 
 The shells see a render from the moment `Ui.render` reaches them. The time the script spends building a payload is not visible to them and is not part of a release bundle, so `render.apply` covers the shell's side of a render and `action.roundTrip` covers a whole round trip. The development bundle reports the build time of each payload to the inspector ([Developer tools](developer-tools.md)); those numbers describe an unoptimised engine and are not compared with these.
 
-| Id              | What                                                                                                                                                                                                                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it                                                                                                                                                       |
-| `mem.engine`    | watchOS: the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`). Wear OS with Rhino: Java heap in use after a collection, which is the whole app heap, as Rhino has no heap of its own; with QuickJS (`wearos.engine`), its heap as on watchOS, and no value when the engine thread gives no reading |
-| `mem.growth`    | `mem.footprint` after render 600 minus the value after render 200 of one screen. The first 200 renders are a warm-up. On watchOS the recorder takes no sample at those renders: it reports the first sample and the sample at the end of the sequence                                                        |
-| `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                                                                                                                                                 |
-| `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                                                                                                                                           |
-| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it for a platform (bundled, lowered to ES5 for the shells that need it, minified), and its gzip size                                                                                                                                            |
-| `size.app`      | the download size of the app for one device configuration                                                                                                                                                                                                                                                    |
+| Id              | What                                                                                                                                                                                                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mem.footprint` | watchOS: `phys_footprint` of the process. Wear OS: proportional set size (PSS) of the process, as the app reads it and as `dumpsys meminfo` reports it                                                                                                                                                                    |
+| `mem.engine`    | watchOS, and Wear OS with QuickJS (the default): the bytes in use in the QuickJS heap (`JS_ComputeMemoryUsage`), and on Wear OS no value when the engine thread gives no reading. Wear OS with Rhino (`wearos.engine`): Java heap in use after a collection, which is the whole app heap, as Rhino has no heap of its own |
+| `mem.growth`    | `mem.footprint` after render 600 minus the value after render 200 of one screen. The first 200 renders are a warm-up. On watchOS the recorder takes no sample at those renders: it reports the first sample and the sample at the end of the sequence                                                                     |
+| `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                                                                                                                                                              |
+| `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                                                                                                                                                        |
+| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it for a platform (bundled, lowered to ES5 for the shells that need it, minified), and its gzip size                                                                                                                                                         |
+| `size.app`      | the download size of the app for one device configuration                                                                                                                                                                                                                                                                 |
 
 The memory is sampled 5 seconds after the first render and when the app leaves the front. The measurement records processor time, not energy.
 
@@ -90,21 +90,21 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `render.apply`, p95, a screen of about 20 nodes | 30 ms                   | 60 ms                   |
 | `action.roundTrip`, p95                         | 100 ms                  | 100 ms                  |
 | `mem.footprint` after the first render          | 40 MB                   | 90 MB PSS               |
-| `mem.engine` after the first render             | 8 MB                    | none: no separate heap  |
+| `mem.engine` after the first render             | 8 MB                    | 8 MB                    |
 | `mem.growth`                                    | 1 MB                    | 2 MB                    |
-| `size.bundle`, starter                          | 37,300 bytes            | the same bundle         |
-| `size.bundle`, `examples/workouts`              | 50,700 bytes            | the same bundle         |
-| `size.bundle`, `examples/tempo`                 | 120 kB                  | the same bundle         |
+| `size.bundle`, starter                          | 37,300 bytes            | 27,900 bytes            |
+| `size.bundle`, `examples/workouts`              | 50,700 bytes            | 34,200 bytes            |
+| `size.bundle`, `examples/tempo`                 | 120 kB                  | 91,900 bytes            |
 | `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
 
-The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`. The other budgets are targets for a physical watch, and no test enforces them.
+The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that each shell loads: the ES5 form on watchOS and with a Rhino shell, stage 1 on Wear OS with QuickJS. The other budgets are targets for a physical watch, and no test enforces them.
 
 ## Results
 
 The numbers below are for the starter app, built as the measure variant, which is shrunk with R8 under the keep rules of the release build ([Shipping](shipping.md)). The unshrunk column is the same app with code and resource shrinking off, measured the same way. The start rows are the median over ten starts from a stopped process, with the 95th percentile in brackets.
 
-**Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64):
+**Wear OS, emulator** (small round profile, Wear OS 5.1, API 35, arm64, Rhino):
 
 | Metric                                 | Measured                | Unshrunk                | Budget on a watch |
 | -------------------------------------- | ----------------------- | ----------------------- | ----------------- |
@@ -130,6 +130,6 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
 
-**Release bundle** (`size.bundle`, bytes, with the gzip size): starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
+**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the Wear OS shell with QuickJS loads: starter 23,242 (8,375), `examples/workouts` 28,497 (10,361), `examples/tempo` 76,533 (24,733). The ES5 form, which the watchOS shell and a Rhino shell load: starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.

@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The Wear OS shell runs QuickJS by default: `wearos.engine` defaults to
+  `"quickjs"`, where it was `"rhino"`. A project without the key gets the
+  QuickJS shell at its next `wear sync`, which writes the engine's libraries,
+  removes the Rhino files of the shell, and from then on writes the script
+  without the ES5 lowering for Wear OS (the watchOS script is lowered as
+  before). The app build needs no NDK. What the script can use is what
+  QuickJS has: `Proxy` and `Reflect` work, `wear sync` checks the bundle
+  against QuickJS alone, a stack names `app/app.js` with a line and a
+  column, `Error.captureStackTrace` is undefined, and the script's heap is
+  capped at 64 MB instead of three quarters of the Java heap maximum.
+  `wear test --engine rhino` refuses a project that runs QuickJS. Migration:
+  to keep Rhino for now, set `"wearos": { "engine": "rhino" }` in
+  `wear.config.json` and run `wear sync`. Rhino is planned for removal before
+  1.0, together with the ES5 lowering and the limit of the `typescript`
+  dependency to version 5 or 6.
 - The bridge protocol is version 2 (`WEAR_VERSIONS.bridge`). A request is
   four strings, `postMessage(callbackId, plugin, method, argsJson)`, instead
   of one JSON envelope; `BridgeRequest` is removed and
@@ -512,9 +527,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
-- `wearos.engine` chooses the engine of the Wear OS shell: `rhino` (the
-  default) or `quickjs`, the engine of the watchOS shell with the same shim,
-  reached through JNI. The CLI ships its library, `libwearjs.so`, prebuilt
+- `wearos.engine` chooses the engine of the Wear OS shell: `quickjs` (the
+  default) or `rhino`. QuickJS is the engine of the watchOS shell, with the
+  same shim, reached through JNI. The CLI ships its library, `libwearjs.so`, prebuilt
   for `arm64-v8a`, `armeabi-v7a` and `x86_64` in `assets/wearos-engine/`
   with `provenance.json` (SHA-256 checksum, NDK 30.0.16248370, flags,
   script version and a hash of the sources for each build).
@@ -531,6 +546,12 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   at 64 MB; Rhino is stopped above three quarters of the Java heap maximum.
   `scripts/conformance-project.mjs --engine quickjs` prepares the
   conformance runs as an instrumented test for a device or an emulator.
+- A QuickJS Wear OS project has `WearBundleSmokeTest.kt` in
+  `app/src/androidTest`, which `connectedDebugAndroidTest` runs on a device
+  or an emulator: the project's `bootstrap.js` and `app/app.js` in the
+  engine of the shell, with a host that answers every `Ui` call and fails
+  every other plugin call, and the timers it sets fired in turn. A Rhino
+  project keeps its JVM test of the same name in `app/src/test`.
 - The device bundle has two forms. The Wear OS shell of a QuickJS project
   loads esbuild's output as it is (stage 1, ES2017), without the lowering to
   ES5, the helpers of the class transform and the class warnings, and its

@@ -197,9 +197,10 @@ describe('config spec defaults', () => {
       expect(gradle()).toContain(`compileSdk ${def('wearos.targetSdkVersion')}`)
     },
     'wearos.engine': () => {
-      expect(def('wearos.engine')).toBe('rhino')
+      expect(def('wearos.engine')).toBe('quickjs')
       expect(wearosEngine(validateConfig(MINIMAL))).toBe(def('wearos.engine'))
-      expect(gradle()).toContain("implementation 'org.mozilla:rhino:1.7.15.1'")
+      expect(gradle()).not.toContain('org.mozilla:rhino')
+      expect(gradle()).toContain("abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'")
       expect(gradle()).not.toContain('externalNativeBuild')
     },
     'capabilities.haptics': () => {
