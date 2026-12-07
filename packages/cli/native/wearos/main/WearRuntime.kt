@@ -32,6 +32,25 @@ internal fun wearLifecycleEvent(phase: String): List<WearArg> =
   listOf(WearArg.Str("Ui"), WearArg.Str("lifecycle"), WearArg.Str("{\"phase\":\"$phase\"}"))
 
 /**
+ * The arguments of `__wearNativeEvent` that tell the script the screen dimmed
+ * ([dimmed] with its details) or came back on (null). Wear OS draws the dimmed
+ * screen about once a minute (developer.android.com/training/wearables/always-on),
+ * so `updates` is always "minute"; the JSON text holds only fixed names and booleans.
+ */
+internal fun wearDisplayEvent(dimmed: WearDimmed?): List<WearArg> =
+  listOf(
+    WearArg.Str("Ui"),
+    WearArg.Str("display"),
+    WearArg.Str(
+      if (dimmed == null) {
+        "{\"state\":\"on\"}"
+      } else {
+        "{\"state\":\"dimmed\",\"updates\":\"minute\",\"burnIn\":${dimmed.burnIn},\"lowBit\":${dimmed.lowBit}}"
+      },
+    ),
+  )
+
+/**
  * The JavaScript runtime for the wear.js Wear OS shell. All JS runs on one
  * dedicated thread, the engine thread, which every entry into the engine
  * uses; host operations are multiplexed through the single
@@ -304,6 +323,87 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    */
   internal var lastPhase: String? = null
 
+  /**
+   * Main thread only: whether the always-on screen is dimmed (MainActivity's
+   * ambient callbacks, or the development channel). While it is, the phase is
+   * "inactive" although the activity stays resumed.
+   */
+  val dimmed: Boolean
+    get() = model.dimmed.value != null
+
+  /**
+   * Main thread only. The screen dimmed while the app stays in front: the
+   * renderer draws the dimmed screen in the same frame and holds later renders
+   * until the next ambient update; the script hears the display event, then
+   * the phase "inactive" (its onDim, then its onPause).
+   */
+  fun enterDimmed(details: WearDimmed) {
+    if (model.dimmed.value != null) return
+    model.dimmed.value = details
+    // The renders the script makes for the display event and the phase (its
+    // onDim and onPause) are drawn at once; they reach the main thread before
+    // the job that holds the later ones.
+    val generation = model.passRenders()
+    reportDisplay(details)
+    reportPhase("inactive")
+    jsHandler.post { mainHandler.post { model.holdRenders(generation) } }
+  }
+
+  /** Main thread only. The system updates the dimmed screen: the latest render is drawn. */
+  fun updateDimmed() {
+    model.drawHeld()
+  }
+
+  /**
+   * Main thread only. The screen is on again: the latest render is drawn, the
+   * script hears the display event, then the phase "active" when the activity
+   * is resumed ([resumed]); otherwise onResume reports it.
+   */
+  fun exitDimmed(resumed: Boolean) {
+    if (model.dimmed.value == null) return
+    model.dimmed.value = null
+    model.drawHeld()
+    reportDisplay(null)
+    if (resumed) reportPhase("active")
+  }
+
+  /**
+   * Main thread only. The activity is resumed: what it tells the script
+   * ([wearResumeStep]). [systemAmbient] is the observer's ambient state, null
+   * when the activity observes none.
+   */
+  fun resumed(systemAmbient: Boolean?) {
+    when (wearResumeStep(dimmed, systemDimmed, systemAmbient)) {
+      WearResumeStep.ACTIVE -> reportPhase("active")
+      WearResumeStep.WAKE -> {
+        systemDimmed = false
+        exitDimmed(resumed = true)
+      }
+      WearResumeStep.STAY_DIMMED -> Unit
+    }
+  }
+
+  /** Main thread only: whether the system's ambient mode dimmed the screen (not the development channel). */
+  var systemDimmed = false
+
+  /** The display event in one job on the engine thread, ahead of the phase reported after it. */
+  private fun reportDisplay(dimmed: WearDimmed?) {
+    jsHandler.post { tellDisplay(dimmed) }
+  }
+
+  /**
+   * Engine thread only: the dimmed screen the script was told of last, or null
+   * when the screen is on. A development reload tells the new script before
+   * its phase.
+   */
+  internal var lastDisplay: WearDimmed? = null
+
+  /** Engine thread only. Hands the display state to the script as a Ui display event and remembers it. */
+  internal fun tellDisplay(dimmed: WearDimmed?) {
+    lastDisplay = dimmed
+    callOnJsThread("__wearNativeEvent", wearDisplayEvent(dimmed))
+  }
+
   /** Engine thread only. Hands [phase] to the script as a Ui lifecycle event and remembers it. */
   internal fun tellPhase(phase: String) {
     lastPhase = phase
@@ -415,6 +515,7 @@ class WearRuntime(private val appContext: Context, internal val model: RenderMod
    * outside keeps it, or the activity, alive.
    */
   fun shutdown(discardSnapshot: Boolean = false) {
+    model.forgetHeld()
     devChannel?.stop()
     for (hook in shutdownHooks) hook()
     activity = null

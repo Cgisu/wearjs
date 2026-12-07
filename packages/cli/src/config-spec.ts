@@ -246,6 +246,20 @@ export const CONFIG_SPEC = {
       },
     },
   },
+  display: {
+    type: 'object',
+    description:
+      'The always-on display: while the wrist is down and the app stays in front, the screen dims and keeps showing the app.',
+    fields: {
+      alwaysOn: {
+        type: 'boolean',
+        derivedDefault: 'on for watchOS, off for Wear OS',
+        description:
+          'Whether the app is shown on the dimmed screen: `true` turns it on and `false` turns it off, on watchOS and Wear OS. While dimmed the app runs its `onDim` and `onPause` hooks, and the shell draws its latest render each time the system updates the dimmed screen: on watchOS about once a second during a workout or audio session, otherwise about once a minute.',
+        example: true,
+      },
+    },
+  },
   plugins: {
     type: 'object',
     description:

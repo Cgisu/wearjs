@@ -4,6 +4,44 @@ import Foundation
 /// fetch; the request is cancelled as soon as the size is known to exceed it.
 let wearMaxFetchBodyBytes = __WEAR_TOKEN_MAX_FETCH_BODY_BYTES__
 
+/// The always-on display as the script hears it: the data of the Ui display
+/// event, and how often the dimmed screen is drawn.
+enum WearDisplay {
+  /// How often the dimmed screen is drawn: about once a second for an app with
+  /// background runtime (a workout or audio session, which is in the background
+  /// while dimmed), about once a minute for any other app in front
+  /// (developer.apple.com/documentation/watchos-apps/updating-watchos-apps-with-timelines).
+  static func updates(phase: String) -> String {
+    phase == "background" ? "second" : "minute"
+  }
+
+  /// The phase the script hears: the scene phase, except that a dimmed screen
+  /// is never "active". While the screen is dimmed and the scene phase stays
+  /// active, the script hears "inactive".
+  static func phase(scene: String, dimmed: Bool) -> String {
+    dimmed && scene == "active" ? "inactive" : scene
+  }
+
+  /// The dates at which the dimmed screen is drawn, from `start`: each second,
+  /// or each minute on the minute (the timeline view's schedule).
+  static func dates(from start: Date, updates: String) -> UnfoldFirstSequence<Date> {
+    if updates == "second" {
+      return sequence(first: start) { $0.addingTimeInterval(1) }
+    }
+    let minute = (start.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60
+    return sequence(first: Date(timeIntervalSinceReferenceDate: minute)) { $0.addingTimeInterval(60) }
+  }
+
+  /// The JSON text of the Ui display event: the screen dimmed, with how often
+  /// it is drawn, or the screen is on. watchOS gives no burn-in or low-bit
+  /// details. The text holds only fixed names.
+  static func event(dimmed: Bool, updates: String) -> String {
+    guard dimmed else { return #"{"state":"on"}"# }
+    let every = updates == "second" ? "second" : "minute"
+    return #"{"state":"dimmed","updates":"\#(every)","burnIn":false,"lowBit":false}"#
+  }
+}
+
 /// Seconds a fetch waits for an answer or for more data, as on Wear OS.
 let wearFetchTimeoutSeconds: TimeInterval = 30
 

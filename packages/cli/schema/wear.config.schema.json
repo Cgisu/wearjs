@@ -269,6 +269,18 @@
       },
       "additionalProperties": false
     },
+    "display": {
+      "type": "object",
+      "description": "The always-on display: while the wrist is down and the app stays in front, the screen dims and keeps showing the app.",
+      "properties": {
+        "alwaysOn": {
+          "type": "boolean",
+          "description": "Whether the app is shown on the dimmed screen: `true` turns it on and `false` turns it off, on watchOS and Wear OS. While dimmed the app runs its `onDim` and `onPause` hooks, and the shell draws its latest render each time the system updates the dimmed screen: on watchOS about once a second during a workout or audio session, otherwise about once a minute.",
+          "examples": [true]
+        }
+      },
+      "additionalProperties": false
+    },
     "plugins": {
       "type": "object",
       "description": "Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `\"enabled\": true`.",

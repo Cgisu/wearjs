@@ -7,7 +7,7 @@ import { buildDeviceBundle } from './commands/sync'
 import { engineSources } from './native-build'
 import { getPlatformDefinition } from './platforms'
 import { capabilitySetting } from './platforms/shell-constants'
-import { CONSOLE_EVENTS_PREFIX, DEV_ENV } from './platforms/watchos-devchannel'
+import { COMMANDS_DIR, CONSOLE_EVENTS_PREFIX, DEV_ENV } from './platforms/watchos-devchannel'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 /**
@@ -175,8 +175,62 @@ func reloadStep(title: String, buttons: [[String: String]], renderId: Int) {
   }
 }
 
+/// The dim mode: the reports the app's view makes (WearScreen), in turn: the
+/// phase before the reduced luminance, the screen on again, the reduced
+/// luminance while the scene phase stays active, a move to the background
+/// while dimmed (a workout), and on again. Main thread.
+func dimSteps() {
+  let steps: [(String, Bool)] = [
+    ("inactive", false), ("inactive", true), ("active", false),
+    ("active", true), ("background", true), ("active", false),
+  ]
+  for (phase, dimmed) in steps {
+    model.report(WearScreenState(phase: phase, dimmed: dimmed))
+    print("[host dim] \(phase) \(dimmed) \(model.dimmedUpdates)")
+  }
+  DispatchQueue.main.asyncAfter(deadline: .now() + 1) { finish(0) }
+}
+
+var dimStarted = false
+
+/// The dim-channel mode: the development channel's display instruction, as
+/// the Mac writes it into the app's commands folder (console transport): the
+/// screen dims, then comes on again. Main thread.
+func dimByChannel() {
+  let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    .appendingPathComponent("${COMMANDS_DIR}", isDirectory: true)
+  try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  let write = { (name: String, state: String) in
+    try? Data("[{\"channel\":\"display\",\"state\":\"\(state)\"}]".utf8)
+      .write(to: folder.appendingPathComponent(name))
+  }
+  write("0001.json", "dimmed")
+  DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+    print("[host channel] dimmed \(model.forcedDimmed)")
+    write("0002.json", "on")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+      print("[host channel] dimmed \(model.forcedDimmed)")
+      finish(0)
+    }
+  }
+}
+
 let renders = model.$payload.sink { payload in
   guard let payload = payload else { return }
+  if mode == "dim" {
+    if !dimStarted {
+      dimStarted = true
+      DispatchQueue.main.async { dimSteps() }
+    }
+    return
+  }
+  if mode == "dim-channel" {
+    if !dimStarted {
+      dimStarted = true
+      DispatchQueue.main.async { dimByChannel() }
+    }
+    return
+  }
   var buttons: [[String: String]] = []
   for entry in payload.screen.body {
     if case let .button(label, onTap, _, _, _, _) = entry.node {
@@ -512,6 +566,22 @@ within(getBridge().call('Ui', 'render', render), 500)
   .then(outcome => report('afterMismatch', outcome))
 `
 
+/** The app of the dim mode: each app hook reports its phase, onDim also how often the screen is drawn. */
+const DIM_APP = String.raw`
+import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+
+defineApp({
+  state: {},
+  onDim: ({ phase }, details) => report('dim', phase + ' ' + details.updates),
+  onWake: ({ phase }) => report('wake', phase),
+  onPause: ({ phase }) => report('pause', phase),
+  onResume: ({ phase }) => report('resume', phase),
+  screens: { home: () => WScreen({ title: 'dim', body: [WText('dim')] }) },
+}).start()
+`
+
 /**
  * The app of the reload mode: it keeps a snapshot for a relaunch, reports
  * when it starts and each onPause, and has a second screen that its "Open"
@@ -610,6 +680,8 @@ describe('watchos runtime executed on the host', () => {
   let lowered: Run = { lines: [], status: null }
   let mismatch: Run = { lines: [], status: null }
   let reload: Run = { lines: [], status: null }
+  let dim: Run = { lines: [], status: null }
+  let dimChannel: Run = { lines: [], status: null }
   let reloadRenamed: Run = { lines: [], status: null }
   let brokenReload: Run = { lines: [], status: null }
   let brokenLaunch: Run = { lines: [], status: null }
@@ -825,6 +897,16 @@ describe('watchos runtime executed on the host', () => {
       30,
     )
     mismatch = runHost(path.join(dir, 'mismatch'), {}, bundle('mismatch.js', MISMATCH_APP), 30)
+    dim = runHost(path.join(dir, 'dim'), {}, bundle('dim.js', DIM_APP), 30, 'dim')
+    dimChannel = runHost(
+      path.join(dir, 'dim-channel'),
+      {},
+      bundle('dim.js', DIM_APP),
+      30,
+      'dim-channel',
+      undefined,
+      { [DEV_ENV.transport]: 'console', [DEV_ENV.client]: 'host' },
+    )
     reload = runHost(
       path.join(dir, 'reload'),
       {},
@@ -1371,6 +1453,60 @@ describe('watchos runtime executed on the host', () => {
       expect(savedStack(reloadKept)).toEqual([
         { screenId: 'home', params: {} },
         { screenId: 'detail', params: { from: 'home' } },
+      ])
+    },
+  )
+
+  runIt(
+    named(
+      'tells the dimmed screen in the order the system reports it, never active, with the cadence',
+    ),
+    () => {
+      expect({ status: dim.status, last: dim.lines.filter(Boolean).pop() }).toEqual({
+        status: 0,
+        last: '[host] exit 0',
+      })
+      expect(reloadEvents(dim)).toEqual([
+        // The phase first, then the reduced luminance: onPause, then onDim.
+        'pause inactive',
+        'dim inactive minute',
+        'wake active',
+        'resume active',
+        // The reduced luminance while the scene phase stays active: inactive.
+        'dim active minute',
+        'pause inactive',
+        // The background while dimmed (a workout): drawn each second, onDim again.
+        'dim inactive second',
+        'wake active',
+        'resume active',
+      ])
+      expect(dim.lines.filter(line => line.startsWith('[host dim] '))).toEqual([
+        '[host dim] inactive false minute',
+        '[host dim] inactive true minute',
+        '[host dim] active false minute',
+        '[host dim] active true minute',
+        '[host dim] background true second',
+        '[host dim] active false minute',
+      ])
+    },
+  )
+
+  runIt(
+    named("the development channel's display instruction dims the screen and turns it on"),
+    () => {
+      expect({ status: dimChannel.status, last: dimChannel.lines.filter(Boolean).pop() }).toEqual({
+        status: 0,
+        last: '[host] exit 0',
+      })
+      expect(reloadEvents(dimChannel)).toEqual([
+        'dim active minute',
+        'pause inactive',
+        'wake active',
+        'resume active',
+      ])
+      expect(dimChannel.lines.filter(line => line.startsWith('[host channel] '))).toEqual([
+        '[host channel] dimmed true',
+        '[host channel] dimmed false',
       ])
     },
   )

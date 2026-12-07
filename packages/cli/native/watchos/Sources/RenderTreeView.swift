@@ -188,28 +188,93 @@ private struct ImageAccessibility: ViewModifier {
   }
 }
 
+/// The timeline view's schedule for the dimmed screen (WearDisplay.dates).
+struct WearDimmedSchedule: TimelineSchedule {
+  let updates: String
+
+  func entries(from startDate: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
+    WearDisplay.dates(from: startDate, updates: updates)
+  }
+}
+
 /// Renders the @wearjs/ui render tree with native watch idioms.
 struct RenderTreeView: View {
   @ObservedObject var model: RenderModel
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
   var body: some View {
-    if model.incompatibleProtocol != nil {
-      // Checked first: a bridge mismatch arrives before any payload.
-      MismatchScreen(text: model.mismatchText)
-    } else if model.payload != nil {
-      // Mirrors the JS stack so the system back button and edge swipe pop it.
-      NavigationStack(
-        path: Binding(get: { model.path }, set: { model.userSetPath($0) })
-      ) {
-        LevelView(model: model, level: 0)
-          .navigationDestination(for: Int.self) { level in
-            LevelView(model: model, level: level)
+    Group {
+      if model.incompatibleProtocol != nil {
+        // Checked first: a bridge mismatch arrives before any payload.
+        MismatchScreen(text: model.mismatchText)
+      } else if model.payload != nil {
+        // An app that is not active draws only through a timeline view (the
+        // dimmed always-on screen): each minute it draws the latest render,
+        // each second for an app with background runtime (a workout or audio
+        // session), as the script is told (WearDisplay.updates)
+        // (developer.apple.com/documentation/watchos-apps/designing-your-app-for-the-always-on-state).
+        // Always present, so the stack keeps its identity when the screen dims.
+        TimelineView(WearDimmedSchedule(updates: model.dimmedUpdates)) { _ in
+          // Mirrors the JS stack so the system back button and edge swipe pop it.
+          NavigationStack(
+            path: Binding(get: { model.path }, set: { model.userSetPath($0) })
+          ) {
+            LevelView(model: model, level: 0)
+              .modifier(ForcedDimming(model: model))
+              .navigationDestination(for: Int.self) { level in
+                LevelView(model: model, level: level)
+                  .modifier(ForcedDimming(model: model))
+              }
           }
+        }
+      } else {
+        ProgressView()
       }
-    } else {
-      ProgressView()
     }
+    // The development channel's dimmed screen: what the system sets in Always
+    // On, the reduced luminance and the privacy redaction.
+    .environment(\.isLuminanceReduced, isLuminanceReduced || model.forcedDimmed)
+    .redacted(reason: model.forcedDimmed ? .privacy : [])
   }
+}
+
+/// The development channel's dimmed screen inside the navigation stack, whose
+/// screens take the reduced luminance from the system, not from the views
+/// around the stack. The system sets its own value again below some views
+/// (a button's label, a row's children), so the shell's drawing reads
+/// WearDimmed, which also holds the channel's value in a key of its own.
+private struct ForcedDimming: ViewModifier {
+  @ObservedObject var model: RenderModel
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.isLuminanceReduced, isLuminanceReduced || model.forcedDimmed)
+      .environment(\.wearForcedDimmed, model.forcedDimmed)
+  }
+}
+
+private struct WearForcedDimmedKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  /// The development channel's dimmed screen (RenderModel.forcedDimmed).
+  var wearForcedDimmed: Bool {
+    get { self[WearForcedDimmedKey.self] }
+    set { self[WearForcedDimmedKey.self] = newValue }
+  }
+}
+
+/// Whether the screen is dimmed: the system's reduced luminance, or the
+/// development channel's dimmed screen. What the shell draws differently while
+/// dimmed reads this, not the system's value alone.
+@propertyWrapper
+struct WearDimmed: DynamicProperty {
+  @Environment(\.isLuminanceReduced) private var system
+  @Environment(\.wearForcedDimmed) private var forced
+
+  var wrappedValue: Bool { system || forced }
 }
 
 /// Shown instead of the app when the script and this shell speak different

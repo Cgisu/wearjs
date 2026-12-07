@@ -194,6 +194,10 @@ const CONFIGURATIONS: Configuration[] = [
     platformFiles: { 'app.yml': 'targets: {}\n', 'app.gradle': '', 'app-manifest.xml': '' },
   },
   { name: 'network-allow-empty', config: { ...base(), network: { allow: [] } } },
+  // The always-on display turned on (Wear OS observes ambient mode and
+  // declares WAKE_LOCK), and turned off (watchOS writes the plist key).
+  { name: 'always-on', config: { ...base(), display: { alwaysOn: true } } },
+  { name: 'always-on-off', config: { ...base(), display: { alwaysOn: false } } },
   {
     name: 'network-allow',
     config: {

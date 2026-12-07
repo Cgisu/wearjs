@@ -241,6 +241,7 @@ Check platform toolchains and review the project configuration.
 | `wearos`       | object, see `wearos` below                       |           | Google Wear OS settings.                                                                                                                                                                                                           |
 | `capabilities` | object, see `capabilities` below                 |           | Platform capabilities. Each flag gates the native handler in the shell and the permissions or entitlements a real build needs.                                                                                                     |
 | `network`      | object, see `network` below                      |           | Network policy for the app's `fetch`. Release builds only reach HTTPS hosts.                                                                                                                                                       |
+| `display`      | object, see `display` below                      |           | The always-on display: while the wrist is down and the app stays in front, the screen dims and keeps showing the app.                                                                                                              |
 | `plugins`      | object of objects, see `plugins.<package>` below |           | Plugins from packages other than the built-in ones, by package name. A package listed in `dependencies` whose package.json names a `wear-plugin.json` is part of the generated projects only when its entry has `"enabled": true`. |
 | `push`         | object, see `push` below                         |           | The keys that `wear push` uses to send a notification to the watch: APNs for watchOS, Firebase Cloud Messaging for Wear OS. The key files stay outside the project.                                                                |
 
@@ -294,6 +295,12 @@ Check platform toolchains and review the project configuration.
 | Key             | Type     | Default | Description                                                                                                                                                             |
 | --------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `network.allow` | string[] | `[]`    | Host names (`api.example.com`) or subdomain wildcards (`*.example.com`) the app may reach, written without scheme, port or path. When empty, any HTTPS host is allowed. |
+
+### `display`
+
+| Key                | Type    | Default                         | Description                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------ | ------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display.alwaysOn` | boolean | on for watchOS, off for Wear OS | Whether the app is shown on the dimmed screen: `true` turns it on and `false` turns it off, on watchOS and Wear OS. While dimmed the app runs its `onDim` and `onPause` hooks, and the shell draws its latest render each time the system updates the dimmed screen: on watchOS about once a second during a workout or audio session, otherwise about once a minute. |
 
 ### `plugins.<package>`
 

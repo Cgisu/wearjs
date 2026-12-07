@@ -15,17 +15,34 @@ struct WearShellApp: App {
   /// views; the delegate passes each call on to the hooks in WearAppEvents.
   @WKApplicationDelegateAdaptor(WearAppDelegate.self) private var appDelegate
   @StateObject private var model = RenderModel()
-  /// The app's phase, as the system reports it (developer.apple.com/documentation/swiftui/scenephase).
-  @Environment(\.scenePhase) private var scenePhase
 
   var body: some Scene {
     WindowGroup {
-      RenderTreeView(model: model)
-        .onAppear { model.startRuntimeIfNeeded() }
-        // Runs when the view appears and again each time the phase changes;
-        // the runtime tells the JS app, which runs its onPause and onResume.
-        .task(id: scenePhase) { model.reportPhase(Self.name(of: scenePhase)) }
+      WearScreen(model: model)
     }
+  }
+}
+
+/// The app's view: the renderer, and the reports of the app's phase and of
+/// the always-on display, read in one place.
+private struct WearScreen: View {
+  @ObservedObject var model: RenderModel
+  /// The app's phase, as the system reports it (developer.apple.com/documentation/swiftui/scenephase).
+  @Environment(\.scenePhase) private var scenePhase
+  /// Whether the screen is dimmed while the app stays in front (Always On):
+  /// developer.apple.com/documentation/swiftui/environmentvalues/isluminancereduced
+  @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+  var body: some View {
+    let state = WearScreenState(phase: Self.name(of: scenePhase), dimmed: isLuminanceReduced)
+    RenderTreeView(model: model)
+      .onAppear { model.startRuntimeIfNeeded() }
+      // Runs when the view appears and again each time the phase or the
+      // display state changes; the runtime tells the JS app, which runs its
+      // onDim and onWake, onPause and onResume.
+      .task(id: state) {
+        model.report(state)
+      }
   }
 
   private static func name(of phase: ScenePhase) -> String {

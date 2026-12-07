@@ -15,7 +15,7 @@ import {
 } from './config-spec'
 import type { FieldSpec } from './config-spec'
 import { FULL_CONFIG } from './config-spec.type-test'
-import { configWarnings, loadConfig, validateConfig, writeConfig } from './config'
+import { alwaysOnFor, configWarnings, loadConfig, validateConfig, writeConfig } from './config'
 import { wearosEngine } from './engine-facts'
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
@@ -310,6 +310,20 @@ describe('config spec defaults', () => {
 
   it.each(Object.keys(CHECKS))('matches what the generators use for %s', dotted => {
     CHECKS[dotted]()
+  })
+
+  it('turns the always-on display on for watchOS and off for Wear OS unless display.alwaysOn says', () => {
+    expect(specAt('display.alwaysOn')?.derivedDefault).toBe('on for watchOS, off for Wear OS')
+    const unset = validateConfig(MINIMAL)
+    expect([alwaysOnFor(unset, 'watchos'), alwaysOnFor(unset, 'wearos')]).toEqual([true, false])
+    const on = validateConfig({ ...MINIMAL, display: { alwaysOn: true } })
+    expect([alwaysOnFor(on, 'watchos'), alwaysOnFor(on, 'wearos')]).toEqual([true, true])
+    const off = validateConfig({ ...MINIMAL, display: { alwaysOn: false } })
+    expect([alwaysOnFor(off, 'watchos'), alwaysOnFor(off, 'wearos')]).toEqual([false, false])
+    expect(() => validateConfig({ ...MINIMAL, display: { alwaysOn: 'yes' } })).toThrow(
+      'display.alwaysOn must be true or false',
+    )
+    expect(() => validateConfig({ ...MINIMAL, display: true })).toThrow('display must be an object')
   })
 
   it('derives the bundle id and application id from appId in lower case', () => {

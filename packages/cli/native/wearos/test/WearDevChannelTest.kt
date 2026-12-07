@@ -138,6 +138,31 @@ class WearDevChannelTest {
   }
 
   @Test
+  fun aDisplayInstructionDimsTheScreenOrTurnsItOn() {
+    assertEquals(
+      listOf(
+        DevItem.Display(true),
+        DevItem.Commands("""[{"type":"back"}]"""),
+        DevItem.Display(false),
+        DevItem.Ignored("display without a state of dimmed or on"),
+      ),
+      DevItems.parse(
+        """[{"channel":"display","state":"dimmed"},{"type":"back"},{"channel":"display","state":"on"},{"channel":"display","state":"dark"}]""",
+      ),
+    )
+  }
+
+  @Test
+  fun theDisplayEventCarriesTheStateAndTheDetailsOfTheDimmedScreen() {
+    fun text(args: List<WearArg>) = args.map { (it as WearArg.Str).value }
+    assertEquals(listOf("Ui", "display", """{"state":"on"}"""), text(wearDisplayEvent(null)))
+    assertEquals(
+      listOf("Ui", "display", """{"state":"dimmed","updates":"minute","burnIn":true,"lowBit":false}"""),
+      text(wearDisplayEvent(WearDimmed(burnIn = true, lowBit = false))),
+    )
+  }
+
+  @Test
   fun refusesInstructionsItDoesNotActOn() {
     val items = DevItems.parse(
       """[{"channel":"other"},{"channel":"reload"},{"channel":"reload","bundle":"../x"},{"channel":"reload","bundle":""}]""",

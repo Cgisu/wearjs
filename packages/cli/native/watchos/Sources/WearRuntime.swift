@@ -163,6 +163,10 @@ final class WearRuntime {
   /// The phase the script was told last (jsQueue only). A development reload
   /// tells the new script the same phase, as a launch tells it one.
   private var lastPhase: String?
+  /// The data of the display event the script was told last while the screen
+  /// is dimmed, nil while it is on (jsQueue only). A development reload tells
+  /// the new script before its phase.
+  private var lastDisplay: String?
   private var generation: Int {
     generationLock.lock()
     defer { generationLock.unlock() }
@@ -309,9 +313,15 @@ final class WearRuntime {
       if evaluateScript(source, filename: "app.js", context: "reload of build \(build)") != nil {
         DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }
       } else if let phase = phase {
+        if let display = lastDisplay { tellDisplay(display) }
         tellPhase(phase)
       }
     }
+  }
+
+  /// Development builds only: the development channel's display instruction.
+  func forceDisplay(dimmed: Bool) {
+    DispatchQueue.main.async { [weak self] in self?.model.forceDimmed(dimmed) }
   }
 
   /// Development builds only: an `error` event for the developer tools.
@@ -386,6 +396,20 @@ final class WearRuntime {
         if !expired { self?.jsQueue.sync {} }
       }
     }
+  }
+
+  /// Tell the JS app that the screen dimmed or is on again: `json` is the data
+  /// of the Ui display event (WearDisplay.event). May be called from any
+  /// thread; handled on the JS queue ahead of a phase reported after it.
+  func reportDisplay(_ json: String) {
+    jsQueue.async { [weak self] in self?.tellDisplay(json) }
+  }
+
+  /// Must be called on jsQueue. Hands the display event to the script and
+  /// remembers a dimmed one for a development reload.
+  private func tellDisplay(_ json: String) {
+    lastDisplay = json.contains(#""state":"dimmed""#) ? json : nil
+    callNow("__wearNativeEvent", [.string("Ui"), .string("display"), .string(json)])
   }
 
   /// Must be called on jsQueue. Hands `phase` to the script as a Ui lifecycle

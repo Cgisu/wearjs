@@ -23,7 +23,7 @@ describe('watchOS stack mirroring', () => {
   })
 
   it('mirrors the stack with a NavigationStack path for every payload', () => {
-    expect(renderTreeViewSwift).toContain('NavigationStack(\n        path: Binding(')
+    expect(renderTreeViewSwift).toContain('NavigationStack(\n            path: Binding(')
     // The one NavigationStack of the view: no other one draws a payload.
     expect(renderTreeViewSwift.match(/NavigationStack/g)).toHaveLength(1)
     expect(renderTreeViewSwift).toContain('.navigationDestination(for: Int.self)')

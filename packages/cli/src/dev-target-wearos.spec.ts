@@ -180,6 +180,7 @@ describe('the generated Wear OS shell', () => {
       "implementation 'androidx.core:core-splashscreen:1.2.0'",
       "implementation 'androidx.wear.compose:compose-material:1.4.0'",
       "implementation 'androidx.wear.compose:compose-foundation:1.4.0'",
+      "implementation 'androidx.wear:wear:1.4.0'",
       "implementation 'androidx.compose.material:material-icons-core:1.7.0'",
       "testImplementation 'junit:junit:4.13.2'",
       "testImplementation 'org.json:json:20240303'",

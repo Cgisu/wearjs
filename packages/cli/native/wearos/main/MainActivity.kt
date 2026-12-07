@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.wear.ambient.AmbientLifecycleObserver
 
 class MainActivity : ComponentActivity() {
 
@@ -21,6 +23,32 @@ class MainActivity : ComponentActivity() {
       permissionWaiting.clear()
       waiting.forEach { it() }
     }
+
+  // The always-on display (wear.config.json display.alwaysOn): the system tells
+  // the activity when the screen dims while it stays in front, at each update of
+  // the dimmed screen, and when the screen is on again
+  // (developer.android.com/training/wearables/always-on). The activity stays
+  // resumed meanwhile; the script sees the phase "inactive".
+  /** The ambient observer, when display.alwaysOn is on. */
+  private var ambientObserver: AmbientLifecycleObserver? = null
+
+  private val ambientCallbacks = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+    override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+      runtime.systemDimmed = true
+      runtime.enterDimmed(
+        WearDimmed(ambientDetails.burnInProtectionRequired, ambientDetails.deviceHasLowBitAmbient),
+      )
+    }
+
+    override fun onUpdateAmbient() {
+      runtime.updateDimmed()
+    }
+
+    override fun onExitAmbient() {
+      runtime.systemDimmed = false
+      runtime.exitDimmed(resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // Must run before the superclass onCreate (developer.android.com/training/wearables/apps/splash-screen).
@@ -49,6 +77,12 @@ class MainActivity : ComponentActivity() {
     setContent { RenderTreeScreen(model) }
     // A debug build may find a development channel file the CLI wrote (WearDevChannel).
     runtime.start()
+    // Registered while the device is dimmed, the observer calls onEnterAmbient at once.
+    if (WearGenerated.ALWAYS_ON) {
+      ambientObserver = AmbientLifecycleObserver(this, mainExecutor, ambientCallbacks).also {
+        lifecycle.addObserver(it)
+      }
+    }
   }
 
   // An intent for the activity while it is already running (a notification's tap or button).
@@ -61,6 +95,7 @@ class MainActivity : ComponentActivity() {
   // The phases the JS app sees, from the Activity lifecycle
   // (developer.android.com/guide/components/activities/activity-lifecycle):
   // resumed is "active", started but not resumed is "inactive", stopped is "background".
+  // A resumed activity whose screen is dimmed is "inactive" (exitDimmed reports "active").
   override fun onStart() {
     super.onStart()
     runtime.reportPhase("inactive")
@@ -68,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
-    runtime.reportPhase("active")
+    runtime.resumed(ambientObserver?.isAmbient)
   }
 
   override fun onPause() {

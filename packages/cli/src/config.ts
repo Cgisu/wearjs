@@ -93,6 +93,17 @@ export interface WearConfig {
     allow?: string[]
   }
   /**
+   * The always-on display: while the wrist is down and the app stays in
+   * front, the screen dims and keeps showing the app.
+   */
+  display?: {
+    /**
+     * Whether the app is shown on the dimmed screen. Unset: on for watchOS,
+     * off for Wear OS; `true` turns it on and `false` turns it off, on watchOS and Wear OS.
+     */
+    alwaysOn?: boolean
+  }
+  /**
    * The APNs signing key `wear push` uses. Only its id and where the file is:
    * the key itself never belongs in the project.
    */
@@ -118,10 +129,20 @@ export type WearosConfig = NonNullable<WearConfig['wearos']>
 export type WearCapabilities = NonNullable<WearConfig['capabilities']>
 /** The `network` policy of {@link WearConfig}. */
 export type WearNetworkConfig = NonNullable<WearConfig['network']>
+/** The `display` settings of {@link WearConfig}. */
+export type WearDisplayConfig = NonNullable<WearConfig['display']>
 /** The `push` signing settings of {@link WearConfig}. */
 export type WearPushConfig = NonNullable<WearConfig['push']>
 
 export const CONFIG_FILE = 'wear.config.json'
+
+/**
+ * Whether a platform's shell shows the app on the dimmed always-on screen:
+ * `display.alwaysOn` when set, otherwise on for watchOS (the platform's own
+ * default) and off for Wear OS.
+ */
+export const alwaysOnFor = (config: WearConfig, platform: 'watchos' | 'wearos'): boolean =>
+  config.display?.alwaysOn ?? platform === 'watchos'
 
 /** A key, or an array index, on the way from the top of `wear.config.json` to a value. */
 export type ConfigKeyPath = readonly (string | number)[]
@@ -271,7 +292,7 @@ export function validateConfig(raw: unknown): WearConfig {
       'icon',
     ])
   }
-  for (const section of ['watchos', 'wearos', 'network', 'push'] as const) {
+  for (const section of ['watchos', 'wearos', 'network', 'display', 'push'] as const) {
     const value = config[section] as unknown
     if (
       value !== undefined &&
@@ -508,6 +529,10 @@ export function validateConfig(raw: unknown): WearConfig {
       'wearos',
       'googleServicesFile',
     ])
+  }
+  const alwaysOn = config.display?.alwaysOn as unknown
+  if (alwaysOn !== undefined && typeof alwaysOn !== 'boolean') {
+    throw new ConfigError('display.alwaysOn must be true or false', ['display', 'alwaysOn'])
   }
   const allow = config.network?.allow
   if (allow !== undefined) {

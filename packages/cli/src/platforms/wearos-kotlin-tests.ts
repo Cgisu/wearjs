@@ -109,6 +109,10 @@ export const secureEnvelopeTestKt = (packageName: string = SHELL_PACKAGE): strin
     packageName,
   )
 
+/** JVM tests for the always-on display: the renders held while dimmed, and a resume (\`gradle testDebugUnitTest\`). */
+export const wearDisplayTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/test/WearDisplayTest.kt'), packageName)
+
 /** JVM tests for the snapshot decisions and file handling (\`gradle testDebugUnitTest\`). */
 export const wearSnapshotTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/WearSnapshotTest.kt'), packageName)

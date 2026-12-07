@@ -24,6 +24,8 @@ export interface ShellConstants {
   readonly versions: { readonly bridge: number; readonly schema: number; readonly devtools: number }
   /** `network.allow` of wear.config.json, normalised. Empty allows any HTTPS host. */
   readonly networkAllow: readonly string[]
+  /** Whether this platform's shell shows the app on the dimmed always-on screen (`display.alwaysOn`). */
+  readonly alwaysOn: boolean
   /**
    * The project's plugins that are off, each with the setting that enables it
    * as the DISABLED message quotes it, in the order of the project's plugins.
@@ -51,6 +53,8 @@ export const pluginSetting = (pkg: string): string =>
 export interface ShellConstantsInput {
   /** `network.allow` of wear.config.json. */
   readonly allowedHosts?: readonly string[]
+  /** Whether the platform's shell shows the app on the dimmed screen; off when absent. */
+  readonly alwaysOn?: boolean
   /** The configuration the enabled plugins' constants are read from. */
   readonly config?: WearConfig
 }
@@ -110,6 +114,7 @@ export const shellConstants = (
   errorCodes: [...BRIDGE_ERROR_CODES],
   versions: { ...WEAR_VERSIONS },
   networkAllow: normalizeAllowList(input.allowedHosts ?? []),
+  alwaysOn: input.alwaysOn ?? false,
   disabledPlugins: plugins
     .filter(plugin => !capabilities[ownCapability(plugin)])
     // One entry per bridge name, and none for a name a plugin that is on
@@ -208,6 +213,9 @@ enum WearGenerated {
   /// wear.config.json network.allow, normalised. Empty allows any HTTPS host;
   /// "*.example.com" matches subdomains of example.com.
   static let networkAllow: [String] = ${allow}
+  /// Whether the app is shown on the dimmed always-on screen (wear.config.json
+  /// display.alwaysOn). Off: Info.plist turns Always On off for the app.
+  static let alwaysOn = ${constants.alwaysOn}
   /// Plugins the project could enable and has not, each with the setting that
   /// enables it, as the DISABLED message quotes it.
   static let disabledPlugins: [String: String] = ${disabled}
@@ -265,6 +273,12 @@ object WearGenerated {
    * "*.example.com" matches subdomains of example.com.
    */
   val NETWORK_ALLOW: List<String> = listOf(${allow})
+
+  /**
+   * Whether the app is shown on the dimmed always-on screen (wear.config.json
+   * display.alwaysOn): MainActivity observes ambient mode only when it is.
+   */
+  const val ALWAYS_ON = ${constants.alwaysOn}
 
   /**
    * Plugins the project could enable and has not, each with the setting that

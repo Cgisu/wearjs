@@ -1,7 +1,13 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { ConfigError, isValidAndroidId, suggestAndroidId, type WearConfig } from '../config'
+import {
+  alwaysOnFor,
+  ConfigError,
+  isValidAndroidId,
+  suggestAndroidId,
+  type WearConfig,
+} from '../config'
 import { assetFiles } from '../assets'
 import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './marker'
 import type {
@@ -44,6 +50,7 @@ import {
   renderTreeCasesKt,
   renderTreeParseTestKt,
   wearSnapshotTestKt,
+  wearDisplayTestKt,
   wearIconsTestKt,
   wearRoundEdgeTestKt,
 } from './wearos-kotlin-tests'
@@ -312,11 +319,21 @@ export const healthManifestPermissions = (
 const xmlComment = (indent: string, text: string): string =>
   `${indent}<!-- ${text.split('\n').join(`\n${indent}     `)} -->\n`
 
-/** The shell's permissions, then the enabled plugins', each name once. */
+/**
+ * The permission an activity that observes ambient mode declares
+ * (developer.android.com/reference/kotlin/androidx/wear/ambient/package-summary).
+ */
+const ALWAYS_ON_PERMISSION: PermissionSpec = {
+  name: 'android.permission.WAKE_LOCK',
+  comment: 'Always-on display (display.alwaysOn): the activity observes ambient mode.',
+}
+
+/** The shell's permissions, then the always-on display's, then the enabled plugins', each name once. */
 const permissionLines = (context: WhenContext): string => {
   const written = new Set<string>()
   return [
     ...(SHELL_DESCRIPTOR.wearos.permissions as readonly PermissionSpec[]),
+    ...(alwaysOnFor(context.config, 'wearos') ? [ALWAYS_ON_PERMISSION] : []),
     ...entries('wearosPermissions', context, descriptor => descriptor.wearos?.permissions),
   ]
     .filter(permission => {
@@ -803,6 +820,10 @@ dependencies {
   implementation 'androidx.core:core-splashscreen:1.2.0'
   implementation 'androidx.wear.compose:compose-material:1.4.0'
   implementation 'androidx.wear.compose:compose-foundation:1.4.0'
+  // AmbientLifecycleObserver, which tells the activity when the screen dims
+  // and comes back on (display.alwaysOn):
+  // developer.android.com/reference/androidx/wear/ambient/AmbientLifecycleObserver
+  implementation 'androidx.wear:wear:1.4.0'
   // The glyphs of icon nodes. compose-material 1.4.0 pulls this artifact (1.7.0)
   // as a runtime-only dependency, so its Icons.* references do not compile
   // without this line. The core set only (about 0.8 MB as an aar before
@@ -1245,6 +1266,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           content: wearGeneratedKt(
             shellConstants(context.capabilities, ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
+              alwaysOn: alwaysOnFor(ctx.config, 'wearos'),
               config: ctx.config,
             }),
           ),
@@ -1260,6 +1282,7 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
         { path: `${testDir}/WearRoundEdgeTest.kt`, content: wearRoundEdgeTestKt() },
         { path: `${testDir}/WearIconsTest.kt`, content: wearIconsTestKt() },
         { path: `${testDir}/WearSnapshotTest.kt`, content: wearSnapshotTestKt() },
+        { path: `${testDir}/WearDisplayTest.kt`, content: wearDisplayTestKt() },
         { path: `${testDir}/WearPolicyTest.kt`, content: wearPolicyTestKt() },
         // The tests that run the engine on the JVM: Rhino only.
         ...(rhino

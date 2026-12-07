@@ -565,6 +565,39 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `display.alwaysOn` in `wear.config.json` sets whether the app stays on the
+  dimmed always-on screen while the wrist is down. When the key is unset,
+  it is on for watchOS and off for Wear OS. `true` turns it on and `false`
+  turns it off, on watchOS and Wear OS.
+  - watchOS: `false` writes `WKSupportsAlwaysOnDisplay: false` into the
+    Info.plist.
+  - Wear OS: the activity observes ambient mode with
+    `AmbientLifecycleObserver` (`androidx.wear:wear` 1.4.0) and the manifest
+    declares `WAKE_LOCK`.
+
+  While the screen is dimmed:
+  - The shell sends the script the `Ui` `display` event, then the phase. The
+    phase is `inactive`, or `background` for a watchOS app with a workout or
+    audio session, never `active`. When the phase change reaches the shell
+    before the reduced luminance, the script hears the phase first. A watchOS move
+    between `inactive` and `background` while dimmed sends a new display
+    event with the new `updates`.
+  - The shell draws the latest render each time the system updates the
+    dimmed screen. On watchOS, during a workout or audio session, the system
+    updates it about once a second; otherwise about once a minute. On watchOS
+    this goes through a timeline view on that schedule. On Wear OS a render
+    is held until the next ambient update, except the first render and the
+    renders of `onDim` and `onPause`, and a reload or the end of the activity
+    drops a held render.
+  - Wear OS: when the activity is resumed while the screen counts as dimmed
+    and the observer no longer reports ambient mode, the script hears the
+    display event `on` and `active`.
+  - A development reload tells the new script the dimmed screen before its
+    phase.
+  - The development channel's `display` instruction dims the screen of a
+    debug build, or turns it on again. Tools and tests that cannot lower a
+    wrist use it.
+
 - The guide's Shipping page has a section, Store declarations: what to fill
   in in App Store Connect and in Play Console, a table for each platform of
   what the generated project declares for each capability and what to

@@ -222,6 +222,15 @@ __WEAR_TOKEN_DEV_TRANSPORT_SCRIPT__"""
   }
 
   private func instruct(_ channel: String, _ item: [String: Any]) {
+    if channel == "display" {
+      // Dims the screen as the always-on display does, or turns it on again.
+      guard let state = item["state"] as? String, state == "dimmed" || state == "on" else {
+        print("[wear] dev channel: ignored a display instruction without a state of dimmed or on")
+        return
+      }
+      runtime?.forceDisplay(dimmed: state == "dimmed")
+      return
+    }
     guard channel == "reload" else {
       print("[wear] dev channel: ignored an unknown instruction")
       return

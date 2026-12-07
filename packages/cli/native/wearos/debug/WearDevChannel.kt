@@ -151,6 +151,14 @@ sealed class DevItem {
    */
   data class Reload(val bundle: String, val keepSnapshot: Boolean = false) : DevItem()
 
+  /**
+   * An instruction to dim the screen as the always-on display does, or to turn
+   * it on again ([dimmed] false), for tools and tests that cannot lower a
+   * wrist: the renderer draws the dimmed screen and the script hears the
+   * display event and the phase.
+   */
+  data class Display(val dimmed: Boolean) : DevItem()
+
   /** An instruction this build does not act on. */
   data class Ignored(val reason: String) : DevItem()
 }
@@ -181,8 +189,11 @@ object DevItems {
         closeRun()
         val channel = item.optString("channel", "")
         val bundle = item.optString("bundle", "")
+        val state = item.optString("state", "")
         items.add(
           when {
+            channel == "display" && (state == "dimmed" || state == "on") -> DevItem.Display(state == "dimmed")
+            channel == "display" -> DevItem.Ignored("display without a state of dimmed or on")
             channel != "reload" -> DevItem.Ignored("unknown instruction")
             !isBundleId(bundle) -> DevItem.Ignored("reload without a valid bundle id")
             else -> DevItem.Reload(bundle, item.optBoolean("keepSnapshot", false))
@@ -339,6 +350,8 @@ class WearDevChannel internal constructor(
   private val http: DevHttp,
   /** Starts the new script: called with its source and the build id, on a thread of the channel. */
   private val onReload: ((source: String, build: String, keepSnapshot: Boolean) -> Unit)? = null,
+  /** Dims the screen (true) or turns it on (false), as the display instruction asks. */
+  private val onDisplay: ((dimmed: Boolean) -> Unit)? = null,
   /** Where the channel writes what it did. Logcat on a device; the JVM tests pass their own, since android.util.Log does not exist there. */
   private val note: (warning: Boolean, message: String) -> Unit = ::logcat,
   private val deliver: (String) -> Unit,
@@ -528,6 +541,7 @@ class WearDevChannel internal constructor(
               when (item) {
                 is DevItem.Commands -> deliver(item.json)
                 is DevItem.Reload -> reload(item.bundle, item.keepSnapshot)
+                is DevItem.Display -> onDisplay?.invoke(item.dimmed)
                 is DevItem.Ignored -> note(true, "dev channel: ignored an instruction: " + item.reason)
               }
             }
@@ -577,6 +591,11 @@ class WearDevChannel internal constructor(
         Build.MODEL ?: "Wear OS",
         UrlConnectionHttp(),
         { source, build, keepSnapshot -> runtime.restartScript(source, build, created, keepSnapshot) },
+        { dimmed ->
+          runtime.mainHandler.post {
+            if (dimmed) runtime.enterDimmed(WearDimmed(burnIn = false, lowBit = false)) else runtime.exitDimmed(resumed = true)
+          }
+        },
       ) { json -> runtime.deliverDevCommand(json) }
       created = channel
       channel.begin()
@@ -630,6 +649,7 @@ internal fun WearRuntime.restartScript(
         scriptResetHooks.forEach { it() }
         channel?.restarting()
         mainHandler.post {
+          model.forgetHeld()
           model.payload.value = null
           model.levels.value = emptyList()
           model.incompatibleProtocol.value = null
@@ -643,7 +663,11 @@ internal fun WearRuntime.restartScript(
       // A script that throws while loading is reported once, as the error
       // event of this reload (runEntry).
       evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },
-      tellPhase = { tellPhase(it) },
+      tellPhase = {
+        // The dimmed screen first, as the activity reports it.
+        lastDisplay?.let { dimmed -> tellDisplay(dimmed) }
+        tellPhase(it)
+      },
     )
     if (error != null) {
       val failure = RenderPayload.parse(RELOAD_FAILED)

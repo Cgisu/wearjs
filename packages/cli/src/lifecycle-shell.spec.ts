@@ -31,7 +31,7 @@ const between = (text: string, from: string, to: string): string => {
 describe('watchOS lifecycle', () => {
   it('reports the three phases from the scene phase', () => {
     expect(wearAppSwift).toContain('@Environment(\\.scenePhase) private var scenePhase')
-    expect(wearAppSwift).toContain('.task(id: scenePhase)')
+    expect(wearAppSwift).toContain('.task(id: state)')
     expect(wearAppSwift).toContain('case .active: return "active"')
     expect(wearAppSwift).toContain('case .inactive: return "inactive"')
     expect(wearAppSwift).toContain('case .background: return "background"')
@@ -67,6 +67,7 @@ describe('watchOS lifecycle', () => {
       'if evaluateScript(source, filename: "app.js", context: "reload of build \\(build)") != nil {\n' +
         '        DispatchQueue.main.async { [weak self] in self?.model.showReloadFailure() }\n' +
         '      } else if let phase = phase {\n' +
+        '        if let display = lastDisplay { tellDisplay(display) }\n' +
         '        tellPhase(phase)\n',
     )
     // Only the delivery of a phase writes it; the pause of the old script does not.
@@ -166,7 +167,10 @@ describe('Wear OS lifecycle', () => {
       'runtime.reportPhase("inactive")',
     )
     expect(between(activity, 'override fun onResume()', 'override fun onPause()')).toContain(
-      'runtime.reportPhase("active")',
+      'runtime.resumed(ambientObserver?.isAmbient)',
+    )
+    expect(between(runtime, 'fun resumed(', 'var systemDimmed')).toContain(
+      'WearResumeStep.ACTIVE -> reportPhase("active")',
     )
     expect(between(activity, 'override fun onPause()', 'override fun onStop()')).toContain(
       'runtime.reportPhase("inactive")',
@@ -200,7 +204,7 @@ describe('Wear OS lifecycle', () => {
     expect(restart).toContain(
       'evaluate = { evaluateOnJsThread(source, "app.js", "reload of build " + build) },',
     )
-    expect(restart).toContain('tellPhase = { tellPhase(it) },')
+    expect(restart).toContain('tellPhase(it)\n      },')
     const load = between(channel, 'internal fun reloadScript(', 'RELOAD_FAILED =')
     expect(load).toContain(
       'val error = evaluate()\n  if (error == null && lastPhase != null) tellPhase(lastPhase)',

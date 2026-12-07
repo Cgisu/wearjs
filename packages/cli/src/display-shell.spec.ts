@@ -1,0 +1,202 @@
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { platformContext } from './commands/add'
+import { initProject } from './commands/init'
+import { getPlatformDefinition } from './platforms'
+import {
+  renderModelSwift,
+  renderTreeViewSwift,
+  wearAppSwiftFor,
+  wearRuntimeSwift,
+} from './platforms/watchos-swift'
+import { wearDevChannelSwift } from './platforms/watchos-devchannel'
+import { wearPolicySwift } from './platforms/watchos-policy'
+import { mainActivityKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { wearDevChannelDebugKt } from './platforms/wearos-devchannel'
+
+/**
+ * The always-on display in the watchOS and Wear OS shells: the screen dims while the app stays
+ * in front, the script hears the Ui display event before the phase, and the
+ * shell draws the latest render at the platform's update.
+ */
+
+const between = (text: string, from: string, to: string): string => {
+  const start = text.indexOf(from)
+  const end = text.indexOf(to, start + from.length)
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(end).toBeGreaterThan(start)
+  return text.slice(start, end)
+}
+
+const projects: string[] = []
+afterAll(() => {
+  for (const dir of projects) fs.rmSync(dir, { recursive: true, force: true })
+})
+
+/** A generated file of a project whose wear.config.json has `display`. */
+const generated = (
+  display: Record<string, unknown> | undefined,
+  platform: 'watchos' | 'wearos',
+  file: string,
+): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-display-'))
+  projects.push(dir)
+  initProject({ projectDir: dir, appName: 'Demo', appId: 'com.example.demo' })
+  const configFile = path.join(dir, 'wear.config.json')
+  const config = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>
+  if (display !== undefined) config.display = display
+  fs.writeFileSync(configFile, JSON.stringify(config))
+  const definition = getPlatformDefinition(platform)
+  const found = definition.generate(platformContext(dir, definition)).find(f => f.path === file)
+  if (!found) throw new Error(`missing generated file ${file}`)
+  return found.content.toString()
+}
+
+describe('the always-on setting', () => {
+  it('keeps watchOS on unless display.alwaysOn is false, which the plist turns off', () => {
+    expect(generated(undefined, 'watchos', 'project.yml')).not.toContain(
+      'WKSupportsAlwaysOnDisplay',
+    )
+    expect(generated({ alwaysOn: true }, 'watchos', 'project.yml')).not.toContain(
+      'WKSupportsAlwaysOnDisplay',
+    )
+    expect(generated({ alwaysOn: false }, 'watchos', 'project.yml')).toContain(
+      '        WKSupportsAlwaysOnDisplay: false\n',
+    )
+    expect(generated(undefined, 'watchos', 'Sources/WearGenerated.swift')).toContain(
+      'static let alwaysOn = true',
+    )
+    expect(generated({ alwaysOn: false }, 'watchos', 'Sources/WearGenerated.swift')).toContain(
+      'static let alwaysOn = false',
+    )
+  })
+
+  it('turns Wear OS on only with display.alwaysOn, with WAKE_LOCK in the manifest', () => {
+    const manifest = 'app/src/main/AndroidManifest.xml'
+    const constants = (display?: Record<string, unknown>) =>
+      generated(display, 'wearos', 'app/src/main/java/wearjs/shell/WearGenerated.kt')
+    expect(generated(undefined, 'wearos', manifest)).not.toContain('WAKE_LOCK')
+    expect(generated({ alwaysOn: false }, 'wearos', manifest)).not.toContain('WAKE_LOCK')
+    expect(generated({ alwaysOn: true }, 'wearos', manifest)).toContain(
+      '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+    )
+    expect(constants()).toContain('const val ALWAYS_ON = false')
+    expect(constants({ alwaysOn: true })).toContain('const val ALWAYS_ON = true')
+    expect(generated(undefined, 'wearos', 'app/build.gradle')).toContain(
+      "implementation 'androidx.wear:wear:1.4.0'",
+    )
+  })
+})
+
+describe('watchOS', () => {
+  it('reports the phase and the reduced luminance from one view, the display state first', () => {
+    const app = wearAppSwiftFor()
+    expect(app).toContain('@Environment(\\.isLuminanceReduced) private var isLuminanceReduced')
+    expect(app).toContain(
+      'let state = WearScreenState(phase: Self.name(of: scenePhase), dimmed: isLuminanceReduced)',
+    )
+    expect(app).toContain('.task(id: state) {')
+    const report = between(renderModelSwift, 'func report(_ state: WearScreenState)', '#if DEBUG')
+    expect(report.indexOf('runtime?.reportDisplay(')).toBeLessThan(
+      report.indexOf('reportPhase(next)'),
+    )
+    expect(report).toContain('WearGenerated.alwaysOn && state.dimmed')
+    expect(report).toContain('WearDisplay.phase(scene: state.phase, dimmed: dimmed)')
+    // The report is made at once: no wait before it.
+    expect(app).toContain('.task(id: state) {\n        model.report(state)\n      }')
+  })
+
+  it('draws through a timeline view that is always present, and dims for the channel', () => {
+    const view = between(
+      renderTreeViewSwift,
+      'struct RenderTreeView: View {',
+      'MismatchScreen: View',
+    )
+    expect(view).toContain('TimelineView(WearDimmedSchedule(updates: model.dimmedUpdates)) { _ in')
+    expect(view).toContain(
+      '.environment(\\.isLuminanceReduced, isLuminanceReduced || model.forcedDimmed)',
+    )
+    expect(view).toContain('.redacted(reason: model.forcedDimmed ? .privacy : [])')
+    // Each screen of the stack takes it too: the stack's screens read the system's value.
+    expect(view.split('.modifier(ForcedDimming(model: model))')).toHaveLength(3)
+    // The system sets its own value again below some views, so the channel's
+    // value also travels in a key of the shell, and the drawing reads both.
+    const forced = between(renderTreeViewSwift, 'struct ForcedDimming: ViewModifier {', '\n}\n')
+    expect(forced).toContain('.environment(\\.wearForcedDimmed, model.forcedDimmed)')
+    const dimmed = between(renderTreeViewSwift, 'struct WearDimmed: DynamicProperty {', '\n}\n')
+    expect(dimmed).toContain('var wrappedValue: Bool { system || forced }')
+    // Only the root and ForcedDimming read the system's value by itself.
+    expect(
+      renderTreeViewSwift.split(
+        '@Environment(\\.isLuminanceReduced) private var isLuminanceReduced',
+      ),
+    ).toHaveLength(3)
+  })
+
+  it('tells the script the display event on the JS queue, and a reloaded script before its phase', () => {
+    const runtime = wearRuntimeSwift()
+    expect(between(runtime, 'func reportDisplay(', 'private func tellDisplay(')).toContain(
+      'jsQueue.async { [weak self] in self?.tellDisplay(json) }',
+    )
+    expect(runtime).toContain(
+      'callNow("__wearNativeEvent", [.string("Ui"), .string("display"), .string(json)])',
+    )
+    expect(between(runtime, 'func restartScript(', 'private func postErrorEvent')).toContain(
+      '} else if let phase = phase {\n' +
+        '        if let display = lastDisplay { tellDisplay(display) }\n' +
+        '        tellPhase(phase)\n',
+    )
+    expect(wearPolicySwift).toContain('static func event(dimmed: Bool, updates: String) -> String')
+    expect(wearDevChannelSwift).toContain('runtime?.forceDisplay(dimmed: state == "dimmed")')
+  })
+})
+
+describe('Wear OS', () => {
+  const activity = mainActivityKt('com.example.a')
+  const runtime = wearRuntimeKt('com.example.a')
+
+  it('observes ambient mode only when always-on is on, and stays inactive while dimmed', () => {
+    expect(activity).toContain(
+      'if (WearGenerated.ALWAYS_ON) {\n' +
+        '      ambientObserver = AmbientLifecycleObserver(this, mainExecutor, ambientCallbacks).also {\n' +
+        '        lifecycle.addObserver(it)',
+    )
+    expect(between(activity, 'override fun onResume()', 'override fun onPause()')).toContain(
+      'runtime.resumed(ambientObserver?.isAmbient)',
+    )
+    expect(between(activity, 'override fun onExitAmbient()', 'override fun onCreate')).toContain(
+      'runtime.exitDimmed(resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))',
+    )
+  })
+
+  it('sends the display event before the phase, and holds renders until the ambient update', () => {
+    const enter = between(runtime, 'fun enterDimmed(', 'fun updateDimmed(')
+    expect(enter.indexOf('reportDisplay(details)')).toBeLessThan(
+      enter.indexOf('reportPhase("inactive")'),
+    )
+    // The renders of onDim and onPause pass; the job after them on the JS thread holds the later ones.
+    expect(enter.indexOf('model.passRenders()')).toBeLessThan(
+      enter.indexOf('reportDisplay(details)'),
+    )
+    expect(enter).toContain('jsHandler.post { mainHandler.post { model.holdRenders(generation) } }')
+    const exit = between(runtime, 'fun exitDimmed(', 'private fun reportDisplay(')
+    expect(exit).toContain(
+      'model.drawHeld()\n    reportDisplay(null)\n    if (resumed) reportPhase("active")',
+    )
+    // What update holds and draws is tested on the JVM (WearDisplayTest.kt).
+    expect(between(runtime, 'fun shutdown(', '}')).toContain('model.forgetHeld()')
+    expect(between(runtime, 'fun updateDimmed()', 'fun exitDimmed(')).toContain('model.drawHeld()')
+  })
+
+  it('tells a reloaded script the dimmed screen before its phase, and takes the channel instruction', () => {
+    const channel = wearDevChannelDebugKt('com.example.a')
+    expect(between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')).toContain(
+      'lastDisplay?.let { dimmed -> tellDisplay(dimmed) }\n        tellPhase(it)',
+    )
+    expect(between(channel, 'fun WearRuntime.restartScript(', 'RELOAD_FAILED =')).toContain(
+      'model.forgetHeld()',
+    )
+    expect(channel).toContain('is DevItem.Display -> onDisplay?.invoke(item.dimmed)')
+  })
+})

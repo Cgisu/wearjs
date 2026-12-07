@@ -828,8 +828,61 @@ object ImageSource {
 data class OpenSurface(val depth: Int, val path: List<String>)
 
 /** Observable state driving the Compose renderer, updated by WearRuntime. */
+/**
+ * The always-on screen is dimmed: the details the system gives
+ * (developer.android.com/reference/androidx/wear/ambient/AmbientLifecycleObserver.AmbientDetails).
+ */
+data class WearDimmed(val burnIn: Boolean, val lowBit: Boolean)
+
 class RenderModel {
   val payload = mutableStateOf<RenderPayload?>(null)
+
+  /** The dimmed screen's details while the always-on screen is dimmed, null while it is on. */
+  val dimmed = mutableStateOf<WearDimmed?>(null)
+
+  /**
+   * The latest render that arrived while the screen was dimmed. The dimmed
+   * screen is drawn about once a minute, at the system's ambient update
+   * ([drawHeld]), not at each render of the script. The first render, and the
+   * renders the script makes for the dimming ([passRenders]), are drawn at once.
+   */
+  private var held: RenderPayload? = null
+
+  /**
+   * Whether renders are drawn at once although the screen is dimmed: from the
+   * moment it dims ([passRenders]) until the script has handled the display
+   * event and the phase that follow ([holdRenders]), so the render its onDim
+   * (and onPause) makes is the one the dimmed screen shows.
+   */
+  private var passing = false
+
+  /** The dimming that [passing] belongs to: a later dimming's [passRenders] outlives an earlier [holdRenders]. */
+  private var passGeneration = 0
+
+  /** Main thread. Renders are drawn at once until [holdRenders] with the number this returns. */
+  fun passRenders(): Int {
+    passing = true
+    return ++passGeneration
+  }
+
+  /** Main thread. Renders that arrive while the screen is dimmed wait for [drawHeld], unless a later dimming passes them. */
+  fun holdRenders(generation: Int) {
+    if (generation == passGeneration) passing = false
+  }
+
+  /** Draws the render held while dimmed, if any. Main thread. */
+  fun drawHeld() {
+    val next = held ?: return
+    held = null
+    show(next)
+  }
+
+  /** Main thread. Forgets a held render: the script that made it is gone (a reload, the end of the activity). */
+  fun forgetHeld() {
+    held = null
+    passing = false
+  }
+
   /** The last payload received for each stack depth (index = depth). */
   val levels = mutableStateOf<List<RenderPayload>>(emptyList())
   var runtime: WearRuntime? = null
@@ -863,6 +916,17 @@ class RenderModel {
    * mismatch instead of being drawn.
    */
   fun update(next: RenderPayload) {
+    // The first render is drawn at once, also on a screen that is dimmed when
+    // the app starts.
+    if (dimmed.value != null && !passing && payload.value != null) {
+      held = next
+      return
+    }
+    held = null
+    show(next)
+  }
+
+  private fun show(next: RenderPayload) {
     if (incompatibleProtocol.value != null) return
     if (!next.matchesSchema) {
       recordSchemaMismatch(next.version)

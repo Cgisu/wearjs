@@ -49,7 +49,12 @@ import { shellConstants, wearGeneratedSwift } from './shell-constants'
 import { withShellFingerprint } from './shell-fingerprint'
 import { wearPluginsSwift } from './shell-registry'
 import { companionAppSwift, companionPhoneLinkSwift } from './watchos-phonelink'
-import { ConfigError, requireHealthUsageDescriptions, type WearConfig } from '../config'
+import {
+  alwaysOnFor,
+  ConfigError,
+  requireHealthUsageDescriptions,
+  type WearConfig,
+} from '../config'
 import { pluginFlags, requirePluginPackages, resolveCapabilities } from './capabilities'
 import type { NativeFile, PlistValue } from '../plugins/descriptor'
 import { renderPluginFile, type ResolvedPlugin } from '../plugins/resolved'
@@ -321,6 +326,12 @@ const projectYml = (ctx: PlatformContext): string => {
   // forms such as HTTPS through URLSession:
   // developer.apple.com/documentation/security/complying-with-encryption-export-regulations
   const encryption = ctx.config.watchos?.usesNonExemptEncryption === true
+  // Always On is the platform's default for apps built for watchOS 8 and later; the
+  // key turns it off for this app (developer.apple.com/documentation/bundleresources/
+  // information-property-list/wksupportsalwaysondisplay).
+  const alwaysOnOff = alwaysOnFor(ctx.config, 'watchos')
+    ? ''
+    : '        WKSupportsAlwaysOnDisplay: false\n'
   const deploymentTarget = ctx.config.watchos?.deploymentTarget ?? '9.0'
   const name = targetName(ctx)
   // The configured team signs every target, so running from Xcode uses it
@@ -508,7 +519,7 @@ ${team}${watchEntitlements}    info:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
-${watchKind}        ITSAppUsesNonExemptEncryption: ${encryption}
+${watchKind}${alwaysOnOff}        ITSAppUsesNonExemptEncryption: ${encryption}
         UILaunchScreen: {}
 ${pluginInfo}  ${name}UITests:
     type: bundle.ui-testing
@@ -720,6 +731,7 @@ export const watchosPlatform: PlatformDefinition = {
           content: wearGeneratedSwift(
             shellConstants(resolveCapabilities(ctx.config, ctx.plugins), ctx.plugins, {
               allowedHosts: ctx.config.network?.allow ?? [],
+              alwaysOn: alwaysOnFor(ctx.config, 'watchos'),
               config: ctx.config,
             }),
           ),

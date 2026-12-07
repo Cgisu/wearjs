@@ -49,6 +49,7 @@ export type Capabilities = Assert<
   Agree<Spec['capabilities']['fields'], NonNullable<WearConfig['capabilities']>>
 >
 export type Network = Assert<Agree<Spec['network']['fields'], NonNullable<WearConfig['network']>>>
+export type Display = Assert<Agree<Spec['display']['fields'], NonNullable<WearConfig['display']>>>
 
 type DeepRequired<T> = { [P in keyof T]-?: T[P] extends object ? Required<T[P]> : T[P] }
 
@@ -98,6 +99,7 @@ export const FULL_CONFIG: DeepRequired<Config> = {
   },
   plugins: { 'wear-plugin-echo': { enabled: true, greeting: 'Hello' } },
   network: { allow: ['api.example.com'] },
+  display: { alwaysOn: true },
   push: {
     apnsKeyId: 'ABC123DEFG',
     apnsKeyPath: '~/.wearjs/AuthKey_ABC123DEFG.p8',

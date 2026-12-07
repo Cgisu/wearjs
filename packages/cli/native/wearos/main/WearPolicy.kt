@@ -143,3 +143,19 @@ class WearLruCache<K, V>(val capacity: Int = __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__
   }
 }
 
+/** What a resumed activity tells the script. */
+enum class WearResumeStep { ACTIVE, WAKE, STAY_DIMMED }
+
+/**
+ * What a resumed activity tells the script: "active" when the screen is on; a
+ * screen dimmed by the system's ambient mode that the observer no longer
+ * reports as ambient (no onExitAmbient came, for example after the activity
+ * stopped while dimmed) is on again, so the script hears the display event and
+ * "active"; a screen still dimmed stays "inactive".
+ */
+fun wearResumeStep(dimmed: Boolean, systemDimmed: Boolean, systemAmbient: Boolean?): WearResumeStep =
+  when {
+    !dimmed -> WearResumeStep.ACTIVE
+    systemDimmed && systemAmbient == false -> WearResumeStep.WAKE
+    else -> WearResumeStep.STAY_DIMMED
+  }

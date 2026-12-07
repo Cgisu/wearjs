@@ -1,5 +1,12 @@
 import Foundation
 
+/// What the app's view reports: the scene phase and whether the screen is
+/// dimmed (isLuminanceReduced), read in one place so the script hears them in order.
+struct WearScreenState: Equatable {
+  let phase: String
+  let dimmed: Bool
+}
+
 /// Observable state driving the SwiftUI renderer, updated by WearRuntime.
 final class RenderModel: ObservableObject {
   @Published var payload: RenderPayload?
@@ -14,6 +21,18 @@ final class RenderModel: ObservableObject {
   let scroll = WearScrollTracker()
   /// The last phase reported before the runtime existed, or since.
   private var phase: String?
+  /// Whether the script was told last that the screen is dimmed.
+  private var displayDimmed = false
+  /// The last state the app's view reported.
+  private var screen: WearScreenState?
+  /// Development builds only: the development channel dims the screen as the
+  /// always-on display does (the renderer reads the reduced luminance and
+  /// redacts private content), for tools and tests that cannot lower a wrist.
+  @Published private(set) var forcedDimmed = false
+  /// The timeline view's schedule: while dimmed, how often the screen is
+  /// drawn as the script was told ("minute" or "second", WearDisplay.updates);
+  /// "minute" while the screen is on.
+  @Published private(set) var dimmedUpdates = "minute"
 
   /// Takes the payloads of the screens below the top one, ahead of the first
   /// render of a restored stack. They fill the level cache and change nothing
@@ -82,8 +101,36 @@ final class RenderModel: ObservableObject {
   func startRuntimeIfNeeded() {
     if runtime == nil {
       runtime = WearRuntime(model: self)
+      // The display state first, as report(_:) sends it.
+      if displayDimmed, let phase = phase {
+        runtime?.reportDisplay(WearDisplay.event(dimmed: true, updates: WearDisplay.updates(phase: phase)))
+      }
       if let phase = phase { runtime?.reportPhase(phase) }
     }
+  }
+
+  /// The app's view reports its phase ("active", "inactive" or "background")
+  /// and whether the screen is dimmed, each time either changes. Within one
+  /// report the script hears a change of the display state first, then a
+  /// change of the phase: dimmed, then inactive (or background for an app
+  /// with a workout or an audio session); on, then active. A dimmed screen is
+  /// never "active" (WearDisplay.phase). A report of the phase alone followed
+  /// by one of the reduced luminance gives inactive (onPause), then the
+  /// display event (onDim). While dimmed, a change of how often the screen is drawn
+  /// (a move between inactive and background) is told as a new display event.
+  func report(_ state: WearScreenState) {
+    screen = state
+    let dimmed = forcedDimmed || (WearGenerated.alwaysOn && state.dimmed)
+    let next = forcedDimmed ? "inactive" : WearDisplay.phase(scene: state.phase, dimmed: dimmed)
+    let updates = WearDisplay.updates(phase: next)
+    let changed = dimmed != displayDimmed || (dimmed && updates != dimmedUpdates)
+    let schedule = dimmed ? updates : "minute"
+    if schedule != dimmedUpdates { dimmedUpdates = schedule }
+    if changed {
+      displayDimmed = dimmed
+      runtime?.reportDisplay(WearDisplay.event(dimmed: dimmed, updates: updates))
+    }
+    if next != phase { reportPhase(next) }
   }
 
   /// The app's phase changed: "active", "inactive" or "background".
@@ -92,6 +139,18 @@ final class RenderModel: ObservableObject {
     self.phase = phase
     runtime?.reportPhase(phase)
   }
+
+#if DEBUG
+  /// Development builds only: the development channel's display instruction.
+  /// Dimmed, the renderer draws the dimmed screen and the script hears the
+  /// display event and the phase "inactive"; on, the state the system reports
+  /// again. Main thread.
+  func forceDimmed(_ dimmed: Bool) {
+    guard dimmed != forcedDimmed else { return }
+    forcedDimmed = dimmed
+    report(screen ?? WearScreenState(phase: "active", dimmed: false))
+  }
+#endif
 
 #if DEBUG
   /// Development builds only: the script restarts, so the UI forgets the old

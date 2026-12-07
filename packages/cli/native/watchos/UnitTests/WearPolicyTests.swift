@@ -2,6 +2,35 @@ import XCTest
 
 final class WearPolicyTests: XCTestCase {
 
+  func testTheDisplayEventCarriesTheStateAndHowOftenTheDimmedScreenIsDrawn() {
+    XCTAssertEqual(WearDisplay.event(dimmed: false, updates: "minute"), #"{"state":"on"}"#)
+    XCTAssertEqual(
+      WearDisplay.event(dimmed: true, updates: "minute"),
+      #"{"state":"dimmed","updates":"minute","burnIn":false,"lowBit":false}"#)
+    XCTAssertEqual(
+      WearDisplay.event(dimmed: true, updates: WearDisplay.updates(phase: "background")),
+      #"{"state":"dimmed","updates":"second","burnIn":false,"lowBit":false}"#)
+    XCTAssertEqual(WearDisplay.updates(phase: "inactive"), "minute")
+  }
+
+  func testADimmedScreenIsNeverActive() {
+    XCTAssertEqual(WearDisplay.phase(scene: "active", dimmed: true), "inactive")
+    XCTAssertEqual(WearDisplay.phase(scene: "active", dimmed: false), "active")
+    XCTAssertEqual(WearDisplay.phase(scene: "inactive", dimmed: true), "inactive")
+    XCTAssertEqual(WearDisplay.phase(scene: "background", dimmed: true), "background")
+    XCTAssertEqual(WearDisplay.updates(phase: WearDisplay.phase(scene: "background", dimmed: true)), "second")
+  }
+
+  func testTheDimmedScheduleDrawsEachMinuteOnTheMinuteOrEachSecond() {
+    let start = Date(timeIntervalSinceReferenceDate: 600 + 42.5)
+    XCTAssertEqual(
+      Array(WearDisplay.dates(from: start, updates: "minute").prefix(3)).map { $0.timeIntervalSinceReferenceDate },
+      [600, 660, 720])
+    XCTAssertEqual(
+      Array(WearDisplay.dates(from: start, updates: "second").prefix(3)).map { $0.timeIntervalSinceReferenceDate },
+      [642.5, 643.5, 644.5])
+  }
+
   func testAnEmptyAllowListAllowsEveryHost() {
     XCTAssertTrue(wearHostAllowed("anything.test", []))
   }
