@@ -36,6 +36,13 @@
       "default": "./dist/schema/index.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "schema": [
+        "dist/schema/index.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],

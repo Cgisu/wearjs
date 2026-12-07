@@ -283,6 +283,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `pnpm check:packages` packs every published package and checks each tarball
+  with publint and are-the-types-wrong; CI runs it after the build. Packages
+  with a subpath entry (`@wearjs/core/devtools`, `@wearjs/ui/schema`, the
+  `/failures` entry of each plugin, `@wearjs/testing/node`,
+  `@wearjs/devtools/model` and `/host`) now declare `typesVersions`, so
+  TypeScript with `moduleResolution` `node10` finds their types. The ES module
+  entries of `@wearjs/devtools` have declaration files of their own
+  (`.d.mts`) under the `import` condition.
 - Wear OS: the release and measure builds shrink the code and the resources
   with R8 (`minifyEnabled` and `shrinkResources`, the optimize defaults, and
   `app/proguard-rules.pro`, which `wear sync` writes). The rules keep what

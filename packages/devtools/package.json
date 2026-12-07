@@ -24,23 +24,48 @@
   "types": "dist/types/ui/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/types/ui/index.d.ts",
-      "import": "./dist/devtools.mjs",
-      "require": "./dist/devtools.cjs"
+      "import": {
+        "types": "./dist/types/ui/index.d.mts",
+        "default": "./dist/devtools.mjs"
+      },
+      "require": {
+        "types": "./dist/types/ui/index.d.ts",
+        "default": "./dist/devtools.cjs"
+      }
     },
     "./model": {
-      "types": "./dist/types/model/index.d.ts",
-      "import": "./dist/model.mjs",
-      "require": "./dist/model.cjs"
+      "import": {
+        "types": "./dist/types/model/index.d.mts",
+        "default": "./dist/model.mjs"
+      },
+      "require": {
+        "types": "./dist/types/model/index.d.ts",
+        "default": "./dist/model.cjs"
+      }
     },
     "./host": {
-      "types": "./dist/types/host.d.ts",
-      "import": "./dist/host.mjs",
-      "require": "./dist/host.cjs"
+      "import": {
+        "types": "./dist/types/host.d.mts",
+        "default": "./dist/host.mjs"
+      },
+      "require": {
+        "types": "./dist/types/host.d.ts",
+        "default": "./dist/host.cjs"
+      }
     },
     "./devtools.js": "./dist/devtools.js",
     "./devtools.css": "./dist/devtools.css",
     "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "model": [
+        "dist/types/model/index.d.ts"
+      ],
+      "host": [
+        "dist/types/host.d.ts"
+      ]
+    }
   },
   "files": [
     "dist",
@@ -52,7 +77,7 @@
     "build:iife": "vite build --config vite.iife.config.mts",
     "build:es": "vite build --config vite.es.config.mts",
     "build:demo": "node scripts/build-demo.mjs",
-    "build:types": "vue-tsc -p tsconfig.build.json",
+    "build:types": "vue-tsc -p tsconfig.build.json && node scripts/esm-types.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run build"

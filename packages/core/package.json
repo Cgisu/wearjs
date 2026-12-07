@@ -35,6 +35,13 @@
       "default": "./dist/devtools/index.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "devtools": [
+        "dist/devtools/index.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],

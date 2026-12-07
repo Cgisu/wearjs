@@ -34,6 +34,13 @@
       "default": "./dist/node.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "node": [
+        "dist/node.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],

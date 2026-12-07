@@ -35,6 +35,13 @@
       "default": "./dist/failures.js"
     }
   },
+  "typesVersions": {
+    "*": {
+      "failures": [
+        "dist/failures.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist",
     "native",

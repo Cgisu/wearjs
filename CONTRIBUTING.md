@@ -32,6 +32,9 @@ Node 22+ and pnpm 10+ required. `wear doctor` (from
 1. Branch from `main`: `feat/…`, `fix/…`, `docs/…`.
 2. Change + tests in the same commit (`*.spec.ts` beside sources).
 3. Before pushing: `pnpm lint && pnpm format:check && pnpm test && pnpm build`.
+   After a change to a package manifest or to how a package builds, also run
+   `pnpm check:packages`: it packs every published package and checks each
+   tarball with publint and are-the-types-wrong.
 4. Shell template changes must be re-verified: regenerate a project with the
    CLI and compile it (on macOS: C objects + `swiftc -typecheck` against the
    watchOS SDK; the Wear OS project builds in CI).

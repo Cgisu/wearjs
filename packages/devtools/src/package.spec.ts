@@ -19,6 +19,16 @@ describe('the package manifest', () => {
     expect(manifest.devDependencies.vue).toMatch(/^3\.\d+\.\d+$/)
   })
 
+  it('gives each entry with an ES module build a declaration file in that format', () => {
+    for (const subpath of ['.', './model', './host']) {
+      const entry = manifest.exports[subpath]
+      expect(entry.import.default).toMatch(/\.mjs$/)
+      expect(entry.import.types).toBe(entry.require.types.replace(/\.d\.ts$/, '.d.mts'))
+      expect(entry.require.default).toMatch(/\.cjs$/)
+    }
+    expect(manifest.scripts['build:types']).toContain('scripts/esm-types.mjs')
+  })
+
   it('keeps vue out of the model and the host entries', () => {
     const files = [
       path.join(packageDir, 'src/host.ts'),
