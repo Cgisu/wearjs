@@ -84,7 +84,7 @@ describe('engine conformance in Node', () => {
   let work = ''
   let inputs: Record<'watchos' | 'wearos', RunInput[]>
   const results = new Map<string, RunResult>()
-  // The app.js a recording stores, by the id of its record run.
+  // The app.js a recording stores, by platform and the id of its record run.
   const replayApps = new Map<string, string>()
   // The same for the script of a QuickJS Wear OS shell, which is not lowered.
   const replayAppsStage1 = new Map<string, string>()
@@ -94,7 +94,9 @@ describe('engine conformance in Node', () => {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
     const prepared = prepareRuns(tools, work)
     for (const run of prepared.runs as { id: string; replay?: string }[]) {
-      if (run.replay !== undefined) replayApps.set(run.id, run.replay)
+      if (run.replay !== undefined) replayApps.set(`wearos:${run.id}`, run.replay)
+      const unlowered = (run as { watchos?: { replay?: string } }).watchos?.replay
+      if (unlowered !== undefined) replayApps.set(`watchos:${run.id}`, unlowered)
     }
     // The Wear OS runs of a QuickJS project: the script is not lowered.
     const unlowered = prepareRuns(tools, path.join(work, 'stage1'), { wearosForm: 'stage1' })
@@ -246,7 +248,7 @@ describe('engine conformance in Node', () => {
           header: header as RecordingHeader,
           records: records as RecordLine[],
           bootstrap: makeBootstrapJs(platform),
-          app: replayApps.get(id)!,
+          app: replayApps.get(`${platform}:${id}`)!,
         })
         expect({ platform, segment, ...result }).toEqual({
           platform,

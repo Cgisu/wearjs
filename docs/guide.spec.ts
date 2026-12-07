@@ -917,12 +917,12 @@ describe('examples/tempo through "wear sync"', () => {
     fs.rmSync(project, { recursive: true, force: true })
   })
 
-  it('lowers the TypeScript app to ES5 for watchOS and leaves it as esbuild writes it for QuickJS on Wear OS', () => {
-    expect(bundles.watchos).not.toMatch(/=>/)
-    expect(bundles.wearos).toMatch(/=>/)
+  it('leaves the TypeScript app as esbuild writes it for QuickJS, on watchOS and on Wear OS', () => {
     for (const bundle of Object.values(bundles)) {
+      expect(bundle).toMatch(/=>/)
       expect(bundle).not.toContain('__WEAR_DEV__')
     }
+    expect(bundles.wearos).toBe(bundles.watchos)
   })
 
   test.each(['watchos', 'wearos'] as const)(

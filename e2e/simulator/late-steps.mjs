@@ -284,8 +284,15 @@ export const LATE_STEPS = [
           .filter(line => line.startsWith('{"n":'))
         if (records.length < 5) throw new Error(`the recording has ${records.length} entries`)
         const header = JSON.parse(fs.readFileSync(path.join(folder, 'header.json'), 'utf8'))
-        if (header.platform !== 'watchos' || header.engine !== 'quickjs')
+        // The watchOS script is not lowered: its header says so, and app.js is the bundle.
+        if (
+          header.platform !== 'watchos' ||
+          header.engine !== 'quickjs' ||
+          header.form !== 'stage1'
+        )
           throw new Error(`unexpected header: ${JSON.stringify(header)}`)
+        if (fs.existsSync(path.join(folder, 'app.stage1.js')))
+          throw new Error('app.stage1.js is in the recording of a script that is not lowered')
         if (fs.readFileSync(path.join(folder, 'records.jsonl'), 'utf8').includes('{"gap"'))
           throw new Error('the recording has a gap')
         // The replay exits 0 only without a difference: the CLI throws otherwise.

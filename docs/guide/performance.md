@@ -26,7 +26,7 @@ The shells see a render from the moment `Ui.render` reaches them. The time the s
 | `mem.growth`    | `mem.footprint` after render 600 minus the value after render 200 of one screen. The first 200 renders are a warm-up. On watchOS the recorder takes no sample at those renders: it reports the first sample and the sample at the end of the sequence                                                                     |
 | `cpu.active`    | processor time (user plus system) over the scripted sequence                                                                                                                                                                                                                                                              |
 | `cpu.idle`      | processor time over 5 minutes on the first screen with the display on and no input                                                                                                                                                                                                                                        |
-| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it for a platform (bundled, lowered to ES5 for the shells that need it, minified), and its gzip size                                                                                                                                                         |
+| `size.bundle`   | bytes of the release bundle of an app, as `wear sync` writes it for a platform (bundled, lowered to ES5 for a Rhino shell only, minified), and its gzip size                                                                                                                                                              |
 | `size.app`      | the download size of the app for one device configuration                                                                                                                                                                                                                                                                 |
 
 The memory is sampled 5 seconds after the first render and when the app leaves the front. The measurement records processor time, not energy.
@@ -92,13 +92,13 @@ The budgets apply to the measure variant on a physical watch of the oldest hardw
 | `mem.footprint` after the first render          | 40 MB                   | 90 MB PSS               |
 | `mem.engine` after the first render             | 8 MB                    | 8 MB                    |
 | `mem.growth`                                    | 1 MB                    | 2 MB                    |
-| `size.bundle`, starter                          | 37,300 bytes            | 27,900 bytes            |
-| `size.bundle`, `examples/workouts`              | 50,700 bytes            | 34,200 bytes            |
-| `size.bundle`, `examples/tempo`                 | 120 kB                  | 91,900 bytes            |
+| `size.bundle`, starter                          | 27,900 bytes            | 27,900 bytes            |
+| `size.bundle`, `examples/workouts`              | 34,200 bytes            | 34,200 bytes            |
+| `size.bundle`, `examples/tempo`                 | 91,900 bytes            | 91,900 bytes            |
 | `size.app` of the starter                       | 5 MB                    | 1.4 MB                  |
 | `cpu.idle` over 5 minutes                       | 1.5 s of processor time | 1.5 s of processor time |
 
-The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that each shell loads: the ES5 form on watchOS and with a Rhino shell, stage 1 on Wear OS with QuickJS. The other budgets are targets for a physical watch, and no test enforces them.
+The limits of `size.bundle` are enforced by `packages/cli/src/bundle-size.spec.ts`, for the script that each shell loads: stage 1 on watchOS and on Wear OS with QuickJS. A Rhino shell loads the ES5 form, with limits of 37,300 bytes for the starter, 50,700 bytes for `examples/workouts` and 120 kB for `examples/tempo`. The other budgets are targets for a physical watch, and no test enforces them.
 
 ## Results
 
@@ -130,6 +130,6 @@ On watchOS the recorder takes no sample at render 200 or render 600, because the
 
 At the first sample the shrunk app has 15 MB less of its APK mapped and 2.7 MB less native heap, 2.1 MB less Dalvik Other and 1.0 MB less Dalvik heap than the unshrunk app.
 
-**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the Wear OS shell with QuickJS loads: starter 23,242 (8,375), `examples/workouts` 28,497 (10,361), `examples/tempo` 76,533 (24,733). The ES5 form, which the watchOS shell and a Rhino shell load: starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
+**Release bundle** (`size.bundle`, bytes, with the gzip size). Stage 1, which the watchOS shell and the Wear OS shell with QuickJS load: starter 23,242 (8,375), `examples/workouts` 28,497 (10,361), `examples/tempo` 76,533 (24,733). The ES5 form, which a Rhino shell loads: starter 31,069 (10,227), `examples/workouts` 42,234 (13,626), `examples/tempo` 107,620 (30,079).
 
 Emulator timings are not compared with the watch budgets, and no budget for a start time or a round trip is replaced by them.

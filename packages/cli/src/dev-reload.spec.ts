@@ -360,7 +360,7 @@ describe('the device bundle of the dev server', () => {
     'serves each session the script its shell loads, under one build id',
     async () => {
       const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
-      config.wearos = { engine: 'quickjs' }
+      config.wearos = { engine: 'rhino' }
       fs.writeFileSync(path.join(dir, 'wear.config.json'), JSON.stringify(config))
       addPlatform(dir, 'watchos')
       addPlatform(dir, 'wearos')
@@ -383,11 +383,11 @@ describe('the device bundle of the dev server', () => {
       }
       const watchos = await request(running.port, bundleUrl(running, await hello('watchos')))
       const wearos = await request(running.port, bundleUrl(running, await hello('wearos')))
-      // The lowered script goes to watchOS, the one that is not lowered to Wear OS...
-      expect(watchos.body.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\bclass\b|=>|`/)
-      expect(watchos.body).toContain('function Greeter(')
-      expect(wearos.body).toMatch(/Greeter = class/)
-      expect(wearos.body).toContain('=>')
+      // The script that is not lowered goes to watchOS, the lowered one to the Rhino shell of Wear OS...
+      expect(watchos.body).toMatch(/Greeter = class/)
+      expect(watchos.body).toContain('=>')
+      expect(wearos.body.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\bclass\b|=>|`/)
+      expect(wearos.body).toContain('function Greeter(')
       // ...each with the content id its first line declares, under one build id.
       expect(watchos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
       expect(wearos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
@@ -399,7 +399,7 @@ describe('the device bundle of the dev server', () => {
       const again = await request(running.port, bundleUrl(running, await hello('wearos')))
       expect(again.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('2')
       expect(again.body).toContain('there')
-      expect(again.body).toMatch(/Greeter = class/)
+      expect(again.body).toContain('function Greeter(')
     },
     WAIT,
   )
@@ -871,8 +871,8 @@ describe('wear sync and the exposed device bundling', () => {
       addPlatform(dir, 'watchos')
       for (const dev of [true, false]) {
         for (const name of ['wearos', 'watchos'] as const) {
-          // The form each shell loads: not lowered on Wear OS (QuickJS), lowered on watchOS.
-          const text = buildDeviceBundle(dir, { dev, form: name === 'wearos' ? 'stage1' : 'es5' })
+          // The form each shell loads: neither is lowered by default (QuickJS).
+          const text = buildDeviceBundle(dir, { dev, form: 'stage1' })
           const definition = getPlatformDefinition(name)
           const results = syncProject(dir, name, { dev })
           const written = fs.readFileSync(

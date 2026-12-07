@@ -569,8 +569,15 @@ describe('the recorder', () => {
     lowered.evaluate('__wearRecorder.flush()')
     expect(records(lowered.events)[0]).toMatchObject({ platform: 'watchos', engine: 'quickjs' })
     expect(records(lowered.events)[0]).not.toHaveProperty('form')
-    // The script that is not lowered runs in QuickJS on Wear OS, and says so.
+    // The script that is not lowered runs in QuickJS on watchOS and on Wear OS, and says so.
     const unlowered = shell({ platform: 'wearos', form: 'stage1' })
+    const onWatch = shell({ platform: 'watchos', form: 'stage1' })
+    onWatch.evaluate('__wearRecorder.flush()')
+    expect(records(onWatch.events)[0]).toMatchObject({
+      platform: 'watchos',
+      engine: 'quickjs',
+      form: 'stage1',
+    })
     unlowered.evaluate('__wearRecorder.flush()')
     expect(records(unlowered.events)[0]).toMatchObject({
       platform: 'wearos',

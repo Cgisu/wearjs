@@ -624,7 +624,7 @@ describe('watchos runtime executed on the host', () => {
     const bundle = (name: string, source: string): string => {
       const entry = path.join(project, name)
       fs.writeFileSync(entry, source)
-      return buildDeviceBundle(project, { entry })
+      return buildDeviceBundle(project, { entry, form: 'stage1' })
     }
 
     // WatchKit: a static library and its module.

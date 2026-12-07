@@ -10,8 +10,8 @@ import { initProject } from './commands/init'
  * `size.bundle` of the performance guide (docs/guide/performance.md): the
  * bytes of the release bundle of an app, as `wear sync` writes it, against a
  * limit for each app and each form of the script. The `es5` form is bundled,
- * lowered to ES5 and minified (watchOS, and Wear OS with Rhino); the `stage1`
- * form is bundled and minified without the lowering (Wear OS with QuickJS).
+ * lowered to ES5 and minified (Wear OS with Rhino); the `stage1` form is
+ * bundled and minified without the lowering (watchOS, and Wear OS with QuickJS).
  * A limit changes in the commit that changes the number on purpose.
  * `WEAR_SIZE_REPORT=1` prints the sizes.
  */

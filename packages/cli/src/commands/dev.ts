@@ -665,9 +665,9 @@ export async function startDevServer(
         now: options.recordingClock,
       })
     : undefined
-  // The device build of the last round: `deviceBuild` is the one of the first
-  // form (the lowered script when a shell loads it) and what the console
-  // transport and the listeners are given; `formBuilds` holds the build of
+  // The device build of the last round: `deviceBuild` is the one of the
+  // watchOS shell (else of the first form) and what the console transport
+  // and the listeners are given; `formBuilds` holds the build of
   // each form, which a session of a platform that loads another form gets.
   // All of a round have the same id, so one reload serves every session.
   let deviceBuild: DeviceBuild | undefined
@@ -871,7 +871,9 @@ export async function startDevServer(
       }
       deviceCount++
       keptForms = plan.forms.length
-      const build = round.get(plan.forms[0]) as DeviceBuild
+      // The console transport of a physical Apple Watch takes this one.
+      const build = (round.get(plan.formOf.watchos ?? plan.forms[0]) ??
+        round.get(plan.forms[0])) as DeviceBuild
       formBuilds = round
       formOf = plan.formOf
       deviceBuild = build

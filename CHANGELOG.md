@@ -13,8 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `"quickjs"`, where it was `"rhino"`. A project without the key gets the
   QuickJS shell at its next `wear sync`, which writes the engine's libraries,
   removes the Rhino files of the shell, and from then on writes the script
-  without the ES5 lowering for Wear OS (the watchOS script is lowered as
-  before). The app build needs no NDK. What the script can use is what
+  without the ES5 lowering for Wear OS; the watchOS script is no longer
+  lowered either, since the watchOS shell runs QuickJS. The app build needs no NDK. What the script can use is what
   QuickJS has: `Proxy` and `Reflect` work, `wear sync` checks the bundle
   against QuickJS alone, a stack names `app/app.js` with a line and a
   column, `Error.captureStackTrace` is undefined, and the script's heap is
@@ -552,11 +552,13 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   engine of the shell, with a host that answers every `Ui` call and fails
   every other plugin call, and the timers it sets fired in turn. A Rhino
   project keeps its JVM test of the same name in `app/src/test`.
-- The device bundle has two forms. The Wear OS shell of a QuickJS project
-  loads esbuild's output as it is (stage 1, ES2017), without the lowering to
-  ES5, the helpers of the class transform and the class warnings, and its
-  release bundle is minified as ES2017; the watchOS shell and a Rhino shell
-  load the lowered script as before. `wear sync` builds the form of each
+- The device bundle has two forms. The watchOS shell and the Wear OS shell
+  of a QuickJS project load esbuild's output as it is (stage 1, ES2017),
+  without the lowering to ES5, the helpers of the class transform and the
+  class warnings, and their release bundle is minified as ES2017; only the
+  shell of a Rhino project loads the lowered script, so the release bundle
+  of a watchOS app is smaller (`bundle-size.spec.ts` has a limit for each
+  form). `wear sync` builds the form of each
   platform and checks the engines of all added platforms on one of them,
   `wear sync --check` reads the same one, and `wear dev` builds each form
   its added platforms need and gives a device session the script of its

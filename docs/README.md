@@ -42,7 +42,7 @@ The guide is plain Markdown, and a test reads it. `npx jest --selectProjects doc
 
 - runs every `js` block whose first line is `// run`, with the developer-tools hook off and the plugins' development fallbacks, and checks that it renders payloads that pass `validatePayload` (a block may end with `// expect: <screen title>`). Other `js`, `ts`, and `swift` blocks are fragments and are not run;
 - runs the [tutorial](guide/tutorial.md) step by step, checks that the last step equals the files of `examples/workouts`, and drives the finished app through its flow;
-- bundles `examples/workouts` with the CLI's own `syncProject` (bundle, lower to ES5, minify) and runs the result in a `vm` context without `Proxy`;
+- bundles `examples/workouts` with the CLI's own `syncProject` for a Rhino Wear OS shell (bundle, lower to ES5, minify) and runs the result in a `vm` context without `Proxy`, and for QuickJS (bundle, minify);
 - bundles `examples/tempo` for each shell the same way and drives each bundle through a coached run, a breathing session and an accent change with every plugin answering, and through the same screens with every plugin turned off;
 - checks that every relative link and anchor resolves, that every command and flag the guide shows after `wear` exists in the CLI, that every `wear.config.json` key it mentions is in the configuration spec, that every `wear.config.json` block passes the CLI's validation, that every `payload` block passes `validatePayload`, and that every quoted message appears in the sources.
 

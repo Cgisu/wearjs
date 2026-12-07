@@ -70,7 +70,7 @@
   { "devtools": ["bridge", "navigation", "action", "bridge", "render", "bridge"] },
   {
     "recording": [
-      "{\"format\":1,\"platform\":\"watchos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null}",
+      "{\"format\":1,\"platform\":\"watchos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767225600000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
       "{\"n\":0,\"clock\":[1767225600000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"0e60c002\"]]}",
       "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767225600000,0],\"random\":0,\"ops\":[]}",
       "{\"n\":2,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h1\\\",\\\"renderId\\\":1,\\\"value\\\":\\\"swim\\\"}\"],\"clock\":[1767225600000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"8baa1fd0\"]]}",

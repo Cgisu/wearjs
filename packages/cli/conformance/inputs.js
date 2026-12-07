@@ -102,9 +102,10 @@ const stageApp = (work, app, starterAppJs) => {
  * Builds the inputs. `tools` holds the CLI's `buildDeviceBundleDetailed`,
  * `makeBootstrapJs`, `devTransportScript`, `starterAppJs`, `testRunConfig`,
  * `recordingForm` and `recorderScript`; `work` is an empty temporary folder.
- * With `options.wearosForm` set to `stage1`, the runs of the Wear OS bootstrap
- * evaluate the script a QuickJS Wear OS shell loads (not lowered), and the
- * watchOS runs the lowered one.
+ * The runs of the watchOS bootstrap evaluate the script the watchOS shell
+ * loads (not lowered); the runs of the Wear OS bootstrap evaluate the lowered
+ * script of a Rhino shell, and with `options.wearosForm` set to `stage1` the
+ * script a QuickJS Wear OS shell loads.
  */
 function prepareRuns(tools, work, options = {}) {
   const stage1 = options.wearosForm === 'stage1'
@@ -122,24 +123,27 @@ function prepareRuns(tools, work, options = {}) {
     for (const bundle of BUNDLES) {
       const dev = bundle === 'dev'
       const built = tools.buildDeviceBundleDetailed(project, { dev, entry })
-      // The script of the Wear OS shell when it is not the lowered one.
-      const unlowered = stage1
-        ? tools.buildDeviceBundleDetailed(project, { dev, entry, form: 'stage1' })
-        : undefined
+      // The script that is not lowered: the watchOS shell loads it, and the Wear OS shell with QuickJS.
+      const unlowered = tools.buildDeviceBundleDetailed(project, { dev, entry, form: 'stage1' })
       runs.push({
         id: `${app.name}.${bundle}`,
         dev,
         scenario,
         config,
         bundle: built.code,
-        ...(unlowered ? { wearos: { bundle: unlowered.code } } : {}),
+        watchos: { bundle: unlowered.code },
+        ...(stage1 ? { wearos: { bundle: unlowered.code } } : {}),
       })
       // The recording form of the development bundle (wear dev --record):
       // the driver plays the shell, and the transcript ends with the
       // recording, which a replay in Node runs again (replay.js).
       if (dev) {
         const form = tools.recordingForm(built, project)
-        const unloweredForm = unlowered ? tools.recordingForm(unlowered, project) : undefined
+        const unloweredForm = tools.recordingForm(unlowered, project)
+        const unloweredRun = {
+          bundle: unloweredForm.code,
+          replay: unloweredForm.files['app.js'],
+        }
         runs.push({
           id: `${app.name}.record`,
           dev,
@@ -147,9 +151,8 @@ function prepareRuns(tools, work, options = {}) {
           config,
           bundle: form.code,
           replay: form.files['app.js'],
-          ...(unloweredForm
-            ? { wearos: { bundle: unloweredForm.code, replay: unloweredForm.files['app.js'] } }
-            : {}),
+          watchos: unloweredRun,
+          ...(stage1 ? { wearos: unloweredRun } : {}),
         })
       }
     }
@@ -193,7 +196,7 @@ function runFiles(prepared, platform) {
       ['config.js', run.config],
       ['scenario.js', run.scenario],
     )
-    const own = platform === 'wearos' && run.wearos !== undefined ? run.wearos : run
+    const own = run[platform] !== undefined ? run[platform] : run
     out.push({ id: run.id, setup, app: [['bundle.js', own.bundle]] })
   }
   // The Date a recording installs, against what the engine's Date does.

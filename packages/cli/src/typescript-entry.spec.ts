@@ -5,6 +5,7 @@ import * as vm from 'vm'
 import * as ts from 'typescript'
 import { typecheckProject } from '../test/typecheck'
 import { addPlatform } from './commands/add'
+import { loadConfig, writeConfig } from './config'
 import {
   PROJECT_DEPENDENCIES,
   TYPESCRIPT_RANGE,
@@ -216,14 +217,21 @@ __WEAR_HOST__.render({
 })
 `
 
+/** Chooses the Rhino shell for Wear OS, whose script is the one that is lowered to ES5. */
+const useRhino = (dir: string): void => {
+  const config = loadConfig(dir)
+  writeConfig(dir, { ...config, wearos: { ...config.wearos, engine: 'rhino' } })
+}
+
 const bundleOf = (entry: string, source: string, dev: boolean): string => {
   const dir = makeDir()
   initProject({ projectDir: dir, appName: 'Equivalence', appId: 'com.example.equivalence' })
   fs.rmSync(path.join(dir, 'app/app.js'))
   put(dir, entry, source)
-  addPlatform(dir, 'watchos')
-  syncProject(dir, 'watchos', { dev })
-  return fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
+  useRhino(dir)
+  addPlatform(dir, 'wearos')
+  syncProject(dir, 'wearos', { dev })
+  return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
 }
 
 /** Run a bundle in a context with a stub host and return what it rendered first. */
@@ -329,6 +337,7 @@ describe('a TypeScript entry', () => {
     const dir = makeDir()
     initProject({ projectDir: dir, appName: 'Same', appId: 'com.example.same', typescript: true })
     fs.writeFileSync(path.join(dir, 'app/app.ts'), TYPED)
+    useRhino(dir)
     addPlatform(dir, 'wearos')
     addPlatform(dir, 'watchos')
     syncProject(dir, undefined, { dev: true })
@@ -337,9 +346,9 @@ describe('a TypeScript entry', () => {
       'utf8',
     )
     const watchos = fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
-    // Each shell gets the form it loads: QuickJS on Wear OS the bundler's output, watchOS the lowered one.
-    expect(wearos).toBe(buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code)
-    expect(watchos).toBe(buildDeviceBundleDetailed(dir, { dev: true }).code)
+    // Each shell gets the form it loads: Rhino on Wear OS the lowered script, watchOS the bundler's output.
+    expect(wearos).toBe(buildDeviceBundleDetailed(dir, { dev: true }).code)
+    expect(watchos).toBe(buildDeviceBundleDetailed(dir, { dev: true, form: 'stage1' }).code)
   })
 
   it('maps a device position to the line of app/app.ts, not to the line of the bundle', () => {
@@ -402,9 +411,10 @@ const starterBundle = (typescript: boolean): string => {
   stagePackage(dir, 'core', 'core')
   stagePackage(dir, 'wearx', 'wearx')
   stagePackage(dir, 'ui', 'ui')
-  addPlatform(dir, 'watchos')
-  syncProject(dir, 'watchos')
-  return fs.readFileSync(path.join(dir, 'platforms/watchos/app/app.js'), 'utf8')
+  useRhino(dir)
+  addPlatform(dir, 'wearos')
+  syncProject(dir, 'wearos')
+  return fs.readFileSync(path.join(dir, 'platforms/wearos/app/src/main/assets/app/app.js'), 'utf8')
 }
 
 describe('wear init', () => {

@@ -64,17 +64,18 @@ export const platformEngine = (
 
 /**
  * The form of the script a shell loads. `es5` is esbuild's output lowered to
- * ES5 by the TypeScript compiler (what Rhino can parse, and what the watchOS
- * shell loads); `stage1` is esbuild's output (ES2017) as it is.
+ * ES5 by the TypeScript compiler, which only Rhino needs; `stage1` is
+ * esbuild's output (ES2017) as it is, which QuickJS parses.
  */
 export type BundleForm = 'es5' | 'stage1'
 
 /**
  * The form of the script `platform`'s shell loads: the Wear OS shell of a
- * QuickJS project (`wearos.engine`) loads `stage1`, every other shell `es5`.
+ * project that chooses Rhino (`wearos.engine`) loads `es5`, every other shell
+ * (watchOS, Wear OS with QuickJS) `stage1`.
  */
 export const bundleFormOf = (platform: string, config?: Pick<WearConfig, 'wearos'>): BundleForm =>
-  platform === 'wearos' && wearosEngine(config) === 'quickjs' ? 'stage1' : 'es5'
+  platform === 'wearos' && wearosEngine(config) === 'rhino' ? 'es5' : 'stage1'
 
 /** The forms of `platforms`, each once, `es5` first. */
 export const bundleFormsFor = (
