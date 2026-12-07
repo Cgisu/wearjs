@@ -10,7 +10,7 @@ The packages are not published to npm yet. The commands below show how a project
 
 | For                | Needs                                                                                                          | Where it comes from                                                                              |
 | ------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| The CLI            | Node.js 20 or later                                                                                            | [nodejs.org](https://nodejs.org)                                                                 |
+| The CLI            | Node.js 22 or later                                                                                            | [nodejs.org](https://nodejs.org)                                                                 |
 | watchOS builds     | `xcodebuild`                                                                                                   | Xcode, [developer.apple.com/xcode](https://developer.apple.com/xcode/)                           |
 | watchOS builds     | `xcodegen`, which turns the generated `project.yml` into an Xcode project                                      | `brew install xcodegen`                                                                          |
 | Wear OS builds     | `gradle`, unless the project has a Gradle wrapper                                                              | [gradle.org/install](https://gradle.org/install) or Android Studio                               |

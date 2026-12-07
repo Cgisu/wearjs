@@ -8,7 +8,14 @@ import { spawnPlan } from './exec'
 import { initProject } from './commands/init'
 import { addedPlatforms, addPlatform } from './commands/add'
 import { syncProject } from './commands/sync'
-import { buildPlatform, doctor, listDevices, openPlatform, runPlatform } from './commands/vendor'
+import {
+  buildPlatform,
+  doctor,
+  listDevices,
+  MIN_NODE_MAJOR,
+  openPlatform,
+  runPlatform,
+} from './commands/vendor'
 import { getPlatformDefinition } from './platforms'
 import { readNativeFile } from './platforms/native-files'
 import { parallelJobsArgs } from './platforms/watchos'
@@ -895,7 +902,30 @@ describe('vendor commands', () => {
     expect(report.node.ok).toBe(true)
     expect(report.checks.some(c => c.command === 'xcodebuild' && c.ok)).toBe(true)
     expect(report.checks.some(c => c.command === 'xcodegen' && !c.ok)).toBe(true)
+    expect(doctor(() => true, 'v22.0.0').node.ok).toBe(true)
+    expect(doctor(() => true, 'v20.19.0').node.ok).toBe(false)
     expect(doctor(() => true, 'v18.0.0').node.ok).toBe(false)
+  })
+
+  it('declares the Node.js floor of doctor in every package and in the guide', () => {
+    const repo = path.resolve(__dirname, '../../..')
+    const manifests = ['package.json']
+    for (const group of ['packages', 'packages/plugins']) {
+      for (const entry of fs.readdirSync(path.join(repo, group))) {
+        const manifest = path.join(group, entry, 'package.json')
+        if (fs.existsSync(path.join(repo, manifest))) manifests.push(manifest)
+      }
+    }
+    const engines = manifests.map(manifest => {
+      const json = JSON.parse(fs.readFileSync(path.join(repo, manifest), 'utf8'))
+      return [manifest, json.engines?.node]
+    })
+    expect(engines.filter(([, node]) => node !== undefined).length).toBeGreaterThan(20)
+    for (const [manifest, node] of engines) {
+      if (node !== undefined) expect([manifest, node]).toEqual([manifest, `>=${MIN_NODE_MAJOR}`])
+    }
+    const guide = fs.readFileSync(path.join(repo, 'docs/guide/getting-started.md'), 'utf8')
+    expect(guide).toContain(`Node.js ${MIN_NODE_MAJOR} or later`)
   })
 })
 

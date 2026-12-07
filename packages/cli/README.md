@@ -12,7 +12,7 @@ npm install @wearjs/core @wearjs/ui @wearjs/wearx
 ```
 
 Install the CLI before running `npx wear`: the bare name `wear` on npm belongs to an unrelated
-package. The CLI needs Node.js 20 or later.
+package. The CLI needs Node.js 22 or later.
 
 ## Quick start
 

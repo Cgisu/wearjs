@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Node.js 22 is the minimum: every package declares `engines.node` as `>=22`
+  (it was `>=20`; Node 20 reached end of life on 2026-04-30), `wear doctor`
+  marks an older Node.js as missing, and CI runs on Node 22 and 24.
+  Migration: update Node.js to 22 or later.
 - The Wear OS shell runs QuickJS by default: `wearos.engine` defaults to
   `"quickjs"`, where it was `"rhino"`. A project without the key gets the
   QuickJS shell at its next `wear sync`, which writes the engine's libraries,

@@ -837,7 +837,7 @@ describe('wear doctor', () => {
   it('prints the toolchain checks, then the Configuration section', () => {
     writeProject({ ...COMPLETE })
     const { lines, exitCode } = run()
-    expect(lines[0]).toContain('node v22.1.0 (>= 20 required)')
+    expect(lines[0]).toContain('node v22.1.0 (>= 22 required)')
     expect(lines.some(line => line.includes('[wearos] gradle'))).toBe(true)
     const at = lines.indexOf('Configuration')
     expect(at).toBeGreaterThan(1)

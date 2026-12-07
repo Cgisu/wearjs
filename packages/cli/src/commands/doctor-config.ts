@@ -786,7 +786,7 @@ export interface DoctorDeps {
 }
 
 const toolchainLines = (report: DoctorReport, paint = colors()): string[] => [
-  `${report.node.ok ? paint.green('✔') : paint.red('✖')} node ${report.node.version} (>= 20 required)`,
+  `${report.node.ok ? paint.green('✔') : paint.red('✖')} node ${report.node.version} (>= 22 required)`,
   ...report.checks.map(check => {
     const mark = check.ok ? paint.green('✔') : paint.red('✖')
     return `${mark} [${check.platform}] ${check.command}${check.ok ? '' : ` — ${check.hint}`}`
@@ -810,7 +810,7 @@ export function runDoctor(
         command: 'node',
         version: report.node.version,
         ok: report.node.ok,
-        hint: 'Node.js 20 or later is required.',
+        hint: 'Node.js 22 or later is required.',
       },
       ...report.checks,
     ]

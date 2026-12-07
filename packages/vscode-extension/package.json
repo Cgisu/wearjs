@@ -47,7 +47,7 @@
   "icon": "dist/icon.png",
   "engines": {
     "vscode": "^1.93.0",
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "./dist/extension.js",
   "activationEvents": [

@@ -9,7 +9,7 @@ cd my-app
 npm run dev
 ```
 
-`npm create wear@latest` runs this package. It needs Node.js 20 or later, and it makes the
+`npm create wear@latest` runs this package. It needs Node.js 22 or later, and it makes the
 directory `my-app` (a new one, or an existing empty one). In a terminal it asks for the folder,
 the app name, the app id, the language, the watches, the plugins, and whether to install the
 dependencies; then it writes the files, installs, generates the project of each chosen watch, and

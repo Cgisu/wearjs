@@ -51,7 +51,7 @@ until the publisher id is chosen.
   command is `npx --no -- wear`: `--no` stops npx from downloading anything, because the
   bare name `wear` on npm is an unrelated package. Without the CLI installed the
   command fails instead.
-- Node.js 20 or later, and the vendor toolchains for the platforms you run on
+- Node.js 22 or later, and the vendor toolchains for the platforms you run on
   (`wear.js: Doctor` checks them).
 - Visual Studio Code 1.93 or later.
 - A trusted workspace: the extension runs the project's `wear` command, which executes

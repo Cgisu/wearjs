@@ -966,7 +966,7 @@ describe('the bin', () => {
       bundle: true,
       platform: 'node',
       format: 'cjs',
-      target: 'node20',
+      target: 'node22',
       outfile: path.join(pkg, 'dist/index.js'),
       alias: { '@wearjs/cli': shim },
       logLevel: 'silent',

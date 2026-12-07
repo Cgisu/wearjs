@@ -267,7 +267,8 @@ export interface DoctorReport {
   checks: DoctorCheck[]
 }
 
-const MIN_NODE_MAJOR = 20
+/** The lowest Node.js major the packages declare in `engines.node`. */
+export const MIN_NODE_MAJOR = 22
 
 /** Verify the local toolchain for every supported platform. */
 export function doctor(checker: CommandChecker, nodeVersion = process.version): DoctorReport {
