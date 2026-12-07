@@ -236,7 +236,11 @@ describe('reviewConfig', () => {
       })
       expect(find(findings, 'sign-in-with-apple')).toMatchObject({ level: 'note' })
       expect(find(findings, 'sign-in-with-apple').fix).toContain('.watchkitapp')
-      expect(find(findings, 'sign-in-with-apple').fix).toContain('guideline 4.8')
+      const fix = find(findings, 'sign-in-with-apple').fix
+      expect(fix).toContain('Guideline 4.8')
+      expect(fix).toContain('limits data collection to the name and email address')
+      expect(fix).toContain('keep the email address private')
+      expect(fix).toContain('exceptions')
       // Web sign-in alone, or no watchOS platform: no Sign in with Apple note,
       // only the data answers the sign-in calls for.
       expect(

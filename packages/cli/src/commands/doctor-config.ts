@@ -429,7 +429,7 @@ export function reviewConfig(input: ReviewInput): Finding[] {
       'sign-in-with-apple',
       'note',
       'watchos.signInWithApple is on: the watch app carries the Sign in with Apple entitlement, and a build for a real watch fails unless its App ID allows it.',
-      'Turn on Sign in with Apple for the App ID of the watch app (the bundle id plus ".watchkitapp") in the Apple Developer account; with automatic signing, signing in to Xcode with the team\'s account and building once adds it. App Review asks that an app offering another account sign-in also offers Sign in with Apple (guideline 4.8).',
+      'Turn on Sign in with Apple for the App ID of the watch app (the bundle id plus ".watchkitapp") in the Apple Developer account; with automatic signing, signing in to Xcode with the team\'s account and building once adds it. Guideline 4.8 asks an app with a third-party or social login to offer an equivalent login service that limits data collection to the name and email address, lets users keep the email address private, and does not collect interactions for advertising without consent. Sign in with Apple is one such service; the guideline lists exceptions, such as accounts of the company itself, education or enterprise accounts, government ID, and clients of a specific third-party service.',
       ['watchos', 'signInWithApple'],
     )
   }

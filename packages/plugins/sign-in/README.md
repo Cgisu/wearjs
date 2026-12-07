@@ -134,8 +134,13 @@ await SignIn.addListener('revoked', () => SecureStorage.remove({ key: 'session' 
 ## Store rules
 
 - App Review guideline 4.8: an app that offers a third-party or social
-  login (Google, a web sign-in with another account) also offers an
-  equivalent option, such as Sign in with Apple.
+  login (Google, a web sign-in with another account) also offers another
+  login service as an equivalent option. That service limits data collection
+  to the name and email address, lets users keep the email address private,
+  and does not collect interactions with the app for advertising without
+  consent. Sign in with Apple is one such service. The guideline lists
+  exceptions: accounts of the company itself, education or enterprise
+  accounts, government ID, and clients of a specific third-party service.
 - Wear OS app quality: never ask the user to type a password on the watch,
   offer at least two ways to sign in, and keep a guest mode wherever the app
   can work without an account. Credential Manager and the phone's browser
