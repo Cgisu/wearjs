@@ -7,13 +7,15 @@ import * as ts from 'typescript'
 import { scanAssets } from '../assets'
 import { loadConfig } from '../config'
 import {
+  bundleFormOf,
+  bundleFormsFor,
   checkEngineSupport,
   engineLabels,
   enginesFor,
   formatEngineFinding,
   locateBeforeLowering,
 } from '../engine-facts'
-import type { EngineFinding, EngineName } from '../engine-facts'
+import type { BundleForm, EngineFinding, EngineName } from '../engine-facts'
 import { classLowering, WEAR_LOWERING_HELPERS } from '../lowering'
 import type { UnloweredClass } from '../lowering'
 import { getPlatformDefinition } from '../platforms'
@@ -104,11 +106,16 @@ export function devCapabilities(projectDir: string): ShellCapabilities | undefin
 export interface DeviceBundleMaps {
   /** esbuild's map: the esbuild output to the developer's source files. */
   bundle: string
-  /** The TypeScript lowering's map: the lowered text to the esbuild output. */
-  lowering: string
+  /**
+   * The TypeScript lowering's map: the lowered text to the esbuild output.
+   * Absent for the `stage1` form, which has no lowering.
+   */
+  lowering?: string
 }
 
 export interface DeviceBundleBuild {
+  /** The form of the script: `es5` (lowered) or `stage1` (esbuild's output as it is). */
+  form: BundleForm
   /** The text `wear sync` writes into the platform projects. */
   code: string
   /**
@@ -162,7 +169,7 @@ const contentIdOf = (lowered: string, maps: DeviceBundleMaps): string =>
     .update('\0')
     .update(maps.bundle)
     .update('\0')
-    .update(maps.lowering)
+    .update(maps.lowering ?? '')
     .digest('hex')
     .slice(0, 16)
 
@@ -182,6 +189,33 @@ export function projectEngineCheck(projectDir: string): {
   return { engines: enginesFor(platforms, config), labels: engineLabels(platforms, config) }
 }
 
+/** The forms of the script that the shells of a project load. */
+export interface BundlePlan {
+  /** The form each added platform loads; a project without a platform has none. */
+  formOf: Record<string, BundleForm>
+  /** The forms to build, `es5` first; `es5` alone when no platform is added. */
+  forms: BundleForm[]
+  /**
+   * The form whose text the engine check reads: `es5` when a shell loads it,
+   * since the check of its classes belongs to the lowering, else `stage1`.
+   * The facts it checks name globals, methods and regular expressions, which
+   * the lowering leaves as they are.
+   */
+  checkForm: BundleForm
+}
+
+/** The forms of the script for the platforms the project has added (`wearos.engine`). */
+export function projectBundlePlan(projectDir: string): BundlePlan {
+  const platforms = addedPlatforms(projectDir)
+  const config = loadConfig(projectDir)
+  const forms = bundleFormsFor(platforms, config)
+  return {
+    formOf: Object.fromEntries(platforms.map(name => [name, bundleFormOf(name, config)])),
+    forms: forms.length > 0 ? forms : ['es5'],
+    checkForm: forms.includes('stage1') && !forms.includes('es5') ? 'stage1' : 'es5',
+  }
+}
+
 /**
  * The device bundle: the app bundled with esbuild, lowered to ES5 and, for a
  * release, minified. It is what `wear sync` writes into the platform
@@ -195,12 +229,18 @@ export function projectEngineCheck(projectDir: string): {
  * A release bundle is the same text as ever and has neither.
  * `minify: false` leaves a release bundle unminified: the lowered text, as
  * a scenario file of a test run is evaluated.
+ *
+ * `form: 'stage1'` is the script of a shell whose engine parses what esbuild
+ * writes (QuickJS on Wear OS): the lowering does not run, so it has no
+ * lowering map and no class findings, and the minifier keeps ES2017.
  */
 export function buildDeviceBundleDetailed(
   projectDir: string,
   options: {
     dev?: boolean
     entry?: string
+    /** The form of the script; `es5` by default. */
+    form?: BundleForm
     engines?: readonly EngineName[]
     /** The name of each engine in the findings (`engineLabels`). */
     labels?: Partial<Record<EngineName, string>>
@@ -209,6 +249,8 @@ export function buildDeviceBundleDetailed(
 ): DeviceBundleBuild {
   const entry = options.entry ?? resolveAppEntry(projectDir)
   const dev = Boolean(options.dev)
+  const form = options.form ?? 'es5'
+  const lowers = form === 'es5'
   // The map is returned beside the text and the text carries no comment about
   // it; `outfile` fixes where the map's source paths start (the project
   // directory, by its real path).
@@ -235,26 +277,31 @@ export function buildDeviceBundleDetailed(
     // both imported and required is bundled once.
     conditions: ['module'],
     define: bundleDefine(dev, dev ? devCapabilities(projectDir) : undefined),
-    // The helpers of the class transform of stage 2 (lowering.ts). In the
-    // banner, esbuild's map counts their lines.
-    banner: { js: WEAR_LOWERING_HELPERS },
+    // The helpers of the class transform of stage 2 (lowering.ts), for the
+    // `es5` form only. In the banner, esbuild's map counts their lines.
+    ...(lowers ? { banner: { js: WEAR_LOWERING_HELPERS } } : {}),
     absWorkingDir: root,
     logLevel: 'silent' as const,
   }
   const bundle = buildSync({ ...stage1, ...(dev ? withMap : {}), write: false })
   const bundleText = bundle.outputFiles.find(file => !file.path.endsWith('.map'))?.text ?? ''
   const bundleMap = bundle.outputFiles.find(file => file.path.endsWith('.map'))?.text
-  const transpiled = lowerToEs5(bundleText, { sourceMap: dev })
-  const lowered = dev
-    ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
-    : transpiled.outputText
+  const transpiled = lowers ? lowerToEs5(bundleText, { sourceMap: dev }) : undefined
+  const lowered = transpiled
+    ? dev
+      ? transpiled.outputText.replace(SOURCE_MAP_COMMENT, '')
+      : transpiled.outputText
+    : bundleText
   const maps: DeviceBundleMaps | undefined = dev
-    ? { bundle: bundleMap ?? '', lowering: transpiled.sourceMapText ?? '' }
+    ? {
+        bundle: bundleMap ?? '',
+        ...(transpiled ? { lowering: transpiled.sourceMapText ?? '' } : {}),
+      }
     : undefined
-  // The lowered text is what the engines parse (minifying changes no
-  // syntax), so it is checked against what the added platforms' engines lack.
-  // The classes the lowering left as they were are warnings for every engine:
-  // the same ES5 script goes to each. They are placed through esbuild's map,
+  // The text the engines parse (minifying changes no syntax) is checked
+  // against what the added platforms' engines lack.
+  // The classes the lowering left as they were are warnings for every engine
+  // that gets the lowered script. They are placed through esbuild's map,
   // which a release build makes only when there is one to place.
   const unloweredMap = (): string | undefined => {
     if (maps) return maps.bundle
@@ -273,7 +320,9 @@ export function buildDeviceBundleDetailed(
               labels: options.labels,
               maps,
             }),
-            ...unloweredFindings(bundleText, transpiled.unlowered, unloweredMap),
+            ...(transpiled
+              ? unloweredFindings(bundleText, transpiled.unlowered, unloweredMap)
+              : []),
           ],
         }
       : {}
@@ -283,16 +332,22 @@ export function buildDeviceBundleDetailed(
   // remain. Development bundles stay readable so error positions are useful.
   if (!maps) {
     if (options.minify === false) {
-      return { code: lowered, warnings: bundle.warnings, ...engine }
+      return { form, code: lowered, warnings: bundle.warnings, ...engine }
     }
     return {
-      code: transformSync(lowered, { minify: true, target: 'es5', legalComments: 'none' }).code,
+      form,
+      code: transformSync(lowered, {
+        minify: true,
+        target: lowers ? 'es5' : 'es2017',
+        legalComments: 'none',
+      }).code,
       warnings: bundle.warnings,
       ...engine,
     }
   }
   const contentId = contentIdOf(lowered, maps)
   return {
+    form,
     code: bundleIdLine(contentId) + lowered,
     contentId,
     maps,
@@ -356,15 +411,18 @@ export function lowerToEs5(
 /** The text of the device bundle; see `buildDeviceBundleDetailed`. */
 export function buildDeviceBundle(
   projectDir: string,
-  options: { dev?: boolean; entry?: string } = {},
+  options: { dev?: boolean; entry?: string; form?: BundleForm } = {},
 ): string {
   return buildDeviceBundleDetailed(projectDir, options).code
 }
 
 /**
- * Bundle the app (esbuild, single file), lower it to ES5, and copy it into
- * every added platform (or one platform), regenerating the native shell when the CLI or
- * wear.config.json changed it.
+ * Bundle the app (esbuild, single file), lower it to ES5 where a shell's
+ * engine needs it, and copy it into every added platform (or one platform),
+ * regenerating the native shell when the CLI or wear.config.json changed it.
+ * Each platform gets the form its shell loads (`bundleFormOf`): the Wear OS
+ * shell of a QuickJS project the bundler's output as it is, every other
+ * shell the lowered script.
  * Watch engines execute plain scripts, so the bundle is an IIFE with all
  * dependencies (including @wearjs/ui) inlined. With `dev`, the bundle is built
  * with `__WEAR_DEV__` true so the runtime emits developer-tools events;
@@ -387,13 +445,24 @@ export function syncProject(
     throw new Error('No platforms added yet. Run "wear add <platform>" first.')
   }
 
-  // The one bundle goes to every added platform, so it is checked against
-  // the engines of all of them, whichever platform this sync writes.
-  const build = buildDeviceBundleDetailed(projectDir, {
-    dev: options.dev,
-    ...projectEngineCheck(projectDir),
-  })
-  const findings = build.engine ?? []
+  // The bundle is checked against the engines of all added platforms,
+  // whichever platform this sync writes: the check reads one form (the
+  // lowered one when a shell loads it), and each platform gets its own.
+  const plan = projectBundlePlan(projectDir)
+  const config = loadConfig(projectDir)
+  const formOf = (platform: string): BundleForm => bundleFormOf(platform, config)
+  const builds = new Map<BundleForm, DeviceBundleBuild>()
+  for (const form of new Set<BundleForm>([plan.checkForm, ...targets.map(formOf)])) {
+    builds.set(
+      form,
+      buildDeviceBundleDetailed(projectDir, {
+        dev: options.dev,
+        form,
+        ...(form === plan.checkForm ? projectEngineCheck(projectDir) : {}),
+      }),
+    )
+  }
+  const findings = builds.get(plan.checkForm)?.engine ?? []
   if (findings.some(finding => finding.level === 'error')) {
     throw new Error(
       [
@@ -403,7 +472,6 @@ export function syncProject(
     )
   }
   const engineWarnings = findings.map(formatEngineFinding)
-  const appJs = build.code
   // What the enabled plugins from other packages add, recorded for review.
   const lockChanges = updateLock(projectDir)
 
@@ -417,6 +485,7 @@ export function syncProject(
 
     const ctx = platformContext(projectDir, definition)
     const shell = applyShell(ctx, definition, { fresh: false })
+    const appJs = (builds.get(formOf(name)) as DeviceBundleBuild).code
     writeIfChanged(path.join(platformDir, definition.appAssetDir, 'app.js'), appJs)
 
     results.push({

@@ -279,12 +279,16 @@ export function createDeviceFrameResolver(
   packageNameOf?: (dir: string) => string | undefined,
 ): DeviceFrameResolver {
   // The maps are read on the first question, not when the build is kept.
-  let parsed: { lowering: SourceMapIndex; bundle: SourceMapIndex } | null | undefined
-  const maps = (): { lowering: SourceMapIndex; bundle: SourceMapIndex } | null => {
+  // A build of the `stage1` form has no lowering: its text is esbuild's output.
+  type Indexes = { lowering: SourceMapIndex | undefined; bundle: SourceMapIndex }
+  let parsed: Indexes | null | undefined
+  const maps = (): Indexes | null => {
     if (parsed === undefined) {
-      const lowering = parseSourceMap(build.maps.lowering)
+      const lowering =
+        build.maps.lowering === undefined ? undefined : parseSourceMap(build.maps.lowering)
       const bundle = parseSourceMap(build.maps.bundle)
-      parsed = lowering && bundle ? { lowering, bundle } : null
+      parsed =
+        bundle && (build.maps.lowering === undefined || lowering) ? { lowering, bundle } : null
     }
     return parsed
   }
@@ -332,6 +336,10 @@ export function createDeviceFrameResolver(
       return null
     }
     if (column === undefined) {
+      if (found.lowering === undefined) {
+        const first = found.bundle.onLine(lowered)[0]
+        return first ? place(first, false) : null
+      }
       for (const mapping of found.lowering.onLine(lowered)) {
         const original = found.bundle.lookup(mapping.line, mapping.column)
         if (original) {
@@ -343,7 +351,7 @@ export function createDeviceFrameResolver(
     if (!Number.isInteger(column) || column < 1 || column > lengths[line - 1] + 1) {
       return null
     }
-    const step = found.lowering.lookup(lowered, column)
+    const step = found.lowering ? found.lowering.lookup(lowered, column) : { line: lowered, column }
     const original = step && found.bundle.lookup(step.line, step.column)
     return original ? place(original, true) : null
   }

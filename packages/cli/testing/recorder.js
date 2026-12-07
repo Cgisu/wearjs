@@ -363,16 +363,22 @@
   }
 
   var platform = String(global.WEAR_PLATFORM)
-  queue({
+  // The stage 1 form of the script (no ES5 lowering) is what the QuickJS shell
+  // of Wear OS loads; the lowered form goes to watchOS, which runs QuickJS,
+  // and to a Rhino shell, which the platform tells apart.
+  var stage1Form = global.__wearRecordForm === 'stage1'
+  var header = {
     format: 1,
     platform: platform,
-    engine: platform === 'watchos' ? 'quickjs' : 'rhino',
+    engine: stage1Form || platform === 'watchos' ? 'quickjs' : 'rhino',
     bundleId: typeof global.__WEAR_BUNDLE_ID__ === 'string' ? global.__WEAR_BUNDLE_ID__ : null,
     startedAt: realNow(),
     zone: zone,
     seed: seed,
     restore: global.__WEAR_RESTORE__ === undefined ? null : global.__WEAR_RESTORE__,
-  })
+  }
+  if (stage1Form) header.form = 'stage1'
+  queue(header)
   post(true)
 
   global.Date = trace.virtualDate(EngineDate, recordedNow)

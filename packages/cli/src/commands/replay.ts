@@ -9,6 +9,7 @@ import * as inspector from 'inspector'
 import * as path from 'path'
 import {
   firstErrorEntry,
+  isUnloweredRecording,
   listRecordings,
   readRecording,
   replayExitCode,
@@ -165,7 +166,7 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
     }
     if (recording.map === undefined) {
       say(
-        `${recording.name} has no app.js.map; the debugger shows the ${options.unlowered ? 'bundled' : 'lowered'} script, not the app's source.`,
+        `${recording.name} has no app.js.map; the debugger shows the ${options.unlowered || isUnloweredRecording(recording) ? 'bundled' : 'lowered'} script, not the app's source.`,
       )
     }
     const host = options.inspector ?? nodeInspector

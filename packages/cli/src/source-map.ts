@@ -379,6 +379,37 @@ export function composeMaps(
   }
 }
 
+/**
+ * `map` with `lineOffset` empty lines in front, for a script that carries
+ * lines in front of the text the map describes. Undefined when the map
+ * cannot be read.
+ */
+export function offsetMap(map: string | object, lineOffset: number): EncodedSourceMap | undefined {
+  if (parseSourceMap(map) === undefined) {
+    return undefined
+  }
+  const raw = (typeof map === 'string' ? JSON.parse(map) : map) as RawMap
+  return {
+    ...(raw as EncodedSourceMap),
+    version: 3,
+    mappings: ';'.repeat(lineOffset) + (raw.mappings as string),
+  }
+}
+
+/**
+ * The map of a device bundle's final text: the lowering's map composed with
+ * esbuild's, or esbuild's alone for the `stage1` form, with `lineOffset`
+ * lines in front.
+ */
+export function composeBuildMaps(
+  maps: { bundle: string | object; lowering?: string | object },
+  options: { lineOffset?: number } = {},
+): EncodedSourceMap | undefined {
+  return maps.lowering === undefined
+    ? offsetMap(maps.bundle, options.lineOffset ?? 0)
+    : composeMaps(maps.lowering, maps.bundle, options)
+}
+
 /** The comment that carries `map` inline at the end of a script. */
 export const inlineSourceMapComment = (map: object): string =>
   `//# sourceMappingURL=data:application/json;charset=utf-8;base64,${Buffer.from(

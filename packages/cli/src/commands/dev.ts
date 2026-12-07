@@ -36,13 +36,16 @@ import { listRecordings } from '../testing/replay'
 import { RECORDINGS_DIR, createRecordings, recordingForm, recordingStatement } from './dev-record'
 import { createRelay, reloadInstruction, TOOL_ROUTE, tokenMatches } from './dev-sessions'
 import type { RelayOptions, SessionRegistry } from './dev-sessions'
+import type { BundleForm } from '../engine-facts'
 import {
   buildDeviceBundleDetailed,
   bundleDefine,
   devCapabilities,
+  projectBundlePlan,
   readBundleId,
   resolveAppEntry,
 } from './sync'
+import type { BundlePlan } from './sync'
 
 export interface DevServerOptions {
   /** Port to listen on (default 5180); 0 picks a free one. */
@@ -662,7 +665,14 @@ export async function startDevServer(
         now: options.recordingClock,
       })
     : undefined
+  // The device build of the last round: `deviceBuild` is the one of the first
+  // form (the lowered script when a shell loads it) and what the console
+  // transport and the listeners are given; `formBuilds` holds the build of
+  // each form, which a session of a platform that loads another form gets.
+  // All of a round have the same id, so one reload serves every session.
   let deviceBuild: DeviceBuild | undefined
+  let formBuilds = new Map<BundleForm, DeviceBuild>()
+  let formOf: BundlePlan['formOf'] = {}
   let deviceCount = 0
   let deviceTimer: NodeJS.Timeout | undefined
   const deviceListeners = new Set<(build: DeviceBuild) => void>()
@@ -670,11 +680,13 @@ export async function startDevServer(
   // declares. The app reports that id, so a position is read through the map
   // of the exact script that raised it and never through another build's.
   const keptBuilds = new Map<string, DeviceFrameResolver>()
+  // A round has one script per form, so a round is that many entries.
+  let keptForms = 1
   const keepBuild = (contentId: string, resolver: DeviceFrameResolver): void => {
     keptBuilds.delete(contentId)
     keptBuilds.set(contentId, resolver)
     for (const oldest of Array.from(keptBuilds.keys())) {
-      if (keptBuilds.size <= KEPT_DEVICE_BUILDS) {
+      if (keptBuilds.size <= KEPT_DEVICE_BUILDS * keptForms) {
         break
       }
       keptBuilds.delete(oldest)
@@ -754,7 +766,11 @@ export async function startDevServer(
       onRecord: (session, event, shell) => recordings?.record({ ...session, shell }, event),
       allowedHosts: () => allowedHosts,
       port: () => boundPort,
-      bundle: () => deviceBuild,
+      bundle: sessionId => {
+        const platform = relay.registry.get(sessionId)?.platform
+        const form = platform === undefined ? undefined : formOf[platform]
+        return (form === undefined ? undefined : formBuilds.get(form)) ?? deviceBuild
+      },
       // An app that connects, or connects again, running an older script than
       // the newest build (it was built before an edit, or was relaunched) gets
       // a reload for that build. The built-in bundle can only be build 1, so
@@ -787,6 +803,15 @@ export async function startDevServer(
     },
     options.sessions,
   )
+  // The forms of the script the added platforms load; a project that cannot
+  // tell (no configuration yet) gets the lowered one, which every engine parses.
+  const devBundlePlan = (): BundlePlan => {
+    try {
+      return projectBundlePlan(projectDir)
+    } catch {
+      return { formOf: {}, forms: ['es5'], checkForm: 'es5' }
+    }
+  }
   const buildDevice = (announce: boolean): void => {
     deviceTimer = undefined
     if (closed) {
@@ -794,45 +819,61 @@ export async function startDevServer(
     }
     const started = Date.now()
     try {
-      const detailed = buildDeviceBundleDetailed(projectDir, { dev: true, entry })
-      if (detailed.contentId === undefined || detailed.maps === undefined) {
-        throw new Error('the development bundle has no content id')
-      }
-      // With --record the reload delivers the recording form of the build.
-      const form =
-        recordings && recordMode
-          ? recordingForm(detailed, projectDir, { redact: recordRedact })
-          : undefined
-      const code = form ? form.code : detailed.code
-      const bytes = Buffer.byteLength(code)
-      if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
-        throw new Error(
-          `the device bundle is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
-        )
-      }
-      const build: DeviceBuild = {
-        id: String(++deviceCount),
-        contentId: form ? form.contentId : detailed.contentId,
-        code,
-        bytes,
-        ...(form ? { recording: true } : {}),
-        ...(form && !recordAppData ? { keepSnapshot: true } : {}),
-      }
-      // The plain build stays readable: an app runs it until its reload.
-      keepBuild(
-        detailed.contentId,
-        createDeviceFrameResolver({ code: detailed.code, maps: detailed.maps }, projectDir),
-      )
-      if (form) {
+      // One script per form the shells of the added platforms load; the same
+      // id goes with each, so one reload instruction serves every session.
+      const plan = devBundlePlan()
+      const id = String(deviceCount + 1)
+      const round = new Map<BundleForm, DeviceBuild>()
+      for (const scriptForm of plan.forms) {
+        const detailed = buildDeviceBundleDetailed(projectDir, {
+          dev: true,
+          entry,
+          form: scriptForm,
+        })
+        if (detailed.contentId === undefined || detailed.maps === undefined) {
+          throw new Error('the development bundle has no content id')
+        }
+        // With --record the reload delivers the recording form of the build.
+        const form =
+          recordings && recordMode
+            ? recordingForm(detailed, projectDir, { redact: recordRedact })
+            : undefined
+        const code = form ? form.code : detailed.code
+        const bytes = Buffer.byteLength(code)
+        if (bytes > MAX_DEVICE_BUNDLE_BYTES) {
+          throw new Error(
+            `the device bundle is ${(bytes / 1048576).toFixed(1)} MB; a development build loads at most ${MAX_DEVICE_BUNDLE_BYTES / 1048576} MB`,
+          )
+        }
+        round.set(scriptForm, {
+          id,
+          contentId: form ? form.contentId : detailed.contentId,
+          code,
+          bytes,
+          ...(form ? { recording: true } : {}),
+          ...(form && !recordAppData ? { keepSnapshot: true } : {}),
+        })
+        // The plain build stays readable: an app runs it until its reload.
         keepBuild(
-          form.contentId,
-          createDeviceFrameResolver(
-            { code, maps: detailed.maps, leadingLines: form.leadingLines },
-            projectDir,
-          ),
+          detailed.contentId,
+          createDeviceFrameResolver({ code: detailed.code, maps: detailed.maps }, projectDir),
         )
-        recordings?.keep(form)
+        if (form) {
+          keepBuild(
+            form.contentId,
+            createDeviceFrameResolver(
+              { code, maps: detailed.maps, leadingLines: form.leadingLines },
+              projectDir,
+            ),
+          )
+          recordings?.keep(form)
+        }
       }
+      deviceCount++
+      keptForms = plan.forms.length
+      const build = round.get(plan.forms[0]) as DeviceBuild
+      formBuilds = round
+      formOf = plan.formOf
       deviceBuild = build
       if (!announce) {
         return
@@ -1668,6 +1709,8 @@ export async function startDevServer(
             bytes,
             ...(pushOptions.keepSnapshot === true ? { keepSnapshot: true } : {}),
           }
+          // A pushed script is the one script of every session.
+          formBuilds = new Map()
           deviceBuild = build
           announceBuild(build, Date.now())
           return build

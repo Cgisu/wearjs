@@ -102,8 +102,12 @@ const stageApp = (work, app, starterAppJs) => {
  * Builds the inputs. `tools` holds the CLI's `buildDeviceBundleDetailed`,
  * `makeBootstrapJs`, `devTransportScript`, `starterAppJs`, `testRunConfig`,
  * `recordingForm` and `recorderScript`; `work` is an empty temporary folder.
+ * With `options.wearosForm` set to `stage1`, the runs of the Wear OS bootstrap
+ * evaluate the script a QuickJS Wear OS shell loads (not lowered), and the
+ * watchOS runs the lowered one.
  */
-function prepareRuns(tools, work) {
+function prepareRuns(tools, work, options = {}) {
+  const stage1 = options.wearosForm === 'stage1'
   const runs = []
   for (const app of APPS) {
     const { project, entry } = stageApp(work, app, tools.starterAppJs)
@@ -118,12 +122,24 @@ function prepareRuns(tools, work) {
     for (const bundle of BUNDLES) {
       const dev = bundle === 'dev'
       const built = tools.buildDeviceBundleDetailed(project, { dev, entry })
-      runs.push({ id: `${app.name}.${bundle}`, dev, scenario, config, bundle: built.code })
+      // The script of the Wear OS shell when it is not the lowered one.
+      const unlowered = stage1
+        ? tools.buildDeviceBundleDetailed(project, { dev, entry, form: 'stage1' })
+        : undefined
+      runs.push({
+        id: `${app.name}.${bundle}`,
+        dev,
+        scenario,
+        config,
+        bundle: built.code,
+        ...(unlowered ? { wearos: { bundle: unlowered.code } } : {}),
+      })
       // The recording form of the development bundle (wear dev --record):
       // the driver plays the shell, and the transcript ends with the
       // recording, which a replay in Node runs again (replay.js).
       if (dev) {
         const form = tools.recordingForm(built, project)
+        const unloweredForm = unlowered ? tools.recordingForm(unlowered, project) : undefined
         runs.push({
           id: `${app.name}.record`,
           dev,
@@ -131,6 +147,9 @@ function prepareRuns(tools, work) {
           config,
           bundle: form.code,
           replay: form.files['app.js'],
+          ...(unloweredForm
+            ? { wearos: { bundle: unloweredForm.code, replay: unloweredForm.files['app.js'] } }
+            : {}),
         })
       }
     }
@@ -152,6 +171,7 @@ function prepareRuns(tools, work) {
       watchos: tools.makeBootstrapJs('watchos'),
       wearos: tools.makeBootstrapJs('wearos'),
     },
+    wearosForm: stage1 ? 'stage1' : 'es5',
     runs,
   }
 }
@@ -173,7 +193,8 @@ function runFiles(prepared, platform) {
       ['config.js', run.config],
       ['scenario.js', run.scenario],
     )
-    out.push({ id: run.id, setup, app: [['bundle.js', run.bundle]] })
+    const own = platform === 'wearos' && run.wearos !== undefined ? run.wearos : run
+    out.push({ id: run.id, setup, app: [['bundle.js', own.bundle]] })
   }
   // The Date a recording installs, against what the engine's Date does.
   out.push({
@@ -230,8 +251,13 @@ const PLATFORMS = ['watchos', 'wearos']
  * for the bootstraps of all platforms unless a file for `platform` exists
  * (the app then behaves differently on each).
  */
-const expectedFile = (id, engine, platform) => {
+const expectedFile = (id, engine, platform, form = 'es5') => {
   if (id === 'facts') return path.join(HERE, 'expected', `facts.${engine}.json`)
+  // The script that is not lowered (`stage1`) has a transcript of its own where it differs.
+  if (form === 'stage1') {
+    const unlowered = path.join(HERE, 'expected', `${id}.${platform}.stage1.json`)
+    if (fs.existsSync(unlowered)) return unlowered
+  }
   const own = path.join(HERE, 'expected', `${id}.${platform}.json`)
   return fs.existsSync(own) ? own : path.join(HERE, 'expected', `${id}.json`)
 }
@@ -253,7 +279,12 @@ function writeRuns(dir, prepared, engine, platforms = PLATFORMS) {
       fs.writeFileSync(path.join(folder, 'order.txt'), `${order.join('\n')}\n`)
       // The harness lowers the time limit of an entry to this many milliseconds.
       if (run.limitMs) fs.writeFileSync(path.join(folder, 'limit-ms.txt'), `${run.limitMs}\n`)
-      const expected = expectedFile(run.id, engine, platform)
+      const expected = expectedFile(
+        run.id,
+        engine,
+        platform,
+        platform === 'wearos' ? prepared.wearosForm : 'es5',
+      )
       if (fs.existsSync(expected)) fs.copyFileSync(expected, path.join(folder, 'expected.json'))
     }
   }

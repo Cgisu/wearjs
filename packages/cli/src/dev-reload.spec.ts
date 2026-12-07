@@ -357,6 +357,54 @@ describe('the device bundle of the dev server', () => {
   )
 
   it(
+    'serves each session the script its shell loads, under one build id',
+    async () => {
+      const config = JSON.parse(fs.readFileSync(path.join(dir, 'wear.config.json'), 'utf8'))
+      config.wearos = { engine: 'quickjs' }
+      fs.writeFileSync(path.join(dir, 'wear.config.json'), JSON.stringify(config))
+      addPlatform(dir, 'watchos')
+      addPlatform(dir, 'wearos')
+      const running = await start()
+      const hello = async (platform: string): Promise<string> => {
+        const answer = await request(
+          running.port,
+          `/__wear/device/hello?token=${running.deviceToken}`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              clientId: `device-${platform}`,
+              platform,
+              protocolVersion: 1,
+              shell: projectShellFingerprint(dir, platform),
+            }),
+          },
+        )
+        return (JSON.parse(answer.body) as { sessionId: string }).sessionId
+      }
+      const watchos = await request(running.port, bundleUrl(running, await hello('watchos')))
+      const wearos = await request(running.port, bundleUrl(running, await hello('wearos')))
+      // The lowered script goes to watchOS, the one that is not lowered to Wear OS...
+      expect(watchos.body.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/\bclass\b|=>|`/)
+      expect(watchos.body).toContain('function Greeter(')
+      expect(wearos.body).toMatch(/Greeter = class/)
+      expect(wearos.body).toContain('=>')
+      // ...each with the content id its first line declares, under one build id.
+      expect(watchos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
+      expect(wearos.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('1')
+      expect(watchos.body.split('\n')[0]).not.toBe(wearos.body.split('\n')[0])
+      expect(running.deviceBundles.current()?.code).toBe(watchos.body)
+      // A later build replaces both.
+      edit(APP.replace("'world'", "'there'"))
+      await until(() => running.deviceBundles.current()?.id === '2', 'device build 2')
+      const again = await request(running.port, bundleUrl(running, await hello('wearos')))
+      expect(again.headers[BUNDLE_ID_HEADER.toLowerCase()]).toBe('2')
+      expect(again.body).toContain('there')
+      expect(again.body).toMatch(/Greeter = class/)
+    },
+    WAIT,
+  )
+
+  it(
     'builds it again after a source change and gives each build its own id',
     async () => {
       const running = await start()

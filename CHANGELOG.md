@@ -531,6 +531,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
   at 64 MB; Rhino is stopped above three quarters of the Java heap maximum.
   `scripts/conformance-project.mjs --engine quickjs` prepares the
   conformance runs as an instrumented test for a device or an emulator.
+- The device bundle has two forms. The Wear OS shell of a QuickJS project
+  loads esbuild's output as it is (stage 1, ES2017), without the lowering to
+  ES5, the helpers of the class transform and the class warnings, and its
+  release bundle is minified as ES2017; the watchOS shell and a Rhino shell
+  load the lowered script as before. `wear sync` builds the form of each
+  platform and checks the engines of all added platforms on one of them,
+  `wear sync --check` reads the same one, and `wear dev` builds each form
+  its added platforms need and gives a device session the script of its
+  platform under one build id. A development build of the stage 1 form has
+  the one source map of esbuild, so device errors and engine findings map to
+  `app/app.js` through it. The recorder names the engine in the header of a
+  recording (`engine` `quickjs`, `form` `stage1` for the script that is not
+  lowered); such a recording has no `app.stage1.js`, since its `app.js` is
+  that script, and `wear replay` reports `unlowered script` for it.
 - The VS Code extension has the commands `wear.js: Start Recording`,
   `Stop Recording`, `List Recordings`, `Replay Recording` and
   `Replay with Debugger…`. The last starts

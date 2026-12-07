@@ -1,0 +1,278 @@
+[
+  {
+    "render": 1,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "plain" } },
+  { "call": "Contract.fail" },
+  {
+    "failure": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "UNAVAILABLE",
+      "plugin": "Contract",
+      "method": "fail"
+    }
+  },
+  { "call": "Contract.unknownCode" },
+  {
+    "unknownCode": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INVALID_RESPONSE",
+      "plugin": "Contract",
+      "method": "unknownCode"
+    }
+  },
+  {
+    "devOnly": {
+      "wearError": true,
+      "error": true,
+      "name": "UnimplementedError",
+      "code": "NOT_IMPLEMENTED",
+      "unimplemented": true
+    }
+  },
+  { "incompatible": "bridge", "scriptVersion": "2" },
+  {
+    "mismatch": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INCOMPATIBLE_SHELL"
+    }
+  },
+  { "call": "Contract.never" },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge",
+      "bridge"
+    ]
+  },
+  { "timeoutBefore": 5 },
+  {
+    "timeout": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "TIMEOUT",
+      "plugin": "Contract",
+      "method": "never"
+    }
+  },
+  { "console": "error: [wear] timer callback: Error: thrown by a timer" },
+  { "devtools": ["bridge", "bridge", "bridge", "bridge", "error"] },
+  { "timers": ["a", "interval 1", "b", "c", "interval 2", "interval 3"] },
+  { "fetch": "GET https://api.example.com/item" },
+  { "fetch": "GET http://insecure.example.com/" },
+  { "fetch": "GET https://api.example.com/text" },
+  {
+    "fetch": {
+      "json": { "ok": true, "status": 200, "body": { "id": 7, "tags": ["a", "b"] } },
+      "refused": { "error": true, "message": "only https URLs are allowed" },
+      "invalid": { "name": "SyntaxError" }
+    }
+  },
+  { "allSettled": { "statuses": ["fulfilled", "rejected"], "value": "ok", "reason": "no" } },
+  { "call": "Contract.text" },
+  { "fetch": "GET https://api.example.com/text-body" },
+  { "textAnswer": { "same": true, "length": 21 } },
+  {
+    "textFetch": {
+      "same": true,
+      "codes": "34,39,92,10,13,8232,8233,97,0,98,60,47,115,99,114,105,112,116,62,55357,56832"
+    }
+  },
+  { "textEvent": { "same": true, "length": 21 } },
+  { "call": "Contract.textArgs" },
+  { "textArgs": { "same": true, "length": 41 } },
+  { "textConsole": true },
+  { "errorsAfterMissingFunctions": 0 },
+  { "console": "warn: level warn" },
+  { "console": "error: level error" },
+  {
+    "consoleLevels": ["debug: level debug", "level info", "warn: level warn", "error: level error"]
+  },
+  { "call": "Contract.malformed" },
+  {
+    "malformed": {
+      "wearError": true,
+      "error": true,
+      "name": "WearError",
+      "code": "INVALID_RESPONSE",
+      "plugin": "Contract",
+      "method": "malformed"
+    }
+  },
+  { "rendersBefore": 1 },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "count": "1" },
+  { "rendersAfterSame": 2 },
+  { "rendersAfterStale": 2 },
+  { "render": 3, "depth": 1, "canGoBack": true, "title": "Detail two", "nodes": ["metric"] },
+  {
+    "render": 4,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "render": 5, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  { "call": "Ui.saveSnapshot" },
+  { "restart": true },
+  { "call": "Ui.seedLevels" },
+  { "render": 1, "depth": 1, "canGoBack": true, "title": "Detail one", "nodes": ["metric"] },
+  {
+    "render": 2,
+    "depth": 0,
+    "canGoBack": false,
+    "title": "Contract",
+    "nodes": ["metric", "button", "button", "list"]
+  },
+  { "countAfterRestore": "1" },
+  {
+    "devtools": [
+      "hello",
+      "navigation",
+      "state",
+      "bridge",
+      "bridge",
+      "render",
+      "bridge",
+      "bridge",
+      "bridge",
+      "action",
+      "navigation",
+      "bridge",
+      "render",
+      "bridge"
+    ]
+  },
+  { "hello": { "protocolVersion": 1, "schemaVersion": 1, "platform": "string" } },
+  { "call": "Contract.echo" },
+  { "resolve": { "echoed": "plain" } },
+  { "devtools": ["bridge", "bridge", "bridge", "bridge", "bridge"] },
+  { "notFromTable": ["Contract.fail", "Contract.unknownCode"] },
+  {
+    "recording": [
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045000,\"zone\":0,\"seed\":-1601705229,\"restore\":null,\"form\":\"stage1\"}",
+      "{\"n\":0,\"clock\":[1767323045000,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"render\",\"Ui.render.1\",\"b7ff8e3b\"]]}",
+      "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.1\",\"u:\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":2,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"resolve\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"echo\",\"Contract.echo.2\",\"fe33f4d4\"]]}",
+      "{\"n\":3,\"enter\":[\"__wearNativeResponse\",\"s:Contract.echo.2\",\"s:{\\\"echoed\\\":\\\"plain\\\"}\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.3\",\"11030311\"]]}",
+      "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.3\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":5,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"failure\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"fail\",\"Contract.fail.4\",\"5465b825\"]]}",
+      "{\"n\":6,\"enter\":[\"__wearNativeResponse\",\"s:Contract.fail.4\",\"u:\",\"s:UNAVAILABLE\",\"s:Contract.fail failed: as asked\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.5\",\"dbfb96c1\"]]}",
+      "{\"n\":7,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.5\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":8,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"unknownCode\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"unknownCode\",\"Contract.unknownCode.6\",\"5465b825\"]]}",
+      "{\"n\":9,\"enter\":[\"__wearNativeResponse\",\"s:Contract.unknownCode.6\",\"u:\",\"s:NO_SUCH_CODE\",\"s:what\"],\"clock\":[1767323045000,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.7\",\"45ad81a4\"]]}",
+      "{\"n\":10,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.7\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":11,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"devOnly\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.8\",\"4fd31013\"]]}",
+      "{\"n\":12,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.8\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":13,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"mismatch\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"incompatible\",\"bridge\"],[\"bridge\",\"Contract\",\"report\",\"Contract.report.9\",\"b1334731\"]]}",
+      "{\"n\":14,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.9\",\"s:{}\"],\"clock\":[1767323045000,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":15,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"timeout\\\"}\"],\"clock\":[1767323045000,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,500,false],[\"bridge\",\"Contract\",\"never\",\"Contract.never.10\",\"5465b825\"]]}",
+      "{\"n\":16,\"enter\":[\"__wearTimerFire\",\"n:1\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":17,\"enter\":[\"__wearTimerFire\",\"n:2\"],\"clock\":[1767323045500,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",3,100,false],[\"bridge\",\"Contract\",\"report\",\"Contract.report.11\",\"a3ec683f\"]]}",
+      "{\"n\":18,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.11\",\"s:{}\"],\"clock\":[1767323045500,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":19,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"timers\\\"}\"],\"clock\":[1767323045500],\"random\":0,\"ops\":[[\"timer.set\",4,20,false],[\"timer.set\",5,10,false],[\"timer.set\",6,20,false],[\"timer.set\",7,15,true],[\"timer.set\",8,30,false],[\"timer.set\",9,100,false]]}",
+      "{\"n\":20,\"enter\":[\"__wearTimerFire\",\"n:5\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":21,\"enter\":[\"__wearTimerFire\",\"n:7\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":22,\"enter\":[\"__wearTimerFire\",\"n:4\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":23,\"enter\":[\"__wearTimerFire\",\"n:6\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":24,\"enter\":[\"__wearTimerFire\",\"n:8\"],\"clock\":[1767323045600],\"random\":0,\"ops\":[[\"console\",\"error\",\"9fab315d\"]],\"flags\":[\"error\"]}",
+      "{\"n\":25,\"enter\":[\"__wearTimerFire\",\"n:7\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":26,\"enter\":[\"__wearTimerFire\",\"n:7\"],\"clock\":[],\"random\":0,\"ops\":[[\"timer.clear\",7]]}",
+      "{\"n\":27,\"enter\":[\"__wearTimerFire\",\"n:3\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":28,\"enter\":[\"__wearTimerFire\",\"n:9\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[[\"timer.set\",10,100,false],[\"bridge\",\"Contract\",\"report\",\"Contract.report.12\",\"d6d06e3c\"]]}",
+      "{\"n\":29,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.12\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":30,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"fetch\\\"}\"],\"clock\":[1767323045600,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"fetch\",1,\"GET\",\"https://api.example.com/item\",\"658d51ea\"],[\"fetch\",2,\"GET\",\"http://insecure.example.com/\",\"658d51ea\"],[\"fetch\",3,\"GET\",\"https://api.example.com/text\",\"658d51ea\"]]}",
+      "{\"n\":31,\"enter\":[\"__wearFetchDone\",\"n:1\",\"n:200\",\"s:{\\\"id\\\":7,\\\"tags\\\":[\\\"a\\\",\\\"b\\\"]}\",\"s:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":32,\"enter\":[\"__wearFetchDone\",\"n:2\",\"n:0\",\"s:\",\"s:only https URLs are allowed\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":33,\"enter\":[\"__wearFetchDone\",\"n:3\",\"n:200\",\"s:not json\",\"s:\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.13\",\"ab35dc74\"]]}",
+      "{\"n\":34,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.13\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":35,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"allSettled\\\"}\"],\"clock\":[1767323045600,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.14\",\"55fe7222\"]]}",
+      "{\"n\":36,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.14\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":37,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"text\\\"}\"],\"clock\":[1767323045600,0,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"text\",\"Contract.text.15\",\"5465b825\"],[\"fetch\",4,\"GET\",\"https://api.example.com/text-body\",\"658d51ea\"]]}",
+      "{\"n\":38,\"enter\":[\"__wearNativeResponse\",\"s:Contract.text.15\",\"s:{\\\"text\\\":\\\"\\\\\\\"'\\\\\\\\\\\\n\\\\r\\u2028\\u2029a\\\\u0000b</script>\\ud83d\\ude00\\\"}\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.16\",\"4c6a8b95\"]]}",
+      "{\"n\":39,\"enter\":[\"__wearFetchDone\",\"n:4\",\"n:200\",\"s:\\\"'\\\\\\n\\r\\u2028\\u2029a\\u0000b</script>\\ud83d\\ude00\",\"s:\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.17\",\"3b35d4b2\"]]}",
+      "{\"n\":40,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.16\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":41,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.17\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":42,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:text\",\"s:{\\\"text\\\":\\\"\\\\\\\"'\\\\\\\\\\\\n\\\\r\\u2028\\u2029a\\\\u0000b</script>\\ud83d\\ude00\\\"}\"],\"clock\":[1767323045600,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.18\",\"06fc408f\"]]}",
+      "{\"n\":43,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.18\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":44,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"textOut\\\"}\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"textArgs\",\"Contract.textArgs.19\",\"d7a9e9ed\"],[\"console\",\"log\",\"c6fe8f8e\"]]}",
+      "{\"n\":45,\"enter\":[\"__wearNativeResponse\",\"s:Contract.textArgs.19\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":46,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"consoleLevels\\\"}\"],\"clock\":[1767323045600,0,0,0,0],\"random\":0,\"ops\":[[\"console\",\"debug\",\"d0fbb9c7\"],[\"console\",\"log\",\"1c0c88e3\"],[\"console\",\"warn\",\"69c45ba5\"],[\"console\",\"error\",\"86a426cd\"]]}",
+      "{\"n\":47,\"enter\":[\"__wearNativeEvent\",\"s:Contract\",\"s:run\",\"s:{\\\"case\\\":\\\"malformed\\\"}\"],\"clock\":[1767323045600,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"malformed\",\"Contract.malformed.20\",\"5465b825\"]]}",
+      "{\"n\":48,\"enter\":[\"__wearNativeResponse\",\"s:Contract.malformed.20\",\"s:{not json\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.21\",\"9538d3cc\"]]}",
+      "{\"n\":49,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.21\",\"s:{}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":50,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h1\\\",\\\"renderId\\\":1}\"],\"clock\":[1767323045600,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",11,0,false],[\"timer.clear\",11],[\"bridge\",\"Ui\",\"render\",\"Ui.render.22\",\"94f79205\"]]}",
+      "{\"n\":51,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.22\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":52,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h2\\\",\\\"renderId\\\":2}\"],\"clock\":[1767323045600,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",12,0,false],[\"timer.clear\",12]]}",
+      "{\"n\":53,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h1\\\",\\\"renderId\\\":999}\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[[\"timer.set\",13,0,false],[\"timer.clear\",13]]}",
+      "{\"n\":54,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h3\\\",\\\"renderId\\\":2,\\\"value\\\":\\\"two\\\"}\"],\"clock\":[1767323045600,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",14,0,false],[\"timer.clear\",14],[\"bridge\",\"Ui\",\"render\",\"Ui.render.23\",\"02e8948b\"]]}",
+      "{\"n\":55,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.23\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":56,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"__back\\\",\\\"renderId\\\":3}\"],\"clock\":[1767323045600,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",15,0,false],[\"timer.clear\",15],[\"bridge\",\"Ui\",\"render\",\"Ui.render.24\",\"246d8d6f\"]]}",
+      "{\"n\":57,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.24\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":58,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"h3\\\",\\\"renderId\\\":4,\\\"value\\\":\\\"one\\\"}\"],\"clock\":[1767323045600,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",16,0,false],[\"timer.clear\",16],[\"bridge\",\"Ui\",\"render\",\"Ui.render.25\",\"45a43909\"]]}",
+      "{\"n\":59,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.25\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":60,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"active\\\"}\"],\"clock\":[1767323045600],\"random\":0,\"ops\":[]}",
+      "{\"n\":61,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:lifecycle\",\"s:{\\\"phase\\\":\\\"background\\\"}\"],\"clock\":[1767323045600,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Ui\",\"saveSnapshot\",\"Ui.saveSnapshot.26\",\"3fb8aada\"]]}",
+      "{\"n\":62,\"enter\":[\"__wearNativeResponse\",\"s:Ui.saveSnapshot.26\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}"
+    ]
+  },
+  {
+    "recording": [
+      "{\"format\":1,\"platform\":\"wearos\",\"engine\":\"quickjs\",\"bundleId\":\"bundle\",\"startedAt\":1767323045600,\"zone\":0,\"seed\":11749833,\"restore\":{\"v\":1,\"state\":{\"count\":1,\"picked\":\"one\"},\"stack\":[{\"screenId\":\"home\",\"params\":{}},{\"screenId\":\"detail\",\"params\":{\"id\":\"one\"}}],\"maxAgeSeconds\":600},\"form\":\"stage1\"}",
+      "{\"n\":0,\"clock\":[1767323045600,0,0,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",1,100,false],[\"bridge\",\"Ui\",\"seedLevels\",\"Ui.seedLevels.1\",\"b5100411\"],[\"bridge\",\"Ui\",\"render\",\"Ui.render.2\",\"ed7eb52a\"]]}",
+      "{\"n\":1,\"enter\":[\"__wearNativeResponse\",\"s:Ui.seedLevels.1\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":2,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.2\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":3,\"enter\":[\"__wearNativeEvent\",\"s:Ui\",\"s:action\",\"s:{\\\"handlerId\\\":\\\"__back\\\",\\\"renderId\\\":2}\"],\"clock\":[1767323045600,0,0,0,0,0,0,0],\"random\":0,\"ops\":[[\"timer.set\",2,0,false],[\"timer.clear\",2],[\"bridge\",\"Ui\",\"render\",\"Ui.render.3\",\"6a36763c\"]]}",
+      "{\"n\":4,\"enter\":[\"__wearNativeResponse\",\"s:Ui.render.3\",\"u:\"],\"clock\":[1767323045600,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":5,\"enter\":[\"__wearTimerFire\",\"n:1\"],\"clock\":[],\"random\":0,\"ops\":[]}",
+      "{\"n\":6,\"enter\":[\"__wearDevtoolsCommand\",\"s:{\\\"type\\\":\\\"emitPluginEvent\\\",\\\"plugin\\\":\\\"Contract\\\",\\\"event\\\":\\\"run\\\",\\\"data\\\":{\\\"case\\\":\\\"resolve\\\"}}\"],\"clock\":[1767323045700,0,0],\"random\":0,\"ops\":[[\"timer.set\",3,100,false],[\"bridge\",\"Contract\",\"echo\",\"Contract.echo.4\",\"fe33f4d4\"]]}",
+      "{\"n\":7,\"enter\":[\"__wearNativeResponse\",\"s:Contract.echo.4\",\"s:{\\\"echoed\\\":\\\"plain\\\"}\"],\"clock\":[1767323045700,0,0,0],\"random\":0,\"ops\":[[\"bridge\",\"Contract\",\"report\",\"Contract.report.5\",\"11030311\"]]}",
+      "{\"n\":8,\"enter\":[\"__wearNativeResponse\",\"s:Contract.report.5\",\"s:{}\"],\"clock\":[1767323045700,0],\"random\":0,\"ops\":[]}",
+      "{\"n\":9,\"enter\":[\"__wearTimerFire\",\"n:3\"],\"clock\":[],\"random\":0,\"ops\":[]}"
+    ]
+  }
+]

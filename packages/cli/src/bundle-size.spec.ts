@@ -3,14 +3,17 @@ import * as os from 'os'
 import * as path from 'path'
 import * as zlib from 'zlib'
 import { buildDeviceBundle } from './commands/sync'
+import type { BundleForm } from './engine-facts'
 import { initProject } from './commands/init'
 
 /**
  * `size.bundle` of the performance guide (docs/guide/performance.md): the
- * bytes of the release bundle of an app, as `wear sync` writes it (bundled,
- * lowered to ES5, minified), against a limit for each app. A limit changes
- * in the commit that changes the number on purpose. `WEAR_SIZE_REPORT=1`
- * prints the sizes.
+ * bytes of the release bundle of an app, as `wear sync` writes it, against a
+ * limit for each app and each form of the script. The `es5` form is bundled,
+ * lowered to ES5 and minified (watchOS, and Wear OS with Rhino); the `stage1`
+ * form is bundled and minified without the lowering (Wear OS with QuickJS).
+ * A limit changes in the commit that changes the number on purpose.
+ * `WEAR_SIZE_REPORT=1` prints the sizes.
  */
 const root = path.resolve(__dirname, '../../..')
 
@@ -18,10 +21,17 @@ const root = path.resolve(__dirname, '../../..')
  * The release bundle of each app, in bytes, may not exceed this. Each limit is
  * the size of the bundle when the limit was set plus 20 %, at most 120 kB.
  */
-const BUDGETS: Record<string, number> = {
-  starter: 37_300,
-  workouts: 50_700,
-  tempo: 120 * 1024,
+const BUDGETS: Record<BundleForm, Record<string, number>> = {
+  es5: {
+    starter: 37_300,
+    workouts: 50_700,
+    tempo: 120 * 1024,
+  },
+  stage1: {
+    starter: 27_900,
+    workouts: 34_200,
+    tempo: 91_900,
+  },
 }
 
 const readManifest = (dir: string): Record<string, any> =>
@@ -109,18 +119,20 @@ afterAll(() => {
 })
 
 describe('the release bundle of', () => {
-  it.each([
-    ['starter', undefined],
-    ['workouts', 'workouts'],
-    ['tempo', 'tempo'],
-  ])('%s stays within its size limit', (name, example) => {
-    const bundle = buildDeviceBundle(project(example))
+  it.each(
+    (['es5', 'stage1'] as const).flatMap(form => [
+      ['starter', undefined, form],
+      ['workouts', 'workouts', form],
+      ['tempo', 'tempo', form],
+    ]) as [string, string | undefined, BundleForm][],
+  )('%s stays within its size limit (%s, %s)', (name, example, form) => {
+    const bundle = buildDeviceBundle(project(example), { form })
     const bytes = Buffer.byteLength(bundle)
     const gzip = zlib.gzipSync(bundle).length
     if (process.env.WEAR_SIZE_REPORT) {
-      process.stderr.write(`size.bundle ${name}: ${bytes} bytes, ${gzip} bytes gzip\n`)
+      process.stderr.write(`size.bundle ${name} ${form}: ${bytes} bytes, ${gzip} bytes gzip\n`)
     }
-    expect(bytes).toBeLessThanOrEqual(BUDGETS[name])
+    expect(bytes).toBeLessThanOrEqual(BUDGETS[form][name])
     expect(gzip).toBeLessThan(bytes)
   })
 })

@@ -62,6 +62,29 @@ export const platformEngine = (
 ): EngineName | undefined =>
   platform === 'wearos' ? wearosEngine(config) : PLATFORM_ENGINES[platform]
 
+/**
+ * The form of the script a shell loads. `es5` is esbuild's output lowered to
+ * ES5 by the TypeScript compiler (what Rhino can parse, and what the watchOS
+ * shell loads); `stage1` is esbuild's output (ES2017) as it is.
+ */
+export type BundleForm = 'es5' | 'stage1'
+
+/**
+ * The form of the script `platform`'s shell loads: the Wear OS shell of a
+ * QuickJS project (`wearos.engine`) loads `stage1`, every other shell `es5`.
+ */
+export const bundleFormOf = (platform: string, config?: Pick<WearConfig, 'wearos'>): BundleForm =>
+  platform === 'wearos' && wearosEngine(config) === 'quickjs' ? 'stage1' : 'es5'
+
+/** The forms of `platforms`, each once, `es5` first. */
+export const bundleFormsFor = (
+  platforms: readonly string[],
+  config?: Pick<WearConfig, 'wearos'>,
+): BundleForm[] => {
+  const forms = platforms.map(platform => bundleFormOf(platform, config))
+  return (['es5', 'stage1'] as const).filter(form => forms.includes(form))
+}
+
 /** The engines of `platforms`, each once; a platform without a known engine adds none. */
 export const enginesFor = (
   platforms: readonly string[],
@@ -171,8 +194,8 @@ export function regexpSyntaxOf(pattern: string): string[] {
 export interface EngineCheckMaps {
   /** esbuild's map: the esbuild output to the developer's source files. */
   bundle: string
-  /** The TypeScript lowering's map: the lowered text to the esbuild output. */
-  lowering: string
+  /** The TypeScript lowering's map: the lowered text to the esbuild output. Absent for the `stage1` form. */
+  lowering?: string
 }
 
 export interface EngineCheckOptions {
@@ -441,12 +464,13 @@ function locator(
   source: ts.SourceFile,
   maps: EngineCheckMaps | undefined,
 ): (node: ts.Node, message: string) => Omit<EngineFinding, 'level'> {
-  let parsed: { lowering: SourceMapIndex; bundle: SourceMapIndex } | null | undefined
-  const indexes = (): { lowering: SourceMapIndex; bundle: SourceMapIndex } | null => {
+  type Indexes = { lowering: SourceMapIndex | undefined; bundle: SourceMapIndex }
+  let parsed: Indexes | null | undefined
+  const indexes = (): Indexes | null => {
     if (parsed === undefined) {
-      const lowering = maps && parseSourceMap(maps.lowering)
+      const lowering = maps?.lowering === undefined ? undefined : parseSourceMap(maps.lowering)
       const bundle = maps && parseSourceMap(maps.bundle)
-      parsed = lowering && bundle ? { lowering, bundle } : null
+      parsed = bundle && (maps?.lowering === undefined || lowering) ? { lowering, bundle } : null
     }
     return parsed
   }
@@ -456,7 +480,9 @@ function locator(
     const position = source.getLineAndCharacterOfPosition(start)
     const found = indexes()
     if (found !== null) {
-      const step = found.lowering.lookup(position.line + 1, position.character + 1)
+      const step = found.lowering
+        ? found.lowering.lookup(position.line + 1, position.character + 1)
+        : { line: position.line + 1, column: position.character + 1 }
       const original = step && found.bundle.lookup(step.line, step.column)
       if (original) {
         return {

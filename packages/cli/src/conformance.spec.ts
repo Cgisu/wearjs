@@ -6,7 +6,7 @@ import * as vm from 'vm'
 import { failureAnswer, type FailureTable } from '@wearjs/core'
 import { buildDeviceBundleDetailed } from './commands/sync'
 import { starterAppJs } from './commands/init'
-import { ENGINE_FACTS, PLATFORM_ENGINES, type EngineFact, type EngineName } from './engine-facts'
+import { ENGINE_FACTS, type EngineFact, type EngineName } from './engine-facts'
 import { recorderScript, recordingForm } from './commands/dev-record'
 import { devTransportScript } from './platforms/dev-transport-script'
 import { makeBootstrapJs } from './platforms/shell-bootstrap'
@@ -55,6 +55,12 @@ const readExpected = (id: string, engine: EngineName): Record<string, unknown>[]
 
 const ENGINES: EngineName[] = ['quickjs', 'rhino']
 
+/** The engine each platform's runs are cut down to in Node: the lowered script on QuickJS (watchOS) and on Rhino (Wear OS). */
+const ORACLE_ENGINES: Record<'watchos' | 'wearos', EngineName> = {
+  watchos: 'quickjs',
+  wearos: 'rhino',
+}
+
 /**
  * Values of the semantics fixture that an engine computes differently from
  * Node, by entry: the engine's value, and why. A difference that is not
@@ -80,6 +86,9 @@ describe('engine conformance in Node', () => {
   const results = new Map<string, RunResult>()
   // The app.js a recording stores, by the id of its record run.
   const replayApps = new Map<string, string>()
+  // The same for the script of a QuickJS Wear OS shell, which is not lowered.
+  const replayAppsStage1 = new Map<string, string>()
+  let stage1Inputs: RunInput[]
 
   beforeAll(() => {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-conformance-'))
@@ -87,11 +96,23 @@ describe('engine conformance in Node', () => {
     for (const run of prepared.runs as { id: string; replay?: string }[]) {
       if (run.replay !== undefined) replayApps.set(run.id, run.replay)
     }
+    // The Wear OS runs of a QuickJS project: the script is not lowered.
+    const unlowered = prepareRuns(tools, path.join(work, 'stage1'), { wearosForm: 'stage1' })
+    for (const run of unlowered.runs as { id: string; wearos?: { replay?: string } }[]) {
+      if (run.wearos?.replay !== undefined) replayAppsStage1.set(run.id, run.wearos.replay)
+    }
+    stage1Inputs = runFiles(unlowered, 'wearos').map((run: RunInput) => ({
+      ...run,
+      engine: 'quickjs' as const,
+    }))
+    for (const input of stage1Inputs.filter(run => run.limitMs === undefined)) {
+      results.set(`${input.id} wearos-stage1`, runInNode(input))
+    }
     // Each run lacks in Node what the engine of its platform lacks.
     const withEngine = (platform: 'watchos' | 'wearos'): RunInput[] =>
       runFiles(prepared, platform).map((run: RunInput) => ({
         ...run,
-        engine: PLATFORM_ENGINES[platform],
+        engine: ORACLE_ENGINES[platform],
       }))
     inputs = { watchos: withEngine('watchos'), wearos: withEngine('wearos') }
     for (const platform of ['watchos', 'wearos'] as const) {
@@ -146,6 +167,62 @@ describe('engine conformance in Node', () => {
           transcript: JSON.parse(stored),
         })
       }
+    },
+  )
+
+  // The Wear OS shell of a QuickJS project loads the script before the ES5
+  // lowering. Its transcript is the stored one of the Wear OS bootstrap,
+  // except where it differs: `<id>.wearos.stage1.json` then holds it.
+  it.each(appRuns)(
+    '%s: the transcript of the Wear OS script that is not lowered equals the stored one (UPDATE_REFERENCE=1 rewrites it)',
+    async id => {
+      const result = results.get(`${id} wearos-stage1`)!
+      expect({ outcome: result.status === 'done' ? 'done' : result.text }).toEqual({
+        outcome: 'done',
+      })
+      expect(result.errors).toEqual([])
+      if (process.env.UPDATE_REFERENCE === '1') {
+        const own = path.join(
+          path.dirname(expectedFile(id, 'quickjs', 'wearos')),
+          `${id}.wearos.stage1.json`,
+        )
+        fs.rmSync(own, { force: true })
+        if (result.text !== results.get(`${id} wearos`)!.text) await writeExpected(own, result.text)
+      }
+      const stored = fs.readFileSync(expectedFile(id, 'quickjs', 'wearos', 'stage1'), 'utf8')
+      expect(JSON.parse(result.text)).toEqual(JSON.parse(stored))
+    },
+  )
+
+  it.each(recordRuns)(
+    '%s: the stored recording of the Wear OS script that is not lowered replays in Node without a difference',
+    id => {
+      const stored = JSON.parse(
+        fs.readFileSync(expectedFile(id, 'quickjs', 'wearos', 'stage1'), 'utf8'),
+      ) as Record<string, unknown>[]
+      const segments = stored
+        .filter(entry => 'recording' in entry)
+        .map(entry => entry.recording as string[])
+      expect(segments.length > 0).toBe(true)
+      segments.forEach((texts, segment) => {
+        const [header, ...records] = texts.map(text => JSON.parse(text) as unknown)
+        expect(header).toMatchObject({ platform: 'wearos', engine: 'quickjs', form: 'stage1' })
+        const result = replayRecording({
+          name: `${id}.wearos.stage1.${segment}`,
+          dir: '',
+          header: header as RecordingHeader,
+          records: records as RecordLine[],
+          bootstrap: makeBootstrapJs('wearos'),
+          app: replayAppsStage1.get(id)!,
+        })
+        expect({ segment, ...result }).toEqual({
+          segment,
+          entries: records.length,
+          stopped: null,
+          until: null,
+          differences: [],
+        })
+      })
     },
   )
 

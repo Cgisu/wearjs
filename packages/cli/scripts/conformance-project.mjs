@@ -93,7 +93,12 @@ try {
       force: true,
     })
   }
-  const prepared = inputs.prepareRuns(tools, work)
+  // A QuickJS Wear OS shell loads the script that is not lowered.
+  const prepared = inputs.prepareRuns(
+    tools,
+    work,
+    engine === 'quickjs' ? { wearosForm: 'stage1' } : {},
+  )
   let runs
   if (engine === 'rhino') {
     runs = path.join(app, 'src', 'test', 'resources', 'conformance')
@@ -101,7 +106,8 @@ try {
     inputs.writeRuns(runs, prepared, 'rhino', ['wearos'])
   } else {
     runs = path.join(app, 'src', 'androidTest', 'assets', 'conformance')
-    // QuickJS runs with the bootstrap of each platform, as the conformance
+    // QuickJS runs with the bootstrap of each platform (the Wear OS runs with
+    // the script that is not lowered), as the conformance
     // spec on the Mac does, and the memory run.
     inputs.writeRuns(runs, prepared, 'quickjs')
     inputs.writeMemoryRun(path.join(runs, 'memory', 'memory'), prepared)

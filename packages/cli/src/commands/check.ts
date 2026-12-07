@@ -2,9 +2,9 @@ import * as fs from 'fs'
 import * as path from 'path'
 import type { Message } from 'esbuild'
 import { CONFIG_FILE } from '../config'
-import type { EngineFinding, EngineName } from '../engine-facts'
+import type { BundleForm, EngineFinding, EngineName } from '../engine-facts'
 import { lockIsStale, LOCK_FILE } from '../plugins/lock'
-import { buildDeviceBundleDetailed, projectEngineCheck } from './sync'
+import { buildDeviceBundleDetailed, projectBundlePlan, projectEngineCheck } from './sync'
 import type { DeviceBundleBuild } from './sync'
 
 /**
@@ -83,6 +83,7 @@ export type BundleBuilder = (
   projectDir: string,
   options: {
     dev?: boolean
+    form?: BundleForm
     engines?: readonly EngineName[]
     labels?: Partial<Record<EngineName, string>>
   },
@@ -127,6 +128,7 @@ export function checkBundle(
   try {
     const result = build(projectDir, {
       dev: options.dev,
+      form: projectBundlePlan(projectDir).checkForm,
       ...projectEngineCheck(projectDir),
     })
     const engine = result.engine ?? []

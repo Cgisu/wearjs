@@ -16,6 +16,7 @@ import {
   describeEntry,
   describeOp,
   firstErrorEntry,
+  isUnloweredRecording,
   readRecording,
   replayExitCode,
   replayRecording,
@@ -159,6 +160,53 @@ describe('a replay of a recording', () => {
     ])
     expect(() => replayRecording({ ...base, stage1: undefined }, { unlowered: true })).toThrow(
       '2026-12-04-0905-apple-watch has no app.stage1.js; --unlowered needs a recording that wear dev --record wrote.',
+    )
+  })
+
+  it('replays the recording of a script that was not lowered (QuickJS on Wear OS) as it is', () => {
+    const built = buildDeviceBundleDetailed(project, {
+      dev: true,
+      entry: path.join(project, 'app', 'app.js'),
+      form: 'stage1',
+    })
+    const form = recordingForm(built, project)
+    expect(form.files['app.stage1.js']).toBeUndefined()
+    const recorded = runInNode({
+      id: 'starter.record.stage1',
+      engine: 'quickjs',
+      setup: [
+        ['bootstrap.js', makeBootstrapJs('wearos')],
+        ['transport.js', devTransportScript],
+        ['trace.js', fs.readFileSync(path.join(TESTING, 'trace.js'), 'utf8')],
+        ['driver.js', fs.readFileSync(path.join(TESTING, 'driver.js'), 'utf8')],
+        ['config.js', `__conformanceConfig(${JSON.stringify(testRunConfig(project))})\n`],
+        ['scenario.js', fs.readFileSync(path.join(CONFORMANCE, 'scenarios', 'starter.js'), 'utf8')],
+      ],
+      app: [['bundle.js', form.code]],
+    })
+    expect(recorded.status === 'done' ? 'done' : recorded.text).toBe('done')
+    const [texts] = (JSON.parse(recorded.text) as Record<string, unknown>[])
+      .filter(entry => 'recording' in entry)
+      .map(entry => entry.recording as string[])
+    const [header, ...records] = texts.map(text => JSON.parse(text) as unknown)
+    expect(header).toMatchObject({ platform: 'wearos', engine: 'quickjs', form: 'stage1' })
+    const recording: Recording = {
+      name: '2026-12-07-0905-wear-os',
+      dir: '',
+      header: header as RecordingHeader,
+      records: records as RecordLine[],
+      bootstrap: makeBootstrapJs('wearos'),
+      app: form.files['app.js'],
+    }
+    expect(isUnloweredRecording(recording)).toBe(true)
+    expect(isUnloweredRecording(base)).toBe(false)
+    const result = replayRecording(recording)
+    expect(result).toMatchObject({ stopped: null, differences: [] })
+    // --unlowered runs the same script, since app.js is the one before the lowering.
+    const again = replayRecording(recording, { unlowered: true })
+    expect(again).toEqual(result)
+    expect(replayReport(recording, result)[0]).toBe(
+      `replay of 2026-12-07-0905-wear-os (quickjs, ${recording.records.length} entries, unlowered script)`,
     )
   })
 

@@ -243,9 +243,13 @@ function mapForDebugger(text: string | undefined, projectDir: string): object | 
   return { ...map, sources }
 }
 
+/** Whether the script the watch ran was not lowered (QuickJS on Wear OS): its `app.js` is the bundler's output. */
+export const isUnloweredRecording = (recording: Recording): boolean =>
+  recording.header.form === 'stage1'
+
 /** The script of `recording` that runs: the lowered one, or with `unlowered` the bundler's output before the lowering. */
 const scriptOf = (recording: Recording, unlowered: boolean): { name: string; code: string } => {
-  if (!unlowered) return { name: 'app.js', code: recording.app }
+  if (!unlowered || isUnloweredRecording(recording)) return { name: 'app.js', code: recording.app }
   if (recording.stage1 === undefined) {
     throw new Error(
       `${recording.name} has no app.stage1.js; --unlowered needs a recording that wear dev --record wrote.`,
@@ -315,7 +319,7 @@ export function replayRecording(
             appWithMap(
               script,
               // The stage-one script carries its own map; the lowered one has the composed map beside it.
-              options.unlowered === true ? extractInlineSourceMap(script.code) : recording.map,
+              script.name === 'app.stage1.js' ? extractInlineSourceMap(script.code) : recording.map,
               debug.projectDir,
             ),
           ],
@@ -576,7 +580,7 @@ export function replayReport(
 ): string[] {
   const entries = recording.records.filter(record => !('gap' in record)).length
   const lines = [
-    `replay of ${recording.name} (${recording.header.engine}, ${entries} entr${entries === 1 ? 'y' : 'ies'}, ${options.unlowered ? 'unlowered' : 'lowered'} script)`,
+    `replay of ${recording.name} (${recording.header.engine}, ${entries} entr${entries === 1 ? 'y' : 'ies'}, ${options.unlowered || isUnloweredRecording(recording) ? 'unlowered' : 'lowered'} script)`,
   ]
   for (const difference of result.differences) {
     const [first, ...rest] = differenceLines(difference, recording)

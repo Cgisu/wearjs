@@ -2,7 +2,7 @@
 
 A scenario drives the app as a shell does, without a watch: it sends taps, row selections, native events and lifecycle phases, answers the app's plugin calls and requests from tables, moves the clock, and reads what the app drew. A scenario runs from a scenario file with `wear test`, or from a test of your own with `launch()` of `@wearjs/testing/node`.
 
-The app that runs is its device bundle, lowered to ES5 as `wear sync --dev` builds it. It is evaluated after the platform's `bootstrap.js`, in a Node context that lacks what the platform's engine lacks ([What the watch engines support](engines.md)).
+The app that runs is its device bundle as `wear sync --dev` builds it for the platform: lowered to ES5, except for Wear OS with QuickJS, whose script is not lowered. It is evaluated after the platform's `bootstrap.js`, in a Node context that lacks what the platform's engine lacks ([What the watch engines support](engines.md)).
 
 `@wearjs/testing` is a development dependency of the project, at the version of the CLI:
 
@@ -232,7 +232,7 @@ The exit code is 1 when a scenario fails, and when the project has no scenario f
 
 ## What a run on Node shows
 
-A run shows the app's logic against the bridge as the shells speak it, on the lowered script the watches run, with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `findLast` fails a Wear OS run. `Symbol.asyncIterator` is the exception: the language does not let a script remove it, so it stays on a Wear OS run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. A run on Node does not cover the native side; the shells' interaction tests do.
+A run shows the app's logic against the bridge as the shells speak it, on the script the platform's shell loads (lowered to ES5, except for Wear OS with QuickJS), with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `findLast` fails a Wear OS run. `Symbol.asyncIterator` is the exception: the language does not let a script remove it, so it stays on a Wear OS run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. A run on Node does not cover the native side; the shells' interaction tests do.
 
 ## In a watch engine
 

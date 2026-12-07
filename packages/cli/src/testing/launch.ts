@@ -199,7 +199,7 @@ export function launchApp(definition: object, options: LaunchOptions = {}): Laun
   const run = new NodeRun({
     id: 'launch',
     setup: setupFiles(project, platform),
-    app: [appBundle(project, options.bundle ?? 'dev', engine)],
+    app: [appBundle(project, options.bundle ?? 'dev', engine, platform)],
     engine,
     define: context => {
       ;(context as { __scenario: (definition: object) => void }).__scenario({

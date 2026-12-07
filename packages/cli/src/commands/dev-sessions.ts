@@ -779,8 +779,8 @@ export interface RelayContext {
   onEvent?: RegistryOptions['onEvent']
   /** Called for every record of a recording a session posted; see `RegistryOptions.onRecord`. */
   onRecord?: RegistryOptions['onRecord']
-  /** The current device bundle, when the server keeps one. */
-  bundle?: () => { id: string; code: string } | undefined
+  /** The current device bundle for a session (its platform's form of the script), when the server keeps one. */
+  bundle?: (sessionId: string) => { id: string; code: string } | undefined
   /** Hosts a browser page may use (`127.0.0.1:<port>` and friends). */
   allowedHosts: () => ReadonlySet<string>
   port: () => number
@@ -956,7 +956,7 @@ export function createRelay(context: RelayContext, options: RelayOptions = {}): 
       }
 
       if (route === DEVICE_ROUTE.bundle) {
-        const bundle = context.bundle?.()
+        const bundle = context.bundle?.(id)
         if (!bundle) {
           fail(res, 404, 'no-device-bundle')
           return
