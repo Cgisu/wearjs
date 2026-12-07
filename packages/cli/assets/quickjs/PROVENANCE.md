@@ -14,6 +14,12 @@
   extensions and `libbf` were removed upstream in the 2025-04-26 release,
   so `CONFIG_BIGNUM` is no longer set.
 
+Known report of the undefined-behaviour sanitizer, in the release as
+published and left as released: `quickjs.c:35432`, "left shift of 168 by 24
+places cannot be represented in type 'int'", once per process. The `M4` macro
+(line 33762) shifts its fourth opcode, an `int`, left by 24 bits, and
+`resolve_labels` uses it in the simplification of `typeof` tests.
+
 These files are copied verbatim into generated watchOS projects under
 `Vendor/quickjs/` by `wear add watchos` and `wear sync`. The project compiles
 `quickjs.c` through the shell's `Sources/WearQuickJS.c`
