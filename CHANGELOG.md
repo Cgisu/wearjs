@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- `@wearjs/devtools` lists `vue` as an optional peer dependency (`^3.5.0`)
+  instead of a dependency. A project that installs `@wearjs/cli` no longer
+  installs Vue: the CLI loads `@wearjs/devtools/devtools.js`, which bundles
+  it. Migration: a project that imports the main entry, `@wearjs/devtools`,
+  adds `vue` to its own dependencies; `/model`, `/host` and `devtools.js`
+  need no Vue.
 - Node.js 22 is the minimum: every package declares `engines.node` as `>=22`
   (it was `>=20`; Node 20 reached end of life on 2026-04-30), `wear doctor`
   marks an older Node.js as missing, and CI runs on Node 22 and 24.

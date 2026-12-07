@@ -21,6 +21,13 @@ panel and an editor webview.
 
 The model needs neither Vue nor a DOM and runs in Node.
 
+## Vue
+
+`vue` is an optional peer dependency (`^3.5.0`). Only a project that imports the
+main entry, `@wearjs/devtools`, installs it. `devtools.js` carries its own copy
+of Vue, and `/model` and `/host` do not import Vue, so installing the package
+for those, or for the CLI that serves `devtools.js`, adds no Vue.
+
 ## Mounting
 
 ```html
