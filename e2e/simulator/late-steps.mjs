@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, sleep } from '../lib/env.mjs'
-import { startDevTarget } from '../emulator/lib/project.mjs'
+import { sendDisplay, startDevTarget } from '../emulator/lib/project.mjs'
 import { bundleOf, printed, projects, skipStep, startApp, waitForPrinted } from './lib/probe.mjs'
 
 const STARTER = '1 starter app: wear run watchos'
@@ -315,6 +315,71 @@ export const LATE_STEPS = [
           `${name}: ${records.length} entries from the simulator`,
           `replay under Node: ${closing[0]}`,
           `as a scenario: ${wrote[1]} action${wrote[1] === '1' ? '' : 's'}, none left as a comment; wear test passes`,
+        ]
+      } catch (error) {
+        throw withOutput(error, dev)
+      } finally {
+        await dev.stop()
+      }
+    },
+  },
+  {
+    // The step dims the screen through the development channel's display
+    // instruction, which sets the reduced luminance and the privacy redaction
+    // the system sets, and sends the events.
+    name: '25 always-on: the development channel dims the screen with the hints applied, and turns it on',
+    needs: [STARTER],
+    run: async context => {
+      const { agent, runner } = context
+      const project = projects.starter
+      const bundleId = bundleOf(project)
+      const original = fs.readFileSync(project.appFile, 'utf8')
+      runner.cleanup(() => fs.writeFileSync(project.appFile, original))
+      fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
+      const dev = await startDevTarget(project, ['--embed'], 'watchos')
+      runner.cleanup(() => dev.stop())
+      try {
+        await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
+        await agent.target(bundleId)
+        await agent.activate()
+        await agent.waitForText(/Screen on/, 'the app on screen', 40_000)
+        const before = await agent.screenText()
+        if (!/5:12/.test(before) || !/Balance 1200/.test(before))
+          throw new Error(`the values before dimming: ${before}`)
+        await agent.screenshot(path.join(context.scratch, 'always-on-on.png'))
+        await sendDisplay(dev, 'dimmed')
+        // The render of onDim says how often the screen is drawn; the app's
+        // console does not reach the server's output on the simulator.
+        let seen = ''
+        const dimmed = await context
+          .waitFor(
+            async () => {
+              seen = await agent.screenText()
+              return /Screen dimmed \w+/.test(seen) &&
+                !/5:12/.test(seen) &&
+                !/Balance 1200/.test(seen)
+                ? seen
+                : null
+            },
+            'the render of onDim, with the hints applied',
+            { timeout: 20_000, interval: 1000 },
+          )
+          .catch(error => {
+            throw new Error(
+              `${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}`,
+            )
+          })
+        const dim = /Screen dimmed (\w+)/.exec(dimmed)
+        await agent.screenshot(path.join(context.scratch, 'always-on-dimmed.png'))
+        await sendDisplay(dev, 'on')
+        await agent.waitForText(/Screen on/, 'the render of onWake', 20_000)
+        const after = await agent.screenText()
+        if (!/5:12/.test(after) || !/Balance 1200/.test(after))
+          throw new Error(`the values after the screen came on: ${after}`)
+        return [
+          `onDim: updates=${dim[1]}`,
+          `dimmed: the value ${/--/.test(dimmed) ? 'read as "--"' : 'redacted'}, the hidden text gone`,
+          'onWake: the values back',
         ]
       } catch (error) {
         throw withOutput(error, dev)

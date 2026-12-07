@@ -7,6 +7,35 @@ import { ACTIVITY, launch, openProbe, projects, readNumber } from './lib/probe.m
 
 const PROBE = 'probe app: wear add wearos, wear run wearos'
 
+/** A screenshot of the emulator's screen, saved in the run's scratch folder. */
+function screenshot(context, name) {
+  context.device.shell('screencap -p /sdcard/wear-screenshot.png')
+  context.device.adb(['pull', '/sdcard/wear-screenshot.png', path.join(context.scratch, name)])
+  context.device.shell('rm /sdcard/wear-screenshot.png', { allowFail: true })
+}
+
+/**
+ * The settings that let `KEYCODE_SLEEP` put the screen into ambient mode: the
+ * always-on display turned on (the global setting `ambient_enabled`), and no
+ * stay-on, which keeps the screen interactive. Returns the undo.
+ */
+const ALWAYS_ON_SETTING = { namespace: 'global', key: 'ambient_enabled' }
+function allowAmbient(device) {
+  const { namespace, key } = ALWAYS_ON_SETTING
+  const found = device.shell(`settings get ${namespace} ${key}`).trim()
+  device.shell(`settings put ${namespace} ${key} 1`)
+  device.shell('svc power stayon false')
+  return () => {
+    if (found === 'null') {
+      device.shell(`settings delete ${namespace} ${key}`, { allowFail: true })
+    } else {
+      device.shell(`settings put ${namespace} ${key} ${found}`, { allowFail: true })
+    }
+    device.shell('svc power stayon true', { allowFail: true })
+    device.wake()
+  }
+}
+
 const app = () => projects.probe.applicationId
 
 /** Total PSS in kB from `dumpsys meminfo`. */
@@ -452,6 +481,96 @@ export const LATE_STEPS = [
         ]
       } finally {
         await dev.stop()
+      }
+    },
+  },
+  {
+    name: '25 always-on: the screen dims in ambient mode with the hints applied, and wakes',
+    run: async context => {
+      const { device, createProject, wear, launch, runner } = context
+      const applicationId = 'com.example.weardim'
+      device.adb(['uninstall', applicationId], { allowFail: true })
+      const project = createProject('dim', { appName: 'Dim Watch', appId: applicationId })
+      fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
+      const configFile = path.join(project.dir, 'wear.config.json')
+      const config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
+      config.display = { alwaysOn: true }
+      fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n')
+      if (!project.reused) wear(project.dir, ['add', 'wearos'])
+      const restore = allowAmbient(device)
+      runner.cleanup(restore)
+      const since = device.now()
+      launch(project)
+      try {
+        const manifest = fs.readFileSync(
+          path.join(project.dir, 'platforms/wearos/app/src/main/AndroidManifest.xml'),
+          'utf8',
+        )
+        if (!manifest.includes('android.permission.WAKE_LOCK'))
+          throw new Error('the manifest does not declare WAKE_LOCK')
+        await device.waitForText(/Screen on/, 'the app on screen', 40_000)
+        const before = await device.screenText()
+        if (!/5:12/.test(before) || !/Balance 1200/.test(before))
+          throw new Error(`the values before dimming: ${before}`)
+        screenshot(context, 'always-on-on.png')
+        device.key('KEYCODE_SLEEP')
+        const dim = await context.waitFor(
+          () =>
+            /\[dim\] onDim (\w+) burnIn=(\w+) lowBit=(\w+) phase=(\w+)/.exec(device.logcat(since)),
+          'onDim in logcat',
+          { timeout: 20_000, interval: 500 },
+        )
+        // The hints apply in the frame the screen dims in, before the script's render.
+        const hinted = await context.waitFor(
+          async () => {
+            const text = await device.screenText()
+            return /--/.test(text) && !/5:12/.test(text) && !/Balance 1200/.test(text) ? text : null
+          },
+          'the placeholder and the hidden text',
+          { timeout: 10_000, interval: 500 },
+        )
+        const heldFirst = /Screen on/.test(hinted)
+        // The render made in onDim is drawn at once, not at the next ambient update.
+        const started = Date.now()
+        // Read without waitForText, which wakes the screen before each read.
+        let seen = ''
+        await context
+          .waitFor(
+            async () => {
+              seen = await device.screenText()
+              return /Screen dimmed/.test(seen) ? seen : null
+            },
+            'the render of onDim, drawn while dimmed',
+            { timeout: 20_000, interval: 500 },
+          )
+          .catch(error => {
+            throw new Error(
+              `${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}`,
+            )
+          })
+        const drawnAfter = Math.round((Date.now() - started) / 1000)
+        screenshot(context, 'always-on-dimmed.png')
+        if (!device.pid(applicationId)) throw new Error('the app is not running while dimmed')
+        device.key('KEYCODE_WAKEUP')
+        const wake = await context.waitFor(
+          () => /\[dim\] onWake phase=(\w+)/.exec(device.logcat(since)),
+          'onWake in logcat',
+          { timeout: 20_000, interval: 500 },
+        )
+        await device.waitForText(/Screen on/, 'the screen on again', 20_000)
+        const after = await device.screenText()
+        if (!/5:12/.test(after) || !/Balance 1200/.test(after))
+          throw new Error(`the values after waking: ${after}`)
+        return [
+          'manifest: WAKE_LOCK',
+          `onDim: updates=${dim[1]} burnIn=${dim[2]} lowBit=${dim[3]} phase=${dim[4]}`,
+          `dimmed frame: "--" drawn, the hidden text gone${heldFirst ? ', the earlier render held' : ''}`,
+          `the render of onDim drawn about ${drawnAfter} s after the hints`,
+          `onWake: phase=${wake[1]}, the values back`,
+        ]
+      } finally {
+        restore()
+        device.adb(['uninstall', applicationId], { allowFail: true })
       }
     },
   },

@@ -190,6 +190,7 @@ export default [
         URL: 'readonly',
         URLSearchParams: 'readonly',
         fetch: 'readonly',
+        AbortController: 'readonly',
         WebSocket: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
@@ -198,7 +199,11 @@ export default [
   },
   {
     // The apps of the Wear OS emulator check: each is bundled by `wear sync`.
-    files: ['e2e/emulator/probe-app/**/*.js', 'e2e/emulator/mismatch-app/**/*.js'],
+    files: [
+      'e2e/emulator/probe-app/**/*.js',
+      'e2e/emulator/mismatch-app/**/*.js',
+      'e2e/emulator/dim-app/**/*.js',
+    ],
     languageOptions: {
       sourceType: 'module',
       globals: {

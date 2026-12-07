@@ -183,6 +183,55 @@ export function gradle(project, tasks, serial) {
 }
 
 /** `wear dev --target <target>` in the project, reading what it prints. */
+/**
+ * Dim the screen of the app a `wear dev --embed` session runs, or turn it on
+ * again, as the inspector's Dim does: the development channel's `display`
+ * instruction, posted with the tools token to the one device session the
+ * server lists. Returns the session id.
+ */
+export async function sendDisplay(dev, state) {
+  const line = /^tools: (http:\/\/127\.0\.0\.1:\d+) (\S+)$/m.exec(dev.output)
+  if (!line) throw new Error('wear dev printed no tools line: run it with --embed')
+  const [, base, token] = line
+  const controller = new AbortController()
+  let id
+  try {
+    const stream = await fetch(`${base}/__wear/events?token=${token}`, {
+      signal: controller.signal,
+    })
+    const reader = stream.body.getReader()
+    let text = ''
+    const deadline = Date.now() + 15_000
+    while (id === undefined && Date.now() < deadline) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += Buffer.from(value).toString('utf8')
+      for (const match of text.matchAll(/^data: (.*)$/gm)) {
+        try {
+          const data = JSON.parse(match[1])
+          if (data.type === 'sessions' && data.sessions.length > 0) id = data.sessions[0].id
+        } catch {
+          // A line still arriving.
+        }
+      }
+    }
+  } finally {
+    controller.abort()
+  }
+  if (id === undefined) throw new Error('the dev server lists no device session')
+  const sent = await fetch(
+    `${base}/__wear/sessions/commands?session=${encodeURIComponent(id)}&token=${token}`,
+    {
+      method: 'POST',
+      // The server takes a tools command only with the Origin of its own page.
+      headers: { 'content-type': 'application/json', origin: base },
+      body: JSON.stringify({ channel: 'display', state }),
+    },
+  )
+  if (sent.status !== 204) throw new Error(`the display instruction was refused: ${sent.status}`)
+  return id
+}
+
 export async function startDevTarget(project, args = [], target = 'wearos') {
   const child = spawn(
     process.execPath,
