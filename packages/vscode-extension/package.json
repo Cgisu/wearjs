@@ -163,6 +163,11 @@
         "category": "wear.js"
       },
       {
+        "command": "wear.writeScenario",
+        "title": "Write as Scenario…",
+        "category": "wear.js"
+      },
+      {
         "command": "wear.stopPreview",
         "title": "Stop Preview",
         "category": "wear.js"
@@ -325,6 +330,10 @@
         },
         {
           "command": "wear.replayWithDebugger",
+          "when": "wear.state == ready"
+        },
+        {
+          "command": "wear.writeScenario",
           "when": "wear.state == ready"
         },
         {

@@ -110,6 +110,7 @@ import {
   recordingBody,
   recordingDetail,
   replayCommand,
+  scenarioCommand,
   ReplayDebugSession,
 } from './recording'
 import type { BreakAt } from './recording'
@@ -359,8 +360,11 @@ export function activate(
     }
   }
 
-  /** The recording to replay: one chosen from the project's recordings, newest first. */
-  const pickRecording = async (dir: string): Promise<string | undefined> => {
+  /** A recording chosen from the project's recordings, newest first. */
+  const pickRecording = async (
+    dir: string,
+    title = 'Recording to replay',
+  ): Promise<string | undefined> => {
     const items = listRecordingItems(dir)
     if (items.length === 0) {
       void vscode.window.showInformationMessage(
@@ -370,7 +374,7 @@ export function activate(
     }
     const picked = await vscode.window.showQuickPick(
       items.map(item => ({ label: item.name, description: recordingDetail(item) })),
-      { title: 'Recording to replay', placeHolder: 'Newest first' },
+      { title, placeHolder: 'Newest first' },
     )
     return picked?.label
   }
@@ -383,6 +387,17 @@ export function activate(
     const name = await pickRecording(project.dir)
     if (name !== undefined) {
       await runWear(replayCommand(name))
+    }
+  }
+
+  const writeScenario = async (): Promise<void> => {
+    const project = await requireProject()
+    if (!project) {
+      return
+    }
+    const name = await pickRecording(project.dir, 'Recording to write as a scenario')
+    if (name !== undefined) {
+      await runWear(scenarioCommand(name))
     }
   }
 
@@ -1195,6 +1210,7 @@ export function activate(
     'wear.listRecordings': () => runWear(listRecordingsCommand()),
     'wear.replayRecording': () => replayRecording(),
     'wear.replayWithDebugger': () => replayWithDebugger(),
+    'wear.writeScenario': () => writeScenario(),
     'wear.createApp': () => createApp(),
     'wear.installCli': () => installCli(),
     'wear.toggleCapability': (argument, checked) => toggleCapability(argument, checked),

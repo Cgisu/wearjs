@@ -20,6 +20,7 @@ export const COMMAND_IDS = [
   'wear.listRecordings',
   'wear.replayRecording',
   'wear.replayWithDebugger',
+  'wear.writeScenario',
   'wear.applyFix',
   'wear.createApp',
   'wear.installCli',

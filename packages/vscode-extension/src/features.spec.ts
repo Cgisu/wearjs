@@ -368,6 +368,19 @@ describe('recording and replay', () => {
     ])
   })
 
+  it('runs wear replay --to-scenario for the recording picked', async () => {
+    setup()
+    writeRecording('2026-12-04-0905-apple-watch', 5)
+    stub.state.quickPickAnswer = { label: '2026-12-04-0905-apple-watch' }
+    await stub.handlers.get('wear.writeScenario')?.()
+    expect(stub.calls.quickPicks[0]).toEqual([
+      { label: '2026-12-04-0905-apple-watch', description: 'watchos, 5 entries' },
+    ])
+    expect(stub.calls.tasks.map(task => task.name)).toEqual([
+      'wear: replay 2026-12-04-0905-apple-watch --to-scenario',
+    ])
+  })
+
   it('attaches the debugger to the address the replay prints, and ends the replay with the session', async () => {
     const { children } = setup()
     writeRecording('2026-12-04-0905-apple-watch', 5)

@@ -35,6 +35,15 @@ export const replayCommand = (name: string): Subcommand => ({
   args: [plain('replay'), data(name)],
 })
 
+/**
+ * `wear replay <name> --to-scenario`: the recording written as a scenario
+ * file, `<name>.scenario.js` in `.wear/recordings/`, which the terminal names.
+ */
+export const scenarioCommand = (name: string): Subcommand => ({
+  label: `replay ${name} --to-scenario`,
+  args: [plain('replay'), data(name), plain('--to-scenario')],
+})
+
 /** Where the replay's `debugger` statement runs. */
 export type BreakAt = 'start' | 'error'
 

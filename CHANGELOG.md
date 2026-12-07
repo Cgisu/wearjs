@@ -527,6 +527,9 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The VS Code extension has the command `wear.js: Write as Scenario…`, which
+  asks for a recording and runs `wear replay <name> --to-scenario` in a
+  terminal.
 - `wear replay [recording] --to-scenario[=<file>]` writes a recording as a
   scenario file for `wear test`, to the file given (a name ending in
   `.scenario.js` or `.scenario.ts`) or to `<recording>.scenario.js` beside the

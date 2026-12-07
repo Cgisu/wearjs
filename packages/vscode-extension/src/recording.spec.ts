@@ -12,6 +12,7 @@ import {
   replayCommand,
   replayDebugCommand,
   ReplayDebugSession,
+  scenarioCommand,
 } from './recording'
 import type { AttachConfiguration } from './recording'
 
@@ -29,12 +30,17 @@ describe('replay commands', () => {
       '--no -- wear replay a --inspect=0 --break error',
     )
     expect(line(replayDebugCommand('a', 'start')).endsWith('--break start')).toBe(true)
+    expect(line(scenarioCommand('a'))).toBe('--no -- wear replay a --to-scenario')
     expect(recordingBody('start')).toEqual({ action: 'start' })
   })
 
   it('pass a recording name as data, never as an option or a shell word', () => {
     const [, name] = replayDebugCommand('--list; rm -rf', 'error').args
     expect(name).toEqual({ value: '--list; rm -rf', strong: true })
+    expect(scenarioCommand('--list; rm -rf').args[1]).toEqual({
+      value: '--list; rm -rf',
+      strong: true,
+    })
   })
 })
 

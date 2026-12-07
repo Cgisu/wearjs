@@ -83,6 +83,7 @@ All commands are in the category `wear.js`.
 | List Recordings                 | `wear replay --list`                                                                                           |
 | Replay Recording                | `wear replay <recording>`, the recording asked                                                                 |
 | Replay with Debugger            | `wear replay <recording> --inspect=0 --break <error or start>`, then attaches the editor's JavaScript debugger |
+| Write as Scenario               | `wear replay <recording> --to-scenario`, the recording asked                                                   |
 | Open Session File               | a saved session file in the inspector, read-only                                                               |
 | Create App                      | `npm create wear@latest <name>` in a folder you pick                                                           |
 | Install @wearjs/cli             | the project's package manager adds the CLI (see below)                                                         |
@@ -312,6 +313,11 @@ first entry the watch flagged `error`, or before the app script), starts
 debugger to the address that the command prints, as a `node` attach configuration.
 The replayed script carries the source map. Ending the debug session ends the replay. The guide's
 Debugging page describes what a replay does and does not reproduce.
+
+`wear.js: Write as Scenario` asks for a recording and runs `wear replay <name> --to-scenario`
+in a terminal, which writes the recording as a scenario file in `.wear/recordings/` and prints
+the line that runs it with `wear test`. The command stops when the file exists; run it in the
+terminal with `--update` to replace the file.
 
 ## Settings
 
