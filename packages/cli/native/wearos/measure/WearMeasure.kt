@@ -20,7 +20,10 @@ data class WearMeasureSample(val footprintKilobytes: Long, val heapKilobytes: Lo
  *
  * It takes no input and writes no text that comes from the script. The values
  * are the metrics of docs/guide/performance.md. The clock, the sink, the
- * scheduler and the sample are parameters so that the JVM tests can drive it.
+ * scheduler, the sample and the collection are parameters so that the JVM tests
+ * can drive it. [collect] frees the Java heap before the samples after render
+ * 200 and render 600, which `mem.growth` compares. The first and the last
+ * sample are taken as the process is.
  */
 class WearMeasureRecorder(
   private val clock: () -> Long,
@@ -28,6 +31,7 @@ class WearMeasureRecorder(
   private val write: (String) -> Unit,
   private val schedule: (Long, () -> Unit) -> Unit,
   private val sample: () -> WearMeasureSample,
+  private val collect: () -> Unit = {},
 ) {
   private var bootstrapAt = 0L
   private var bundleAt = 0L
@@ -106,6 +110,11 @@ class WearMeasureRecorder(
   }
 
   private fun report(point: String) {
+    if (point == "render$WARM_UP_RENDERS" || point == "render$GROWTH_RENDERS") {
+      val before = clock()
+      collect()
+      write("mem.collect_ms=${milliseconds(clock() - before)} at=$point")
+    }
     val value = sample()
     write("mem.footprint_kb=${value.footprintKilobytes} at=$point")
     // Without a reading the line has no value, which the measure scripts read as none.
@@ -172,6 +181,12 @@ object WearMeasure {
           heapKilobytes = heap?.let { it / 1024 },
           cpuMilliseconds = Process.getElapsedCpuTime(),
         )
+      },
+      // The Java heap of the process, as `System.gc()` and finalizers leave it.
+      collect = {
+        Runtime.getRuntime().gc()
+        System.runFinalization()
+        Runtime.getRuntime().gc()
       },
     )
   }

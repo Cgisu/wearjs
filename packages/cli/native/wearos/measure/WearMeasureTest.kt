@@ -13,12 +13,21 @@ class WearMeasureTest {
     val lines = mutableListOf<String>()
     val scheduled = mutableListOf<Pair<Long, () -> Unit>>()
     var sample = WearMeasureSample(footprintKilobytes = 40_000, heapKilobytes = 6_000, cpuMilliseconds = 900)
+    val events = mutableListOf<String>()
+    var collectTime = 0L
     val recorder = WearMeasureRecorder(
       clock = { now },
       processStart = 0L,
       write = { lines.add(it) },
       schedule = { delay, task -> scheduled.add(delay to task) },
-      sample = { sample },
+      sample = {
+        events.add("sample")
+        sample
+      },
+      collect = {
+        events.add("collect")
+        now += collectTime
+      },
     )
   }
 
@@ -90,6 +99,38 @@ class WearMeasureTest {
     for (count in 1..650) rig.recorder.renderApplied(rig.recorder.renderReceived())
     val lines = rig.lines.filter { it.startsWith("mem.footprint_kb=") }
     assertEquals(listOf("mem.footprint_kb=40000 at=render200", "mem.footprint_kb=40000 at=render600"), lines)
+  }
+
+  @Test
+  fun theGrowthSamplesFollowACollectionAndTheOthersDoNot() {
+    val rig = Rig()
+    rig.collectTime = 23 * ms
+    rig.recorder.milestone("bootstrap")
+    rig.recorder.milestone("bundle")
+    for (count in 1..650) rig.recorder.renderApplied(rig.recorder.renderReceived())
+    // The first sample comes five seconds after the first render, on the scheduler.
+    rig.scheduled.single().second()
+    rig.recorder.background()
+    assertEquals(
+      listOf("collect", "sample", "collect", "sample", "sample", "sample"),
+      rig.events,
+    )
+    assertEquals(
+      listOf("mem.collect_ms=23 at=render200", "mem.collect_ms=23 at=render600"),
+      rig.lines.filter { it.startsWith("mem.collect_ms=") },
+    )
+    val order = rig.lines.filter { it.startsWith("mem.collect_ms=") || it.startsWith("mem.footprint_kb=") }
+    assertEquals(
+      listOf(
+        "mem.collect_ms=23 at=render200",
+        "mem.footprint_kb=40000 at=render200",
+        "mem.collect_ms=23 at=render600",
+        "mem.footprint_kb=40000 at=render600",
+        "mem.footprint_kb=40000 at=first",
+        "mem.footprint_kb=40000 at=end",
+      ),
+      order,
+    )
   }
 
   @Test
