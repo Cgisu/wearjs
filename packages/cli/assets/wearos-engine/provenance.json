@@ -4,7 +4,7 @@
   "ndk": "30.0.16248370",
   "apiLevel": 30,
   "quickjs": "2026-06-04",
-  "sourceHash": "0dc056e837ed5dadf2adf2f1491b373341c07b238955027e77643a1423cd624f",
+  "sourceHash": "0dd3731cdf56398bcb5f6a0fdab2135996301174d4884bd0d12e4f8dbacb2f48",
   "sources": [
     "assets/quickjs/VERSION",
     "assets/quickjs/cutils.c",
@@ -178,18 +178,18 @@
   "libraries": {
     "arm64-v8a": {
       "file": "arm64-v8a/libwearjs.so",
-      "bytes": 683672,
-      "sha256": "430e16f1cbb829fe6645d14f743f0879db6134134fb953eed635f9d2a3b43b5c"
+      "bytes": 684168,
+      "sha256": "6e99ed7cf44d08413c91a95ca4e2700029cc820a1fc4b753dc263d8da2c6b878"
     },
     "armeabi-v7a": {
       "file": "armeabi-v7a/libwearjs.so",
-      "bytes": 487852,
-      "sha256": "9e057aa76011b7cae04718a75a41f6ae6ea2be54caa9424fe7c084d5820801ba"
+      "bytes": 488124,
+      "sha256": "8e93563b3cd56a54ef96a51b82acef1d210db3205954fb968c17d0a4c4376bc2"
     },
     "x86_64": {
       "file": "x86_64/libwearjs.so",
-      "bytes": 699024,
-      "sha256": "87bbca2cd70c7ed76e6bc531df912e565fa3ac621b6e360018e00b7c191cf483"
+      "bytes": 699440,
+      "sha256": "e3d32acf6d710c0f9c83a00b8913dc6f4ef13cc24fad6da5a3e6f0c59c2474be"
     }
   }
 }

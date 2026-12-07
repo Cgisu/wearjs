@@ -135,15 +135,15 @@ const CORE_STEPS = [
       await agent.readAtTop(new RegExp(`pings ${pings + 2}`), 'a tap after the chain was stopped')
       // A chain of promises in which each one waits for the next fills the heap
       // before the time limit. QuickJS turns the failed allocation in a job into
-      // a rejection, which is reported; the chain ends, the process lives on and
-      // the next entry is answered.
+      // a rejection, which is reported with the memory message; the chain ends,
+      // the process lives on and the next entry is answered.
       const pid = sim.pid(bundleId)
       since = logSize(file)
       await agent.tapText('Memory')
       const memory = await waitForPrinted(
         file,
         since,
-        /Unhandled promise rejection: [^\n]*/,
+        /Unhandled promise rejection: script failed: out of memory or uncatchable error/,
         'the report of the stopped chain',
         30_000,
       )
@@ -154,7 +154,7 @@ const CORE_STEPS = [
         many[0],
         rejection[0].slice(0, 80),
         `chain: ${limit[0]}`,
-        `memory: ${memory[0].slice(0, 60)}, same process ${applicationId}`,
+        `memory: ${memory[0]}, same process ${applicationId}`,
         'a tap counted after each',
       ]
     },

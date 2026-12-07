@@ -10,6 +10,10 @@
  * queue. */
 void wear_drop_pending_jobs(JSRuntime *rt);
 
+/* Also defined in WearQuickJS.c: a runtime whose allocator sets the flag when
+ * it refuses an allocation. */
+JSRuntime *wear_runtime_new(int *memory_refused);
+
 /* Rejections tracked between an entry's start and the end of its drain, and
  * reports waiting to be taken; more than this many per entry are dropped. */
 #define WEAR_MAX_REJECTIONS 32
@@ -17,6 +21,9 @@ void wear_drop_pending_jobs(JSRuntime *rt);
 typedef struct {
   JSValue promise;
   JSValue reason;
+  /* The engine had refused an allocation in this entry when the promise was
+   * rejected. */
+  int memory_refused;
 } WearRejection;
 
 typedef struct {
@@ -24,6 +31,9 @@ typedef struct {
   JSContext *ctx;
   uint64_t deadline;
   uint64_t eval_limit_ns;
+  /* Set by the engine's allocator when it refuses an allocation; cleared at
+   * the start of each entry (wear_enter). */
+  int memory_refused;
   WearRejection tracked[WEAR_MAX_REJECTIONS];
   int tracked_count;
   char *reports[WEAR_MAX_REJECTIONS];
@@ -45,6 +55,9 @@ typedef struct {
  * produced; the Rhino runtime of the Wear OS shell reports the same text for
  * a script over its heap budget. */
 #define WEAR_MEMORY_MESSAGE "script failed: out of memory or uncatchable error"
+/* The text of a rejection that no handler took because the engine ran out of
+ * memory, in the form of a rejection report. */
+#define WEAR_MEMORY_REPORT "Unhandled promise rejection: " WEAR_MEMORY_MESSAGE
 /* The error of an entry that threw a value with no text: a symbol, or an
  * object whose conversion to text throws. */
 #define WEAR_UNSHOWN_MESSAGE "uncaught exception (the value cannot be shown)"
@@ -198,24 +211,48 @@ static void wear_track_rejection(JSContext *ctx, JSValueConst promise, JSValueCo
   if (wear_past_deadline(engine) || engine->tracked_count >= WEAR_MAX_REJECTIONS) return;
   engine->tracked[engine->tracked_count].promise = JS_DupValue(ctx, promise);
   engine->tracked[engine->tracked_count].reason = JS_DupValue(ctx, reason);
+  engine->tracked[engine->tracked_count].memory_refused = engine->memory_refused;
   engine->tracked_count++;
 }
 
-/* Turns the rejections still without a handler into reports. */
+/* Whether the exception a failed conversion left is the engine's
+ * out-of-memory error; the exception is freed (defined below). */
+static int wear_conversion_out_of_memory(JSContext *ctx);
+
+/* Turns the rejections still without a handler into reports. A rejection
+ * caused by running out of memory reads as the memory message, once per
+ * entry: the engine's own error, or the null it throws when it cannot
+ * allocate that error (known by the refused allocation that came before),
+ * whatever the chain of promises it spread along. */
 static void wear_report_rejections(WearEngine *engine) {
   static const char prefix[] = "Unhandled promise rejection: ";
+  int memory_reported = 0;
   for (int i = 0; i < engine->tracked_count; i++) {
     WearRejection *rejection = &engine->tracked[i];
     if (engine->report_count < WEAR_MAX_REJECTIONS) {
-      const char *message = JS_ToCString(engine->ctx, rejection->reason);
-      if (message == NULL) JS_FreeValue(engine->ctx, JS_GetException(engine->ctx));
-      const char *text = message != NULL ? message : "(a value that cannot be shown)";
-      char *report = malloc(sizeof prefix + strlen(text));
-      if (report != NULL) {
-        memcpy(report, prefix, sizeof prefix - 1);
-        strcpy(report + sizeof prefix - 1, text);
-        engine->reports[engine->report_count++] = report;
+      const char *message = NULL;
+      int out_of_memory = JS_IsNull(rejection->reason) && rejection->memory_refused;
+      if (!out_of_memory) {
+        message = JS_ToCString(engine->ctx, rejection->reason);
+        if (message == NULL) {
+          out_of_memory = wear_conversion_out_of_memory(engine->ctx);
+        } else {
+          out_of_memory = strcmp(message, "InternalError: out of memory") == 0;
+        }
       }
+      char *report = NULL;
+      if (out_of_memory) {
+        if (!memory_reported) report = strdup(WEAR_MEMORY_REPORT);
+        memory_reported = 1;
+      } else {
+        const char *text = message != NULL ? message : "(a value that cannot be shown)";
+        report = malloc(sizeof prefix + strlen(text));
+        if (report != NULL) {
+          memcpy(report, prefix, sizeof prefix - 1);
+          strcpy(report + sizeof prefix - 1, text);
+        }
+      }
+      if (report != NULL) engine->reports[engine->report_count++] = report;
       if (message != NULL) JS_FreeCString(engine->ctx, message);
     }
     JS_FreeValue(engine->ctx, rejection->promise);
@@ -233,7 +270,8 @@ void *wear_engine_new(void) {
   engine->eval_limit_ns = next_eval_limit_ns;
   engine->tracked_count = 0;
   engine->report_count = 0;
-  engine->rt = JS_NewRuntime();
+  engine->memory_refused = 0;
+  engine->rt = wear_runtime_new(&engine->memory_refused);
   JS_SetMemoryLimit(engine->rt, next_memory_limit_bytes);
   JS_SetInterruptHandler(engine->rt, wear_interrupt, &engine->deadline);
   JS_SetHostPromiseRejectionTracker(engine->rt, wear_track_rejection, engine);
@@ -279,6 +317,7 @@ static void wear_enter(WearEngine *engine) {
   JS_SetMaxStackSize(engine->rt, wear_stack_limit());
   JS_UpdateStackTop(engine->rt);
   engine->deadline = monotonic_ns() + engine->eval_limit_ns;
+  engine->memory_refused = 0;
 }
 
 /* Whether the exception a failed conversion left is the engine's
@@ -310,6 +349,10 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
   char *error;
   if (wear_past_deadline(engine)) {
     error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
+  } else if (JS_IsNull(exception) && engine->memory_refused) {
+    /* The null the engine throws when it cannot allocate the error object of
+     * an out-of-memory failure. */
+    error = strdup(WEAR_MEMORY_MESSAGE);
   } else {
     const char *message = JS_ToCString(engine->ctx, exception);
     if (message == NULL) {

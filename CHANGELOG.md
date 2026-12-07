@@ -2185,6 +2185,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: a promise job that runs QuickJS out of memory is reported as
+  `Unhandled promise rejection: script failed: out of memory or uncatchable error`
+  on watchOS and Wear OS, once per entry. The engine can throw `null` when it
+  cannot allocate the error object of an out-of-memory failure; the report
+  then read `Unhandled promise rejection: null`. The shim now knows the cause
+  from its allocator's refusal. An entry that throws that `null` fails with the same
+  message. The prebuilt Wear OS libraries are rebuilt.
 - `@wearjs/cli`: the source map of a development bundle names its sources from
   the real path of the project, and `wear replay` and the recording read them
   from that path. A project reached through a symbolic link (the temporary

@@ -580,7 +580,7 @@ too many redirects
 invalid URL
 ```
 
-The reasons are in [Configuration](configuration.md#network-policy). An evaluation that exceeds the time limit is aborted and the app keeps running; look for a long synchronous loop. One that takes more memory than the engine allows is stopped and the app keeps running as well; look for data that keeps growing, such as a chain of promises in which each one waits for the next ([Execution limits](engines.md#execution-limits)).
+The reasons are in [Configuration](configuration.md#network-policy). An evaluation that exceeds the time limit is aborted and the app keeps running; look for a long synchronous loop. One that takes more memory than the engine allows is stopped and the app keeps running as well; look for data that keeps growing, such as a chain of promises in which each one waits for the next ([Execution limits](engines.md#execution-limits)). When a promise job is what runs out of memory, QuickJS logs the same message as an unhandled rejection, `Unhandled promise rejection: script failed: out of memory or uncatchable error`, and the entry has no error.
 
 ```text message
 [wear] timer callback: <name>: <message>

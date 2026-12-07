@@ -430,6 +430,56 @@ app.start()
 `
 
 /**
+ * An app that runs out of the engine's heap inside promise jobs, in three
+ * entries of their own. A chain of promises in which each one waits for the
+ * next fills the heap; the engine may throw null instead of its error there,
+ * when it cannot allocate the error object. A job that fills it with arrays
+ * rejects its promise with the engine's error. A job that rejects with null,
+ * with the heap free again, is the script's own value. Then the screen is
+ * titled "done".
+ */
+const MEMORY_JOBS_APP = String.raw`
+import { defineApp, WButton, WScreen } from '@wearjs/ui'
+
+let links = 0
+function again() {
+  links++
+  return Promise.resolve().then(again)
+}
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+
+const app = defineApp({
+  state: { phase: 'start' },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: state.phase,
+        body: [
+          WButton({
+            label: 'Start',
+            onTap: () => {
+              again()
+              setTimeout(() => {
+                report('chain', links > 100)
+                Promise.resolve().then(() => {
+                  const kept = []
+                  for (let i = 0; i < 16; i++) kept.push(new Array(65536).fill(i))
+                })
+                setTimeout(() => {
+                  Promise.reject(null)
+                  setTimeout(() => app.setState({ phase: 'done' }), 0)
+                }, 0)
+              }, 0)
+            },
+          }),
+        ],
+      }),
+  },
+})
+app.start()
+`
+
+/**
  * An app that sends a render of another schema version through the bridge,
  * then makes a Storage call and reports whether it is answered within half a
  * second. Timers and the console are not bridge requests, so the report
@@ -567,6 +617,7 @@ describe('watchos runtime executed on the host', () => {
   let reloadKept: Run = { lines: [], status: null }
   let memoryDefault: Run = { lines: [], status: null }
   let memoryLowered: Run = { lines: [], status: null }
+  let memoryJobs: Run = { lines: [], status: null }
   let thrownSymbol: Run = { lines: [], status: null }
   let thrownObject: Run = { lines: [], status: null }
   let limitMessage = ''
@@ -765,6 +816,12 @@ describe('watchos runtime executed on the host', () => {
       path.join(dir, 'memory-lowered'),
       { memoryMb: 8 },
       bundle('memory.js', MEMORY_APP),
+      30,
+    )
+    memoryJobs = runHost(
+      path.join(dir, 'memory-jobs'),
+      { memoryMb: 8 },
+      bundle('memory-jobs.js', MEMORY_JOBS_APP),
       30,
     )
     mismatch = runHost(path.join(dir, 'mismatch'), {}, bundle('mismatch.js', MISMATCH_APP), 30)
@@ -1118,6 +1175,30 @@ describe('watchos runtime executed on the host', () => {
         .map(line => (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title),
     ).toEqual(['start', 'done'])
   })
+
+  runIt(
+    named('names the memory limit when a promise job runs out of the heap, and goes on'),
+    () => {
+      expect(memoryJobs.status).toBe(0)
+      const memory =
+        '[wear js error] Unhandled promise rejection: script failed: out of memory or uncatchable error'
+      // The chain and the job each report once, in their own entry; a null the
+      // script rejects with, with the heap free, stays null.
+      expect(memoryJobs.lines.filter(line => line.startsWith('[wear js error]'))).toEqual([
+        memory,
+        memory,
+        '[wear js error] Unhandled promise rejection: null',
+      ])
+      expect(result('chain', memoryJobs)).toBe(true)
+      expect(
+        memoryJobs.lines
+          .filter(line => line.startsWith('[host render] '))
+          .map(
+            line => (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title,
+          ),
+      ).toEqual(['start', 'done'])
+    },
+  )
 
   runIt(
     named('reports a render of another schema version and serves no later bridge request'),

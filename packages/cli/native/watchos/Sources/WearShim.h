@@ -57,7 +57,9 @@ char *wear_call_invoke(wear_call *call);
 
 /* The next promise rejection that no handler took by the end of an entry's
  * job drain, as a malloc'd "Unhandled promise rejection: <message>" (the
- * caller frees it), or NULL when none is left. Read after each
+ * caller frees it), or NULL when none is left. A rejection caused by the
+ * engine running out of memory reads "Unhandled promise rejection: script
+ * failed: out of memory or uncatchable error", once per entry. Read after each
  * wear_engine_eval and wear_call_invoke; a rejection is never an error of
  * the entry itself. */
 char *wear_engine_take_rejection(void *engine);

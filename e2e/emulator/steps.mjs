@@ -289,8 +289,8 @@ const CORE_STEPS = [
       // heap before the time limit. With Rhino the heap budget stops the entry
       // with the memory message; with QuickJS the job that runs out of the
       // 64 MB cap rejects its promise, which no handler takes, and the entry
-      // ends with the unhandled-rejection report. The process lives on and the
-      // next entry is answered.
+      // ends with the unhandled-rejection report, whose message is the memory
+      // message. The process lives on and the next entry is answered.
       const pid = device.pid(projects.probe.applicationId)
       since = device.now()
       await device.tapText('Memory')
@@ -298,7 +298,7 @@ const CORE_STEPS = [
         context.engine === 'quickjs'
           ? logged(
               context,
-              /Unhandled promise rejection:[^\n]*/,
+              /Unhandled promise rejection: script failed: out of memory or uncatchable error/,
               /js error: unhandled promise rejection/,
             )
           : logged(

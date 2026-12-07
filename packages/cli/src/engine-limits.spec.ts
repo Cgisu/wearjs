@@ -324,6 +324,9 @@ static void run_rejections(void *engine) {
   }
   expect_reports(engine, "rejection-of-a-handler-reported", 1,
                  "Unhandled promise rejection: Error: a handler threw");
+  /* A null that no allocation failure caused is the script's own value. */
+  check(engine, "rejection-of-null", "Promise.reject(null)", NULL);
+  expect_reports(engine, "rejection-of-null-reported", 1, "Unhandled promise rejection: null");
   check(engine, "rejection-of-a-string", "Promise.reject('plain text')", NULL);
   expect_reports(engine, "rejection-of-a-string-reported", 1, "Unhandled promise rejection: plain text");
   check(engine, "rejections-in-order", "Promise.reject(1); Promise.reject(2)", NULL);
@@ -339,25 +342,32 @@ static void run_rejections(void *engine) {
  * returns the promise of its own next run, grows until the engine's memory
  * limit, long before the time limit. QuickJS turns the failed allocation in a
  * job into a rejection: the entry ends without an error, the rejection is
- * reported (one or two reports, depending on where the allocation failed),
- * the chain ends there, its memory comes back and the engine stays usable.
- * Run in an engine of its own. */
+ * reported once, with the memory message, whether QuickJS could allocate its
+ * error object (the rejection reads "InternalError: out of memory") or threw
+ * null in its place, the chain ends there, its memory comes back and the
+ * engine stays usable. Run in an engine of its own. */
 static void run_memory(void) {
   void *engine = wear_engine_new();
   check(engine, "memory-chain-functions",
         "globalThis.links = 0; function cb() { links++; return Promise.resolve().then(cb) }", NULL);
   check(engine, "memory-chain", "cb()", NULL);
-  char *first;
-  int count = take_reports(engine, &first);
-  int ok = count >= 1 && first != NULL && strncmp(first, "Unhandled promise rejection: ", 29) == 0;
-  printf("%s memory-chain-reported: %d report(s), first %s\\n", ok ? "ok" : "FAIL", count, first ? first : "(none)");
-  if (!ok) failures++;
-  free(first);
+  expect_reports(engine, "memory-chain-reported", 1,
+                 "Unhandled promise rejection: script failed: out of memory or uncatchable error");
   check(engine, "memory-chain-ended", "globalThis.before = links", NULL);
   check(engine, "memory-chain-no-more-links",
         "if (links !== before || !(links > 1000)) throw new Error('links ' + links + ', before ' + before)", NULL);
   check(engine, "memory-chain-memory-back",
         "var a = []; for (var i = 0; i < 200000; i++) a.push({ i: i, s: 'x' + i }); a = null", NULL);
+  /* A job that allocates until the limit rejects its promise with the
+   * engine's own error, which is reported the same way. */
+  check(engine, "memory-job",
+        "Promise.resolve().then(function () { var held = [];"
+        " for (;;) held.push(new Array(100000).join('x') + held.length) })",
+        NULL);
+  expect_reports(engine, "memory-job-reported", 1,
+                 "Unhandled promise rejection: script failed: out of memory or uncatchable error");
+  check(engine, "memory-job-null-after", "Promise.reject(null)", NULL);
+  expect_reports(engine, "memory-job-null-after-reported", 1, "Unhandled promise rejection: null");
   /* An entry whose own code runs out of memory fails with the memory message,
    * the text the Wear OS shell gives, and the engine stays usable. */
   check(engine, "memory-entry",
@@ -581,6 +591,22 @@ describe('engine memory', () => {
     )
     expect(wearEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
     expect(wearShimC).toContain('#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)')
+  })
+
+  it('reports a promise that ran out of memory with the same text, known by a refused allocation', () => {
+    expect(wearShimC).toContain(
+      '#define WEAR_MEMORY_REPORT "Unhandled promise rejection: " WEAR_MEMORY_MESSAGE',
+    )
+    // The cause is a refusal by the engine's allocator, not the value null alone.
+    expect(wearQuickJsC).toContain('JSRuntime *wear_runtime_new(int *memory_refused) {')
+    expect(wearQuickJsC).toContain('return JS_NewRuntime2(&wear_malloc_funcs, memory_refused);')
+    expect(wearShimC).toContain('engine->rt = wear_runtime_new(&engine->memory_refused);')
+    expect(wearShimC).toContain('JS_IsNull(rejection->reason) && rejection->memory_refused')
+    expect(wearShimC).toContain('JS_IsNull(exception) && engine->memory_refused')
+    const start = wearShimC.indexOf('static void wear_enter(')
+    expect(wearShimC.slice(start, wearShimC.indexOf('\n}\n', start))).toContain(
+      'engine->memory_refused = 0;',
+    )
   })
 
   it('takes the limits of a new engine from the settings, with the defaults in place of 0', () => {
