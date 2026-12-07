@@ -265,16 +265,13 @@ around it. In order:
 
 ## Later in 0.x — remaining framework surface
 
-- **Engine adapters** — swap the Wear OS engine when measurements justify it;
-  shared engine benchmarks in CI. The current choice is a pragmatic default,
-  not a measured one, and swapping it lifts the ES5 bundle constraint and
-  drops the lowering stage from `wear sync`. The aim is one engine and one
-  language level on every platform. The conformance set shows what the
-  present pair costs an app: the lowering stage needs a class transform and
-  cannot keep a subclass of `Date`, and the library floor differs per
-  engine. The decision is taken on the conformance
-  results and on start time, action round trips, memory and download size
-  measured on watches.
+- **One engine** — the Wear OS shell runs QuickJS, the engine of the
+  watchOS shell, through JNI, from native libraries that the CLI ships with
+  a record of how they were built, so an app build needs no NDK. The
+  QuickJS shells load the script without the ES5 lowering. Rhino stays
+  selectable with `wearos.engine` until QuickJS passes the device checks.
+  Remaining: remove Rhino, the lowering stage and the CLI's TypeScript 5–6
+  pin; run the 32-bit library on a watch; shared engine benchmarks in CI.
 - **Wear OS renderer on Material 3** — the Compose for Wear OS Material
   (2.5) library the shell uses is
   [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose);
@@ -643,28 +640,19 @@ engine sandbox in release hardening.
   permission and stricter rules for audio in the background. The move is
   made together with the Material 3 migration, which already takes the
   shell to Kotlin 2 and a current Android Gradle Plugin.
-- **Engine currency and the lowering stage**: the vendored QuickJS is the
-  2026-06-04 release and the Wear OS shell pins Rhino 1.7.15.1, the patch
-  release of its line. Both need re-checking against upstream before each
-  release. Rhino's 1.9 line adds language support but needs a run on
-  Android first. The ES5 lowering exists because of
-  what Rhino cannot parse, and it is done with the TypeScript compiler's
-  ES5 target — which
-  [TypeScript 6 deprecated](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html)
-  and TypeScript 7 removed, so the CLI is held on TypeScript 5 for this one
-  job. Newer Rhino adds `Proxy` and default parameters but still has no
-  classes or async functions
-  ([compatibility table](https://mozilla.github.io/rhino/compat/engines.html)),
-  so ES5 stays the target while Rhino is the engine. Move the lowering to a
-  transformer that still supports ES5, and revisit it together with the
-  engine choice.
+- **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
+  the watchOS shell and in the Wear OS shell's library; re-check it against
+  upstream before each release, and rebuild the Wear OS libraries with it.
+  The ES5 lowering, done with the TypeScript compiler's ES5 target, which
+  TypeScript 6 deprecated and TypeScript 7 removed, serves only a Rhino
+  shell, and it goes with Rhino.
 
 Paid since first written: watchOS JS now runs on a dedicated serial queue
 (main thread only for UI/haptics) and tolerates that queue changing threads,
 bridge calls support an opt-in timeout with a typed error, and the app
-bundle is lowered to ES5 (esbuild, then tsc) with iteration over Sets, Maps,
-and generators preserved, because Rhino 1.7.15 rejects ES2015 parameter
-syntax at parse time.
+bundle of a Rhino shell is lowered to ES5 (esbuild, then tsc) with iteration
+over Sets, Maps, and generators preserved, because Rhino 1.7.15 rejects
+ES2015 parameter syntax at parse time.
 
 ## Non-goals
 
