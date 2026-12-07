@@ -6,24 +6,11 @@ This page lists what `packages/plugins/storage/src/index.ts` exports, with the s
 
 ## Contents
 
-- Classes: [`BridgeStorage`](#bridgestorage), [`DevStorage`](#devstorage)
+- Classes: [`DevStorage`](#devstorage)
 - Constants: [`Storage`](#storage), [`STORAGE_FAILURES`](#storage_failures)
 - Interfaces: [`StoragePlugin`](#storageplugin)
 
 ## Classes
-
-### `BridgeStorage`
-
-```ts
-class BridgeStorage implements StoragePlugin {
-  get(options: { key: string }): Promise<{ value: string | null }>
-  set(options: { key: string; value: string }): Promise<void>
-  remove(options: { key: string }): Promise<void>
-  clear(): Promise<void>
-}
-```
-
-Watch implementation: bridge calls handled by the shell.
 
 ### `DevStorage`
 
@@ -46,7 +33,7 @@ Dev fallback so app code and tests run without a watch.
 const Storage: StoragePlugin
 ```
 
-The `Storage` plugin: [`BridgeStorage`](#bridgestorage) on watchOS and Wear OS, [`DevStorage`](#devstorage) in development.
+The `Storage` plugin: `BridgeStorage` on watchOS and Wear OS, [`DevStorage`](#devstorage) in development.
 
 ### `STORAGE_FAILURES`
 

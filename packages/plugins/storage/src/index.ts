@@ -58,9 +58,7 @@ export class DevStorage implements StoragePlugin {
   }
 }
 
-export { BridgeStorage }
-
-/** The `Storage` plugin: {@link BridgeStorage} on watchOS and Wear OS, {@link DevStorage} in development. */
+/** The `Storage` plugin: `BridgeStorage` on watchOS and Wear OS, {@link DevStorage} in development. */
 export const Storage = registerPlugin<StoragePlugin>('Storage', {
   watchos: () => new BridgeStorage(),
   wearos: () => new BridgeStorage(),

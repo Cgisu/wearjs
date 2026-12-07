@@ -178,7 +178,7 @@ export const normalizeNotification = (value: unknown): ScheduledNotification => 
 }
 
 /** Checks a `schedule` call: a non-empty list, ids unique within it. */
-export const normalizeSchedule = (options: unknown): ScheduledNotification[] => {
+const normalizeSchedule = (options: unknown): ScheduledNotification[] => {
   const list = isObject(options) ? options.notifications : undefined
   if (!Array.isArray(list) || list.length === 0) {
     return fail('it needs a non-empty list of notifications')

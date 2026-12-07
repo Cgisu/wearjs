@@ -6,22 +6,12 @@ This page lists what `packages/plugins/haptics/src/index.ts` exports, with the s
 
 ## Contents
 
-- Classes: [`BridgeHaptics`](#bridgehaptics), [`DevHaptics`](#devhaptics)
+- Classes: [`DevHaptics`](#devhaptics)
 - Constants: [`Haptics`](#haptics), [`HAPTICS_FAILURES`](#haptics_failures)
 - Interfaces: [`HapticsPlugin`](#hapticsplugin)
 - Types: [`HapticType`](#haptictype)
 
 ## Classes
-
-### `BridgeHaptics`
-
-```ts
-class BridgeHaptics implements HapticsPlugin {
-  play(options: { type: HapticType }): Promise<void>
-}
-```
-
-Watch implementation: one bridge call, handled by the shell.
 
 ### `DevHaptics`
 
@@ -42,7 +32,7 @@ Dev fallback so app code and tests run without a watch.
 const Haptics: HapticsPlugin
 ```
 
-The `Haptics` plugin: [`BridgeHaptics`](#bridgehaptics) on watchOS and Wear OS, [`DevHaptics`](#devhaptics) in development.
+The `Haptics` plugin: `BridgeHaptics` on watchOS and Wear OS, [`DevHaptics`](#devhaptics) in development.
 
 ### `HAPTICS_FAILURES`
 

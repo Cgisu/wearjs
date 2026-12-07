@@ -6,7 +6,7 @@ This page lists what `packages/plugins/notifications/src/index.ts` exports, with
 
 ## Contents
 
-- Functions: [`normalizeNotification`](#normalizenotification), [`normalizeSchedule`](#normalizeschedule)
+- Functions: [`normalizeNotification`](#normalizenotification)
 - Classes: [`BridgeNotifications`](#bridgenotifications), [`DevNotifications`](#devnotifications)
 - Constants: [`MAX_ACTIONS`](#max_actions), [`MAX_DATA_BYTES`](#max_data_bytes), [`MAX_PENDING`](#max_pending), [`Notifications`](#notifications), [`NOTIFICATIONS_FAILURES`](#notifications_failures)
 - Interfaces: [`LocalNotification`](#localnotification), [`NotificationAction`](#notificationaction), [`NotificationActionEvent`](#notificationactionevent), [`NotificationPermission`](#notificationpermission), [`NotificationsEvents`](#notificationsevents), [`NotificationsPlugin`](#notificationsplugin), [`PushRegistration`](#pushregistration), [`ScheduledNotification`](#schedulednotification)
@@ -23,14 +23,6 @@ function normalizeNotification(value: unknown): ScheduledNotification
 Checks one notification and fills in the defaults, so every shell
 receives the same complete shape and app code gets the same errors on
 every platform.
-
-### `normalizeSchedule`
-
-```ts
-function normalizeSchedule(options: unknown): ScheduledNotification[]
-```
-
-Checks a `schedule` call: a non-empty list, ids unique within it.
 
 ## Classes
 

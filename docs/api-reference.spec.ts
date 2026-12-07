@@ -60,7 +60,7 @@ describe('JavaScript API reference', () => {
 
   it('leaves out private members', () => {
     const storage = pages.find(page => page.pkg.name === '@wearjs/plugin-storage')!.markdown
-    expect(storage).toContain('class BridgeStorage implements StoragePlugin')
+    expect(storage).toContain('class DevStorage implements StoragePlugin')
     expect(storage).not.toMatch(/private|#private|\bcall</)
   })
 })

@@ -29,9 +29,7 @@ export class DevHaptics implements HapticsPlugin {
   }
 }
 
-export { BridgeHaptics }
-
-/** The `Haptics` plugin: {@link BridgeHaptics} on watchOS and Wear OS, {@link DevHaptics} in development. */
+/** The `Haptics` plugin: `BridgeHaptics` on watchOS and Wear OS, {@link DevHaptics} in development. */
 export const Haptics = registerPlugin<HapticsPlugin>('Haptics', {
   watchos: () => new BridgeHaptics(),
   wearos: () => new BridgeHaptics(),

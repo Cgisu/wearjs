@@ -6,21 +6,10 @@ This page lists what `packages/plugins/health/src/index.ts` exports, with the si
 
 ## Contents
 
-- Functions: [`checkDailyMetrics`](#checkdailymetrics)
 - Classes: [`BridgeHealth`](#bridgehealth), [`DevHealth`](#devhealth)
 - Constants: [`DAILY_METRICS`](#daily_metrics), [`DAILY_PERMISSIONS`](#daily_permissions), [`Health`](#health), [`HEALTH_FAILURES`](#health_failures), [`HEALTH_PERMISSIONS`](#health_permissions)
 - Interfaces: [`DailyTotals`](#dailytotals), [`HealthEvents`](#healthevents), [`HealthPermissionRequest`](#healthpermissionrequest), [`HealthPlugin`](#healthplugin), [`HealthSample`](#healthsample), [`HeartRateReading`](#heartratereading), [`WorkoutState`](#workoutstate)
 - Types: [`DailyMetric`](#dailymetric), [`HealthEvent`](#healthevent), [`HealthMetric`](#healthmetric), [`HealthPermission`](#healthpermission), [`HealthPermissionStatus`](#healthpermissionstatus), [`WorkoutActivity`](#workoutactivity)
-
-## Functions
-
-### `checkDailyMetrics`
-
-```ts
-function checkDailyMetrics(metrics: unknown): DailyMetric[]
-```
-
-Checks the `metrics` of `getDailyTotals`: a non-empty list of known names.
 
 ## Classes
 

@@ -134,7 +134,7 @@ export const DAILY_PERMISSIONS: Readonly<Record<DailyMetric, HealthPermission>> 
 }
 
 /** Checks the `metrics` of `getDailyTotals`: a non-empty list of known names. */
-export const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
+const checkDailyMetrics = (metrics: unknown): DailyMetric[] => {
   if (
     !Array.isArray(metrics) ||
     metrics.length === 0 ||

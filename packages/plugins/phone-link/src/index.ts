@@ -46,10 +46,7 @@ export const MAX_PAYLOAD_BYTES = 65536
  * Rejects what the transports cannot carry: anything but a JSON object, and
  * an object whose JSON is larger than {@link MAX_PAYLOAD_BYTES}.
  */
-export const checkPayload = (
-  method: 'send' | 'transfer' | 'updateContext',
-  value: unknown,
-): void => {
+const checkPayload = (method: 'send' | 'transfer' | 'updateContext', value: unknown): void => {
   const what = method === 'updateContext' ? 'context' : 'message'
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     invalidArgument(`PhoneLink.${method} needs a ${what} that is a JSON object`)

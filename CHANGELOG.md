@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- Five implementation details of the plugin packages are no longer exported:
+  `BridgeHaptics` (`@wearjs/plugin-haptics`), `BridgeStorage`
+  (`@wearjs/plugin-storage`), `checkDailyMetrics` (`@wearjs/plugin-health`),
+  `normalizeSchedule` (`@wearjs/plugin-notifications`) and `checkPayload`
+  (`@wearjs/plugin-phone-link`). The plugin objects (`Haptics`, `Storage`, …)
+  are unchanged. Migration: an app that called the validators to match a
+  refusal catches the plugin's error and compares `error.code` with the
+  failure codes the plugin documents.
 - `@wearjs/devtools` lists `vue` as an optional peer dependency (`^3.5.0`)
   instead of a dependency. A project that installs `@wearjs/cli` no longer
   installs Vue: the CLI loads `@wearjs/devtools/devtools.js`, which bundles

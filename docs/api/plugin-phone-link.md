@@ -6,22 +6,10 @@ This page lists what `packages/plugins/phone-link/src/index.ts` exports, with th
 
 ## Contents
 
-- Functions: [`checkPayload`](#checkpayload)
 - Classes: [`BridgePhoneLink`](#bridgephonelink), [`DevPhoneLink`](#devphonelink)
 - Constants: [`MAX_PAYLOAD_BYTES`](#max_payload_bytes), [`PHONE_LINK_FAILURES`](#phone_link_failures), [`PhoneLink`](#phonelink)
 - Interfaces: [`PhoneLinkEvents`](#phonelinkevents), [`PhoneLinkPlugin`](#phonelinkplugin), [`ReachabilityState`](#reachabilitystate)
 - Types: [`PhoneLinkEvent`](#phonelinkevent), [`PhoneMessage`](#phonemessage)
-
-## Functions
-
-### `checkPayload`
-
-```ts
-function checkPayload(method: 'send' | 'transfer' | 'updateContext', value: unknown): void
-```
-
-Rejects what the transports cannot carry: anything but a JSON object, and
-an object whose JSON is larger than [`MAX_PAYLOAD_BYTES`](#max_payload_bytes).
 
 ## Classes
 
