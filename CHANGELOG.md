@@ -527,6 +527,19 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- The guide's Shipping page has a section, Store declarations: what to fill
+  in in App Store Connect and in Play Console, a table for each platform of
+  what the generated project declares for each capability and what to
+  declare or justify in the store (purpose strings, background modes,
+  foreground service types, health, location, privacy answers and Data
+  safety), and the review points that commonly apply to watch apps.
+- `wear doctor` notes the store declarations a configuration calls for, one
+  finding for each kind: `store-usage-strings`, `store-background-modes`,
+  `store-foreground-services`, `health-store-declarations`,
+  `location-store-declarations` and `store-data-declarations`. They read the
+  capabilities in `wear.config.json`, and each message points to the guide
+  section. `health-store-declarations` now names what the project declares
+  for health; the privacy answers moved to `store-data-declarations`.
 - The VS Code extension has the command `wear.js: Write as Scenario…`, which
   asks for a recording and runs `wear replay <name> --to-scenario` in a
   terminal.

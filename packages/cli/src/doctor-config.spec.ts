@@ -54,6 +54,15 @@ const installPackage = (dir: string, name: string, version: string): void => {
 }
 
 const ids = (findings: Finding[]): string[] => findings.map(finding => finding.id)
+
+/** The store declaration notes of `capabilities.health` alone, in order. */
+const HEALTH_NOTES = [
+  'store-usage-strings',
+  'store-background-modes',
+  'store-foreground-services',
+  'health-store-declarations',
+  'store-data-declarations',
+]
 const find = (findings: Finding[], id: string): Finding => {
   const found = findings.find(finding => finding.id === id)
   if (!found) throw new Error(`no finding ${id} in ${ids(findings).join(', ')}`)
@@ -142,7 +151,7 @@ describe('reviewConfig', () => {
           config: { capabilities: { health: true } },
           dependencies: ['@wearjs/plugin-health'],
         }).map(f => f.id),
-      ).toEqual(['health-store-declarations'])
+      ).toEqual(HEALTH_NOTES)
     })
 
     it('is a problem when the plugin is a dependency and the capability is off', () => {
@@ -172,7 +181,7 @@ describe('reviewConfig', () => {
         review({ dependencies: undefined, config: { capabilities: { health: true } } }).map(
           f => f.id,
         ),
-      ).toEqual(['health-store-declarations'])
+      ).toEqual(HEALTH_NOTES)
     })
 
     it('reviews the health capability: a store reminder, and a team for the HealthKit entitlement', () => {
@@ -191,7 +200,7 @@ describe('reviewConfig', () => {
         dependencies: ['@wearjs/plugin-health'],
         platforms: { watchos: true, wearos: true },
       })
-      expect(ids(signed)).toEqual(['health-store-declarations'])
+      expect(ids(signed)).toEqual(HEALTH_NOTES)
       expect(ids(review({ config: { capabilities: { health: false } } }))).toEqual([])
     })
 
@@ -228,7 +237,8 @@ describe('reviewConfig', () => {
       expect(find(findings, 'sign-in-with-apple')).toMatchObject({ level: 'note' })
       expect(find(findings, 'sign-in-with-apple').fix).toContain('.watchkitapp')
       expect(find(findings, 'sign-in-with-apple').fix).toContain('guideline 4.8')
-      // Web sign-in alone, or no watchOS platform: nothing to say.
+      // Web sign-in alone, or no watchOS platform: no Sign in with Apple note,
+      // only the data answers the sign-in calls for.
       expect(
         ids(
           review({
@@ -237,7 +247,7 @@ describe('reviewConfig', () => {
             platforms: { watchos: true, wearos: true },
           }),
         ),
-      ).toEqual([])
+      ).toEqual(['store-data-declarations'])
       expect(
         ids(
           review({
@@ -246,7 +256,7 @@ describe('reviewConfig', () => {
             platforms: { watchos: false, wearos: true },
           }),
         ),
-      ).toEqual([])
+      ).toEqual(['store-data-declarations'])
       const unused = review({ config: { watchos: { signInWithApple: true } } })
       expect(find(unused, 'sign-in-with-apple-unused')).toMatchObject({ level: 'warning' })
     })
@@ -848,9 +858,9 @@ describe('wear doctor', () => {
     const { lines } = run()
     const section = lines.slice(lines.indexOf('Configuration'))
     const headings = section.filter(line => /^(Problems|Warnings|Notes) \(\d+\)$/.test(line))
-    expect(headings).toEqual(['Problems (2)', 'Warnings (1)', 'Notes (2)'])
+    expect(headings).toEqual(['Problems (2)', 'Warnings (1)', 'Notes (6)'])
     const fixes = section.filter(line => line.trimStart().startsWith('fix: '))
-    expect(fixes).toHaveLength(5)
+    expect(fixes).toHaveLength(9)
     const problems = section
       .slice(section.indexOf('Problems (2)') + 1, section.indexOf('Warnings (1)'))
       .join('\n')

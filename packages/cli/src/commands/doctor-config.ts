@@ -24,6 +24,7 @@ import type { ResolvedPlugin } from '../plugins/resolved'
 import { cliVersion as runningCliVersion } from '../version'
 import { firstPartyRange } from './init'
 import { parseVersion } from './shell'
+import { reviewStoreDeclarations } from './store-declarations'
 import { doctor, DoctorReport } from './vendor'
 
 /**
@@ -380,15 +381,9 @@ export function reviewConfig(input: ReviewInput): Finding[] {
     }
   }
 
-  // Health data is declared to each store, whatever the code does with it.
+  // What each store asks the developer to declare for the capabilities that are on.
+  findings.push(...reviewStoreDeclarations(config, resolved))
   if (resolved.health) {
-    add(
-      'health-store-declarations',
-      'note',
-      'capabilities.health is on: the app reads heart rate, steps or energy, and both stores ask what health data an app handles.',
-      'Answer the health and fitness data questions in App Store Connect and complete the health apps declaration in Play Console before uploading (see "Health data on the stores" in docs/guide/security.md).',
-      ['capabilities', 'health'],
-    )
     if (platforms.watchos && config.watchos?.teamId === undefined) {
       add(
         'health-needs-team',

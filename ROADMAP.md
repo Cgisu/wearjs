@@ -294,12 +294,16 @@ around it. In order:
   screen can show a reduced variant: no fast-changing values, no animation,
   mostly black. The lifecycle hooks (item 4) take this state into account,
   because an app can stay resumed with the wrist down.
-- **Submission guides** — App Store / Play packaging and review docs per
-  platform, including the declarations each capability brings with it: usage
-  strings, a justification for each background mode or foreground-service
-  type, and the health and location declarations. `wear doctor` lists the
-  ones a project's configuration calls for. Watch-face complication
-  marketplace guidance.
+- **Submission guides** — in place: the Shipping page of the guide lists,
+  for each platform, what to fill in in App Store Connect and in Play
+  Console, what the generated project declares for each capability and what
+  to declare or justify in the store (purpose strings, background modes,
+  foreground service types, the health and location declarations, App
+  Privacy and Data safety), and the review points that commonly apply to
+  watch apps. `wear doctor` notes the kinds of declaration a project's
+  configuration calls for. Remaining: guidance for watch faces and
+  complications, which applies once the runtime ships either; an upload
+  accepted by each store, to confirm the answers against a real review.
 
 ### Capability plugins
 
