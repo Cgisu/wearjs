@@ -128,7 +128,10 @@ around it. In order:
      Xcode 26 / watchOS 26 SDK that App Store uploads have required since
      2026-04-28
      ([upcoming requirements](https://developer.apple.com/news/upcoming-requirements/))
-     checked in CI.
+     checked in CI. The next minimum: watchOS apps must be built with the
+     watchOS 27 SDK or later starting April 2027.
+     Uploads built with Xcode 27 and the watchOS 27 SDK are already
+     accepted.
    - _Store artifacts._ In place: `wear build watchos --release` archives
      an iOS container that embeds the watch app and exports it for App
      Store Connect (`xcodebuild` offers that method only for this shape),
