@@ -283,6 +283,10 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- `pnpm knip` reports unused dependencies, unlisted dependencies and unused
+  files, and CI runs it. `@wearjs/testing` lists the plugin packages its
+  tests import as development dependencies, and `create-wear` lists
+  `esbuild`, which its tests import.
 - `pnpm check:packages` packs every published package and checks each tarball
   with publint and are-the-types-wrong; CI runs it after the build. Packages
   with a subpath entry (`@wearjs/core/devtools`, `@wearjs/ui/schema`, the

@@ -56,7 +56,9 @@
   },
   "devDependencies": {
     "@wearjs/cli": "workspace:^",
-    "@wearjs/core": "workspace:^"
+    "@wearjs/core": "workspace:^",
+    "@wearjs/plugin-haptics": "workspace:^",
+    "@wearjs/plugin-health": "workspace:^"
   },
   "engines": {
     "node": ">=22"

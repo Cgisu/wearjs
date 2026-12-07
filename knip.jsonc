@@ -1,0 +1,57 @@
+// Entry points of a package come from its "exports", "main" and "bin" (knip
+// reads them). What is listed here is code that nothing imports: scripts,
+// checks, sample apps and files that a build copies or bundles by name.
+// `pnpm knip` fails on unused dependencies, unlisted dependencies and unused
+// files. Unused exports are not enforced: an export of a published package is
+// API.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        // Run by hand, by a package script or by CI.
+        "scripts/*.mjs",
+        "e2e/**/*.mjs",
+        // Apps that the checks build and run on a watch, bundled by `wear sync`.
+        "e2e/**/app.js",
+        "e2e/**/app/app.js",
+        // The example apps are bundled by `wear sync`; their scenarios by `wear test`.
+        "examples/*/app/*.{js,ts}",
+        // A project the third-party plugin check installs, not code of the repository.
+        ".github/fixtures/third-party-plugin/*.{js,mjs}",
+      ],
+      // scripts/check-packages.mjs starts attw by its path in node_modules/.bin.
+      "ignoreDependencies": ["@arethetypeswrong/cli"],
+    },
+    "packages/chrome-extension": {
+      // Bundled by name into the extension by src/build/build.ts.
+      "entry": ["src/devtools-page.ts", "src/panel.ts"],
+    },
+    "packages/cli": {
+      "entry": [
+        // Sources of the generated shells and of the engine harness, copied into
+        // projects by file name.
+        "native/**/*.js",
+        "testing/*.js",
+        // The conformance set runs through its driver, in Node and in the engines.
+        "conformance/**/*.{js,ts}",
+        // Measurement and project scripts, run by hand.
+        "scripts/*.{mjs,cjs}",
+      ],
+    },
+    "packages/devtools": {
+      // The page that scripts/build-demo.mjs bundles.
+      "entry": ["demo/demo.js"],
+      // The root eslint.config.mjs loads both through a require from this package.
+      "ignoreDependencies": ["eslint-plugin-vue", "vue-eslint-parser"],
+    },
+    "packages/ui": {
+      // Checked by `tsc` (pnpm typecheck), imported by nothing.
+      "entry": ["src/**/*.type-test.ts"],
+    },
+    "packages/vscode-extension": {
+      // The build resolves the inspector and the config schema by path from these packages.
+      "ignoreDependencies": ["@wearjs/cli", "@wearjs/devtools"],
+    },
+  },
+}

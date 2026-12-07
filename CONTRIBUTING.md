@@ -35,6 +35,8 @@ Node 22+ and pnpm 10+ required. `wear doctor` (from
    After a change to a package manifest or to how a package builds, also run
    `pnpm check:packages`: it packs every published package and checks each
    tarball with publint and are-the-types-wrong.
+   `pnpm knip` reports unused and unlisted dependencies and files that
+   nothing reaches; `knip.jsonc` names the entry points that no import shows.
 4. Shell template changes must be re-verified: regenerate a project with the
    CLI and compile it (on macOS: C objects + `swiftc -typecheck` against the
    watchOS SDK; the Wear OS project builds in CI).

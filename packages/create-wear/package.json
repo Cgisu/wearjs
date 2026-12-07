@@ -42,6 +42,9 @@
   "dependencies": {
     "@wearjs/cli": "workspace:^"
   },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
   "engines": {
     "node": ">=22"
   },

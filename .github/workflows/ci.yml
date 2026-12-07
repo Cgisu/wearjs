@@ -53,6 +53,11 @@ jobs:
         # names, and the types under every module resolution. Needs the build.
         run: pnpm check:packages
 
+      - name: Check dependencies and files
+        # Fails on a dependency that no code uses, on an import of a package
+        # that is not listed, and on a file that nothing reaches (knip.jsonc).
+        run: pnpm knip
+
       - name: Typecheck type-tests
         # Compile-time tests (e.g. typed routes) that assert on the public
         # types via @ts-expect-error — the build excludes them so they ship
