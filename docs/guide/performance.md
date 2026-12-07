@@ -63,7 +63,7 @@ The recorder takes no input and prints no text from the script. It prints one li
 The scripts are in a checkout of wear.js, in `packages/cli/scripts/`, and need the built packages (`pnpm build`).
 
 ```text
-node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
+node packages/cli/scripts/measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]
 node packages/cli/scripts/measure-watchos.mjs <project> --device <name or id> [--runs 10] [--sequence <seconds>] [--archive <dir>] [--skip-build] [--out <file>]
 ```
 
@@ -73,7 +73,7 @@ Each writes one JSON file per run, with the device class, the OS version, the bu
 
 1. starts the app ten times from a stopped process and reads the system's `Fully drawn` time, the time `am start -W` reports, and the recorder's start lines;
 2. drives a sequence of taps with `adb shell input tap`, at coordinates read from the screen with `uiautomator dump`, over the labels of the cycle option (by default the two screens of the starter), 620 taps in all, and the recorder samples `mem.footprint` after render 200 and after render 600;
-3. reads `dumpsys meminfo` and `/proc/<pid>/stat` around the sequence, and the recorder's summaries when the app leaves the front;
+3. reads `dumpsys meminfo` and `/proc/<pid>/stat` around the sequence, and the recorder's summaries when the app leaves the front. With the samples-at option the taps run in parts, and `dumpsys meminfo` is read after the taps it names, for a sequence longer than 620 taps; the rows of each reading are in the JSON file under `mem.samples`;
 4. waits out the idle window, 300 seconds by default;
 5. reads the download size of the app bundle of the measure variant for the attached device with `bundletool`. Without `bundletool` the size is skipped.
 

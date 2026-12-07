@@ -30,6 +30,20 @@ const parse = require('../scripts/measure-parse.cjs') as {
   parseFullyDrawn(text: string): number | undefined
   parseAmStart(text: string): Record<string, number>
   parseMeminfo(text: string): Record<string, number | undefined>
+  parseMeminfoRows(text: string): {
+    rows: Record<
+      string,
+      {
+        pssKb: number
+        privateDirtyKb: number
+        heapSizeKb?: number
+        heapAllocKb?: number
+        heapFreeKb?: number
+      }
+    >
+    summary: { graphicsKb?: number; privateOtherKb?: number }
+  }
+  parseSamplePoints(text: string): number[]
   parseProcStat(text: string, ticks?: number): number | undefined
   findTapTarget(
     nodes: { text: string; desc: string; bounds: number[] }[],
@@ -216,6 +230,58 @@ describe('what the platform reports', () => {
       javaHeapKb: undefined,
       nativeHeapKb: undefined,
     })
+  })
+
+  it('has the rows of the table of dumpsys meminfo and the lines of its summary', () => {
+    const text = [
+      '** MEMINFO in pid 2838 [com.example.starter] **',
+      '                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap',
+      '                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free',
+      '                ------   ------   ------   ------   ------   ------   ------   ------',
+      '  Native Heap     9412     9332        0        0    12592    22780    15953     2255',
+      '  Dalvik Heap     3192     2976        0        0    11160     6836     3418     3418',
+      ' Dalvik Other     2501     1692        0        0     4208                           ',
+      '     .so mmap     2658      268      360        0    35000                           ',
+      '      Unknown      585      548       32        0     1540                           ',
+      '        TOTAL    25696    15728     3024        0   154092    29616    19371     5673',
+      ' App Summary',
+      '           Java Heap:     3440                          43600',
+      '            Graphics:        0                              0',
+      '       Private Other:     2296',
+      '           TOTAL PSS:    25696            TOTAL RSS:   154092      TOTAL SWAP (KB):        0',
+      '               Views:        6         ViewRootImpl:        1',
+    ].join('\n')
+    const parsed = parse.parseMeminfoRows(text)
+    expect(Object.keys(parsed.rows)).toEqual([
+      'Native Heap',
+      'Dalvik Heap',
+      'Dalvik Other',
+      '.so mmap',
+      'Unknown',
+      'TOTAL',
+    ])
+    expect(parsed.rows['Native Heap']).toEqual({
+      pssKb: 9412,
+      privateDirtyKb: 9332,
+      heapSizeKb: 22780,
+      heapAllocKb: 15953,
+      heapFreeKb: 2255,
+    })
+    expect(parsed.rows['Dalvik Other']).toEqual({ pssKb: 2501, privateDirtyKb: 1692 })
+    expect(parsed.rows['.so mmap']).toEqual({ pssKb: 2658, privateDirtyKb: 268 })
+    expect(parsed.summary).toEqual({ graphicsKb: 0, privateOtherKb: 2296 })
+    expect(parse.parseMeminfoRows('nothing here')).toEqual({
+      rows: {},
+      summary: { graphicsKb: undefined, privateOtherKb: undefined },
+    })
+  })
+
+  it('has the taps of --samples-at, ascending and without repeats', () => {
+    expect(parse.parseSamplePoints('600, 200,600,1000')).toEqual([200, 600, 1000])
+    expect(parse.parseSamplePoints('50')).toEqual([50])
+    for (const bad of ['', '0', '200,,600', 'a', '-5', '1.5']) {
+      expect(() => parse.parseSamplePoints(bad)).toThrow('--samples-at')
+    }
   })
 
   it('has the processor time of /proc/<pid>/stat, whatever the name of the process holds', () => {

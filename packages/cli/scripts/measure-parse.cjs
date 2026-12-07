@@ -161,6 +161,56 @@ function parseMeminfo(text) {
   }
 }
 
+/**
+ * The rows of the table of `dumpsys meminfo <package>` and the lines of its
+ * App Summary, in kilobytes: `rows` is keyed by the row name (`Native Heap`,
+ * `Dalvik Heap`, `Dalvik Other`, `Stack`, `.so mmap`, `.art mmap`, `Unknown`,
+ * `TOTAL` and the others) with `pssKb` and `privateDirtyKb`, and, for the two
+ * heaps, `heapSizeKb`, `heapAllocKb` and `heapFreeKb`. `summary` has
+ * `graphicsKb` and `privateOtherKb` among the lines of the App Summary.
+ */
+function parseMeminfoRows(text) {
+  const rows = {}
+  for (const line of text.split('\n')) {
+    const match = /^\s*([A-Za-z.][A-Za-z. ]*?)\s+(\d+(?:\s+\d+)+)\s*$/.exec(line)
+    if (!match || match[1] in rows) continue
+    const numbers = match[2].split(/\s+/).map(Number)
+    // Pss, Private Dirty, Private Clean, Swap Dirty, Rss, then Heap Size, Alloc and Free.
+    if (numbers.length !== 5 && numbers.length !== 8) continue
+    const row = { pssKb: numbers[0], privateDirtyKb: numbers[1] }
+    if (numbers.length === 8) {
+      row.heapSizeKb = numbers[5]
+      row.heapAllocKb = numbers[6]
+      row.heapFreeKb = numbers[7]
+    }
+    rows[match[1]] = row
+  }
+  const pick = pattern => {
+    const found = pattern.exec(text)
+    return found ? Number(found[1]) : undefined
+  }
+  return {
+    rows,
+    summary: {
+      graphicsKb: pick(/Graphics:\s+(\d+)/),
+      privateOtherKb: pick(/Private Other:\s+(\d+)/),
+    },
+  }
+}
+
+/**
+ * The taps after which the memory is read, from `--samples-at 200,600,1000`:
+ * positive whole numbers, ascending, each once. Throws on anything else.
+ */
+function parseSamplePoints(text) {
+  const points = text.split(',').map(part => part.trim())
+  const numbers = points.map(part => (/^\d+$/.test(part) ? Number(part) : NaN))
+  if (numbers.length === 0 || numbers.some(value => !(value > 0))) {
+    throw new Error(`--samples-at takes positive whole numbers separated by commas: "${text}"`)
+  }
+  return [...new Set(numbers)].sort((a, b) => a - b)
+}
+
 /** The user plus system CPU time, in milliseconds, of the line of `/proc/<pid>/stat`. */
 function parseProcStat(text, ticksPerSecond = 100) {
   const rest = text
@@ -209,6 +259,8 @@ module.exports = {
   parseFullyDrawn,
   parseAmStart,
   parseMeminfo,
+  parseMeminfoRows,
+  parseSamplePoints,
   parseProcStat,
   findTapTarget,
   parseThinningReport,

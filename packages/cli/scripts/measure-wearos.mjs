@@ -11,6 +11,7 @@
 //   --taps <n>         taps of the sequence (default 620)
 //   --cycle <a,b,...>  labels tapped in turn (default "Outdoor Run,Done", the starter)
 //   --idle <seconds>   the idle window (default 300; 0 skips it)
+//   --samples-at <a,b,...>  read `dumpsys meminfo` after these taps (for a long sequence)
 //   --apk <file>       install this measure APK instead of building
 //   --aab <file>       the measure app bundle for the download size (default: built with Gradle)
 //   --no-size          skip the download size
@@ -35,14 +36,14 @@ const flag = (name, fallback) => {
   return at >= 0 && args[at + 1] !== undefined ? args[at + 1] : fallback
 }
 const has = name => args.includes(`--${name}`)
-const valueFlags = ['serial', 'runs', 'taps', 'cycle', 'idle', 'apk', 'aab', 'out']
+const valueFlags = ['serial', 'runs', 'taps', 'cycle', 'idle', 'samples-at', 'apk', 'aab', 'out']
 const positional = args.filter(
   (arg, index) =>
     !arg.startsWith('--') && !(index > 0 && valueFlags.includes(args[index - 1].slice(2))),
 )
 if (positional.length !== 1) {
   console.error(
-    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]',
+    'usage: measure-wearos.mjs <project> [--serial <id>] [--runs 10] [--taps 620] [--cycle a,b] [--idle 300] [--samples-at 200,600,1000] [--apk <file>] [--aab <file>] [--no-size] [--out <file>]',
   )
   process.exit(2)
 }
@@ -51,6 +52,7 @@ const runs = Number(flag('runs', '10'))
 const taps = Number(flag('taps', '620'))
 const cycle = flag('cycle', 'Outdoor Run,Done').split(',')
 const idleSeconds = Number(flag('idle', '300'))
+const samplePoints = has('samples-at') ? parse.parseSamplePoints(flag('samples-at', '')) : []
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -227,13 +229,34 @@ for (const label of cycle) {
   await sleep(800)
 }
 // The remaining taps run on the device in one shell, a pause after each.
-// The shell call waits 1 s per tap plus 120 s.
+// The shell call waits 1 s per tap plus 120 s. With --samples-at the taps run
+// in parts, and `dumpsys meminfo` is read after each part.
 const pairs = Math.max(1, Math.ceil((taps - cycle.length) / cycle.length))
 const sequence = points.map(point => `input tap ${point.x} ${point.y}; sleep 0.25`).join('; ')
-shell(
-  `i=0; while [ $i -lt ${pairs} ]; do ${sequence}; i=$((i+1)); done`,
-  120_000 + pairs * cycle.length * 1000,
-)
+const runPairs = count =>
+  shell(
+    `i=0; while [ $i -lt ${count} ]; do ${sequence}; i=$((i+1)); done`,
+    120_000 + count * cycle.length * 1000,
+  )
+const memorySamples = [{ taps: 0, ...parse.parseMeminfoRows(raw['meminfo-first.txt']) }]
+if (samplePoints.length === 0) {
+  runPairs(pairs)
+} else {
+  const total = cycle.length * (1 + pairs)
+  let done = cycle.length
+  for (const point of samplePoints.filter(value => value <= total)) {
+    const count = Math.ceil((point - done) / cycle.length)
+    if (count > 0) {
+      runPairs(count)
+      done += count * cycle.length
+    }
+    if (memorySamples.at(-1).taps === done) continue
+    await sleep(1000)
+    const text = keep(`meminfo-after-${done}.txt`, shell(`dumpsys meminfo ${applicationId}`))
+    memorySamples.push({ taps: done, ...parse.parseMeminfoRows(text) })
+  }
+  if (done < total) runPairs((total - done) / cycle.length)
+}
 await sleep(1000)
 const cpuAfter = parse.parseProcStat(shell(`cat /proc/${pid}/stat`))
 const meminfoEnd = parse.parseMeminfo(
@@ -251,7 +274,10 @@ const at = (metric, point) =>
 
 const growthKb = parse.memGrowthKb(summaryLog)
 if (taps >= 600 && growthKb === undefined) {
-  bail('the log holds no sample after render 200 and render 600: mem.growth is missing')
+  const message = 'the log holds no sample after render 200 and render 600: mem.growth is missing'
+  // With --samples-at the run goes on; the readings are in mem.samples.
+  if (samplePoints.length === 0) bail(message)
+  console.error(message)
 }
 
 // 4. Idle: a fresh start, then nothing for the window, display on.
@@ -353,6 +379,7 @@ const result = {
       dumpsysFirst: meminfoFirst,
       dumpsysEnd: meminfoEnd,
     },
+    'mem.samples': samplePoints.length > 0 ? memorySamples : undefined,
     'mem.engine': { firstKb: at('mem.engine', 'first'), endKb: at('mem.engine', 'end') },
     'cpu.active': { cpuMs: cpuAfter - cpuBefore, taps },
     'cpu.idle': idle,
