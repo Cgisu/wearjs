@@ -274,6 +274,12 @@ interface Step {
   back(): Promise<void>
   event(plugin: string, name: string, data?: unknown): Promise<void>
   phase(name: 'active' | 'inactive' | 'background'): Promise<void>
+  dim(details?: {
+    updates?: 'minute' | 'second'
+    burnIn?: boolean
+    lowBit?: boolean
+  }): Promise<void>
+  wake(): Promise<void>
   advance(ms: number): Promise<void>
   answer(call: PluginCall | string, answer: Answer): Promise<void>
   navigate(screenId: string, params?: Record<string, unknown>): Promise<void>
@@ -312,6 +318,11 @@ no timer due at the virtual time.
 - `errors`: The errors that escaped the app.
 - `event`: A native event of a plugin, as the shell sends it.
 - `phase`: A lifecycle phase: `active`, `inactive` or `background`.
+- `dim`: The screen dims while the app stays in front, as a shell reports it: the
+  display event, then the phase `inactive`; the app's `onDim` runs, then
+  `onPause`. By default the dimmed screen is updated once a minute, without
+  burn-in protection or low-bit colors.
+- `wake`: The dimmed screen comes back on: the display event, then the phase `active`; `onWake`, then `onResume`.
 - `advance`: Moves the virtual clock and fires the timers that come due, in order.
 - `answer`: Answers a call that a [`hold`](#hold) answer keeps waiting.
 - `navigate`: Opens a screen through the developer tools (a development bundle).

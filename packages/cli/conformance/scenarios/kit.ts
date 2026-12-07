@@ -36,6 +36,7 @@ interface Step {
   back(): Promise<void>
   event(plugin: string, name: string, data: unknown): Promise<void>
   phase(name: string): Promise<void>
+  dim(details?: { updates?: string; burnIn?: boolean; lowBit?: boolean }): Promise<void>
   advance(ms: number): Promise<void>
   answer(call: Call, answer: unknown): Promise<void>
   relaunch(): Promise<void>
@@ -99,8 +100,10 @@ __scenario({
       t.snapshot('home')
       await t.select(t.get('list'), 'two')
       t.equal(t.depth(), 1)
-      // The first phase is where the app starts from; leaving `active` saves the snapshot.
+      // The first phase is where the app starts from; the screen dims and the
+      // app leaves `active`, which saves the snapshot.
       await t.phase('active')
+      await t.dim()
       await t.phase('background')
       await t.relaunch()
     },

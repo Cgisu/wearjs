@@ -13,6 +13,9 @@
  * - the answers of plugin calls become the `plugins` table, one answer per
  *   call in the order of the calls; an answer that came after other input is
  *   `hold()` there and `t.answer` where it came.
+ * - a phase (`Ui` `lifecycle`) becomes `t.phase`; a display event (`Ui`
+ *   `display`) with the phase event a shell sends after it becomes `t.dim`
+ *   or `t.wake`.
  * - a request's result becomes the `fetch` table, by URL.
  * - the clock, the timers and the time the watch read become `t.advance`.
  * - the script's state and the snapshot it was offered are not copied; the
@@ -401,6 +404,38 @@ export interface ScenarioOptions {
 const QUERY_COMMANDS = new Set(['requestSnapshot', 'requestFailures'])
 
 const PHASES = new Set(['active', 'inactive', 'background'])
+
+/**
+ * The statement for a Ui display event that the phase event `next` follows
+ * as a shell sends the pair: `dimmed` then `inactive` is `t.dim`, `on` then
+ * `active` is `t.wake`. Undefined for any other event or pair.
+ */
+const displayStatement = (data: unknown, next: Entry | undefined): string | undefined => {
+  if (!isRecord(data) || next === undefined || next.call !== '__wearNativeEvent') return undefined
+  if (next.args[0] !== 'Ui' || next.args[1] !== 'lifecycle') return undefined
+  const phase = parseJson(next.args[2])?.value
+  if (!isRecord(phase) || Object.keys(phase).length !== 1) return undefined
+  const keys = Object.keys(data).sort().join(',')
+  if (data.state === 'on' && keys === 'state') {
+    return phase.phase === 'active' ? 'await t.wake()' : undefined
+  }
+  if (
+    data.state !== 'dimmed' ||
+    keys !== 'burnIn,lowBit,state,updates' ||
+    (data.updates !== 'minute' && data.updates !== 'second') ||
+    typeof data.burnIn !== 'boolean' ||
+    typeof data.lowBit !== 'boolean' ||
+    phase.phase !== 'inactive'
+  ) {
+    return undefined
+  }
+  // Only what differs from t.dim()'s defaults.
+  const details: string[] = []
+  if (data.updates === 'second') details.push("updates: 'second'")
+  if (data.burnIn) details.push('burnIn: true')
+  if (data.lowBit) details.push('lowBit: true')
+  return details.length === 0 ? 'await t.dim()' : `await t.dim({ ${details.join(', ')} })`
+}
 
 /** An action as the shell sends it: the handler, its value and the render it came from. */
 interface Action {
@@ -918,8 +953,10 @@ export function recordingToScenario(recording: Recording, options: ScenarioOptio
     if (entry.flags.includes('redacted')) say(WITHHELD)
   }
 
-  for (const entry of entries) {
-    if (entry.n === 0 || entry.call === undefined) {
+  // The phase events that a t.dim or t.wake already sends.
+  const paired = new Set<number>()
+  for (const [index, entry] of entries.entries()) {
+    if (entry.n === 0 || entry.call === undefined || paired.has(entry.n)) {
       afterOps(entry)
       continue
     }
@@ -997,6 +1034,15 @@ export function recordingToScenario(recording: Recording, options: ScenarioOptio
           PHASES.has(data.value.phase)
         ) {
           emit(`await t.phase(${quote(data.value.phase)})`)
+          actions++
+        } else if (
+          plugin === 'Ui' &&
+          name === 'display' &&
+          displayStatement(data.value, entries[index + 1]) !== undefined
+        ) {
+          const next = entries[index + 1]
+          emit(displayStatement(data.value, next) as string)
+          paired.add(next.n)
           actions++
         } else {
           withheld(entry)

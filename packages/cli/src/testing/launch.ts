@@ -151,6 +151,12 @@ export class LaunchedApp {
   phase(name: string): Promise<void> {
     return this.act('phase', name)
   }
+  dim(details?: unknown): Promise<void> {
+    return this.act('dim', details)
+  }
+  wake(): Promise<void> {
+    return this.act('wake')
+  }
   advance(ms: number): Promise<void> {
     return this.act('advance', ms)
   }

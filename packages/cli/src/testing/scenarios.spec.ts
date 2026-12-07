@@ -460,6 +460,77 @@ describe('snapshots', () => {
   })
 })
 
+describe('dimming', () => {
+  const dimmingApp = `import { defineApp, WScreen, WText } from '@wearjs/ui'
+
+const app = defineApp({
+  state: { dimmed: false, updates: '' },
+  restore: true,
+  onDim: ({ set }, details) => set({ dimmed: true, updates: details.updates }),
+  onWake: ({ set }) => set({ dimmed: false }),
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: 'Dim',
+        body: [WText(state.dimmed ? 'Dimmed ' + state.updates : 'Awake')],
+      }),
+  },
+})
+app.start()
+`
+  let dimProject = ''
+
+  beforeAll(() => {
+    dimProject = stageProject({
+      files: {
+        'wear.config.json': JSON.stringify({
+          appId: 'com.example.dim',
+          appName: 'Dim',
+          appDir: 'app',
+        }),
+        'app/app.js': dimmingApp,
+      },
+    })
+  })
+
+  afterAll(() => fs.rmSync(dimProject, { recursive: true, force: true }))
+
+  it('dims and wakes the app as a shell does, and a relaunch after a dim wakes it once active', () => {
+    const file = path.join(dimProject, 'app', 'dim.scenario.js')
+    fs.writeFileSync(
+      file,
+      define(`{
+        name: 'dim',
+        steps: [
+          async function (t) {
+            await t.phase('active')
+            t.equal(t.text(), ['Awake'])
+            await t.dim()
+            t.equal(t.text(), ['Dimmed minute'])
+            await t.wake()
+            t.equal(t.text(), ['Awake'])
+            await t.dim({ updates: 'second' })
+            t.equal(t.text(), ['Dimmed second'])
+            await t.relaunch()
+          },
+          async function (t) {
+            t.equal(t.text(), ['Dimmed second'])
+            await t.phase('active')
+            t.equal(t.text(), ['Awake'])
+          },
+        ],
+      }`),
+    )
+    const runs = ['watchos', 'wearos'].map(platform =>
+      runScenario(dimProject, file, platform as 'watchos'),
+    )
+    expect(runs.map(run => [run.status, run.message])).toEqual([
+      ['pass', undefined],
+      ['pass', undefined],
+    ])
+  })
+})
+
 describe('launchApp', () => {
   it('runs the app until it is idle and drives it from this process', async () => {
     const t = launchApp({}, { project, platform: 'wearos' })

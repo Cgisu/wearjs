@@ -282,6 +282,38 @@ describe('an action, resolved to the node it hit', () => {
     parses(text)
   })
 
+  it('writes a display event and the phase event after it as t.dim or t.wake, and a lone one as t.event', () => {
+    const display = (n: number, data: unknown) =>
+      entry(n, '__wearNativeEvent', ['Ui', 'display', JSON.stringify(data)])
+    const phase = (n: number, name: string) =>
+      entry(n, '__wearNativeEvent', ['Ui', 'lifecycle', JSON.stringify({ phase: name })])
+    const dimmed = { state: 'dimmed', updates: 'minute', burnIn: false, lowBit: false }
+    const { text } = scenarioOf(
+      [button('Go', 'h1')],
+      [
+        display(1, dimmed),
+        phase(2, 'inactive'),
+        display(3, { state: 'on' }),
+        phase(4, 'active'),
+        display(5, { ...dimmed, updates: 'second', burnIn: true }),
+        phase(6, 'inactive'),
+        // Not a pair: the phase does not follow the display state.
+        display(7, { state: 'on' }),
+        phase(8, 'background'),
+        display(9, { state: 'on' }),
+      ],
+    )
+    expect(statements(text)).toEqual([
+      'await t.dim()',
+      'await t.wake()',
+      "await t.dim({ updates: 'second', burnIn: true })",
+      "await t.event('Ui', 'display', { state: 'on' })",
+      "await t.phase('background')",
+      "await t.event('Ui', 'display', { state: 'on' })",
+    ])
+    parses(text)
+  })
+
   it('writes the tool commands, and an action sent as one is resolved like any other', () => {
     const { text } = scenarioOf(
       [button('Go', 'h1')],

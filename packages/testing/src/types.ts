@@ -180,6 +180,19 @@ export interface Step {
   event(plugin: string, name: string, data?: unknown): Promise<void>
   /** A lifecycle phase: `active`, `inactive` or `background`. */
   phase(name: 'active' | 'inactive' | 'background'): Promise<void>
+  /**
+   * The screen dims while the app stays in front, as a shell reports it: the
+   * display event, then the phase `inactive`; the app's `onDim` runs, then
+   * `onPause`. By default the dimmed screen is updated once a minute, without
+   * burn-in protection or low-bit colors.
+   */
+  dim(details?: {
+    updates?: 'minute' | 'second'
+    burnIn?: boolean
+    lowBit?: boolean
+  }): Promise<void>
+  /** The dimmed screen comes back on: the display event, then the phase `active`; `onWake`, then `onResume`. */
+  wake(): Promise<void>
   /** Moves the virtual clock and fires the timers that come due, in order. */
   advance(ms: number): Promise<void>
   /** Answers a call that a {@link hold} answer keeps waiting. */

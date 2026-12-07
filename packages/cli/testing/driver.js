@@ -976,6 +976,27 @@
       call('__wearNativeEvent', 'Ui', 'lifecycle', JSON.stringify({ phase: name }))
       return whenIdle()
     },
+    // The screen dims as a shell reports it: the display event, then the
+    // phase `inactive`. `details` holds what differs from a dimmed screen
+    // updated once a minute without burn-in protection or low-bit colors.
+    dim: function (details) {
+      var given = details || {}
+      var display = {
+        state: 'dimmed',
+        updates: given.updates === 'second' ? 'second' : 'minute',
+        burnIn: given.burnIn === true,
+        lowBit: given.lowBit === true,
+      }
+      call('__wearNativeEvent', 'Ui', 'display', JSON.stringify(display))
+      call('__wearNativeEvent', 'Ui', 'lifecycle', JSON.stringify({ phase: 'inactive' }))
+      return whenIdle()
+    },
+    // The screen comes back on: the display event, then the phase `active`.
+    wake: function () {
+      call('__wearNativeEvent', 'Ui', 'display', JSON.stringify({ state: 'on' }))
+      call('__wearNativeEvent', 'Ui', 'lifecycle', JSON.stringify({ phase: 'active' }))
+      return whenIdle()
+    },
     // A command of the developer tools, through the transport of a device session.
     devtoolsCommand: function (command) {
       call('__wearDevtoolsCommand', JSON.stringify(command))
