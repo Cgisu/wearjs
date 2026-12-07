@@ -17,7 +17,9 @@
 // `until` ended after, null otherwise; a difference is
 // { entry, kind, ... } with kind identity, digest, clock, random, error,
 // thrown or gap. identity and gap stop the replay, and with `strict` every
-// kind does.
+// kind does. With `collect` the result also has `collected`: the payload of
+// each render the script sent, and the entries of the timers that flushed
+// the developer-tools hook (`wear replay --to-scenario` reads both).
 ;(function (global) {
   'use strict'
 
@@ -28,6 +30,8 @@
   var input = null
   var records = []
   var strict = false
+  var collect = false
+  var collected = { renders: [], flushes: [] }
   var until = null
   var untilReached = null
   var generator = null
@@ -37,7 +41,7 @@
   var clockValues = []
   var clockRead = 0
   var lastClock = 0
-  var seen = { ops: [], clock: 0, random: 0, error: false, uncaught: [] }
+  var seen = { ops: [], clock: 0, random: 0, error: false, uncaught: [], posted: false }
   var differences = []
   var compared = 0
   var stopped = null
@@ -48,6 +52,7 @@
     input = JSON.parse(global.__replayText)
     records = input.records
     strict = input.strict === true
+    collect = input.collect === true
     if (typeof input.until === 'number') until = input.until
     generator = trace.seededRandom(input.header.seed | 0)
     lastClock = typeof input.header.startedAt === 'number' ? input.header.startedAt : 0
@@ -59,7 +64,7 @@
     current = n
     clockValues = []
     clockRead = 0
-    seen = { ops: [], clock: 0, random: 0, error: false, uncaught: [] }
+    seen = { ops: [], clock: 0, random: 0, error: false, uncaught: [], posted: false }
     var record = records[n]
     if (!record || record.gap) return
     var list = record.clock || []
@@ -156,6 +161,16 @@
   function compare() {
     compared++
     var record = records[current]
+    // The timer that hands the hook's events to the transport posts them.
+    if (
+      collect &&
+      seen.posted &&
+      record.enter &&
+      record.enter[0] === '__wearTimerFire' &&
+      (record.ops || []).length === 0
+    ) {
+      collected.flushes.push(current)
+    }
     var watch = record.ops || []
     var replay = seen.ops
     var count = Math.max(watch.length, replay.length)
@@ -199,15 +214,14 @@
   function finish() {
     if (ended) return
     ended = true
-    host(
-      'conformance.done',
-      JSON.stringify({
-        entries: compared,
-        stopped: stopped,
-        until: untilReached,
-        differences: differences,
-      }),
-    )
+    var result = {
+      entries: compared,
+      stopped: stopped,
+      until: untilReached,
+      differences: differences,
+    }
+    if (collect) result.collected = collected
+    host('conformance.done', JSON.stringify(result))
   }
 
   /* ---------------------------------------------------------------- */
@@ -220,10 +234,14 @@
       seen.uncaught.push(String(a).split('\n')[0])
       return
     }
+    if (op === 'devchannel.post') seen.posted = true
     var noted = trace.operation(op, a, b, c, d)
     if (noted !== null) {
       // The text an output carried, for the report of a differing digest.
       seen.ops.push({ op: noted, data: op === 'bridge' ? d : op === 'console' ? a : undefined })
+      if (collect && op === 'bridge' && b === 'Ui' && c === 'render') {
+        collected.renders.push({ entry: current, id: a, data: d })
+      }
     }
   }
 

@@ -2,6 +2,8 @@
  * `wear replay [recording]`: runs a recording of `wear dev --record` again
  * under Node and reports where the replay differs from the watch
  * (src/testing/replay.ts). Without a name it takes the newest recording.
+ * With `toScenario` it writes the recording as a scenario file instead
+ * (src/testing/to-scenario.ts).
  */
 
 import * as fs from 'fs'
@@ -12,6 +14,7 @@ import {
   isUnloweredRecording,
   listRecordings,
   readRecording,
+  type Recording,
   replayExitCode,
   replayRecording,
   replayReport,
@@ -19,6 +22,8 @@ import {
   type ReplayDebug,
 } from '../testing/replay'
 import { openReplayLink } from '../testing/replay-link'
+import { SCENARIO_FILE } from '../testing/scenarios'
+import { recordingToScenario } from '../testing/to-scenario'
 import { RECORDINGS_DIR } from './dev-record'
 
 export interface ReplayOptions {
@@ -53,6 +58,14 @@ export interface ReplayOptions {
   onPost?: (json: string) => void
   /** Sets the process's time zone; tests replace it. Default: `process.env.TZ`. */
   setTimeZone?: (zone: string) => void
+  /**
+   * Writes the recording as a scenario file in place of the report: to this
+   * path (relative to the project, ending in `.scenario.js` or `.scenario.ts`),
+   * or `true` for a file named after the recording beside its folder.
+   */
+  toScenario?: string | true
+  /** With `toScenario`: replace the file when it exists. */
+  update?: boolean
 }
 
 /** The inspector of this process, on the loopback address only. */
@@ -97,6 +110,100 @@ function findRecording(projectDir: string, name: string | undefined): string {
   )
 }
 
+/**
+ * The script formats local times with the watch's offset: the process takes a
+ * zone of whole hours with that offset. Lines for what cannot be matched.
+ */
+function zoneLines(recording: Recording, setTimeZone?: (zone: string) => void): string[] {
+  const lines: string[] = []
+  const zone = recording.header.zone
+  if (
+    typeof zone === 'number' &&
+    new Date(recording.header.startedAt).getTimezoneOffset() !== zone
+  ) {
+    const name = timeZoneFor(zone)
+    if (name !== undefined) {
+      ;(setTimeZone ?? ((value: string) => (process.env.TZ = value)))(name)
+    } else {
+      lines.push(
+        `The watch's time zone was ${offsetText(zone)}, which no zone of whole hours matches; the replay runs in this machine's zone, so local times can differ.`,
+      )
+    }
+  }
+  if (recording.records.some(record => 'flags' in record && record.flags?.includes('zone'))) {
+    lines.push(
+      "The watch's time zone changed during the recording; the replay keeps the offset it began with.",
+    )
+  }
+  return lines
+}
+
+/** `file` relative to `from` when it lies inside it, else as it is. */
+function shown(from: string, file: string): string {
+  const relative = path.relative(from, file)
+  return relative.startsWith('..') || path.isAbsolute(relative) ? file : relative
+}
+
+/**
+ * `wear replay --to-scenario`: runs the recording once, for the screens its
+ * actions were sent for, and writes it as a scenario file. The replay's own
+ * report is not printed; `wear replay` without the option gives it.
+ */
+function runToScenario(
+  projectDir: string,
+  recording: Recording,
+  options: ReplayOptions,
+): ReplayRun {
+  const target =
+    options.toScenario === true
+      ? path.join(path.dirname(recording.dir), `${recording.name}.scenario.js`)
+      : path.resolve(projectDir, options.toScenario as string)
+  if (!SCENARIO_FILE.test(path.basename(target))) {
+    throw new Error(
+      `--to-scenario takes a file name that ends in .scenario.js or .scenario.ts, so that wear test finds it: "${path.basename(target)}" does not.`,
+    )
+  }
+  if (fs.existsSync(target) && !options.update) {
+    throw new Error(
+      `${shown(projectDir, target)} already exists. Add --update to replace it with a new one written from the recording.`,
+    )
+  }
+  if (
+    options.until !== undefined &&
+    !recording.records.some(record => 'n' in record && record.n === options.until)
+  ) {
+    throw new Error(`${recording.name} has no entry ${options.until}.`)
+  }
+  const lines = zoneLines(recording, options.setTimeZone)
+  const result = replayRecording(recording, { until: options.until, collect: true })
+  const scenario = recordingToScenario(recording, {
+    projectDir,
+    replay: result,
+    until: options.until,
+  })
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, scenario.text)
+  const written = shown(projectDir, target)
+  const actions = `${scenario.actions} action${scenario.actions === 1 ? '' : 's'}`
+  const left =
+    scenario.skipped === 0
+      ? ''
+      : `, ${scenario.skipped} left out as a comment${scenario.skipped === 1 ? '' : 's'}`
+  lines.push(`wrote ${written}: ${actions}${left}`, ...scenario.notes)
+  if (result.stopped !== null) {
+    lines.push(
+      `The replay stopped at entry ${result.stopped}: "wear replay ${recording.name}" says where it parted from the watch.`,
+    )
+  } else if (result.differences.length > 0) {
+    const count = `${result.differences.length} place${result.differences.length === 1 ? '' : 's'}`
+    lines.push(
+      `The replay differs from the watch in ${count}: "wear replay ${recording.name}" lists them.`,
+    )
+  }
+  lines.push(`Run it with: wear test ${written}`)
+  return { lines, exitCode: 0 }
+}
+
 export function runReplay(projectDir: string, options: ReplayOptions = {}): ReplayRun {
   if (options.list) {
     const recordings = listRecordings(projectDir)
@@ -114,27 +221,8 @@ export function runReplay(projectDir: string, options: ReplayOptions = {}): Repl
     }
   }
   const recording = readRecording(findRecording(projectDir, options.recording))
-  const lines: string[] = []
-  // The script formats local times with the watch's offset.
-  const zone = recording.header.zone
-  if (
-    typeof zone === 'number' &&
-    new Date(recording.header.startedAt).getTimezoneOffset() !== zone
-  ) {
-    const name = timeZoneFor(zone)
-    if (name !== undefined) {
-      ;(options.setTimeZone ?? ((value: string) => (process.env.TZ = value)))(name)
-    } else {
-      lines.push(
-        `The watch's time zone was ${offsetText(zone)}, which no zone of whole hours matches; the replay runs in this machine's zone, so local times can differ.`,
-      )
-    }
-  }
-  if (recording.records.some(record => 'flags' in record && record.flags?.includes('zone'))) {
-    lines.push(
-      "The watch's time zone changed during the recording; the replay keeps the offset it began with.",
-    )
-  }
+  if (options.toScenario !== undefined) return runToScenario(projectDir, recording, options)
+  const lines: string[] = zoneLines(recording, options.setTimeZone)
   if (
     options.until !== undefined &&
     !recording.records.some(record => 'n' in record && record.n === options.until)

@@ -230,6 +230,10 @@ fail  app/app.scenario.js  Wear OS  a workout opens its detail screen
 
 The exit code is 1 when a scenario fails, and when the project has no scenario file. An error that escapes the app during a run fails the scenario as well. `wear test` runs no unit tests of the project and has no watch mode.
 
+## From a recording
+
+`wear replay --to-scenario` writes a recording of a device session as a scenario file, with its actions resolved to `t.get(type, match)` on the screens the watch drew, its plugin answers and request results as tables, and its time as `t.advance`. It turns a recorded session into a test; `wear test <file>` runs it like any other scenario, and the file is text that you edit. [Writing a recording as a scenario](debugging.md#writing-a-recording-as-a-scenario) describes what it holds and what it leaves out.
+
 ## What a run on Node shows
 
 A run shows the app's logic against the bridge as the shells speak it, on the script the platform's shell loads (lowered to ES5 for Rhino only), with the library of the platform's engine: what the engine lacks is missing from the context, so a call of `findLast` fails a Wear OS run. `Symbol.asyncIterator` is the exception: the language does not let a script remove it, so it stays on a Wear OS run. It does not show the native side: the plugins' handlers, the native renderers drawing a payload, touch, the crown, scrolling and animation, the shells' time and memory limits, and text an engine formats by locale. Syntax an engine refuses when it parses a script is reported by the build check before the run. A run on Node does not cover the native side; the shells' interaction tests do.

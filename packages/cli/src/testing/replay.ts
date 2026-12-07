@@ -184,6 +184,21 @@ export type Difference =
   | { entry: number; kind: 'thrown'; watch: boolean; replay: boolean; message?: string }
   | { entry: number; kind: 'gap'; from: number; to: number }
 
+/** A render the replayed script sent: the entry that sent it, its callback id and its payload as JSON text. */
+export interface CollectedRender {
+  entry: number
+  id: string
+  data: string
+}
+
+/** What a replay collects besides its report, when it is asked to (`collect`). */
+export interface Collected {
+  /** Every `Ui.render` the replayed script sent, in order. */
+  renders: CollectedRender[]
+  /** The entries of the timers that flushed the developer-tools hook: they exist in a development build with a transport only. */
+  flushes: number[]
+}
+
 export interface ReplayResult {
   /** Entries the replay ran and compared with their records, from entry 0. */
   entries: number
@@ -192,6 +207,8 @@ export interface ReplayResult {
   /** The entry the replay ended after because `until` asked for it, or null. */
   until: number | null
   differences: Difference[]
+  /** With the `collect` option: the renders and the hook's flush timers. */
+  collected?: Collected
 }
 
 const ENGINES: readonly string[] = ['quickjs', 'rhino']
@@ -290,6 +307,8 @@ export function replayRecording(
     unlowered?: boolean
     debug?: ReplayDebug
     onPost?: (json: string) => void
+    /** Also return the payload of every render, for `wear replay --to-scenario`. */
+    collect?: boolean
   } = {},
 ): ReplayResult {
   const { header } = recording
@@ -335,6 +354,7 @@ export function replayRecording(
         records,
         strict: options.strict === true,
         until: options.until ?? null,
+        collect: options.collect === true,
       })
     },
   })

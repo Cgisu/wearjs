@@ -571,6 +571,11 @@ export function buildProgram(cwd = process.cwd()): Command {
       'run the replay as a session of a running wear dev: the address on its "device:" line (wear dev --devices)',
     )
     .option('--token <token>', 'with --to: the token on that line (default: WEAR_DEVICE_TOKEN)')
+    .option(
+      '--to-scenario [file]',
+      "write the recording as a scenario file for wear test instead of replaying it (default: <name>.scenario.js beside the recording's folder); write it as --to-scenario=<file>",
+    )
+    .option('--update', 'with --to-scenario: replace the file when it exists')
     .action(
       async (
         recording: string | undefined,
@@ -583,8 +588,38 @@ export function buildProgram(cwd = process.cwd()): Command {
           break?: string
           to?: string
           token?: string
+          toScenario?: string | true
+          update?: boolean
         },
       ) => {
+        if (options.update && options.toScenario === undefined) {
+          throw new Error('--update needs --to-scenario.')
+        }
+        if (options.toScenario !== undefined) {
+          const unwritable = (
+            [
+              ['--list', options.list],
+              ['--inspect', options.inspect],
+              ['--break', options.break],
+              ['--to', options.to],
+              ['--strict', options.strict],
+              ['--unlowered', options.unlowered],
+            ] as const
+          ).find(([, value]) => value !== undefined && value !== false)
+          if (unwritable !== undefined) {
+            throw new Error(
+              `--to-scenario writes a file and runs no report or debugger: it does not go with ${unwritable[0]}.`,
+            )
+          }
+          if (
+            typeof options.toScenario === 'string' &&
+            !/\.scenario\.[jt]s$/.test(options.toScenario)
+          ) {
+            throw new Error(
+              `--to-scenario takes a file name that ends in .scenario.js or .scenario.ts: --to-scenario=<file>. "${options.toScenario}" is not one; a recording's name goes before the options.`,
+            )
+          }
+        }
         let to: { base: string; token: string } | undefined
         if (options.to !== undefined) {
           const token = options.token ?? process.env.WEAR_DEVICE_TOKEN
@@ -634,6 +669,8 @@ export function buildProgram(cwd = process.cwd()): Command {
           inspect,
           breakAt,
           say: (line: string) => log.info(line),
+          ...(options.toScenario === undefined ? {} : { toScenario: options.toScenario }),
+          update: options.update,
         }
         const run =
           to !== undefined && !options.list

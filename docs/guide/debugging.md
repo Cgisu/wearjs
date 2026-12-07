@@ -10,7 +10,7 @@ A fault that shows only on a watch can be read today: an error event with its st
 | A simulator, an emulator or a watch | The inspector (render tree, state, navigation, bridge calls, console), errors with their frame mapped to your source ([Source positions on a device](developer-tools.md#source-positions-on-a-device)), and a recording.     |
 | A replay on the development machine | Everything of the first row, for the script the watch ran, in Node's debugger.                                                                                                                                               |
 
-The sections below follow the order of a session: record, replay, stop in a debugger.
+The sections below follow the order of a session: record, replay, write a test from the recording, stop in a debugger.
 
 ## Recording a session
 
@@ -100,6 +100,107 @@ With `--until <n>` the replay ends after entry `n`, as if the recording ended th
 | A developer-tools hook that stops and starts again                                        | When the hook drops its transport, it removes `__wearDevtoolsCommand` only if it is still the hook's own function; the recorder's wrapper is not, so the old receiver stays installed until the script restarts. The shells never replace the transport of a running script, so this does not occur on a watch. |
 
 A fault that depends on the engine itself, and a fault that recording perturbs, are the ones a replay may not show.
+
+## Writing a recording as a scenario
+
+```sh
+npx wear replay --to-scenario
+```
+
+`wear replay [recording] --to-scenario=<file>` writes a recording as a scenario file in the form [Testing](testing.md) describes, so that a recorded session becomes a test that `wear test` runs. It replays the recording once, to read the screens its actions were sent for, and it prints the path of the file and the line that runs it:
+
+```text
+wrote .wear/recordings/2026-12-04-0905-series-10.scenario.js: 41 actions, 2 left out as comments
+Run it with: wear test .wear/recordings/2026-12-04-0905-series-10.scenario.js
+```
+
+The file is text that you edit, and it holds what the watch sent into the app: plugin answers, events, request results, tool commands, and the labels of the nodes the actions hit. Read it before you share it.
+
+| Option                 | Effect                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--to-scenario=<file>` | Writes the file in place of the report. The file is optional: without one, it is `<recording name>.scenario.js` in `.wear/recordings/`, beside the recording's folder; with one, the path is relative to the project and ends in `.scenario.js` or `.scenario.ts`. Write the file after an equals sign. |
+| `--update`             | Replaces the file when it exists. Without it the command stops and leaves the file as it is.                                                                                                                                                                                                            |
+| `--until <n>`          | Writes the entries up to entry `n`.                                                                                                                                                                                                                                                                     |
+
+A file that exists is not replaced:
+
+```text message
+<file> already exists. Add --update to replace it with a new one written from the recording.
+```
+
+The default file is in `.wear/recordings/`, which git ignores and which `wear test` does not search for scenario files. Run it by its path, as the last line of the output says, and move it under the app folder to keep it with the project's scenarios.
+
+`--to-scenario` does not go with `--list`, `--strict`, `--unlowered`, `--inspect`, `--break` or `--to`: it writes a file and prints no report or debugger address.
+
+### What the file holds
+
+| The recording                                                                                     | The scenario                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A tap, a selection or a change on a node, and the back action; a tool command that dispatches one | `t.tap`, `t.select`, `t.change` or `t.back()`. The node is the one that holds the action's handler in the render the action was sent for, written as `t.get(type, match)` with its label, its key (`'#key'`), or props that no other node of its type shares; a type with one node on the screen has no match. |
+| A lifecycle phase, and any other event of a plugin                                                | `t.phase(name)` and `t.event(plugin, name, data)`.                                                                                                                                                                                                                                                             |
+| A tool command other than a question (`requestSnapshot`, `requestFailures`)                       | `t.command(command)`. The two questions are left out: a scenario reads the state through `t`.                                                                                                                                                                                                                  |
+| The answers of plugin calls                                                                       | The `plugins` table, one answer for each call of a key in the order of the calls (the last one repeats, so equal answers at the end are written once): `ok(data)`, `raw(text)` for text that is not JSON, and `hold()` for a call that no answer reached.                                                      |
+| A failure                                                                                         | `fail(TABLE, 'id', params)` of the plugin's failure table, when an entry of the table gives the recorded code and message for the platform. Otherwise `fail(code, message)`, with a comment when the plugin is one of a package, where `wear test` refuses a failure written by hand.                          |
+| A plugin answered `DISABLED` by the shell                                                         | `capabilities: { <capability>: false }`, the setting of a build with the capability off, and no answer.                                                                                                                                                                                                        |
+| The result of a request                                                                           | The `fetch` table, by URL: `{ status, body }`, `{ error }`, or `{ hold: true }` for a request that got no result. A URL requested more than once gets a function that answers by the number of the request.                                                                                                    |
+| The clock, and the timers that fired                                                              | `clock` and `seed` of the header, `timeZone` for an offset of whole hours, and `t.advance(ms)`: to the time the watch read before an input, and to the time a timer was due before the entry in which it fired.                                                                                                |
+
+For example:
+
+```js
+import { scenario, ok, fail } from '@wearjs/testing'
+import { HEALTH_FAILURES } from '@wearjs/plugin-health/failures'
+
+export default scenario({
+  name: 'recording 2026-12-04-0905-series-10',
+  platforms: ['wearos'],
+  clock: 1767225600000,
+  seed: -1601705229,
+  plugins: {
+    'Storage.get': ok({ value: null }),
+    'Health.readHeartRate': [
+      ok({ reading: { bpm: 64, timestamp: 1767225600000, source: 'measured' } }),
+      fail(HEALTH_FAILURES, 'notInFront'),
+    ],
+  },
+  steps: [
+    async t => {
+      // Entry 8, on 'Tempo'
+      await t.select(t.get('list'), 'easy')
+      // Entry 10, on 'Easy run'
+      await t.tap(t.get('button', 'Start'))
+      // Entry 20
+      await t.advance(300000)
+      await t.event('Health', 'sample', { metric: 'steps', value: 1500, timestamp: 1767225900000 })
+    },
+  ],
+})
+```
+
+Each statement has a comment with the number of its entry in `records.jsonl` and, for an action, the title of the screen it was sent from. The file makes no assertions: a scenario that passes means the app took the input without an error. Add `t.equal` and `t.expect` for what the fault was, and see [Testing](testing.md) for the rest of `t`.
+
+### What is left out
+
+An input that cannot be tied to one thing a scenario can do becomes a comment that says why, and the file still parses. The reasons:
+
+- The action was sent for a render that was not on top. `t.tap`, `t.select` and `t.change` act on the screen on top, so an action that the watch sent for an older render, as the second tap of a double tap, is left out.
+- No node of the screen holds the action's handler, or the node has no label, key or props that tell it from another of its type.
+- The recording has no render of the screen: the replay stopped before it, or drew it differently from the watch and the recording has no `events.jsonl`. With `events.jsonl`, the watch's own render is used.
+- The action carries a value that `t` cannot send (it sends text), or an event's data is not JSON text.
+- The recording has a gap. The scenario ends before it.
+
+The script's state is not copied, and neither is the snapshot a recording started from. A recording made with `--include-app-data` says in its file where the state would go: `await t.command({ type: 'setState', partial: { … } })` at the start of the first step. A recording that began from a saved snapshot says so, and a scenario starts the app without it; `t.relaunch()` offers the snapshot the app saved during the run.
+
+A value that the watch withheld ([Privacy](#privacy)) stays withheld. Its answer is the stand-in the recording holds, with every string `[redacted]` and every number 0, and a comment above it marks it for you to fill in.
+
+### How it differs from the replay
+
+The scenario runs the project's own bundle in the Node context of `wear test`, with the developer-tools hook and no transport. It is not the script the watch ran, and it draws no screen on a watch. Two things are not kept:
+
+- An answer arrives as soon as its call is made, and a request's result as soon as the request is. An answer that came on the watch after other input is `hold()` in the table and `t.answer(t.calls(key)[n], answer)` in the steps, where it came. A request's result cannot be held back, and the file says so in a comment.
+- A timer fires when its time comes. When it fired on the watch after an input that followed its due time, a comment says so, and the scenario fires it before that input.
+
+The timers that hand the hook's events to the transport do not exist under `wear test`, and the file has none of them.
 
 ## Stopping in a debugger
 

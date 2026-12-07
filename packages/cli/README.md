@@ -191,16 +191,18 @@ Run a recording of wear dev --record again under Node and report where it differ
 | ------------- | -------------------------------------------------------------------------------------- |
 | `[recording]` | a folder name under .wear/recordings/, or the path of a recording; default: the newest |
 
-| Option             | Default | Description                                                                                                                      |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `--list`           |         | list the recordings of the project, newest first                                                                                 |
-| `--strict`         |         | stop at the first difference of any kind                                                                                         |
-| `--unlowered`      |         | run the bundle before the ES5 lowering (app.stage1.js) instead of the watch's script                                             |
-| `--until <n>`      |         | end the replay after entry <n> and report what ran up to it                                                                      |
-| `--inspect [port]` |         | open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>   |
-| `--break <where>`  |         | with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n> |
-| `--to <url>`       |         | run the replay as a session of a running wear dev: the address on its "device:" line (wear dev --devices)                        |
-| `--token <token>`  |         | with --to: the token on that line (default: WEAR_DEVICE_TOKEN)                                                                   |
+| Option                 | Default | Description                                                                                                                                                                |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--list`               |         | list the recordings of the project, newest first                                                                                                                           |
+| `--strict`             |         | stop at the first difference of any kind                                                                                                                                   |
+| `--unlowered`          |         | run the bundle before the ES5 lowering (app.stage1.js) instead of the watch's script                                                                                       |
+| `--until <n>`          |         | end the replay after entry <n> and report what ran up to it                                                                                                                |
+| `--inspect [port]`     |         | open Node's inspector on 127.0.0.1 (default port 9229, 0 for a free one) and wait for a debugger; write it as --inspect=<port>                                             |
+| `--break <where>`      |         | with --inspect: pause before the app script (start), before the first entry the watch flagged error (error), or before entry <n>                                           |
+| `--to <url>`           |         | run the replay as a session of a running wear dev: the address on its "device:" line (wear dev --devices)                                                                  |
+| `--token <token>`      |         | with --to: the token on that line (default: WEAR_DEVICE_TOKEN)                                                                                                             |
+| `--to-scenario [file]` |         | write the recording as a scenario file for wear test instead of replaying it (default: <name>.scenario.js beside the recording's folder); write it as --to-scenario=<file> |
+| `--update`             |         | with --to-scenario: replace the file when it exists                                                                                                                        |
 
 ### `wear doctor`
 

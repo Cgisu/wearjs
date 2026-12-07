@@ -502,8 +502,10 @@ of the following hold.
     the browser checks cover the command line and the page, and the
     extension's tests cover its commands; one step of the Wear OS emulator
     check and one of the watchOS simulator check replay a recording made
-    there. Remaining: a check of the extension's commands in the editor
-    itself, and a recording written as a scenario file.
+    there. `wear replay --to-scenario` writes a recording as a scenario
+    file for `wear test`, with its actions resolved to nodes, its plugin
+    answers and request results as tables and its time as `t.advance`.
+    Remaining: a check of the extension's commands in the editor itself.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.

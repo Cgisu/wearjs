@@ -527,6 +527,20 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Added
 
+- `wear replay [recording] --to-scenario[=<file>]` writes a recording as a
+  scenario file for `wear test`, to the file given (a name ending in
+  `.scenario.js` or `.scenario.ts`) or to `<recording>.scenario.js` beside the
+  recording's folder, and prints the line that runs it. Each action is
+  resolved to `t.tap`, `t.select`, `t.change` or `t.back` on `t.get(type,
+match)` through the render it was sent for, taken from `events.jsonl` when
+  the recording has it and from the replay otherwise; plugin answers become
+  the `plugins` table, with a failure as an entry of the plugin's failure
+  table where one gives its code and message; request results become the
+  `fetch` table; time becomes `t.advance`. An input that cannot be tied to
+  one node is a comment that says why. The script's state and the snapshot it
+  was offered are not copied, and a withheld value stays withheld, with a
+  comment that marks it. A file that exists is replaced only with `--update`,
+  and `--until <n>` writes the entries up to `n`.
 - `wearos.engine` chooses the engine of the Wear OS shell: `quickjs` (the
   default) or `rhino`. QuickJS is the engine of the watchOS shell, with the
   same shim, reached through JNI. The CLI ships its library, `libwearjs.so`, prebuilt
