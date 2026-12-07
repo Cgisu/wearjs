@@ -16,6 +16,8 @@ if (buttons.length > 0) {
 - `getButtons()` resolves `{ buttons: [{ id, label? }] }`: `id` is `stem1`,
   `stem2` or `stem3`, and `label` says where the button sits, as the system
   describes it (for example "Top right"), when known.
+- `addListener` takes the event `press` only; another name rejects with
+  `INVALID_ARGUMENT`.
 - Presses reach the script while it has at least one `press` listener.
   Without one, `stem1` runs the screen's primary action (a button with
   `primaryAction: true`) and the other buttons go to the system.

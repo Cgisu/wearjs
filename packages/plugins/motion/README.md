@@ -31,7 +31,8 @@ if (available.accelerometer) {
 `t` is epoch milliseconds. watchOS reports acceleration in g; the plugin
 multiplies by standard gravity so every platform reads m/s². Axis readings
 arrive in batches (about ten a second) so a fast rate does not flood the
-bridge. `hz` (default 10, at most 50) is a request; the platform decides the
+bridge. `hz` (default 10, above 0 and at most 50; another value rejects with
+`INVALID_ARGUMENT`) is a request; the platform decides the
 real rate, and each sample carries its own time.
 
 - Updates run while the app is in front. The shell pauses them when the app

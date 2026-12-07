@@ -42,7 +42,9 @@ export interface Tone {
 }
 
 export const MAX_TEXT_LENGTH = 500
+/** The lowest `rate` of `speak`; a lower one is rejected with `INVALID_ARGUMENT`. */
 export const MIN_RATE = 0.5
+/** The highest `rate` of `speak`; a higher one is rejected with `INVALID_ARGUMENT`. */
 export const MAX_RATE = 2
 
 /** Limits of the native `playTones` call, which each shell checks as well. */

@@ -75,7 +75,7 @@ if (platform) {
   server keeps them the first time. On Wear OS the scopes are not sent:
   `email` (the credential's `id`) and `name` (its `displayName`) come with
   every sign-in that has them.
-- `nonce` goes into the id token as given. A server that issues one
+- `nonce` goes into the id token as given; it has at most 256 characters. A server that issues one
   compares it with the token's `nonce` claim.
 - `googleServerClientId` is the OAuth client id of the app's server (a web
   client id in the Google Cloud console). Wear OS needs it:
@@ -98,9 +98,9 @@ the provider's token endpoint; the watch makes no token request.
   fragment, at most 2048 characters, and none of the parameters the plugin
   adds (`response_type`, `client_id`, `redirect_uri`, `code_challenge`,
   `code_challenge_method`, `state`, `scope`).
-- `scope` is space-separated OAuth scopes.
+- `scope` is space-separated OAuth scopes, at most 1024 characters.
 - `callbackScheme` is a custom URL scheme such as `com.example.app`, not
-  `http` or `https`. watchOS needs it and redirects to
+  `http` or `https`, at most 64 characters. watchOS needs it and redirects to
   `<callbackScheme>:/oauth`; register that redirect URI with the provider.
 - On Wear OS the redirect is fixed by the platform:
   `https://wear.googleapis.com/3p_auth/<application id>` (or the

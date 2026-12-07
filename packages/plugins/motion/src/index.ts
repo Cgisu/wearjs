@@ -19,6 +19,10 @@ import { MOTION_FAILURES } from './failures'
  */
 export type MotionSensor = 'accelerometer' | 'gyroscope' | 'steps' | 'altitude'
 
+/**
+ * Every {@link MotionSensor}. `startUpdates`, `stopUpdates` and the listeners
+ * reject any other name with `INVALID_ARGUMENT`.
+ */
 export const MOTION_SENSORS: readonly MotionSensor[] = [
   'accelerometer',
   'gyroscope',
@@ -39,12 +43,14 @@ export interface AxisBatch {
   samples: AxisSample[]
 }
 
+/** One `steps` reading; `t` is epoch milliseconds. */
 export interface StepsReading {
   /** Steps since `startUpdates`. */
   steps: number
   t: number
 }
 
+/** One `altitude` reading; `t` is epoch milliseconds. */
 export interface AltitudeReading {
   /** Meters relative to the first reading since `startUpdates`. */
   relativeAltitude: number
@@ -74,8 +80,13 @@ export interface MotionPermissionStatus {
   motion: PermissionState
 }
 
-/** The default and the highest sampling rate of the axis sensors, per second. */
+/**
+ * The sampling rate, per second, that `startUpdates` requests for an axis
+ * sensor when `hz` is left out. A rate above 0 and up to {@link MAX_RATE_HZ}
+ * is accepted; any other is rejected with `INVALID_ARGUMENT`.
+ */
 export const DEFAULT_RATE_HZ = 10
+/** The highest `hz` that `startUpdates` accepts, per second. */
 export const MAX_RATE_HZ = 50
 
 /** Standard gravity: watchOS reports acceleration in g. */

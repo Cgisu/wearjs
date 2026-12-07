@@ -79,6 +79,10 @@ The `Location` plugin: [`BridgeLocation`](#bridgelocation) on watchOS and Wear O
 const LOCATION_ACCURACIES: readonly LocationAccuracy[]
 ```
 
+Every [`LocationAccuracy`](#locationaccuracy). `getCurrentPosition` and `startUpdates`
+reject any other `accuracy` with `INVALID_ARGUMENT`; without one the plugin
+uses `balanced`.
+
 ### `LOCATION_FAILURES`
 
 ```ts
@@ -101,6 +105,9 @@ The failures of the `Location` plugin, with the code each one has on every platf
 ```ts
 const MAX_AGE_MS: number
 ```
+
+The largest `maxAgeMs` of `getCurrentPosition`, 24 hours in milliseconds. A
+value outside 0 to this limit is rejected with `INVALID_ARGUMENT`.
 
 ### `MAX_DISTANCE_FILTER`
 

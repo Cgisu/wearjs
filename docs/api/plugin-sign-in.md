@@ -82,17 +82,23 @@ const MAX_ID_LENGTH = 256
 const MAX_NONCE_LENGTH = 256
 ```
 
+The longest `nonce` of `signInWithPlatform`, in characters; a longer one is rejected with `INVALID_ARGUMENT`.
+
 ### `MAX_SCHEME_LENGTH`
 
 ```ts
 const MAX_SCHEME_LENGTH = 64
 ```
 
+The longest `callbackScheme` of `signInWithWeb`, in characters; a longer one is rejected with `INVALID_ARGUMENT`.
+
 ### `MAX_SCOPE_LENGTH`
 
 ```ts
 const MAX_SCOPE_LENGTH = 1024
 ```
+
+The longest `scope` string of `signInWithWeb`, in characters; a longer one is rejected with `INVALID_ARGUMENT`.
 
 ### `MAX_URL_LENGTH`
 
@@ -151,6 +157,9 @@ platform. Apps tell the reasons one code covers apart by comparing
 ```ts
 const SIGN_IN_SCOPES: readonly SignInScope[]
 ```
+
+Every [`SignInScope`](#signinscope). `signInWithPlatform` rejects a `scopes` list that
+names anything outside it, or names a scope twice, with `INVALID_ARGUMENT`.
 
 ### `SignIn`
 

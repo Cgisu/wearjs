@@ -91,13 +91,18 @@ answers, as a change made by the system's pause control does on a watch.
 const DAILY_METRICS: readonly DailyMetric[]
 ```
 
+Every [`DailyMetric`](#dailymetric). `getDailyTotals` rejects a `metrics` list that is
+empty or names anything outside it with `INVALID_ARGUMENT`.
+
 ### `DAILY_PERMISSIONS`
 
 ```ts
 const DAILY_PERMISSIONS: Readonly<Record<DailyMetric, HealthPermission>>
 ```
 
-The permission that reads each daily total.
+The permission that reads each [`DailyMetric`](#dailymetric): `requestPermissions`
+asks for it when `daily` names the metric, and the plugin records the
+answer under it.
 
 ### `Health`
 
@@ -149,7 +154,9 @@ The failures of the `Health` plugin, with the code each one has on every platfor
 const HEALTH_PERMISSIONS: readonly HealthPermission[]
 ```
 
-Every [`HealthPermission`](#healthpermission).
+Every [`HealthPermission`](#healthpermission), in the order `checkPermissions` and
+`requestPermissions` report them. A permission the app has not been asked
+about reads as `prompt`.
 
 ## Interfaces
 

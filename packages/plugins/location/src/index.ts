@@ -16,6 +16,11 @@ import { LOCATION_FAILURES } from './failures'
  */
 export type LocationAccuracy = 'high' | 'balanced'
 
+/**
+ * Every {@link LocationAccuracy}. `getCurrentPosition` and `startUpdates`
+ * reject any other `accuracy` with `INVALID_ARGUMENT`; without one the plugin
+ * uses `balanced`.
+ */
 export const LOCATION_ACCURACIES: readonly LocationAccuracy[] = ['high', 'balanced']
 
 export interface Position {
@@ -63,6 +68,10 @@ export interface UpdatesOptions {
 
 export const DEFAULT_TIMEOUT_MS = 30_000
 export const MAX_TIMEOUT_MS = 120_000
+/**
+ * The largest `maxAgeMs` of `getCurrentPosition`, 24 hours in milliseconds. A
+ * value outside 0 to this limit is rejected with `INVALID_ARGUMENT`.
+ */
 export const MAX_AGE_MS = 24 * 60 * 60 * 1000
 export const MAX_DISTANCE_FILTER = 10_000
 

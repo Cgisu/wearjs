@@ -90,7 +90,8 @@ becomes `granted` on request.
 const MAX_ACTIONS = 3
 ```
 
-The most action buttons on one notification.
+The most action buttons on one notification. `schedule` rejects a
+notification with more with `INVALID_ARGUMENT`.
 
 ### `MAX_DATA_BYTES`
 

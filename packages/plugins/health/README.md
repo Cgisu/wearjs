@@ -135,7 +135,9 @@ calls `startUpdates` for its metrics again.
 resting energy included), with `from` (the midnight, epoch ms) and
 `updatedAt`. Ask for them with `requestPermissions({ daily: [...] })`, which
 resolves `dailySteps`, `dailyDistance` and `dailyEnergy` among the other
-permissions. A metric without a value yet is absent.
+permissions. A metric without a value yet is absent. `metrics` is a list of
+one or more of `steps`, `distance` and `energy`; anything else rejects with
+`INVALID_ARGUMENT`.
 
 - watchOS sums the Health store (`HKStatisticsQuery`, `.cumulativeSum`;
   energy is active plus basal energy). HealthKit does not reveal a refused

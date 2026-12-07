@@ -291,6 +291,14 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
 
 ### Changed
 
+- The value lists and limits that the plugin packages export (`HARDWARE_BUTTONS`,
+  `DAILY_METRICS`, `HEALTH_PERMISSIONS`, `DAILY_PERMISSIONS`,
+  `LOCATION_ACCURACIES`, `MAX_AGE_MS`, `MOTION_SENSORS`, `DEFAULT_RATE_HZ`,
+  `MAX_ACTIONS`, `SIGN_IN_SCOPES`, `MAX_NONCE_LENGTH`, `MAX_SCOPE_LENGTH`,
+  `MAX_SCHEME_LENGTH`, `MIN_RATE`, `MAX_RATE`) and the motion readings
+  `StepsReading` and `AltitudeReading` have doc comments, and the READMEs of
+  the buttons, health, location, motion and sign-in plugins state the limits
+  an app is likely to reach. The API reference shows them.
 - `pnpm knip` reports unused dependencies, unlisted dependencies and unused
   files, and CI runs it. `@wearjs/testing` lists the plugin packages its
   tests import as development dependencies, and `create-wear` lists

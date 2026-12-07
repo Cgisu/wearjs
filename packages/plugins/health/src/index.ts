@@ -62,6 +62,10 @@ const workoutState = (raw: unknown): WorkoutState => {
  */
 export type DailyMetric = 'steps' | 'distance' | 'energy'
 
+/**
+ * Every {@link DailyMetric}. `getDailyTotals` rejects a `metrics` list that is
+ * empty or names anything outside it with `INVALID_ARGUMENT`.
+ */
 export const DAILY_METRICS: readonly DailyMetric[] = ['steps', 'distance', 'energy']
 
 /** Today's totals. A metric without a value yet is absent. */
@@ -113,7 +117,11 @@ export type HealthEvent = keyof HealthEvents
  */
 export type HealthPermission = HealthMetric | 'dailySteps' | 'dailyDistance' | 'dailyEnergy'
 
-/** Every {@link HealthPermission}. */
+/**
+ * Every {@link HealthPermission}, in the order `checkPermissions` and
+ * `requestPermissions` report them. A permission the app has not been asked
+ * about reads as `prompt`.
+ */
 export const HEALTH_PERMISSIONS: readonly HealthPermission[] = [
   'heartRate',
   'steps',
@@ -126,7 +134,11 @@ export const HEALTH_PERMISSIONS: readonly HealthPermission[] = [
 /** The state of every {@link HealthPermission}. */
 export type HealthPermissionStatus = Record<HealthPermission, PermissionState>
 
-/** The permission that reads each daily total. */
+/**
+ * The permission that reads each {@link DailyMetric}: `requestPermissions`
+ * asks for it when `daily` names the metric, and the plugin records the
+ * answer under it.
+ */
 export const DAILY_PERMISSIONS: Readonly<Record<DailyMetric, HealthPermission>> = {
   steps: 'dailySteps',
   distance: 'dailyDistance',

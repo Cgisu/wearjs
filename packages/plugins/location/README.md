@@ -39,9 +39,11 @@ Optional fields are left out when the fix has no valid value.
   `'balanced'` (the default) asks for about 100 m and saves battery.
 - `getCurrentPosition({ accuracy?, timeoutMs?, maxAgeMs? })` resolves one
   position. `maxAgeMs` (default 0) accepts a position the watch already has
-  when it is at most that old. `timeoutMs` defaults to 30 s, at most 120 s.
+  when it is at most that old. `maxAgeMs` is at most 24 hours. `timeoutMs` defaults to 30 s, at most 120 s.
 - `startUpdates({ accuracy?, distanceFilter? })` sends `position` events;
-  `distanceFilter` is the distance in meters to move before the next one.
+  `distanceFilter` is the distance in meters to move before the next one,
+  at most 10000. Any other `accuracy` than `high` or `balanced`, and a value
+  outside these limits, rejects with `INVALID_ARGUMENT`.
   `availability` events (`{ available }`) say when the watch loses or
   regains a fix while updates run.
 - Location is for the app in front. The shell pauses updates when the app

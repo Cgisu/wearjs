@@ -95,7 +95,10 @@ export type NotificationsEvent = keyof NotificationsEvents
 
 /** The most notifications an app may have pending at once, on every platform. */
 export const MAX_PENDING = 64
-/** The most action buttons on one notification. */
+/**
+ * The most action buttons on one notification. `schedule` rejects a
+ * notification with more with `INVALID_ARGUMENT`.
+ */
 export const MAX_ACTIONS = 3
 /** The largest `data`, in bytes of its UTF-8 JSON. */
 export const MAX_DATA_BYTES = 4096

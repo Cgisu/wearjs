@@ -13,6 +13,10 @@ import { BUTTONS_FAILURES } from './failures'
 /** The multifunction buttons a watch may have, besides the system's own. */
 export type HardwareButtonId = 'stem1' | 'stem2' | 'stem3'
 
+/**
+ * Every {@link HardwareButtonId}, in order. The plugin does not check a button
+ * against it: a press carries the id the shell or the developer tools send.
+ */
 export const HARDWARE_BUTTONS: readonly HardwareButtonId[] = ['stem1', 'stem2', 'stem3']
 
 export interface HardwareButton {

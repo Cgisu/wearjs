@@ -77,6 +77,8 @@ The tones of each cue. Short and distinct, so a cue is recognized without lookin
 const MAX_RATE = 2
 ```
 
+The highest `rate` of `speak`; a higher one is rejected with `INVALID_ARGUMENT`.
+
 ### `MAX_TEXT_LENGTH`
 
 ```ts
@@ -108,6 +110,8 @@ Limits of the native `playTones` call, which each shell checks as well.
 ```ts
 const MIN_RATE = 0.5
 ```
+
+The lowest `rate` of `speak`; a lower one is rejected with `INVALID_ARGUMENT`.
 
 ### `MIN_TONE_HZ`
 

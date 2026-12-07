@@ -27,6 +27,10 @@ export interface SignInAvailability {
 /** What a platform sign-in asks to share besides the account id. */
 export type SignInScope = 'email' | 'name'
 
+/**
+ * Every {@link SignInScope}. `signInWithPlatform` rejects a `scopes` list that
+ * names anything outside it, or names a scope twice, with `INVALID_ARGUMENT`.
+ */
 export const SIGN_IN_SCOPES: readonly SignInScope[] = ['email', 'name']
 
 export interface PlatformSignInOptions {
@@ -84,10 +88,13 @@ export interface WebSignInResult {
   state: string
 }
 
+/** The longest `nonce` of `signInWithPlatform`, in characters; a longer one is rejected with `INVALID_ARGUMENT`. */
 export const MAX_NONCE_LENGTH = 256
 export const MAX_ID_LENGTH = 256
 export const MAX_URL_LENGTH = 2048
+/** The longest `scope` string of `signInWithWeb`, in characters; a longer one is rejected with `INVALID_ARGUMENT`. */
 export const MAX_SCOPE_LENGTH = 1024
+/** The longest `callbackScheme` of `signInWithWeb`, in characters; a longer one is rejected with `INVALID_ARGUMENT`. */
 export const MAX_SCHEME_LENGTH = 64
 
 /** Query parameters the plugin adds to `authorizationUrl` itself. */

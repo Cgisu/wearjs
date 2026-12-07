@@ -70,6 +70,9 @@ The failures of the `Buttons` plugin, with the code each one has on every platfo
 const HARDWARE_BUTTONS: readonly HardwareButtonId[]
 ```
 
+Every [`HardwareButtonId`](#hardwarebuttonid), in order. The plugin does not check a button
+against it: a press carries the id the shell or the developer tools send.
+
 ## Interfaces
 
 ### `ButtonPress`

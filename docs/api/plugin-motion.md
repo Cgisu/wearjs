@@ -68,13 +68,17 @@ and leaves a decided one as it is; set `permission` to start from any state.
 const DEFAULT_RATE_HZ = 10
 ```
 
-The default and the highest sampling rate of the axis sensors, per second.
+The sampling rate, per second, that `startUpdates` requests for an axis
+sensor when `hz` is left out. A rate above 0 and up to [`MAX_RATE_HZ`](#max_rate_hz)
+is accepted; any other is rejected with `INVALID_ARGUMENT`.
 
 ### `MAX_RATE_HZ`
 
 ```ts
 const MAX_RATE_HZ = 50
 ```
+
+The highest `hz` that `startUpdates` accepts, per second.
 
 ### `Motion`
 
@@ -108,6 +112,9 @@ The failures of the `Motion` plugin, with the code each one has on every platfor
 const MOTION_SENSORS: readonly MotionSensor[]
 ```
 
+Every [`MotionSensor`](#motionsensor). `startUpdates`, `stopUpdates` and the listeners
+reject any other name with `INVALID_ARGUMENT`.
+
 ### `STANDARD_GRAVITY`
 
 ```ts
@@ -127,6 +134,8 @@ interface AltitudeReading {
   t: number
 }
 ```
+
+One `altitude` reading; `t` is epoch milliseconds.
 
 - `relativeAltitude`: Meters relative to the first reading since `startUpdates`.
 - `pressure`: Air pressure in kilopascals.
@@ -220,6 +229,8 @@ interface StepsReading {
   t: number
 }
 ```
+
+One `steps` reading; `t` is epoch milliseconds.
 
 - `steps`: Steps since `startUpdates`.
 
