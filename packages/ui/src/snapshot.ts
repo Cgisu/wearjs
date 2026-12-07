@@ -23,6 +23,8 @@ export interface SavedFrame {
 export interface RestoredApp {
   state: Record<string, unknown>
   stack: SavedFrame[]
+  /** The snapshot was saved while the screen was dimmed. */
+  dimmed: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -96,7 +98,7 @@ export function readSnapshot(
       state[key] = saved[key]
     }
   }
-  return { state, stack }
+  return { state, stack, dimmed: snapshot.dimmed === true }
 }
 
 /**
@@ -107,12 +109,15 @@ export function encodeSnapshot(
   state: unknown,
   stack: readonly SavedFrame[],
   maxAgeSeconds: number,
+  dimmed = false,
 ): string {
   const text = JSON.stringify({
     v: SNAPSHOT_VERSION,
     state,
     stack: stack.map(frame => ({ screenId: frame.screenId, params: frame.params })),
     maxAgeSeconds,
+    // Only when set, so a snapshot saved with the screen on keeps its layout.
+    ...(dimmed ? { dimmed: true } : {}),
   })
   if (utf8Length(text) > MAX_SNAPSHOT_BYTES) {
     throw new Error(

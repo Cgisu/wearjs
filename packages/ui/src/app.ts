@@ -118,13 +118,36 @@ export interface ScreenContext<S extends object, R = DefaultRoutes, K extends ke
 export type AppPhase = 'active' | 'inactive' | 'background'
 
 /**
- * What an app hook (`onResume`, `onPause`) receives: the app state, the phase
- * the app moved to, and the same `set`, `navigate` and `back` a screen has.
+ * How the dimmed screen is drawn, as the watch reports it in `onDim`.
+ * `updates`: how often the shell draws the latest render while dimmed, about
+ * once a `minute`; on watchOS once a `second` while the app has background
+ * runtime (a workout). `burnIn`: the screen needs burn-in protection.
+ * `lowBit`: the screen shows few colors while dimmed. Both are `false` on
+ * watchOS.
+ */
+export interface DisplayDetails {
+  updates: 'minute' | 'second'
+  burnIn: boolean
+  lowBit: boolean
+}
+
+/** What a shell reports when the screen dims (the wrist goes down, the app stays in front) or comes back on. */
+export type DisplayEvent = ({ state: 'dimmed' } & DisplayDetails) | { state: 'on' }
+
+/**
+ * What an app hook (`onResume`, `onPause`, `onDim`, `onWake`) receives: the
+ * app state, the phase the app moved to, and the same `set`, `navigate` and
+ * `back` a screen has.
  */
 export interface AppContext<S extends object, R = DefaultRoutes> {
   /** The state when the hook was called; read `getState()` after an `await`. */
   state: Readonly<S>
-  /** The phase the app moved to: `active` in `onResume`, `inactive` or `background` in `onPause`. */
+  /**
+   * The phase the app moved to: `active` in `onResume` and `onWake`,
+   * `inactive` or `background` in `onPause`. In `onDim`, the phase the app
+   * is in when the screen dims; the platform's phase change follows it
+   * (`inactive`, or `background` for a watchOS app with a workout).
+   */
   phase: AppPhase
   /**
    * Merge state; triggers a re-render of the current screen. Takes the
@@ -216,6 +239,25 @@ export interface AppDefinition<S extends object, R extends RoutesBase = DefaultR
    */
   onPause?(ctx: AppContext<S, R>): void
   /**
+   * Runs when the screen dims while the app stays in front (the wrist goes
+   * down with the always-on display), before `onPause`; when the phase
+   * change reaches the shell before the display change, it runs after
+   * `onPause`. The shell keeps drawing the latest render: about once a
+   * second on watchOS during a workout or audio session, otherwise about
+   * once a minute (`details.updates`), so this is where an app
+   * stops sub-minute timers and hides values that change faster than that. A
+   * render made here is the one the dimmed screen shows. While the screen
+   * stays dimmed it runs again when the details change, for example when a
+   * workout session starts.
+   */
+  onDim?(ctx: AppContext<S, R>, details: DisplayDetails): void
+  /**
+   * Runs when the dimmed screen comes back on, before `onResume`. Also runs
+   * after a relaunch restored a snapshot saved while dimmed, once the screen
+   * is on, so state that `onDim` set is undone.
+   */
+  onWake?(ctx: AppContext<S, R>): void
+  /**
    * Opt in to returning to the screen the user left when the system ended the
    * app's process while it was not in front: `true` (600 seconds) or
    * `{ maxAgeSeconds }`. The state must be JSON-serializable and holds no secrets.
@@ -238,6 +280,8 @@ export interface UiHost {
   onAction(listener: (action: ActionPayload) => void): () => void
   /** Wire native → JS phase changes; returns an unsubscribe. A host without it never pauses. */
   onLifecycle?(listener: (phase: AppPhase) => void): () => void
+  /** Wire native → JS display changes (dimmed, on); returns an unsubscribe. A host without it never dims. */
+  onDisplay?(listener: (display: DisplayEvent) => void): () => void
   /** Store a snapshot (JSON text) that a later launch may restore from. */
   saveSnapshot?(snapshot: string, maxAgeSeconds: number): void
   /** Hand over the render payloads of the screens below the top one before the first render of a restored stack. */
@@ -247,6 +291,31 @@ export interface UiHost {
 const PHASES: readonly string[] = ['active', 'inactive', 'background']
 const isPhase = (value: unknown): value is AppPhase =>
   typeof value === 'string' && PHASES.includes(value)
+
+const UPDATES: readonly string[] = ['minute', 'second']
+
+// The display event as a shell sends it; anything else is ignored.
+const displayEvent = (data: unknown): DisplayEvent | undefined => {
+  if (typeof data !== 'object' || data === null) {
+    return undefined
+  }
+  const value = data as Record<string, unknown>
+  if (value.state === 'on') {
+    return { state: 'on' }
+  }
+  if (value.state !== 'dimmed') {
+    return undefined
+  }
+  return {
+    state: 'dimmed',
+    updates:
+      typeof value.updates === 'string' && UPDATES.includes(value.updates)
+        ? (value.updates as DisplayDetails['updates'])
+        : 'minute',
+    burnIn: value.burnIn === true,
+    lowBit: value.lowBit === true,
+  }
+}
 
 const injectedHost = (): UiHost | undefined => {
   const candidate = (globalThis as { __WEAR_HOST__?: Partial<UiHost> | null }).__WEAR_HOST__
@@ -276,6 +345,15 @@ const bridgeHost = (): UiHost => {
         const phase = (data as { phase?: unknown } | undefined)?.phase
         if (isPhase(phase)) {
           listener(phase)
+        }
+      })
+      return () => handle.remove()
+    },
+    onDisplay: listener => {
+      const handle = bridge.addListener('Ui', 'display', data => {
+        const display = displayEvent(data)
+        if (display) {
+          listener(display)
         }
       })
       return () => handle.remove()
@@ -319,6 +397,12 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
   private lastRender?: Parameters<typeof emitDevtools>[0]
   private lastState?: Readonly<S>
   private unsubscribeLifecycle?: () => void
+  private unsubscribeDisplay?: () => void
+  // Whether the screen is dimmed: set by onDim, cleared by onWake, and set by
+  // a restored snapshot that was saved while dimmed. Not part of app state.
+  private dimmed = false
+  // The details onDim received last while dimmed; undefined after a restore.
+  private dimDetails?: DisplayDetails
   // The last phase the host reported; undefined until the first report.
   private phase?: AppPhase
   // True between an onPause and the next onResume.
@@ -339,6 +423,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.host = host ?? (isWatch() ? bridgeHost() : (injectedHost() ?? consoleHost()))
     this.phase = undefined
     this.paused = false
+    this.dimmed = false
+    this.dimDetails = undefined
     // Read before anything renders, so the first render is the restored screen.
     const restored = this.takeRestored()
     this.unsubscribeStore = this.store.subscribe(() => {
@@ -352,6 +438,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     if (typeof __WEAR_DEV__ !== 'undefined' && __WEAR_DEV__ === true) {
       this.startDevtools()
     }
+    this.unsubscribeDisplay = this.host.onDisplay?.(display => this.handleDisplay(display))
     this.unsubscribeLifecycle = this.host.onLifecycle?.(phase => this.handlePhase(phase))
     if (restored) {
       this.seedLevels()
@@ -435,6 +522,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     const stack = restored.stack
     this.store.set(restored.state as Partial<S>)
+    // The app saw onDim before this snapshot: it hears onWake once the screen is on.
+    this.dimmed = restored.dimmed
     // Guards run again, since what they read may not be in the snapshot (a
     // wearx store, for one). The stack ends below the first screen whose
     // guard refuses or redirects.
@@ -473,7 +562,50 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.host.seedLevels(payloads)
   }
 
+  // The screen dims or comes back on. A report of the state the app is in
+  // already changes nothing; a dimmed screen whose details change runs onDim
+  // again. A screen dimmed since a restore takes the details as they are.
+  private handleDisplay(display: DisplayEvent): void {
+    if (display.state === 'dimmed') {
+      const { updates, burnIn, lowBit } = display
+      const known = this.dimDetails
+      this.dimDetails = { updates, burnIn, lowBit }
+      if (
+        this.dimmed &&
+        (known === undefined ||
+          (known.updates === updates && known.burnIn === burnIn && known.lowBit === lowBit))
+      ) {
+        return
+      }
+      this.dimmed = true
+      const hook = this.definition.onDim
+      if (hook) {
+        this.runHook('onDim of the app', () =>
+          hook.call(this.definition, this.appContext(this.phase ?? 'active'), {
+            updates,
+            burnIn,
+            lowBit,
+          }),
+        )
+      }
+    } else if (this.dimmed) {
+      this.dimmed = false
+      this.dimDetails = undefined
+      const hook = this.definition.onWake
+      if (hook) {
+        this.runHook('onWake of the app', () =>
+          hook.call(this.definition, this.appContext('active')),
+        )
+      }
+    }
+  }
+
   private handlePhase(next: AppPhase): void {
+    // A dimmed screen is not active: `active` means the screen is on again,
+    // whether or not the shell reported that first.
+    if (next === 'active') {
+      this.handleDisplay({ state: 'on' })
+    }
     const previous = this.phase
     this.phase = next
     if (previous === undefined || previous === next) {
@@ -508,7 +640,7 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     }
     let text: string
     try {
-      text = encodeSnapshot(this.store.get(), this.stack, this.restoreSeconds)
+      text = encodeSnapshot(this.store.get(), this.stack, this.restoreSeconds, this.dimmed)
     } catch (error) {
       if (!this.saveFailureReported) {
         this.saveFailureReported = true
@@ -524,6 +656,8 @@ export class WearApp<S extends object, R extends RoutesBase = DefaultRoutes> {
     this.unsubscribeActions?.()
     this.unsubscribeLifecycle?.()
     this.unsubscribeLifecycle = undefined
+    this.unsubscribeDisplay?.()
+    this.unsubscribeDisplay = undefined
     this.unsubscribeTheme?.()
     this.registries.clear()
     this.lastSent = undefined

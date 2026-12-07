@@ -7,7 +7,7 @@
  * types a consumer actually sees.
  */
 import { defineApp, WScreen as screen, WMetric as metric } from './index'
-import type { AppPhase, GuardResult } from './index'
+import type { AppPhase, DisplayDetails, GuardResult } from './index'
 
 interface Routes {
   home: undefined
@@ -95,6 +95,38 @@ export const hookedApp = defineApp<State, Routes>({
     back()
   },
   onResume: () => undefined,
+  screens: {
+    home: () => screen({ body: [] }),
+    detail: () => screen({ body: [] }),
+    settings: () => screen({ body: [] }),
+  },
+})
+
+// Display hooks: the details are typed, and onWake takes no details.
+export const dimmingApp = defineApp<State, Routes>({
+  state: { n: 0 },
+  onDim: ({ phase, set }, details) => {
+    const p: AppPhase = phase
+    const updates: 'minute' | 'second' = details.updates
+    const flags: boolean = details.burnIn && details.lowBit
+    void p
+    void flags
+    set({ n: updates === 'second' ? 1 : 0 })
+    // @ts-expect-error not a field of the details
+    void details.state
+  },
+  onWake: ({ set }) => set({ n: 0 }),
+  screens: {
+    home: () => screen({ body: [] }),
+    detail: () => screen({ body: [] }),
+    settings: () => screen({ body: [] }),
+  },
+})
+
+export const wakeWithDetails = defineApp<State, Routes>({
+  state: { n: 0 },
+  // @ts-expect-error onWake receives no details
+  onWake: (_ctx: unknown, details: DisplayDetails) => void details,
   screens: {
     home: () => screen({ body: [] }),
     detail: () => screen({ body: [] }),

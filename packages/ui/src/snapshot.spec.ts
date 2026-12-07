@@ -56,7 +56,13 @@ describe('readSnapshot', () => {
         { screenId: 'home', params: {} },
         { screenId: 'detail', params: { id: 'a' } },
       ],
+      dimmed: false,
     })
+  })
+
+  it('says whether the snapshot was saved while the screen was dimmed', () => {
+    expect(readSnapshot(saved({ dimmed: true }), screens, initial)?.dimmed).toBe(true)
+    expect(readSnapshot(saved({ dimmed: 'yes' }), screens, initial)?.dimmed).toBe(false)
   })
 
   it('gives a frame without params an empty object', () => {
@@ -103,6 +109,11 @@ describe('encodeSnapshot', () => {
       stack,
       maxAgeSeconds: 90,
     })
+  })
+
+  it('marks a snapshot saved while dimmed, and only then', () => {
+    expect(JSON.parse(encodeSnapshot({ count: 1 }, stack, 90, true)).dimmed).toBe(true)
+    expect('dimmed' in JSON.parse(encodeSnapshot({ count: 1 }, stack, 90, false))).toBe(false)
   })
 
   it('keeps the two line separators as JSON.stringify writes them, and round-trips them', () => {

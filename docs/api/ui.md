@@ -9,8 +9,8 @@ This page lists what `packages/ui/src/index.ts` exports, with the signatures and
 - Functions: [`defineApp`](#defineapp), [`defineGlance`](#defineglance), [`defineTheme`](#definetheme), [`formatNumber`](#formatnumber), [`highestIndex`](#highestindex), [`indexOfValue`](#indexofvalue), [`parseDecimal`](#parsedecimal), [`parseStepValue`](#parsestepvalue), [`pickerRange`](#pickerrange), [`sliderRange`](#sliderrange), [`stepperRange`](#stepperrange), [`valueAtIndex`](#valueatindex), [`WButton`](#wbutton), [`WCard`](#wcard), [`WChip`](#wchip), [`WDivider`](#wdivider), [`WIcon`](#wicon), [`WImage`](#wimage), [`WList`](#wlist), [`WMetric`](#wmetric), [`WPicker`](#wpicker), [`WPickerGroup`](#wpickergroup), [`WProgressRing`](#wprogressring), [`WRow`](#wrow), [`WScreen`](#wscreen), [`WSectionHeader`](#wsectionheader), [`WSlider`](#wslider), [`WSpacer`](#wspacer), [`WStack`](#wstack), [`WStepper`](#wstepper), [`WText`](#wtext), [`WToggle`](#wtoggle)
 - Classes: [`WearApp`](#wearapp)
 - Constants: [`BACK_ACTION`](#back_action), [`BUTTON_ROLES`](#button_roles), [`DEFAULT_RESTORE_SECONDS`](#default_restore_seconds), [`GAPS`](#gaps), [`GLANCE_COLORS`](#glance_colors), [`ICON_SIZES`](#icon_sizes), [`IMAGE_FITS`](#image_fits), [`MAX_SNAPSHOT_BYTES`](#max_snapshot_bytes), [`ROW_ALIGNMENTS`](#row_alignments), [`ROW_ARRANGEMENTS`](#row_arrangements), [`SCHEMA_VERSION`](#schema_version), [`STACK_ALIGNMENTS`](#stack_alignments), [`TEXT_ROLES`](#text_roles)
-- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
-- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
+- Interfaces: [`ActionPayload`](#actionpayload), [`AppContext`](#appcontext), [`AppDefinition`](#appdefinition), [`AuthoredButton`](#authoredbutton), [`AuthoredChip`](#authoredchip), [`AuthoredList`](#authoredlist), [`AuthoredPicker`](#authoredpicker), [`AuthoredPickerGroup`](#authoredpickergroup), [`AuthoredRow`](#authoredrow), [`AuthoredScreen`](#authoredscreen), [`AuthoredSlider`](#authoredslider), [`AuthoredStack`](#authoredstack), [`AuthoredStepper`](#authoredstepper), [`AuthoredToggle`](#authoredtoggle), [`ButtonNode`](#buttonnode), [`CardNode`](#cardnode), [`ChipNode`](#chipnode), [`DisplayDetails`](#displaydetails), [`DividerNode`](#dividernode), [`GlanceOptions`](#glanceoptions), [`GlanceTheme`](#glancetheme), [`IconNode`](#iconnode), [`ImageNode`](#imagenode), [`ListItem`](#listitem), [`ListNode`](#listnode), [`MetricNode`](#metricnode), [`NodeBase`](#nodebase), [`PickerGroupNode`](#pickergroupnode), [`PickerNode`](#pickernode), [`PickerOption`](#pickeroption), [`ProgressRingNode`](#progressringnode), [`RenderPayload`](#renderpayload), [`RestoreOptions`](#restoreoptions), [`RowNode`](#rownode), [`ScreenContext`](#screencontext), [`ScreenDefinition`](#screendefinition), [`ScreenNode`](#screennode), [`SectionHeaderNode`](#sectionheadernode), [`SliderNode`](#slidernode), [`SpacerNode`](#spacernode), [`StackNode`](#stacknode), [`StepperNode`](#steppernode), [`StepRange`](#steprange), [`TextNode`](#textnode), [`ToggleNode`](#togglenode), [`UiHost`](#uihost)
+- Types: [`AppPhase`](#appphase), [`AuthoredBodyNode`](#authoredbodynode), [`BodyNode`](#bodynode), [`ButtonRole`](#buttonrole), [`ChangeHandler`](#changehandler), [`DefaultRoutes`](#defaultroutes), [`DisplayEvent`](#displayevent), [`Gap`](#gap), [`GlanceColor`](#glancecolor), [`GuardResult`](#guardresult), [`IconName`](#iconname), [`IconSize`](#iconsize), [`ImageFit`](#imagefit), [`NavigateFn`](#navigatefn), [`NumberChangeHandler`](#numberchangehandler), [`OptionChangeHandler`](#optionchangehandler), [`PickerProps`](#pickerprops), [`RouteParams`](#routeparams), [`RoutesBase`](#routesbase), [`RowAlignment`](#rowalignment), [`RowArrangement`](#rowarrangement), [`Screen`](#screen), [`ScreenFn`](#screenfn), [`SelectHandler`](#selecthandler), [`StackAlignment`](#stackalignment), [`StateUpdate`](#stateupdate), [`TapHandler`](#taphandler), [`TextRole`](#textrole)
 
 ## Functions
 
@@ -559,11 +559,15 @@ interface AppContext<S extends object, R = DefaultRoutes> {
 }
 ```
 
-What an app hook (`onResume`, `onPause`) receives: the app state, the phase
-the app moved to, and the same `set`, `navigate` and `back` a screen has.
+What an app hook (`onResume`, `onPause`, `onDim`, `onWake`) receives: the
+app state, the phase the app moved to, and the same `set`, `navigate` and
+`back` a screen has.
 
 - `state`: The state when the hook was called; read `getState()` after an `await`.
-- `phase`: The phase the app moved to: `active` in `onResume`, `inactive` or `background` in `onPause`.
+- `phase`: The phase the app moved to: `active` in `onResume` and `onWake`,
+  `inactive` or `background` in `onPause`. In `onDim`, the phase the app
+  is in when the screen dims; the platform's phase change follows it
+  (`inactive`, or `background` for a watchOS app with a workout).
 - `set`: Merge state; triggers a re-render of the current screen. Takes the
   changed keys, or a function of the current state that returns them.
 - `getState`: The current state, which a `set` since the hook was called has changed.
@@ -578,6 +582,8 @@ interface AppDefinition<S extends object, R extends RoutesBase = DefaultRoutes> 
   screens: { [K in keyof R]: Screen<S, R, K> }
   onResume?(ctx: AppContext<S, R>): void
   onPause?(ctx: AppContext<S, R>): void
+  onDim?(ctx: AppContext<S, R>, details: DisplayDetails): void
+  onWake?(ctx: AppContext<S, R>): void
   restore?: boolean | RestoreOptions
 }
 ```
@@ -590,6 +596,19 @@ interface AppDefinition<S extends object, R extends RoutesBase = DefaultRoutes> 
 - `onPause`: Runs when the app stops being in front and interactive (the wrist goes
   down, the user leaves the app). A change between `inactive` and
   `background` does not run it again.
+- `onDim`: Runs when the screen dims while the app stays in front (the wrist goes
+  down with the always-on display), before `onPause`; when the phase
+  change reaches the shell before the display change, it runs after
+  `onPause`. The shell keeps drawing the latest render: about once a
+  second on watchOS during a workout or audio session, otherwise about
+  once a minute (`details.updates`), so this is where an app
+  stops sub-minute timers and hides values that change faster than that. A
+  render made here is the one the dimmed screen shows. While the screen
+  stays dimmed it runs again when the details change, for example when a
+  workout session starts.
+- `onWake`: Runs when the dimmed screen comes back on, before `onResume`. Also runs
+  after a relaunch restored a snapshot saved while dimmed, once the screen
+  is on, so state that `onDim` set is undone.
 - `restore`: Opt in to returning to the screen the user left when the system ended the
   app's process while it was not in front: `true` (600 seconds) or
   `{ maxAgeSeconds }`. The state must be JSON-serializable and holds no secrets.
@@ -745,6 +764,23 @@ chips form one row that scrolls sideways (watchOS) or wraps (Wear OS).
 - `selected`: Drawn as selected; false when omitted.
 - `icon`: Glyph drawn before the label, by semantic name.
 - `onTap`: Handler id; native sends an action when tapped.
+
+### `DisplayDetails`
+
+```ts
+interface DisplayDetails {
+  updates: 'minute' | 'second'
+  burnIn: boolean
+  lowBit: boolean
+}
+```
+
+How the dimmed screen is drawn, as the watch reports it in `onDim`.
+`updates`: how often the shell draws the latest render while dimmed, about
+once a `minute`; on watchOS once a `second` while the app has background
+runtime (a workout). `burnIn`: the screen needs burn-in protection.
+`lowBit`: the screen shows few colors while dimmed. Both are `false` on
+watchOS.
 
 ### `DividerNode`
 
@@ -1217,6 +1253,7 @@ interface UiHost {
   render(payload: RenderPayload): void
   onAction(listener: (action: ActionPayload) => void): () => void
   onLifecycle?(listener: (phase: AppPhase) => void): () => void
+  onDisplay?(listener: (display: DisplayEvent) => void): () => void
   saveSnapshot?(snapshot: string, maxAgeSeconds: number): void
   seedLevels?(payloads: RenderPayload[]): void
 }
@@ -1232,6 +1269,7 @@ host. A watch never reads the global.
 
 - `onAction`: Wire native → JS actions; returns an unsubscribe.
 - `onLifecycle`: Wire native → JS phase changes; returns an unsubscribe. A host without it never pauses.
+- `onDisplay`: Wire native → JS display changes (dimmed, on); returns an unsubscribe. A host without it never dims.
 - `saveSnapshot`: Store a snapshot (JSON text) that a later launch may restore from.
 - `seedLevels`: Hand over the render payloads of the screens below the top one before the first render of a restored stack.
 
@@ -1314,6 +1352,14 @@ type DefaultRoutes = RoutesBase & Record<string, RouteParams | undefined>
 ```
 
 Default when no routes are declared: any id, untyped params.
+
+### `DisplayEvent`
+
+```ts
+type DisplayEvent = ({ state: 'dimmed' } & DisplayDetails) | { state: 'on' }
+```
+
+What a shell reports when the screen dims (the wrist goes down, the app stays in front) or comes back on.
 
 ### `Gap`
 

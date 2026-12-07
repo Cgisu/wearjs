@@ -63,6 +63,8 @@ export type {
   AppDefinition,
   AppContext,
   AppPhase,
+  DisplayDetails,
+  DisplayEvent,
   ScreenContext,
   ScreenFn,
   ScreenDefinition,

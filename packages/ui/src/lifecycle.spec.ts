@@ -1,6 +1,13 @@
 import { resetPlatform, setErrorReporter } from '@wearjs/core'
 import { button, screen, text } from './builders'
-import { defineApp, type AppContext, type AppPhase, type UiHost } from './app'
+import {
+  defineApp,
+  type AppContext,
+  type AppPhase,
+  type DisplayDetails,
+  type DisplayEvent,
+  type UiHost,
+} from './app'
 import { MAX_SNAPSHOT_BYTES } from './snapshot'
 import type { ActionPayload, RenderPayload } from './schema/nodes'
 
@@ -9,13 +16,16 @@ interface Saved {
   maxAgeSeconds: number
 }
 
-const makeHost = (options: { lifecycle?: boolean; save?: boolean; seed?: boolean } = {}) => {
-  const { lifecycle = true, save = true, seed = true } = options
+const makeHost = (
+  options: { lifecycle?: boolean; save?: boolean; seed?: boolean; display?: boolean } = {},
+) => {
+  const { lifecycle = true, save = true, seed = true, display = true } = options
   const events: string[] = []
   const payloads: RenderPayload[] = []
   const saved: Saved[] = []
   const seeded: RenderPayload[][] = []
   let phaseListener: ((phase: AppPhase) => void) | undefined
+  let displayListener: ((display: DisplayEvent) => void) | undefined
   let actionListener: ((action: ActionPayload) => void) | undefined
   const host: UiHost = {
     render: payload => {
@@ -32,6 +42,14 @@ const makeHost = (options: { lifecycle?: boolean; save?: boolean; seed?: boolean
       phaseListener = listener
       return () => {
         phaseListener = undefined
+      }
+    }
+  }
+  if (display) {
+    host.onDisplay = listener => {
+      displayListener = listener
+      return () => {
+        displayListener = undefined
       }
     }
   }
@@ -54,6 +72,22 @@ const makeHost = (options: { lifecycle?: boolean; save?: boolean; seed?: boolean
     saved,
     seeded,
     phase: (phase: AppPhase) => phaseListener?.(phase),
+    dim: (details: Partial<DisplayDetails> = {}) => {
+      displayListener?.({
+        state: 'dimmed',
+        updates: 'minute',
+        burnIn: false,
+        lowBit: false,
+        ...details,
+      })
+      phaseListener?.('inactive')
+    },
+    wake: () => {
+      displayListener?.({ state: 'on' })
+      phaseListener?.('active')
+    },
+    display: (event: DisplayEvent) => displayListener?.(event),
+    hasDisplayListener: () => displayListener !== undefined,
     act: (action: ActionPayload) => actionListener?.(action),
     hasListener: () => phaseListener !== undefined,
   }
@@ -532,5 +566,232 @@ describe('restoring', () => {
     ctrl.phase('inactive')
     ctrl.phase('active')
     expect(calls).toEqual([])
+  })
+})
+
+describe('dimming', () => {
+  const hooks = (calls: string[]) => ({
+    onDim: (ctx: AppContext<State>, details: DisplayDetails) =>
+      calls.push(`dim:${ctx.phase}:${details.updates}:${details.burnIn}:${details.lowBit}`),
+    onWake: (ctx: AppContext<State>) => calls.push(`wake:${ctx.phase}`),
+    onPause: (ctx: AppContext<State>) => calls.push(`pause:${ctx.phase}`),
+    onResume: (ctx: AppContext<State>) => calls.push(`resume:${ctx.phase}`),
+  })
+
+  it('runs onDim before onPause and onWake before onResume', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build(hooks(calls)).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim({ updates: 'second', burnIn: true })
+    ctrl.wake()
+    expect(calls).toEqual([
+      'dim:active:second:true:false',
+      'pause:inactive',
+      'wake:active',
+      'resume:active',
+    ])
+  })
+
+  it('runs onDim when the platform reports background while dimmed (a watchOS workout)', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build(hooks(calls)).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.display({ state: 'dimmed', updates: 'second', burnIn: false, lowBit: false })
+    ctrl.phase('background')
+    ctrl.wake()
+    expect(calls).toEqual([
+      'dim:active:second:false:false',
+      'pause:background',
+      'wake:active',
+      'resume:active',
+    ])
+  })
+
+  it('runs onDim again when the details change while dimmed, and not for the same details', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build(hooks(calls)).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim()
+    ctrl.dim({ updates: 'second' })
+    ctrl.phase('background')
+    ctrl.dim({ updates: 'second' })
+    ctrl.wake()
+    expect(calls).toEqual([
+      'dim:active:minute:false:false',
+      'pause:inactive',
+      'dim:inactive:second:false:false',
+      'wake:active',
+      'resume:active',
+    ])
+  })
+
+  it('runs onDim after onPause when the phase comes first, with a snapshot of the state before it', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    const app = build({
+      restore: true,
+      ...hooks(calls),
+      onDim: ({ set, phase }: AppContext<State>, details: DisplayDetails) => {
+        calls.push(`dim:${phase}:${details.updates}`)
+        set({ count: 7 })
+      },
+    })
+    app.start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.phase('inactive')
+    ctrl.dim()
+    expect(calls).toEqual(['pause:inactive', 'dim:inactive:minute'])
+    // The snapshot is the one onPause saved: not dimmed, without what onDim set,
+    // so a relaunch from it has nothing to undo and runs no onWake.
+    expect(ctrl.saved).toHaveLength(1)
+    const saved = JSON.parse(ctrl.saved[0].snapshot) as { dimmed?: boolean; state: State }
+    expect(saved.dimmed).toBeUndefined()
+    expect(saved.state.count).toBe(0)
+    app.stop()
+
+    const woken: string[] = []
+    const next = makeHost()
+    setRestore(saved)
+    build({ restore: true, onWake: () => woken.push('wake') }).start(next.host)
+    next.phase('active')
+    expect(woken).toEqual([])
+  })
+
+  it('runs each hook once per change, and wakes on active without a display report', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build(hooks(calls)).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim()
+    ctrl.dim()
+    ctrl.display({ state: 'on' })
+    ctrl.display({ state: 'on' })
+    ctrl.dim()
+    ctrl.phase('active')
+    expect(calls).toEqual([
+      'dim:active:minute:false:false',
+      'pause:inactive',
+      'wake:active',
+      'dim:inactive:minute:false:false',
+      'wake:active',
+      'resume:active',
+    ])
+  })
+
+  it('wakes before the first phase report when the app starts dimmed and the screen comes on', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build(hooks(calls)).start(ctrl.host)
+    ctrl.display({ state: 'dimmed', updates: 'minute', burnIn: false, lowBit: false })
+    ctrl.phase('inactive')
+    ctrl.phase('active')
+    expect(calls).toEqual(['dim:active:minute:false:false', 'wake:active'])
+  })
+
+  it('draws the render that onDim makes', async () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+    const ctrl = makeHost()
+    build({
+      onDim: ({ set }: AppContext<State>) => set({ count: 1 }),
+      onWake: ({ set }: AppContext<State>) => set({ count: 0 }),
+    }).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim()
+    await flush()
+    expect(ctrl.payloads).toHaveLength(2)
+    ctrl.wake()
+    await flush()
+    expect(ctrl.payloads).toHaveLength(3)
+  })
+
+  it('reports a hook that throws and goes on', () => {
+    const reported: unknown[] = []
+    setErrorReporter((error, context) => reported.push(context))
+    const calls: string[] = []
+    const ctrl = makeHost()
+    build({
+      onDim: () => {
+        throw new Error('dim failed')
+      },
+      onWake: () => {
+        throw new Error('wake failed')
+      },
+      onPause: () => calls.push('pause'),
+      onResume: () => calls.push('resume'),
+    }).start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim()
+    ctrl.wake()
+    expect(reported).toEqual(['onDim of the app', 'onWake of the app'])
+    expect(calls).toEqual(['pause', 'resume'])
+  })
+
+  it('marks a snapshot saved while dimmed, and wakes the restored app once the screen is on', () => {
+    const ctrl = makeHost()
+    const app = build({
+      restore: true,
+      onDim: ({ set }: AppContext<State>) => set({ count: 5 }),
+    })
+    app.start(ctrl.host)
+    ctrl.phase('active')
+    ctrl.dim()
+    expect(ctrl.saved).toHaveLength(1)
+    const saved = JSON.parse(ctrl.saved[0].snapshot) as { dimmed?: boolean; state: State }
+    expect(saved.dimmed).toBe(true)
+    expect(saved.state.count).toBe(5)
+    app.stop()
+
+    const calls: string[] = []
+    const next = makeHost()
+    setRestore(saved)
+    build({
+      restore: true,
+      onWake: ({ state, set }: AppContext<State>) => {
+        calls.push(`wake:${state.count}`)
+        set({ count: 0 })
+      },
+    }).start(next.host)
+    next.phase('inactive')
+    expect(calls).toEqual([])
+    next.phase('active')
+    expect(calls).toEqual(['wake:5'])
+  })
+
+  it('does not wake a restored app that dims again first', () => {
+    const calls: string[] = []
+    const ctrl = makeHost()
+    setRestore({
+      v: 1,
+      state: { count: 1 },
+      stack: [{ screenId: 'home', params: {} }],
+      maxAgeSeconds: 600,
+      dimmed: true,
+    })
+    build({ restore: true, ...hooks(calls) }).start(ctrl.host)
+    ctrl.display({ state: 'dimmed', updates: 'minute', burnIn: false, lowBit: false })
+    ctrl.phase('inactive')
+    expect(calls).toEqual([])
+    ctrl.wake()
+    expect(calls).toEqual(['wake:active'])
+  })
+
+  it('stops listening after stop(), and a host without display reports never dims', () => {
+    const ctrl = makeHost()
+    const app = build({ onDim: () => undefined })
+    app.start(ctrl.host)
+    expect(ctrl.hasDisplayListener()).toBe(true)
+    app.stop()
+    expect(ctrl.hasDisplayListener()).toBe(false)
+
+    const calls: string[] = []
+    const plain = makeHost({ display: false })
+    build(hooks(calls)).start(plain.host)
+    plain.phase('active')
+    plain.phase('inactive')
+    plain.phase('active')
+    expect(calls).toEqual(['pause:inactive', 'resume:active'])
   })
 })
