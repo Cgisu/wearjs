@@ -11,7 +11,7 @@
     "Resources/PrivacyInfo.xcprivacy": "562b474dc5604881137b391b930cd33f433bb498cb34ca0cf8a4d27a6062c6da",
     "Vendor/quickjs/LICENSE": "598fd7fc928e4350abce36e337ba5a1346923c5c692f5be92c3d8e29ddd7c18d",
     "Vendor/quickjs/VERSION": "234057c4079458cba9862d4bbb6f8a059ac2e4a194947673da0ad38ca16a37fd",
-    "project.yml": "156ec6a9785006230bcb67eba7fe8f2b3c7ddc921e12181dda1c5ec546dfb590"
+    "project.yml": "54acc083a52636eecb4c1ee85b55ac440a2731e98d4abfb40456bfae83cbcdcf"
   },
   "sources": {
     "Companion/CompanionApp.swift": "d231ebeb952bcca1db8c79c339a6494b819260b50c9868f651a8f8ee5a342460",
@@ -51,7 +51,7 @@
     "Sources/WearSecureStoragePlugin.swift": "d84028856070f24250bfc1b4a3b75058e0ae4390f48f938021f4387508a07ce6",
     "Sources/WearSessions.swift": "989b714168605ea4e1e80cf55f3922781eec99f32f680d1b1469ab6c9cb8a3d4",
     "Sources/WearSessionsPlugin.swift": "e167368bdc3b4029eaa641debf578d158e4ecc92ae66cf330d877dde0af41775",
-    "Sources/WearShellFingerprint.swift": "0eb8a39ccb34c963f20f75b59e72e770a7e27dd8f197de6e41f16bc69da0b459",
+    "Sources/WearShellFingerprint.swift": "31c30a63a9c45607ecb311122f0d9e34079bfc339918428989186ddab9b605d0",
     "Sources/WearShim.c": "1cacb71ed5ae6de460c1cd9d1166f271b5ee51a0d2eea1259d935a2c8df162c3",
     "Sources/WearShim.h": "7cc925f1f4dceaf09abe2976ea0532c946ec547425feb29236d9199a35755c79",
     "Sources/WearSignIn.swift": "d2649d7fb6c4ef43191766dc9fdc5d6d03f863cd34a7d833ef845299d9e5901f",

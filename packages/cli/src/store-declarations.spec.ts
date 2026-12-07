@@ -1,6 +1,7 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import type { WearConfig } from './config'
+import type { When } from './plugins/descriptor'
 import {
   BUILTIN_CAPABILITIES,
   BUILTIN_PLUGINS,
@@ -20,7 +21,7 @@ const ROOT = path.resolve(__dirname, '../../..')
 interface Descriptor {
   watchos?: {
     infoPlist?: { key: string; value: unknown }[]
-    backgroundModes?: { mode: unknown }[]
+    backgroundModes?: { mode: unknown; when?: When }[]
   }
   wearos?: { components?: { foregroundServiceType?: string }[] }
 }
@@ -78,15 +79,29 @@ describe('the store declaration tables', () => {
   })
 
   it('match the background modes the plugin descriptors add to the watchOS app', () => {
+    const leaves = (when: When): string[] =>
+      'any' in when
+        ? when.any.flatMap(leaves)
+        : 'platformCapability' in when
+          ? [when.platformCapability]
+          : []
     const found = Object.fromEntries(
       descriptors().flatMap(([capability, descriptor]) => {
         const modes = descriptor.watchos?.backgroundModes ?? []
-        return modes.map(({ mode }) => [
-          capability,
-          typeof mode === 'string'
-            ? { mode }
-            : { config: (mode as { config: string }).config.replace(/^watchos\./, '') },
-        ])
+        return modes.length === 0
+          ? []
+          : [
+              [
+                capability,
+                modes.map(({ mode, when }) =>
+                  typeof mode === 'string'
+                    ? when === undefined
+                      ? { mode }
+                      : { mode, whenAnyOn: leaves(when) }
+                    : { config: (mode as { config: string }).config.replace(/^watchos\./, '') },
+                ),
+              ],
+            ]
       }),
     )
     expect(BACKGROUND_MODES).toEqual(found)
@@ -184,6 +199,22 @@ describe('reviewStoreDeclarations', () => {
       'capabilities.health and capabilities.location are on: the app handles health and fitness data and the position, which App Privacy and the Data safety form ask about when it leaves the watch.',
     )
     expect(get('health-store-declarations')?.fix).toContain('Play Console')
+  })
+
+  it('adds the audio mode with health when the project can play haptics or audio', () => {
+    const message = (resolved: Record<string, boolean>) =>
+      reviewStoreDeclarations(config(), resolved).find(f => f.id === 'store-background-modes')
+        ?.message
+    const reason =
+      ' The mode audio is declared because a workout session that plays audio or gives haptic feedback needs it.'
+    expect(message({ health: true, haptics: true })).toBe(
+      `capabilities.health is on: the watch app declares the background modes workout-processing and audio.${reason}`,
+    )
+    expect(message({ health: true, speech: true })).toContain('workout-processing and audio.')
+    expect(message({ health: true })).toBe(
+      'capabilities.health is on: the watch app declares the background mode workout-processing.',
+    )
+    expect(message({ haptics: true, speech: true })).toBeUndefined()
   })
 
   it('does not name the session type before the configuration sets it, and leaves the text of sessions out of a health-only fix', () => {

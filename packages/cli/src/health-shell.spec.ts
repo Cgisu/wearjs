@@ -181,7 +181,7 @@ describe('health capability on, watchOS', () => {
   it('writes both usage descriptions from the configuration and the background mode', () => {
     expect(yml).toContain(`NSHealthShareUsageDescription: ${JSON.stringify(SHARE)}`)
     expect(yml).toContain(`NSHealthUpdateUsageDescription: ${JSON.stringify(UPDATE)}`)
-    expect(yml).toMatch(/WKBackgroundModes:\n\s+- workout-processing/)
+    expect(yml).toMatch(/WKBackgroundModes:\n\s+- workout-processing\n\s+- audio\n/)
     expect(find(files, '.gitignore')!.content.toString()).toContain('Watch.entitlements')
   })
 

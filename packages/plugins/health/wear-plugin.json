@@ -50,6 +50,13 @@
       {
         "$comment": "Keeps a workout session running with the app out of front.",
         "mode": "workout-processing"
+      },
+      {
+        "$comment": "A workout session that plays audio or gives haptic feedback needs the Audio mode as well.",
+        "mode": "audio",
+        "when": {
+          "any": [{ "platformCapability": "haptics" }, { "platformCapability": "speech" }]
+        }
       }
     ],
     "entitlements": [

@@ -20,14 +20,20 @@ export const PURPOSE_STRING_KEYS: Readonly<Partial<Record<CapabilityKey, readonl
 }
 
 /**
- * The watchOS background mode of each capability: the mode, or the key under
- * `watchos` that holds it.
+ * A watchOS background mode of a capability: the mode, or the key under
+ * `watchos` that holds it. `whenAnyOn` names the capabilities of which at
+ * least one has to be on as well for the mode to be declared.
  */
+export type BackgroundModeEntry =
+  { mode: string; whenAnyOn?: readonly CapabilityKey[] } | { config: string }
+
+/** The watchOS background modes of each capability. */
 export const BACKGROUND_MODES: Readonly<
-  Partial<Record<CapabilityKey, { mode: string } | { config: string }>>
+  Partial<Record<CapabilityKey, readonly BackgroundModeEntry[]>>
 > = {
-  health: { mode: 'workout-processing' },
-  sessions: { config: 'sessionType' },
+  // A workout session that plays audio or gives haptic feedback also needs the Audio mode.
+  health: [{ mode: 'workout-processing' }, { mode: 'audio', whenAnyOn: ['haptics', 'speech'] }],
+  sessions: [{ config: 'sessionType' }],
 }
 
 /** The Wear OS foreground service type of each capability. */
@@ -98,16 +104,25 @@ export function reviewStoreDeclarations(
 
   const modes = present(BACKGROUND_MODES, resolved)
   if (modes.length > 0) {
-    const names = modes.map(key => {
-      const entry = BACKGROUND_MODES[key]
-      if (entry !== undefined && 'mode' in entry) return entry.mode
-      const configured =
-        entry === undefined ? undefined : config.watchos?.[entry.config as 'sessionType']
-      return typeof configured === 'string' ? configured : 'the session type of watchos.sessionType'
+    const entries = modes.flatMap(key => BACKGROUND_MODES[key] ?? [])
+    const names = entries.flatMap(entry => {
+      if ('mode' in entry) {
+        const needed = entry.whenAnyOn
+        return needed === undefined || needed.some(key => resolved[key] === true)
+          ? [entry.mode]
+          : []
+      }
+      const configured = config.watchos?.[entry.config as 'sessionType']
+      return [
+        typeof configured === 'string' ? configured : 'the session type of watchos.sessionType',
+      ]
     })
+    const audio = names.includes('audio')
+      ? ' The mode audio is declared because a workout session that plays audio or gives haptic feedback needs it.'
+      : ''
     add(
       'store-background-modes',
-      `${areOn(modes)}: the watch app declares ${names.length === 1 ? 'the background mode' : 'the background modes'} ${list(names)}.`,
+      `${areOn(modes)}: the watch app declares ${names.length === 1 ? 'the background mode' : 'the background modes'} ${list(names)}.${audio}`,
       `Describe in the App Review notes what each mode keeps running; an extended runtime session type has to follow the purpose of the app (${GUIDE}).`,
       ['capabilities', modes[0]],
     )

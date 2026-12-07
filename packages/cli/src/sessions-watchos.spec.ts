@@ -117,19 +117,39 @@ describe('WKBackgroundModes', () => {
     expect(modes(sessionsOn)).toBe('          - mindfulness\n')
   })
 
-  it('adds workout-processing with health, once each', () => {
+  it('adds workout-processing and audio with health, once each', () => {
     const both = modes({
       ...sessionsOn,
       capabilities: { sessions: true, health: true },
       watchos: { sessionType: 'self-care', ...health },
     })
-    expect(both).toBe('          - self-care\n          - workout-processing\n')
+    expect(both).toBe('          - self-care\n          - workout-processing\n          - audio\n')
   })
 
-  it('has workout-processing only with health only', () => {
+  it('has workout-processing and audio with health and the default haptics', () => {
     expect(modes({ ...base, capabilities: { health: true }, watchos: health })).toBe(
-      '          - workout-processing\n',
+      '          - workout-processing\n          - audio\n',
     )
+  })
+
+  it('has audio with health and speech when haptics are off', () => {
+    expect(
+      modes({
+        ...base,
+        capabilities: { health: true, haptics: false, speech: true },
+        watchos: health,
+      }),
+    ).toBe('          - workout-processing\n          - audio\n')
+  })
+
+  it('has workout-processing only with health when neither haptics nor speech is on', () => {
+    expect(
+      modes({ ...base, capabilities: { health: true, haptics: false }, watchos: health }),
+    ).toBe('          - workout-processing\n')
+  })
+
+  it('has no audio without health', () => {
+    expect(modes({ ...base, capabilities: { speech: true } })).toBeUndefined()
   })
 
   it('has none with neither', () => {

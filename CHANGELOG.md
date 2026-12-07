@@ -2215,6 +2215,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: a watchOS project with `capabilities.health` and the haptics
+  or speech capability on now declares the `audio` background mode in
+  `WKBackgroundModes`, next to `workout-processing`. A workout session that
+  plays audio or gives haptic feedback needs both. A project with health and
+  neither capability keeps `workout-processing` only. The `wear doctor` note
+  `store-background-modes` lists `audio` with that reason. Run `wear sync` to
+  regenerate the project.
 - `@wearjs/cli`: a promise job that runs QuickJS out of memory is reported as
   `Unhandled promise rejection: script failed: out of memory or uncatchable error`
   on watchOS and Wear OS, once per entry. The engine can throw `null` when it
