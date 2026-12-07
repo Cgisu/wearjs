@@ -299,9 +299,22 @@ export const LATE_STEPS = [
         const report = wear(project.dir, ['replay', name], { timeout: 120_000 })
         const closing = /no difference in (\d+) entries\./.exec(report)
         if (!closing) throw new Error(`the replay did not report no difference:\n${report}`)
+        // The recording written as a scenario file in the check project (a scenario resolves @wearjs/testing from its project), and the run of it.
+        const scenarioFile = path.join(project.dir, `${name}.scenario.js`)
+        const written = wear(project.dir, ['replay', name, `--to-scenario=${scenarioFile}`], {
+          timeout: 120_000,
+        })
+        const wrote = /wrote [^\n]*: (\d+) actions?(, \d+ left out as a comment)?/.exec(written)
+        if (!wrote) throw new Error(`the scenario was not written:\n${written}`)
+        if (wrote[2]) throw new Error(`actions were left as a comment:\n${written}`)
+        if (Number(wrote[1]) < 1) throw new Error(`the scenario has no action:\n${written}`)
+        const tested = wear(project.dir, ['test', scenarioFile], { timeout: 300_000 })
+        if (!/\b1 passed\b/.test(tested) || /\bfailed\b/.test(tested))
+          throw new Error(`the scenario did not pass:\n${tested}`)
         return [
           `${name}: ${records.length} entries from the simulator`,
           `replay under Node: ${closing[0]}`,
+          `as a scenario: ${wrote[1]} action${wrote[1] === '1' ? '' : 's'}, none left as a comment; wear test passes`,
         ]
       } catch (error) {
         throw withOutput(error, dev)

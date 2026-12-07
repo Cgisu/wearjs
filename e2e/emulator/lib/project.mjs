@@ -10,6 +10,7 @@ const LINKS = {
   core: 'packages/core',
   wearx: 'packages/wearx',
   ui: 'packages/ui',
+  testing: 'packages/testing',
   ...Object.fromEntries(
     fs
       .readdirSync(path.join(repoRoot, 'packages/plugins'))
