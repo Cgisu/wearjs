@@ -23,5 +23,14 @@ export default scenario({
         'the note under the heart rate',
       )
     },
+    async t => {
+      // The wrist goes down: the reading is drawn as a placeholder, and back in
+      // front Today reads it again.
+      t.equal(t.get('metric', 'Heart rate').dimmed, 'placeholder')
+      await t.phase('active')
+      await t.dim()
+      await t.wake()
+      t.equal(t.calls('Health.readHeartRate').length, 2)
+    },
   ],
 })

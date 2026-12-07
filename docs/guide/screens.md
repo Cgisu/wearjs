@@ -973,6 +973,52 @@ key <key> in <screen> is not a string of 1 to 64 characters
 - A list row is identified by its `id`, which is unique within its list. `validatePayload` reports a repeated row id and a repeated key with the paths of both nodes.
 - The watchOS and Wear OS renderers identify a node by its key and a list row by its `id`. A keyed row that is inserted, removed or moved is the same row to SwiftUI and Compose: it keeps its transient state, such as a slider being dragged, and the rows around it are not drawn again as new ones. A node without a key, or with a key a sibling already has, is identified by its position. The scroll position saved for a relaunch is a row index, so after a relaunch the list shows the row at that index.
 
+## The dimmed screen
+
+When the screen dims with the always-on display ([The dimmed screen](app-model.md#the-dimmed-screen)), the renderers draw the latest render in a dimmed form:
+
+- list rows, cards, chips, buttons and toggles are drawn as outlines on black;
+- accent colours are toned down;
+- images are drawn at half opacity;
+- nodes keep their place.
+
+On Wear OS the dimmed screen also has a black background and shows the current time at the top. With a low-bit display, colours become white. The renderers do not shift the content against burn-in.
+
+Every node of a body takes an optional `dimmed` hint, applied in the same frame as the dimming, before the app's `onDim` renders:
+
+| `dimmed`      | While dimmed                                                                  |
+| ------------- | ----------------------------------------------------------------------------- |
+| `hide`        | The node keeps its space and draws nothing there; the screen reader skips it. |
+| `placeholder` | Text and metric only: `--` in place of the value.                             |
+
+Give `placeholder` to values that change faster than the dimmed screen is drawn, such as a pace or a countdown, and to values the user would not show to others. Give `hide` to nodes that mean nothing while dimmed.
+
+```js
+// run
+import { defineApp, WScreen, WMetric, WText, WButton } from '@wearjs/ui'
+
+defineApp({
+  screens: {
+    home: () =>
+      WScreen({
+        title: 'Run',
+        body: [
+          WMetric({ label: 'Pace', value: '5:12', unit: '/km', dimmed: 'placeholder' }),
+          WText('Balance 1200', { dimmed: 'hide' }),
+          WButton({ label: 'Lap', onTap: () => {} }),
+        ],
+      }),
+  },
+}).start()
+// expect: Run
+```
+
+`validatePayload` reports a placeholder on any other node, and the renderers ignore it there:
+
+```text message
+<path>.dimmed: placeholder only on text and metric
+```
+
 ## Reusable components with defineGlance
 
 `defineGlance({ render })` returns a function from props to a node tree. A component has no state of its own: props in, tree out, composed by nesting. State belongs to the app (`state` and `set`) or to a wearx store.

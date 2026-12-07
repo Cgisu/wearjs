@@ -632,6 +632,8 @@ precise }`) and Notifications (`{ display }`) are unchanged. Migration:
     debug build, or turns it on again. Tools and tests that cannot lower a
     wrist use it.
 
+- Tempo draws the heart-rate reading on Today as `--` while the screen is
+  dimmed, and its scenario dims and wakes the app.
 - The guide's Shipping page has a section, Store declarations: what to fill
   in in App Store Connect and in Play Console, a table for each platform of
   what the generated project declares for each capability and what to

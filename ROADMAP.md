@@ -102,6 +102,20 @@ at app and screen level (below).
   heart-rate source into the shells; real sensors replaced it (item 6
   below).
 - **One brand design system** ✅ shared by the renderers.
+- **Always-on display states** — in place: when the screen dims with the
+  app still in front, the script hears `onDim` with how often the dimmed
+  screen is drawn, then the phase, and `onWake` when it is on again. The
+  renderers draw the latest render in a dimmed form (outlines on black,
+  toned-down colours, the current time on Wear OS), and a node's `dimmed`
+  hint hides it or draws `--` in place of its value in the same frame.
+  `display.alwaysOn` turns it on for Wear OS, where it is off by default,
+  and off for watchOS. The dev page's Dim, the inspector's Dim for a watch
+  session, and `t.dim()` in a scenario dim the screen without a watch.
+  Checked by the runtime, testing-kit and renderer tests and the shells'
+  unit tests. Remaining: step 25 of the emulator and simulator checks on a
+  running emulator and simulator; screenshots of the dimmed drawing; a
+  wrist-down run on an Apple Watch and on a Wear OS watch; and whether the
+  watchOS timeline can show a render older than the latest.
 
 ### Remaining — the path to publishing
 
@@ -292,11 +306,6 @@ around it. In order:
   relaunch, and assert on what is rendered. They run on Node without a
   watch, and the same file runs on each engine and on a device session.
 - **Per-node animation hints** in the schema.
-- **Always-on display states** — the runtime tells the script and the
-  renderers when the display is dimmed with the app still in front, so a
-  screen can show a reduced variant: no fast-changing values, no animation,
-  mostly black. The lifecycle hooks (item 4) take this state into account,
-  because an app can stay resumed with the wrist down.
 - **Submission guides** — in place: the Shipping page of the guide lists,
   for each platform, what to fill in in App Store Connect and in Play
   Console, what the generated project declares for each capability and what

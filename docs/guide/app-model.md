@@ -201,6 +201,61 @@ app.start()
 // expect: Hooks
 ```
 
+### The dimmed screen
+
+With the always-on display, lowering the wrist dims the screen and the app stays in front. The shell draws the app's latest render each time the system updates the dimmed screen. On watchOS, during a workout or audio session, the system updates it about once a second; otherwise about once a minute. Two hooks follow the dimmed screen:
+
+| Option   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onDim`  | Runs when the screen dims, before `onPause`; when the phase change reaches the shell before the display change, it runs after `onPause`, and the snapshot `onPause` saved holds the state from before the dimming. Receives the context and `{ updates, burnIn, lowBit }`: `updates` is `minute` or `second`, and `burnIn` and `lowBit` describe the Wear OS screen (both are `false` on watchOS). While dimmed, it runs again when these change, for example when a workout session starts. A render made here is the one the dimmed screen shows. |
+| `onWake` | Runs when the screen is on again, before `onResume`. After a relaunch that restored a snapshot saved while dimmed, it runs once the screen is on, so the state that `onDim` set can be undone.                                                                                                                                                                                                                                                                                                                                                      |
+
+While dimmed, the app's phase is the one the platform reports:
+
+- On Wear OS, it is `inactive`.
+- On watchOS, it is `inactive`, or `background` for an app with a workout or an audio session.
+
+`onPause` runs as it does for any move out of `active`, and `onDim` runs in every case. Timers keep running, so stop the ones that tick faster than the dimmed screen is drawn:
+
+```js
+// run
+import { defineApp, WScreen, WMetric } from '@wearjs/ui'
+
+let ticker
+const startTicker = () => {
+  if (ticker === undefined) ticker = setInterval(() => app.setState({ now: Date.now() }), 1000)
+}
+
+const app = defineApp({
+  state: { startedAt: Date.now(), now: Date.now() },
+  onDim: (_ctx, details) => {
+    if (details.updates === 'minute') {
+      clearInterval(ticker)
+      ticker = undefined
+    }
+  },
+  onWake: ({ set }) => {
+    set({ now: Date.now() })
+    startTicker()
+  },
+  screens: {
+    home: ({ state }) => {
+      const seconds = Math.round((state.now - state.startedAt) / 1000)
+      return WScreen({
+        title: 'Timer',
+        body: [WMetric({ label: 'Elapsed', value: seconds, unit: 's', dimmed: 'placeholder' })],
+      })
+    },
+  },
+})
+
+app.start()
+startTicker()
+// expect: Timer
+```
+
+The `dimmed` hint on a node says how the renderers draw it while dimmed: the elapsed seconds above read `--` until the screen is on (see [The dimmed screen](screens.md#the-dimmed-screen)). The always-on display is on by default for watchOS and off for Wear OS; `display.alwaysOn` in [Configuration](configuration.md#keys) changes that. Without the always-on display, the screen turns off and the app gets `onPause`. The dev page's Dim button and `t.dim()` in a [scenario](testing.md#the-step-object) dim the screen without a watch.
+
 ### Restoring after a relaunch
 
 A watch ends the process of an app that is not in front whenever it needs the memory. With `restore` on, the app comes back on the screen the user left when they return within the window, 600 seconds by default:

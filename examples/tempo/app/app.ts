@@ -159,6 +159,8 @@ const app = defineApp<AppState, Routes>({
             value: heart.bpm > 0 ? heart.bpm : '--',
             unit: 'bpm',
             color: 'critical',
+            // A health reading: not shown on a dimmed screen that others can see.
+            dimmed: 'placeholder',
           }),
         ]
         if (heartNote) body.push(caption(heartNote, 'muted', 'heart-note'))
