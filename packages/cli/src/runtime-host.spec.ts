@@ -103,6 +103,10 @@ extension ProcessInfo {
  * takes it and printed, and the harness ends. With "reload-keep" the reload
  * is the one of a test run (keepSnapshot), and the snapshot is taken and
  * printed at the new script's first render.
+ *
+ * Its third and fourth arguments, when given, are the engine limits of the
+ * run (wear_set_limits): the time of one entry in milliseconds and the heap
+ * in megabytes.
  */
 const HARNESS = String.raw`import Combine
 import Foundation
@@ -111,6 +115,12 @@ setvbuf(stdout, nil, _IOLBF, 0)
 
 let limit = Double(CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "") ?? 60
 let mode = CommandLine.arguments.count > 2 ? CommandLine.arguments[2] : "tap"
+// The engine limits of the run, set before the runtime creates its engine:
+// the time of one entry in milliseconds and the heap in megabytes. 0 keeps
+// the shim's default.
+let evalLimitMs = UInt64(CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "") ?? 0
+let memoryLimitMb = Int(CommandLine.arguments.count > 4 ? CommandLine.arguments[4] : "") ?? 0
+wear_set_limits(evalLimitMs * 1_000_000, memoryLimitMb * 1024 * 1024)
 let model = RenderModel()
 var tapped = false
 var reloadStage = 0
@@ -383,6 +393,43 @@ app.start()
 `
 
 /**
+ * An app whose tap fills about 16 MB of the engine's heap with arrays and
+ * reports how many it made, or the error that stopped it, and then renders the
+ * screen titled "done".
+ */
+const MEMORY_APP = String.raw`
+import { defineApp, WButton, WScreen } from '@wearjs/ui'
+
+const report = (name, value) => console.log('RESULT ' + JSON.stringify({ name, value }))
+
+const app = defineApp({
+  state: { phase: 'start' },
+  screens: {
+    home: ({ state }) =>
+      WScreen({
+        title: state.phase,
+        body: [
+          WButton({
+            label: 'Start',
+            onTap: () => {
+              try {
+                const kept = []
+                for (let i = 0; i < 16; i++) kept.push(new Array(65536).fill(i))
+                report('allocation', kept.length)
+              } catch (error) {
+                report('allocation', String(error))
+              }
+              app.setState({ phase: 'done' })
+            },
+          }),
+        ],
+      }),
+  },
+})
+app.start()
+`
+
+/**
  * An app that sends a render of another schema version through the bridge,
  * then makes a Storage call and reports whether it is answered within half a
  * second. Timers and the console are not bridge requests, so the report
@@ -501,6 +548,12 @@ interface Run {
   status: number | null
 }
 
+/** The engine limits of a run; the shim's defaults where absent. */
+interface HostLimits {
+  evalMs?: number
+  memoryMb?: number
+}
+
 describe('watchos runtime executed on the host', () => {
   let dir = ''
   let host: Run = { lines: [], status: null }
@@ -512,6 +565,10 @@ describe('watchos runtime executed on the host', () => {
   let brokenLaunch: Run = { lines: [], status: null }
   let bridgeMismatch: Run = { lines: [], status: null }
   let reloadKept: Run = { lines: [], status: null }
+  let memoryDefault: Run = { lines: [], status: null }
+  let memoryLowered: Run = { lines: [], status: null }
+  let thrownSymbol: Run = { lines: [], status: null }
+  let thrownObject: Run = { lines: [], status: null }
   let limitMessage = ''
 
   beforeAll(() => {
@@ -593,8 +650,8 @@ describe('watchos runtime executed on the host', () => {
     )
 
     // The engine, unoptimised, as a debug build compiles it (quickjs.c through
-    // the wrapper WearQuickJS.c), and the shim with its time limit and with the
-    // limit lowered to 200 ms.
+    // the wrapper WearQuickJS.c), and the shim. A run lowers its limits at run
+    // time (wear_set_limits).
     const version = fs.readFileSync(path.join(quickjs, 'VERSION'), 'utf8').trim()
     const cFlags = [
       '-O0',
@@ -606,18 +663,10 @@ describe('watchos runtime executed on the host', () => {
       quickjs,
     ]
     xcrun(['clang', '-c', ...cFlags, ...engineSources(quickjs, src)], objects)
-    const shim = (name: string, flags: string[]): string => {
-      const object = path.join(shims, name)
-      xcrun(['clang', '-c', ...cFlags, ...flags, path.join(src, 'WearShim.c'), '-o', object], dir)
-      return object
-    }
-    const shimObject = shim('WearShim.o', [])
-    const loweredShimObject = shim('WearShim-lowered.o', [
-      '-DWEAR_EVAL_LIMIT_NS=((uint64_t)200 * 1000000ULL)',
-    ])
+    const shimObject = path.join(shims, 'WearShim.o')
+    xcrun(['clang', '-c', ...cFlags, path.join(src, 'WearShim.c'), '-o', shimObject], dir)
 
-    // The runtime, the harness and its shims, as a DEBUG build: one object,
-    // linked once with each shim.
+    // The runtime, the harness and its shims, as a DEBUG build: one object.
     fs.writeFileSync(path.join(src, 'HostShims.swift'), HOST_SHIMS)
     fs.writeFileSync(path.join(src, 'main.swift'), HARNESS)
     const swiftObject = path.join(dir, 'RuntimeHost.o')
@@ -650,13 +699,14 @@ describe('watchos runtime executed on the host', () => {
     const engineObjects = fs.readdirSync(objects).map(name => path.join(objects, name))
 
     /**
-     * Links the harness with `shimObject` into `folder`, beside bootstrap.js
-     * and app/app.js (and app/next.js, the bundle a reload loads, when given),
-     * and runs it in `mode` ("tap" or "reload").
+     * Links the harness into `folder`, beside bootstrap.js and app/app.js (and
+     * app/next.js, the bundle a reload loads, when given), and runs it in
+     * `mode` ("tap" or "reload") with the engine `limits` (the shim's
+     * defaults where none is given).
      */
     const runHost = (
       folder: string,
-      shimObject: string,
+      limits: HostLimits,
       appBundle: string,
       limit: number,
       mode = 'tap',
@@ -685,48 +735,49 @@ describe('watchos runtime executed on the host', () => {
         ],
         dir,
       )
-      const run = spawnSync(binary, [String(limit), mode], {
-        cwd: dir,
-        encoding: 'utf8',
-        timeout: (limit + 30) * 1000,
-        // Without WEAR_DEV_* variables (channelEnv) the development channel
-        // stays off. The home folder, where the snapshot file goes, is in the
-        // temporary directory.
-        env: {
-          PATH: process.env.PATH ?? '/usr/bin:/bin',
-          HOME: path.join(dir, 'home'),
-          CFFIXED_USER_HOME: path.join(dir, 'home'),
-          TMPDIR: path.join(dir, 'home'),
-          WEAR_HOST_DEFAULTS: path.join(dir, 'defaults.plist'),
-          ...channelEnv,
+      const run = spawnSync(
+        binary,
+        [String(limit), mode, String(limits.evalMs ?? 0), String(limits.memoryMb ?? 0)],
+        {
+          cwd: dir,
+          encoding: 'utf8',
+          timeout: (limit + 30) * 1000,
+          // Without WEAR_DEV_* variables (channelEnv) the development channel
+          // stays off. The home folder, where the snapshot file goes, is in the
+          // temporary directory.
+          env: {
+            PATH: process.env.PATH ?? '/usr/bin:/bin',
+            HOME: path.join(dir, 'home'),
+            CFFIXED_USER_HOME: path.join(dir, 'home'),
+            TMPDIR: path.join(dir, 'home'),
+            WEAR_HOST_DEFAULTS: path.join(dir, 'defaults.plist'),
+            ...channelEnv,
+          },
         },
-      })
+      )
       return { lines: `${run.stdout}${run.stderr}`.split('\n'), status: run.status }
     }
 
-    host = runHost(path.join(dir, 'run'), shimObject, bundle('app.js', APP), 60)
-    lowered = runHost(
-      path.join(dir, 'lowered'),
-      loweredShimObject,
-      bundle('chain.js', CHAIN_APP),
+    host = runHost(path.join(dir, 'run'), {}, bundle('app.js', APP), 60)
+    lowered = runHost(path.join(dir, 'lowered'), { evalMs: 200 }, bundle('chain.js', CHAIN_APP), 30)
+    memoryDefault = runHost(path.join(dir, 'memory'), {}, bundle('memory.js', MEMORY_APP), 30)
+    memoryLowered = runHost(
+      path.join(dir, 'memory-lowered'),
+      { memoryMb: 8 },
+      bundle('memory.js', MEMORY_APP),
       30,
     )
-    mismatch = runHost(
-      path.join(dir, 'mismatch'),
-      shimObject,
-      bundle('mismatch.js', MISMATCH_APP),
-      30,
-    )
+    mismatch = runHost(path.join(dir, 'mismatch'), {}, bundle('mismatch.js', MISMATCH_APP), 30)
     reload = runHost(
       path.join(dir, 'reload'),
-      shimObject,
+      {},
       bundle('reload.js', reloadApp('detail')),
       30,
       'reload',
     )
     reloadRenamed = runHost(
       path.join(dir, 'reload-renamed'),
-      shimObject,
+      {},
       bundle('reload.js', reloadApp('detail')),
       30,
       'reload',
@@ -734,7 +785,7 @@ describe('watchos runtime executed on the host', () => {
     )
     reloadKept = runHost(
       path.join(dir, 'reload-kept'),
-      shimObject,
+      {},
       bundle('reload.js', reloadApp('detail')),
       30,
       'reload-keep',
@@ -744,7 +795,7 @@ describe('watchos runtime executed on the host', () => {
     const consoleChannel = { [DEV_ENV.transport]: 'console', [DEV_ENV.client]: 'host' }
     brokenReload = runHost(
       path.join(dir, 'broken-reload'),
-      shimObject,
+      {},
       bundle(
         'timer.js',
         `${reloadApp('detail')}\nsetTimeout(() => { throw new Error('thrown by a timer') }, 0)\n`,
@@ -756,8 +807,28 @@ describe('watchos runtime executed on the host', () => {
     )
     brokenLaunch = runHost(
       path.join(dir, 'broken-launch'),
-      shimObject,
+      {},
       "throw new Error('broken at load')\n",
+      4,
+      'tap',
+      undefined,
+      consoleChannel,
+    )
+    // Values thrown at load that have no text: a symbol, and an object whose
+    // conversion to text throws.
+    thrownSymbol = runHost(
+      path.join(dir, 'thrown-symbol'),
+      {},
+      "throw Symbol('x')\n",
+      4,
+      'tap',
+      undefined,
+      consoleChannel,
+    )
+    thrownObject = runHost(
+      path.join(dir, 'thrown-object'),
+      {},
+      "throw { toString: function () { throw new Error('no text') } }\n",
       4,
       'tap',
       undefined,
@@ -768,7 +839,7 @@ describe('watchos runtime executed on the host', () => {
     // shell and throws.
     bridgeMismatch = runHost(
       path.join(dir, 'bridge-mismatch'),
-      shimObject,
+      {},
       bundle(
         'bridge-mismatch.js',
         "import { getBridge } from '@wearjs/core'\nglobalThis.WearWatchosBridge.version = 1\ngetBridge()\n",
@@ -1032,6 +1103,22 @@ describe('watchos runtime executed on the host', () => {
     },
   )
 
+  runIt(named('keeps the default heap of 64 MB when no limit is set'), () => {
+    expect(memoryDefault.status).toBe(0)
+    expect(result('allocation', memoryDefault)).toBe(16)
+    expect(memoryDefault.lines.filter(line => line.startsWith('[wear js error]'))).toEqual([])
+  })
+
+  runIt(named('stops an allocation at a heap limit set at run time, and goes on'), () => {
+    expect(memoryLowered.status).toBe(0)
+    expect(result('allocation', memoryLowered)).toBe('InternalError: out of memory')
+    expect(
+      memoryLowered.lines
+        .filter(line => line.startsWith('[host render] '))
+        .map(line => (JSON.parse(line.slice('[host render] '.length)) as { title: string }).title),
+    ).toEqual(['start', 'done'])
+  })
+
   runIt(
     named('reports a render of another schema version and serves no later bridge request'),
     () => {
@@ -1162,6 +1249,20 @@ describe('watchos runtime executed on the host', () => {
       },
     ])
   })
+
+  runIt(
+    named('a thrown value without text is reported as such, not as running out of memory'),
+    () => {
+      for (const run of [thrownSymbol, thrownObject]) {
+        expect(errorEvents(run)).toEqual([
+          {
+            context: 'uncaught error in app.js',
+            message: 'uncaught exception (the value cannot be shown)',
+          },
+        ])
+      }
+    },
+  )
 
   runIt(named("a timer callback's error is reported as the runtime reports a handler's"), () => {
     expect(brokenReload.lines).toContainEqual(

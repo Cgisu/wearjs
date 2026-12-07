@@ -388,7 +388,7 @@ describe('the Gradle wrapper', () => {
 
 describe('watchos engine limits', () => {
   it('sets a memory limit and an interrupt handler', () => {
-    expect(wearShimC).toContain('JS_SetMemoryLimit(engine->rt, WEAR_MEMORY_LIMIT_BYTES)')
+    expect(wearShimC).toContain('JS_SetMemoryLimit(engine->rt, next_memory_limit_bytes)')
     expect(wearShimC).toContain('JS_SetInterruptHandler(')
     expect(wearShimC).toContain('CLOCK_MONOTONIC')
   })

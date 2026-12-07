@@ -2,6 +2,7 @@
 #define WEAR_SHIM_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* Host callback: an operation and up to WEAR_HOST_MAX_ARGS payloads, each
  * UTF-8 with its length (the data is not NUL-terminated: a payload may hold
@@ -13,6 +14,17 @@ typedef char *(*wear_host_fn)(const char *op, int argc, const char *const *argv,
                               const size_t *lengths);
 
 void wear_set_host(wear_host_fn fn);
+
+/* The limits of every engine wear_engine_new creates after this call: the
+ * wall-clock time one entry into the engine may take (an evaluation or a
+ * call, with the promise jobs it queues), and the most bytes the engine's
+ * heap may hold. A value of 0 sets that limit back to its default: 10
+ * seconds, 64 MB. An engine keeps the limits it was created with. The
+ * settings are process-wide, as the host callback is, and are not locked:
+ * set them before the thread that runs the script creates an engine. The
+ * error text of an entry stopped by the time limit stays the same whatever
+ * the limit is. */
+void wear_set_limits(uint64_t eval_limit_ns, size_t memory_limit_bytes);
 
 void *wear_engine_new(void);
 void wear_engine_free(void *engine);

@@ -582,6 +582,24 @@ describe('engine memory', () => {
     expect(wearEngineKt()).toContain(`const val MEMORY_MESSAGE = "${text}"`)
     expect(wearShimC).toContain('#define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)')
   })
+
+  it('takes the limits of a new engine from the settings, with the defaults in place of 0', () => {
+    expect(wearShimH).toContain(
+      'void wear_set_limits(uint64_t eval_limit_ns, size_t memory_limit_bytes);',
+    )
+    expect(wearShimC).toContain('static uint64_t next_eval_limit_ns = WEAR_EVAL_LIMIT_NS;')
+    expect(wearShimC).toContain('static size_t next_memory_limit_bytes = WEAR_MEMORY_LIMIT_BYTES;')
+    expect(wearShimC).toContain(
+      'next_eval_limit_ns = eval_limit_ns != 0 ? eval_limit_ns : WEAR_EVAL_LIMIT_NS;',
+    )
+    expect(wearShimC).toContain(
+      'next_memory_limit_bytes = memory_limit_bytes != 0 ? memory_limit_bytes : WEAR_MEMORY_LIMIT_BYTES;',
+    )
+    const start = wearShimC.indexOf('void *wear_engine_new(void) {')
+    const create = wearShimC.slice(start, wearShimC.indexOf('\n}\n', start))
+    expect(create).toContain('engine->eval_limit_ns = next_eval_limit_ns;')
+    expect(create).toContain('JS_SetMemoryLimit(engine->rt, next_memory_limit_bytes);')
+  })
 })
 
 describe('watchos engine job queue', () => {
@@ -640,7 +658,7 @@ describe('watchos engine stack', () => {
     const steps = [
       'JS_SetMaxStackSize(engine->rt, wear_stack_limit())',
       'JS_UpdateStackTop(engine->rt)',
-      'engine->deadline = monotonic_ns() + WEAR_EVAL_LIMIT_NS',
+      'engine->deadline = monotonic_ns() + engine->eval_limit_ns',
     ].map(step => enter.indexOf(step))
     expect(steps.every(at => at > -1)).toBe(true)
     expect([...steps].sort((a, b) => a - b)).toEqual(steps)

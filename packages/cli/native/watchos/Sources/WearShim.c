@@ -23,54 +23,86 @@ typedef struct {
   JSRuntime *rt;
   JSContext *ctx;
   uint64_t deadline;
+  uint64_t eval_limit_ns;
   WearRejection tracked[WEAR_MAX_REJECTIONS];
   int tracked_count;
   char *reports[WEAR_MAX_REJECTIONS];
   int report_count;
 } WearEngine;
 
-/* Limits for app code: heap size and wall-clock time per entry into the
- * engine (an evaluation or a call, with the promise jobs it queues). A test
- * build may lower the time limit at compile time. */
+/* The default limits for app code: heap size and wall-clock time per entry
+ * into the engine (an evaluation or a call, with the promise jobs it
+ * queues). wear_set_limits changes them for the engines created after it; a
+ * test build may also lower the default time limit at compile time. */
 #define WEAR_MEMORY_LIMIT_BYTES ((size_t)64 * 1024 * 1024)
 #ifndef WEAR_EVAL_LIMIT_NS
 #define WEAR_EVAL_LIMIT_NS ((uint64_t)10 * 1000000000ULL)
 #endif
 /* The error of an entry that reached the time limit, whatever text the engine
- * produced; the Wear OS shell reports the same text. */
+ * produced; the Rhino runtime of the Wear OS shell reports the same text. */
 #define WEAR_EVAL_LIMIT_MESSAGE "script exceeded the 10 second execution limit"
 /* The error of an entry that ran out of memory, whatever text the engine
- * produced; the Wear OS shell reports the same text for a script over its
- * heap budget. */
+ * produced; the Rhino runtime of the Wear OS shell reports the same text for
+ * a script over its heap budget. */
 #define WEAR_MEMORY_MESSAGE "script failed: out of memory or uncatchable error"
+/* The error of an entry that threw a value with no text: a symbol, or an
+ * object whose conversion to text throws. */
+#define WEAR_UNSHOWN_MESSAGE "uncaught exception (the value cannot be shown)"
 /* Stack QuickJS may use below the point where an evaluation starts. Deeper
  * recursion, in a script or in JSON.parse of deeply nested text, fails with a
- * catchable "stack overflow" error instead of ending the process. The shell
- * evaluates on a thread with a 4 MiB stack (WearJsThread); on a thread with
- * less left, the limit shrinks to what that thread has (wear_stack_limit). */
+ * catchable "stack overflow" error instead of ending the process. The shells
+ * evaluate on a thread with a 4 MiB stack (WearJsThread on watchOS, the
+ * wear-js thread on Wear OS); on a thread with less left, the limit shrinks
+ * to what that thread has (wear_stack_limit). */
 #define WEAR_STACK_LIMIT_BYTES ((size_t)3 * 1024 * 1024)
-/* Stack kept free below the limit: host functions run Swift code on top of the
- * deepest JavaScript frame, and some engine frames are not checked. */
+/* Stack kept free below the limit: host functions run the shell's code
+ * (Swift, or Kotlin through JNI) on top of the deepest JavaScript frame, and
+ * some engine frames are not checked. */
 #define WEAR_STACK_RESERVE_BYTES ((size_t)128 * 1024)
 
 static wear_host_fn host_fn = NULL;
 
+/* The limits of the next engine (wear_set_limits). */
+static uint64_t next_eval_limit_ns = WEAR_EVAL_LIMIT_NS;
+static size_t next_memory_limit_bytes = WEAR_MEMORY_LIMIT_BYTES;
+
 /* The stack limit for an evaluation that starts here: WEAR_STACK_LIMIT_BYTES,
  * or less when the current thread has less stack left than that plus the
- * reserve. Never 0, which QuickJS reads as "no limit". */
+ * reserve. Never 0, which QuickJS reads as "no limit". The bounds of the
+ * calling thread's stack come from the platform's thread library; where it
+ * gives none, the limit is WEAR_STACK_LIMIT_BYTES. */
 static size_t wear_stack_limit(void) {
   size_t limit = WEAR_STACK_LIMIT_BYTES;
+  uintptr_t low = 0;
+  uintptr_t high = 0;
 #if defined(__APPLE__)
   pthread_t self = pthread_self();
   uintptr_t top = (uintptr_t)pthread_get_stackaddr_np(self);
   size_t size = pthread_get_stacksize_np(self);
+  if (size > 0 && top > size) {
+    low = top - size;
+    high = top;
+  }
+#elif defined(__ANDROID__) || defined(__linux__)
+  /* Android (bionic) and Linux: the lowest address and the size of the
+   * calling thread's stack, the main thread's included. */
+  pthread_attr_t attr;
+  if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+    void *base = NULL;
+    size_t size = 0;
+    if (pthread_attr_getstack(&attr, &base, &size) == 0 && size > 0) {
+      low = (uintptr_t)base;
+      high = low + size;
+    }
+    pthread_attr_destroy(&attr);
+  }
+#endif
   uintptr_t here = (uintptr_t)__builtin_frame_address(0);
-  if (size > 0 && top > size && here <= top && here > top - size) {
-    size_t left = (size_t)(here - (top - size));
+  if (high > low && here <= high && here > low) {
+    size_t left = (size_t)(here - low);
     size_t usable = left > WEAR_STACK_RESERVE_BYTES ? left - WEAR_STACK_RESERVE_BYTES : 1;
     if (usable < limit) limit = usable;
   }
-#endif
   return limit;
 }
 
@@ -92,6 +124,11 @@ static int wear_past_deadline(WearEngine *engine) {
 }
 
 void wear_set_host(wear_host_fn fn) { host_fn = fn; }
+
+void wear_set_limits(uint64_t eval_limit_ns, size_t memory_limit_bytes) {
+  next_eval_limit_ns = eval_limit_ns != 0 ? eval_limit_ns : WEAR_EVAL_LIMIT_NS;
+  next_memory_limit_bytes = memory_limit_bytes != 0 ? memory_limit_bytes : WEAR_MEMORY_LIMIT_BYTES;
+}
 
 /* __wearHost(op, ...payloads): the one function the script reaches the shell
  * through. Each payload is passed with its length, so text that holds NUL
@@ -193,10 +230,11 @@ void *wear_engine_new(void) {
     return NULL;
   }
   engine->deadline = UINT64_MAX;
+  engine->eval_limit_ns = next_eval_limit_ns;
   engine->tracked_count = 0;
   engine->report_count = 0;
   engine->rt = JS_NewRuntime();
-  JS_SetMemoryLimit(engine->rt, WEAR_MEMORY_LIMIT_BYTES);
+  JS_SetMemoryLimit(engine->rt, next_memory_limit_bytes);
   JS_SetInterruptHandler(engine->rt, wear_interrupt, &engine->deadline);
   JS_SetHostPromiseRejectionTracker(engine->rt, wear_track_rejection, engine);
   engine->ctx = JS_NewContext(engine->rt);
@@ -231,7 +269,8 @@ char *wear_engine_take_rejection(void *ptr) {
 
 /* Starts an entry into the engine on the calling thread. QuickJS measures its
  * stack-overflow limit from the thread that last anchored the stack top. The
- * shell enters on one thread of its own (WearJsThread), but the engine is
+ * shell enters on one thread of its own (WearJsThread on watchOS, the wear-js
+ * thread on Wear OS), but the engine is
  * created and could be called elsewhere, so the anchor is taken on every
  * entry; otherwise an entry on another thread fails as a stack overflow (see
  * JS_UpdateStackTop in quickjs.h). The limit is set from the same point, for
@@ -239,7 +278,25 @@ char *wear_engine_take_rejection(void *ptr) {
 static void wear_enter(WearEngine *engine) {
   JS_SetMaxStackSize(engine->rt, wear_stack_limit());
   JS_UpdateStackTop(engine->rt);
-  engine->deadline = monotonic_ns() + WEAR_EVAL_LIMIT_NS;
+  engine->deadline = monotonic_ns() + engine->eval_limit_ns;
+}
+
+/* Whether the exception a failed conversion left is the engine's
+ * out-of-memory error. Nothing pending (the engine was already handling one)
+ * counts as out of memory. The exception is freed. */
+static int wear_conversion_out_of_memory(JSContext *ctx) {
+  JSValue thrown = JS_GetException(ctx);
+  if (JS_IsUninitialized(thrown) || JS_IsNull(thrown)) return 1;
+  int out_of_memory = 0;
+  const char *text = JS_ToCString(ctx, thrown);
+  if (text != NULL) {
+    out_of_memory = strcmp(text, "InternalError: out of memory") == 0;
+    JS_FreeCString(ctx, text);
+  } else {
+    JS_FreeValue(ctx, JS_GetException(ctx));
+  }
+  JS_FreeValue(ctx, thrown);
+  return out_of_memory;
 }
 
 /* Turns the exception of a failed entry into a malloc'd message, or returns
@@ -256,10 +313,10 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
   } else {
     const char *message = JS_ToCString(engine->ctx, exception);
     if (message == NULL) {
-      /* Out-of-memory errors may not stringify; neither may a thrown value
-       * whose conversion throws. */
-      JS_FreeValue(engine->ctx, JS_GetException(engine->ctx));
-      error = strdup(WEAR_MEMORY_MESSAGE);
+      /* The conversion failed: out of memory, or a thrown value with no
+       * text (a symbol, or an object whose toString throws). */
+      error = strdup(wear_conversion_out_of_memory(engine->ctx) ? WEAR_MEMORY_MESSAGE
+                                                                : WEAR_UNSHOWN_MESSAGE);
     } else {
       error = strdup(strcmp(message, "InternalError: out of memory") == 0 ? WEAR_MEMORY_MESSAGE : message);
       JS_FreeCString(engine->ctx, message);
@@ -271,9 +328,9 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
 
 /* An entry that reached its deadline: its error is the limit message unless
  * it already had one, and the jobs still queued are dropped without running,
- * as the Wear OS shell drops them with the engine's context. A job that
- * queues its next one without end therefore ends with the entry that started
- * it instead of running again in every later entry. */
+ * as the Rhino runtime of the Wear OS shell drops them with its context. A
+ * job that queues its next one without end therefore ends with the entry
+ * that started it instead of running again in every later entry. */
 static void wear_stop_at_deadline(WearEngine *engine, char **error) {
   if (*error == NULL) *error = strdup(WEAR_EVAL_LIMIT_MESSAGE);
   wear_drop_pending_jobs(engine->rt);
@@ -382,7 +439,8 @@ void wear_call_string(wear_call *call, const char *utf8, size_t length) {
     return;
   }
   /* JS_NewStringLen copies the bytes, so the caller's buffer may be released
-   * once this returns. An empty Swift string may have no base address. */
+   * once this returns. An empty string of the shell may have no base
+   * address. */
   wear_call_push(call, JS_NewStringLen(call->engine->ctx, utf8 != NULL ? utf8 : "", length));
 }
 
