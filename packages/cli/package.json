@@ -30,6 +30,8 @@
     "dist",
     "assets",
     "native",
+    "!native/wearos/screenshots",
+    "!native/wearos/test/RenderTreeScreenshotTest.kt",
     "schema",
     "testing",
     "README.md",

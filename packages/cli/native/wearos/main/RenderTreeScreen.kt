@@ -84,6 +84,7 @@ import androidx.wear.compose.material.ChipBorder
 import androidx.wear.compose.material.ChipColors
 import androidx.wear.compose.material.ButtonBorder
 import androidx.wear.compose.material.ButtonColors
+import androidx.wear.compose.material.TimeSource
 import androidx.wear.compose.material.TimeText
 import androidx.wear.compose.material.ToggleChipDefaults
 import androidx.wear.compose.material.CircularProgressIndicator
@@ -192,6 +193,13 @@ private fun buttonBorderFor(outline: Color?): ButtonBorder {
  */
 private fun Modifier.hiddenWhileDimmed(hint: String?, dimmed: WearDimmed?): Modifier =
   if (hint == DIMMED_HIDE && dimmed != null) this.alpha(0f).clearAndSetSemantics {} else this
+
+/**
+ * The clock of the time on the dimmed screen: the system's when null. The
+ * screenshot tests (RenderTreeScreenshotTest) set a fixed one, so an image
+ * does not depend on the time it is drawn at.
+ */
+internal val LocalWearTimeSource = staticCompositionLocalOf<TimeSource?> { null }
 
 /** Parse a "#RRGGBB" theme override, or null when absent/invalid. */
 private fun themeColor(theme: Map<String, String>, name: String): Color? =
@@ -377,7 +385,11 @@ fun RenderTreeScreen(model: RenderModel) {
   CompositionLocalProvider(LocalDimmed provides dimmed) {
     Box(Modifier.fillMaxSize()) {
       DimmableScreen(model, payload, depth, open, background, listStates)
-      if (dimmed != null) TimeText(modifier = Modifier.testTag("wear-dimmed-time"))
+      if (dimmed != null) {
+        val time = Modifier.testTag("wear-dimmed-time")
+        val source = LocalWearTimeSource.current
+        if (source == null) TimeText(modifier = time) else TimeText(modifier = time, timeSource = source)
+      }
     }
   }
 }

@@ -95,8 +95,12 @@ describe('the real files', () => {
       return entry.isDirectory() ? all(rel) : [rel]
     })
 
+  /** The text files: images are copied as they are. */
+  const texts = (): string[] =>
+    all('').filter(name => name !== 'README.md' && !name.endsWith('.png'))
+
   it('use only well-formed directives and tokens', () => {
-    for (const file of all('').filter(name => name !== 'README.md')) {
+    for (const file of texts()) {
       const source = readNativeFile(file)
       for (const line of source.split('\n')) {
         if (line.includes('#wear')) {
@@ -121,6 +125,10 @@ describe('the real files', () => {
       const source = fs.readFileSync(path.join(__dirname, module), 'utf8')
       for (const match of source.matchAll(/(?:readNativeFile|renderNativeFile)\(\s*'([^']+)'/g)) {
         named.add(match[1])
+      }
+      // A folder read whole (the reference images of the screenshot tests).
+      for (const match of source.matchAll(/listNativeFiles\(\s*'([^']+)'/g)) {
+        for (const file of all(match[1])) named.add(file)
       }
     }
     // Compiled into the prebuilt Wear OS engine (scripts/build-wearos-engine.mjs), never written to a project.

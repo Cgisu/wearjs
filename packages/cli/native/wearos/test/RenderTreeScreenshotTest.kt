@@ -1,0 +1,369 @@
+package wearjs.shell
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.wear.compose.material.TimeSource
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Screenshots of the render-tree screen, drawn on the JVM: Robolectric runs
+ * Compose with the platform's native graphics, and Roborazzi records each
+ * screen and compares it with its reference image in
+ * `app/src/testDebug/screenshots/`, as the screenshot tests of the Wear OS
+ * documentation do (developer.android.com/training/wearables/compose/screen-size).
+ * Each screen is drawn on a round and on a square watch; the dimmed screen, a
+ * right-to-left layout and a large font scale on the round one. Each payload
+ * has one to four nodes, so that every node is on the screen. A check of the
+ * repository, never written to a project: packages/cli/scripts/screenshots-wearos.mjs
+ * runs it in a scratch project, and records the images again with `--record`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class RenderTreeScreenshotTest(private val shape: String) {
+
+  @get:Rule
+  val compose = createComposeRule()
+
+  /** Draws [json] as the screen on top and compares the screen with its reference image. */
+  protected fun capture(
+    name: String,
+    json: String,
+    fontScale: Float = 1f,
+    direction: LayoutDirection = LayoutDirection.Ltr,
+    prepare: (RenderModel) -> Unit = {},
+  ) {
+    val model = RenderModel()
+    model.update(RenderPayload.parse(json)!!)
+    prepare(model)
+    compose.setContent { Watch(fontScale, direction) { RenderTreeScreen(model) } }
+    compose.onRoot().captureRoboImage("src/testDebug/screenshots/$shape-$name.png", OPTIONS)
+  }
+
+  @Test
+  fun text() = capture("text", TEXT)
+
+  @Test
+  fun metricAndIcon() = capture("metric-icon", METRIC_ICON)
+
+  @Test
+  fun buttons() = capture("buttons", BUTTONS)
+
+  @Test
+  fun toggles() = capture("toggles", TOGGLES)
+
+  @Test
+  fun slider() = capture("slider", SLIDER)
+
+  @Test
+  fun stepper() = capture("stepper", STEPPER)
+
+  @Test
+  fun chips() = capture("chips", CHIPS)
+
+  @Test
+  fun list() = capture("list", LIST)
+
+  @Test
+  fun card() = capture("card", CARD)
+
+  @Test
+  fun stack() = capture("stack", STACK)
+
+  @Test
+  fun rows() = capture("rows", ROWS)
+
+  @Test
+  fun pickers() = capture("pickers", PICKERS)
+
+  @Test
+  fun pickerSurface() = capture("picker-surface", PICKERS) { it.openSurface(listOf("k:sport")) }
+
+  @Test
+  fun pickerGroupSurface() = capture("picker-group-surface", PICKERS) { it.openSurface(listOf("k:time")) }
+
+  @Test
+  fun fallbacks() = capture("fallbacks", FALLBACKS)
+
+  @Test
+  fun mismatch() = capture("mismatch", RenderTreeCases.unknownNodeType)
+
+  companion object {
+    /**
+     * The share of the pixels that may differ from the reference image, 0.1 %
+     * (147 pixels of a 384 px screen): a screen drawn again on the same host
+     * is the same to the byte, and text drawn on another host can differ in
+     * the edges of its glyphs. One changed word or colour of a title differs
+     * in more.
+     */
+    val OPTIONS = RoborazziOptions(
+      compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.001f),
+    )
+  }
+}
+
+/** The screens on a 192 dp round watch. */
+@Config(sdk = [ROBOLECTRIC_SDK], qualifiers = "w192dp-h192dp-small-notlong-round-watch-xhdpi-keyshidden-nonav")
+class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
+
+  @Test
+  fun dimmed() = capture("dimmed", DIMMED) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
+  @Test
+  fun dimmedLowBit() =
+    capture("dimmed-low-bit", DIMMED) { it.dimmed.value = WearDimmed(burnIn = true, lowBit = true) }
+
+  @Test
+  fun rightToLeftRows() = capture("rtl-rows", ROWS, direction = LayoutDirection.Rtl)
+
+  @Test
+  fun rightToLeftText() = capture("rtl-text", RTL_TEXT, direction = LayoutDirection.Rtl)
+
+  @Test
+  fun largeFontButtons() = capture("large-font-buttons", BUTTONS, fontScale = LARGE_FONT_SCALE)
+
+  @Test
+  fun largeFontText() = capture("large-font-text", TEXT, fontScale = LARGE_FONT_SCALE)
+}
+
+/** The screens on a 192 dp square watch. */
+@Config(sdk = [ROBOLECTRIC_SDK], qualifiers = "w192dp-h192dp-small-notlong-notround-watch-xhdpi-keyshidden-nonav")
+class RenderTreeScreenshotSquareTest : RenderTreeScreenshotTest("square")
+
+/**
+ * The API level the tests run on. Robolectric downloads its Android runtime
+ * for the level on the first run: 151 MB for API 34, 207 MB for API 35.
+ */
+private const val ROBOLECTRIC_SDK = 34
+
+/** A large font scale: the larger of the two that the screenshot sample of the Wear OS documentation draws. */
+private const val LARGE_FONT_SCALE = 1.24f
+
+/**
+ * The window of the watch: black, as the shell's theme draws it, and cut to
+ * a circle on a round screen, so the image shows what the screen shows. The
+ * time of the dimmed screen is fixed. The font scale and the layout
+ * direction are the ones the system gives Compose from its settings and the
+ * language (LocalDensity, LocalLayoutDirection).
+ */
+@Composable
+private fun Watch(fontScale: Float, direction: LayoutDirection, content: @Composable () -> Unit) {
+  val round = LocalConfiguration.current.isScreenRound
+  val density = LocalDensity.current.density
+  CompositionLocalProvider(
+    LocalWearTimeSource provides FixedTime,
+    LocalDensity provides Density(density, fontScale),
+    LocalLayoutDirection provides direction,
+  ) {
+    Box(
+      Modifier.fillMaxSize()
+        .then(if (round) Modifier.clip(CircleShape) else Modifier)
+        .background(Color.Black),
+    ) { content() }
+  }
+}
+
+/** A clock that always reads 10:08. */
+private object FixedTime : TimeSource {
+  override val currentTime: String
+    @Composable get() = "10:08"
+}
+
+/** A payload of the screen at depth 0 with [body], the nodes as JSON. */
+private fun screen(title: String?, body: String): String =
+  """{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {""" +
+    (if (title == null) "" else "\"title\": \"$title\", ") + "\"body\": [$body]}}"
+
+/** The screen's title and texts in each role. */
+private val TEXT = screen(
+  "Run",
+  """
+  {"type": "text", "value": "Morning run", "role": "title"},
+  {"type": "text", "value": "Five laps of the park", "color": "muted"},
+  {"type": "text", "value": "Updated at 7:05", "role": "caption", "color": "warning"}
+  """,
+)
+
+/** A metric with a unit and a large icon. */
+private val METRIC_ICON = screen(
+  null,
+  """
+  {"type": "metric", "label": "Pace", "value": "5:26", "unit": "/km", "color": "accent"},
+  {"type": "icon", "name": "heart", "color": "critical", "size": "large"}
+  """,
+)
+
+/** Buttons in each role, with and without a glyph. */
+private val BUTTONS = screen(
+  null,
+  """
+  {"type": "button", "label": "Start", "icon": "play", "role": "primary", "onTap": "h1"},
+  {"type": "button", "label": "Settings", "onTap": "h2"},
+  {"type": "button", "label": "End workout", "icon": "stop", "role": "destructive", "onTap": "h3"}
+  """,
+)
+
+/** A toggle in each state. */
+private val TOGGLES = screen(
+  "Alerts",
+  """
+  {"type": "toggle", "label": "Vibrate", "value": true, "onChange": "h1"},
+  {"type": "toggle", "label": "Sound", "value": false, "onChange": "h2"}
+  """,
+)
+
+/** A slider under the screen's title. */
+private val SLIDER = screen(
+  "Sound",
+  """
+  {"type": "slider", "value": 0.4, "min": 0, "max": 1, "step": 0.1, "label": "Volume", "onChange": "h1"}
+  """,
+)
+
+/** A stepper under the screen's title. */
+private val STEPPER = screen(
+  "Strength",
+  """
+  {"type": "stepper", "value": 3, "min": 0, "max": 10, "step": 1, "label": "Sets", "unit": "reps", "onChange": "h1"}
+  """,
+)
+
+/** A run of chips, one of them selected, under a section header. */
+private val CHIPS = screen(
+  null,
+  """
+  {"type": "sectionHeader", "label": "Sport"},
+  {"type": "chip", "label": "Run", "selected": true, "icon": "heart", "onTap": "h1"},
+  {"type": "chip", "label": "Swim", "onTap": "h2"},
+  {"type": "chip", "label": "Row", "onTap": "h3"}
+  """,
+)
+
+/** A list with glyphs and detail lines. */
+private val LIST = screen(
+  "Workouts",
+  """
+  {"type": "list", "items": [
+    {"id": "a", "label": "Outdoor run", "detail": "5.2 km", "icon": "home"},
+    {"id": "b", "label": "Intervals", "detail": "8 laps", "icon": "timer"}
+  ], "onSelect": "h1"}
+  """,
+)
+
+/** A card with a metric and a progress ring. */
+private val CARD = screen(
+  null,
+  """
+  {"type": "card", "body": [
+    {"type": "metric", "label": "Heart", "value": "148", "unit": "bpm", "color": "critical"},
+    {"type": "progressRing", "value": 0.65, "label": "65%", "color": "positive"}
+  ]}
+  """,
+)
+
+/** A stack aligned to the start, a divider and a spacer. */
+private val STACK = screen(
+  null,
+  """
+  {"type": "stack", "align": "start", "gap": "small", "body": [
+    {"type": "text", "value": "Night Drive", "role": "title"},
+    {"type": "text", "value": "The Lanterns", "role": "caption", "color": "muted"}
+  ]},
+  {"type": "divider"},
+  {"type": "spacer"},
+  {"type": "text", "value": "Up next"}
+  """,
+)
+
+/** Rows: two metrics, three round buttons, and a label and a value at the two ends. */
+private val ROWS = screen(
+  null,
+  """
+  {"type": "row", "body": [
+    {"type": "metric", "label": "Pace", "value": "5:26", "unit": "/km", "color": "accent"},
+    {"type": "metric", "label": "Heart", "value": "148", "unit": "bpm", "color": "critical"}
+  ]},
+  {"type": "row", "key": "transport", "body": [
+    {"type": "button", "key": "prev", "label": "Previous", "icon": "chevron-left", "iconOnly": true, "onTap": "h1"},
+    {"type": "button", "key": "play", "label": "Play", "icon": "play", "iconOnly": true, "role": "primary", "onTap": "h2"},
+    {"type": "button", "key": "next", "label": "Next", "icon": "chevron-right", "iconOnly": true, "onTap": "h3"}
+  ]},
+  {"type": "row", "arrange": "start", "body": [
+    {"type": "text", "value": "Distance", "color": "muted"},
+    {"type": "spacer"},
+    {"type": "text", "value": "5.2 km"}
+  ]}
+  """,
+)
+
+/** The fields of a picker and of a picker group, which open their surfaces. */
+private val PICKERS = screen(
+  null,
+  """
+  {"type": "picker", "key": "sport", "label": "Sport", "options": [
+    {"id": "run", "label": "Run"},
+    {"id": "swim", "label": "Swim"},
+    {"id": "row", "label": "Row"}
+  ], "value": "swim", "onChange": "k:sport#onChange"},
+  {"type": "pickerGroup", "key": "time", "label": "Duration", "separator": ":", "body": [
+    {"type": "picker", "key": "m", "label": "Minutes", "min": 0, "max": 59, "minDigits": 2, "value": "25", "onChange": "k:time/m#onChange"},
+    {"type": "picker", "key": "s", "label": "Seconds", "min": 0, "max": 59, "minDigits": 2, "value": "0", "onChange": "k:time/s#onChange"}
+  ]}
+  """,
+)
+
+/**
+ * What the shell draws where it cannot draw a node: a node of an unknown
+ * type, an image that is not in the app's assets, an unknown icon.
+ */
+private val FALLBACKS = screen(
+  null,
+  """
+  {"type": "somethingNew"},
+  {"type": "image", "src": "assets/route.png", "alt": "Route", "height": 80},
+  {"type": "icon", "name": "no-such-icon"}
+  """,
+)
+
+/** A workout screen with a placeholder and a hidden node. */
+private val DIMMED = screen(
+  null,
+  """
+  {"type": "metric", "label": "Heart", "value": "148", "unit": "bpm", "color": "critical", "dimmed": "placeholder"},
+  {"type": "button", "label": "Pause", "icon": "pause", "role": "primary", "onTap": "h1"},
+  {"type": "toggle", "label": "Alerts", "value": true, "onChange": "h2", "dimmed": "hide"}
+  """,
+)
+
+/** Texts in each direction on a right-to-left screen: a Hebrew title, caption and button, and English text. */
+private val RTL_TEXT = screen(
+  "ריצה",
+  """
+  {"type": "text", "value": "Morning run"},
+  {"type": "stack", "align": "start", "body": [
+    {"type": "text", "value": "מרחק", "role": "caption", "color": "muted"},
+    {"type": "text", "value": "5.2 km"}
+  ]},
+  {"type": "button", "label": "התחל", "icon": "play", "role": "primary", "onTap": "h1"}
+  """,
+)

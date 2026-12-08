@@ -21,6 +21,7 @@ installed.
 | `wearos/debug/`, `wearos/release/` | the development channel and its release stand-in | `app/src/<variant>/java/wearjs/shell/` |
 | `wearos/measure/` | the recorder of the measure build type and its JVM tests; `wearos/release/WearMeasure.kt` is the stand-in of the debug and release builds | `app/src/measure/…`, `app/src/testMeasure/…` |
 | `wearos/test/`, `wearos/androidTest/` | JVM tests (among them the engine's call path, `WearEngineCallTest.kt`) and the on-device interaction test | `app/src/test/…`, `app/src/androidTest/…` |
+| `wearos/test/RenderTreeScreenshotTest.kt`, `wearos/screenshots/` | the renderer's screenshot tests and their reference images, a check of this repository (see below) | never written to a project |
 | `wearos/app/` | the app-owned plugin file, written once | `app/src/main/java/wearjs/app/` |
 | `wearos/res/` | theme, splash screen, launcher icon | `app/src/main/res/` |
 | `wearos/phone/` | the phone module of the phone link | `phone/src/main/` |
@@ -156,6 +157,51 @@ plugin API, the same one the app-owned `AppPlugins` files use:
 `requestPermissions`, `context`, `activity` and `log`. On watchOS, hooks for
 the app delegate go to `WearAppEvents` in `launch()`. `WearRuntime`, the app
 entry and the activity hold no plugin code and no capability directive.
+
+## Screenshots of the Wear OS renderer
+
+`wearos/test/RenderTreeScreenshotTest.kt` draws the render-tree screen on
+the JVM: Robolectric runs Compose with the platform's native graphics, and
+Roborazzi compares each screen with its reference image in
+`wearos/screenshots/`, the setup of the screenshot tests in the Wear OS
+documentation (developer.android.com/training/wearables/compose/screen-size).
+The images check this renderer, which an app cannot change, so a generated
+project never has the test, the images or their Gradle setup, and the npm
+package leaves them out. `scripts/screenshots-wearos.mjs` runs them in a
+scratch project: it makes the starter project with the wearos platform
+(or syncs one made by `wear init`), adds the Roborazzi Gradle plugin, the
+test dependencies of the debug unit tests, `roborazzi.test.verify=true`,
+the test and the images (`src/platforms/wearos-screenshots.ts`) to that
+project only, and runs `./gradlew testDebugUnitTest` on the test, which
+compares and fails on a difference:
+
+```sh
+pnpm build
+node packages/cli/scripts/screenshots-wearos.mjs <scratch folder>
+```
+
+It needs Gradle and an Android SDK, as `wear build` does; the first run
+downloads Robolectric, its native graphics and its Android runtime (about
+350 MB).
+
+The screens are small payloads in the test, one to four nodes each so that
+every node is on the screen: each node type on a 192 dp round and a 192 dp
+square watch (`round-<name>.png`, `square-<name>.png`), and on the round
+one the dimmed screen with and without a low-bit display, a right-to-left
+layout and a font scale of 1.24. An image node draws its placeholder: a
+unit test has no app assets. A screen drawn again on the same host is the
+same to the byte; the test lets 0.1 % of the pixels differ, for the edges
+of glyphs drawn on another host.
+
+After an intended change of `RenderTreeScreen.kt` or of the test, record the
+images with `--record`: the script draws every screen and replaces the
+images in `wearos/screenshots/` with them (an image the test no longer draws
+goes). Look at each one before the change is committed, then rewrite the
+golden maps (below). A failed comparison names its image in
+`platforms/wearos/app/build/outputs/roborazzi/` of the scratch project
+(`<name>_compare.png`: the reference, the new screen and the changed pixels
+side by side); the report is `app/build/reports/roborazzi/debug/index.html`
+there.
 
 ## Changing a file
 

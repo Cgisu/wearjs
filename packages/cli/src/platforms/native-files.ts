@@ -46,6 +46,24 @@ export const readNativeFile = (file: string): string => {
   return text
 }
 
+/** A binary file (an image) as stored. */
+export const readNativeBinary = (file: string): Buffer =>
+  fs.readFileSync(path.join(NATIVE_DIR, file))
+
+/** The files under a folder, as paths relative to the folder, sorted, with `/` between the parts. */
+export const listNativeFiles = (folder: string): string[] => {
+  const root = path.join(NATIVE_DIR, folder)
+  const walk = (dir: string): string[] =>
+    fs
+      .readdirSync(path.join(root, dir), { withFileTypes: true })
+      .flatMap(entry =>
+        entry.isDirectory()
+          ? walk(path.posix.join(dir, entry.name))
+          : [path.posix.join(dir, entry.name)],
+      )
+  return walk('').sort()
+}
+
 const evaluate = (
   file: string,
   condition: string,
