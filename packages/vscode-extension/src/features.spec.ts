@@ -401,8 +401,16 @@ describe('recording and replay', () => {
         localRoot: root,
       }),
     ])
-    for (const listener of stub.listeners.debugEnd) {
-      listener({ type: 'node', name: 'wear.js replay 2026-12-04-0905-apple-watch' })
+    // The editor's JavaScript debugger reports the session as pwa-node.
+    Object.assign(children[0], { pid: 4242 })
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true)
+    try {
+      for (const listener of stub.listeners.debugEnd) {
+        listener({ type: 'pwa-node', name: 'wear.js replay 2026-12-04-0905-apple-watch' })
+      }
+      expect(kill).toHaveBeenCalledWith(-4242, 'SIGTERM')
+    } finally {
+      kill.mockRestore()
     }
     children[0].emit('close', 0, null)
     await stub.handlers.get('wear.replayWithDebugger')?.()

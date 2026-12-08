@@ -5,6 +5,7 @@ import * as path from 'path'
 import { buildInvocation } from './cli'
 import {
   attachConfiguration,
+  isReplayDebugSession,
   listRecordingItems,
   parseInspectorAddress,
   recordingBody,
@@ -86,6 +87,14 @@ describe('the inspector address', () => {
       continueOnAttach: false,
       timeout: 30000,
     })
+  })
+
+  it("knows the replay's session by its name, as node or as the type the editor reports", () => {
+    expect(isReplayDebugSession({ type: 'node', name: 'wear.js replay rec-1' })).toBe(true)
+    // The editor's JavaScript debugger starts a node configuration as pwa-node.
+    expect(isReplayDebugSession({ type: 'pwa-node', name: 'wear.js replay rec-1' })).toBe(true)
+    expect(isReplayDebugSession({ type: 'pwa-node', name: 'Attach to app' })).toBe(false)
+    expect(isReplayDebugSession({ type: 'python', name: 'wear.js replay rec-1' })).toBe(false)
   })
 })
 

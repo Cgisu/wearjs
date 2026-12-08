@@ -104,6 +104,7 @@ import {
 import type { CliProbe } from './setup'
 import { isSyncTask, syncedPlatforms, syncStatus } from './syncstatus'
 import {
+  isReplayDebugSession,
   listRecordingItems,
   listRecordingsCommand,
   RECORDING_ROUTE,
@@ -1314,7 +1315,7 @@ export function activate(
     { dispose: () => replayDebug.stop() },
     vscode.debug.onDidTerminateDebugSession(session => {
       // The replay waits for the debugger to disconnect; ending the session ends it.
-      if (session.type === 'node' && session.name.startsWith('wear.js replay ')) {
+      if (isReplayDebugSession(session)) {
         replayDebug.stop()
       }
     }),

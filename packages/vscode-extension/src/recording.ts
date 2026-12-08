@@ -155,6 +155,19 @@ export interface AttachConfiguration {
   timeout: number
 }
 
+/** The start of the name of a replay's debug session. */
+const REPLAY_SESSION_PREFIX = 'wear.js replay '
+
+/**
+ * The debug types of the editor's JavaScript debugger: the attach
+ * configuration asks for `node`, and the session it starts reports `pwa-node`.
+ */
+const NODE_DEBUG_TYPES: ReadonlySet<string> = new Set(['node', 'pwa-node'])
+
+/** A debug session of a replay, started from `attachConfiguration`. */
+export const isReplayDebugSession = (session: { type: string; name: string }): boolean =>
+  NODE_DEBUG_TYPES.has(session.type) && session.name.startsWith(REPLAY_SESSION_PREFIX)
+
 /**
  * Attaches to the inspector of a replay. The replayed script carries the
  * composed map inline, so a pause shows the app's source; the project folder
@@ -167,7 +180,7 @@ export const attachConfiguration = (
 ): AttachConfiguration => ({
   type: 'node',
   request: 'attach',
-  name: `wear.js replay ${recording}`,
+  name: `${REPLAY_SESSION_PREFIX}${recording}`,
   address: address.host,
   port: address.port,
   websocketAddress: address.url,
