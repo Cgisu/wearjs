@@ -3,7 +3,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot, sleep } from '../lib/env.mjs'
 import { sendDisplay, startDevTarget } from '../emulator/lib/project.mjs'
-import { bundleOf, printed, projects, skipStep, startApp, waitForPrinted } from './lib/probe.mjs'
+import {
+  bringToFront,
+  bundleOf,
+  printed,
+  projects,
+  skipStep,
+  startApp,
+  stopApp,
+  waitForPrinted,
+} from './lib/probe.mjs'
 
 const STARTER = '1 starter app: wear run watchos'
 const PROBE = 'probe app: wear add watchos, wear run watchos'
@@ -336,12 +345,14 @@ export const LATE_STEPS = [
       const original = fs.readFileSync(project.appFile, 'utf8')
       runner.cleanup(() => fs.writeFileSync(project.appFile, original))
       fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
+      // The app of an earlier step ends first: `wear dev` launches over a
+      // process the test is connected to, which it then reports as not running.
+      await stopApp(context, bundleId)
       const dev = await startDevTarget(project, ['--embed'], 'watchos')
       runner.cleanup(() => dev.stop())
       try {
         await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
-        await agent.target(bundleId)
-        await agent.activate()
+        await bringToFront(context, bundleId)
         await agent.waitForText(/Screen on/, 'the app on screen', 40_000)
         const before = await agent.screenText()
         if (!/5:12/.test(before) || !/Balance 1200/.test(before))

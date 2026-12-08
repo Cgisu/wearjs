@@ -85,7 +85,9 @@ final class SimulatorAgentUITests: XCTestCase {
       guard let id = command["bundleId"] as? String else { return fail("target needs a bundleId") }
       // The same app keeps its object: the test watches its state across launches
       // that another process makes, and a new object would not know it is running.
-      if id != targetId {
+      // A new object is made on request, while the app is not running, so that
+      // the launch that follows starts from an object that holds no process.
+      if id != targetId || command["fresh"] as? Bool == true {
         app = XCUIApplication(bundleIdentifier: id)
         targetId = id
       }

@@ -166,11 +166,14 @@ export class Agent {
     return reply
   }
 
-  /** The app the next commands address. */
-  async target(bundleId) {
+  /**
+   * The app the next commands address. With `fresh`, the test makes a new
+   * object for it, which is right while the app is not running.
+   */
+  async target(bundleId, { fresh = false } = {}) {
     this.bundleId = bundleId
     this.size = undefined
-    await this.call('target', { bundleId })
+    await this.call('target', { bundleId, fresh })
   }
 
   async state() {

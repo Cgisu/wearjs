@@ -24,17 +24,31 @@ export function installAgent(project) {
 }
 
 /**
- * Start an app of the project and bring it to the front. Its output goes to
- * `<scratch>/logs/<project>.log`, from the position the file has now; the
- * returned `since` is that position.
+ * End the running copy of an app, wait for its process to go and point the
+ * agent at the app with a new object. The test then holds no process, and the
+ * launch that follows (`wear dev`, or `simctl launch`) is the one it watches:
+ * an object that still holds the process that ended reports "not running"
+ * for the one that replaced it.
  */
-export async function startApp(context, project, { env } = {}) {
+export async function stopApp(context, bundleId) {
   const { sim, agent } = context
-  const bundleId = bundleOf(project)
-  const file = logFile(context, project)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  const since = logSize(file)
-  sim.launch(bundleId, { log: file, env })
+  if (sim.pid(bundleId)) {
+    sim.terminate(bundleId)
+    await sim.waitForExit(bundleId)
+  }
+  await agent.target(bundleId, { fresh: true })
+}
+
+/**
+ * Point the agent at an app that another process launched and wait until the
+ * test sees it in the foreground. The test is asked to bring the app to the
+ * front only when it does not see it within a few seconds: `activate` on an
+ * app the test already sees in front can leave the test reporting "not
+ * running" while the process lives, and a launch reads the saved screen and
+ * deletes it.
+ */
+export async function bringToFront(context, bundleId) {
+  const { agent } = context
   await agent.target(bundleId)
   // The test sees the app that `simctl` launched; when it does not within a few
   // seconds, it is asked to bring the app to the front. The app is not started
@@ -52,6 +66,22 @@ export async function startApp(context, project, { env } = {}) {
     }).catch(() => '')
   }
   if (!state) throw new Error(`${bundleId} is not in the foreground`)
+}
+
+/**
+ * Start an app of the project and bring it to the front. Its output goes to
+ * `<scratch>/logs/<project>.log`, from the position the file has now; the
+ * returned `since` is that position.
+ */
+export async function startApp(context, project, { env } = {}) {
+  const { sim } = context
+  const bundleId = bundleOf(project)
+  const file = logFile(context, project)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const since = logSize(file)
+  await stopApp(context, bundleId)
+  sim.launch(bundleId, { log: file, env })
+  await bringToFront(context, bundleId)
   return { file, since }
 }
 
