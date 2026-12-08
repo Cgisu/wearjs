@@ -467,10 +467,14 @@ of the following hold.
   extension (commands, devices view, preview panel, configuration schema,
   snippets, diagnostics from `wear doctor` and `wear sync --check`, a
   project view with capability toggles, welcome text, and a walkthrough),
-  which still needs a run in the editor, a packaged extension file with a
-  publisher, and a Marketplace listing. The dev server relays a device's
-  events and commands, and the page mirrors a device and points the
-  inspector at it. The watchOS shell connects in development builds
+  which still needs a packaged extension file with a publisher and a
+  Marketplace listing. A tracked check runs the extension in Visual Studio
+  Code on macOS (`pnpm --filter wearjs-vscode test:editor`) on a project
+  made by `wear init`: the recording commands, the debugger, a session
+  file, the preview panel and its lens, the diagnostics, and the platform
+  and device pickers of the commands that need a watch. The dev server
+  relays a device's events and commands, and the page mirrors a device and
+  points the inspector at it. The watchOS shell connects in development builds
   (`wear dev --target watchos`, with `--device` for a paired watch through
   the `devicectl` tunnel, since a physical Apple Watch cannot be assumed to
   reach the development machine over the network), and so does the Wear OS
@@ -521,7 +525,11 @@ of the following hold.
     there, and write it as a scenario that passes `wear test`. `wear replay --to-scenario` writes a recording as a scenario
     file for `wear test`, with its actions resolved to nodes, its plugin
     answers and request results as tables and its time as `t.advance`.
-    Remaining: a check of the extension's commands in the editor itself.
+    In Visual Studio Code itself, a check lists a recording, replays it,
+    writes it as a scenario, and replays it under the editor's debugger,
+    which stops in the replay; ending the debug session ends the replay.
+    Remaining: Start Recording and Stop Recording in the editor on a device
+    session.
   - **A reload that keeps the app's place.** A development reload restores
     the navigation stack and the state through the snapshot the runtime
     already takes for a relaunch, instead of starting at the first screen.
@@ -546,8 +554,9 @@ of the following hold.
     app data left out unless the developer includes it. In place: Save and
     Open in the `wear dev` page and the Chrome panel, checked in a browser
     and, for the panel, in Chrome's own DevTools, and a command that opens a
-    file in Visual Studio Code. Remaining: a run of the VS Code extension in
-    Visual Studio Code, and Save inside the page that the editor frames.
+    file in Visual Studio Code, checked in the editor (the inspector reads
+    the file; a file of another version is refused). Remaining: Save inside
+    the page that the editor frames.
   - **The same inspector in every host.** The Chrome panel maps stack
     frames, opens the editor and attaches to a device session, as the dev
     page does. In place, checked in a browser with a simulated DevTools

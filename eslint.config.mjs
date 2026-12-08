@@ -175,7 +175,12 @@ export default [
     files: ['packages/vscode-extension/scripts/**/*.mjs'],
     languageOptions: {
       sourceType: 'module',
-      globals: { console: 'readonly', process: 'readonly' },
+      globals: {
+        console: 'readonly',
+        process: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
     },
   },
   {

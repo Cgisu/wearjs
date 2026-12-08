@@ -342,6 +342,51 @@ launch configuration (`.vscode/launch.json`, F5). In the window that opens, open
 folder that holds a `wear.config.json`, and run `wear.js: Open Preview` from the
 command palette.
 
+## Editor check
+
+```sh
+pnpm build
+pnpm --filter wearjs-vscode test:editor
+```
+
+`scripts/test-editor.mjs` starts the installed Visual Studio Code with the built
+extension in an Extension Development Host (`@vscode/test-electron`), on a project that
+`wear init` made in a temporary folder, with the workspace packages linked in and one
+recording made without a device (`e2e/lib/recording.mjs`). `test/editor/suite.ts` runs
+inside the editor, executes the extension's commands with `vscode.commands` and reads
+back what they did through the editor API: tasks and their exit codes, debug sessions,
+the tabs of the panels, diagnostics and code lenses. The project's `wearjs.cliCommand`
+runs the CLI through `scripts/editor-cli.mjs`, which keeps a copy of what each run
+prints, since the output of a task is not readable through the API. The quick picks and
+notifications of the extension are answered by the suite, not shown.
+
+| Step                                     | What is checked                                                                                                                                                                                                                                            |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Activation                               | the extension activates on `wear.config.json` and registers every command of the manifest                                                                                                                                                                  |
+| Diagnostics                              | `capabilities.health` without its usage descriptions gives `config-invalid` on the file; a syntax error in the app shows at its line; both go after the fix                                                                                                |
+| List Recordings                          | the task `wear: replay --list` ends with 0 and lists the recording                                                                                                                                                                                         |
+| Replay Recording                         | the recording is offered, and its replay ends with 0 and no difference                                                                                                                                                                                     |
+| Write as Scenario                        | the task ends with 0 and the scenario file exists                                                                                                                                                                                                          |
+| Replay with Debugger                     | a debug session starts and stops in the replay; ending the session ends the replay's processes                                                                                                                                                             |
+| Open Session File                        | the panel takes the name inside the file, which the inspector read; a file of version 2 is refused and its panel closed                                                                                                                                    |
+| Open Preview, Preview lens, Stop Preview | the panel opens and `wear dev --embed` prints its address; a lens for each screen, and the one for the first screen runs without a problem reported; Stop closes the panel and ends the server                                                             |
+| Start and Stop Recording                 | without a preview on a target, each says what it needs                                                                                                                                                                                                     |
+| Run, Build, Add Platform                 | Run on Simulator or Emulator, Run on Watch, Build, Build for Release and Add Platform ask for the platform; dismissed, they start nothing                                                                                                                  |
+| Devices                                  | Refresh Devices ends; Select Target, Run and Open Preview on Target offer one target per device that `wear devices --json` lists (compared by platform), or say there are none. The items of the Wear Devices view are not readable through the editor API |
+
+Requirements: macOS with Visual Studio Code in `/Applications`, or `WEAR_EDITOR_PATH`
+set to the editor's executable; nothing is downloaded. The editor runs with its own user
+data and extensions folders in the temporary folder and with installed extensions off
+(its built-in JavaScript debugger stays on), so an editor that is open meanwhile is not
+touched. A window opens for about a minute and closes when the suite ends. The run is
+limited to ten minutes. It prints `ok - <step>` or `not ok - <step>: <reason>`, and on a
+failure the last lines the editor printed. It is not part of `pnpm test`.
+
+Not covered: Create App (it asks for a folder with the system dialog), Install
+@wearjs/cli, Doctor and Sync as tasks, the capability checkboxes and quick fixes, and
+everything that needs a watch, a simulator or an emulator (Run, Build, Open Preview on
+Target with a target, recording from a device session, the watch logs).
+
 ## How the preview works
 
 The panel's page contains one frame that points at the embed URL printed by

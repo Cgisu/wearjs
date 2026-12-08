@@ -110,7 +110,9 @@ The files are not collected by jest: its `testMatch` lists only
 - Save and Open use the browser's download and file chooser, driven over the
   protocol (`files.mjs`): the download lands in a folder of the check and the
   chooser is answered with a file, so no dialog is shown.
-- The VS Code extension is not covered.
+- The VS Code extension is not covered here; its editor check runs it in
+  Visual Studio Code (`pnpm --filter wearjs-vscode test:editor`, see
+  `packages/vscode-extension/README.md`).
 - No watch simulator, emulator or device; device sessions use a scripted client.
   The Wear OS emulator check and the watchOS simulator check below cover a real shell.
 - Layout is not judged; look at the screenshots when changing styles.
