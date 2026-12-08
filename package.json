@@ -31,6 +31,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "node e2e/run.mjs",
+    "test:e2e:chrome-devtools": "node e2e/chrome-devtools.mjs",
     "test:emulator:wearos": "node e2e/emulator/wearos.mjs",
     "test:simulator:watchos": "node e2e/simulator/watchos.mjs",
     "store:screenshots": "node e2e/store-screenshots.mjs",

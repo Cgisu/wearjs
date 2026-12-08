@@ -57,6 +57,11 @@ built icons into `e2e/.store/`, which git ignores.
 3. Open a page with a wear.js app (for example `wear dev`), open DevTools and
    choose the `wear.js` panel.
 
+`pnpm test:e2e:chrome-devtools` loads the built extension unpacked into a
+headless Chrome, through the DevTools protocol's `Extensions.loadUnpacked`,
+and drives the panel in that browser's own DevTools on a `wear dev` page
+(`e2e/README.md`, "Chrome DevTools check").
+
 ## What it can read
 
 - Only the tab whose DevTools is open, and only while DevTools is open.

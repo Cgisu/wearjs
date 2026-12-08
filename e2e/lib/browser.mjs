@@ -1,5 +1,6 @@
 // Finds a Chrome/Chromium, starts it headless with a fresh profile, and speaks
-// the DevTools protocol over one WebSocket (browser target, flattened sessions).
+// the DevTools protocol over one WebSocket (browser target, flattened sessions),
+// or over the browser's debugging pipe when an unpacked extension is loaded.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -265,11 +266,23 @@ export class Browser extends Connection {
     page?._dispatch(message)
   }
 
-  async _attach(targetId) {
+  async _attach(targetId, domains = ['Page', 'Runtime', 'Log', 'Network']) {
     const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true })
     const page = new Page(this, sessionId, targetId)
     this.sessions.set(sessionId, page)
-    for (const domain of ['Page', 'Runtime', 'Log', 'Network']) await page.send(`${domain}.enable`)
+    for (const domain of domains) await page.send(`${domain}.enable`)
+    return page
+  }
+
+  /** Attach to a target found by `Target.getTargets`, enabling only `domains`. */
+  attach(targetId, domains) {
+    return this._attach(targetId, domains)
+  }
+
+  /** A target attached through another session's auto-attach (a frame of a DevTools window). */
+  adopt(sessionId, targetId) {
+    const page = new Page(this, sessionId, targetId)
+    this.sessions.set(sessionId, page)
     return page
   }
 
@@ -340,21 +353,69 @@ process.on('exit', () => {
 })
 
 /**
+ * The browser's debugging pipe (`--remote-debugging-pipe`): the browser reads
+ * commands from its file descriptor 3 and writes answers and events to 4, each
+ * message a JSON text ended by a NUL byte. Shaped like the WebSocket that
+ * `Connection` uses.
+ */
+class PipeSocket {
+  constructor(toBrowser, fromBrowser) {
+    this.onmessage = null
+    this.onclose = null
+    this.toBrowser = toBrowser
+    // Writing after the browser has gone fails; the pending commands are rejected on close.
+    toBrowser.on('error', () => undefined)
+    let pending = Buffer.alloc(0)
+    fromBrowser.on('data', chunk => {
+      // Bytes, not text: a character may be split between two chunks.
+      pending = Buffer.concat([pending, chunk])
+      let end
+      while ((end = pending.indexOf(0)) >= 0) {
+        const data = pending.subarray(0, end).toString('utf8')
+        pending = pending.subarray(end + 1)
+        this.onmessage?.({ data })
+      }
+    })
+    fromBrowser.on('close', () => this.onclose?.())
+  }
+
+  send(text) {
+    this.toBrowser.write(`${text}\0`)
+  }
+
+  close() {
+    this.toBrowser.end()
+  }
+}
+
+/**
  * Start a headless browser with a fresh profile and a debugging port the OS
  * picks (the browser reports it in `DevToolsActivePort` inside the profile).
+ *
+ * With `extension` (the folder of an unpacked extension), the browser is
+ * driven over its debugging pipe instead, with
+ * `--enable-unsafe-extension-debugging`: the two conditions under which the
+ * protocol's `Extensions.loadUnpacked` installs an extension, which a branded
+ * Chrome no longer does from `--load-extension`. DevTools opens for every tab
+ * (`--auto-open-devtools-for-tabs`), and the extension's id is `extensionId`.
  */
-export async function launchBrowser() {
+export async function launchBrowser({ extension } = {}) {
   const executable = findBrowser()
   if (!executable) throw new Error(NO_BROWSER_MESSAGE)
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-e2e-profile-'))
   const args = [
     '--headless=new',
-    '--remote-debugging-port=0',
+    ...(extension
+      ? [
+          '--remote-debugging-pipe',
+          '--enable-unsafe-extension-debugging',
+          '--auto-open-devtools-for-tabs',
+        ]
+      : ['--remote-debugging-port=0', '--disable-extensions']),
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-gpu',
-    '--disable-extensions',
     '--disable-background-networking',
     '--hide-scrollbars',
     'about:blank',
@@ -362,10 +423,43 @@ export async function launchBrowser() {
   // Hosted CI images restrict unprivileged user namespaces, which the sandbox needs.
   if (process.env.CI || process.env.E2E_NO_SANDBOX)
     args.unshift('--no-sandbox', '--disable-dev-shm-usage')
-  const child = spawn(executable, args, { stdio: 'ignore', detached: process.platform !== 'win32' })
+  const child = spawn(executable, args, {
+    stdio: extension ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore',
+    detached: process.platform !== 'win32',
+  })
   const early = new Promise((_, reject) => child.once('error', reject))
   const record = { child, profile }
   liveBrowsers.add(record)
+  if (extension) {
+    try {
+      const browser = new Browser({
+        child,
+        profile,
+        ws: new PipeSocket(child.stdio[3], child.stdio[4]),
+      })
+      const close = browser.close.bind(browser)
+      browser.close = async () => {
+        await close()
+        liveBrowsers.delete(record)
+      }
+      const { id } = await Promise.race([
+        early,
+        browser.send(
+          'Extensions.loadUnpacked',
+          { path: path.resolve(extension) },
+          undefined,
+          30000,
+        ),
+      ])
+      browser.extensionId = id
+      return browser
+    } catch (error) {
+      killGroup(child, 'SIGKILL')
+      fs.rmSync(profile, { recursive: true, force: true })
+      liveBrowsers.delete(record)
+      throw new Error(`could not load the extension in ${executable}: ${error.message}`)
+    }
+  }
   try {
     const endpoint = await Promise.race([
       early,

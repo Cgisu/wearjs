@@ -76,7 +76,8 @@ Library in `lib/`: `env.mjs` (paths, build check, `freePort`, `waitFor`),
 (`createProject`, which copies `examples/workouts` or, with
 `{ example: 'tempo' }`, `examples/tempo`; `startDev`),
 `extension-panel.mjs` (the extension's panel page with a simulated
-`chrome.devtools`), `files.mjs` (downloads into a folder of the check and the next file chooser answered with a file), `static-server.mjs`, `device-client.mjs`, `suite.mjs`
+`chrome.devtools`), `chrome-devtools.mjs` (the DevTools window of a browser
+started with `launchBrowser({ extension })`, and an extension's panel in it), `files.mjs` (downloads into a folder of the check and the next file chooser answered with a file), `static-server.mjs`, `device-client.mjs`, `suite.mjs`
 (`runSuite`).
 
 ## Store images
@@ -103,16 +104,81 @@ The files are not collected by jest: its `testMatch` lists only
 ## Limits
 
 - Headless Chrome only; no other browser engine.
-- The extension is exercised through its panel page, served over HTTP, with a
-  simulated DevTools channel. It is not loaded into the browser's own DevTools
-  (chrome://extensions, Load unpacked, `packages/chrome-extension/dist`).
+- The extension checks here exercise its panel page, served over HTTP, with a
+  simulated DevTools channel. The Chrome DevTools check below loads the
+  extension into the browser's own DevTools; it is not one of these checks.
 - Save and Open use the browser's download and file chooser, driven over the
-  protocol (`files.mjs`); the pickers of a panel inside the browser's own
-  DevTools are not exercised.
+  protocol (`files.mjs`): the download lands in a folder of the check and the
+  chooser is answered with a file, so no dialog is shown.
 - The VS Code extension is not covered.
 - No watch simulator, emulator or device; device sessions use a scripted client.
   The Wear OS emulator check and the watchOS simulator check below cover a real shell.
 - Layout is not judged; look at the screenshots when changing styles.
+
+# Chrome DevTools check
+
+`e2e/chrome-devtools.mjs` loads the built extension
+(`packages/chrome-extension/dist`, or the folder `E2E_EXTENSION_DIR` names)
+unpacked into a headless Chrome and drives its panel in that browser's own
+DevTools, on a `wear dev` page, with the real `chrome.devtools` channel. It is
+not part of `pnpm test:e2e`: DevTools is told to show the panel through a
+module of its front end (`ui/legacy/legacy.js`, `InspectorView`), which is not
+a published interface and can change with a Chrome release. When it does, the
+first step fails and says so.
+
+## Run
+
+```sh
+pnpm build                       # the check uses built output and says so when it is missing
+pnpm test:e2e:chrome-devtools
+```
+
+Requirements: those of the checks above (Node 22, a Chrome or Chromium found
+the same way, `CI=true` or `E2E_NO_SANDBOX=1` for hosts without the sandbox).
+The browser runs headless (`--headless=new`), so no display is needed. A run
+ends within 4 minutes; after that it stops itself and cleans up.
+
+## How the extension is loaded
+
+Branded Chrome builds ignore `--load-extension` from Chrome 137 on. The check
+starts the browser with `--remote-debugging-pipe` and
+`--enable-unsafe-extension-debugging` and installs the extension with the
+protocol's `Extensions.loadUnpacked`, which needs both. The protocol runs over
+the pipe (file descriptors 3 and 4, messages ended by a NUL byte) instead of a
+port; `launchBrowser({ extension })` in `lib/browser.mjs` does this, with a
+fresh profile that is removed afterwards. `--auto-open-devtools-for-tabs` opens
+DevTools for the browser's first tab. The DevTools front end is a page target
+(`devtools://devtools/…`) and the extension's panel is a frame of it, in the
+extension's process; `lib/chrome-devtools.mjs` attaches to the frames of the
+front end through `Target.setAutoAttach`, holding each new one until a
+listener for Content-Security-Policy violations is installed and its errors
+are collected, then shows the panel as a click on its tab does.
+
+## What is covered
+
+Output is that of the checks above: `ok - <step> (<ms>)` or
+`not ok - <step>: <reason>`, and on failure a screenshot of the inspected
+page in `e2e/.artifacts/`, the text of the panel and the terminal output of
+`wear dev`. The project is `examples/workouts` with a button that throws and a
+button that reads Storage and shows how the call settled; `wear dev` runs with
+`--devices` and an editor command that records its arguments, and a scripted
+device (`lib/device-client.mjs`) stands in for a watch.
+
+| Step              | What it shows                                                                                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| loading           | `Extensions.loadUnpacked` returns the extension's id; DevTools of the tab on the `wear dev` page lists the `wear.js` panel and shows it; the panel frame has `chrome.devtools.inspectedWindow.tabId`.                                                                  |
+| render tree       | The panel's tree shows the render of the running preview.                                                                                                                                                                                                              |
+| frames and editor | An error thrown in a handler is listed in the panel's Console at its position in `app/app.js`, not in the served bundle; its frame starts the editor command with `--goto` at that position.                                                                           |
+| answer form       | The Bridge panel offers the app's Storage plugin; `getNeedsKey (INVALID_ARGUMENT)` set for `Storage.get` is held by the app, the next call fails with `INVALID_ARGUMENT` on the screen, the answer is used up, and the call after it succeeds.                         |
+| device session    | The Target selector, hidden without a device, lists the scripted device with the web preview; choosing it shows the device's render, a Tap from the details pane arrives at the device as `dispatchAction`, and an error the device reports is mapped to `app/app.js`. |
+| Save              | Save in the panel downloads the session of the device without app data.                                                                                                                                                                                                |
+| Open              | Back on the web preview, then on a page without an app the panel shows its empty page; Open a session file there shows the saved file read-only, with its tree.                                                                                                        |
+| policy and errors | No Content-Security-Policy violation in the panel, no error in the panel, and none in the inspected page apart from the planted one.                                                                                                                                   |
+
+Not covered: the DevTools theme change while the panel is open (the panel
+page check above covers its handling), the window's own tab strip (the panel is
+shown through the front end's module, not by a click on its tab), and a
+browser with a window (`--headless=new` only).
 
 # Wear OS emulator check
 

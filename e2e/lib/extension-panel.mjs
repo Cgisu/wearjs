@@ -1,8 +1,8 @@
 // The Chrome extension's panel page, built output, served over HTTP with the
 // extension-page policy of its manifest, in a tab where `chrome.devtools` is
 // simulated: `inspectedWindow.eval` is carried over the DevTools protocol to
-// another tab (the inspected page). The extension is not loaded into the
-// browser's own DevTools (see the README).
+// another tab (the inspected page). The Chrome DevTools check
+// (`chrome-devtools.mjs`) loads the extension into the browser's own DevTools.
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRoot } from './env.mjs'

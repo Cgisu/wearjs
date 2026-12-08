@@ -462,8 +462,8 @@ of the following hold.
 
   In place: the session model, the host adapter, the seven panels
   (`@wearjs/devtools`), the web host (`wear dev` serves the inspector
-  beside the preview), and the Chrome extension, which still needs a check
-  in a browser's own DevTools and a store listing, and the VS Code
+  beside the preview), and the Chrome extension, checked in Chrome's own
+  DevTools, which still needs a store listing, and the VS Code
   extension (commands, devices view, preview panel, configuration schema,
   snippets, diagnostics from `wear doctor` and `wear sync --check`, a
   project view with capability toggles, welcome text, and a walkthrough),
@@ -500,8 +500,8 @@ of the following hold.
   host and a browser check cover them, and no device session has run them
   yet. Remaining: the
   answers in a device session with a real watch, and the answer form in the
-  Chrome extension's panel inside Chrome's own DevTools and in the VS Code
-  extension.
+  VS Code extension. The answer form in the Chrome extension's panel is
+  checked inside Chrome's own DevTools.
 
   The inspector observes an app, sends it commands and answers its plugin
   calls; it does not stop the script on a watch. Before 1.0:
@@ -544,14 +544,15 @@ of the following hold.
     in a device session with a real watch.
   - **Sessions as files.** A session can be saved and opened again, with
     app data left out unless the developer includes it. In place: Save and
-    Open in the `wear dev` page and the Chrome panel, checked in a browser,
-    and a command that opens a file in Visual Studio Code. Remaining: a run
-    of the extensions in Chrome's own DevTools and in Visual Studio Code,
-    and Save inside the page that the editor frames.
+    Open in the `wear dev` page and the Chrome panel, checked in a browser
+    and, for the panel, in Chrome's own DevTools, and a command that opens a
+    file in Visual Studio Code. Remaining: a run of the VS Code extension in
+    Visual Studio Code, and Save inside the page that the editor frames.
   - **The same inspector in every host.** The Chrome panel maps stack
     frames, opens the editor and attaches to a device session, as the dev
     page does. In place, checked in a browser with a simulated DevTools
-    channel. Remaining: a run in Chrome's own DevTools.
+    channel and in Chrome's own DevTools, with the extension loaded unpacked
+    (`pnpm test:e2e:chrome-devtools`).
 
 - **Security** — a documented threat model and seven controls
   ([SECURITY.md](SECURITY.md)):
