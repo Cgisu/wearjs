@@ -130,7 +130,7 @@ describe('Wear OS stack mirroring', () => {
     // Every screen is drawn by one call, inside the stack.
     expect(screen.match(/RenderScreenList\(/g)).toHaveLength(2)
     expect(screen).toContain(
-      'RenderScreenList(screen, model, listState, tagged = !isBackground && open == null)',
+      'RenderScreenList(screen, model, listState, tagged = !isBackground && open == null, fresh)',
     )
   })
 

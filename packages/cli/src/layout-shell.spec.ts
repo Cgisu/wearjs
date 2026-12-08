@@ -176,8 +176,26 @@ describe('the row plan', () => {
     expect(kotlinRow).toContain('fitLine(piece, 0.0, room)')
     expect(kotlinModel).toContain('const val LIST_SIDE_MARGIN = 0.052')
     expect(kotlinScreen).toContain(
-      'contentPadding = PaddingValues(horizontal = sideMargin, vertical = 26.dp)',
+      'contentPadding = PaddingValues(horizontal = sideMargin, vertical = ListTopPadding)',
     )
+    expect(kotlinScreen).toContain('private val ListTopPadding = 26.dp')
+  })
+
+  it('fits a section header and a text at a side of a stack into the round edge as a row line', () => {
+    const edgeLine = between(kotlinScreen, 'private fun EdgeLine(', '\n}\n')
+    expect(edgeLine).toContain('LocalConfiguration.current.isScreenRound')
+    expect(edgeLine).toContain('fitLine(piece, 0.0, room)')
+    expect(between(kotlinScreen, 'is BodyNode.SectionHeader -> ', '\n    }\n')).toContain(
+      'EdgeLine(',
+    )
+    expect(kotlinScreen).toContain('EdgeLine(place.align, padding) { text(Modifier) }')
+  })
+
+  it('aligns a text to the start or the end of the layout direction on Wear OS', () => {
+    const align = between(kotlinScreen, 'private fun textAlignOf(', '\n}\n')
+    expect(align).toContain('LocalLayoutDirection.current == LayoutDirection.Rtl')
+    expect(align).toContain('"start" -> if (rightToLeft) TextAlign.Right else TextAlign.Left')
+    expect(align).not.toContain('TextAlign.Start')
   })
 })
 
@@ -244,8 +262,14 @@ describe('the compact forms inside a row', () => {
       '.font(.system(place.inRow ? .title2 : .largeTitle, design: .rounded)',
     )
     expect(kotlinScreen).toContain(
-      'style = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2,',
+      'val valueStyle = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2',
     )
+  })
+
+  it("draw a metric's value and unit as one text on Wear OS, ordered by its words", () => {
+    const tile = between(kotlinScreen, 'private fun MetricTile(', '\n}\n')
+    expect(tile).toContain('text = buildAnnotatedString {')
+    expect(tile).not.toMatch(/\bRow\(/)
   })
 
   it('size an image by its picture at its height', () => {

@@ -41,6 +41,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -56,6 +57,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.positionInWindow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,6 +75,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -376,6 +384,8 @@ fun RenderTreeScreen(model: RenderModel) {
   // its offset).
   val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
   listStates.keys.removeAll { it > depth }
+  // The states of levels without a saved position ([StartClear]).
+  val fresh = remember { mutableSetOf<ScalingLazyListState>() }
   val background = model.levels.value.getOrNull(depth - 1) ?: payload
   // While dimmed the screen keeps every node in its place and shows the
   // current time, as the Wear OS guidance asks
@@ -384,7 +394,7 @@ fun RenderTreeScreen(model: RenderModel) {
   val dimmed = model.dimmed.value
   CompositionLocalProvider(LocalDimmed provides dimmed) {
     Box(Modifier.fillMaxSize()) {
-      DimmableScreen(model, payload, depth, open, background, listStates)
+      DimmableScreen(model, payload, depth, open, background, listStates, fresh)
       if (dimmed != null) {
         val time = Modifier.testTag("wear-dimmed-time")
         val source = LocalWearTimeSource.current
@@ -403,6 +413,7 @@ private fun DimmableScreen(
   open: OpenSurface?,
   background: RenderPayload,
   listStates: MutableMap<Int, ScalingLazyListState>,
+  fresh: MutableSet<ScalingLazyListState>,
 ) {
   // With a surface open the surface is the content and this level's screen
   // the background, under the key it has as content, so the swipe closes the
@@ -422,7 +433,7 @@ private fun DimmableScreen(
       val screen = if (level == depth) payload else background
       val listState = listStates.getOrPut(level) {
         val saved = model.scroll.take(level, listItemCount(screen))
-        if (saved == null) ScalingLazyListState() else ScalingLazyListState(saved.index, saved.offset)
+        if (saved == null) ScalingLazyListState().also { fresh.add(it) } else ScalingLazyListState(saved.index, saved.offset)
       }
       // Recorded outside composition: reading the state in a flow does not
       // recompose the screen as the list scrolls.
@@ -431,7 +442,7 @@ private fun DimmableScreen(
           .collect { model.scroll.record(level, it) }
       }
       // The screen under an open surface is not the one tests address.
-      RenderScreenList(screen, model, listState, tagged = !isBackground && open == null)
+      RenderScreenList(screen, model, listState, tagged = !isBackground && open == null, fresh)
     }
   }
 }
@@ -758,6 +769,7 @@ private fun RenderScreenList(
   model: RenderModel,
   listState: ScalingLazyListState,
   tagged: Boolean,
+  fresh: MutableSet<ScalingLazyListState>,
 ) {
   val theme = payload.theme
   val renderId = payload.renderId
@@ -770,15 +782,29 @@ private fun RenderScreenList(
 
   val dimmed = LocalDimmed.current
   val colors = themedColors(theme).let { if (dimmed == null) it else dimmedColors(it, dimmed) }
+  val start = remember(listState) { StartClear(listState in fresh) }
+  val topPadding = with(LocalDensity.current) { ListTopPadding.toPx() }
+  LaunchedEffect(listState) {
+    fresh.remove(listState)
+    start.settle(listState, topPadding)
+  }
   MaterialTheme(colors = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
-      modifier = if (tagged) Modifier.testTag("wearRenderTree") else Modifier,
+      modifier = (if (tagged) Modifier.testTag("wearRenderTree") else Modifier)
+        .onGloballyPositioned { start.listTop.value = it.positionInWindow().y }
+        .graphicsLayer { alpha = if (start.settled.value) 1f else 0f },
       horizontalAlignment = Alignment.CenterHorizontally,
-      contentPadding = PaddingValues(horizontal = sideMargin, vertical = 26.dp),
+      contentPadding = PaddingValues(horizontal = sideMargin, vertical = ListTopPadding),
     ) {
-      rows.forEach { row ->
+      rows.forEachIndexed { index, row ->
         item(key = row.identity) {
+          val first = if (index == 0) {
+            Modifier.onGloballyPositioned { start.firstTop.value = it.positionInWindow().y }
+          } else {
+            Modifier
+          }
+          Box(first) {
           when (row) {
             is ScreenRow.Title -> Text(
               text = row.text,
@@ -803,9 +829,49 @@ private fun RenderScreenList(
               LocalNodePath provides listOf(row.nodes.first().identity),
             ) { RenderRun(row.nodes, model, theme, renderId) }
           }
+          }
         }
       }
     }
+  }
+}
+
+/** The list's top and bottom padding: the time of the dimmed screen is drawn above it. */
+private val ListTopPadding = 26.dp
+
+/**
+ * Where a screen without a saved position starts. The list centres its second
+ * item, and when the first is tall that leaves the first above the list's top
+ * padding, under the time the dimmed screen draws there. The list then scrolls
+ * back by that much before it is first shown, dimmed or not, so the time
+ * covers nothing and nothing moves when the screen dims, as the always-on
+ * guidance asks ("Keep elements in the same position across Interactive and
+ * Ambient modes", developer.android.com/training/wearables/views/always-on).
+ */
+private class StartClear(private val fresh: Boolean) {
+  /** The top of the list and of its first item in the window, once placed. */
+  val listTop = mutableStateOf<Float?>(null)
+  val firstTop = mutableStateOf<Float?>(null)
+
+  /** False until the start is settled: the list is not drawn before. */
+  val settled = mutableStateOf(!fresh)
+
+  suspend fun settle(listState: ScalingLazyListState, topPadding: Float) {
+    if (settled.value) return
+    // How far the first item reaches above the padding; 0 when it is not drawn.
+    val above = snapshotFlow {
+      val items = listState.layoutInfo.visibleItemsInfo
+      val list = listTop.value
+      val first = firstTop.value
+      when {
+        items.isEmpty() || list == null -> null
+        items.none { it.index == 0 } -> 0f
+        first == null -> null
+        else -> list + topPadding - first
+      }
+    }.filterNotNull().first()
+    if (above > 0f) listState.scrollBy(-above)
+    settled.value = true
   }
 }
 
@@ -877,10 +943,22 @@ private fun horizontalOf(align: String): Alignment.Horizontal = when (align) {
   else -> Alignment.CenterHorizontally
 }
 
-private fun textAlignOf(align: String): TextAlign = when (align) {
-  "start" -> TextAlign.Start
-  "end" -> TextAlign.End
-  else -> TextAlign.Center
+/**
+ * How the lines of a text align: start and end follow the layout direction,
+ * as [horizontalOf] does and as Android's `textAlignment="viewStart"` does, so
+ * a text in a stack aligned to the start sits at the right of a right-to-left
+ * layout whatever the direction of its own words. TextAlign.Start follows the
+ * text's direction, which [contentDirection] takes from its first strong
+ * character: "5.2 km" in such a stack sat at the left.
+ */
+@Composable
+private fun textAlignOf(align: String): TextAlign {
+  val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+  return when (align) {
+    "start" -> if (rightToLeft) TextAlign.Right else TextAlign.Left
+    "end" -> if (rightToLeft) TextAlign.Left else TextAlign.Right
+    else -> TextAlign.Center
+  }
 }
 
 /** True when a node, or a node inside it, sends actions. */
@@ -1260,6 +1338,37 @@ private fun RowGroup(
   }
 }
 
+/**
+ * One line of content at the full width, placed by its alignment ("start",
+ * "end" or "center") and, on a round screen, fitted into the room the circle
+ * leaves at its height ([fitLine]) as a row's lines are: a section header or a
+ * text at a side of a stack near the top or the bottom of the screen moves
+ * inward, and is drawn smaller when it is wider than the room.
+ */
+@Composable
+private fun EdgeLine(align: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  val inset = with(LocalDensity.current) { RoundEndInset.roundToPx() }
+  // Read when the line is placed, as a row does: a new position places it again.
+  val round = LocalConfiguration.current.isScreenRound
+  var drawn by remember { mutableStateOf<DrawnPosition?>(null) }
+  val tracked = if (round) Modifier.onGloballyPositioned { drawn = DrawnPosition.of(it) } else Modifier
+  Layout(content = content, modifier = modifier.fillMaxWidth().then(tracked)) { measurables, constraints ->
+    val placeable = measurables.single().measure(constraints.copy(minWidth = 0))
+    val width = constraints.maxWidth
+    layout(width, placeable.height) {
+      val x = when (align) {
+        "start" -> 0
+        "end" -> width - placeable.width
+        else -> (width - placeable.width) / 2
+      }
+      val room = drawn?.room(0, placeable.height, width, inset, layoutDirection)
+      val piece = listOf(RowSlot(x.toDouble(), placeable.width.toDouble()))
+      val fit = if (room == null) EdgeFit(listOf(x.toDouble()), 1.0) else fitLine(piece, 0.0, room)
+      placeAtScale(placeable, fit.xs[0].roundToInt(), 0, fit.scale)
+    }
+  }
+}
+
 /** Half the height of a small round button: where the room of a row's line is taken ([roomHeight]). */
 private val RoundEndInset = 24.dp
 
@@ -1424,17 +1533,28 @@ private fun RenderNodeContent(
 ) {
   val dimmed = LocalDimmed.current
   when (node) {
-    is BodyNode.Text -> Text(
-      text = node.value,
-      style = when (node.role) {
-        "title" -> MaterialTheme.typography.title3
-        "caption" -> MaterialTheme.typography.caption1
-        else -> MaterialTheme.typography.body1
-      },
-      color = glanceColor(node.color, theme),
-      textAlign = textAlignOf(place.align),
-      modifier = Modifier.fillWidthOutsideRow(place).padding(vertical = if (place.grouped) 0.dp else 4.dp),
-    )
+    is BodyNode.Text -> {
+      val padding = Modifier.padding(vertical = if (place.grouped) 0.dp else 4.dp)
+      val text = @Composable { modifier: Modifier ->
+        Text(
+          text = node.value,
+          style = when (node.role) {
+            "title" -> MaterialTheme.typography.title3
+            "caption" -> MaterialTheme.typography.caption1
+            else -> MaterialTheme.typography.body1
+          },
+          color = glanceColor(node.color, theme),
+          textAlign = textAlignOf(place.align),
+          modifier = modifier,
+        )
+      }
+      // A text at a side of the width is kept inside the round edge.
+      if (!place.inRow && place.align != "center") {
+        EdgeLine(place.align, padding) { text(Modifier) }
+      } else {
+        text(Modifier.fillWidthOutsideRow(place).then(padding))
+      }
+    }
     is BodyNode.Metric -> MetricTile(node, theme, place)
     // Entries of a list inside a card, each composed under its identity.
     is BodyNode.ListView -> Column(Modifier.fillMaxWidth()) {
@@ -1498,12 +1618,17 @@ private fun RenderNodeContent(
     }
     is BodyNode.Stack -> StackGroup(node, model, theme, renderId, place.inRow)
     is BodyNode.Row -> RowGroup(node, model, theme, renderId)
-    is BodyNode.SectionHeader -> Text(
-      text = node.label.uppercase(),
-      style = MaterialTheme.typography.caption2,
-      color = MaterialTheme.colors.onSurfaceVariant,
-      modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
-    )
+    // At the start of the width, kept inside the round edge.
+    is BodyNode.SectionHeader -> EdgeLine(
+      "start",
+      Modifier.padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
+    ) {
+      Text(
+        text = node.label.uppercase(),
+        style = MaterialTheme.typography.caption2,
+        color = MaterialTheme.colors.onSurfaceVariant,
+      )
+    }
     BodyNode.Divider -> Box(
       Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
     )
@@ -1553,23 +1678,28 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
       style = MaterialTheme.typography.caption2,
       color = MaterialTheme.colors.onSurfaceVariant,
     )
-    Row(verticalAlignment = Alignment.Bottom) {
-      Text(
-        text = node.value,
-        // In a row, title1. The row plan cases (render-tree-cases.ts) hold
-        // the widths, computed from the platform's fonts, behind the choice.
-        style = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2,
-        color = glanceColor(node.color, theme),
-      )
-      node.unit?.let {
-        Text(
-          text = " " + it,
-          style = MaterialTheme.typography.caption1,
-          color = MaterialTheme.colors.onSurfaceVariant,
-          modifier = Modifier.padding(bottom = 4.dp),
-        )
-      }
-    }
+    // In a row, title1. The row plan cases (render-tree-cases.ts) hold the
+    // widths, computed from the platform's fonts, behind the choice.
+    val valueStyle = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2
+    val valueColor = glanceColor(node.color, theme)
+    val unitColor = MaterialTheme.colors.onSurfaceVariant
+    val unitStyle = MaterialTheme.typography.caption1
+    // Value and unit are one text, on one baseline, ordered by the
+    // bidirectional algorithm: a number keeps its place before a unit in
+    // Latin letters on a right-to-left layout ("148 bpm"), and a unit in
+    // Hebrew or Arabic reads from the right after the number, as Android's
+    // guidance on bidirectional text asks for numbers inside text
+    // (developer.android.com/training/basics/supporting-devices/languages).
+    // Two texts side by side were mirrored with the layout: "bpm 148".
+    Text(
+      text = buildAnnotatedString {
+        withStyle(valueStyle.toSpanStyle().copy(color = valueColor)) { append(node.value) }
+        node.unit?.let {
+          withStyle(unitStyle.toSpanStyle().copy(color = unitColor)) { append(" " + it) }
+        }
+      },
+      style = valueStyle,
+    )
   }
 }
 
