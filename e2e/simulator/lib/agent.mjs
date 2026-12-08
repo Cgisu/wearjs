@@ -162,6 +162,7 @@ export class Agent {
       { timeout, interval: 60 },
     )
     fs.rmSync(answer, { force: true })
+    if (reply.issues) console.log(`# agent issue (${op}): ${reply.issues.join(' / ')}`)
     if (!reply.ok) throw new Error(`agent ${op}: ${reply.error}`)
     return reply
   }
@@ -271,17 +272,25 @@ export class Agent {
   waitForText(pattern, description, timeout = 20_000) {
     const regex = pattern instanceof RegExp ? pattern : new RegExp(escape(pattern))
     let seen = ''
+    let failed = ''
     return waitFor(
       async () => {
-        seen = await this.screenText()
+        try {
+          seen = await this.screenText()
+          failed = ''
+        } catch (error) {
+          failed = error.message
+          throw error
+        }
         return regex.exec(seen)
       },
       `${description ?? regex} on screen`,
       { timeout, interval: 400 },
     ).catch(async error => {
-      const tree = await this.describe().catch(() => '')
+      const tree = await this.describe().catch(reason => `not read: ${reason.message}`)
+      const read = failed ? `; the last read failed: ${failed.slice(0, 300)}` : ''
       throw new Error(
-        `${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}; tree: ${tree}`,
+        `${error.message.split('; last value')[0]}; screen: ${seen.slice(0, 300)}${read}; tree: ${tree}`,
       )
     })
   }

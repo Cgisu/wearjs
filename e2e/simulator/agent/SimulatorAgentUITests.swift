@@ -20,6 +20,10 @@ final class SimulatorAgentUITests: XCTestCase {
 
   private var app: XCUIApplication?
   private var targetId = ""
+  /// What XCTest recorded as failed while the current command ran. XCTest
+  /// records a failed query or event and goes on, so a command would otherwise
+  /// answer "ok" for a tap that never reached the app.
+  private var issues: [String] = []
 
   override func setUp() {
     super.setUp()
@@ -46,7 +50,12 @@ final class SimulatorAgentUITests: XCTestCase {
         .filter { $0.hasSuffix(".json") }
         .sorted()
       if names.isEmpty {
-        usleep(80_000)
+        // The wait runs the main run loop. XCTest receives the app's state
+        // changes there (a process that ended, a launch that another process
+        // made), and the system's requests to the test's own scene: a thread
+        // that sleeps gets none of them, so the test keeps reporting a process
+        // that ended, and the system ends the test when it does not answer.
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.08))
         continue
       }
       idleSince = Date()
@@ -59,7 +68,11 @@ final class SimulatorAgentUITests: XCTestCase {
           if command["op"] as? String == "stop" {
             stopped = true
           }
+          issues = []
           answer = serve(command)
+          if !issues.isEmpty {
+            answer["issues"] = issues
+          }
         } else {
           answer = ["ok": false, "error": "a command that is not JSON"]
         }
@@ -83,10 +96,10 @@ final class SimulatorAgentUITests: XCTestCase {
       return ["ok": true]
     case "target":
       guard let id = command["bundleId"] as? String else { return fail("target needs a bundleId") }
-      // The same app keeps its object: the test watches its state across launches
-      // that another process makes, and a new object would not know it is running.
-      // A new object is made on request, while the app is not running, so that
-      // the launch that follows starts from an object that holds no process.
+      // The same app keeps its object across launches that another process
+      // makes. A new object is made on request, while the app is not running,
+      // so that the launch that follows starts from an object that holds no
+      // process.
       if id != targetId || command["fresh"] as? Bool == true {
         app = XCUIApplication(bundleIdentifier: id)
         targetId = id
@@ -160,6 +173,11 @@ final class SimulatorAgentUITests: XCTestCase {
     default:
       return fail("unknown op \(op)")
     }
+  }
+
+  override func record(_ issue: XCTIssue) {
+    issues.append(issue.compactDescription)
+    super.record(issue)
   }
 
   private func fail(_ message: String) -> [String: Any] {

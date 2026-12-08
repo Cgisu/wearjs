@@ -26,9 +26,7 @@ export function installAgent(project) {
 /**
  * End the running copy of an app, wait for its process to go and point the
  * agent at the app with a new object. The test then holds no process, and the
- * launch that follows (`wear dev`, or `simctl launch`) is the one it watches:
- * an object that still holds the process that ended reports "not running"
- * for the one that replaced it.
+ * launch that follows (`wear dev`, or `simctl launch`) is the one it watches.
  */
 export async function stopApp(context, bundleId) {
   const { sim, agent } = context
@@ -41,31 +39,39 @@ export async function stopApp(context, bundleId) {
 
 /**
  * Point the agent at an app that another process launched and wait until the
- * test sees it in the foreground. The test is asked to bring the app to the
- * front only when it does not see it within a few seconds: `activate` on an
- * app the test already sees in front can leave the test reporting "not
- * running" while the process lives, and a launch reads the saved screen and
- * deletes it.
+ * test sees that process in the foreground. The test reports the app as not
+ * running for a moment after a launch it did not make, so it is waited for and
+ * never activated: `activate` starts an app that the test sees as not running,
+ * and that second copy ends the launched one and has none of what the launch
+ * passed (the variables of `wear dev`, the console of `simctl`). Throws when
+ * the process that was launched is not the one in front.
  */
 export async function bringToFront(context, bundleId) {
-  const { agent } = context
+  const { sim, agent } = context
   await agent.target(bundleId)
-  // The test sees the app that `simctl` launched; when it does not within a few
-  // seconds, it is asked to bring the app to the front. The app is not started
-  // again, because a launch reads the saved screen and deletes it.
-  const foreground = async () => ((await agent.state()) === 'foreground' ? 'foreground' : '')
-  let state = await waitFor(foreground, `${bundleId} in the foreground`, {
-    timeout: 8000,
-    interval: 1000,
-  }).catch(() => '')
-  for (let attempt = 0; attempt < 3 && !state; attempt++) {
-    await agent.activate().catch(() => undefined)
-    state = await waitFor(foreground, `${bundleId} in the foreground`, {
-      timeout: 20_000,
-      interval: 1000,
-    }).catch(() => '')
-  }
-  if (!state) throw new Error(`${bundleId} is not in the foreground`)
+  const launched = await waitFor(() => sim.pid(bundleId), `a process of ${bundleId}`, {
+    timeout: 30_000,
+    interval: 500,
+  })
+  let state = ''
+  await waitFor(
+    async () => {
+      state = await agent.state()
+      return state === 'foreground'
+    },
+    `${bundleId} in the foreground`,
+    { timeout: 40_000, interval: 1000 },
+  ).catch(error => {
+    throw new Error(
+      `${error.message}; the test sees it ${state}, process ${sim.pid(bundleId) || 'none'}`,
+    )
+  })
+  const now = sim.pid(bundleId)
+  if (now !== launched)
+    throw new Error(
+      `the process of ${bundleId} changed from ${launched} to ${now || 'none'} on the way to the front`,
+    )
+  return launched
 }
 
 /**

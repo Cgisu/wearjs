@@ -331,7 +331,12 @@ an app, tap or drag at a point, press Home, bring an app to the front. The
 check copies it into the first project's `platforms/watchos/UITests/`, starts it
 with `xcodebuild test-without-building`, and sends commands from Node. The test
 reaches the app that is running by its bundle id and never installs or
-launches it; `wear run`, `wear dev` and `simctl` do that. What the app prints
+launches it; `wear run`, `wear dev` and `simctl` do that. While it waits for a
+command, the test runs its main run loop, where XCTest receives the app's state
+changes; a test that sleeps there keeps reporting a process that ended. The check
+waits until the test sees a launched app in front and does not ask it to bring
+that app to the front: for an app the test sees as not running, that starts a
+second copy without what the launch passed. What the app prints
 (the script's errors, the mismatch line, the recorder's markers) is read from a
 file that an attached `simctl launch --console-pty` writes. The output of the xcodebuild runs is
 `agent.log` in the scratch folder, and the app's output is under `logs/`. A tap that finds no element saves a screenshot under `shots/`.

@@ -138,10 +138,8 @@ export const LATE_STEPS = [
       runner.cleanup(() => dev.stop())
       try {
         await dev.waitForOutput('watchos app started on the simulator', 'the launch line', 900_000)
-        await agent.target(bundleId)
-        await agent.activate()
+        const pid = await bringToFront(context, bundleId)
         await agent.waitForText(HOME_TITLE, 'the starter on screen', 40_000)
-        const pid = sim.pid(bundleId)
         // A reload brings the home screen back scrolled where it was left, with
         // its title above the screen when the list was scrolled: a title is read
         // with the list back at its top.
@@ -276,8 +274,7 @@ export const LATE_STEPS = [
           120_000,
         )
         const name = started[1]
-        await agent.target(bundleId)
-        await agent.activate()
+        await bringToFront(context, bundleId)
         await agent.waitForText(HOME_TITLE, 'the starter on screen', 40_000)
         await agent.tapUntil('Outdoor Run', /Workout \| .*run|Done/i, 'the detail screen')
         await agent.backUntil(/Daily goal/, 'the home screen again')
@@ -345,8 +342,8 @@ export const LATE_STEPS = [
       const original = fs.readFileSync(project.appFile, 'utf8')
       runner.cleanup(() => fs.writeFileSync(project.appFile, original))
       fs.copyFileSync(path.join(repoRoot, 'e2e/emulator/dim-app/app.js'), project.appFile)
-      // The app of an earlier step ends first: `wear dev` launches over a
-      // process the test is connected to, which it then reports as not running.
+      // The app of an earlier step ends first, so the launch that `wear dev`
+      // makes is the one the test watches.
       await stopApp(context, bundleId)
       const dev = await startDevTarget(project, ['--embed'], 'watchos')
       runner.cleanup(() => dev.stop())
