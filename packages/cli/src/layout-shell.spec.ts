@@ -272,6 +272,18 @@ describe('the compact forms inside a row', () => {
     expect(tile).not.toMatch(/\bRow\(/)
   })
 
+  it("draw a metric's value and unit as one text on watchOS, ordered by its words", () => {
+    const metric = between(
+      swiftView,
+      'case let .metric(label, value, unit, color):',
+      '    case let .list(',
+    )
+    expect(metric).toContain(
+      'Text("\\(number) \\(Text(unit).font(.caption).foregroundColor(.secondary))")',
+    )
+    expect(metric).not.toMatch(/\bHStack\(/)
+  })
+
   it('size an image by its picture at its height', () => {
     expect(swiftView).toContain(
       '.frame(width: boxHeight * image.size.width / image.size.height, height: boxHeight)',

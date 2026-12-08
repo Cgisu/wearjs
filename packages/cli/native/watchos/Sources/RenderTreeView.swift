@@ -1331,15 +1331,22 @@ private struct NodeView: View {
         Text(label.uppercased())
           .font(.caption2)
           .foregroundStyle(.secondary)
-        HStack(alignment: .lastTextBaseline, spacing: 2) {
-          // In a row, title2. The row plan cases (render-tree-cases.ts) hold
-          // the widths, computed from the platform's fonts, behind the choice.
-          Text(value)
-            .font(.system(place.inRow ? .title2 : .largeTitle, design: .rounded).weight(.semibold))
-            .foregroundStyle(style(for: color))
-          if let unit = unit {
-            Text(unit).font(.caption).foregroundStyle(.secondary)
-          }
+        // In a row, title2. The row plan cases (render-tree-cases.ts) hold
+        // the widths, computed from the platform's fonts, behind the choice.
+        let number = Text(value)
+          .font(.system(place.inRow ? .title2 : .largeTitle, design: .rounded).weight(.semibold))
+          .foregroundColor(style(for: color))
+        // Value and unit are one text, on one baseline, ordered by the
+        // bidirectional algorithm from the text's own words: a number keeps
+        // its place before a unit in Latin letters in a right-to-left layout
+        // ("148 bpm"), and a unit in Arabic or Hebrew reads after it from the
+        // right. Two texts side by side were mirrored with the layout:
+        // "bpm 148". The digits of a number keep their order in any layout
+        // (developer.apple.com/design/human-interface-guidelines/right-to-left).
+        if let unit = unit {
+          Text("\(number) \(Text(unit).font(.caption).foregroundColor(.secondary))")
+        } else {
+          number
         }
       }
       .modifier(FullWidth(enabled: !place.inRow, alignment: place.align))
