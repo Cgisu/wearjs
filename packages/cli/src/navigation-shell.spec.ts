@@ -116,9 +116,9 @@ describe('Wear OS stack mirroring', () => {
   })
 
   it('keeps one list state per depth', () => {
-    expect(screen).toContain('mutableMapOf<Int, ScalingLazyListState>()')
-    expect(screen).toContain('listStates.keys.removeAll { it > depth }')
-    expect(screen).toContain('listStates.getOrPut(level) {')
+    expect(screen).toContain('mutableMapOf<Int, LevelList>()')
+    expect(screen).toContain('lists.keys.removeAll { it > depth }')
+    expect(screen).toContain('lists.getOrPut(level) {')
   })
 
   it('has no in-list Back button: back is system back and swipe-to-dismiss alone', () => {
@@ -130,7 +130,7 @@ describe('Wear OS stack mirroring', () => {
     // Every screen is drawn by one call, inside the stack.
     expect(screen.match(/RenderScreenList\(/g)).toHaveLength(2)
     expect(screen).toContain(
-      'RenderScreenList(screen, model, listState, tagged = !isBackground && open == null, fresh)',
+      'RenderScreenList(screen, model, list, tagged = !isBackground && open == null)',
     )
   })
 

@@ -141,7 +141,8 @@ describe('node identity in the Wear OS screen', () => {
   // development sentence above a round screen.
   it('starts the Wear OS mismatch text at the top of a scrolling column', () => {
     const screen = between(kotlinScreen, 'private fun MismatchScreen(', '/**')
-    expect(screen).toContain('.verticalScroll(rememberScrollState())')
+    expect(screen).toContain('val scroll = rememberScrollState()')
+    expect(screen).toContain('.verticalScroll(scroll)')
     expect(screen).toContain('.padding(horizontal = 24.dp, vertical = 36.dp)')
     expect(screen).toContain('verticalArrangement = Arrangement.Center')
     expect(screen).not.toContain('ScalingLazyColumn')

@@ -25,6 +25,8 @@ Colors are names, never values: `default`, `accent`, `positive`, `warning`, `cri
 
 The root of every screen: an optional title and a body of nodes.
 
+The current time is at the top of every screen. On watchOS the system draws it. On Wear OS the shell draws it above the screen's list, and it moves up and fades out as the list scrolls under it; an open picker fills the screen without it.
+
 ```js
 // run
 import { defineApp, WScreen, WText } from '@wearjs/ui'
@@ -982,7 +984,7 @@ When the screen dims with the always-on display ([The dimmed screen](app-model.m
 - images are drawn at half opacity;
 - nodes keep their place.
 
-On Wear OS the dimmed screen also has a black background and shows the current time at the top. With a low-bit display, colours become white. The renderers do not shift the content against burn-in.
+On Wear OS the dimmed screen also has a black background, and the current time stays at the top wherever the list is scrolled, also over an open picker. With a low-bit display, colours become white. The renderers do not shift the content against burn-in.
 
 Every node of a body takes an optional `dimmed` hint, applied in the same frame as the dimming, before the app's `onDim` renders:
 

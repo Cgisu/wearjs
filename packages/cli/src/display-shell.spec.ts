@@ -12,7 +12,7 @@ import {
 } from './platforms/watchos-swift'
 import { wearDevChannelSwift } from './platforms/watchos-devchannel'
 import { wearPolicySwift } from './platforms/watchos-policy'
-import { mainActivityKt, wearRuntimeKt } from './platforms/wearos-kotlin'
+import { mainActivityKt, renderTreeScreenKt, wearRuntimeKt } from './platforms/wearos-kotlin'
 import { wearDevChannelDebugKt } from './platforms/wearos-devchannel'
 
 /**
@@ -205,5 +205,35 @@ describe('Wear OS', () => {
       'model.forgetHeld()',
     )
     expect(channel).toContain('is DevItem.Display -> onDisplay?.invoke(item.dimmed)')
+  })
+
+  it('draws the time on every screen: scrolling away while on, staying while dimmed', () => {
+    const screen = renderTreeScreenKt('com.example.a')
+    const top = between(screen, 'fun RenderTreeScreen(', '/** The test tag of the time')
+    // Until the first render, over the list while on, and over everything while dimmed.
+    expect(top).toContain(
+      'CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)\n      ScreenTime(TIME_TAG)',
+    )
+    expect(top).toContain(
+      'if (dimmed != null) {\n        ScreenTime(DIMMED_TIME_TAG)\n      } else if (open == null) {\n        ScreenTime(TIME_TAG, Modifier.scrollAwayWith(list))\n      }',
+    )
+    expect(between(screen, 'private fun MismatchScreen(', '\n}\n')).toContain(
+      'ScreenTime(TIME_TAG, Modifier.scrollAway(scroll))',
+    )
+    expect(screen.match(/ScreenTime\(/g)).toHaveLength(5)
+    expect(screen.match(/TimeText\(/g)).toHaveLength(2)
+    // The time follows the first item's top edge as the list's start measures it.
+    const away = between(screen, 'private fun Modifier.scrollAwayWith(', '\n}\n')
+    // A list away from its first item hides the time before the item's top is
+    // asked for: a restored list has never placed that item.
+    expect(away).toMatch(
+      /items\.isEmpty\(\) \|\| listTop == null -> 0f\n(?:.*\n)*?\s*items\.none \{ it\.index == 0 \} -> band\n\s*firstTop == null -> 0f\n\s*else -> listTop \+ band - firstTop/,
+    )
+    const settle = between(screen, 'suspend fun settle(', '\n  }\n')
+    expect(settle).toContain('else -> list + topPadding - first')
+    // Measured again after each scroll: the first item grows back as it moves down.
+    expect(settle).toContain('repeat(PASSES) {')
+    expect(settle).toContain('listState.scrollBy(-above)\n      // The item')
+    // What the time does on each screen is tested on the JVM (RenderTreeScreenshotTest.kt).
   })
 })

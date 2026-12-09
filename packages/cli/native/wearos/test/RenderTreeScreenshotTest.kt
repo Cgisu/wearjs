@@ -12,10 +12,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.TimeSource
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -33,8 +38,9 @@ import org.robolectric.annotation.GraphicsMode
  * `app/src/testDebug/screenshots/`, as the screenshot tests of the Wear OS
  * documentation do (developer.android.com/training/wearables/compose/screen-size).
  * Each screen is drawn on a round and on a square watch; the dimmed screen, a
- * right-to-left layout and a large font scale on the round one. Each payload
- * has one to four nodes, so that every node is on the screen. A check of the
+ * scrolled and a restored list, a right-to-left layout and a large font
+ * scale on the round one. Each payload has one to four nodes, so that every
+ * node is on the screen. A check of the
  * repository, never written to a project: packages/cli/scripts/screenshots-wearos.mjs
  * runs it in a scratch project, and records the images again with `--record`.
  */
@@ -51,13 +57,26 @@ abstract class RenderTreeScreenshotTest(private val shape: String) {
     json: String,
     fontScale: Float = 1f,
     direction: LayoutDirection = LayoutDirection.Ltr,
+    act: () -> Unit = {},
     prepare: (RenderModel) -> Unit = {},
   ) {
+    val model = show(json, fontScale, direction, prepare)
+    act()
+    compose.onRoot().captureRoboImage("src/testDebug/screenshots/$shape-$name.png", OPTIONS)
+  }
+
+  /** Draws [json] as the screen on top. */
+  protected fun show(
+    json: String,
+    fontScale: Float = 1f,
+    direction: LayoutDirection = LayoutDirection.Ltr,
+    prepare: (RenderModel) -> Unit = {},
+  ): RenderModel {
     val model = RenderModel()
     model.update(RenderPayload.parse(json)!!)
     prepare(model)
     compose.setContent { Watch(fontScale, direction) { RenderTreeScreen(model) } }
-    compose.onRoot().captureRoboImage("src/testDebug/screenshots/$shape-$name.png", OPTIONS)
+    return model
   }
 
   @Test
@@ -133,6 +152,37 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   fun dimmedLowBit() =
     capture("dimmed-low-bit", DIMMED) { it.dimmed.value = WearDimmed(burnIn = true, lowBit = true) }
 
+  /** The time scrolls away as the list's first item goes under it. */
+  @Test
+  fun scrolledList() = capture("list-scrolled", LONG_LIST, act = {
+    compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
+      it(0f, with(compose.density) { 16.dp.toPx() })
+    }
+  })
+
+  /** A list restored past its first row: the time has scrolled away, as it had before. */
+  @Test
+  fun restoredList() = capture("list-restored", LONG_LIST, prepare = {
+    it.scroll.restore(listOf(ScrollPosition(4, 0)))
+  })
+
+  @Test
+  fun theTimeIsOnEveryScreenButAnOpenSurface() {
+    val model = show(PICKERS)
+    compose.onNodeWithTag(TIME_TAG).assertExists()
+    compose.onNodeWithTag(DIMMED_TIME_TAG).assertDoesNotExist()
+    compose.runOnIdle { model.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+    compose.onNodeWithTag(DIMMED_TIME_TAG).assertExists()
+    compose.onNodeWithTag(TIME_TAG).assertDoesNotExist()
+    compose.runOnIdle { model.openSurface(listOf("k:sport")) }
+    compose.onNodeWithTag(DIMMED_TIME_TAG).assertExists()
+    compose.runOnIdle { model.dimmed.value = null }
+    compose.onNodeWithTag(TIME_TAG).assertDoesNotExist()
+    compose.onNodeWithTag(DIMMED_TIME_TAG).assertDoesNotExist()
+    compose.runOnIdle { model.closeSurface() }
+    compose.onNodeWithTag(TIME_TAG).assertExists()
+  }
+
   @Test
   fun rightToLeftRows() = capture("rtl-rows", ROWS, direction = LayoutDirection.Rtl)
 
@@ -162,7 +212,7 @@ private const val LARGE_FONT_SCALE = 1.24f
 /**
  * The window of the watch: black, as the shell's theme draws it, and cut to
  * a circle on a round screen, so the image shows what the screen shows. The
- * time of the dimmed screen is fixed. The font scale and the layout
+ * time at the top of the screen is fixed. The font scale and the layout
  * direction are the ones the system gives Compose from its settings and the
  * language (LocalDensity, LocalLayoutDirection).
  */
@@ -266,6 +316,19 @@ private val LIST = screen(
   {"type": "list", "items": [
     {"id": "a", "label": "Outdoor run", "detail": "5.2 km", "icon": "home"},
     {"id": "b", "label": "Intervals", "detail": "8 laps", "icon": "timer"}
+  ], "onSelect": "h1"}
+  """,
+)
+
+/** A list longer than the screen, under the screen's title. */
+private val LONG_LIST = screen(
+  "Workouts",
+  """
+  {"type": "list", "items": [
+    {"id": "a", "label": "Outdoor run", "detail": "5.2 km", "icon": "home"},
+    {"id": "b", "label": "Intervals", "detail": "8 laps", "icon": "timer"},
+    {"id": "c", "label": "Swim", "detail": "1.5 km"},
+    {"id": "d", "label": "Row", "detail": "20 min"}
   ], "onSelect": "h1"}
   """,
 )

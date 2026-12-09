@@ -545,7 +545,7 @@ describe('scroll position across a relaunch', () => {
     it('creates the list state of a level with its saved position, once, when the item exists', () => {
       expect(screen).toContain('model.scroll.take(level, listItemCount(screen))')
       expect(screen).toContain('ScalingLazyListState(saved.index, saved.offset)')
-      expect(screen).toContain('listStates.getOrPut(level)')
+      expect(screen).toContain('lists.getOrPut(level)')
       const source = wearSnapshotKt('com.example.a')
       expect(source).toContain('val position = restored.remove(level) ?: return null')
       expect(source).toContain('if (position.index < itemCount) position else null')

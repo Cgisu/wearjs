@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.positionInWindow
@@ -106,6 +107,7 @@ import androidx.wear.compose.material.rememberPickerGroupState
 import androidx.wear.compose.material.SwipeToDismissBox
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.scrollAway
 import androidx.wear.compose.material.Typography
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
@@ -203,7 +205,7 @@ private fun Modifier.hiddenWhileDimmed(hint: String?, dimmed: WearDimmed?): Modi
   if (hint == DIMMED_HIDE && dimmed != null) this.alpha(0f).clearAndSetSemantics {} else this
 
 /**
- * The clock of the time on the dimmed screen: the system's when null. The
+ * The clock of the time at the top of the screen: the system's when null. The
  * screenshot tests (RenderTreeScreenshotTest) set a fixed one, so an image
  * does not depend on the time it is drawn at.
  */
@@ -366,6 +368,7 @@ fun RenderTreeScreen(model: RenderModel) {
     // Until the script's first render, as the watchOS shell does.
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
       CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)
+      ScreenTime(TIME_TAG)
     }
     return
   }
@@ -377,30 +380,101 @@ fun RenderTreeScreen(model: RenderModel) {
   // surface composes a handler of its own after this one, which takes the
   // back press while the surface is open.
   BackHandler(enabled = depth > 0) { model.send("__back") }
-  // One list state per depth: a covered screen keeps its scroll position and a
-  // newly pushed one starts at the top. A level of a restored launch starts at
-  // its saved position: the state is created with it, so the first frame
-  // already shows it (ScalingLazyListState takes the initial centre item and
-  // its offset).
-  val listStates = remember { mutableMapOf<Int, ScalingLazyListState>() }
-  listStates.keys.removeAll { it > depth }
-  // The states of levels without a saved position ([StartClear]).
-  val fresh = remember { mutableSetOf<ScalingLazyListState>() }
+  // One list per depth ([levelList]).
+  val lists = remember { mutableMapOf<Int, LevelList>() }
+  lists.keys.removeAll { it > depth }
   val background = model.levels.value.getOrNull(depth - 1) ?: payload
-  // While dimmed the screen keeps every node in its place and shows the
-  // current time, as the Wear OS guidance asks
-  // (developer.android.com/training/wearables/views/always-on); the time is
-  // drawn over the top edge, where the list keeps its padding.
+  // Taken here rather than with the screen's list: the time follows it.
+  val list = levelList(lists, model, depth, payload)
+  // Every screen shows the current time at the top, drawn over the top edge,
+  // where the list keeps its padding (TimeText: "the current time and a label
+  // at the top of the screen"). While the screen is on, the time scrolls away
+  // as the list scrolls, as the guidance asks for a screen with a list
+  // (developer.android.com/training/wearables/compose/time-text). While dimmed
+  // the screen keeps every node in its place and the time stays, as the
+  // always-on guidance asks (developer.android.com/training/wearables/views/always-on).
+  // An open surface (a picker) fills the screen with its own label at the top
+  // and shows no time while the screen is on: Material 3 for Wear OS hides the
+  // status bar over its full-screen pickers in the same way
+  // (developer.android.com/training/wearables/status-bar).
   val dimmed = model.dimmed.value
   CompositionLocalProvider(LocalDimmed provides dimmed) {
     Box(Modifier.fillMaxSize()) {
-      DimmableScreen(model, payload, depth, open, background, listStates, fresh)
+      DimmableScreen(model, payload, depth, open, background, lists)
       if (dimmed != null) {
-        val time = Modifier.testTag("wear-dimmed-time")
-        val source = LocalWearTimeSource.current
-        if (source == null) TimeText(modifier = time) else TimeText(modifier = time, timeSource = source)
+        ScreenTime(DIMMED_TIME_TAG)
+      } else if (open == null) {
+        ScreenTime(TIME_TAG, Modifier.scrollAwayWith(list))
       }
     }
+  }
+}
+
+/** The test tag of the time while the screen is on. */
+internal const val TIME_TAG = "wear-time"
+
+/** The test tag of the time while the screen is dimmed. */
+internal const val DIMMED_TIME_TAG = "wear-dimmed-time"
+
+/** The current time at the top of the screen, from [LocalWearTimeSource]. */
+@Composable
+private fun ScreenTime(tag: String, modifier: Modifier = Modifier) {
+  val time = modifier.testTag(tag)
+  val source = LocalWearTimeSource.current
+  if (source == null) TimeText(modifier = time) else TimeText(modifier = time, timeSource = source)
+}
+
+/**
+ * Scrolls the time away as the list's content reaches under it, the way
+ * Modifier.scrollAway moves a TimeText: up and out of view, fading, as the
+ * first item goes above the list's top padding, and gone while the first item
+ * is off the screen. scrollAway follows one item from a fixed offset to the
+ * centre of the list; this follows the top edge of the first item as
+ * [StartClear] measures it, where every screen starts whether that item is
+ * short or tall, so the time is whole at the start and never covers content.
+ * Read while drawing: scrolling does not compose the screen again.
+ */
+private fun Modifier.scrollAwayWith(list: LevelList): Modifier = graphicsLayer {
+  val items = list.state.layoutInfo.visibleItemsInfo
+  val listTop = list.start.listTop.value
+  val firstTop = list.start.firstTop.value
+  val band = ListTopPadding.toPx()
+  val under = when {
+    // Before the list is placed, and in an empty list, nothing is under it.
+    items.isEmpty() || listTop == null -> 0f
+    // A list scrolled past its first item, also one restored there, which
+    // has never placed that item.
+    items.none { it.index == 0 } -> band
+    firstTop == null -> 0f
+    else -> listTop + band - firstTop
+  }
+  val progress = (under / band).coerceIn(0f, 1f)
+  translationY = -band * progress
+  alpha = 1f - progress
+}
+
+/** The list of one level: its state, and where it starts ([StartClear]). */
+private class LevelList(val state: ScalingLazyListState, val start: StartClear)
+
+/**
+ * The list of [level]: one per depth, so a covered screen keeps its scroll
+ * position and a newly pushed one starts at the top. A level of a restored
+ * launch starts at its saved position: the state is created with it, so the
+ * first frame already shows it (ScalingLazyListState takes the initial centre
+ * item and its offset); one without a saved position is settled by
+ * [StartClear] first.
+ */
+private fun levelList(
+  lists: MutableMap<Int, LevelList>,
+  model: RenderModel,
+  level: Int,
+  screen: RenderPayload,
+): LevelList = lists.getOrPut(level) {
+  val saved = model.scroll.take(level, listItemCount(screen))
+  if (saved == null) {
+    LevelList(ScalingLazyListState(), StartClear(fresh = true))
+  } else {
+    LevelList(ScalingLazyListState(saved.index, saved.offset), StartClear(fresh = false))
   }
 }
 
@@ -412,8 +486,7 @@ private fun DimmableScreen(
   depth: Int,
   open: OpenSurface?,
   background: RenderPayload,
-  listStates: MutableMap<Int, ScalingLazyListState>,
-  fresh: MutableSet<ScalingLazyListState>,
+  lists: MutableMap<Int, LevelList>,
 ) {
   // With a surface open the surface is the content and this level's screen
   // the background, under the key it has as content, so the swipe closes the
@@ -431,10 +504,8 @@ private fun DimmableScreen(
     } else {
       val level = if (isBackground && open == null) depth - 1 else depth
       val screen = if (level == depth) payload else background
-      val listState = listStates.getOrPut(level) {
-        val saved = model.scroll.take(level, listItemCount(screen))
-        if (saved == null) ScalingLazyListState().also { fresh.add(it) } else ScalingLazyListState(saved.index, saved.offset)
-      }
+      val list = levelList(lists, model, level, screen)
+      val listState = list.state
       // Recorded outside composition: reading the state in a flow does not
       // recompose the screen as the list scrolls.
       LaunchedEffect(listState, level) {
@@ -442,7 +513,7 @@ private fun DimmableScreen(
           .collect { model.scroll.record(level, it) }
       }
       // The screen under an open surface is not the one tests address.
-      RenderScreenList(screen, model, listState, tagged = !isBackground && open == null, fresh)
+      RenderScreenList(screen, model, list, tagged = !isBackground && open == null)
     }
   }
 }
@@ -725,30 +796,36 @@ private val contentDirection: Typography = Typography().let { t ->
 
 /**
  * The screen shown when the script and the shell speak different versions of
- * a protocol, in a list so that a long sentence scrolls on a round screen.
+ * a protocol, in a list so that a long sentence scrolls on a round screen,
+ * with the time at the top as every screen has it ([RenderTreeScreen]).
  */
 @Composable
 private fun MismatchScreen(text: String) {
-  MaterialTheme(colors = wearColors, typography = contentDirection) {
-    // A column that starts at the top, not a list that centres its one item:
-    // the first line of a long sentence stays in view. The padding keeps that
-    // line inside a round screen; a short text sits in the middle.
-    Column(
-      verticalArrangement = Arrangement.Center,
-      horizontalAlignment = Alignment.CenterHorizontally,
-      modifier = Modifier
-        .fillMaxSize()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 24.dp, vertical = 36.dp)
-        .testTag("wear-mismatch"),
-    ) {
-      Text(
-        text = text,
-        textAlign = TextAlign.Center,
-        color = MaterialTheme.colors.onBackground,
-        modifier = Modifier.fillMaxWidth(),
-      )
+  val scroll = rememberScrollState()
+  Box(Modifier.fillMaxSize()) {
+    MaterialTheme(colors = wearColors, typography = contentDirection) {
+      // A column that starts at the top, not a list that centres its one item:
+      // the first line of a long sentence stays in view. The padding keeps that
+      // line inside a round screen, below the time; a short text sits in the middle.
+      Column(
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+          .fillMaxSize()
+          .verticalScroll(scroll)
+          .padding(horizontal = 24.dp, vertical = 36.dp)
+          .testTag("wear-mismatch"),
+      ) {
+        Text(
+          text = text,
+          textAlign = TextAlign.Center,
+          color = MaterialTheme.colors.onBackground,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
+    // Scrolls away with the column (Modifier.scrollAway of a ScrollState).
+    ScreenTime(TIME_TAG, Modifier.scrollAway(scroll))
   }
 }
 
@@ -767,10 +844,10 @@ private fun listItemCount(payload: RenderPayload): Int = screenRows(payload).siz
 private fun RenderScreenList(
   payload: RenderPayload,
   model: RenderModel,
-  listState: ScalingLazyListState,
+  list: LevelList,
   tagged: Boolean,
-  fresh: MutableSet<ScalingLazyListState>,
 ) {
+  val listState = list.state
   val theme = payload.theme
   val renderId = payload.renderId
   val rows = remember(payload) { screenRows(payload) }
@@ -782,12 +859,9 @@ private fun RenderScreenList(
 
   val dimmed = LocalDimmed.current
   val colors = themedColors(theme).let { if (dimmed == null) it else dimmedColors(it, dimmed) }
-  val start = remember(listState) { StartClear(listState in fresh) }
+  val start = list.start
   val topPadding = with(LocalDensity.current) { ListTopPadding.toPx() }
-  LaunchedEffect(listState) {
-    fresh.remove(listState)
-    start.settle(listState, topPadding)
-  }
+  LaunchedEffect(listState) { start.settle(listState, topPadding) }
   MaterialTheme(colors = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
@@ -836,17 +910,20 @@ private fun RenderScreenList(
   }
 }
 
-/** The list's top and bottom padding: the time of the dimmed screen is drawn above it. */
+/** The list's top and bottom padding: the time is drawn above it. */
 private val ListTopPadding = 26.dp
 
 /**
  * Where a screen without a saved position starts. The list centres its second
  * item, and when the first is tall that leaves the first above the list's top
- * padding, under the time the dimmed screen draws there. The list then scrolls
+ * padding, under the time drawn there. The list then scrolls
  * back by that much before it is first shown, dimmed or not, so the time
  * covers nothing and nothing moves when the screen dims, as the always-on
  * guidance asks ("Keep elements in the same position across Interactive and
  * Ambient modes", developer.android.com/training/wearables/views/always-on).
+ * The list draws an item near its edge smaller, and the first item grows back
+ * as it moves down, so one scroll can leave it a few pixels above the
+ * padding: the item is measured again after each scroll, up to [PASSES] times.
  */
 private class StartClear(private val fresh: Boolean) {
   /** The top of the list and of its first item in the window, once placed. */
@@ -858,20 +935,34 @@ private class StartClear(private val fresh: Boolean) {
 
   suspend fun settle(listState: ScalingLazyListState, topPadding: Float) {
     if (settled.value) return
-    // How far the first item reaches above the padding; 0 when it is not drawn.
-    val above = snapshotFlow {
-      val items = listState.layoutInfo.visibleItemsInfo
-      val list = listTop.value
-      val first = firstTop.value
-      when {
-        items.isEmpty() || list == null -> null
-        items.none { it.index == 0 } -> 0f
-        first == null -> null
-        else -> list + topPadding - first
+    repeat(PASSES) {
+      // How far the first item reaches above the padding; 0 when it is not drawn.
+      val above = snapshotFlow {
+        val items = listState.layoutInfo.visibleItemsInfo
+        val list = listTop.value
+        val first = firstTop.value
+        when {
+          items.isEmpty() || list == null -> null
+          items.none { it.index == 0 } -> 0f
+          first == null -> null
+          else -> list + topPadding - first
+        }
+      }.filterNotNull().first()
+      if (above <= 0f) {
+        settled.value = true
+        return
       }
-    }.filterNotNull().first()
-    if (above > 0f) listState.scrollBy(-above)
+      listState.scrollBy(-above)
+      // The item's new position is known once the next frame is laid out.
+      withFrameNanos {}
+      withFrameNanos {}
+    }
     settled.value = true
+  }
+
+  private companion object {
+    /** The scrolls a start takes at most; the second one moves by a few pixels. */
+    const val PASSES = 3
   }
 }
 
