@@ -272,7 +272,7 @@ describe('wearos template', () => {
     const gradle = files.find(f => f.path === 'app/build.gradle')!.content as string
     expect(gradle).toContain("implementation 'org.mozilla:rhino:")
     expect(gradle).toContain('androidx.wear.compose:compose-material')
-    expect(gradle).toContain("applicationId 'com.example.mywatch'")
+    expect(gradle).toContain("applicationId = 'com.example.mywatch'")
 
     const bootstrap = files.find(f => f.path === 'app/src/main/assets/bootstrap.js')!
       .content as string

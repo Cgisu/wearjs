@@ -275,11 +275,21 @@ const BACKUP_RULES = 'wear_backup_rules'
 const EXTRACTION_RULES = 'wear_data_extraction_rules'
 
 /**
- * Kotlin Gradle plugin and Compose compiler plugin version. Kotlin 2.1.x is
- * supported by Android Gradle Plugin 8.6 and Gradle 8.7
- * (kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin).
+ * Android Gradle Plugin version. AGP 9.5 needs Gradle 9.6.0 or later and JDK
+ * 17, and supports compileSdk up to API 37
+ * (developer.android.com/build/releases/agp-9-5-0-release-notes). Since AGP 9.0
+ * it compiles Kotlin itself, so the modules apply no Kotlin Android plugin
+ * (developer.android.com/build/migrate-to-built-in-kotlin).
  */
-export const KOTLIN_VERSION = '2.1.21'
+export const ANDROID_GRADLE_PLUGIN_VERSION = '9.5.3'
+
+/**
+ * Version of the Compose compiler Gradle plugin, which is the Kotlin version
+ * (kotlinlang.org/docs/compose-compiler-migration-guide.html). The Kotlin that
+ * AGP compiles with follows the version declared here. Kotlin 2.5.0 supports
+ * Gradle 8.14 to 9.8.1 (kotlinlang.org/docs/gradle-configure-project.html#apply-the-plugin).
+ */
+export const KOTLIN_VERSION = '2.5.0'
 
 /** What the descriptors' conditions read for this project. */
 const whenContext = (ctx: PlatformContext): WhenContext => ({
@@ -489,16 +499,20 @@ const pluginRepositories = (context: WhenContext): string =>
     .map(url => `    maven { url '${url}' }\n`)
     .join('')
 
-const GRADLE_VERSION = '8.7'
+/**
+ * Gradle version: at least the 9.6.0 that ANDROID_GRADLE_PLUGIN_VERSION needs,
+ * and at most the 9.8.1 that KOTLIN_VERSION supports.
+ */
+const GRADLE_VERSION = '9.8.1'
 
 /**
- * SHA-256 of gradle-8.7-bin.zip as gradle.org publishes it
- * (services.gradle.org/distributions/gradle-8.7-bin.zip.sha256). The wrapper
+ * SHA-256 of gradle-9.8.1-bin.zip as gradle.org publishes it
+ * (services.gradle.org/distributions/gradle-9.8.1-bin.zip.sha256). The wrapper
  * refuses a downloaded distribution with another checksum
  * (docs.gradle.org/current/userguide/gradle_wrapper.html). Changes with GRADLE_VERSION.
  */
 const GRADLE_DISTRIBUTION_SHA256 =
-  '544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d'
+  'dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f'
 
 const GRADLE_WRAPPER_PROPERTIES = `distributionBase=GRADLE_USER_HOME
 distributionPath=wrapper/dists
@@ -657,10 +671,10 @@ def hasReleaseSigning = keystorePropertiesFile.exists() &&
 const SIGNING_CONFIGS = `  signingConfigs {
     if (hasReleaseSigning) {
       release {
-        storeFile rootProject.file(keystoreProperties['storeFile'])
-        storePassword keystoreProperties['storePassword']
-        keyAlias keystoreProperties['keyAlias']
-        keyPassword keystoreProperties['keyPassword']
+        storeFile = rootProject.file(keystoreProperties['storeFile'])
+        storePassword = keystoreProperties['storePassword']
+        keyAlias = keystoreProperties['keyAlias']
+        keyPassword = keystoreProperties['keyPassword']
       }
     }
   }`
@@ -749,7 +763,6 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   const versionName = ctx.config.version ?? '1.0.0'
   return `plugins {
   id 'com.android.application'
-  id 'org.jetbrains.kotlin.android'
   id 'org.jetbrains.kotlin.plugin.compose'
 ${hasWearosFeature(context, 'googleServices') ? "  id 'com.google.gms.google-services'\n" : ''}}
 
@@ -758,16 +771,16 @@ ${SIGNING_PREAMBLE}
 android {
   // The package of the generated R class, which the plugin sources import as
   // wearjs.app.R; the application id below is the app's identity.
-  namespace '${APP_PACKAGE}'
-  compileSdk ${targetSdk}
+  namespace = '${APP_PACKAGE}'
+  compileSdk = ${targetSdk}
 ${quickjs ? quickjsGradleAndroid : ''}
   defaultConfig {
-    applicationId '${applicationId}'
-    minSdk ${minSdk}
-    targetSdk ${targetSdk}
-    versionCode ${versionCode}
-    versionName '${versionName}'
-    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    applicationId = '${applicationId}'
+    minSdk = ${minSdk}
+    targetSdk = ${targetSdk}
+    versionCode = ${versionCode}
+    versionName = '${versionName}'
+    testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
 ${quickjs ? quickjsGradleDefaultConfig() : ''}  }
 
 ${SIGNING_CONFIGS}
@@ -781,11 +794,11 @@ ${SIGNING_CONFIGS}
       manifestPlaceholders = [usesCleartextTraffic: 'false']
       // R8 shrinks the code and the resources (developer.android.com/build/shrink-code).
       // The keep rules of the ${quickjs ? 'QuickJS' : 'Rhino'} engine are in proguard-rules.pro.
-      minifyEnabled true
-      shrinkResources true
+      minifyEnabled = true
+      shrinkResources = true
       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       if (hasReleaseSigning) {
-        signingConfig signingConfigs.release
+        signingConfig = signingConfigs.release
       }
     }
     // The measure variant (wear build wearos --measure): the release build with
@@ -795,21 +808,19 @@ ${SIGNING_CONFIGS}
     measure {
       initWith release
       matchingFallbacks = ['release']
-      debuggable false
+      debuggable = false
       manifestPlaceholders = [usesCleartextTraffic: 'false']
-      signingConfig signingConfigs.debug
+      signingConfig = signingConfigs.debug
     }
   }
 
   buildFeatures {
-    compose true
+    compose = true
   }
   compileOptions {
-    sourceCompatibility JavaVersion.VERSION_17
-    targetCompatibility JavaVersion.VERSION_17
-  }
-  kotlinOptions {
-    jvmTarget = '17'
+    // Kotlin compiles for the JVM version of targetCompatibility as well.
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
 }
 ${quickjs ? quickjsGradleVerify : ''}
@@ -929,7 +940,6 @@ const phoneBuildGradle = (ctx: PlatformContext, plugin: ResolvedPlugin): string 
   const versionName = ctx.config.version ?? '1.0.0'
   return `plugins {
   id 'com.android.application'
-  id 'org.jetbrains.kotlin.android'
   id 'org.jetbrains.kotlin.plugin.compose'
 }
 
@@ -938,39 +948,37 @@ ${SIGNING_PREAMBLE}
 android {
   // The application id is the watch app's: Play serves both under one
   // listing, and the Data Layer links the two apps by it.
-  namespace '${applicationId}.phone'
-  compileSdk ${targetSdk}
+  namespace = '${applicationId}.phone'
+  compileSdk = ${targetSdk}
 
   defaultConfig {
-    applicationId '${applicationId}'
-    minSdk 26
-    targetSdk ${targetSdk}
+    applicationId = '${applicationId}'
+    minSdk = 26
+    targetSdk = ${targetSdk}
     // Distinct from the watch app's version code (Play requires it to be
     // unique across form factors): the build number above a fixed base.
-    versionCode ${phoneVersionCode(ctx.config.build ?? 1)}
-    versionName '${versionName}'
+    versionCode = ${phoneVersionCode(ctx.config.build ?? 1)}
+    versionName = '${versionName}'
   }
 
 ${SIGNING_CONFIGS}
 
   buildTypes {
     release {
-      minifyEnabled false
+      minifyEnabled = false
       if (hasReleaseSigning) {
-        signingConfig signingConfigs.release
+        signingConfig = signingConfigs.release
       }
     }
   }
 
   buildFeatures {
-    compose true
+    compose = true
   }
   compileOptions {
-    sourceCompatibility JavaVersion.VERSION_17
-    targetCompatibility JavaVersion.VERSION_17
-  }
-  kotlinOptions {
-    jvmTarget = '17'
+    // Kotlin compiles for the JVM version of targetCompatibility as well.
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
 }
 
@@ -1193,8 +1201,7 @@ ${hasWearosFeature(context, 'phoneModule') ? "include ':phone'\n" : ''}`,
         {
           path: 'build.gradle',
           content: `plugins {
-  id 'com.android.application' version '8.6.0' apply false
-  id 'org.jetbrains.kotlin.android' version '${KOTLIN_VERSION}' apply false
+  id 'com.android.application' version '${ANDROID_GRADLE_PLUGIN_VERSION}' apply false
   id 'org.jetbrains.kotlin.plugin.compose' version '${KOTLIN_VERSION}' apply false
 ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-services' version '${GOOGLE_SERVICES_PLUGIN_VERSION}' apply false\n` : ''}}
 `,
@@ -1205,8 +1212,8 @@ ${hasWearosFeature(context, 'googleServices') ? `  id 'com.google.gms.google-ser
           path: 'gradle.properties',
           content: 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n',
         },
-        // compileSdk 35 needs Android Gradle Plugin 8.6.0+ and Gradle 8.7+:
-        // developer.android.com/build/releases/about-agp. The wrapper JAR and
+        // The Gradle version is the one ANDROID_GRADLE_PLUGIN_VERSION and
+        // KOTLIN_VERSION both support. The wrapper JAR and
         // scripts come from "gradle wrapper", which the first build runs
         // (gradleSteps; docs.gradle.org/current/userguide/gradle_wrapper.html).
         {

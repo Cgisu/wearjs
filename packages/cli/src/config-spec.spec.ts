@@ -175,11 +175,11 @@ describe('config spec defaults', () => {
   const CHECKS: Record<string, () => void> = {
     version: () => {
       expect(yml()).toContain(`MARKETING_VERSION: "${def('version')}"`)
-      expect(gradle()).toContain(`versionName '${def('version')}'`)
+      expect(gradle()).toContain(`versionName = '${def('version')}'`)
     },
     build: () => {
       expect(yml()).toContain(`CURRENT_PROJECT_VERSION: "${def('build')}"`)
-      expect(gradle()).toContain(`versionCode ${def('build')}`)
+      expect(gradle()).toContain(`versionCode = ${def('build')}`)
     },
     'watchos.deploymentTarget': () => {
       expect(yml()).toContain(`deploymentTarget: '${def('watchos.deploymentTarget')}'`)
@@ -190,11 +190,11 @@ describe('config spec defaults', () => {
       )
     },
     'wearos.minSdkVersion': () => {
-      expect(gradle()).toContain(`minSdk ${def('wearos.minSdkVersion')}`)
+      expect(gradle()).toContain(`minSdk = ${def('wearos.minSdkVersion')}`)
     },
     'wearos.targetSdkVersion': () => {
-      expect(gradle()).toContain(`targetSdk ${def('wearos.targetSdkVersion')}`)
-      expect(gradle()).toContain(`compileSdk ${def('wearos.targetSdkVersion')}`)
+      expect(gradle()).toContain(`targetSdk = ${def('wearos.targetSdkVersion')}`)
+      expect(gradle()).toContain(`compileSdk = ${def('wearos.targetSdkVersion')}`)
     },
     'wearos.engine': () => {
       expect(def('wearos.engine')).toBe('quickjs')
@@ -330,7 +330,7 @@ describe('config spec defaults', () => {
     expect(specAt('watchos.bundleId')?.derivedDefault).toContain('lower case')
     expect(specAt('wearos.applicationId')?.derivedDefault).toContain('lower case')
     expect(yml()).toContain('PRODUCT_BUNDLE_IDENTIFIER: com.example.demo')
-    expect(gradle()).toContain("applicationId 'com.example.demo'")
+    expect(gradle()).toContain("applicationId = 'com.example.demo'")
   })
 
   it('has no default for keys the generators do not default', () => {

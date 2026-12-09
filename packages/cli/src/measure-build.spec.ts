@@ -74,8 +74,8 @@ describe('the Wear OS measure variant', () => {
   it('is a build type like release, signed with the debug key and not debuggable', () => {
     const measure = /\n {4}measure \{\n([\s\S]*?)\n {4}\}/.exec(gradle)?.[1] ?? ''
     expect(measure).toContain('initWith release')
-    expect(measure).toContain('debuggable false')
-    expect(measure).toContain('signingConfig signingConfigs.debug')
+    expect(measure).toContain('debuggable = false')
+    expect(measure).toContain('signingConfig = signingConfigs.debug')
     expect(measure).toContain("matchingFallbacks = ['release']")
     // It measures the production bundle: the release check of the script applies to it.
     expect(gradle).toContain("selector().withBuildType('measure')")

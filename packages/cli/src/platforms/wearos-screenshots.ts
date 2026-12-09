@@ -14,8 +14,9 @@ import { listNativeFiles, NATIVE_DIR, readNativeBinary, readNativeFile } from '.
  */
 
 /**
- * Roborazzi 1.60.0: the newest release whose Kotlin metadata the shell's
- * Kotlin 2.1 compiler reads (from 1.61.0 on it is 2.3).
+ * Roborazzi 1.60.0, with which the reference images were recorded. Later
+ * releases carry Kotlin 2.3 metadata, which the shell's Kotlin compiler reads
+ * since Kotlin 2.5; moving to one is a change of its own.
  */
 export const ROBORAZZI_VERSION = '1.60.0'
 
@@ -94,7 +95,7 @@ export const screenshotSetup = (
         insertAt(
           'app/build.gradle',
           text,
-          '  kotlinOptions {',
+          '  compileOptions {',
           // Robolectric reads the app's merged resources and assets.
           '  testOptions {\n    unitTests {\n      includeAndroidResources = true\n    }\n  }',
           'before',

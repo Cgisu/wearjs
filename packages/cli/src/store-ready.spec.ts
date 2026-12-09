@@ -273,19 +273,25 @@ describe('watchOS store readiness', () => {
 })
 
 describe('Wear OS store readiness', () => {
-  it('targets API 35 with AGP 8.6.0 and Gradle 8.7', () => {
+  it('targets API 35 with AGP 9.5.3, Kotlin 2.5.0 and Gradle 9.8.1', () => {
     const dir = makeProject()
     const gradle = text(dir, 'wearos', 'app/build.gradle')
-    expect(gradle).toContain('compileSdk 35')
-    expect(gradle).toContain('targetSdk 35')
-    expect(gradle).toContain('versionCode 1')
-    expect(gradle).toContain("versionName '1.0.0'")
+    expect(gradle).toContain('compileSdk = 35')
+    expect(gradle).toContain('targetSdk = 35')
+    expect(gradle).toContain('versionCode = 1')
+    expect(gradle).toContain("versionName = '1.0.0'")
     expect(gradle).toContain("androidx.core:core-splashscreen:1.2.0'")
-    expect(text(dir, 'wearos', 'build.gradle')).toContain(
-      "'com.android.application' version '8.6.0'",
-    )
+    const root = text(dir, 'wearos', 'build.gradle')
+    expect(root).toContain("'com.android.application' version '9.5.3'")
+    expect(root).toContain("'org.jetbrains.kotlin.plugin.compose' version '2.5.0'")
+    // AGP compiles Kotlin itself: no Kotlin Android plugin and no kotlinOptions.
+    for (const script of [root, gradle]) {
+      expect(script).not.toContain('org.jetbrains.kotlin.android')
+      expect(script).not.toContain('kotlinOptions')
+    }
+    expect(gradle).toContain('targetCompatibility = JavaVersion.VERSION_17')
     expect(text(dir, 'wearos', 'gradle/wrapper/gradle-wrapper.properties')).toContain(
-      'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip',
+      'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip',
     )
   })
 
@@ -296,11 +302,11 @@ describe('Wear OS store readiness', () => {
       c.wearos = { targetSdkVersion: 36, minSdkVersion: 33 }
     })
     const gradle = text(dir, 'wearos', 'app/build.gradle')
-    expect(gradle).toContain('compileSdk 36')
-    expect(gradle).toContain('targetSdk 36')
-    expect(gradle).toContain('minSdk 33')
-    expect(gradle).toContain('versionCode 9')
-    expect(gradle).toContain("versionName '3.1'")
+    expect(gradle).toContain('compileSdk = 36')
+    expect(gradle).toContain('targetSdk = 36')
+    expect(gradle).toContain('minSdk = 33')
+    expect(gradle).toContain('versionCode = 9')
+    expect(gradle).toContain("versionName = '3.1'")
   })
 
   it('ships adaptive icons, manifest attributes and the splash theme', () => {
@@ -363,9 +369,9 @@ describe('Wear OS store readiness', () => {
       args: [
         'wrapper',
         '--gradle-version',
-        '8.7',
+        '9.8.1',
         '--gradle-distribution-sha256-sum',
-        '544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d',
+        'dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f',
       ],
     }
     expect(GRADLE_WRAPPER_ARGS).toEqual(wrapperStep.args)

@@ -124,9 +124,9 @@ describe('wear sync keeps the shell current', () => {
     const [result] = syncProject(dir)
 
     const gradle = read(dir, 'platforms/wearos/app/build.gradle')
-    expect(gradle).toContain("applicationId 'org.acme.clock'")
+    expect(gradle).toContain("applicationId = 'org.acme.clock'")
     // The namespace is the package of R that the plugin sources import, not the id.
-    expect(gradle).toContain("namespace 'wearjs.app'")
+    expect(gradle).toContain("namespace = 'wearjs.app'")
     expect(read(dir, 'platforms/wearos/app/src/main/AndroidManifest.xml')).toContain(
       'android:name="wearjs.shell.MainActivity"',
     )

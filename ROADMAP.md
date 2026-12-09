@@ -291,9 +291,10 @@ around it. In order:
   pin; run the 32-bit library on a watch; shared engine benchmarks in CI.
 - **Wear OS renderer on Material 3** — the Compose for Wear OS Material
   (2.5) library the shell uses is
-  [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose);
-  migrating also moves the shell to Kotlin 2 and a current Android Gradle
-  Plugin.
+  [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose).
+  The toolchain part is done: the shell builds with Android Gradle Plugin
+  9.5, which compiles Kotlin itself, Kotlin 2.5 and Gradle 9.8. The
+  renderer remains.
 - **`input` node** — text entry via dictation/scribble on watchOS and
   `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
   system's own input on each platform. The node is not for credentials: no
@@ -665,9 +666,9 @@ engine sandbox in release hardening.
 - **Wear OS target API**: the shell targets API 35, the current floor for
   Wear OS apps on Google Play. Target 36 replaces the heart-rate permission
   and keeps an app resumed in ambient mode; target 37 adds a local-network
-  permission and stricter rules for audio in the background. The move is
-  made together with the Material 3 migration, which already takes the
-  shell to Kotlin 2 and a current Android Gradle Plugin.
+  permission and stricter rules for audio in the background. The move
+  follows the Material 3 renderer; the Android Gradle Plugin the shell
+  builds with (9.5) already supports API 37.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.

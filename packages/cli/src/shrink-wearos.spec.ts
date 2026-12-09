@@ -41,8 +41,8 @@ describe('Wear OS code shrinking', () => {
 
   it('turns R8 and resource shrinking on for the release build type', () => {
     const release = buildType(gradle, 'release')
-    expect(release).toContain('minifyEnabled true')
-    expect(release).toContain('shrinkResources true')
+    expect(release).toContain('minifyEnabled = true')
+    expect(release).toContain('shrinkResources = true')
     expect(release).toContain(
       "proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
     )
@@ -51,7 +51,7 @@ describe('Wear OS code shrinking', () => {
   it('shrinks the measure build type with the settings of the release build type', () => {
     const measure = buildType(gradle, 'measure')
     expect(measure).toContain('initWith release')
-    expect(measure).not.toContain('minifyEnabled false')
+    expect(measure).not.toContain('minifyEnabled = false')
   })
 
   it('leaves the debug build type unshrunk', () => {

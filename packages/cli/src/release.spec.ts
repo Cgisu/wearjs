@@ -356,14 +356,14 @@ describe('Wear OS release signing', () => {
     const gradle = generated(makeProject(), 'wearos', 'app/build.gradle')
     expect(gradle).toContain("rootProject.file('keystore.properties')")
     expect(gradle).toContain('if (hasReleaseSigning) {\n      release {')
-    expect(gradle).toContain("storeFile rootProject.file(keystoreProperties['storeFile'])")
-    expect(gradle).toContain("storePassword keystoreProperties['storePassword']")
-    expect(gradle).toContain("keyAlias keystoreProperties['keyAlias']")
-    expect(gradle).toContain("keyPassword keystoreProperties['keyPassword']")
-    expect(gradle).toContain('signingConfig signingConfigs.release')
-    expect(gradle).toContain('minifyEnabled true')
-    expect(gradle).toContain('shrinkResources true')
-    expect(gradle).not.toContain('minifyEnabled false')
+    expect(gradle).toContain("storeFile = rootProject.file(keystoreProperties['storeFile'])")
+    expect(gradle).toContain("storePassword = keystoreProperties['storePassword']")
+    expect(gradle).toContain("keyAlias = keystoreProperties['keyAlias']")
+    expect(gradle).toContain("keyPassword = keystoreProperties['keyPassword']")
+    expect(gradle).toContain('signingConfig = signingConfigs.release')
+    expect(gradle).toContain('minifyEnabled = true')
+    expect(gradle).toContain('shrinkResources = true')
+    expect(gradle).not.toContain('minifyEnabled = false')
     // The debug build type never receives the release signing config.
     expect(gradle).toMatch(
       /debug \{\n\s+manifestPlaceholders = \[usesCleartextTraffic: 'true'\]\n\s+\}/,

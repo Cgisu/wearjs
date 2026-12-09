@@ -310,9 +310,9 @@ describe('phoneLink capability on, Wear OS phone module', () => {
 
   it('has the watch application id, its own namespace and a phone minSdk', () => {
     const gradle = text(files, 'phone/build.gradle')
-    expect(gradle).toContain("applicationId 'com.example.a'")
-    expect(gradle).toContain("namespace 'com.example.a.phone'")
-    expect(gradle).toContain('minSdk 26')
+    expect(gradle).toContain("applicationId = 'com.example.a'")
+    expect(gradle).toContain("namespace = 'com.example.a.phone'")
+    expect(gradle).toContain('minSdk = 26')
     expect(gradle).toContain("id 'com.android.application'")
     expect(gradle).toContain("implementation 'androidx.compose.material3:material3'")
     expect(gradle).toContain(
@@ -320,11 +320,13 @@ describe('phoneLink capability on, Wear OS phone module', () => {
     )
     expect(gradle).toContain("id 'org.jetbrains.kotlin.plugin.compose'")
     expect(gradle).not.toContain('kotlinCompilerExtensionVersion')
+    expect(gradle).not.toContain('org.jetbrains.kotlin.android')
+    expect(gradle).not.toContain('kotlinOptions')
     const watch = text(files, 'app/build.gradle')
-    expect(watch).toContain("applicationId 'com.example.a'")
+    expect(watch).toContain("applicationId = 'com.example.a'")
     // The same targets as the watch module.
-    expect(gradle.match(/compileSdk \d+/)![0]).toBe(watch.match(/compileSdk \d+/)![0])
-    expect(gradle.match(/targetSdk \d+/)![0]).toBe(watch.match(/targetSdk \d+/)![0])
+    expect(gradle.match(/compileSdk = \d+/)![0]).toBe(watch.match(/compileSdk = \d+/)![0])
+    expect(gradle.match(/targetSdk = \d+/)![0]).toBe(watch.match(/targetSdk = \d+/)![0])
   })
 
   it('signs a release with the same keystore.properties as the watch module', () => {
@@ -332,8 +334,8 @@ describe('phoneLink capability on, Wear OS phone module', () => {
     const watch = text(files, 'app/build.gradle')
     for (const line of [
       "def keystorePropertiesFile = rootProject.file('keystore.properties')",
-      "storeFile rootProject.file(keystoreProperties['storeFile'])",
-      'signingConfig signingConfigs.release',
+      "storeFile = rootProject.file(keystoreProperties['storeFile'])",
+      'signingConfig = signingConfigs.release',
     ]) {
       expect(gradle).toContain(line)
       expect(watch).toContain(line)
@@ -341,12 +343,12 @@ describe('phoneLink capability on, Wear OS phone module', () => {
   })
 
   it('keeps the phone version code apart from the watch build number', () => {
-    expect(text(files, 'phone/build.gradle')).toContain('versionCode 1000000001')
-    expect(text(files, 'app/build.gradle')).toContain('versionCode 1\n')
+    expect(text(files, 'phone/build.gradle')).toContain('versionCode = 1000000001')
+    expect(text(files, 'app/build.gradle')).toContain('versionCode = 1\n')
     expect(phoneVersionCode(7)).toBe(1000000007)
     const built = generate({ ...withPhone, build: 42 })
-    expect(text(built, 'phone/build.gradle')).toContain('versionCode 1000000042')
-    expect(text(built, 'app/build.gradle')).toContain('versionCode 42\n')
+    expect(text(built, 'phone/build.gradle')).toContain('versionCode = 1000000042')
+    expect(text(built, 'app/build.gradle')).toContain('versionCode = 42\n')
   })
 
   it('declares a launcher activity and the listener service for messages and context', () => {

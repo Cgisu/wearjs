@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The Wear OS project builds with Android Gradle Plugin 9.5.3, Kotlin 2.5.0
+  (the Compose compiler Gradle plugin) and Gradle 9.8.1, where it used AGP
+  8.6.0, Kotlin 2.1.21 and Gradle 8.7. AGP compiles the Kotlin sources
+  itself, so the modules no longer apply `org.jetbrains.kotlin.android` and
+  have no `kotlinOptions` (Kotlin compiles for the JVM version of
+  `targetCompatibility`, 17), and the scripts set properties with `=`, the
+  form Gradle 10 requires. compileSdk and targetSdk stay at 35 and the
+  renderer still uses Compose for Wear OS Material, so the screens are
+  unchanged. The first build of a project without the wrapper scripts runs
+  `gradle wrapper` with the system Gradle, which now has to be 9.6 or later.
+  Migration: run `wear sync wearos`; an existing wrapper downloads the new
+  Gradle at the next build. An `app.gradle` that applies the Kotlin Android
+  plugin, sets `kotlinOptions` or reads `applicationVariants` moves to what
+  AGP 9 offers instead
+  ([built-in Kotlin](https://developer.android.com/build/migrate-to-built-in-kotlin),
+  `androidComponents.onVariants`).
 - Five implementation details of the plugin packages are no longer exported:
   `BridgeHaptics` (`@wearjs/plugin-haptics`), `BridgeStorage`
   (`@wearjs/plugin-storage`), `checkDailyMetrics` (`@wearjs/plugin-health`),

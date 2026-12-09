@@ -199,10 +199,10 @@ node e2e/emulator/wearos.mjs --only 2,3,4    # steps whose names start with thes
 
 Requirements: Node 22, the Android SDK (`adb`; found through `ADB`,
 `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the macOS default SDK location or `PATH`),
-Gradle or a wrapper in the generated project, JDK 17 or newer, and one running
-Wear OS emulator (API 33 or newer, a round profile; a system image with Google
-Play services for the health, location and notification steps) with internet
-access (the `fetch` step reaches a public host). Exactly one emulator may be
+Gradle 9.6 or newer or a wrapper in the generated project, JDK 17 or newer,
+and one running Wear OS emulator (API 33 or newer, a round profile; a system
+image with Google Play services for the health, location and notification
+steps) with internet access (the `fetch` step reaches a public host). Exactly one emulator may be
 attached, because `wear run` and `wear dev` install on the first emulator and
 take no serial; `--serial` only confirms which one that is. A physical device
 may be attached as well: the check never addresses it and refuses to run on a

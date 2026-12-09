@@ -174,7 +174,7 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos
-          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          gradle wrapper --gradle-version 9.8.1 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           # Native render-tree parser tests (JVM, no emulator), then compile,
           # the release Kotlin too (release-only code paths).
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
@@ -189,7 +189,7 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos
-          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          gradle wrapper --gradle-version 9.8.1 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
       - name: Generate, test, and build the Wear OS shell with every capability on
@@ -207,7 +207,7 @@ jobs:
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
           cd platforms/wearos
-          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          gradle wrapper --gradle-version 9.8.1 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
       - name: Generate and build the Wear OS shell with a plugin package outside the built-in table
@@ -225,7 +225,7 @@ jobs:
           # The sync wrote wear-plugins.lock.json; the check finds it current.
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync --check
           cd platforms/wearos
-          gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          gradle wrapper --gradle-version 9.8.1 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
           ./gradlew testDebugUnitTest assembleDebug :app:compileReleaseKotlin --no-daemon
 
   wearos-interaction:
@@ -260,7 +260,7 @@ jobs:
             $GITHUB_WORKSPACE/packages/core $GITHUB_WORKSPACE/packages/ui
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js add wearos
           node $GITHUB_WORKSPACE/packages/cli/bin/wear.js sync wearos
-          cd platforms/wearos && gradle wrapper --gradle-version 8.7 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
+          cd platforms/wearos && gradle wrapper --gradle-version 9.8.1 --quiet --gradle-distribution-sha256-sum "$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties)"
       - name: Run the on-device interaction test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:

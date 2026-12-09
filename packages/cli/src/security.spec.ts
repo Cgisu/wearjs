@@ -389,13 +389,13 @@ describe('recordings in a release build', () => {
 })
 
 describe('the Gradle wrapper', () => {
-  it('pins the distribution checksum gradle.org publishes for Gradle 8.7', () => {
+  it('pins the distribution checksum gradle.org publishes for Gradle 9.8.1', () => {
     const properties = fileContent(generate('wearos'), 'gradle/wrapper/gradle-wrapper.properties')
     expect(properties).toContain(
-      'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip\n',
+      'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip\n',
     )
     expect(properties).toContain(
-      'distributionSha256Sum=544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d\n',
+      'distributionSha256Sum=dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f\n',
     )
   })
 })
