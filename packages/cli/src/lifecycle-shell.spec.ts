@@ -1,3 +1,6 @@
+import * as fs from 'fs'
+import * as path from 'path'
+import { RENDER_TREE_CASES } from './platforms/render-tree-cases'
 import {
   renderModelSwift,
   renderTreeViewSwift,
@@ -354,9 +357,12 @@ describe('scroll position across a relaunch', () => {
       expect(accept).toContain('envelope.version == version, envelope.build == build')
       expect(accept).toContain('age >= 0 && age <= envelope.maxAgeSeconds')
       expect(accept).toContain('cleanScroll(envelope.scroll)')
-      expect(wearSnapshotSwift).toContain(
-        'scroll = (try? c.decodeIfPresent([Int?].self, forKey: .scroll)) ?? nil',
-      )
+      expect(wearSnapshotSwift).toContain('scroll = Self.readScroll(c)')
+      // Each entry on its own: a bad one is consumed as unknown and the next is read.
+      const read = between(wearSnapshotSwift, 'func readScroll(', 'private struct Entry')
+      expect(read).toContain('rows.append((try? list.decode(Entry.self))?.row)')
+      expect(read).toContain('count > WearSnapshot.maxScrollLevels { return nil }')
+      expect(wearSnapshotSwift).not.toContain('decodeIfPresent([Int?].self')
       expect(wearSnapshotSwift).toContain('$0 >= 0 ? $0 : nil')
       const take = between(wearSnapshotSwift, 'func take(', 'func remove()')
       expect(take.indexOf('remove()')).toBeLessThan(take.indexOf('WearSnapshot.accept'))
@@ -551,5 +557,46 @@ describe('scroll position across a relaunch', () => {
       expect(source).toContain('if (position.index < itemCount) position else null')
       expect(source).not.toMatch(/import android\./)
     })
+  })
+
+  it('holds both shells to one table of malformed positions', () => {
+    const swiftTests = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '..',
+        'host-tests',
+        'watchos',
+        'Tests',
+        'WearShellHostTests',
+        'WearSnapshotTests.swift',
+      ),
+      'utf8',
+    )
+    const kotlinTests = wearSnapshotTestKt('com.example.a')
+    expect(
+      between(swiftTests, 'func malformedPositionsAreIgnoredWithoutLosingTheSnapshot(', '@Test'),
+    ).toContain('RenderTreeCases.scrollPositions')
+    expect(
+      between(kotlinTests, 'fun malformedPositionsAreIgnoredWithoutLosingTheSnapshot(', '@Test'),
+    ).toContain('RenderTreeCases.scrollPositions')
+    const cases = JSON.parse(RENDER_TREE_CASES.scrollPositions) as {
+      name: string
+      watchos: unknown
+      wearos: unknown
+      known: boolean[] | null
+    }[]
+    // At least one case keeps good entries beside a bad one.
+    expect(cases.some(row => row.known?.includes(true) && row.known.includes(false))).toBe(true)
+    for (const row of cases) {
+      if (row.known === null) continue
+      expect({ name: row.name, watchos: (row.watchos as unknown[]).length }).toEqual({
+        name: row.name,
+        watchos: row.known.length,
+      })
+      expect({ name: row.name, wearos: (row.wearos as unknown[]).length }).toEqual({
+        name: row.name,
+        wearos: row.known.length,
+      })
+    }
   })
 })

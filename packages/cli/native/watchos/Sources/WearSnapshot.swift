@@ -79,7 +79,7 @@ enum WearSnapshot {
 
 extension WearSnapshot.Envelope {
   /// Decodes the fields as written; malformed positions are dropped without
-  /// losing the snapshot.
+  /// losing the snapshot, each entry on its own.
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     v = try c.decode(Int.self, forKey: .v)
@@ -88,7 +88,39 @@ extension WearSnapshot.Envelope {
     version = try c.decode(String.self, forKey: .version)
     build = try c.decode(String.self, forKey: .build)
     snapshot = try c.decode(String.self, forKey: .snapshot)
-    scroll = (try? c.decodeIfPresent([Int?].self, forKey: .scroll)) ?? nil
+    scroll = Self.readScroll(c)
+  }
+
+  /// The positions as written, one entry per level: nil for the field when it
+  /// is absent (written by an earlier shell), is not a list or holds more
+  /// levels than are kept; nil for an entry that is not a whole number, which
+  /// leaves the other levels as they are. cleanScroll then makes a negative
+  /// row unknown.
+  private static func readScroll(_ c: KeyedDecodingContainer<CodingKeys>) -> [Int?]? {
+    guard var list = try? c.nestedUnkeyedContainer(forKey: .scroll) else { return nil }
+    if let count = list.count, count > WearSnapshot.maxScrollLevels { return nil }
+    var rows: [Int?] = []
+    while !list.isAtEnd {
+      let index = list.currentIndex
+      if (try? list.decodeNil()) == true {
+        rows.append(nil)
+      } else {
+        rows.append((try? list.decode(Entry.self))?.row)
+      }
+      // An entry that could not be consumed ends the list; the levels after it are unknown.
+      if list.currentIndex == index { break }
+    }
+    return rows
+  }
+
+  /// One entry of the list: a row, or nil for anything else. Decoding it never
+  /// fails, so a bad entry is consumed and the next one is read.
+  private struct Entry: Decodable {
+    let row: Int?
+
+    init(from decoder: Decoder) throws {
+      row = try? decoder.singleValueContainer().decode(Int.self)
+    }
   }
 }
 

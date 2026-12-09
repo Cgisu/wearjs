@@ -142,19 +142,42 @@ class WearSnapshotTest {
     assertEquals(text, WearSnapshot.accept(old, now, "1.0.0", "3"))
   }
 
+  /**
+   * The shared table (`scrollPositions` in render-tree-cases.ts), which the
+   * watchOS shell's WearSnapshotTests reads too: a bad entry is unknown on its
+   * own and the other levels are kept; a field that is not a list gives no
+   * positions. The snapshot is kept either way.
+   */
   @Test
   fun malformedPositionsAreIgnoredWithoutLosingTheSnapshot() {
-    for (bad in listOf("\"x\"", "7", "{}", "[[1]]", "[[1,2,3]]", "[[\"a\",1]]", "[[-1,0]]", "[[1.5,0]]", "[[1,0.5]]", "[[1,99999999]]", "[true]")) {
-      val file = org.json.JSONObject(envelope()).put("scroll", org.json.JSONTokener(bad).nextValue()).toString()
+    val table = org.json.JSONArray(RenderTreeCases.scrollPositions)
+    assertTrue(table.length() > 5)
+    for (index in 0 until table.length()) {
+      val row = table.getJSONObject(index)
+      val name = row.getString("name")
+      val field = row.get("wearos")
+      val file = org.json.JSONObject(envelope()).put("scroll", field).toString()
       val restored = WearSnapshot.acceptRestored(file, now, "1.0.0", "3")!!
-      assertEquals(bad, text, restored.snapshot)
-      assertTrue(bad, restored.scroll.all { it == null })
+      assertEquals(name, text, restored.snapshot)
+      if (row.isNull("known")) {
+        assertEquals(name, emptyList<ScrollPosition?>(), restored.scroll)
+        continue
+      }
+      val known = row.getJSONArray("known")
+      val written = field as org.json.JSONArray
+      assertEquals(name, known.length(), written.length())
+      val expected = (0 until known.length()).map { level ->
+        if (known.getBoolean(level)) written.getJSONArray(level).let { ScrollPosition(it.getInt(0), it.getInt(1)) } else null
+      }
+      assertEquals(name, expected, restored.scroll)
+    }
+    // The offset is Wear OS's own: a fraction or an offset beyond the limit is unknown.
+    for (bad in listOf("[[1,0.5],[2,0]]", "[[1,99999999],[2,0]]")) {
+      val file = org.json.JSONObject(envelope()).put("scroll", org.json.JSONArray(bad)).toString()
+      assertEquals(bad, listOf(null, ScrollPosition(2, 0)), WearSnapshot.acceptRestored(file, now, "1.0.0", "3")!!.scroll)
     }
     val tooMany = org.json.JSONObject(envelope()).put("scroll", org.json.JSONArray(List(WearSnapshot.MAX_SCROLL_LEVELS + 1) { listOf(1, 0) })).toString()
     assertEquals(emptyList<ScrollPosition?>(), WearSnapshot.acceptRestored(tooMany, now, "1.0.0", "3")!!.scroll)
-    // One bad entry is unknown on its own.
-    val mixed = org.json.JSONObject(envelope()).put("scroll", org.json.JSONArray("[[2,5],\"x\",[3,0]]")).toString()
-    assertEquals(listOf(ScrollPosition(2, 5), null, ScrollPosition(3, 0)), WearSnapshot.acceptRestored(mixed, now, "1.0.0", "3")!!.scroll)
   }
 
   @Test

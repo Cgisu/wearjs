@@ -162,19 +162,33 @@ struct WearSnapshotTests {
     #expect(accept(old) == WearSnapshot.Restored(snapshot: text, scroll: []))
   }
 
-  /// A negative row is unknown on its own; any other entry that is not a row
-  /// (or a list that is not one, or too long) drops all positions. The
-  /// snapshot is kept either way.
+  /// The shared table (`scrollPositions` in render-tree-cases.ts), which the
+  /// Wear OS shell's WearSnapshotTest reads too: a bad entry is unknown on its
+  /// own and the other levels are kept; a field that is not a list gives no
+  /// positions. The snapshot is kept either way.
   @Test func malformedPositionsAreIgnoredWithoutLosingTheSnapshot() throws {
-    let restored = accept(try edited(try envelope()) { $0["scroll"] = [2, -3, NSNull(), 5] })
-    #expect(restored == WearSnapshot.Restored(snapshot: text, scroll: [2, nil, nil, 5]))
-    let malformed: [Any] = ["x", 7, [String: Any](), ["a", 1] as [Any], [1.5], [[1, 0]], [true]]
-    for bad in malformed {
-      let restored = accept(try edited(try envelope()) { $0["scroll"] = bad })
-      #expect(restored == WearSnapshot.Restored(snapshot: text, scroll: []), "\(bad)")
+    let table = try #require(
+      try JSONSerialization.jsonObject(with: Data(RenderTreeCases.scrollPositions.utf8)) as? [[String: Any]])
+    #expect(table.count > 5)
+    for row in table {
+      let name = try #require(row["name"] as? String)
+      let field = try #require(row["watchos"])
+      let restored = try #require(accept(try edited(try envelope()) { $0["scroll"] = field }), "\(name)")
+      #expect(restored.snapshot == text, "\(name)")
+      guard let known = row["known"] as? [Bool] else {
+        #expect(row["known"] is NSNull, "\(name)")
+        #expect(restored.scroll == [], "\(name)")
+        continue
+      }
+      let written = try #require(field as? [Any], "\(name)")
+      #expect(written.count == known.count, "\(name)")
+      let expected: [Int?] = zip(known, written).map { isKnown, entry in isKnown ? entry as? Int : nil }
+      #expect(restored.scroll == expected, "\(name)")
     }
     let tooMany = Array(repeating: 1, count: WearSnapshot.maxScrollLevels + 1)
     #expect(accept(try edited(try envelope()) { $0["scroll"] = tooMany })?.scroll == [])
+    let most = Array(repeating: 1, count: WearSnapshot.maxScrollLevels)
+    #expect(accept(try edited(try envelope()) { $0["scroll"] = most })?.scroll.count == 64)
     #expect(WearSnapshot.cleanScroll(Array(repeating: 1, count: WearSnapshot.maxScrollLevels)).count == 64)
     #expect(WearSnapshot.cleanScroll(nil) == [])
   }

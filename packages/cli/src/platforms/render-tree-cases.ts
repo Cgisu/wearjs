@@ -32,6 +32,15 @@
  * to the start of its own language, as Apple's right-to-left guidance asks
  * (developer.apple.com/design/human-interface-guidelines/right-to-left). The
  * letters are JSON escapes, so the table reads left to right in any editor.
+ * `scrollPositions` is not a payload either: it is the table of the scroll
+ * positions a snapshot file keeps beside the snapshot (`scroll`, read by
+ * `WearSnapshot` in each shell and tested by WearSnapshotTests and
+ * WearSnapshotTest). A watchOS entry is a row and a Wear OS entry an
+ * [index, offset] pair, so each case gives the field as each shell writes it
+ * (`watchos`, `wearos`) and one outcome for both: `known` holds, per level,
+ * whether the entry is restored as written (false: unknown), or is null when
+ * the field gives no positions at all. A bad entry is unknown on its own and
+ * leaves the other levels as they are.
  */
 /**
  * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
@@ -408,6 +417,18 @@ export const RENDER_TREE_CASES = {
   {"name": "a combining mark before a Latin letter: left to right", "text": "\\u0301a", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"},
   {"name": "a right-to-left letter outside the basic plane (Phoenician)", "text": "\\ud802\\udd00", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
   {"name": "a Latin letter of the presentation forms block: left to right", "text": "\\ufb01", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"}
+]`,
+  scrollPositions: `[
+  {"name": "every entry readable", "watchos": [4, null, 1], "wearos": [[4, 12], null, [1, -3]], "known": [true, false, true]},
+  {"name": "one bad entry among good ones", "watchos": [2, "x", 3], "wearos": [[2, 5], "x", [3, 0]], "known": [true, false, true]},
+  {"name": "a negative row", "watchos": [2, -3, null, 5], "wearos": [[2, 0], [-3, 0], null, [5, 0]], "known": [true, false, false, true]},
+  {"name": "a fraction", "watchos": [1.5, 2], "wearos": [[1.5, 0], [2, 0]], "known": [false, true]},
+  {"name": "entries of other shapes", "watchos": [true, {}, "1", [1], [1, 0], 4], "wearos": [true, {}, "1", [1], [1, 0, 0], [4, 1]], "known": [false, false, false, false, false, true]},
+  {"name": "only bad entries", "watchos": ["a", false], "wearos": ["a", false], "known": [false, false]},
+  {"name": "no levels", "watchos": [], "wearos": [], "known": []},
+  {"name": "a text instead of a list", "watchos": "x", "wearos": "x", "known": null},
+  {"name": "a number instead of a list", "watchos": 7, "wearos": 7, "known": null},
+  {"name": "an object instead of a list", "watchos": {}, "wearos": {}, "known": null}
 ]`,
   minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
   withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,
