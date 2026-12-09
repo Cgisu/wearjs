@@ -210,15 +210,17 @@ describe('Wear OS', () => {
   it('draws the time on every screen: scrolling away while on, staying while dimmed', () => {
     const screen = renderTreeScreenKt('com.example.a')
     const top = between(screen, 'fun RenderTreeScreen(', '/** The test tag of the time')
+    // The time is the renderer's own: the app scaffold of Material 3 draws none,
+    // since its scroll-away brings the time back once a list is idle.
+    expect(screen).toContain('AppScaffold(timeText = {}) { RenderTreeContent(model) }')
+    expect(screen).toContain('ScreenScaffold(\n')
     // Until the first render, over the list while on, and over everything while dimmed.
-    expect(top).toContain(
-      'CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)\n      ScreenTime(TIME_TAG)',
-    )
+    expect(top).toContain('CircularProgressIndicator()\n      ScreenTime(TIME_TAG)')
     expect(top).toContain(
       'if (dimmed != null) {\n        ScreenTime(DIMMED_TIME_TAG)\n      } else if (open == null) {\n        ScreenTime(TIME_TAG, Modifier.scrollAwayWith(list))\n      }',
     )
     expect(between(screen, 'private fun MismatchScreen(', '\n}\n')).toContain(
-      'ScreenTime(TIME_TAG, Modifier.scrollAway(scroll))',
+      'ScreenTime(TIME_TAG, Modifier.scrollAwayWith(scroll))',
     )
     expect(screen.match(/ScreenTime\(/g)).toHaveLength(5)
     expect(screen.match(/TimeText\(/g)).toHaveLength(2)

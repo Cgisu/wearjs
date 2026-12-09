@@ -991,7 +991,7 @@ interface PickerNode extends NodeBase {
 One value chosen from `options`, or a number from `min` to `max` on a grid
 of whole steps from `min` (see `stepping.ts`). A picker takes one form
 only. Each renderer draws a field that opens the picker: watchOS SwiftUI's
-wheel picker in a sheet, Wear OS the Wear Material picker on a surface of
+wheel picker in a sheet, Wear OS the Wear Material 3 picker on a surface of
 its own. Each renderer sends one action per choice.
 
 - `label`: Names the value: shown with the picker and read by assistive technology.

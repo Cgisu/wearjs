@@ -60,7 +60,7 @@ at app and screen level (below).
 - **`picker` node** — in place: one value chosen from a list of options or
   from a range on a grid of steps, one action per choice. A field in the
   screen opens the picker: on watchOS the system wheel in a sheet, on Wear
-  OS the Wear Material picker on a surface of the renderer's own, closed by
+  OS the Wear Material 3 picker on a surface of the renderer's own, closed by
   back and the swipe. The surface's back, swipe and rotary input are
   checked on a Wear OS emulator, and the wheels of the sheet, tapped and
   turned with the Digital Crown, on a watchOS simulator. Remaining: the
@@ -289,12 +289,15 @@ around it. In order:
   selectable with `wearos.engine` until QuickJS passes the device checks.
   Remaining: remove Rhino, the lowering stage and the CLI's TypeScript 5–6
   pin; run the 32-bit library on a watch; shared engine benchmarks in CI.
-- **Wear OS renderer on Material 3** — the Compose for Wear OS Material
-  (2.5) library the shell uses is
-  [superseded by `compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose).
-  The toolchain part is done: the shell builds with Android Gradle Plugin
-  9.5, which compiles Kotlin itself, Kotlin 2.5 and Gradle 9.8. The
-  renderer remains.
+- **Wear OS renderer on Material 3** — in place: the shell builds with
+  Android Gradle Plugin 9.5, which compiles Kotlin itself, Kotlin 2.5 and
+  Gradle 9.8, and renders with
+  [`compose-material3`](https://developer.android.com/jetpack/androidx/releases/wear-compose)
+  1.7.2 in place of Compose for Wear OS Material (2.5): the app and screen
+  scaffolds, Material 3 buttons, switch buttons, slider, pickers, progress
+  indicator, scroll indicator, colour scheme and type scale. The time, its
+  scroll-away and the start of each list clear of it stay the renderer's
+  own.
 - **`input` node** — text entry via dictation/scribble on watchOS and
   `RemoteInput` on Wear OS (deferred from v0.2). Voice entry uses the
   system's own input on each platform. The node is not for credentials: no
@@ -666,9 +669,9 @@ engine sandbox in release hardening.
 - **Wear OS target API**: the shell targets API 35, the current floor for
   Wear OS apps on Google Play. Target 36 replaces the heart-rate permission
   and keeps an app resumed in ambient mode; target 37 adds a local-network
-  permission and stricter rules for audio in the background. The move
-  follows the Material 3 renderer; the Android Gradle Plugin the shell
-  builds with (9.5) already supports API 37.
+  permission and stricter rules for audio in the background. The modules
+  already compile against API 37, which the Material 3 renderer's libraries
+  ask for, with the Android Gradle Plugin 9.5.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.

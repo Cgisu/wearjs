@@ -160,7 +160,7 @@ How the platforms draw it differently:
 | Platform | Difference                                                                                                                              |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | watchOS  | A button drawn as its glyph alone is a bordered button as wide as one with a label: the full width outside a row, its share inside one. |
-| Wear OS  | A button drawn as its glyph alone is the round button of Wear Material, centred, outside a row as inside one.                           |
+| Wear OS  | A button drawn as its glyph alone is the round icon button of Wear Material 3, centred, outside a row as inside one.                    |
 
 ### `progressRing`
 
@@ -225,10 +225,10 @@ Child nodes side by side, or top to bottom when they do not fit on one line; eac
 
 How the platforms draw it differently:
 
-| Platform | Difference                                                                                                                                                        |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| watchOS  | A button in a row is a capsule that fills its share of the width when the row gives out equal shares.                                                             |
-| Wear OS  | A button in a row keeps its own width: a compact chip with its label, or a round button when drawn as its glyph alone, at the small size in a row of three nodes. |
+| Platform | Difference                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| watchOS  | A button in a row is a capsule that fills its share of the width when the row gives out equal shares.                                                                    |
+| Wear OS  | A button in a row keeps its own width: a compact button with its label, or a round icon button when drawn as its glyph alone, at the small size in a row of three nodes. |
 
 ### `sectionHeader`
 

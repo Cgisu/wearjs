@@ -216,7 +216,7 @@ export const NODE_SPECS = {
       watchos:
         'A button drawn as its glyph alone is a bordered button as wide as one with a label: the full width outside a row, its share inside one.',
       wearos:
-        'A button drawn as its glyph alone is the round button of Wear Material, centred, outside a row as inside one.',
+        'A button drawn as its glyph alone is the round icon button of Wear Material 3, centred, outside a row as inside one.',
     },
   },
   progressRing: {
@@ -343,7 +343,7 @@ export const NODE_SPECS = {
       watchos:
         'A button in a row is a capsule that fills its share of the width when the row gives out equal shares.',
       wearos:
-        'A button in a row keeps its own width: a compact chip with its label, or a round button when drawn as its glyph alone, at the small size in a row of three nodes.',
+        'A button in a row keeps its own width: a compact button with its label, or a round icon button when drawn as its glyph alone, at the small size in a row of three nodes.',
     },
   },
   sectionHeader: {

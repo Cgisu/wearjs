@@ -1,5 +1,6 @@
 import * as path from 'path'
 import { listNativeFiles, NATIVE_DIR, readNativeBinary, readNativeFile } from './native-files'
+import { COMPOSE_UI_VERSION } from './wearos'
 
 /**
  * The screenshot tests of the Wear OS renderer, a check of this repository:
@@ -96,8 +97,11 @@ export const screenshotSetup = (
           'app/build.gradle',
           text,
           '  compileOptions {',
-          // Robolectric reads the app's merged resources and assets.
-          '  testOptions {\n    unitTests {\n      includeAndroidResources = true\n    }\n  }',
+          // Robolectric reads the app's merged resources and assets. Its
+          // VMRuntime shadow reads a direct buffer's address by reflection,
+          // which the curved text of the time needs on API 34 and the JDK
+          // allows only with java.nio opened to it.
+          "  testOptions {\n    unitTests {\n      includeAndroidResources = true\n      all {\n        jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED'\n      }\n    }\n  }",
           'before',
         ),
       (text: string) =>
@@ -109,7 +113,7 @@ export const screenshotSetup = (
             `  testDebugImplementation 'org.robolectric:robolectric:${ROBOLECTRIC_VERSION}'`,
             `  testDebugImplementation 'io.github.takahirom.roborazzi:roborazzi:${ROBORAZZI_VERSION}'`,
             `  testDebugImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:${ROBORAZZI_VERSION}'`,
-            "  testDebugImplementation 'androidx.compose.ui:ui-test-junit4:1.7.5'",
+            `  testDebugImplementation 'androidx.compose.ui:ui-test-junit4:${COMPOSE_UI_VERSION}'`,
           ].join('\n'),
           'after',
         ),

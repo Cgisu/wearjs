@@ -14,7 +14,7 @@
  *   When the step does not divide the range, the last value is the last grid
  *   value below `max` (0..1 by 0.3 ends at 0.9); `max` itself is not
  *   reachable. The Wear Compose slider does the same:
- *   developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable
+ *   developer.android.com/reference/kotlin/androidx/wear/compose/material3/Slider.composable
  * - stepper: the anchor is `min` when there is one, otherwise the `value` of
  *   the render. A missing bound leaves that side unbounded.
  * - picker: the anchor is `min`, the step 1 by default, and the values run

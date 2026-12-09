@@ -178,15 +178,15 @@ describe('the generated Wear OS shell', () => {
     expect(dependencies).toEqual([
       "implementation 'androidx.activity:activity-compose:1.9.3'",
       "implementation 'androidx.core:core-splashscreen:1.2.0'",
-      "implementation 'androidx.wear.compose:compose-material:1.4.0'",
-      "implementation 'androidx.wear.compose:compose-foundation:1.4.0'",
+      "implementation 'androidx.wear.compose:compose-material3:1.7.2'",
+      "implementation 'androidx.wear.compose:compose-foundation:1.7.2'",
       "implementation 'androidx.wear:wear:1.4.0'",
-      "implementation 'androidx.compose.material:material-icons-core:1.7.0'",
+      "implementation 'androidx.compose.material:material-icons-core:1.7.8'",
       "testImplementation 'junit:junit:4.13.2'",
       "testImplementation 'org.json:json:20240303'",
       "androidTestImplementation 'androidx.test.ext:junit:1.2.1'",
-      "androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.7.5'",
-      "debugImplementation 'androidx.compose.ui:ui-test-manifest:1.7.5'",
+      "androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.10.0'",
+      "debugImplementation 'androidx.compose.ui:ui-test-manifest:1.10.0'",
     ])
   })
 

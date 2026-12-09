@@ -108,10 +108,10 @@ describe('Wear OS controls', () => {
     expect(kotlinModel).toContain('node.optString("unit", null)')
   })
 
-  it('draws the sliders and chips with Wear Material controls that exist in 1.4.0', () => {
-    expect(kotlinView).toContain('import androidx.wear.compose.material.InlineSlider\n')
-    expect(kotlinView).toContain('import androidx.wear.compose.material.InlineSliderDefaults\n')
-    expect(kotlinView).toContain('import androidx.wear.compose.material.CompactChip\n')
+  it('draws the sliders and chips with Wear Material 3 controls', () => {
+    expect(kotlinView).toContain('import androidx.wear.compose.material3.Slider\n')
+    expect(kotlinView).toContain('import androidx.wear.compose.material3.SliderDefaults\n')
+    expect(kotlinView).toContain('import androidx.wear.compose.material3.CompactButton\n')
     expect(kotlinView).toContain('valueProgression = 0..highest,')
     expect(kotlinView).toContain('model.send(node.onChange, grid.text(k), renderId)')
     expect(kotlinView).toContain('model.send(node.onChange, grid.text(k - 1), renderId)')
@@ -123,7 +123,7 @@ describe('Wear OS controls', () => {
   })
 
   it('does not use the whole-screen Stepper', () => {
-    expect(kotlinView).not.toMatch(/import androidx\.wear\.compose\.material\.Stepper\b/)
+    expect(kotlinView).not.toMatch(/import androidx\.wear\.compose\.material3?\.Stepper\b/)
     expect(kotlinView).not.toMatch(/^\s*Stepper\(/m)
   })
 

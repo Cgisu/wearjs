@@ -25,6 +25,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AGP 9 offers instead
   ([built-in Kotlin](https://developer.android.com/build/migrate-to-built-in-kotlin),
   `androidComponents.onVariants`).
+- The Wear OS renderer uses Compose for Wear OS Material 3
+  (`androidx.wear.compose:compose-material3` 1.7.2, with
+  `compose-foundation` 1.7.2), where it used Compose for Wear OS Material
+  1.4.0, which the project no longer declares. Screens open in the app and
+  screen scaffolds of Material 3; buttons are Material 3 buttons, compact
+  buttons and icon buttons, a toggle is a switch button, and the slider,
+  pickers, progress ring, colours and type scale are those of Material 3,
+  with the accent of `defineTheme` as the primary colour. A list shows the
+  Material 3 scroll indicator while it is on. The time, its scroll-away
+  with the list, the dimmed time, the start of each list clear of the time,
+  the round-edge fit, rotary scrolling, right-to-left layout and large font
+  sizes behave as before. These libraries need compileSdk 37, so the watch
+  module and the phone module compile against API 37 (or the target, when
+  `wearos.targetSdkVersion` is higher); the target stays 35. `material-icons-core`
+  moves to 1.7.8 and the Compose UI test libraries to 1.10.0. Migration:
+  run `wear sync wearos`; the build needs the Android SDK platform 37. An
+  `app.gradle` that adds Compose for Wear OS Material (2.5) components
+  moves to their Material 3 counterparts
+  ([migration guide](https://developer.android.com/training/wearables/compose/migrate-to-material3)).
 - Five implementation details of the plugin packages are no longer exported:
   `BridgeHaptics` (`@wearjs/plugin-haptics`), `BridgeStorage`
   (`@wearjs/plugin-storage`), `checkDailyMetrics` (`@wearjs/plugin-health`),

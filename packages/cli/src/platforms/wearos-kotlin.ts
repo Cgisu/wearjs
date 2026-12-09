@@ -83,7 +83,7 @@ export const renderModelKt = (packageName: string = SHELL_PACKAGE): string =>
  * use, from the same SVG path string the preview draws, with a solid fill that
  * `Icon` tints. `addPathNodes` has been part of androidx.compose.ui since 1.0.0
  * (developer.android.com/reference/kotlin/androidx/compose/ui/graphics/vector/package-summary#addPathNodes(kotlin.String));
- * compose-material 1.4.0 resolves androidx.compose.ui 1.7.0. A path the parser
+ * compose-material3 1.7.2 resolves androidx.compose.ui 1.10.0. A path the parser
  * rejects throws, which `WearIconsTest` turns into a failing unit test.
  */
 export const renderWearIconsKt = (packageName: string = SHELL_PACKAGE): string =>

@@ -112,15 +112,18 @@ describe('the picker group in the native renderers', () => {
     expect(test).toContain('XCTAssertEqual(countNow(app), start + changed')
   })
 
-  it('opens the Wear Material PickerGroup on a surface, and confirm sends an action per changed picker', () => {
+  it('opens the Wear Material 3 PickerGroup on a surface, and confirm sends an action per changed picker', () => {
     const surface = between(kotlinScreen, 'private fun PickerGroupSurface(', '/**')
-    expect(kotlinScreen).toContain('import androidx.wear.compose.material.PickerGroup\n')
+    expect(kotlinScreen).toContain('import androidx.wear.compose.material3.PickerGroup\n')
     expect(surface).toContain('PickerGroupItem(')
-    expect(surface).toContain('val separator: (@Composable (Int) -> Unit)? = if (text == null) {')
+    // The group of Material 3 has no separator slot: the separator is a text
+    // between two items of the row.
+    expect(surface).toContain('if (index > 0 && separator != null) {')
+    expect(surface).toContain('selected = index == chosen,')
     expect(surface).toContain('autoCenter = false,')
     expect(surface).toContain('.height(SurfacePickerHeight)')
     expect(surface).toContain(
-      'columns[index].sends(states[index].selectedOption, picker.value)?.let {',
+      'columns[index].sends(states[index].selectedOptionIndex, picker.value)?.let {',
     )
     expect(kotlinScreen).toContain('is BodyNode.PickerGroup -> PickerGroupField(node, model)')
   })
@@ -201,7 +204,7 @@ describe('the picker on Wear OS', () => {
   const surface = between(kotlinScreen, 'private fun PickerSurface(', '/**')
 
   it('draws a field that opens the surface of the picker at its identity path', () => {
-    expect(field).toContain('Chip(')
+    expect(field).toContain('Button(')
     expect(field).toContain('onClick = { model.openSurface(path) }')
     expect(field).toContain('val path = LocalNodePath.current')
     expect(field).toContain('.testTag("wear-picker:" + node.label)')
@@ -216,13 +219,13 @@ describe('the picker on Wear OS', () => {
     expect(kotlinScreen).toContain('private val SurfacePickerHeight = 92.dp')
   })
 
-  it('draws the Wear Material Picker on the surface, repeating its values with wrap', () => {
-    expect(kotlinScreen).toContain('import androidx.wear.compose.material.Picker\n')
+  it('draws the Wear Material 3 Picker on the surface, repeating its values with wrap', () => {
+    expect(kotlinScreen).toContain('import androidx.wear.compose.material3.Picker\n')
     const state = between(kotlinScreen, 'private fun rememberSurfacePickerState(', '/**')
     expect(surface).toContain('val state = rememberSurfacePickerState(open, node, column)')
     expect(state).toContain('PickerState(column.count, column.indexOf(node.value) ?: 0, node.wrap)')
     expect(surface).toContain(
-      'Picker(\n      state = state,\n      contentDescription = node.label,',
+      'Picker(\n      state = state,\n      contentDescription = { node.label },',
     )
     // The state is the surface's own: a payload does not reset it.
     expect(state).toContain('remember(open, node.wrap)')
@@ -231,7 +234,7 @@ describe('the picker on Wear OS', () => {
 
   it('sends one action on confirm, only for a changed value, and closes the surface', () => {
     expect(surface).toContain(
-      'column.sends(state.selectedOption, node.value)?.let { model.send(node.onChange, it, renderId) }',
+      'column.sends(state.selectedOptionIndex, node.value)?.let { model.send(node.onChange, it, renderId) }',
     )
     expect(surface).toContain('model.closeSurface()')
     expect(surface).toContain('.testTag("wear-picker-confirm")')

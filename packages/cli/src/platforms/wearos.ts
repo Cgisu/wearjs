@@ -291,6 +291,31 @@ export const ANDROID_GRADLE_PLUGIN_VERSION = '9.5.3'
  */
 export const KOTLIN_VERSION = '2.5.0'
 
+/**
+ * Compose for Wear OS (compose-material3 and compose-foundation), whose
+ * libraries share one version: 1.7.2, the stable release
+ * (developer.android.com/jetpack/androidx/releases/wear-compose). Material 3
+ * replaces compose-material, which the app does not declare beside it
+ * (developer.android.com/training/wearables/compose/migrate-to-material3).
+ * 1.7.2 resolves androidx.compose.ui 1.10.0, and its AAR metadata asks for
+ * compileSdk 37 and the Android Gradle Plugin 9.1 or later.
+ */
+export const WEAR_COMPOSE_VERSION = '1.7.2'
+
+/** The androidx.compose.ui version Compose for Wear OS 1.7.2 resolves; the UI test libraries follow it. */
+export const COMPOSE_UI_VERSION = '1.10.0'
+
+/**
+ * The lowest API level the modules compile against: the one the Compose for
+ * Wear OS libraries ask for. The compile level is only what the code is
+ * compiled with; the target level (wearos.targetSdkVersion) stays the app's
+ * runtime behaviour, and a higher target raises the compile level with it.
+ */
+export const MIN_COMPILE_SDK = 37
+
+/** The API level a project compiles against for a target level. */
+export const compileSdkFor = (targetSdk: number): number => Math.max(MIN_COMPILE_SDK, targetSdk)
+
 /** What the descriptors' conditions read for this project. */
 const whenContext = (ctx: PlatformContext): WhenContext => ({
   capabilities: resolveCapabilities(ctx.config, ctx.plugins),
@@ -772,7 +797,7 @@ android {
   // The package of the generated R class, which the plugin sources import as
   // wearjs.app.R; the application id below is the app's identity.
   namespace = '${APP_PACKAGE}'
-  compileSdk = ${targetSdk}
+  compileSdk = ${compileSdkFor(targetSdk)}
 ${quickjs ? quickjsGradleAndroid : ''}
   defaultConfig {
     applicationId = '${applicationId}'
@@ -829,18 +854,19 @@ dependencies {
   // Splash screen showing the app icon on black (Wear OS quality WO-V15):
   // developer.android.com/training/wearables/apps/splash-screen
   implementation 'androidx.core:core-splashscreen:1.2.0'
-  implementation 'androidx.wear.compose:compose-material:1.4.0'
-  implementation 'androidx.wear.compose:compose-foundation:1.4.0'
+  // Compose for Wear OS, Material 3: developer.android.com/jetpack/androidx/releases/wear-compose
+  implementation 'androidx.wear.compose:compose-material3:${WEAR_COMPOSE_VERSION}'
+  implementation 'androidx.wear.compose:compose-foundation:${WEAR_COMPOSE_VERSION}'
   // AmbientLifecycleObserver, which tells the activity when the screen dims
   // and comes back on (display.alwaysOn):
   // developer.android.com/reference/androidx/wear/ambient/AmbientLifecycleObserver
   implementation 'androidx.wear:wear:1.4.0'
-  // The glyphs of icon nodes. compose-material 1.4.0 pulls this artifact (1.7.0)
-  // as a runtime-only dependency, so its Icons.* references do not compile
-  // without this line. The core set only (about 0.8 MB as an aar before
-  // the release build shrinks it); never the extended set:
+  // The glyphs of icon nodes. compose-material3 ${WEAR_COMPOSE_VERSION} pulls this artifact
+  // (1.7.8) as a runtime-only dependency, so its Icons.* references do not
+  // compile without this line. The core set only (about 0.8 MB as an aar
+  // before the release build shrinks it); never the extended set:
   // developer.android.com/jetpack/androidx/releases/compose-material
-  implementation 'androidx.compose.material:material-icons-core:1.7.0'
+  implementation 'androidx.compose.material:material-icons-core:1.7.8'
 ${quickjs ? '' : RHINO_DEPENDENCY}
 ${pluginDependencies(context)}  // Local JVM tests for the render-tree parser (no emulator needed).
   // org.json overrides the android.jar stub so JSONObject works off-device.
@@ -850,8 +876,8 @@ ${pluginDependencies(context)}  // Local JVM tests for the render-tree parser (n
   // On-device interaction test (gradle connectedDebugAndroidTest): drives a
   // real tap through Compose → bridge → the engine → JS and back.
   androidTestImplementation 'androidx.test.ext:junit:1.2.1'
-  androidTestImplementation 'androidx.compose.ui:ui-test-junit4:1.7.5'
-  debugImplementation 'androidx.compose.ui:ui-test-manifest:1.7.5'
+  androidTestImplementation 'androidx.compose.ui:ui-test-junit4:${COMPOSE_UI_VERSION}'
+  debugImplementation 'androidx.compose.ui:ui-test-manifest:${COMPOSE_UI_VERSION}'
 }
 
 ${releaseBundleCheckGradle}
@@ -949,7 +975,7 @@ android {
   // The application id is the watch app's: Play serves both under one
   // listing, and the Data Layer links the two apps by it.
   namespace = '${applicationId}.phone'
-  compileSdk = ${targetSdk}
+  compileSdk = ${compileSdkFor(targetSdk)}
 
   defaultConfig {
     applicationId = '${applicationId}'

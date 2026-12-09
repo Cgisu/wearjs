@@ -276,7 +276,8 @@ describe('Wear OS store readiness', () => {
   it('targets API 35 with AGP 9.5.3, Kotlin 2.5.0 and Gradle 9.8.1', () => {
     const dir = makeProject()
     const gradle = text(dir, 'wearos', 'app/build.gradle')
-    expect(gradle).toContain('compileSdk = 35')
+    // Compose for Wear OS 1.7.2 compiles against API 37; the target stays 35.
+    expect(gradle).toContain('compileSdk = 37')
     expect(gradle).toContain('targetSdk = 35')
     expect(gradle).toContain('versionCode = 1')
     expect(gradle).toContain("versionName = '1.0.0'")
@@ -302,7 +303,7 @@ describe('Wear OS store readiness', () => {
       c.wearos = { targetSdkVersion: 36, minSdkVersion: 33 }
     })
     const gradle = text(dir, 'wearos', 'app/build.gradle')
-    expect(gradle).toContain('compileSdk = 36')
+    expect(gradle).toContain('compileSdk = 37')
     expect(gradle).toContain('targetSdk = 36')
     expect(gradle).toContain('minSdk = 33')
     expect(gradle).toContain('versionCode = 9')
@@ -332,9 +333,9 @@ describe('Wear OS store readiness', () => {
     expect(screen).toContain('copy(textDirection = TextDirection.Content)')
     // Every theme the screen opens, the picker's surface included.
     expect(
-      screen.match(/MaterialTheme\(colors = [\w.()]+, typography = contentDirection\)/g),
+      screen.match(/MaterialTheme\(colorScheme = [\w.()]+, typography = contentDirection\)/g),
     ).toHaveLength(3)
-    expect(screen).not.toMatch(/MaterialTheme\(colors = [\w.()]+\) \{/)
+    expect(screen).not.toMatch(/MaterialTheme\(colorScheme = [\w.()]+\) \{/)
     expect(manifest).toContain('android:theme="@style/Theme.App.Starting"')
     const themes = text(dir, 'wearos', `${res}/values/themes.xml`)
     expect(themes).toContain('parent="Theme.SplashScreen"')

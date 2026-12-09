@@ -20,6 +20,7 @@ import { wearosEngine } from './engine-facts'
 import { normalizeAllowList } from './network-policy'
 import { DEFAULT_CAPABILITIES, resolveCapabilities } from './platforms/capabilities'
 import { getPlatformDefinition } from './platforms'
+import { compileSdkFor } from './platforms/wearos'
 import { workspacePlugins } from '../test/workspace-plugins'
 
 const schemaPath = path.join(__dirname, '..', 'schema', 'wear.config.schema.json')
@@ -194,7 +195,9 @@ describe('config spec defaults', () => {
     },
     'wearos.targetSdkVersion': () => {
       expect(gradle()).toContain(`targetSdk = ${def('wearos.targetSdkVersion')}`)
-      expect(gradle()).toContain(`compileSdk = ${def('wearos.targetSdkVersion')}`)
+      expect(gradle()).toContain(
+        `compileSdk = ${compileSdkFor(def('wearos.targetSdkVersion') as number)}`,
+      )
     },
     'wearos.engine': () => {
       expect(def('wearos.engine')).toBe('quickjs')

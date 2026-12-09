@@ -162,8 +162,8 @@ whose content people scroll through.
 `iconOnly: true` draws the glyph of `icon` without the label; the label
 stays the name VoiceOver and TalkBack read. It needs `icon`, and a renderer
 that does not know the icon draws the label. A button is drawn this way only
-with the prop, in a [row](#row) too. On Wear OS it is the round button of
-Wear Material; on watchOS a bordered button with the glyph.
+with the prop, in a [row](#row) too. On Wear OS it is the round icon button
+of Wear Material 3; on watchOS a bordered button with the glyph.
 
 ### progressRing
 
@@ -300,7 +300,7 @@ A row whose nodes do not fit on one line is drawn top to bottom, in the same ord
 
 On a round Wear OS screen a row narrows toward the top and the bottom of the screen as the curve does, while the list scrolls: its nodes move toward the middle, the space a spacer or an equal share leaves shrinks first, and nodes that still reach the edge are drawn smaller. Whether the row fits on one line does not change with its place on the screen.
 
-A row holds at most three nodes besides spacers: `text`, `metric`, `icon`, `image` with a `height`, `progressRing`, `button`, `spacer`, and a `stack` of `text`, `metric`, `icon`, `image` with a `height` and `progressRing`. Three buttons fit only when each has `iconOnly`; otherwise two. Inside a row a metric's value is drawn smaller, in the title2 style on watchOS and title1 on Wear OS, and an image is as wide as its picture at its height. A button in a row differs by platform: on watchOS it is a capsule that fills its share of the width when the row gives out equal shares; on Wear OS it keeps its own width, a compact chip with its label or a round button when drawn as its glyph, at the small size in a row of three nodes. A node a row cannot hold is reported once per screen and drawn as an `unsupported` placeholder, and a row of more than three nodes besides spacers is reported the same way and draws its first three and one placeholder for the rest. A row at the top of a screen is one row of the screen's list, with one identity across renders; a card or a stack can hold a row, a row cannot hold one.
+A row holds at most three nodes besides spacers: `text`, `metric`, `icon`, `image` with a `height`, `progressRing`, `button`, `spacer`, and a `stack` of `text`, `metric`, `icon`, `image` with a `height` and `progressRing`. Three buttons fit only when each has `iconOnly`; otherwise two. Inside a row a metric's value is drawn smaller, in the title2 style on watchOS and displaySmall on Wear OS, and an image is as wide as its picture at its height. A button in a row differs by platform: on watchOS it is a capsule that fills its share of the width when the row gives out equal shares; on Wear OS it keeps its own width, a compact button with its label or a round icon button when drawn as its glyph, at the small size in a row of three nodes. A node a row cannot hold is reported once per screen and drawn as an `unsupported` placeholder, and a row of more than three nodes besides spacers is reported the same way and draws its first three and one placeholder for the rest. A row at the top of a screen is one row of the screen's list, with one identity across renders; a card or a stack can hold a row, a row cannot hold one.
 
 ```js
 // run
@@ -469,7 +469,7 @@ Pick a number in a range. `value` is required and must lie between `min` (0 when
 - The values are `min` plus whole multiples of `step`. If the step does not divide the range, the last value is the last one below `max`: 0 to 1 by 0.3 ends at 0.9, and `max` cannot be reached. The Wear OS slider ends the same way.
 - The renderer sends the new value as decimal text (actions carry strings), computed from the step index and written with the decimals of `min` and `step`, so a step of 0.1 sends `0.3` and never `0.30000000000000004`. The app parses it strictly and snaps it to the grid before the handler runs. Text that is not a plain decimal (`NaN`, `1e3`, `0.5x`, an empty string) or a number outside the range is dropped, reported like any handler error, and the handler is not called.
 - `step` must be at least 0.000001 and at most `max` minus `min`; `min` must be below `max`.
-- On watchOS the control is the SwiftUI slider with its decrease and increase buttons; on Wear OS it is the Wear Material inline slider with a decrease and an increase button. The app does not attach crown or rotary handling of its own; what the system does with the crown while a control is focused is up to the platform.
+- On watchOS the control is the SwiftUI slider with its decrease and increase buttons; on Wear OS it is the Wear Material 3 slider with a decrease and an increase button. The app does not attach crown or rotary handling of its own; what the system does with the crown while a control is focused is up to the platform.
 - On an Apple Watch, a slider that has been tapped keeps the Digital Crown: turning the crown then changes that slider and does not scroll the screen. A drag that starts on a slider does not scroll either; a drag that starts on a label or on other content does. On a screen with several sliders, leave something else to drag, or put a slider on a screen of its own.
 
 ```js
@@ -577,7 +577,7 @@ One value chosen with the platform's picker. A picker takes one of these forms:
 One action is sent per choice, not one per value the user passes. The screen shows a field with the label and the value, and a tap opens the picker over the screen with a confirm button. Confirm sends the action, or none when the picker rests on the value the app holds. Closing the picker sends no action, and the screen under it stays the same screen.
 
 - **watchOS:** SwiftUI's wheel picker in a sheet, which its close button closes. The shell attaches no focus handling and no crown handler of its own to the wheel.
-- **Wear OS:** the Wear Material picker on a surface over the screen, which back or a swipe closes.
+- **Wear OS:** the Wear Material 3 picker on a surface over the screen, which back or a swipe closes.
 
 `wrap: true` says the values form a cycle, such as minutes or a compass. The Wear OS shell passes it to the picker as `repeatItems`, which repeats the values. The watchOS shell does not read it, and the node reference records the prop as Wear OS only.
 

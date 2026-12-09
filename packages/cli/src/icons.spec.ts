@@ -284,9 +284,9 @@ describe('generated projects', () => {
     }
   })
 
-  it('declares the core icon artifact at the version compose-material resolves, never the extended set', () => {
+  it('declares the core icon artifact at the version compose-material3 resolves, never the extended set', () => {
     const gradle = file('wearos', 'app/build.gradle')
-    expect(gradle).toContain("implementation 'androidx.compose.material:material-icons-core:1.7.0'")
+    expect(gradle).toContain("implementation 'androidx.compose.material:material-icons-core:1.7.8'")
     expect(gradle).not.toContain('material-icons-extended')
   })
 })

@@ -280,8 +280,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
  * Vector for a semantic icon name (a Material icon, or a path drawn for this project in WearIcons); null for a name this shell does not
  * know (a newer app on an older shell), which the caller shows as unsupported.
  * Every icon comes from androidx.compose.material:material-icons-core, which the
- * project declares itself: compose-material publishes it as a runtime-only
- * dependency (developer.android.com/jetpack/androidx/releases/compose-material).
+ * project declares itself: compose-material3 publishes it as a runtime-only
+ * dependency (developer.android.com/jetpack/androidx/releases/wear-compose).
  */
 internal fun iconVector(name: String?): ImageVector? = when (name) {
 ${kotlinIconCases}

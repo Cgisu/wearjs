@@ -21,7 +21,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.TimeSource
+import androidx.wear.compose.material3.TimeSource
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -234,18 +234,21 @@ private fun Watch(fontScale: Float, direction: LayoutDirection, content: @Compos
     LocalDensity provides Density(density, fontScale),
     LocalLayoutDirection provides direction,
   ) {
-    Box(
-      Modifier.fillMaxSize()
-        .then(if (round) Modifier.clip(CircleShape) else Modifier)
-        .background(Color.Black),
-    ) { content() }
+    // Black outside the circle as well: the image shows no frame of its own.
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+      Box(
+        Modifier.fillMaxSize()
+          .then(if (round) Modifier.clip(CircleShape) else Modifier)
+          .background(Color.Black),
+      ) { content() }
+    }
   }
 }
 
 /** A clock that always reads 10:08. */
 private object FixedTime : TimeSource {
-  override val currentTime: String
-    @Composable get() = "10:08"
+  @Composable
+  override fun currentTime(): String = "10:08"
 }
 
 /** A payload of the screen at depth 0 with [body], the nodes as JSON. */

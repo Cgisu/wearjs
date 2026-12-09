@@ -169,19 +169,20 @@ describe('Wear OS shell protocol', () => {
   })
 
   it('maps text roles to type styles and honours button roles', () => {
-    expect(screen).toContain('"title" -> MaterialTheme.typography.title3')
-    expect(screen).toContain('"caption" -> MaterialTheme.typography.caption1')
-    expect(screen).toContain('else -> MaterialTheme.typography.body1')
+    expect(screen).toContain('"title" -> MaterialTheme.typography.titleMedium')
+    expect(screen).toContain('"caption" -> MaterialTheme.typography.bodyMedium')
+    expect(screen).toContain('else -> MaterialTheme.typography.bodyLarge')
     expect(screen).toContain(
       'is BodyNode.Button -> ButtonNode(node, model, theme, renderId, place)',
     )
-    // A full-width chip outside a row, unless the button is drawn as its glyph alone.
+    // A full-width button outside a row, unless the button is drawn as its glyph alone.
     expect(screen).toContain(
-      '    else -> Chip(\n      onClick = { model.send(node.onTap, null, renderId) },',
+      '    else -> Button(\n      onClick = { model.send(node.onTap, null, renderId) },',
     )
-    expect(screen).toContain('"primary" -> ChipDefaults.primaryChipColors()')
-    expect(screen).toContain('backgroundColor = glanceColor("critical", theme)')
-    expect(screen).toContain('import androidx.wear.compose.material.ButtonDefaults')
+    expect(screen).toContain('"primary" -> ButtonDefaults.buttonColors()')
+    expect(screen).toContain('containerColor = glanceColor("critical", theme)')
+    expect(screen).toContain('import androidx.wear.compose.material3.ButtonDefaults')
+    expect(screen).not.toContain('import androidx.wear.compose.material.')
   })
 
   it('covers renderId and the version fallback in the parser tests', () => {

@@ -88,7 +88,7 @@ describe('Wear OS stack mirroring', () => {
     )
     expect(screen).toContain('backgroundKey = if (open != null) depth else depth - 1')
     expect(screen).toContain('contentKey = if (open != null) SurfaceKey(open.path) else depth')
-    expect(screen).toContain('hasBackground = open != null || depth > 0')
+    expect(screen).toContain('userSwipeEnabled = open != null || depth > 0,')
     expect(screen).toContain('model.levels.value.getOrNull(depth - 1)')
   })
 

@@ -71,6 +71,8 @@ describe('the screenshot tests of the Wear OS renderer', () => {
       "  id 'org.jetbrains.kotlin.plugin.compose'\n  id 'io.github.takahirom.roborazzi'\n",
     )
     expect(app).toContain('  testOptions {\n    unitTests {\n      includeAndroidResources = true')
+    // The curved text of the time reads a direct buffer's address on API 34.
+    expect(app).toContain("        jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED'\n")
     expect(app).toContain(
       `  testDebugImplementation 'org.robolectric:robolectric:${screenshots.ROBOLECTRIC_VERSION}'`,
     )
@@ -79,10 +81,10 @@ describe('the screenshot tests of the Wear OS renderer', () => {
     )
     // Only the debug unit tests, where ui-test-manifest declares the compose rule's activity.
     expect(app).not.toMatch(/^\s*testImplementation .*(roborazzi|robolectric)/m)
-    // Ten lines are added, and every line of the generated file stays, in its order.
+    // Thirteen lines are added, and every line of the generated file stays, in its order.
     const generatedLines = read('app/build.gradle').split('\n')
     const lines = app.split('\n')
-    expect(lines).toHaveLength(generatedLines.length + 10)
+    expect(lines).toHaveLength(generatedLines.length + 13)
     let at = 0
     for (const line of lines) if (line === generatedLines[at]) at += 1
     expect(at).toBe(generatedLines.length)

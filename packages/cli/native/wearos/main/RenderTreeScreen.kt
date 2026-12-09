@@ -2,7 +2,9 @@ package wearjs.shell
 
 import android.content.res.AssetManager
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -12,8 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.wear.compose.material.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -83,33 +82,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.material.Button
-import androidx.wear.compose.material.ButtonDefaults
-import androidx.wear.compose.material.Chip
-import androidx.wear.compose.material.CompactChip
-import androidx.wear.compose.material.InlineSlider
-import androidx.wear.compose.material.InlineSliderDefaults
-import androidx.wear.compose.material.ChipDefaults
-import androidx.wear.compose.material.ChipBorder
-import androidx.wear.compose.material.ChipColors
-import androidx.wear.compose.material.ButtonBorder
-import androidx.wear.compose.material.ButtonColors
-import androidx.wear.compose.material.TimeSource
-import androidx.wear.compose.material.TimeText
-import androidx.wear.compose.material.ToggleChipDefaults
-import androidx.wear.compose.material.CircularProgressIndicator
-import androidx.wear.compose.material.Colors
-import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Picker
-import androidx.wear.compose.material.PickerGroup
-import androidx.wear.compose.material.PickerGroupItem
-import androidx.wear.compose.material.PickerState
-import androidx.wear.compose.material.rememberPickerGroupState
-import androidx.wear.compose.material.SwipeToDismissBox
-import androidx.wear.compose.material.Text
-import androidx.wear.compose.material.ToggleChip
-import androidx.wear.compose.material.scrollAway
-import androidx.wear.compose.material.Typography
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonColors
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CircularProgressIndicator
+import androidx.wear.compose.material3.ColorScheme
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButton
+import androidx.wear.compose.material3.IconButtonColors
+import androidx.wear.compose.material3.IconButtonDefaults
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Picker
+import androidx.wear.compose.material3.PickerGroup
+import androidx.wear.compose.material3.PickerState
+import androidx.wear.compose.material3.ProgressIndicatorDefaults
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.Slider
+import androidx.wear.compose.material3.SliderDefaults
+import androidx.wear.compose.material3.SwipeToDismissBox
+import androidx.wear.compose.material3.SwitchButton
+import androidx.wear.compose.material3.SwitchButtonColors
+import androidx.wear.compose.material3.SwitchButtonDefaults
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeSource
+import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.material3.Typography
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import kotlin.math.ceil
@@ -118,22 +118,63 @@ import kotlin.math.roundToInt
 // Brand palette — the single green accent shared with the wear.js site.
 private val BrandGreen = Color(0xFF4DF08C)
 private val BrandGreenOn = Color(0xFF04120A)
-private val BrandSurface = Color(0xFF16181C)
 private val BrandMuted = Color(0xFF9A9AA2)
+private val BrandText = Color(0xFFEDEDF0)
+private val BrandCritical = Color(0xFFF0645A)
 
-private val wearColors = Colors(
+/**
+ * The shell's colour scheme (Wear Material 3 ColorScheme,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/ColorScheme):
+ * every role is set, on black, with the brand green as the primary, so no
+ * colour of the library's baseline scheme is drawn beside the brand's. The
+ * scheme is fixed: the app's theme names no dynamic colour.
+ */
+private val wearColors = ColorScheme(
   primary = BrandGreen,
+  primaryDim = Color(0xFF3CC873),
+  primaryContainer = Color(0xFF0E4A28),
   onPrimary = BrandGreenOn,
-  surface = BrandSurface,
-  onSurface = Color(0xFFEDEDF0),
+  onPrimaryContainer = Color(0xFFC9FADB),
+  secondary = Color(0xFFBFD8C8),
+  secondaryDim = Color(0xFFA2BBAB),
+  secondaryContainer = Color(0xFF26352C),
+  onSecondary = Color(0xFF0B1A11),
+  onSecondaryContainer = Color(0xFFDCEEE2),
+  tertiary = Color(0xFF9CD3E2),
+  tertiaryDim = Color(0xFF80B6C5),
+  tertiaryContainer = Color(0xFF1D4550),
+  onTertiary = Color(0xFF04161B),
+  onTertiaryContainer = Color(0xFFD3F0F7),
+  surfaceContainerLow = Color(0xFF111214),
+  surfaceContainer = Color(0xFF1C1E22),
+  surfaceContainerHigh = Color(0xFF2A2C31),
+  onSurface = BrandText,
   onSurfaceVariant = BrandMuted,
+  outline = Color(0xFF6E6E76),
+  outlineVariant = Color(0xFF3A3B40),
   background = Color.Black,
-  onBackground = Color(0xFFEDEDF0),
+  onBackground = BrandText,
+  error = BrandCritical,
+  errorDim = Color(0xFFC8524A),
+  errorContainer = Color(0xFF5C1F1A),
+  onError = Color(0xFF1A0504),
+  onErrorContainer = Color(0xFFFBD9D6),
 )
 
-/** The shell's colours with the app's accent, when it sets one, as the brand primary. */
-private fun themedColors(theme: Map<String, String>): Colors =
-  themeColor(theme, "accent")?.let { wearColors.copy(primary = it) } ?: wearColors
+/**
+ * The shell's colours with the app's accent, when it sets one, as the brand
+ * primary: the primary roles are taken from it, so a filled button, a switch
+ * and a slider draw the accent.
+ */
+private fun themedColors(theme: Map<String, String>): ColorScheme =
+  themeColor(theme, "accent")?.let { accent ->
+    wearColors.copy(
+      primary = accent,
+      primaryDim = lerp(accent, Color.Black, 0.2f),
+      primaryContainer = lerp(accent, Color.Black, 0.7f),
+      onPrimaryContainer = lerp(accent, Color.White, 0.8f),
+    )
+  } ?: wearColors
 
 /**
  * The dimmed screen of the always-on display, or null while the screen is on.
@@ -155,47 +196,73 @@ private fun dimmedOutline(dimmed: WearDimmed): Color =
   if (dimmed.lowBit) Color.White else Color(0xFF6E6E76)
 
 /**
- * The shell's colours while dimmed: a black background and surface, at
- * least 85% of the screen black as the Wear OS guidance asks, and the
+ * The shell's colours while dimmed: a black background and black surfaces,
+ * at least 85% of the screen black as the Wear OS guidance asks, and the
  * accent toned down.
  */
-private fun dimmedColors(colors: Colors, dimmed: WearDimmed): Colors = colors.copy(
+private fun dimmedColors(colors: ColorScheme, dimmed: WearDimmed): ColorScheme = colors.copy(
   primary = dimmedTone(colors.primary, dimmed),
-  surface = Color.Black,
+  primaryDim = dimmedTone(colors.primaryDim, dimmed),
+  surfaceContainerLow = Color.Black,
+  surfaceContainer = Color.Black,
+  surfaceContainerHigh = Color.Black,
   background = Color.Black,
   onSurfaceVariant = if (dimmed.lowBit) Color.White else colors.onSurfaceVariant,
 )
 
-/** A chip's colours: as given while the screen is on, an outline on black while it is dimmed. */
+/** The content of an outlined control while dimmed: its outline's colour, or the text colour. */
 @Composable
-private fun chipColorsFor(normal: ChipColors, outline: Color?): ChipColors {
+private fun dimmedContent(outline: Color?, dimmed: WearDimmed): Color =
+  outline ?: if (dimmed.lowBit) Color.White else MaterialTheme.colorScheme.onBackground
+
+/** A button's colours: as given while the screen is on, an outline on black while it is dimmed. */
+@Composable
+private fun buttonColorsFor(normal: ButtonColors, outline: Color?): ButtonColors {
   val dimmed = LocalDimmed.current ?: return normal
-  return ChipDefaults.outlinedChipColors(
-    contentColor = outline ?: if (dimmed.lowBit) Color.White else MaterialTheme.colors.onBackground,
+  val content = dimmedContent(outline, dimmed)
+  return ButtonDefaults.outlinedButtonColors(
+    contentColor = content,
+    secondaryContentColor = content,
+    iconColor = content,
   )
 }
 
-/** A chip's border: none while the screen is on, a thin outline while it is dimmed. */
+/** A button's border: none while the screen is on, a thin outline while it is dimmed. */
 @Composable
-private fun chipBorderFor(outline: Color?): ChipBorder {
-  val dimmed = LocalDimmed.current ?: return ChipDefaults.chipBorder()
-  return ChipDefaults.outlinedChipBorder(borderColor = outline ?: dimmedOutline(dimmed))
+private fun buttonBorderFor(outline: Color?): BorderStroke? {
+  val dimmed = LocalDimmed.current ?: return null
+  return ButtonDefaults.outlinedButtonBorder(enabled = true, borderColor = outline ?: dimmedOutline(dimmed))
 }
 
 /** A round button's colours: as given while the screen is on, an outline on black while it is dimmed. */
 @Composable
-private fun buttonColorsFor(normal: ButtonColors, outline: Color?): ButtonColors {
+private fun iconButtonColorsFor(normal: IconButtonColors, outline: Color?): IconButtonColors {
   val dimmed = LocalDimmed.current ?: return normal
-  return ButtonDefaults.outlinedButtonColors(
-    contentColor = outline ?: if (dimmed.lowBit) Color.White else MaterialTheme.colors.onBackground,
-  )
+  return IconButtonDefaults.outlinedIconButtonColors(contentColor = dimmedContent(outline, dimmed))
 }
 
-/** A round button's border: none while the screen is on, a thin outline while it is dimmed. */
+/**
+ * A switch button's colours: the library's while the screen is on; while
+ * dimmed a black button whose switch is an outline, in the accent when on.
+ */
 @Composable
-private fun buttonBorderFor(outline: Color?): ButtonBorder {
-  val dimmed = LocalDimmed.current ?: return ButtonDefaults.buttonBorder()
-  return ButtonDefaults.outlinedButtonBorder(borderColor = outline ?: dimmedOutline(dimmed))
+private fun switchColorsFor(): SwitchButtonColors {
+  val dimmed = LocalDimmed.current ?: return SwitchButtonDefaults.switchButtonColors()
+  val content = dimmedContent(null, dimmed)
+  val on = MaterialTheme.colorScheme.primary
+  return SwitchButtonDefaults.switchButtonColors(
+    checkedContainerColor = Color.Black,
+    checkedContentColor = content,
+    checkedThumbColor = on,
+    checkedThumbIconColor = Color.Black,
+    checkedTrackColor = Color.Black,
+    checkedTrackBorderColor = on,
+    uncheckedContainerColor = Color.Black,
+    uncheckedContentColor = content,
+    uncheckedThumbColor = dimmedOutline(dimmed),
+    uncheckedTrackColor = Color.Black,
+    uncheckedTrackBorderColor = dimmedOutline(dimmed),
+  )
 }
 
 /**
@@ -322,7 +389,7 @@ private fun BundledImage(node: BodyNode.Image, inRow: Boolean = false) {
     // Same treatment as a node this shell cannot draw, with the file name.
     Text(
       text = "unsupported: image " + node.src.substringAfterLast('/'),
-      style = MaterialTheme.typography.caption3,
+      style = MaterialTheme.typography.bodyExtraSmall,
     )
     return
   }
@@ -351,9 +418,26 @@ private fun BundledImage(node: BodyNode.Image, inRow: Boolean = false) {
   )
 }
 
-/** Renders the @wearjs/ui render tree with Wear OS idioms. */
+/**
+ * Renders the @wearjs/ui render tree with Wear OS idioms, in Wear Material 3
+ * (androidx.wear.compose:compose-material3): one AppScaffold for the
+ * activity, as the migration guide asks
+ * (developer.android.com/training/wearables/compose/migrate-to-material3),
+ * and a ScreenScaffold per screen ([DimmableScreen]). The scaffold's own time
+ * is left empty and the renderer draws the time itself ([ScreenTime]): the
+ * scaffold shows the time again once a scrolled list is idle, over the
+ * content that has moved under it, and its time has no dimmed form.
+ */
 @Composable
 fun RenderTreeScreen(model: RenderModel) {
+  MaterialTheme(colorScheme = wearColors, typography = contentDirection) {
+    AppScaffold(timeText = {}) { RenderTreeContent(model) }
+  }
+}
+
+/** The screen of [RenderTreeScreen] inside the theme and the app scaffold. */
+@Composable
+private fun RenderTreeContent(model: RenderModel) {
   val context = LocalContext.current
   val debuggable =
     (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -368,7 +452,7 @@ fun RenderTreeScreen(model: RenderModel) {
   if (payload == null) {
     // Until the script's first render, as the watchOS shell does.
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-      CircularProgressIndicator(indicatorColor = MaterialTheme.colors.primary)
+      CircularProgressIndicator()
       ScreenTime(TIME_TAG)
     }
     return
@@ -426,19 +510,19 @@ private fun ScreenTime(tag: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Scrolls the time away as the list's content reaches under it, the way
- * Modifier.scrollAway moves a TimeText: up and out of view, fading, as the
- * first item goes above the list's top padding, and gone while the first item
- * is off the screen. scrollAway follows one item from a fixed offset to the
- * centre of the list; this follows the top edge of the first item as
+ * Scrolls the time away as the list's content reaches under it: up and out
+ * of view, fading, as the first item goes above the list's top padding, and
+ * gone while the first item is off the screen. The scroll-away of Wear
+ * Material 3 follows one item from a fixed offset and brings the time back
+ * once the list is idle; this follows the top edge of the first item as
  * [StartClear] measures it, where every screen starts whether that item is
  * short or tall, so the time is whole at the start and never covers content.
  * Read while drawing: scrolling does not compose the screen again.
  */
 private fun Modifier.scrollAwayWith(list: LevelList): Modifier = graphicsLayer {
   val items = list.state.layoutInfo.visibleItemsInfo
-  val listTop = list.start.listTop.value
-  val firstTop = list.start.firstTop.value
+  val listTop = list.start.listTop()
+  val firstTop = list.start.firstTop()
   val band = ListTopPadding.toPx()
   val under = when {
     // Before the list is placed, and in an empty list, nothing is under it.
@@ -450,6 +534,19 @@ private fun Modifier.scrollAwayWith(list: LevelList): Modifier = graphicsLayer {
     else -> listTop + band - firstTop
   }
   val progress = (under / band).coerceIn(0f, 1f)
+  translationY = -band * progress
+  alpha = 1f - progress
+}
+
+/**
+ * The same for a column scrolled by [scroll]: up and out of view, fading, as
+ * the column scrolls by the list's top padding. Wear Material 3 has a
+ * scroll-away only for its scaffold, which shows the time again once the
+ * column is idle.
+ */
+private fun Modifier.scrollAwayWith(scroll: ScrollState): Modifier = graphicsLayer {
+  val band = ListTopPadding.toPx()
+  val progress = (scroll.value / band).coerceIn(0f, 1f)
   translationY = -band * progress
   alpha = 1f - progress
 }
@@ -493,12 +590,14 @@ private fun DimmableScreen(
   // the background, under the key it has as content, so the swipe closes the
   // surface and shows the same level. The keys tell the box which slot holds
   // which, so remembered state moves with the screen
-  // (developer.android.com/reference/kotlin/androidx/wear/compose/material/SwipeToDismissBox.composable).
+  // (developer.android.com/reference/kotlin/androidx/wear/compose/material3/SwipeToDismissBox.composable).
+  // Without a level below and a surface there is nothing to swipe to: the
+  // swipe is off, and the box composes a background only while it is swiped.
   SwipeToDismissBox(
     onDismissed = { if (open != null) model.closeSurface() else model.send("__back") },
     backgroundKey = if (open != null) depth else depth - 1,
     contentKey = if (open != null) SurfaceKey(open.path) else depth,
-    hasBackground = open != null || depth > 0,
+    userSwipeEnabled = open != null || depth > 0,
   ) { isBackground ->
     if (open != null && !isBackground) {
       RenderSurface(open, payload, model)
@@ -513,8 +612,20 @@ private fun DimmableScreen(
         snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
           .collect { model.scroll.record(level, it) }
       }
-      // The screen under an open surface is not the one tests address.
-      RenderScreenList(screen, model, list, tagged = !isBackground && open == null)
+      // The screen scaffold of the level, with the list's scroll indicator,
+      // which it shows while the list scrolls; none while dimmed. Its time
+      // is the app scaffold's, which is empty ([RenderTreeScreen]).
+      ScreenScaffold(
+        scrollState = listState,
+        scrollIndicator = if (LocalDimmed.current == null) {
+          { ScrollIndicator(listState) }
+        } else {
+          null
+        },
+      ) {
+        // The screen under an open surface is not the one tests address.
+        RenderScreenList(screen, model, list, tagged = !isBackground && open == null)
+      }
     }
   }
 }
@@ -540,7 +651,7 @@ private val LocalNodePath = staticCompositionLocalOf { emptyList<String>() }
 private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: RenderModel) {
   BackHandler { model.closeSurface() }
   val node = RenderModel.nodeAt(payload.body, open.path)
-  MaterialTheme(colors = themedColors(payload.theme), typography = contentDirection) {
+  MaterialTheme(colorScheme = themedColors(payload.theme), typography = contentDirection) {
     if (node is BodyNode.Picker && RenderModel.opensSurface(node)) {
       PickerSurface(node, open, payload.renderId, model)
     } else if (node is BodyNode.PickerGroup && RenderModel.opensSurface(node)) {
@@ -552,19 +663,19 @@ private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: Rend
 }
 
 /**
- * The field of a picker in the screen: a full-width Chip with the label and,
- * as its secondary label, the value the payload holds. A tap opens the
- * picker's surface. A picker without values cannot be opened.
+ * The field of a picker in the screen: a full-width filled tonal Button with
+ * the label and, as its secondary label, the value the payload holds. A tap
+ * opens the picker's surface. A picker without values cannot be opened.
  */
 @Composable
 private fun PickerField(node: BodyNode.Picker, model: RenderModel) {
   val column = PickerColumn.of(node)
   val path = LocalNodePath.current
   val shown = if (column.count == 0) "" else column.text(column.indexOf(node.value) ?: 0)
-  Chip(
+  Button(
     onClick = { model.openSurface(path) },
     enabled = column.count > 0,
-    colors = ChipDefaults.secondaryChipColors(),
+    colors = ButtonDefaults.filledTonalButtonColors(),
     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
     label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     secondaryLabel = { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -585,7 +696,7 @@ private fun rememberSurfacePickerState(open: OpenSurface, node: BodyNode.Picker,
   var shownColumn by remember(open) { mutableStateOf(column) }
   LaunchedEffect(column) {
     if (column != shownColumn) {
-      val held = shownColumn.value(state.selectedOption.coerceIn(0, shownColumn.count - 1))
+      val held = shownColumn.value(state.selectedOptionIndex.coerceIn(0, shownColumn.count - 1))
       if (state.numberOfOptions != column.count) state.numberOfOptions = column.count
       state.scrollToOption(column.indexOf(held) ?: 0)
       shownColumn = column
@@ -595,22 +706,22 @@ private fun rememberSurfacePickerState(open: OpenSurface, node: BodyNode.Picker,
 }
 
 /**
- * The field of a picker group in the screen: a full-width Chip with the
- * group's label and, as its secondary label, the value each picker shows,
- * with the separator between them (a picker without values keeps its place
- * empty). A tap opens the group's surface with the first picker selected.
- * Under the Chip, each child the group cannot hold is drawn as unsupported,
- * as on watchOS and in the preview.
+ * The field of a picker group in the screen: a full-width filled tonal Button
+ * with the group's label and, as its secondary label, the value each picker
+ * shows, with the separator between them (a picker without values keeps its
+ * place empty). A tap opens the group's surface with the first picker
+ * selected. Under the Button, each child the group cannot hold is drawn as
+ * unsupported, as on watchOS and in the preview.
  */
 @Composable
 private fun PickerGroupField(node: BodyNode.PickerGroup, model: RenderModel) {
   val path = LocalNodePath.current
   val pickers = RenderModel.groupPickers(node)
   Column(modifier = Modifier.fillMaxWidth()) {
-    Chip(
+    Button(
       onClick = { model.openSurface(path) },
       enabled = pickers.isNotEmpty(),
-      colors = ChipDefaults.secondaryChipColors(),
+      colors = ButtonDefaults.filledTonalButtonColors(),
       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).testTag("wear-picker:" + node.label),
       label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
       secondaryLabel = {
@@ -618,22 +729,21 @@ private fun PickerGroupField(node: BodyNode.PickerGroup, model: RenderModel) {
       },
     )
     RenderModel.groupUnsupported(node).forEach { type ->
-      Text(text = "unsupported: " + type, style = MaterialTheme.typography.caption3)
+      Text(text = "unsupported: " + type, style = MaterialTheme.typography.bodyExtraSmall)
     }
   }
 }
 
 /**
- * The surface of an open picker group: its label, the Wear Material
- * PickerGroup (androidx.wear.compose:compose-material 1.4.0) with one item
- * per picker and the separator between them, and a confirm button
- * (PickerGroup,
- * developer.android.com/reference/kotlin/androidx/wear/compose/material/PickerGroup.composable).
- * The surface opens with the first picker selected and the row of pickers
- * centred on the screen, laid out as a single picker's surface is. Confirm
- * sends one action for each picker whose resting value is not the payload's,
- * with the handlers and render of the latest payload of the level, and closes
- * the surface.
+ * The surface of an open picker group: its label, the Wear Material 3
+ * PickerGroup (androidx.wear.compose:compose-material3) with one item per
+ * picker and the separator between them, and a confirm button (PickerGroup,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/PickerGroup.composable).
+ * The surface holds which picker is selected; it opens with the first
+ * one selected and the row of pickers centred on the screen, laid out as a
+ * single picker's surface is. Confirm sends one action for each picker whose
+ * resting value is not the payload's, with the handlers and render of the
+ * latest payload of the level, and closes the surface.
  */
 @Composable
 private fun PickerGroupSurface(node: BodyNode.PickerGroup, open: OpenSurface, renderId: Int, model: RenderModel) {
@@ -642,64 +752,71 @@ private fun PickerGroupSurface(node: BodyNode.PickerGroup, open: OpenSurface, re
   val states = pickers.mapIndexed { index, (identity, picker) ->
     key(identity) { rememberSurfacePickerState(open, picker, columns[index]) }
   }
-  val groupState = rememberPickerGroupState()
-  val text = node.separator
-  val separator: (@Composable (Int) -> Unit)? = if (text == null) {
-    null
-  } else {
-    { _ -> Text(text, style = MaterialTheme.typography.display3, color = MaterialTheme.colors.onBackground) }
-  }
+  var selected by remember(open) { mutableIntStateOf(0) }
+  val chosen = selected.coerceIn(0, maxOf(0, states.size - 1))
+  val separator = node.separator
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
-    modifier = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
+    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
   ) {
     Text(
       text = node.label,
-      style = MaterialTheme.typography.caption1,
-      color = MaterialTheme.colors.onSurfaceVariant,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
     )
     PickerGroup(
-      *pickers.mapIndexed { index, (_, picker) ->
-        PickerGroupItem(
-          pickerState = states[index],
-          contentDescription = picker.label,
-          option = { optionIndex, _ ->
-            Text(
-              text = columns[index].text(optionIndex.coerceIn(0, columns[index].count - 1)),
-              style = MaterialTheme.typography.display3,
-              color = MaterialTheme.colors.onBackground,
-              maxLines = 1,
-            )
-          },
-        )
-      }.toTypedArray(),
-      pickerGroupState = groupState,
+      selectedPickerState = states.getOrNull(chosen),
       // The whole row centred, not the selected picker: the shell's choice for
       // a group of at most three short pickers.
       autoCenter = false,
-      separator = separator,
       modifier = Modifier
         .fillMaxWidth()
         .height(SurfacePickerHeight)
         .clipToBounds()
         .testTag("wear-picker-surface:" + node.label),
-    )
+    ) {
+      pickers.forEachIndexed { index, (identity, picker) ->
+        key(identity) {
+          if (index > 0 && separator != null) {
+            Text(
+              separator,
+              style = MaterialTheme.typography.displayMedium,
+              color = MaterialTheme.colorScheme.onBackground,
+            )
+          }
+          PickerGroupItem(
+            pickerState = states[index],
+            selected = index == chosen,
+            onSelected = { selected = index },
+            contentDescription = { picker.label },
+            option = { optionIndex, _ ->
+              Text(
+                text = columns[index].text(optionIndex.coerceIn(0, columns[index].count - 1)),
+                style = MaterialTheme.typography.displayMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+              )
+            },
+          )
+        }
+      }
+    }
     Spacer(Modifier.height(4.dp))
-    Button(
+    IconButton(
       onClick = {
         pickers.forEachIndexed { index, (_, picker) ->
-          columns[index].sends(states[index].selectedOption, picker.value)?.let {
+          columns[index].sends(states[index].selectedOptionIndex, picker.value)?.let {
             model.send(picker.onChange, it, renderId)
           }
         }
         model.closeSurface()
       },
-      colors = ButtonDefaults.primaryButtonColors(),
-      modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
+      colors = IconButtonDefaults.filledIconButtonColors(),
+      modifier = Modifier.size(IconButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
     ) {
       iconVector("check")?.let { GlyphIcon(it, "check", null, InlineIconSize, decorative = true) }
     }
@@ -715,18 +832,18 @@ private fun PickerGroupSurface(node: BodyNode.PickerGroup, open: OpenSurface, re
 private val SurfacePickerHeight = 92.dp
 
 /**
- * The surface of an open picker: its label, the Wear Material Picker
- * (androidx.wear.compose:compose-material 1.4.0) over the indices of its
- * values, and a confirm button (Picker,
- * developer.android.com/reference/kotlin/androidx/wear/compose/material/package-summary).
+ * The surface of an open picker: its label, the Wear Material 3 Picker
+ * (androidx.wear.compose:compose-material3) over the indices of its values,
+ * and a confirm button (Picker,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/Picker.composable).
  * The picker's state is made once per opening and is not saved, so a payload
  * that arrives while the surface is open leaves the picker where the user
  * has it; when the values change, it keeps the chosen value by id or by
- * number. `wrap` sets `repeatItems`
- * (developer.android.com/reference/kotlin/androidx/wear/compose/material/PickerState).
- * The shell adds no rotary handler of its own; the on-device test turns the
- * picker by rotary input. The swipe box leaves the screen under the surface
- * out of composition. The
+ * number. `wrap` sets `shouldRepeatOptions`
+ * (developer.android.com/reference/kotlin/androidx/wear/compose/material3/PickerState).
+ * The shell adds no rotary handler of its own: the picker's default turns it
+ * by rotary input with snapping, and the on-device test turns it so. The
+ * swipe box leaves the screen under the surface out of composition. The
  * confirm button sends one action when the resting value is not the
  * payload's, with the handler and render of the latest payload of the level,
  * and closes the surface.
@@ -738,19 +855,19 @@ private fun PickerSurface(node: BodyNode.Picker, open: OpenSurface, renderId: In
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
-    modifier = Modifier.fillMaxSize().background(MaterialTheme.colors.background),
+    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
   ) {
     Text(
       text = node.label,
-      style = MaterialTheme.typography.caption1,
-      color = MaterialTheme.colors.onSurfaceVariant,
+      style = MaterialTheme.typography.bodyMedium,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp),
     )
     Picker(
       state = state,
-      contentDescription = node.label,
+      contentDescription = { node.label },
       modifier = Modifier
         .fillMaxWidth()
         .height(SurfacePickerHeight)
@@ -759,20 +876,24 @@ private fun PickerSurface(node: BodyNode.Picker, open: OpenSurface, renderId: In
     ) { optionIndex ->
       Text(
         text = column.text(optionIndex.coerceIn(0, column.count - 1)),
-        style = if (column.options == null) MaterialTheme.typography.display2 else MaterialTheme.typography.title1,
-        color = MaterialTheme.colors.onBackground,
+        style = if (column.options == null) {
+          MaterialTheme.typography.displayMedium
+        } else {
+          MaterialTheme.typography.displaySmall
+        },
+        color = MaterialTheme.colorScheme.onBackground,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
     Spacer(Modifier.height(4.dp))
-    Button(
+    IconButton(
       onClick = {
-        column.sends(state.selectedOption, node.value)?.let { model.send(node.onChange, it, renderId) }
+        column.sends(state.selectedOptionIndex, node.value)?.let { model.send(node.onChange, it, renderId) }
         model.closeSurface()
       },
-      colors = ButtonDefaults.primaryButtonColors(),
-      modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
+      colors = IconButtonDefaults.filledIconButtonColors(),
+      modifier = Modifier.size(IconButtonDefaults.SmallButtonSize).testTag("wear-picker-confirm"),
     ) {
       iconVector("check")?.let { GlyphIcon(it, "check", null, InlineIconSize, decorative = true) }
     }
@@ -784,14 +905,30 @@ private fun PickerSurface(node: BodyNode.Picker, open: OpenSurface, renderId: In
  * text does: on a right-to-left screen an English string keeps its order while
  * the layout mirrors, and an Arabic or Hebrew string reads right to left on a
  * left-to-right screen. Text without a strong character follows the layout.
+ * Every style of the Wear Material 3 Typography but the curved ones of the
+ * time, which draws no words.
  */
 private val contentDirection: Typography = Typography().let { t ->
   fun TextStyle.byContent() = copy(textDirection = TextDirection.Content)
   t.copy(
-    t.display1.byContent(), t.display2.byContent(), t.display3.byContent(),
-    t.title1.byContent(), t.title2.byContent(), t.title3.byContent(),
-    t.body1.byContent(), t.body2.byContent(), t.button.byContent(),
-    t.caption1.byContent(), t.caption2.byContent(), t.caption3.byContent(),
+    displayLarge = t.displayLarge.byContent(),
+    displayMedium = t.displayMedium.byContent(),
+    displaySmall = t.displaySmall.byContent(),
+    titleLarge = t.titleLarge.byContent(),
+    titleMedium = t.titleMedium.byContent(),
+    titleSmall = t.titleSmall.byContent(),
+    labelLarge = t.labelLarge.byContent(),
+    labelMedium = t.labelMedium.byContent(),
+    labelSmall = t.labelSmall.byContent(),
+    bodyLarge = t.bodyLarge.byContent(),
+    bodyMedium = t.bodyMedium.byContent(),
+    bodySmall = t.bodySmall.byContent(),
+    bodyExtraSmall = t.bodyExtraSmall.byContent(),
+    numeralExtraLarge = t.numeralExtraLarge.byContent(),
+    numeralLarge = t.numeralLarge.byContent(),
+    numeralMedium = t.numeralMedium.byContent(),
+    numeralSmall = t.numeralSmall.byContent(),
+    numeralExtraSmall = t.numeralExtraSmall.byContent(),
   )
 }
 
@@ -804,7 +941,9 @@ private val contentDirection: Typography = Typography().let { t ->
 private fun MismatchScreen(text: String) {
   val scroll = rememberScrollState()
   Box(Modifier.fillMaxSize()) {
-    MaterialTheme(colors = wearColors, typography = contentDirection) {
+    // A screen scaffold with the column's scroll indicator; the time is the
+    // renderer's, as on every screen ([RenderTreeScreen]).
+    ScreenScaffold(scrollState = scroll) {
       // A column that starts at the top, not a list that centres its one item:
       // the first line of a long sentence stays in view. The padding keeps that
       // line inside a round screen, below the time; a short text sits in the middle.
@@ -820,13 +959,13 @@ private fun MismatchScreen(text: String) {
         Text(
           text = text,
           textAlign = TextAlign.Center,
-          color = MaterialTheme.colors.onBackground,
+          color = MaterialTheme.colorScheme.onBackground,
           modifier = Modifier.fillMaxWidth(),
         )
       }
     }
-    // Scrolls away with the column (Modifier.scrollAway of a ScrollState).
-    ScreenTime(TIME_TAG, Modifier.scrollAway(scroll))
+    // Scrolls away with the column.
+    ScreenTime(TIME_TAG, Modifier.scrollAwayWith(scroll))
   }
 }
 
@@ -863,11 +1002,11 @@ private fun RenderScreenList(
   val start = list.start
   val topPadding = with(LocalDensity.current) { ListTopPadding.toPx() }
   LaunchedEffect(listState) { start.settle(listState, topPadding) }
-  MaterialTheme(colors = colors, typography = contentDirection) {
+  MaterialTheme(colorScheme = colors, typography = contentDirection) {
     ScalingLazyColumn(
       state = listState,
       modifier = (if (tagged) Modifier.testTag("wearRenderTree") else Modifier)
-        .onGloballyPositioned { start.listTop.value = it.positionInWindow().y }
+        .onGloballyPositioned { start.placeList(it) }
         .graphicsLayer { alpha = if (start.settled.value) 1f else 0f },
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(horizontal = sideMargin, vertical = ListTopPadding),
@@ -875,7 +1014,7 @@ private fun RenderScreenList(
       rows.forEachIndexed { index, row ->
         item(key = row.identity) {
           val first = if (index == 0) {
-            Modifier.onGloballyPositioned { start.firstTop.value = it.positionInWindow().y }
+            Modifier.onGloballyPositioned { start.placeFirst(it) }
           } else {
             Modifier
           }
@@ -883,8 +1022,8 @@ private fun RenderScreenList(
           when (row) {
             is ScreenRow.Title -> Text(
               text = row.text,
-              style = MaterialTheme.typography.title2,
-              color = MaterialTheme.colors.onBackground,
+              style = MaterialTheme.typography.titleLarge,
+              color = MaterialTheme.colorScheme.onBackground,
               textAlign = TextAlign.Center,
               modifier = Modifier
                 .padding(start = titleMargin, end = titleMargin, bottom = 6.dp)
@@ -925,11 +1064,37 @@ private val ListTopPadding = 26.dp
  * The list draws an item near its edge smaller, and the first item grows back
  * as it moves down, so one scroll can leave it a few pixels above the
  * padding: the item is measured again after each scroll, up to [PASSES] times.
+ *
+ * The tops are read from the coordinates when they are asked for, not kept
+ * from the placement callbacks: the callbacks can arrive a frame after the
+ * list has laid its items out and moved them (the list moves an item by its
+ * graphics layer), and a top kept from them can be the one before the list's
+ * first scroll.
  */
 private class StartClear(private val fresh: Boolean) {
-  /** The top of the list and of its first item in the window, once placed. */
-  val listTop = mutableStateOf<Float?>(null)
-  val firstTop = mutableStateOf<Float?>(null)
+  /** The list and its first item, once placed; counted, so a placement is a change to wait for. */
+  private var list: LayoutCoordinates? = null
+  private var first: LayoutCoordinates? = null
+  private val placements = mutableIntStateOf(0)
+
+  fun placeList(coordinates: LayoutCoordinates) {
+    list = coordinates
+    placements.intValue++
+  }
+
+  fun placeFirst(coordinates: LayoutCoordinates) {
+    first = coordinates
+    placements.intValue++
+  }
+
+  /**
+   * The top of the list in the window, or null before it is placed. A reader
+   * in a snapshot reads again at each placement.
+   */
+  fun listTop(): Float? = placements.intValue.let { list }?.takeIf { it.isAttached }?.positionInWindow()?.y
+
+  /** The top of the list's first item in the window, or null while it is not placed. */
+  fun firstTop(): Float? = placements.intValue.let { first }?.takeIf { it.isAttached }?.positionInWindow()?.y
 
   /** False until the start is settled: the list is not drawn before. */
   val settled = mutableStateOf(!fresh)
@@ -940,8 +1105,8 @@ private class StartClear(private val fresh: Boolean) {
       // How far the first item reaches above the padding; 0 when it is not drawn.
       val above = snapshotFlow {
         val items = listState.layoutInfo.visibleItemsInfo
-        val list = listTop.value
-        val first = firstTop.value
+        val list = listTop()
+        val first = firstTop()
         when {
           items.isEmpty() || list == null -> null
           items.none { it.index == 0 } -> 0f
@@ -967,7 +1132,7 @@ private class StartClear(private val fresh: Boolean) {
   }
 }
 
-/** One entry of a list node: a full-width chip with an optional detail line. */
+/** One entry of a list node: a full-width filled tonal Button with an optional detail line. */
 @Composable
 private fun ListEntryChip(
   node: BodyNode.ListView,
@@ -976,10 +1141,10 @@ private fun ListEntryChip(
   renderId: Int?,
   modifier: Modifier = Modifier,
 ) {
-  Chip(
+  Button(
     modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
-    colors = chipColorsFor(ChipDefaults.secondaryChipColors(), null),
-    border = chipBorderFor(null),
+    colors = buttonColorsFor(ButtonDefaults.filledTonalButtonColors(), null),
+    border = buttonBorderFor(null),
     // A name this shell does not know leaves the row without a glyph.
     icon = iconVector(entry.icon)?.let { vector ->
       { GlyphIcon(vector, entry.icon ?: "", null, InlineIconSize, decorative = true) }
@@ -1103,9 +1268,9 @@ private fun DimmableNode(
 
 /**
  * Chips of one run, wrapped onto as many lines as the width needs. A chip is
- * Wear Material CompactChip (developer.android.com/reference/kotlin/androidx/wear/compose/material/CompactChip.composable):
- * primary colors for the selected chip, secondary colors for the others, and the
- * semantic selected state for assistive technology. FlowRow is
+ * Wear Material 3 CompactButton (developer.android.com/reference/kotlin/androidx/wear/compose/material3/CompactButton.composable):
+ * filled colors for the selected chip, filled tonal colors for the others, and
+ * the semantic selected state for assistive technology. FlowRow is
  * androidx.compose.foundation.layout.FlowRow, opted into as experimental.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -1126,19 +1291,19 @@ private fun ChipFlow(
     chips.forEach { (identity, node, hint) ->
       val chip = node as? BodyNode.Chip
       if (chip != null) key(identity) {
-        val outline = if (chip.selected) MaterialTheme.colors.primary else null
-        CompactChip(
+        val outline = if (chip.selected) MaterialTheme.colorScheme.primary else null
+        CompactButton(
           onClick = { model.send(chip.onTap, null, renderId) },
           // The hint comes last: its cleared semantics also remove the tag.
           modifier = Modifier
             .testTag("wear-chip:" + chip.label)
             .semantics { selected = chip.selected }
             .hiddenWhileDimmed(hint, dimmed),
-          colors = chipColorsFor(
-            if (chip.selected) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+          colors = buttonColorsFor(
+            if (chip.selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
             outline,
           ),
-          border = chipBorderFor(outline),
+          border = buttonBorderFor(outline),
           // A name this shell does not know leaves the chip without a glyph.
           icon = iconVector(chip.icon)?.let { vector ->
             { GlyphIcon(vector, chip.icon ?: "", null, InlineIconSize, decorative = true) }
@@ -1151,11 +1316,11 @@ private fun ChipFlow(
 }
 
 /**
- * The slider row: the Wear Material InlineSlider, a bar with a decrease and an
- * increase button (developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable).
+ * The slider row: the Wear Material 3 Slider, a bar with a decrease and an
+ * increase button (developer.android.com/reference/kotlin/androidx/wear/compose/material3/Slider.composable).
  * The Int overload runs over the step index 0..highest, and the value sent is
  * the exact decimal text of the grid value at that index, never a float.
- * Rotary input: not described on the InlineSlider page, so none is added here.
+ * Rotary input: not described on the Slider page, so none is added here.
  */
 @Composable
 private fun SliderRow(
@@ -1172,20 +1337,20 @@ private fun SliderRow(
     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
   ) {
     node.label?.let {
-      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+      Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (highest < 1) {
       // A range without a second value cannot be moved.
-      Text(StepGrid.display(node.value), style = MaterialTheme.typography.body1)
+      Text(StepGrid.display(node.value), style = MaterialTheme.typography.bodyLarge)
     } else {
-      InlineSlider(
+      Slider(
         value = grid.indexOf(node.value),
         onValueChange = { k -> model.send(node.onChange, grid.text(k), renderId) },
         valueProgression = 0..highest,
-        decreaseIcon = { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) },
-        increaseIcon = { Icon(InlineSliderDefaults.Increase, "Increase " + name) },
-        colors = InlineSliderDefaults.colors(
-          selectedBarColor = if (node.color == null) MaterialTheme.colors.primary else glanceColor(node.color, theme),
+        decreaseIcon = { SliderDefaults.DecreaseIcon(contentDescription = "Decrease " + name) },
+        increaseIcon = { SliderDefaults.IncreaseIcon(contentDescription = "Increase " + name) },
+        colors = SliderDefaults.sliderColors(
+          selectedBarColor = if (node.color == null) MaterialTheme.colorScheme.primary else glanceColor(node.color, theme),
         ),
         modifier = Modifier
           .testTag("wear-slider:" + name)
@@ -1196,10 +1361,12 @@ private fun SliderRow(
 }
 
 /**
- * The stepper row, built from inline parts: a decrease Button, the value and an
- * increase Button (Wear Material Button, developer.android.com/reference/kotlin/androidx/wear/compose/material/Button.composable).
- * The full-screen Stepper composable of Wear Compose is a whole-screen control
- * and is not used. A button is disabled at its bound; rotary input is not added.
+ * The stepper row, built from inline parts: a decrease round button, the
+ * value and an increase round button (Wear Material 3 IconButton,
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/IconButton.composable),
+ * with the slider's glyphs. The Stepper composable of Wear Compose is a
+ * whole-screen control and is not used. A button is disabled at its bound;
+ * rotary input is not added.
  */
 @Composable
 private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int?) {
@@ -1213,32 +1380,33 @@ private fun StepperRow(node: BodyNode.Stepper, model: RenderModel, renderId: Int
     modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
   ) {
     node.label?.let {
-      Text(it, style = MaterialTheme.typography.caption2, color = MaterialTheme.colors.onSurfaceVariant)
+      Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Row(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Button(
+      IconButton(
         onClick = { model.send(node.onChange, grid.text(k - 1), renderId) },
         enabled = canDecrease,
-        colors = buttonColorsFor(ButtonDefaults.secondaryButtonColors(), null),
+        colors = iconButtonColorsFor(IconButtonDefaults.filledTonalIconButtonColors(), null),
         border = buttonBorderFor(null),
-        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-decrease:" + name),
-      ) { Icon(InlineSliderDefaults.Decrease, "Decrease " + name) }
+        modifier = Modifier.size(IconButtonDefaults.SmallButtonSize).testTag("wear-stepper-decrease:" + name),
+      ) { SliderDefaults.DecreaseIcon(contentDescription = "Decrease " + name) }
       Text(
         text = StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: ""),
-        style = MaterialTheme.typography.title3,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.semantics { contentDescription = name + " " + StepGrid.display(node.value) + (node.unit?.let { " " + it } ?: "") },
       )
-      Button(
+      IconButton(
         onClick = { model.send(node.onChange, grid.text(k + 1), renderId) },
         enabled = canIncrease,
-        colors = buttonColorsFor(ButtonDefaults.secondaryButtonColors(), null),
+        colors = iconButtonColorsFor(IconButtonDefaults.filledTonalIconButtonColors(), null),
         border = buttonBorderFor(null),
-        modifier = Modifier.size(ButtonDefaults.SmallButtonSize).testTag("wear-stepper-increase:" + name),
-      ) { Icon(InlineSliderDefaults.Increase, "Increase " + name) }
+        modifier = Modifier.size(IconButtonDefaults.SmallButtonSize).testTag("wear-stepper-increase:" + name),
+      ) { SliderDefaults.IncreaseIcon(contentDescription = "Increase " + name) }
     }
   }
 }
@@ -1518,31 +1686,36 @@ private fun Placeable.PlacementScope.placeAtScale(placeable: Placeable, x: Int, 
   }
 }
 
-/** The colours of a chip for a button role; an outline while dimmed. */
+/**
+ * The colours of a button for a button role: filled for "primary", filled in
+ * the critical colour for "destructive", filled tonal otherwise; an outline
+ * while dimmed.
+ */
 @Composable
-private fun chipColors(role: String?, theme: Map<String, String>) = chipColorsFor(
+private fun chipColors(role: String?, theme: Map<String, String>) = buttonColorsFor(
   when (role) {
-    "primary" -> ChipDefaults.primaryChipColors()
-    "destructive" -> ChipDefaults.primaryChipColors(
-      backgroundColor = glanceColor("critical", theme),
+    "primary" -> ButtonDefaults.buttonColors()
+    "destructive" -> ButtonDefaults.buttonColors(
+      containerColor = glanceColor("critical", theme),
       contentColor = Color.Black,
+      secondaryContentColor = Color.Black,
       iconColor = Color.Black,
     )
-    else -> ChipDefaults.secondaryChipColors()
+    else -> ButtonDefaults.filledTonalButtonColors()
   },
   roleOutline(role, theme),
 )
 
 /** The colours of a round button for a button role; an outline while dimmed. */
 @Composable
-private fun roundButtonColors(role: String?, theme: Map<String, String>) = buttonColorsFor(
+private fun roundButtonColors(role: String?, theme: Map<String, String>) = iconButtonColorsFor(
   when (role) {
-    "primary" -> ButtonDefaults.primaryButtonColors()
-    "destructive" -> ButtonDefaults.primaryButtonColors(
-      backgroundColor = glanceColor("critical", theme),
+    "primary" -> IconButtonDefaults.filledIconButtonColors()
+    "destructive" -> IconButtonDefaults.filledIconButtonColors(
+      containerColor = glanceColor("critical", theme),
       contentColor = Color.Black,
     )
-    else -> ButtonDefaults.secondaryButtonColors()
+    else -> IconButtonDefaults.filledTonalIconButtonColors()
   },
   roleOutline(role, theme),
 )
@@ -1550,18 +1723,18 @@ private fun roundButtonColors(role: String?, theme: Map<String, String>) = butto
 /** The outline of a button of a role while dimmed: its colour, or the grey outline. */
 @Composable
 private fun roleOutline(role: String?, theme: Map<String, String>): Color? = when (role) {
-  "primary" -> MaterialTheme.colors.primary
+  "primary" -> MaterialTheme.colorScheme.primary
   "destructive" -> glanceColor("critical", theme)
   else -> null
 }
 
 /**
- * A button. With iconOnly and an icon this shell knows: the round Button of
- * Wear Material, Wear's control for a single icon, with the glyph and the
+ * A button. With iconOnly and an icon this shell knows: the round IconButton
+ * of Wear Material 3, Wear's control for a single icon, with the glyph and the
  * label as its content description, at the default size, or the small size in
- * a row of three (ButtonDefaults, developer.android.com/reference/kotlin/androidx/wear/compose/material/ButtonDefaults).
- * Otherwise inside a row: a CompactChip with the label after the glyph.
- * Elsewhere: a full-width chip, Wear's control for an action with a text
+ * a row of three (IconButtonDefaults, developer.android.com/reference/kotlin/androidx/wear/compose/material3/IconButtonDefaults).
+ * Otherwise inside a row: a CompactButton with the label after the glyph.
+ * Elsewhere: a full-width Button, Wear's control for an action with a text
  * label, and the counterpart of the full-width watchOS button.
  */
 @Composable
@@ -1576,27 +1749,27 @@ private fun ButtonNode(
   // an icon-only button with its label.
   val vector = iconVector(node.icon)
   when {
-    node.iconOnly && vector != null -> Button(
+    node.iconOnly && vector != null -> IconButton(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = roundButtonColors(node.role, theme),
       border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier
-        .size(if (place.crowded) ButtonDefaults.SmallButtonSize else ButtonDefaults.DefaultButtonSize)
+        .size(if (place.crowded) IconButtonDefaults.SmallButtonSize else IconButtonDefaults.DefaultButtonSize)
         .semantics { contentDescription = node.label }
         .testTag("wear-button:" + node.label),
     ) { GlyphIcon(vector, node.icon ?: "", null, InlineIconSize, decorative = true) }
-    place.inRow -> CompactChip(
+    place.inRow -> CompactButton(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = chipColors(node.role, theme),
-      border = chipBorderFor(roleOutline(node.role, theme)),
+      border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier.testTag("wear-button:" + node.label),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = { Text(node.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     )
-    else -> Chip(
+    else -> Button(
       onClick = { model.send(node.onTap, null, renderId) },
       colors = chipColors(node.role, theme),
-      border = chipBorderFor(roleOutline(node.role, theme)),
+      border = buttonBorderFor(roleOutline(node.role, theme)),
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
       icon = vector?.let { v -> { GlyphIcon(v, node.icon ?: "", null, InlineIconSize, decorative = true) } },
       label = {
@@ -1636,9 +1809,9 @@ private fun RenderNodeContent(
         Text(
           text = node.value,
           style = when (node.role) {
-            "title" -> MaterialTheme.typography.title3
-            "caption" -> MaterialTheme.typography.caption1
-            else -> MaterialTheme.typography.body1
+            "title" -> MaterialTheme.typography.titleMedium
+            "caption" -> MaterialTheme.typography.bodyMedium
+            else -> MaterialTheme.typography.bodyLarge
           },
           color = glanceColor(node.color, theme),
           textAlign = textAlignOf(lineAlign(place.align, layout, own, if (counted) lines else 1)),
@@ -1664,50 +1837,29 @@ private fun RenderNodeContent(
     is BodyNode.Button -> ButtonNode(node, model, theme, renderId, place)
     is BodyNode.ProgressRing -> ProgressRing(node, theme)
     BodyNode.Spacer -> Spacer(Modifier.height(12.dp))
-    is BodyNode.Toggle -> ToggleChip(
+    // The Wear Material 3 SwitchButton: a switch (track and thumb) so it reads
+    // as a toggle, not a button; while dimmed the button and the switch are
+    // outlines.
+    is BodyNode.Toggle -> SwitchButton(
       modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).then(
-        dimmed?.let { Modifier.border(1.dp, dimmedOutline(it), RoundedCornerShape(percent = 50)) }
+        dimmed?.let { Modifier.border(1.dp, dimmedOutline(it), SwitchButtonDefaults.switchButtonShape) }
           ?: Modifier,
       ),
       checked = node.value,
       onCheckedChange = { model.send(node.onChange, it.toString(), renderId) },
       label = { Text(node.label) },
-      colors = if (dimmed == null) {
-        ToggleChipDefaults.toggleChipColors()
-      } else {
-        ToggleChipDefaults.toggleChipColors(
-          checkedStartBackgroundColor = Color.Black,
-          checkedEndBackgroundColor = Color.Black,
-          uncheckedStartBackgroundColor = Color.Black,
-          uncheckedEndBackgroundColor = Color.Black,
-        )
-      },
-      // A real switch (track + thumb) so it reads as a toggle, not a button;
-      // while dimmed the track is an outline.
-      toggleControl = {
-        val track = if (node.value) MaterialTheme.colors.primary else Color(0x40FFFFFF)
-        Box(
-          Modifier.width(34.dp).height(20.dp).then(
-            if (dimmed == null) {
-              Modifier.background(track, RoundedCornerShape(10.dp))
-            } else {
-              Modifier.border(1.dp, if (node.value) track else dimmedOutline(dimmed), RoundedCornerShape(10.dp))
-            },
-          ),
-          contentAlignment = if (node.value) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-          Box(Modifier.padding(2.dp).size(16.dp).background(Color.White, CircleShape))
-        }
-      },
+      colors = switchColorsFor(),
     )
+    // A card that is not a button (the Card of Wear Material 3 takes a tap):
+    // the card's surface colour and shape around its children.
     is BodyNode.Card -> Column(
       horizontalAlignment = Alignment.CenterHorizontally,
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
         .then(
           if (dimmed == null) {
-            Modifier.background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+            Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.shapes.large)
           } else {
-            Modifier.border(1.dp, dimmedOutline(dimmed), RoundedCornerShape(18.dp))
+            Modifier.border(1.dp, dimmedOutline(dimmed), MaterialTheme.shapes.large)
           },
         )
         .padding(12.dp),
@@ -1723,19 +1875,19 @@ private fun RenderNodeContent(
     ) {
       Text(
         text = node.label.uppercase(),
-        style = MaterialTheme.typography.caption2,
-        color = MaterialTheme.colors.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     }
     BodyNode.Divider -> Box(
-      Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0x22FFFFFF))
+      Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(MaterialTheme.colorScheme.outlineVariant)
     )
     is BodyNode.Icon -> {
       val vector = iconVector(node.name)
       if (vector == null) {
         Text(
           text = "unsupported: icon " + node.name,
-          style = MaterialTheme.typography.caption3,
+          style = MaterialTheme.typography.bodyExtraSmall,
         )
       } else {
         Box(
@@ -1758,7 +1910,7 @@ private fun RenderNodeContent(
     is BodyNode.PickerGroup -> PickerGroupField(node, model)
     is BodyNode.Unknown -> Text(
       text = "unsupported: " + node.type,
-      style = MaterialTheme.typography.caption3,
+      style = MaterialTheme.typography.bodyExtraSmall,
     )
   }
 }
@@ -1773,15 +1925,15 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
   ) {
     Text(
       text = node.label.uppercase(),
-      style = MaterialTheme.typography.caption2,
-      color = MaterialTheme.colors.onSurfaceVariant,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    // In a row, title1. The row plan cases (render-tree-cases.ts) hold the
-    // widths, computed from the platform's fonts, behind the choice.
-    val valueStyle = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2
+    // In a row, the 24 sp style. The row plan cases (render-tree-cases.ts)
+    // hold the widths, computed from the platform's fonts, behind the choice.
+    val valueStyle = if (place.inRow) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium
     val valueColor = glanceColor(node.color, theme)
-    val unitColor = MaterialTheme.colors.onSurfaceVariant
-    val unitStyle = MaterialTheme.typography.caption1
+    val unitColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val unitStyle = MaterialTheme.typography.bodyMedium
     // Value and unit are one text, on one baseline, ordered by the
     // bidirectional algorithm: a number keeps its place before a unit in
     // Latin letters on a right-to-left layout ("148 bpm"), and a unit in
@@ -1812,17 +1964,19 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
     },
   ) {
     CircularProgressIndicator(
-      progress = node.value.toFloat(),
+      progress = { node.value.toFloat() },
       modifier = Modifier.fillMaxSize(),
-      indicatorColor = glanceColor(node.color, theme),
-      trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
+      colors = ProgressIndicatorDefaults.colors(
+        indicatorColor = glanceColor(node.color, theme),
+        trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
+      ),
       strokeWidth = 6.dp,
     )
     node.label?.let {
       Text(
         text = it,
-        style = MaterialTheme.typography.caption3,
-        color = MaterialTheme.colors.onBackground,
+        style = MaterialTheme.typography.bodyExtraSmall,
+        color = MaterialTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center,
       )
     }
@@ -1848,11 +2002,11 @@ private fun fullGlanceColor(name: String?, theme: Map<String, String>): Color {
   // An app theme override wins for any semantic name; else the brand default.
   if (name != null) themeColor(theme, name)?.let { return it }
   return when (name) {
-    "accent" -> MaterialTheme.colors.primary
+    "accent" -> MaterialTheme.colorScheme.primary
     "positive" -> BrandGreen
     "warning" -> Color(0xFFF0BE3C)
-    "critical" -> Color(0xFFF0645A)
-    "muted" -> MaterialTheme.colors.onSurfaceVariant
-    else -> MaterialTheme.colors.onBackground
+    "critical" -> BrandCritical
+    "muted" -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.onBackground
   }
 }

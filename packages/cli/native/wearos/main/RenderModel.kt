@@ -545,7 +545,7 @@ fun screenRows(payload: RenderPayload): List<ScreenRow> {
  * Values are `anchor + k * step` for whole k. A slider anchors at min (default 0),
  * has max 1 and a tenth of the range as step by default, and ends at the last
  * grid value at or below max (the Wear Compose slider documents the same:
- * developer.android.com/reference/kotlin/androidx/wear/compose/material/InlineSlider.composable).
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/Slider.composable).
  * A stepper anchors at min, or at its own value without one. The text sent for
  * index k is exact decimal arithmetic rounded to the decimals of anchor and step
  * (at most 9), written without exponent or trailing zeros and with no locale,

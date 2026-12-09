@@ -27,7 +27,7 @@ export const SHELL_DESCRIPTOR = {
 export const SHELL_ARTIFACTS = [
   'androidx.activity:activity-compose',
   'androidx.core:core-splashscreen',
-  'androidx.wear.compose:compose-material',
+  'androidx.wear.compose:compose-material3',
   'androidx.wear.compose:compose-foundation',
   'androidx.wear:wear',
   'androidx.compose.material:material-icons-core',

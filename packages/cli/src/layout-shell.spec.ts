@@ -364,12 +364,12 @@ describe('the compact forms inside a row', () => {
     )
   })
 
-  it('draw a metric smaller: title2 on watchOS, title1 on Wear OS', () => {
+  it('draw a metric smaller: title2 on watchOS, displaySmall on Wear OS', () => {
     expect(swiftView).toContain(
       '.font(.system(place.inRow ? .title2 : .largeTitle, design: .rounded)',
     )
     expect(kotlinScreen).toContain(
-      'val valueStyle = if (place.inRow) MaterialTheme.typography.title1 else MaterialTheme.typography.display2',
+      'val valueStyle = if (place.inRow) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium',
     )
   })
 
@@ -407,11 +407,11 @@ describe('the compact forms inside a row', () => {
     expect(swiftView).toContain('.accessibilityLabel(label)')
     expect(swiftView).toContain('.modifier(CapsuleInRow(enabled: place.inRow))')
     const kotlinButton = between(kotlinScreen, 'private fun ButtonNode(', '\n}\n')
-    expect(kotlinButton).toContain('node.iconOnly && vector != null -> Button(')
+    expect(kotlinButton).toContain('node.iconOnly && vector != null -> IconButton(')
     expect(kotlinButton).toContain('.semantics { contentDescription = node.label }')
     expect(kotlinButton).toContain(
-      'if (place.crowded) ButtonDefaults.SmallButtonSize else ButtonDefaults.DefaultButtonSize',
+      'if (place.crowded) IconButtonDefaults.SmallButtonSize else IconButtonDefaults.DefaultButtonSize',
     )
-    expect(kotlinButton).toContain('place.inRow -> CompactChip(')
+    expect(kotlinButton).toContain('place.inRow -> CompactButton(')
   })
 })
