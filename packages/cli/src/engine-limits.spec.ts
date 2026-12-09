@@ -29,6 +29,9 @@ import { workspacePlugins } from '../test/workspace-plugins'
  * The same C program calls global functions through wear_call_*: argument
  * values, text that must arrive unchanged, the error message, the job drain,
  * the argument limit and the stack limit entered through a call.
+ *
+ * The program is also built with the address and undefined-behaviour
+ * sanitizers, and a run passes only without any sanitizer report.
  */
 
 const checkC = `#include <pthread.h>
@@ -431,6 +434,9 @@ static void *run(void *unused) {
            depth, depth);
   check(engine, "ordinary-recursion", code, NULL);
   check(engine, "still-usable", "globalThis.after = 1 + 1", NULL);
+  /* The compiler simplifies a typeof comparison with the M4 macro of quickjs.c
+   * (the known report in PROVENANCE.md), so the sanitizer build passes there. */
+  check(engine, "typeof-comparison", "var u; if (typeof u !== 'undefined') throw new Error('typeof')", NULL);
   run_calls(engine);
   run_host(engine);
   run_rejections(engine);
@@ -828,6 +834,77 @@ describe('watchos engine stack', () => {
           signal: null,
           output: expect.stringContaining('\n0 failures'),
         })
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    300_000,
+  )
+
+  runC(
+    named('runs the same checks under the address and undefined-behaviour sanitizers', cReason),
+    () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-engine-sanitizers-'))
+      try {
+        // The one known report of the vendored release (PROVENANCE.md): the M4
+        // macro shifts an int opcode left by 24 bits in resolve_labels. Only
+        // that check in that function is left out; any other report fails.
+        const ignorelist = path.join(dir, 'ignorelist.txt')
+        fs.writeFileSync(ignorelist, '[shift-base]\nfun:resolve_labels\n')
+        const sanitizers = [
+          '-O1',
+          '-g',
+          '-fno-omit-frame-pointer',
+          '-fsanitize=address,undefined',
+          '-fno-sanitize-recover=all',
+          `-fsanitize-ignorelist=${ignorelist}`,
+        ]
+        // LeakSanitizer is not available on Apple arm64 (detect_leaks=1 aborts there).
+        const env = {
+          ...process.env,
+          ASAN_OPTIONS: 'detect_leaks=0',
+          UBSAN_OPTIONS: 'print_stacktrace=1',
+        }
+        const limits = path.join(dir, 'check-sanitizers')
+        buildCheck(dir, limits, sanitizers)
+        const deadline = path.join(dir, 'check-sanitizers-deadline')
+        buildCheck(dir, deadline, [
+          ...sanitizers,
+          '-DWEAR_EVAL_LIMIT_NS=((uint64_t)200 * 1000000ULL)',
+          '-DWEAR_LOWERED_LIMIT_MS=200',
+        ])
+        // -O1, because at -O0 the sanitizer's frames do not leave the 512 KiB
+        // stack a useful depth and the memory checks pass the deadline. Its
+        // frames are still larger than those of -Os, so the shell's thread
+        // must reach the depth of the -O0 build, not the 1500 of -Os.
+        const runs: [string, string, number, number][] = [
+          ['limits', limits, JS_THREAD_STACK_BYTES / 1024, 150],
+          ['limits', limits, 512, 10],
+          ['deadline', deadline, JS_THREAD_STACK_BYTES / 1024, 0],
+        ]
+        const results: Record<string, unknown> = {}
+        const expected: Record<string, unknown> = {}
+        for (const [name, binary, stackKiB, works] of runs) {
+          const key = `${name} ${stackKiB} KiB`
+          const run = spawnSync(binary, [String(stackKiB), String(works)], {
+            encoding: 'utf8',
+            env,
+            timeout: 120_000,
+          })
+          results[key] = {
+            status: run.status,
+            signal: run.signal,
+            output: run.stdout,
+            report: /Sanitizer|runtime error:/.test(run.stderr) ? run.stderr : null,
+          }
+          expected[key] = {
+            status: 0,
+            signal: null,
+            output: expect.stringContaining('\n0 failures'),
+            report: null,
+          }
+        }
+        expect(results).toEqual(expected)
       } finally {
         fs.rmSync(dir, { recursive: true, force: true })
       }

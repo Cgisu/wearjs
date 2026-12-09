@@ -18,7 +18,11 @@ Known report of the undefined-behaviour sanitizer, in the release as
 published and left as released: `quickjs.c:35432`, "left shift of 168 by 24
 places cannot be represented in type 'int'", once per process. The `M4` macro
 (line 33762) shifts its fourth opcode, an `int`, left by 24 bits, and
-`resolve_labels` uses it in the simplification of `typeof` tests.
+`resolve_labels` uses it in the simplification of `typeof` tests. The
+sanitizer build of `engine-limits.spec.ts` reaches it (the check
+`typeof-comparison`) and leaves out exactly that check in that function, with
+an ignore list of `[shift-base]` and `fun:resolve_labels`; any other report of
+the address or the undefined-behaviour sanitizer fails that build.
 
 Known behaviour under memory pressure, in the release as published and left
 as released: the result of `JS_EnqueueJob` is not checked in
