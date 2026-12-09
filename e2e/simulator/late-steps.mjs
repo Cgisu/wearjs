@@ -141,17 +141,9 @@ export const LATE_STEPS = [
         const pid = await bringToFront(context, bundleId)
         await agent.waitForText(HOME_TITLE, 'the starter on screen', 40_000)
         // A reload brings the home screen back scrolled where it was left, with
-        // its title above the screen when the list was scrolled: a title is read
-        // with the list back at its top.
-        const titleShown = (pattern, description) =>
-          context.waitFor(
-            async () => {
-              await agent.scrollToTop()
-              return pattern.exec(await agent.screenText())
-            },
-            `${description} on screen`,
-            { timeout: 40_000, interval: 1000 },
-          )
+        // its title above the screen when the list was scrolled: a title not in
+        // view is read with the list back at its top.
+        const titleShown = (pattern, description) => agent.readAtTop(pattern, description, 40_000)
         fs.writeFileSync(
           project.appFile,
           restoring.replace("title: 'Workouts'", "title: 'Workouts Live'"),

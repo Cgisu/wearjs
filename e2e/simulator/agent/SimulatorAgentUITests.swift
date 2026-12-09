@@ -69,7 +69,11 @@ final class SimulatorAgentUITests: XCTestCase {
             stopped = true
           }
           issues = []
+          let began = Date()
           answer = serve(command)
+          // How long XCTest held the command: before and after an event it
+          // waits for the app to idle.
+          answer["ms"] = Int(Date().timeIntervalSince(began) * 1000)
           if !issues.isEmpty {
             answer["issues"] = issues
           }
@@ -161,6 +165,25 @@ final class SimulatorAgentUITests: XCTestCase {
           withVelocity: fast ? .fast : .slow, thenHoldForDuration: fast ? 0 : 0.3)
         return ["ok": true]
       }
+    case "swipe":
+      // A swipe on the app element, which XCTest starts from the element's
+      // centre: another gesture than the drag at a point, for a drag that did
+      // not move the list.
+      guard let direction = command["direction"] as? String else { return fail("swipe needs a direction") }
+      return withApp { app in
+        switch direction {
+        case "up": app.swipeUp(velocity: .slow)
+        case "down": app.swipeDown(velocity: .slow)
+        default: return fail("swipe direction \(direction) is not up or down")
+        }
+        return ["ok": true]
+      }
+    case "crown":
+      // A turn of the Digital Crown, in parts of a full turn: the scroll input
+      // of watchOS that does not depend on where a touch lands.
+      guard let delta = number(command["delta"]) else { return fail("crown needs a delta") }
+      XCUIDevice.shared.rotateDigitalCrown(delta: delta, velocity: XCUIGestureVelocity(rawValue: 1.0))
+      return ["ok": true]
     case "screenshot":
       guard let path = command["path"] as? String else { return fail("screenshot needs a path") }
       let png = XCUIScreen.main.screenshot().pngRepresentation

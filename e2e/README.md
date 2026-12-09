@@ -327,8 +327,9 @@ folder, `--keep` leaves them, and `--reuse` keeps projects that already exist in
 
 `e2e/simulator/agent/SimulatorAgentUITests.swift` is a UI test that serves
 commands from a folder until it is told to stop: read the accessibility tree of
-an app, tap or drag at a point, press Home, bring an app to the front. The
-check copies it into the first project's `platforms/watchos/UITests/`, starts it
+an app, tap or drag at a point, swipe on the app, turn the Digital Crown, press
+Home, bring an app to the front. The check copies it into the first project's
+`platforms/watchos/UITests/`, starts it
 with `xcodebuild test-without-building`, and sends commands from Node. The test
 reaches the app that is running by its bundle id and never installs or
 launches it; `wear run`, `wear dev` and `simctl` do that. While it waits for a
@@ -340,6 +341,24 @@ second copy without what the launch passed. What the app prints
 (the script's errors, the mismatch line, the recorder's markers) is read from a
 file that an attached `simctl launch --console-pty` writes. The output of the xcodebuild runs is
 `agent.log` in the scratch folder, and the app's output is under `logs/`. A tap that finds no element saves a screenshot under `shots/`.
+
+A scroll is checked in the tree: the positions of the elements before and after
+a gesture tell whether the list moved, and which way. A drag at a point can
+leave the list where it was without an XCTest failure, so a gesture that does
+not move the list is followed by the next one: a drag in the lower part of the
+screen, a longer drag from another point, a tenth of a turn of the crown, a
+swipe on the app. The drags end with a hold, so the list stops where they end;
+the crown and the swipe can take it past a row, so a search for a row that
+reaches the end of the list goes back the other way. A list moved by a later
+gesture is printed as
+`# scroll <direction>: …` with each gesture and its time. When none of the
+four moves it, the list is at its end, which is remembered for 30 seconds
+while the screen keeps its layout. A search that reaches both ends gives up
+with the gestures tried, the rows it saw after each, the tree and a screenshot.
+Before and after an event, XCTest waits for the app to idle, so a busy app holds
+a gesture; its answer is waited for up to two minutes before the next command
+goes out, and one that took longer than 10 seconds is printed as
+`# agent slow (<command>): …`.
 
 ## What is covered
 

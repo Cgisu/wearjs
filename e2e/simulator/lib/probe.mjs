@@ -146,17 +146,28 @@ export async function readNumber(agent, pattern) {
   return Number(match[1])
 }
 
-/** Swipe until the screen text matches `pattern`; `swipeUp` moves toward the end of the list. */
+/**
+ * Swipe until the screen text matches `pattern`; `swipeUp` moves toward the end
+ * of the list. Where the list stops moving, the search goes back the other way
+ * to its other end: a gesture can take the list past the row.
+ */
 export async function swipeUntil(agent, pattern, direction, description) {
   let text = ''
   const trail = []
-  for (let i = 0; i < 16; i++) {
-    text = await agent.screenText()
-    if (pattern.test(text)) return text
-    trail.push(text.replace(/ taps \d+/g, '').slice(0, 70))
-    await agent[direction]()
-    await sleep(700)
+  for (const way of [direction, direction === 'swipeUp' ? 'swipeDown' : 'swipeUp']) {
+    for (let i = 0; i < 16; i++) {
+      text = await agent.screenText()
+      if (pattern.test(text)) return text
+      trail.push(text.replace(/ taps \d+/g, '').slice(0, 70))
+      const scrolled = await agent[way]()
+      if (!scrolled.moved) {
+        trail.push(`(${way}: ${scrolled.tried.join(', ')})`)
+        break
+      }
+    }
   }
+  text = await agent.screenText()
+  if (pattern.test(text)) return text
   throw new Error(
     `${description} not in view: ${text.slice(0, 300)}; screens: ${trail.join(' / ')}`,
   )

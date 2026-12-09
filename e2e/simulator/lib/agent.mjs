@@ -12,6 +12,7 @@ export const AGENT_TEST = 'SimulatorAgentUITests'
 /** `XCUIElement.ElementType` raw values the check reads. */
 export const TYPE = {
   other: 1,
+  application: 2,
   button: 9,
   navigationBar: 21,
   table: 26,
@@ -24,6 +25,67 @@ export const TYPE = {
 const TEXTUAL = new Set([TYPE.button, TYPE.staticText, TYPE.cell, TYPE.other, 40, 41])
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * The gestures that scroll a list, in the order `scroll` tries them: a slow
+ * drag in the lower part of the screen; a longer slow drag from another point;
+ * a turn of the Digital Crown; a swipe on the app element. A drag can leave
+ * the list where it was without an XCTest failure; the others are different
+ * inputs for that case. The drags end with a hold, so the list stops where
+ * they end; a turn of the crown and a swipe can take it further.
+ */
+export const GESTURES = ['drag', 'long drag', 'crown', 'swipe']
+
+/** The part of a full turn of the crown that `scroll` turns. */
+const CROWN_TURN = 0.1
+
+/** The time a list is given to come to rest after a gesture before the tree is read. */
+const SETTLE = 500
+
+/** How long an end of a list that `scroll` found is taken as known. */
+const END_KEPT = 30_000
+
+/**
+ * How long a gesture's answer is waited for: XCTest waits for the app to idle
+ * before and after the event, so a busy app holds it. Past `timeout` the answer
+ * is still waited for, `late` longer, before the next command goes out.
+ */
+const GESTURE_WAIT = { timeout: 20_000, late: 100_000 }
+
+/** Where each element of a tree that has a label or an id is: its key to its top edge. */
+function layout(elements) {
+  const tops = new Map()
+  for (const e of elements) {
+    if (e.type === TYPE.application || !(e.label || e.id) || e.w <= 2 || e.h <= 2) continue
+    const key = `${e.type}|${e.label}|${e.id}`
+    if (!tops.has(key)) tops.set(key, e.y)
+  }
+  return tops
+}
+
+/** A layout as text without its numbers: the same while only a count on screen changes. */
+const positions = tops =>
+  [...tops].map(([key, y]) => `${key.replace(/\d+/g, '#')}@${Math.round(y)}`).join()
+
+/**
+ * How the content moved between two layouts: -1 up (toward the end of the
+ * list), 1 down, 0 not at all, NaN when no element is in both (another screen).
+ */
+function movement(before, after) {
+  let up = 0
+  let down = 0
+  let common = 0
+  for (const [key, y] of before) {
+    if (!after.has(key)) continue
+    common++
+    const dy = after.get(key) - y
+    if (dy <= -2) up++
+    else if (dy >= 2) down++
+  }
+  if (common === 0) return before.size === 0 && after.size === 0 ? 0 : NaN
+  if (up === down) return 0
+  return up > down ? -1 : 1
+}
 
 /** The project file of a generated shell: `<Name>.xcodeproj` in its folder. */
 export function xcodeProject(shellDir) {
@@ -121,6 +183,10 @@ export class Agent {
     this.sequence = 0
     this.bundleId = undefined
     this.size = undefined
+    /** The sign of a crown turn that moves a list toward its end; `scroll` corrects it. */
+    this.crownSign = 1
+    /** Where and when `scroll` last found the end of a list: `{ at, time }`. */
+    this.end = undefined
     /** A folder for the screenshots of failures; none by default. */
     this.shots = undefined
   }
@@ -147,20 +213,42 @@ export class Agent {
     }
   }
 
-  async send(op, args = {}, { timeout = 60_000 } = {}) {
+  /**
+   * Send one command and wait `timeout` for its answer. With `late`, an answer
+   * that has not come by then is waited for that much longer before the next
+   * command goes out: the test serves its commands one after another, so a
+   * command that it still runs holds every later one. A late answer is printed
+   * with the time it took.
+   */
+  async send(op, args = {}, { timeout = 60_000, late = 0 } = {}) {
     const name = `${String(++this.sequence).padStart(8, '0')}.json`
     const inbox = path.join(this.folder, 'in')
     const answer = path.join(this.folder, 'out', name)
     fs.writeFileSync(path.join(inbox, `${name}.tmp`), JSON.stringify({ op, ...args }))
     fs.renameSync(path.join(inbox, `${name}.tmp`), path.join(inbox, name))
-    const reply = await waitFor(
-      () => {
-        if (this.exited()) throw new Error(`the agent test ended: ${JSON.stringify(this.exited())}`)
-        return fs.existsSync(answer) ? JSON.parse(fs.readFileSync(answer, 'utf8')) : undefined
-      },
-      `the agent's answer to ${op}`,
-      { timeout, interval: 60 },
-    )
+    const read = () => {
+      if (this.exited()) throw new Error(`the agent test ended: ${JSON.stringify(this.exited())}`)
+      return fs.existsSync(answer) ? JSON.parse(fs.readFileSync(answer, 'utf8')) : undefined
+    }
+    const began = Date.now()
+    let reply
+    try {
+      reply = await waitFor(read, `the agent's answer to ${op}`, { timeout, interval: 60 })
+    } catch (error) {
+      if (!late || this.exited()) throw error
+      reply = await waitFor(read, `the late answer to ${op}`, {
+        timeout: late,
+        interval: 250,
+      }).catch(() => {
+        throw new Error(
+          `the agent did not answer ${op} within ${Math.round((timeout + late) / 1000)} s: XCTest waits for the app to idle before and after an event`,
+        )
+      })
+    }
+    if (Date.now() - began > 10_000)
+      console.log(
+        `# agent slow (${op}): answered after ${Date.now() - began} ms, ${reply.ms ?? '?'} ms of them in XCTest`,
+      )
     fs.rmSync(answer, { force: true })
     if (reply.issues) console.log(`# agent issue (${op}): ${reply.issues.join(' / ')}`)
     if (!reply.ok) throw new Error(`agent ${op}: ${reply.error}`)
@@ -300,10 +388,20 @@ export class Agent {
     await this.call('tap', { x, y })
   }
 
-  /** Tap the element whose label is exactly `label`, scrolling down, then up, to find it. */
+  /**
+   * Tap the element whose label is exactly `label`. To find it, the list is
+   * scrolled toward its end, up to `scroll` times, then toward its start, up to
+   * twice that and two more; each way ends early where the list stops moving.
+   */
   async tapText(label, { scroll = 5 } = {}) {
     const trail = []
-    for (let attempt = 0; attempt <= scroll * 2 + 1; attempt++) {
+    const ways = [
+      ['up', scroll],
+      ['down', scroll * 2 + 2],
+    ]
+    let way = 0
+    let moves = 0
+    for (;;) {
       const { elements, screen } = await this.tree()
       trail.push(
         elements
@@ -324,13 +422,27 @@ export class Agent {
         await this.tapAt(Math.round(node.x + node.w / 2), Math.round(node.y + node.h / 2))
         return
       }
-      if (attempt < scroll) await this.swipeUp()
-      else await this.swipeDown()
-      await sleep(600)
+      while (way < ways.length && moves >= ways[way][1]) {
+        way++
+        moves = 0
+      }
+      if (way === ways.length) break
+      const direction = ways[way][0]
+      const scrolled = await this.scroll(direction, { elements })
+      if (scrolled.moved) moves++
+      else {
+        way++
+        moves = 0
+      }
+      // The first gesture moving the list is the usual case; anything else is
+      // part of the evidence.
+      if (scrolled.tried.length > 1 || !scrolled.moved)
+        trail.push(`(${direction}: ${scrolled.tried.join(', ')})`)
     }
     const shot = await this.shoot(`no-${label}`)
+    const tree = await this.describe(30).catch(reason => `not read: ${reason.message}`)
     throw new Error(
-      `no "${label}" on screen: ${(await this.screenText()).slice(0, 300)}; trail: ${trail.join(' / ')}${shot}`,
+      `no "${label}" on screen: ${(await this.screenText()).slice(0, 300)}; trail: ${trail.join(' / ')}; tree: ${tree}${shot}`,
     )
   }
 
@@ -351,11 +463,17 @@ export class Agent {
     throw new Error(`"${label}" tapped ${tries} times without ${description}: ${last.message}`)
   }
 
-  /** Wait until the screen, scrolled back to its top, matches `pattern`. */
+  /**
+   * Wait until the screen matches `pattern`, read as it is and then scrolled
+   * back to its top.
+   */
   async readAtTop(pattern, description, timeout = 20_000) {
     let seen = ''
     return waitFor(
       async () => {
+        seen = await this.screenText()
+        const shown = pattern.exec(seen)
+        if (shown) return shown
         await this.scrollToTop()
         seen = await this.screenText()
         return pattern.exec(seen)
@@ -390,28 +508,90 @@ export class Agent {
     if (!this.size) await this.tree()
     const [, , width, height] = this.size ?? [0, 0, 208, 248]
     const start = from ?? [Math.round(width / 2), Math.round(height * 0.72)]
-    await this.call('drag', { x: start[0], y: start[1], dx, dy, velocity })
+    return this.call('drag', { x: start[0], y: start[1], dx, dy, velocity }, GESTURE_WAIT)
   }
 
-  /** Move the list toward its end (content moves up). */
-  async swipeUp() {
-    await this.dragBy(0, -60)
+  /**
+   * One gesture that scrolls the list: `up` moves the content up, toward the
+   * end of the list. `turns` scales the crown's turn. Resolves with the time
+   * the test spent on it.
+   */
+  async gesture(kind, direction, turns = 1) {
+    const up = direction === 'up'
+    let reply
+    if (kind === 'drag') reply = await this.dragBy(0, up ? -60 : 60)
+    else if (kind === 'long drag') {
+      if (!this.size) await this.tree()
+      const [, , width, height] = this.size ?? [0, 0, 208, 248]
+      const from = [Math.round(width / 2), Math.round(height * (up ? 0.6 : 0.3))]
+      reply = await this.dragBy(0, up ? -80 : 80, { from })
+    } else if (kind === 'crown')
+      reply = await this.call(
+        'crown',
+        { delta: (up ? 1 : -1) * this.crownSign * CROWN_TURN * turns },
+        GESTURE_WAIT,
+      )
+    else reply = await this.call('swipe', { direction }, GESTURE_WAIT)
+    return reply.ms
   }
 
-  /** Move the list toward its start. */
-  async swipeDown() {
-    await this.dragBy(0, 60)
+  /**
+   * Scroll the list one step and check in the tree that it moved: `up` moves
+   * the content up, toward the end of the list. The gestures of `GESTURES` are
+   * tried in turn until one moves the list the way asked. None moving it is
+   * the end of the list: four different gestures agree. The end found last
+   * is remembered by the layout on screen for `END_KEPT`, so a scroll asked
+   * again from there, the same way, sends no gesture (a wait that scrolls to
+   * the top before each read). Resolves with `{ moved, tried }`,
+   * `tried` one note per gesture; a list moved by another gesture than the
+   * first is printed. `elements` is a tree read just before.
+   */
+  async scroll(direction, { elements } = {}) {
+    const want = direction === 'up' ? -1 : 1
+    const before = layout(elements ?? (await this.tree()).elements)
+    const at = `${direction} ${positions(before)}`
+    if (this.end?.at === at && Date.now() - this.end.time < END_KEPT)
+      return { moved: false, tried: ['the end found before'] }
+    const tried = []
+    for (const kind of GESTURES) {
+      let ms = await this.gesture(kind, direction)
+      await sleep(SETTLE)
+      let moved = movement(before, layout((await this.tree()).elements))
+      if (kind === 'crown' && moved === -want) {
+        // The sign of a turn that scrolls a list a given way is learned from
+        // the first turn: the turn back goes past where the list was.
+        this.crownSign = -this.crownSign
+        tried.push(`crown went the other way (${ms} ms)`)
+        ms = await this.gesture(kind, direction, 2)
+        await sleep(SETTLE)
+        moved = movement(before, layout((await this.tree()).elements))
+      }
+      const ok = moved === want || Number.isNaN(moved)
+      tried.push(`${kind} ${ok ? 'moved it' : 'did not move it'} (${ms} ms)`)
+      if (ok) {
+        if (tried.length > 1) console.log(`# scroll ${direction}: ${tried.join(', ')}`)
+        this.end = undefined
+        return { moved: true, tried }
+      }
+    }
+    this.end = { at, time: Date.now() }
+    return { moved: false, tried }
   }
 
-  /** Scroll toward the start until the screen stays the same. */
+  /** Move the list toward its end (content moves up); resolves with what `scroll` found. */
+  swipeUp() {
+    return this.scroll('up')
+  }
+
+  /** Move the list toward its start; resolves with what `scroll` found. */
+  swipeDown() {
+    return this.scroll('down')
+  }
+
+  /** Scroll toward the start until the list stops moving. */
   async scrollToTop({ swipes = 8 } = {}) {
-    let before = await this.screenText()
     for (let i = 0; i < swipes; i++) {
-      await this.swipeDown()
-      await sleep(500)
-      const after = await this.screenText()
-      if (after === before) return
-      before = after
+      if (!(await this.scroll('down')).moved) return
     }
   }
 
