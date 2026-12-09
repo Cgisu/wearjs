@@ -34,6 +34,10 @@ typedef struct {
   /* Set by the engine's allocator when it refuses an allocation; cleared at
    * the start of each entry (wear_enter). */
   int memory_refused;
+  /* An entry or a job of this entry returned normally with the engine's
+   * out-of-memory error left pending (wear_take_lost_error); cleared at the
+   * start of each entry. */
+  int memory_lost;
   WearRejection tracked[WEAR_MAX_REJECTIONS];
   int tracked_count;
   char *reports[WEAR_MAX_REJECTIONS];
@@ -223,8 +227,10 @@ static int wear_conversion_out_of_memory(JSContext *ctx);
  * caused by running out of memory reads as the memory message, once per
  * entry: the engine's own error, or the null it throws when it cannot
  * allocate that error (known by the refused allocation that came before),
- * whatever the chain of promises it spread along. */
-static void wear_report_rejections(WearEngine *engine) {
+ * whatever the chain of promises it spread along. An out-of-memory error the
+ * engine lost on its way along a chain (memory_lost) is reported the same
+ * way, unless the entry's own error is the memory message. */
+static void wear_report_rejections(WearEngine *engine, int memory_lost) {
   static const char prefix[] = "Unhandled promise rejection: ";
   int memory_reported = 0;
   for (int i = 0; i < engine->tracked_count; i++) {
@@ -259,6 +265,10 @@ static void wear_report_rejections(WearEngine *engine) {
     JS_FreeValue(engine->ctx, rejection->reason);
   }
   engine->tracked_count = 0;
+  if (memory_lost && !memory_reported && engine->report_count < WEAR_MAX_REJECTIONS) {
+    char *report = strdup(WEAR_MEMORY_REPORT);
+    if (report != NULL) engine->reports[engine->report_count++] = report;
+  }
 }
 
 void *wear_engine_new(void) {
@@ -271,6 +281,7 @@ void *wear_engine_new(void) {
   engine->tracked_count = 0;
   engine->report_count = 0;
   engine->memory_refused = 0;
+  engine->memory_lost = 0;
   engine->rt = wear_runtime_new(&engine->memory_refused);
   JS_SetMemoryLimit(engine->rt, next_memory_limit_bytes);
   JS_SetInterruptHandler(engine->rt, wear_interrupt, &engine->deadline);
@@ -318,6 +329,7 @@ static void wear_enter(WearEngine *engine) {
   JS_UpdateStackTop(engine->rt);
   engine->deadline = monotonic_ns() + engine->eval_limit_ns;
   engine->memory_refused = 0;
+  engine->memory_lost = 0;
 }
 
 /* Whether the exception a failed conversion left is the engine's
@@ -369,6 +381,36 @@ static char *wear_take_error(WearEngine *engine, JSValue result) {
   return error;
 }
 
+/* QuickJS does not check the result of queueing a promise job: when the
+ * allocation of the job is refused, the job is dropped, the call that queued
+ * it returns normally and the out-of-memory error stays pending on the
+ * runtime. The promise that job would have settled never settles, so a
+ * rejection on its way along a chain of promises reaches neither a handler
+ * nor the rejection tracker. Called after an entry or a job returned
+ * normally: an error left pending then was lost that way. A lost
+ * out-of-memory error sets memory_lost, which the end of the entry reports
+ * as a rejection with the memory message; any other is dropped, and so is
+ * one after the deadline, as the tracker drops rejections then. */
+static void wear_take_lost_error(WearEngine *engine) {
+  if (!JS_HasException(engine->ctx)) return;
+  JSValue lost = JS_GetException(engine->ctx);
+  int out_of_memory;
+  if (JS_IsNull(lost)) {
+    /* The null the engine throws when it cannot allocate its error object. */
+    out_of_memory = engine->memory_refused;
+  } else {
+    const char *message = JS_ToCString(engine->ctx, lost);
+    if (message == NULL) {
+      out_of_memory = wear_conversion_out_of_memory(engine->ctx);
+    } else {
+      out_of_memory = strcmp(message, "InternalError: out of memory") == 0;
+      JS_FreeCString(engine->ctx, message);
+    }
+  }
+  JS_FreeValue(engine->ctx, lost);
+  if (out_of_memory && !wear_past_deadline(engine)) engine->memory_lost = 1;
+}
+
 /* An entry that reached its deadline: its error is the limit message unless
  * it already had one, and the jobs still queued are dropped without running,
  * as the Rhino runtime of the Wear OS shell drops them with its context. A
@@ -401,13 +443,16 @@ static void run_pending_jobs(WearEngine *engine, char **error) {
       } else {
         free(message);
       }
+    } else {
+      wear_take_lost_error(engine);
     }
     if (wear_past_deadline(engine)) {
       wear_stop_at_deadline(engine, error);
       break;
     }
   }
-  wear_report_rejections(engine);
+  wear_report_rejections(engine, engine->memory_lost &&
+                                     !(*error != NULL && strcmp(*error, WEAR_MEMORY_MESSAGE) == 0));
 }
 
 char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
@@ -415,6 +460,7 @@ char *wear_engine_eval(void *ptr, const char *code, const char *filename) {
   wear_enter(engine);
   JSValue result = JS_Eval(engine->ctx, code, strlen(code), filename, JS_EVAL_TYPE_GLOBAL);
   char *error = wear_take_error(engine, result);
+  if (error == NULL) wear_take_lost_error(engine);
   JS_FreeValue(engine->ctx, result);
   /* Pending promise jobs count against the same deadline. */
   run_pending_jobs(engine, &error);
@@ -518,6 +564,7 @@ char *wear_call_invoke(wear_call *call) {
     JSValue result = JS_Call(ctx, call->function, call->global, call->argc,
                              (JSValueConst *)call->argv);
     error = wear_take_error(engine, result);
+    if (error == NULL) wear_take_lost_error(engine);
     JS_FreeValue(ctx, result);
   }
   for (int i = 0; i < call->argc; i++) JS_FreeValue(ctx, call->argv[i]);

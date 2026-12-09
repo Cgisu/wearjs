@@ -377,6 +377,40 @@ static void run_memory(void) {
   wear_engine_free(engine);
 }
 
+/* The same chain under memory limits from 4 to 8 MiB, 61 KiB apart, so that
+ * the refused allocation falls in a different place each time. Where it is
+ * the job that would carry the rejection to the next promise of the chain,
+ * QuickJS drops the job and leaves its out-of-memory error pending; the
+ * rejection reaches no handler and no tracker, and the shim reports the lost
+ * error instead. Every limit gets the one report. */
+static void run_memory_limits(void) {
+  int unreported = 0;
+  int limits = 0;
+  for (size_t kib = 4 * 1024; kib <= 8 * 1024; kib += 61) {
+    wear_set_limits(0, kib * 1024);
+    void *engine = wear_engine_new();
+    char *error = wear_engine_eval(engine,
+        "function cb() { return Promise.resolve().then(cb) } cb()", "memory-limits");
+    char *first;
+    int count = take_reports(engine, &first);
+    if (error != NULL || count != 1 || first == NULL ||
+        strcmp(first, "Unhandled promise rejection: script failed: out of memory or uncatchable error") != 0) {
+      if (unreported++ == 0) {
+        printf("FAIL memory-limits: %zu KiB: %s, %d report(s), first %s\\n", kib,
+               error ? error : "(no error)", count, first ? first : "(none)");
+      }
+    }
+    limits++;
+    free(error);
+    free(first);
+    wear_engine_free(engine);
+  }
+  wear_set_limits(0, 0);
+  printf("%s memory-limits: %d of %d limits without the one report\\n",
+         unreported == 0 ? "ok" : "FAIL", unreported, limits);
+  if (unreported != 0) failures++;
+}
+
 static void *run(void *unused) {
   (void)unused;
   wear_set_host(host);
@@ -402,6 +436,7 @@ static void *run(void *unused) {
   run_rejections(engine);
   wear_engine_free(engine);
   run_memory();
+  run_memory_limits();
   return NULL;
 }
 

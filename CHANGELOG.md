@@ -2336,6 +2336,13 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   then read `Unhandled promise rejection: null`. The shim now knows the cause
   from its allocator's refusal. An entry that throws that `null` fails with the same
   message. The prebuilt Wear OS libraries are rebuilt.
+- `@wearjs/cli`: a chain of promises that runs QuickJS out of memory is
+  reported with the same message wherever the heap limit stops it. When the
+  refused allocation was the one for the next promise job, QuickJS dropped
+  that job and left its out-of-memory error pending, the chain stopped
+  without a rejection, and the entry ended with no error and no report. The
+  shim now takes that pending error after an entry or a job and reports it
+  once. The prebuilt Wear OS libraries are rebuilt.
 - `@wearjs/cli`: the source map of a development bundle names its sources from
   the real path of the project, and `wear replay` and the recording read them
   from that path. A project reached through a symbolic link (the temporary

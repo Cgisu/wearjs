@@ -20,6 +20,22 @@ places cannot be represented in type 'int'", once per process. The `M4` macro
 (line 33762) shifts its fourth opcode, an `int`, left by 24 bits, and
 `resolve_labels` uses it in the simplification of `typeof` tests.
 
+Known behaviour under memory pressure, in the release as published and left
+as released: the result of `JS_EnqueueJob` is not checked in
+`fulfill_or_reject_promise` (line 53239), `js_promise_resolve_function_call`
+(line 53399) and `perform_promise_then` (line 54011). When the heap limit
+refuses the allocation of a promise job, the job is dropped, the call that
+queued it returns normally, and the out-of-memory error stays pending on the
+runtime; the promise the job would have settled never settles. Which
+allocation the limit refuses depends on the exact sizes the allocator
+counts, so the same script can stop either way: built with the address
+sanitizer, whose allocator gives other sizes, the memory chain of
+`engine-limits.spec.ts` stops this way at the default limit, and a normal
+build does at other limits (the check `memory-limits` there). The shim takes
+the pending error after an entry or a job that returned normally and reports
+it as a rejection with the memory message (`wear_take_lost_error` in
+`WearShim.c`).
+
 These files are copied verbatim into generated watchOS projects under
 `Vendor/quickjs/` by `wear add watchos` and `wear sync`. The project compiles
 `quickjs.c` through the shell's `Sources/WearQuickJS.c`
