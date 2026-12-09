@@ -1097,6 +1097,103 @@ private func textAlignment(_ align: String?) -> TextAlignment {
   }
 }
 
+/// The `align` token of a text alignment: leading and trailing follow the
+/// layout direction, as start and end do.
+private func alignToken(_ alignment: TextAlignment) -> String {
+  switch alignment {
+  case .leading: return "start"
+  case .trailing: return "end"
+  default: return "center"
+  }
+}
+
+/// A side of `lineAlign` as a text alignment in a `layout` direction: SwiftUI
+/// resolves leading and trailing by the layout direction, also for a text
+/// whose words read the other way.
+private func sideAlignment(_ side: String, layout: String) -> TextAlignment {
+  switch side {
+  case "left": return layout == "rtl" ? .trailing : .leading
+  case "right": return layout == "rtl" ? .leading : .trailing
+  default: return .center
+  }
+}
+
+/// The lines of a text node, aligned by `lineAlign`: start and end follow the
+/// layout direction (`WearPlace.textAlignment`), and a paragraph whose words
+/// read the other way aligns to the start of its own language
+/// (developer.apple.com/design/human-interface-guidelines/right-to-left). Only
+/// a text that is not centred and whose words read the other way is measured,
+/// by `ParagraphLayout`; any other text is one Text, so a list of texts in the
+/// layout's own language costs nothing more.
+private struct AlignedText<Content: View>: View {
+  let value: String
+  @ViewBuilder let content: (TextAlignment) -> Content
+  @Environment(\.wearPlace) private var place
+  @Environment(\.layoutDirection) private var layoutDirection
+
+  var body: some View {
+    let layout = layoutDirection == .rightToLeft ? "rtl" : "ltr"
+    let align = alignToken(place.textAlignment)
+    let own = ownDirection(value)
+    if align != "center", let own = own, own != layout {
+      ParagraphLayout(lines: value.split(separator: "\n", omittingEmptySubsequences: false).count) {
+        content(sideAlignment(lineAlign(align: align, layout: layout, own: own, lines: 1), layout: layout))
+        content(
+          sideAlignment(
+            lineAlign(align: align, layout: layout, own: own, lines: paragraphLines), layout: layout))
+      }
+      // The layout draws one of the two copies; VoiceOver reads the text once.
+      .clipShape(Rectangle().inset(by: -ParagraphLayout.overflow))
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(value))
+      .accessibilityAddTraits(.isStaticText)
+    } else {
+      content(place.textAlignment)
+    }
+  }
+}
+
+/// Lays out the first of two copies of a text, its lines aligned by the
+/// layout, unless the text takes `paragraphLines` lines or more at the width
+/// it is offered: then the second, aligned by its own language. The two copies
+/// break their lines at the same places (alignment moves lines, it does not
+/// break them), so the line count of the first decides in the same layout pass
+/// that sizes the text: no copy is drawn first and replaced in a later pass.
+/// The copy not chosen is placed far below the bounds, outside the clip of
+/// the view.
+private struct ParagraphLayout: Layout {
+  /// The lines of the text set without wrapping: its line breaks plus one.
+  let lines: Int
+
+  /// How far the clip reaches past the bounds, for glyphs that draw beyond their line.
+  static let overflow: CGFloat = 16
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    subviews[chosen(proposal.width, subviews)].sizeThatFits(proposal)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let pick = chosen(proposal.width, subviews)
+    for index in subviews.indices {
+      let away = CGPoint(x: bounds.minX, y: bounds.maxY + 10 * (bounds.height + Self.overflow))
+      subviews[index].place(at: index == pick ? bounds.origin : away, proposal: proposal)
+    }
+  }
+
+  /// 1 when the text wraps to `paragraphLines` lines or more at `width`: its
+  /// height there over the height of one line, which its ideal size, one line
+  /// per line break, gives.
+  private func chosen(_ width: CGFloat?, _ subviews: Subviews) -> Int {
+    guard subviews.count == 2 else { return 0 }
+    let wrapped = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+    let line = subviews[0].sizeThatFits(.unspecified).height / CGFloat(Swift.max(lines, 1))
+    guard line > 0 else { return 0 }
+    return Int((wrapped / line).rounded()) >= paragraphLines ? 1 : 0
+  }
+}
+
 /// True when a node, or a node inside it, sends actions.
 private func sendsActions(_ node: BodyNode) -> Bool {
   switch node {
@@ -1322,10 +1419,12 @@ private struct NodeView: View {
   private func content(_ node: BodyNode) -> some View {
     switch node {
     case let .text(value, role, color):
-      Text(value)
-        .font(font(for: role))
-        .foregroundStyle(style(for: color))
-        .multilineTextAlignment(place.textAlignment)
+      AlignedText(value: value) { alignment in
+        Text(value)
+          .font(font(for: role))
+          .foregroundStyle(style(for: color))
+          .multilineTextAlignment(alignment)
+      }
     case let .metric(label, value, unit, color):
       VStack(alignment: place.align, spacing: 2) {
         Text(label.uppercased())

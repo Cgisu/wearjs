@@ -548,6 +548,57 @@ func rowPlan(width: Double, gap: Double, arrange: String?, children: [RowChild])
   }
 }
 
+/// The lines from which a text is a paragraph: "a paragraph — defined as
+/// three or more lines of text"
+/// (developer.apple.com/design/human-interface-guidelines/right-to-left).
+let paragraphLines = 3
+
+/// The direction of a text's own words, "ltr" or "rtl", from its first strong
+/// character; nil for a text without one, such as digits and punctuation
+/// alone. A letter of a right-to-left script (the Hebrew, Arabic, Syriac,
+/// Thaana, NKo, Samaritan and Mandaic blocks, their presentation forms and the
+/// right-to-left blocks outside the basic plane) or a right-to-left mark reads
+/// right to left; any other letter or a left-to-right mark reads left to
+/// right; digits, punctuation and marks are skipped. The same rule as
+/// `ownDirection` of the Wear OS shell, tested with the same table.
+func ownDirection(_ text: String) -> String? {
+  for scalar in text.unicodeScalars {
+    switch scalar.value {
+    case 0x200F, 0x061C: return "rtl"
+    case 0x200E: return "ltr"
+    default: break
+    }
+    switch scalar.properties.generalCategory {
+    case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
+      return rightToLeftBlocks.contains { $0.contains(scalar.value) } ? "rtl" : "ltr"
+    default: continue
+    }
+  }
+  return nil
+}
+
+/// The blocks whose letters read right to left.
+private let rightToLeftBlocks: [ClosedRange<UInt32>] = [
+  0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF,
+]
+
+/// The side the lines of a text align to, "left", "right" or "center", for its
+/// `align` token in a `layout` direction ("ltr" or "rtl"), with the direction
+/// of its own words (`ownDirection`) and the number of lines it lays out to.
+/// Start and end follow the layout direction, so one or two lines sit with
+/// the layout. A paragraph (`paragraphLines` or more) whose words read the
+/// other way aligns to the start of its own language: "align a paragraph to
+/// match its language"
+/// (developer.apple.com/design/human-interface-guidelines/right-to-left).
+/// Centred text stays centred. The same rule as `lineAlign` of the Wear OS
+/// shell, tested with the same table.
+func lineAlign(align: String, layout: String, own: String?, lines: Int) -> String {
+  if align != "start" && align != "end" { return "center" }
+  if lines >= paragraphLines, let own = own, own != layout { return own == "rtl" ? "right" : "left" }
+  let startsRight = layout == "rtl"
+  return (align == "start") == startsRight ? "right" : "left"
+}
+
 /// The number rules of slider, stepper and picker, the same as stepping.ts in @wearjs/ui.
 /// Values are "anchor + k * step" for whole k. A slider anchors at min (default
 /// 0), has max 1 and a tenth of the range as step by default, and ends at the

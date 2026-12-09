@@ -744,6 +744,24 @@ class RenderTreeParseTest {
   }
 
   @Test
+  fun paragraphAlignFollowsTheSharedTable() {
+    val cases = org.json.JSONArray(RenderTreeCases.paragraphAligns)
+    assertTrue(cases.length() > 10)
+    for (index in 0 until cases.length()) {
+      val entry = cases.getJSONObject(index)
+      val name = entry.getString("name")
+      val own = ownDirection(entry.getString("text"))
+      assertEquals(name, if (entry.isNull("direction")) null else entry.getString("direction"), own)
+      assertEquals(
+        name,
+        entry.getString("side"),
+        lineAlign(entry.getString("align"), entry.getString("layout"), own, entry.getInt("lines")),
+      )
+    }
+    assertEquals(3, PARAGRAPH_LINES)
+  }
+
+  @Test
   fun malformedJsonParsesToNull() {
     assertNull(RenderPayload.parse(RenderTreeCases.notJson))
     assertNull(RenderPayload.parse(RenderTreeCases.emptyObject))

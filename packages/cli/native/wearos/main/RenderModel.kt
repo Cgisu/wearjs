@@ -326,6 +326,50 @@ fun rowPlan(width: Double, gap: Double, arrange: String?, children: List<RowChil
 }
 
 /**
+ * The lines from which a text is a paragraph: "a paragraph — defined as three
+ * or more lines of text"
+ * (developer.apple.com/design/human-interface-guidelines/right-to-left).
+ */
+const val PARAGRAPH_LINES = 3
+
+/**
+ * The direction of a text's own words, "ltr" or "rtl", from its first strong
+ * character, as the platform's text takes it (TextDirection.Content); null for
+ * a text without one, such as digits and punctuation alone. The same rule as
+ * `ownDirection` of the watchOS shell, tested with the same table.
+ */
+fun ownDirection(text: String): String? {
+  var index = 0
+  while (index < text.length) {
+    val point = text.codePointAt(index)
+    when (Character.getDirectionality(point)) {
+      Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return "ltr"
+      Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return "rtl"
+    }
+    index += Character.charCount(point)
+  }
+  return null
+}
+
+/**
+ * The side the lines of a text align to, "left", "right" or "center", for its
+ * `align` token in a [layout] direction ("ltr" or "rtl"), with the direction
+ * of its own words ([ownDirection]) and the number of lines it lays out to.
+ * Start and end follow the layout direction, so one or two lines sit with the
+ * layout. A paragraph ([PARAGRAPH_LINES] or more) whose words read the other
+ * way aligns to the start of its own language: "align a paragraph to match
+ * its language" (developer.apple.com/design/human-interface-guidelines/right-to-left).
+ * Centred text stays centred. The same rule as `lineAlign` of the watchOS
+ * shell, tested with the same table.
+ */
+fun lineAlign(align: String, layout: String, own: String?, lines: Int): String {
+  if (align != "start" && align != "end") return "center"
+  if (lines >= PARAGRAPH_LINES && own != null && own != layout) return if (own == "rtl") "right" else "left"
+  val startsRight = layout == "rtl"
+  return if ((align == "start") == startsRight) "right" else "left"
+}
+
+/**
  * The side margin of a Wear OS list, a share of the screen width: "Side margins
  * uses a standard percentage of 5.2% across all list types"
  * (developer.android.com/design/ui/wear/guides/m2-5/components/lists).

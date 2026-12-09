@@ -53,6 +53,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1035,21 +1036,19 @@ private fun horizontalOf(align: String): Alignment.Horizontal = when (align) {
 }
 
 /**
- * How the lines of a text align: start and end follow the layout direction,
- * as [horizontalOf] does and as Android's `textAlignment="viewStart"` does, so
- * a text in a stack aligned to the start sits at the right of a right-to-left
- * layout whatever the direction of its own words. TextAlign.Start follows the
- * text's direction, which [contentDirection] takes from its first strong
- * character: "5.2 km" in such a stack sat at the left.
+ * The side the lines of a text align to ([lineAlign]) as a TextAlign. Start
+ * and end follow the layout direction, as [horizontalOf] does and as Android's
+ * `textAlignment="viewStart"` does, so a short text in a stack aligned to the
+ * start sits at the right of a right-to-left layout whatever the direction of
+ * its own words: TextAlign.Start follows the text's direction, which
+ * [contentDirection] takes from its first strong character, and "5.2 km" in
+ * such a stack sat at the left. Only a paragraph whose words read the other
+ * way aligns to the start of its own language.
  */
-@Composable
-private fun textAlignOf(align: String): TextAlign {
-  val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
-  return when (align) {
-    "start" -> if (rightToLeft) TextAlign.Right else TextAlign.Left
-    "end" -> if (rightToLeft) TextAlign.Left else TextAlign.Right
-    else -> TextAlign.Center
-  }
+private fun textAlignOf(side: String): TextAlign = when (side) {
+  "left" -> TextAlign.Left
+  "right" -> TextAlign.Right
+  else -> TextAlign.Center
 }
 
 /** True when a node, or a node inside it, sends actions. */
@@ -1626,6 +1625,13 @@ private fun RenderNodeContent(
   when (node) {
     is BodyNode.Text -> {
       val padding = Modifier.padding(vertical = if (place.grouped) 0.dp else 4.dp)
+      val layout = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "rtl" else "ltr"
+      val own = remember(node.value) { ownDirection(node.value) }
+      // Only a text at a side whose words read the other way can be a
+      // paragraph that aligns by its own language ([lineAlign]); it counts
+      // its lines as it is laid out, and any other text keeps no state.
+      val counted = place.align != "center" && own != null && own != layout
+      var lines by remember(node.value) { mutableIntStateOf(0) }
       val text = @Composable { modifier: Modifier ->
         Text(
           text = node.value,
@@ -1635,7 +1641,8 @@ private fun RenderNodeContent(
             else -> MaterialTheme.typography.body1
           },
           color = glanceColor(node.color, theme),
-          textAlign = textAlignOf(place.align),
+          textAlign = textAlignOf(lineAlign(place.align, layout, own, if (counted) lines else 1)),
+          onTextLayout = { if (counted) lines = it.lineCount },
           modifier = modifier,
         )
       }

@@ -260,7 +260,7 @@ defineApp({
 
 ### stack
 
-Nodes top to bottom as one group, without the surface of a card. `gap` is the space between them (`none`, `small`, `medium` or `large`; `medium` when omitted), and `align` places them across the width (`start`, `center` or `end`; `center` when omitted), the lines of its texts too. `start` and `end` follow the layout direction. Each renderer maps the names to spacings of its own.
+Nodes top to bottom as one group, without the surface of a card. `gap` is the space between them (`none`, `small`, `medium` or `large`; `medium` when omitted), and `align` places them across the width (`start`, `center` or `end`; `center` when omitted), the lines of its texts too. `start` and `end` follow the layout direction. A text of three lines or more whose words read the other way, such as an English paragraph on a right-to-left screen, is a paragraph: its lines align to the start of its own language, as Apple's right-to-left guidance asks. Each renderer maps the names to spacings of its own.
 
 On watchOS, consecutive chips in a stack form a row that scrolls sideways from the leading edge, whatever `align` says; on Wear OS they wrap and follow it.
 

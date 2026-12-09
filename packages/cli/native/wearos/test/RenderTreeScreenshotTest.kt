@@ -38,9 +38,10 @@ import org.robolectric.annotation.GraphicsMode
  * `app/src/testDebug/screenshots/`, as the screenshot tests of the Wear OS
  * documentation do (developer.android.com/training/wearables/compose/screen-size).
  * Each screen is drawn on a round and on a square watch; the dimmed screen, a
- * scrolled and a restored list, a right-to-left layout and a large font
- * scale on the round one. Each payload has one to four nodes, so that every
- * node is on the screen. A check of the
+ * scrolled and a restored list, a right-to-left layout, a paragraph that
+ * reads against the layout direction and a large font scale on the round
+ * one. Each payload has one to four nodes, so that every node is on the
+ * screen. A check of the
  * repository, never written to a project: packages/cli/scripts/screenshots-wearos.mjs
  * runs it in a scratch project, and records the images again with `--record`.
  */
@@ -188,6 +189,14 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
 
   @Test
   fun rightToLeftText() = capture("rtl-text", RTL_TEXT, direction = LayoutDirection.Rtl)
+
+  /** An English paragraph aligns to its own start in a right-to-left layout; two lines align with the layout. */
+  @Test
+  fun rightToLeftParagraph() = capture("rtl-paragraph", ENGLISH_PARAGRAPH, direction = LayoutDirection.Rtl)
+
+  /** A Hebrew paragraph aligns to its own start in a left-to-right layout; two lines align with the layout. */
+  @Test
+  fun paragraph() = capture("paragraph", HEBREW_PARAGRAPH)
 
   @Test
   fun largeFontButtons() = capture("large-font-buttons", BUTTONS, fontScale = LARGE_FONT_SCALE)
@@ -428,5 +437,35 @@ private val RTL_TEXT = screen(
     {"type": "text", "value": "5.2 km"}
   ]},
   {"type": "button", "label": "התחל", "icon": "play", "role": "primary", "onTap": "h1"}
+  """,
+)
+
+/**
+ * In a stack aligned to the start, an English text of two lines and one of
+ * four: on a right-to-left screen the two lines align right, with the
+ * layout, and the paragraph aligns left, by its own language.
+ */
+private val ENGLISH_PARAGRAPH = screen(
+  "ריצה",
+  """
+  {"type": "stack", "align": "start", "body": [
+    {"type": "text", "value": "Morning run in the city park", "color": "muted"},
+    {"type": "text", "value": "Five laps of the park before work, then a slow mile home along the river."}
+  ]}
+  """,
+)
+
+/**
+ * In a stack aligned to the start, a Hebrew text of two lines and one of
+ * four: on a left-to-right screen the two lines align left, with the layout,
+ * and the paragraph aligns right, by its own language.
+ */
+private val HEBREW_PARAGRAPH = screen(
+  "Run",
+  """
+  {"type": "stack", "align": "start", "body": [
+    {"type": "text", "value": "ריצת בוקר ארוכה בפארק העירוני", "color": "muted"},
+    {"type": "text", "value": "חמש הקפות בפארק לפני העבודה, ואחר כך קילומטר איטי הביתה לאורך הנהר."}
+  ]}
   """,
 )

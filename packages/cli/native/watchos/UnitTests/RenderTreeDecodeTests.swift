@@ -636,6 +636,30 @@ final class RenderTreeDecodeTests: XCTestCase {
       [RowSlot(x: 0, width: 100)])
   }
 
+  private struct ParagraphAlignCase: Decodable {
+    let name: String
+    let text: String
+    let direction: String?
+    let align: String
+    let layout: String
+    let lines: Int
+    let side: String
+  }
+
+  func testParagraphAlignFollowsTheSharedTable() throws {
+    let cases = try JSONDecoder().decode(
+      [ParagraphAlignCase].self, from: Data(RenderTreeCases.paragraphAligns.utf8))
+    XCTAssertGreaterThan(cases.count, 10)
+    for entry in cases {
+      let own = ownDirection(entry.text)
+      XCTAssertEqual(own, entry.direction, entry.name)
+      XCTAssertEqual(
+        lineAlign(align: entry.align, layout: entry.layout, own: own, lines: entry.lines), entry.side,
+        entry.name)
+    }
+    XCTAssertEqual(paragraphLines, 3)
+  }
+
   /// The Kotlin parser returns null here; the Swift decoder throws, and the
   /// shell answers the render call with "invalid render payload".
   func testMalformedJsonThrows() {

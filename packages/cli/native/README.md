@@ -189,7 +189,8 @@ every node is on the screen: each node type on a 192 dp round and a 192 dp
 square watch (`round-<name>.png`, `square-<name>.png`), and on the round
 one the dimmed screen with and without a low-bit display, a list scrolled
 under the time and one restored past its first item, a right-to-left
-layout and a font scale of 1.24. An image
+layout, a paragraph that reads against the layout direction in each
+direction and a font scale of 1.24. An image
 node draws its placeholder: a unit test has no app assets. A screen drawn
 again on the same host is the
 same to the byte; the test lets 0.1 % of the pixels differ, for the edges

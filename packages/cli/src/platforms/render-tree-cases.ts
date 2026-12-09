@@ -22,6 +22,16 @@
  * at an index, the index of a payload value (null when the value is not
  * found), and the value a choice sends from a resting index, or null when it
  * is the payload's own.
+ * `paragraphAligns` is not a payload either: it is the table of how the lines
+ * of a text align (`ownDirection` and `lineAlign` in each shell): the
+ * direction of a text's own words, from its first strong character (null
+ * without one), and the side its lines align to for its `align` token
+ * (`start`, `center` or `end`), the layout direction and the number of lines
+ * it lays out to. Start and end follow the layout direction, except for a
+ * paragraph, three lines or more, whose words read the other way: it aligns
+ * to the start of its own language, as Apple's right-to-left guidance asks
+ * (developer.apple.com/design/human-interface-guidelines/right-to-left). The
+ * letters are JSON escapes, so the table reads left to right in any editor.
  */
 /**
  * U+1F3C3 as a JSON escape: one character, two UTF-16 units. A key of 32 of
@@ -374,6 +384,30 @@ export const RENDER_TREE_CASES = {
   {"name": "range: one value", "picker": {"type": "picker", "label": "Level", "min": 1, "max": 1, "value": "1", "onChange": "h1"}, "count": 1, "texts": [[0, "1"]], "values": [[0, "1"]], "indexOf": [["1", 0], ["2", 0]], "sends": [[0, "1", null]]},
   {"name": "range: max below min has the one value min", "picker": {"type": "picker", "label": "Broken", "min": 5, "max": 1, "value": "5", "onChange": "h1"}, "count": 1, "texts": [[0, "5"]], "values": [[0, "5"]], "indexOf": [["5", 0]], "sends": []},
   {"name": "range: at most 1000 values are drawn", "picker": {"type": "picker", "label": "Steps", "min": 0, "max": 5000, "value": "0", "onChange": "h1"}, "count": 1000, "texts": [[999, "999"]], "values": [[999, "999"]], "indexOf": [["4000", 999]], "sends": []}
+]`,
+  paragraphAligns: `[
+  {"name": "English in a left-to-right layout: by the layout at any length", "text": "Five laps of the park", "direction": "ltr", "align": "start", "layout": "ltr", "lines": 3, "side": "left"},
+  {"name": "English at the end of a left-to-right layout", "text": "Five laps of the park", "direction": "ltr", "align": "end", "layout": "ltr", "lines": 4, "side": "right"},
+  {"name": "English in a right-to-left layout, one line: by the layout", "text": "Morning run", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 1, "side": "right"},
+  {"name": "English in a right-to-left layout, two lines: by the layout", "text": "Morning run in the park", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 2, "side": "right"},
+  {"name": "English in a right-to-left layout, three lines: by its own language", "text": "Five laps of the park before work", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"},
+  {"name": "English at the end of a right-to-left layout, three lines: by its own language", "text": "Five laps of the park before work", "direction": "ltr", "align": "end", "layout": "rtl", "lines": 3, "side": "left"},
+  {"name": "a centred English paragraph in a right-to-left layout stays centred", "text": "Five laps of the park before work", "direction": "ltr", "align": "center", "layout": "rtl", "lines": 5, "side": "center"},
+  {"name": "Hebrew in a left-to-right layout, two lines: by the layout", "text": "\\u05de\\u05e8\\u05d7\\u05e7 \\u05e8\\u05d9\\u05e6\\u05d4", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 2, "side": "left"},
+  {"name": "Hebrew in a left-to-right layout, three lines: by its own language", "text": "\\u05de\\u05e8\\u05d7\\u05e7 \\u05e8\\u05d9\\u05e6\\u05d4", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "Arabic at the end of a left-to-right layout, three lines: by its own language", "text": "\\u0627\\u0644\\u0645\\u0633\\u0627\\u0641\\u0629", "direction": "rtl", "align": "end", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "Hebrew in a right-to-left layout: by the layout at any length", "text": "\\u05de\\u05e8\\u05d7\\u05e7", "direction": "rtl", "align": "end", "layout": "rtl", "lines": 4, "side": "left"},
+  {"name": "digits first, then Latin letters: left to right", "text": "5.2 km", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 1, "side": "right"},
+  {"name": "digits first, then Hebrew letters: right to left", "text": "5.2 \\u05e7\\u05de", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "punctuation first, then a Hebrew letter: right to left", "text": "(\\u05e9) 3", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "no strong character: by the layout at any length", "text": "12:30 - 4", "direction": null, "align": "start", "layout": "rtl", "lines": 3, "side": "right"},
+  {"name": "Arabic-Indic digits are no strong character", "text": "\\u0661\\u0662\\u0663", "direction": null, "align": "start", "layout": "ltr", "lines": 3, "side": "left"},
+  {"name": "an empty text", "text": "", "direction": null, "align": "end", "layout": "ltr", "lines": 0, "side": "right"},
+  {"name": "a right-to-left mark before Latin letters: right to left", "text": "\\u200fabc", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "a left-to-right mark before Hebrew letters: left to right", "text": "\\u200e\\u05e9\\u05dc\\u05d5\\u05dd", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"},
+  {"name": "a combining mark before a Latin letter: left to right", "text": "\\u0301a", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"},
+  {"name": "a right-to-left letter outside the basic plane (Phoenician)", "text": "\\ud802\\udd00", "direction": "rtl", "align": "start", "layout": "ltr", "lines": 3, "side": "right"},
+  {"name": "a Latin letter of the presentation forms block: left to right", "text": "\\ufb01", "direction": "ltr", "align": "start", "layout": "rtl", "lines": 3, "side": "left"}
 ]`,
   minimal: `{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {"body": []}}`,
   withRenderIdAndDepth: `{"version": 1, "canGoBack": true, "renderId": 3, "depth": 1, "screen": {"body": []}}`,

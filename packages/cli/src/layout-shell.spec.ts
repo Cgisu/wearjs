@@ -192,10 +192,113 @@ describe('the row plan', () => {
   })
 
   it('aligns a text to the start or the end of the layout direction on Wear OS', () => {
+    // A side, never TextAlign.Start, which follows the text's own direction.
     const align = between(kotlinScreen, 'private fun textAlignOf(', '\n}\n')
-    expect(align).toContain('LocalLayoutDirection.current == LayoutDirection.Rtl')
-    expect(align).toContain('"start" -> if (rightToLeft) TextAlign.Right else TextAlign.Left')
+    expect(align).toContain('"left" -> TextAlign.Left')
+    expect(align).toContain('"right" -> TextAlign.Right')
     expect(align).not.toContain('TextAlign.Start')
+    expect(kotlinScreen).toContain(
+      'val layout = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "rtl" else "ltr"',
+    )
+  })
+})
+
+interface ParagraphCase {
+  name: string
+  text: string
+  direction: 'ltr' | 'rtl' | null
+  align: string
+  layout: 'ltr' | 'rtl'
+  lines: number
+  side: 'left' | 'right' | 'center'
+}
+
+/** The rule of the table, as each shell implements it: the first letter, or a directional mark, decides. */
+const RIGHT_TO_LEFT_BLOCKS: [number, number][] = [
+  [0x0590, 0x08ff],
+  [0xfb1d, 0xfdff],
+  [0xfe70, 0xfeff],
+  [0x10800, 0x10fff],
+  [0x1e800, 0x1efff],
+]
+const ownDirection = (text: string): 'ltr' | 'rtl' | null => {
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0
+    if (point === 0x200f || point === 0x061c) return 'rtl'
+    if (point === 0x200e) return 'ltr'
+    if (/\p{L}/u.test(character)) {
+      return RIGHT_TO_LEFT_BLOCKS.some(([from, to]) => point >= from && point <= to) ? 'rtl' : 'ltr'
+    }
+  }
+  return null
+}
+const lineAlign = (
+  align: string,
+  layout: string,
+  own: string | null,
+  lines: number,
+): 'left' | 'right' | 'center' => {
+  if (align !== 'start' && align !== 'end') return 'center'
+  if (lines >= 3 && own !== null && own !== layout) return own === 'rtl' ? 'right' : 'left'
+  return (align === 'start') === (layout === 'rtl') ? 'right' : 'left'
+}
+
+describe('the lines of a text', () => {
+  const cases = JSON.parse(RENDER_TREE_CASES.paragraphAligns) as ParagraphCase[]
+
+  it.each(cases.map(entry => [entry.name, entry] as const))('%s', (_name, entry) => {
+    expect(ownDirection(entry.text)).toBe(entry.direction)
+    expect(lineAlign(entry.align, entry.layout, entry.direction, entry.lines)).toBe(entry.side)
+  })
+
+  it('covers each side, both layouts and the line counts around a paragraph', () => {
+    expect(new Set(cases.map(entry => entry.side))).toEqual(new Set(['left', 'right', 'center']))
+    expect(new Set(cases.map(entry => entry.layout))).toEqual(new Set(['ltr', 'rtl']))
+    for (const lines of [1, 2, 3]) expect(cases.some(entry => entry.lines === lines)).toBe(true)
+  })
+
+  it('is run on the table by the decoder tests of each shell', () => {
+    expect(renderTreeDecodeTestsSwift).toContain('RenderTreeCases.paragraphAligns')
+    expect(renderTreeParseTestKt(PKG)).toContain('RenderTreeCases.paragraphAligns')
+  })
+
+  it('calls three lines a paragraph in each shell, as the guidance does', () => {
+    expect(swiftTree).toContain('let paragraphLines = 3')
+    expect(kotlinModel).toContain('const val PARAGRAPH_LINES = 3')
+    expect(swiftTree).toContain('if lines >= paragraphLines, let own = own, own != layout {')
+    expect(kotlinModel).toContain(
+      'if (lines >= PARAGRAPH_LINES && own != null && own != layout) return if (own == "rtl") "right" else "left"',
+    )
+  })
+
+  it('takes the direction from the first strong character, with the same blocks as this table', () => {
+    expect(kotlinModel).toContain('when (Character.getDirectionality(point)) {')
+    const blocks = between(swiftTree, 'private let rightToLeftBlocks', ']\n')
+    for (const [from, to] of RIGHT_TO_LEFT_BLOCKS) {
+      const hex = (n: number): string => `0x${n.toString(16).toUpperCase().padStart(4, '0')}`
+      expect(blocks).toContain(`${hex(from)}...${hex(to)}`)
+    }
+  })
+
+  it('counts lines only for a text that is not centred and reads the other way', () => {
+    const text = between(kotlinScreen, 'is BodyNode.Text -> {', '\n    is BodyNode.Metric')
+    expect(text).toContain('val counted = place.align != "center" && own != null && own != layout')
+    expect(text).toContain(
+      'textAlign = textAlignOf(lineAlign(place.align, layout, own, if (counted) lines else 1))',
+    )
+    expect(text).toContain('onTextLayout = { if (counted) lines = it.lineCount }')
+    const swiftText = between(swiftView, 'private struct AlignedText<', '\n}\n')
+    expect(swiftText).toContain('if align != "center", let own = own, own != layout {')
+    expect(swiftText).toContain('ParagraphLayout(lines: ')
+    expect(swiftText).toContain('.accessibilityElement(children: .ignore)')
+    expect(swiftView).toContain('AlignedText(value: value) { alignment in')
+  })
+
+  it('decides a watchOS paragraph in the layout pass that sizes it', () => {
+    const layout = between(swiftView, 'private struct ParagraphLayout: Layout', '\n}\n')
+    expect(layout).toContain('subviews[chosen(proposal.width, subviews)].sizeThatFits(proposal)')
+    expect(layout).toContain('let pick = chosen(proposal.width, subviews)')
+    expect(layout).toContain('>= paragraphLines ? 1 : 0')
   })
 })
 
@@ -222,11 +325,15 @@ describe('the containers in the native renderers', () => {
     expect(swiftStack).toContain(
       'WearPlace(inRow: place.inRow, align: alignment, textAlignment: textAlignment(align))',
     )
-    expect(swiftView).toContain('.multilineTextAlignment(place.textAlignment)')
+    // The lines of a text follow the place, a paragraph aside ('the lines of a text' below).
+    expect(between(swiftView, 'private struct AlignedText<', '\n}\n')).toContain(
+      'content(place.textAlignment)',
+    )
+    expect(swiftView).toContain('.multilineTextAlignment(alignment)')
     const kotlinStack = between(kotlinScreen, 'private fun StackGroup(', '\n}\n')
     expect(kotlinStack).toContain('horizontalAlignment = horizontalOf(place.align)')
     expect(kotlinStack).toContain('verticalArrangement = Arrangement.spacedBy(gapDp(node.gap))')
-    expect(kotlinScreen).toContain('textAlign = textAlignOf(place.align)')
+    expect(kotlinScreen).toContain('textAlign = textAlignOf(lineAlign(place.align, layout, own, ')
   })
 
   it('makes a stack or a row one accessibility element unless it holds a control', () => {
