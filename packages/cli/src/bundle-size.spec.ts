@@ -19,18 +19,20 @@ const root = path.resolve(__dirname, '../../..')
 
 /**
  * The release bundle of each app, in bytes, may not exceed this. Each limit is
- * the size of the bundle when the limit was set plus 20 %, at most 120 kB.
+ * the size of the bundle when the limit was set plus 20 %, rounded up to 100
+ * bytes. A limit is lowered when a bundle shrinks and is not raised to follow a
+ * bundle that grew.
  */
 const BUDGETS: Record<BundleForm, Record<string, number>> = {
   es5: {
     starter: 37_300,
     workouts: 50_700,
-    tempo: 120 * 1024,
+    tempo: 116_600,
   },
   stage1: {
     starter: 27_900,
     workouts: 34_200,
-    tempo: 91_900,
+    tempo: 85_200,
   },
 }
 
