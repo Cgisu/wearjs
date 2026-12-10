@@ -193,6 +193,10 @@ A configuration that passes the review:
 
 This one needs `@wearjs/plugin-haptics` and `@wearjs/plugin-secure-storage` in `package.json`; it leaves the storage handler out.
 
+## How the bundled engines are kept current
+
+The CLI vendors the QuickJS release named in `packages/cli/assets/quickjs/VERSION`, with its archive checksum in `PROVENANCE.md` beside it, and the Wear OS library built from it records the same release, checksum and source files in `assets/wearos-engine/provenance.json` ([Engines](engines.md)). In the wear.js repository, `packages/cli/scripts/engine-currency.mjs` compares the vendored release with the releases on bellard.org, the upstream archive with the recorded checksum, and the Rhino version of the Wear OS fallback with Maven Central. A scheduled workflow runs it weekly and fails when a newer QuickJS release exists or a record disagrees; a newer Rhino release is reported as a warning, since Rhino is an interim fallback. Every CI run also checks the records against each other, without the network. A security fix in QuickJS reaches apps through a CLI release that vendors the fixed release and a `wear sync`.
+
 ## How the packages are released
 
 The release workflow publishes the packages with `pnpm publish --provenance` and grants the job `id-token: write`, which npm needs to sign the provenance statement. The workflow's own comment notes that provenance needs a public source repository. The repository is private and nothing is published to npm yet, so no release carries provenance so far.

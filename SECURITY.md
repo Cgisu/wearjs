@@ -25,7 +25,7 @@ messages). The controls below limit what a script-level fault can reach.
 | 3   | Capability-gated bridge: a native plugin handler exists only for a declared capability, and a package adds native code or permissions only when the app enables it | in place                                                                            |
 | 4   | Secure storage backed by the platform keystore; generated privacy manifest                                                                                         | in place; secure storage is opt-in                                                  |
 | 5   | Development channels authenticated and compiled out of release builds                                                                                              | in place                                                                            |
-| 6   | Bundled engines on patched upstream releases; dependency audit in CI                                                                                               | in place                                                                            |
+| 6   | Bundled engines on patched upstream releases, compared with the upstream releases weekly; dependency audit in CI                                                   | in place                                                                            |
 | 7   | Releases with provenance; security guide for app authors; configuration check in `wear doctor`                                                                     | guide and `wear doctor` check in place; provenance configured, no release published |
 
 All seven are required before 1.0.
@@ -85,9 +85,17 @@ Notes for researchers:
   `Proxy-Authorization` left out.
 - The vendored QuickJS version and checksum are recorded in
   `packages/cli/assets/quickjs/PROVENANCE.md`; engine CVEs are addressed by
-  vendoring a patched release. The generated Wear OS project pins the Gradle
-  distribution's SHA-256 checksum, and the repository's workflows pin their
-  actions to commit SHAs.
+  vendoring a patched release. `packages/cli/scripts/engine-currency.mjs`
+  compares the vendored release with the releases on bellard.org (the
+  download page and the Changelog), the upstream archive with the checksum
+  PROVENANCE.md records, and the Rhino version of the Wear OS fallback with
+  Maven Central. A scheduled workflow runs it weekly and fails when a newer
+  QuickJS release exists or a record disagrees; a newer Rhino release is a
+  warning. The main CI job runs its `--offline` mode, which checks that
+  `VERSION`, PROVENANCE.md and the `provenance.json` of the prebuilt Wear OS
+  library name the same release, archive checksum and source files. The
+  generated Wear OS project pins the Gradle distribution's SHA-256 checksum,
+  and the repository's workflows pin their actions to commit SHAs.
 - `fetch` follows at most five redirects on each platform, and stops
   sending the `Authorization` and `Cookie` headers the script set once a
   redirect leaves the host of the hop before it. Requests time out after 30

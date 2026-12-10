@@ -39,6 +39,8 @@ export interface EngineProvenance {
   ndk: string
   apiLevel: number
   quickjs: string
+  /** The upstream archive of that release and its checksum, as PROVENANCE.md records them. */
+  quickjsArchive: { url: string; sha256: string }
   /** One hash over the exact source files that went in (QuickJS, shim, JNI layer). */
   sourceHash: string
   sources: string[]

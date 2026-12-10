@@ -4,6 +4,10 @@
   "ndk": "30.0.16248370",
   "apiLevel": 30,
   "quickjs": "2026-06-04",
+  "quickjsArchive": {
+    "url": "https://bellard.org/quickjs/quickjs-2026-06-04.tar.xz",
+    "sha256": "b376e839b322978313d929fd20663b11ba58b75df5a46c126dd19ea2fa70ad2a"
+  },
   "sourceHash": "d75d0184a11910bdf28bff254b677f4cf1a89089cc7c79e7fdb8c7e8a1ac0bb1",
   "sources": [
     "assets/quickjs/VERSION",

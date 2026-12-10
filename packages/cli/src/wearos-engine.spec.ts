@@ -140,6 +140,9 @@ describe('the prebuilt Wear OS engine', () => {
     if (JSON.stringify(current.sources) !== JSON.stringify(recorded.sources)) {
       throw stale('The list of source files')
     }
+    if (JSON.stringify(current.quickjsArchive) !== JSON.stringify(recorded.quickjsArchive)) {
+      throw stale('The QuickJS archive or its checksum in PROVENANCE.md')
+    }
     if (current.scriptVersion !== recorded.scriptVersion) throw stale('The version of the script')
     if (current.ndk !== recorded.ndk || current.apiLevel !== recorded.apiLevel) {
       throw stale('The NDK version or the API level')

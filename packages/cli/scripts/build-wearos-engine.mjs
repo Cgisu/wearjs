@@ -27,6 +27,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
+import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,6 +38,7 @@ export const API_LEVEL = 30
 export const LIBRARY = 'libwearjs.so'
 
 const cli = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const { parseProvenanceMd } = createRequire(import.meta.url)('./engine-currency-checks.cjs')
 
 /** The ABIs and what each needs beyond the shared flags. */
 export const ABIS = {
@@ -86,6 +88,14 @@ export const sourceHash = () =>
 
 const quickjsVersion = () =>
   fs.readFileSync(path.join(cli, 'assets/quickjs/VERSION'), 'utf8').trim()
+
+/** The upstream archive of the vendored QuickJS, as PROVENANCE.md records it. */
+const quickjsArchive = () => {
+  const { archive, sha256 } = parseProvenanceMd(
+    fs.readFileSync(path.join(cli, 'assets/quickjs/PROVENANCE.md'), 'utf8'),
+  )
+  return { url: archive, sha256 }
+}
 
 const SYSROOT = '$NDK/toolchains/llvm/prebuilt/$HOST/sysroot'
 
@@ -147,6 +157,7 @@ export const plan = () => ({
   ndk: NDK_VERSION,
   apiLevel: API_LEVEL,
   quickjs: quickjsVersion(),
+  quickjsArchive: quickjsArchive(),
   sourceHash: sourceHash(),
   sources: sourceFiles(),
   flags: Object.fromEntries(Object.keys(ABIS).map(abi => [abi, flagsFor(abi)])),

@@ -2879,6 +2879,18 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
   Windows and refuses a device name or setting with characters that shell
   interprets.
 - The CI and release workflows pin their actions to commit SHAs.
+- `packages/cli/scripts/engine-currency.mjs` checks the bundled engines
+  against their upstream releases: the vendored QuickJS against the releases
+  on bellard.org (download page and Changelog, with the changes and the
+  archive of each newer release in its report), the upstream archive of the
+  vendored release against the checksum in PROVENANCE.md, and the pinned
+  Rhino of the Wear OS fallback against Maven Central (a newer release of its
+  line is a warning). A weekly workflow (`engine-currency.yml`, also started
+  by hand) runs it and fails when the engine is behind or a record disagrees;
+  the main CI job runs `--offline`, which compares `VERSION`, PROVENANCE.md,
+  the Rhino pin and the `provenance.json` of the prebuilt Wear OS library.
+  That file now records the QuickJS archive and its checksum
+  (`quickjsArchive`); the libraries are unchanged.
 
 ## [0.1.0-alpha.1] - 2026-07-05
 

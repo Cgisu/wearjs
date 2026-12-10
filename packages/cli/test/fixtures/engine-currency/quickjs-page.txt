@@ -1,0 +1,46 @@
+<h1>QuickJS Javascript Engine</h1>
+
+<h2>News</h2> 
+
+<ul>
+  <li>2026-06-04:
+    <ul>
+      <li>New release (<a href="Changelog">Changelog</a>). It is 42%
+      faster than the previous release based on the bench-v8 (aka
+      v8-v7) score.</li>
+    </ul>
+  </li>
+  <li>2025-09-13:
+    <ul>
+      <li>New release (<a href="Changelog">Changelog</a>)</li>
+    </ul>
+  </li>
+  <li>2025-04-26:
+    <ul>
+      <li>New release (<a href="Changelog">Changelog</a>). The bignum
+      extensions and the qjscalc application were removed to simplify
+      the code. The <a href="/libbf">BFCalc calculator</a>
+      (<a href="http://numcalc.com">web version</a>) can be used as a
+      replacement for qjscalc.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>Download</h2> 
+
+<ul>
+  <li>
+    QuickJS source code: <a href="quickjs-2026-06-04.tar.xz">quickjs-2026-06-04.tar.xz</a></li>
+  <li>
+    QuickJS extras (contain the unicode files needed to rebuild the unicode tables and the bench-v8 benchmark): <a href="quickjs-extras-2026-06-04.tar.xz">quickjs-extras-2026-06-04.tar.xz</a>
+  </li>
+  <li>
+    Official <a href="https://github.com/bellard/quickjs">GitHub repository</a>.
+  </li>
+  <li>
+    Binary releases are
+    available <a href="binary_releases">here</a>.</li>
+  <li><a href="https://github.com/jart/cosmopolitan">Cosmopolitan</a> binaries running on Linux, Mac, Windows, FreeBSD, OpenBSD, NetBSD for both the ARM64 and x86_64
+architectures: <a href="binary_releases/quickjs-cosmo-2026-06-04.zip">quickjs-cosmo-2026-06-04.zip</a>.
+  </li>
+</ul>
