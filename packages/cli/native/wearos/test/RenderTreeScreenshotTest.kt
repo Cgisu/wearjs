@@ -39,10 +39,10 @@ import org.robolectric.annotation.GraphicsMode
  * screen and compares it with its reference image in
  * `app/src/testDebug/screenshots/`, as the screenshot tests of the Wear OS
  * documentation do (developer.android.com/training/wearables/compose/screen-size).
- * Each screen is drawn on a round and on a square watch; the dimmed screen, a
- * scrolled and a restored list, a right-to-left layout, a paragraph that
- * reads against the layout direction and a large font scale on the round
- * one. Each payload has one to four nodes, so that every node is on the
+ * Each screen is drawn on a 192 dp round watch, a 192 dp square one and a
+ * 226 dp round one; the dimmed screen, a scrolled and a restored list, a
+ * right-to-left layout, a paragraph that reads against the layout direction
+ * and a large font scale on the 192 dp round one. Each payload has one to four nodes, so that every node is on the
  * screen. A check of the
  * repository, never written to a project: packages/cli/scripts/screenshots-wearos.mjs
  * runs it in a scratch project, and records the images again with `--record`.
@@ -267,6 +267,33 @@ class RenderTreeScreenshotSquareTest : RenderTreeScreenshotTest("square") {
   fun theScrollIndicatorIsStraightOnASquareScreen() {
     show(LIST)
     compose.onNodeWithTag(STRAIGHT_SCROLL_TAG).assertExists()
+  }
+}
+
+/**
+ * The screens on a large round watch: 480 px at 340 dpi, 226 dp, the larger
+ * Galaxy Watch 6 in the list of Wear OS devices that the screenshot tests of
+ * the Wear OS documentation draw on
+ * (developer.android.com/training/wearables/compose/screen-size), above the
+ * 225 dp where that page and Material 3 take a screen as large. Rows, lines
+ * at a side and round buttons are fitted into a wider circle there.
+ */
+@Config(sdk = [ROBOLECTRIC_SDK], qualifiers = "w226dp-h226dp-small-notlong-round-watch-340dpi-keyshidden-nonav")
+class RenderTreeScreenshotLargeRoundTest : RenderTreeScreenshotTest("large-round") {
+
+  /** The large round qualifier reaches Compose: 226 dp wide and round. */
+  @Test
+  fun theLargeRoundQualifierReachesCompose() {
+    var width: Int? = null
+    var round: Boolean? = null
+    compose.setContent {
+      width = LocalConfiguration.current.screenWidthDp
+      round = LocalConfiguration.current.isScreenRound
+    }
+    compose.runOnIdle {
+      assertEquals(226, width)
+      assertEquals(true, round)
+    }
   }
 }
 

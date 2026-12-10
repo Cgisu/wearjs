@@ -34,7 +34,10 @@ const text = (file: string): string => {
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'screenshots-wearos.mjs')
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
-/** The images the test records: each screen of the base class on both shapes, the round class's own on the round one. */
+/**
+ * The images the test records: each screen of the base class on each watch,
+ * the round class's own on the 192 dp round one.
+ */
 const namesInTest = (): string[] => {
   const source = fs.readFileSync(
     path.join(NATIVE_DIR, 'wearos/test/RenderTreeScreenshotTest.kt'),
@@ -42,11 +45,22 @@ const namesInTest = (): string[] => {
   )
   const names = (part: string): string[] =>
     [...part.matchAll(/capture\("([a-z-]+)"/g)].map(match => match[1])
-  const roundOnly = names(source.slice(source.indexOf('class RenderTreeScreenshotRoundTest')))
-  const shared = names(source).filter(name => !roundOnly.includes(name))
+  /** The body of a class, up to the next declaration of a class. */
+  const classBody = (name: string): string => {
+    const start = source.search(new RegExp(`class ${name}\\b`))
+    expect([name, start >= 0]).toEqual([name, true])
+    const next = source.indexOf('\nclass ', start + 1)
+    return source.slice(start, next < 0 ? undefined : next)
+  }
+  const base = names(classBody('RenderTreeScreenshotTest'))
+  const roundOnly = names(classBody('RenderTreeScreenshotRoundTest'))
+  for (const watch of ['RenderTreeScreenshotSquareTest', 'RenderTreeScreenshotLargeRoundTest']) {
+    expect([watch, names(classBody(watch))]).toEqual([watch, []])
+  }
   return [
-    ...[...shared, ...roundOnly].map(name => `round-${name}.png`),
-    ...shared.map(name => `square-${name}.png`),
+    ...[...base, ...roundOnly].map(name => `round-${name}.png`),
+    ...base.map(name => `square-${name}.png`),
+    ...base.map(name => `large-round-${name}.png`),
   ].sort()
 }
 

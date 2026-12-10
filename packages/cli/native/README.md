@@ -186,9 +186,10 @@ downloads Robolectric, its native graphics and its Android runtime (about
 350 MB).
 
 The screens are small payloads in the test, one to four nodes each so that
-every node is on the screen: each node type on a 192 dp round and a 192 dp
-square watch (`round-<name>.png`, `square-<name>.png`), and on the round
-one the dimmed screen with and without a low-bit display, a list scrolled
+every node is on the screen: each node type on a 192 dp round watch, a
+192 dp square one and a 226 dp round one, a large screen (480 px at
+340 dpi) (`round-<name>.png`, `square-<name>.png`,
+`large-round-<name>.png`), and on the 192 dp round one the dimmed screen with and without a low-bit display, a list scrolled
 under the time and one restored past its first item, a right-to-left
 layout, a paragraph that reads against the layout direction in each
 direction and a font scale of 1.24. An image
