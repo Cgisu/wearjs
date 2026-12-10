@@ -64,6 +64,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -448,17 +450,28 @@ fun RenderTreeScreen(model: RenderModel) {
 @Composable
 private fun RenderTreeContent(model: RenderModel) {
   // The one launcher of the system's remote input, for every input node of
-  // the screen; a result is taken by the node the model noted at the launch.
+  // the screen; a result is taken by the node noted at the launch. The node
+  // is kept in saved state too: the activity result APIs deliver a result to
+  // the launcher of a recreated activity, after the system ended the process
+  // while the input was open, or after a configuration change the activity
+  // does not declare in the manifest
+  // (developer.android.com/training/basics/intents/result), and that
+  // activity has a new model and a new script. The node is kept by its level
+  // and identity path, never by a position that a later render can shift.
+  val pendingInput = rememberSaveable(stateSaver = OpenInputSaver) { mutableStateOf<OpenSurface?>(null) }
   val inputLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-    model.finishInput(if (it.resultCode == Activity.RESULT_OK) TextEntry.resultText(it.data) else null)
+    val saved = pendingInput.value
+    pendingInput.value = null
+    model.finishInput(if (it.resultCode == Activity.RESULT_OK) TextEntry.resultText(it.data) else null, saved)
   }
   val openInput = remember(model, inputLauncher) {
     { path: List<String>, node: BodyNode.Input ->
-      model.beginInput(path)
+      pendingInput.value = model.beginInput(path)
       try {
         inputLauncher.launch(TextEntry.intent(node))
       } catch (e: ActivityNotFoundException) {
         // A watch without the system's remote input: as a cancelled input.
+        pendingInput.value = null
         model.finishInput(null)
       }
     }
@@ -692,6 +705,12 @@ private fun RenderSurface(open: OpenSurface, payload: RenderPayload, model: Rend
     }
   }
 }
+
+/** Keeps the open input in saved state as [OpenSurface.toSaved] makes it; nothing while none is open. */
+private val OpenInputSaver = Saver<OpenSurface?, ArrayList<String>>(
+  save = { it?.toSaved() },
+  restore = { OpenSurface.fromSaved(it) },
+)
 
 /**
  * Opens the system's remote input for the input node at a path of the screen

@@ -14,6 +14,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -314,5 +315,82 @@ class InputFieldTest {
     show(payload(renderId = 5, withField = false))
     answer(Activity.RESULT_OK, "Gone")
     assertEquals(1, sent.size)
+  }
+}
+
+/**
+ * The input field when the activity is recreated while the system's remote
+ * input is open: the composition is saved, disposed and set up again with a
+ * new model (StateRestorationTester), as a configuration change or the end of
+ * the process leaves it. The open input comes back from saved state; the
+ * text waits for the first render of the new model and goes with that
+ * render's handler and id.
+ */
+@RunWith(AndroidJUnit4::class)
+class InputRecreationTest {
+
+  @get:Rule
+  val compose = createAndroidComposeRule<ComponentActivity>()
+
+  private val sent = mutableListOf<Triple<String, String?, Int?>>()
+  private var request: Int? = null
+
+  private val registry = object : ActivityResultRegistry() {
+    override fun <I, O> onLaunch(
+      requestCode: Int,
+      contract: ActivityResultContract<I, O>,
+      input: I,
+      options: ActivityOptionsCompat?,
+    ) {
+      request = requestCode
+    }
+  }
+
+  private val owner = object : ActivityResultRegistryOwner {
+    override val activityResultRegistry: ActivityResultRegistry = registry
+  }
+
+  private fun payload(renderId: Int) = RenderPayload.parse(
+    """{
+      "version": 1, "canGoBack": true, "renderId": $renderId, "depth": 1,
+      "screen": {"title": "Run", "body": [
+        {"type": "text", "value": "Rest"},
+        {"type": "input", "key": "note", "label": "Note", "value": "", "onChange": "k:note#onChange"}
+      ]}
+    }""",
+  )!!
+
+  @Test
+  fun aResultReachesTheFieldAfterTheActivityIsRecreated() {
+    val restoration = StateRestorationTester(compose)
+    // A plain value: the composition reads the model when it is set up again.
+    var model = RenderModel()
+    restoration.setContent {
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) { RenderTreeScreen(model) }
+    }
+    val first = model
+    compose.runOnUiThread { first.update(payload(renderId = 8)) }
+    compose.waitForIdle()
+    compose.onNodeWithTag("wear-input:Note").performClick()
+    compose.waitForIdle()
+    val open = request ?: error("the field launched no input")
+
+    model = RenderModel().apply { onAction = { id, value, render -> sent.add(Triple(id, value, render)) } }
+    restoration.emulateSavedInstanceStateRestore()
+    val data = Intent().also { intent ->
+      RemoteInput.addResultsToIntent(
+        arrayOf(RemoteInput.Builder(TextEntry.RESULT_KEY).build()),
+        intent,
+        Bundle().apply { putCharSequence(TextEntry.RESULT_KEY, "Tempo") },
+      )
+    }
+    compose.runOnUiThread { registry.dispatchResult(open, Activity.RESULT_OK, data) }
+    compose.waitForIdle()
+    assertTrue(sent.isEmpty())
+
+    val recreated = model
+    compose.runOnUiThread { recreated.update(payload(renderId = 1)) }
+    compose.waitForIdle()
+    assertEquals(listOf(Triple("k:note#onChange", "Tempo", 1)), sent)
   }
 }

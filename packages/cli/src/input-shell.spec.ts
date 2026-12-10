@@ -104,7 +104,7 @@ describe('the input on Wear OS', () => {
       'rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult())',
     )
     expect(kotlinScreen).toContain(
-      'model.finishInput(if (it.resultCode == Activity.RESULT_OK) TextEntry.resultText(it.data) else null)',
+      'model.finishInput(if (it.resultCode == Activity.RESULT_OK) TextEntry.resultText(it.data) else null, saved)',
     )
     expect(kotlinScreen).toContain('} catch (e: ActivityNotFoundException) {')
     expect(entry).toContain('RemoteInputIntentHelper.createActionRemoteInputIntent()')
@@ -122,9 +122,25 @@ describe('the input on Wear OS', () => {
   })
 
   it('sends the text with the handler and render of the latest payload, and nothing after a cancel', () => {
-    const finish = between(kotlinModel, 'fun finishInput(text: String?) {', '\n  }\n')
+    const finish = between(
+      kotlinModel,
+      'fun finishInput(text: String?, saved: OpenSurface? = null) {',
+      '\n  }\n',
+    )
     expect(finish).toContain('if (text == null) return')
-    expect(finish).toContain('send(node.onChange, inputText(text, node.maxLength), shown.renderId)')
+    expect(finish).toContain('sendInput(open, text, shown)')
+    const send = between(kotlinModel, 'private fun sendInput(', '\n  }\n')
+    expect(send).toContain('if (shown.level != open.depth) return')
+    expect(send).toContain('send(node.onChange, inputText(text, node.maxLength), shown.renderId)')
+  })
+
+  it('keeps the open input in saved state, by level and identity path', () => {
+    expect(kotlinScreen).toContain(
+      'val pendingInput = rememberSaveable(stateSaver = OpenInputSaver) { mutableStateOf<OpenSurface?>(null) }',
+    )
+    expect(kotlinScreen).toContain('pendingInput.value = model.beginInput(path)')
+    const show = between(kotlinModel, 'private fun show(next: RenderPayload) {', '\n  }\n')
+    expect(show).toContain('sendInput(open, text, next)')
   })
 
   it('has an on-device test that answers the input with a result of its own', () => {
@@ -132,5 +148,6 @@ describe('the input on Wear OS', () => {
     expect(test).toContain('class InputFieldTest {')
     expect(test).toContain('LocalActivityResultRegistryOwner provides owner')
     expect(test).toContain('fun aCancelSendsNothing()')
+    expect(test).toContain('fun aResultReachesTheFieldAfterTheActivityIsRecreated()')
   })
 })

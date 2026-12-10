@@ -2409,6 +2409,15 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on Wear OS, the text of an input whose system input was open
+  when the activity was recreated (a configuration change the activity does
+  not handle, or the system ending the process) is no longer dropped. The
+  renderer keeps the open input in saved state, by its level and identity
+  path, and sends the text with the first render of the restarted script, to
+  the field's handler in that render, when that render is at the same level
+  and holds the field; otherwise nothing is sent. With `restore` on, that is
+  the screen the user left; without it the app starts at `home`, so only a
+  field on `home` receives the text.
 - `@wearjs/cli`: a watchOS project with `capabilities.health` and the haptics
   or speech capability on now declares the `audio` background mode in
   `WKBackgroundModes`, next to `workout-processing`. A workout session that

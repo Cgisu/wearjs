@@ -32,6 +32,10 @@ const KOTLIN_ONLY: Record<string, string> = {
   // The Wear OS model holds the open input until the system's result comes
   // back; on watchOS, TextFieldLink's onSubmit sends the text itself.
   aConfirmedInputIsSentOnceAndACancelSendsNothing: 'the remote input result',
+  // The remote input runs in an activity of its own, so its result can reach a
+  // recreated activity; TextFieldLink's input belongs to the watchOS app's view.
+  anInputResultAfterARecreatedActivityGoesToTheFirstRenderThatHoldsTheNode:
+    'the remote input result after a recreated activity',
 }
 
 const kotlin = renderTreeParseTestKt('com.example.app')

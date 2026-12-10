@@ -173,6 +173,79 @@ class RenderTreeParseTest {
     assertEquals(2, sent.size)
   }
 
+  /**
+   * A result that reaches a recreated activity: its model is a new one, so the
+   * input comes from saved state, as its level and identity path. The text
+   * waits for the first render of the restarted script and goes with that
+   * render's handler and id when it still holds the node at that level;
+   * nothing is sent when it does not.
+   */
+  @Test
+  fun anInputResultAfterARecreatedActivityGoesToTheFirstRenderThatHoldsTheNode() {
+    fun screen(renderId: Int, depth: Int = 1, withInput: Boolean = true) = parse(
+      "{\"version\": 1, \"canGoBack\": true, \"renderId\": $renderId, \"depth\": $depth, \"screen\": {\"body\": [" +
+        "{\"type\": \"text\", \"value\": \"Pace\"}," +
+        (
+          if (withInput) {
+            "{\"type\": \"card\", \"key\": \"run\", \"body\": [{\"type\": \"input\", \"key\": \"note\", " +
+              "\"maxLength\": 20, \"value\": \"\", \"onChange\": \"k:run/note#onChange\"}]}"
+          } else {
+            "{\"type\": \"divider\"}"
+          }
+        ) +
+        "]}}"
+    )
+    val before = RenderModel()
+    before.update(screen(7))
+    val opened = before.beginInput(listOf("k:run", "k:note"))!!
+    val saved = OpenSurface.fromSaved(opened.toSaved())
+    assertEquals(OpenSurface(1, listOf("k:run", "k:note")), saved)
+
+    fun recreated(): Pair<RenderModel, MutableList<Triple<String, String?, Int?>>> {
+      val sent = mutableListOf<Triple<String, String?, Int?>>()
+      return RenderModel().apply { onAction = { id, value, render -> sent.add(Triple(id, value, render)) } } to sent
+    }
+
+    // The restored screen holds the node: the text goes with the first render, once.
+    val (restored, sentRestored) = recreated()
+    restored.finishInput("Easy\npace", saved)
+    assertTrue(sentRestored.isEmpty())
+    restored.update(screen(1))
+    assertEquals(listOf(Triple("k:run/note#onChange", "Easy pace", 1)), sentRestored)
+    restored.update(screen(2))
+    assertEquals(1, sentRestored.size)
+
+    // The script started at its first screen (no snapshot): another level, nothing is sent.
+    val (fresh, sentFresh) = recreated()
+    fresh.finishInput("Easy", saved)
+    fresh.update(screen(1, depth = 0))
+    fresh.update(screen(2))
+    assertTrue(sentFresh.isEmpty())
+
+    // The screen at that level no longer holds the node: nothing is sent.
+    val (changed, sentChanged) = recreated()
+    changed.finishInput("Easy", saved)
+    changed.update(screen(1, withInput = false))
+    assertTrue(sentChanged.isEmpty())
+
+    // A cancel sends nothing, and a script that a reload replaces takes no waiting text.
+    val (cancelled, sentCancelled) = recreated()
+    cancelled.finishInput(null, saved)
+    cancelled.update(screen(1))
+    val (reloaded, sentReloaded) = recreated()
+    reloaded.finishInput("Easy", saved)
+    reloaded.forgetHeld()
+    reloaded.update(screen(1))
+    assertTrue(sentCancelled.isEmpty() && sentReloaded.isEmpty())
+
+    // Saved values that are not an open input.
+    assertNull(OpenSurface.fromSaved(null))
+    assertNull(OpenSurface.fromSaved(arrayListOf("1")))
+    assertNull(OpenSurface.fromSaved(arrayListOf("-1", "k:note")))
+    assertNull(OpenSurface.fromSaved(arrayListOf("x", "k:note")))
+    assertNull(OpenSurface.fromSaved(listOf(1, "k:note")))
+  }
+
   @Test
   fun sliderGridCountsStepsWithTolerance() {
     val tenths = StepGrid.forSlider(null, null, null)

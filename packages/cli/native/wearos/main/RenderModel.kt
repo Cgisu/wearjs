@@ -942,7 +942,19 @@ object ImageSource {
  * script's stack does not change while it is open, and closing it sends no
  * action.
  */
-data class OpenSurface(val depth: Int, val path: List<String>)
+data class OpenSurface(val depth: Int, val path: List<String>) {
+  /** The value kept in saved state: the depth, then the path. */
+  fun toSaved(): ArrayList<String> = arrayListOf(depth.toString()).apply { addAll(path) }
+
+  companion object {
+    /** The value [toSaved] made, or null for any other value. */
+    fun fromSaved(saved: Any?): OpenSurface? {
+      val list = (saved as? List<*>)?.map { it as? String ?: return null } ?: return null
+      val depth = list.firstOrNull()?.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+      return OpenSurface(depth, list.drop(1)).takeIf { it.path.isNotEmpty() }
+    }
+  }
+}
 
 /** Observable state driving the Compose renderer, updated by WearRuntime. */
 /**
@@ -994,10 +1006,14 @@ class RenderModel {
     show(next)
   }
 
-  /** Main thread. Forgets a held render: the script that made it is gone (a reload, the end of the activity). */
+  /**
+   * Main thread. Forgets a held render, and an input text waiting for a
+   * render: the script that made them is gone (a reload, the end of the activity).
+   */
   fun forgetHeld() {
     held = null
     passing = false
+    waitingInput = null
   }
 
   /** The last payload received for each stack depth (index = depth). */
@@ -1020,33 +1036,57 @@ class RenderModel {
   }
 
   /**
-   * The input node whose system input is open, by its level and path; not
-   * state that is drawn, and not part of the saved snapshot.
+   * The input node whose system input is open, by its level and path, while
+   * the screen is drawn by this model. The renderer keeps the same value in
+   * its saved state as well ([OpenSurface.toSaved]), since a result can reach
+   * a recreated activity, whose model is a new one. Not state that is drawn,
+   * and not part of the app's snapshot.
    */
   var openInput: OpenSurface? = null
     private set
 
   /**
-   * Notes that the system input opens for the input node at [path] of the
-   * screen on top. Main thread.
+   * A confirmed text that arrived before this model drew any render: the
+   * activity was recreated while the system input was open, and the new
+   * script has not rendered yet. It goes with the first render drawn
+   * ([show]).
    */
-  fun beginInput(path: List<String>) {
-    val shown = payload.value ?: return
-    openInput = OpenSurface(shown.level, path)
+  private var waitingInput: Pair<OpenSurface, String>? = null
+
+  /**
+   * Notes that the system input opens for the input node at [path] of the
+   * screen on top, and returns what the renderer saves for it. Main thread.
+   */
+  fun beginInput(path: List<String>): OpenSurface? {
+    val shown = payload.value ?: return null
+    return OpenSurface(shown.level, path).also { openInput = it }
   }
 
   /**
    * Takes the result of the system input: [text] as confirmed, or null when
-   * the input was cancelled. The text is sent with the handler of the input
-   * node in the latest payload of its level and that payload's render, as
+   * the input was cancelled; [saved] is the input the renderer saved, which
+   * stands in when this model did not open it (a recreated activity). The
+   * text is sent with the handler of the input node, looked up by its level
+   * and identity path in the render drawn now, and that render's id, as
    * [inputText] makes it; nothing is sent after a cancel, or when the screen
-   * on top no longer holds the node. Main thread.
+   * on top no longer holds the node. Before the first render (the script of a
+   * recreated activity is starting) the text waits for the first render drawn
+   * and is looked up there. Main thread.
    */
-  fun finishInput(text: String?) {
-    val open = openInput ?: return
+  fun finishInput(text: String?, saved: OpenSurface? = null) {
+    val open = openInput ?: saved ?: return
     openInput = null
     if (text == null) return
-    val shown = payload.value?.takeIf { it.level == open.depth } ?: return
+    val shown = payload.value
+    if (shown == null) {
+      waitingInput = open to text
+      return
+    }
+    sendInput(open, text, shown)
+  }
+
+  private fun sendInput(open: OpenSurface, text: String, shown: RenderPayload) {
+    if (shown.level != open.depth) return
     val node = nodeAt(shown.body, open.path) as? BodyNode.Input ?: return
     send(node.onChange, inputText(text, node.maxLength), shown.renderId)
   }
@@ -1085,6 +1125,10 @@ class RenderModel {
     levels.value = RenderPayload.cacheLevels(levels.value, next)
     payload.value = next
     surface.value = surfaceAfter(surface.value, next)
+    waitingInput?.let { (open, text) ->
+      waitingInput = null
+      sendInput(open, text, next)
+    }
   }
 
   /**
