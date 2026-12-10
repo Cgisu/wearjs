@@ -128,8 +128,9 @@ around it. In order:
      on `main`, and every CI lane passes on hosted runners — the two
      on-device interaction lanes have not run there yet.
    - _Store-ready generated projects._ In place: Wear OS projects target
-     API 35 (required by Google Play for Wear OS apps since 2026-08-31 —
-     [target API requirements](https://developer.android.com/google/play/requirements/target-sdk)),
+     API 36, above the API 35 that Google Play has required for Wear OS
+     apps since 2026-08-31
+     ([target API requirements](https://developer.android.com/google/play/requirements/target-sdk)),
      with an adaptive launcher icon, a
      [splash screen](https://developer.android.com/training/wearables/apps/splash-screen),
      and a pinned Gradle version, whose wrapper scripts the first build
@@ -666,12 +667,17 @@ engine sandbox in release hardening.
   time, so a release bundle still carries the fallbacks of the plugins it
   uses. The developer-tools hook, the protocol and the development event
   routes are no longer part of release bundles.
-- **Wear OS target API**: the shell targets API 35, the current floor for
-  Wear OS apps on Google Play. Target 36 replaces the heart-rate permission
-  and keeps an app resumed in ambient mode; target 37 adds a local-network
-  permission and stricter rules for audio in the background. The modules
-  already compile against API 37, which the Material 3 renderer's libraries
-  ask for, with the Android Gradle Plugin 9.5.
+- **Wear OS target API**: the shell targets API 36 (Wear OS 6), above the
+  floor of 35 for Wear OS apps on Google Play, and compiles against API 37.
+  At 36 the heart-rate permission is `READ_HEART_RATE` (with `BODY_SENSORS`
+  kept for watches up to API 35), and on a Wear OS 6 watch the activity
+  observes ambient mode, because the system keeps the app resumed while
+  dimmed. The JVM tests cover the permission and ambient decisions; what
+  remains is a run on a Wear OS 6 watch or image: the heart-rate prompt and
+  a workout, the dimmed screen with the always-on display off, predictive
+  back with swipe-to-dismiss, and a target-35 app's `BODY_SENSORS` request
+  there. Target 37 adds a local-network permission and stricter rules for
+  audio in the background.
 - **Engine currency**: the vendored QuickJS is the 2026-06-04 release, in
   the watchOS shell and in the Wear OS shell's library; re-check it against
   upstream before each release, and rebuild the Wear OS libraries with it.

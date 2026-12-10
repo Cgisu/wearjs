@@ -159,7 +159,12 @@ describe('the generated Wear OS shell', () => {
     const manifest = file('app/src/main/AndroidManifest.xml')
     expect(
       [...manifest.matchAll(/uses-permission android:name="([^"]+)"/g)].map(m => m[1]),
-    ).toEqual(['android.permission.INTERNET', 'android.permission.VIBRATE'])
+    ).toEqual([
+      'android.permission.INTERNET',
+      // Target API 36: the activity observes ambient mode on Wear OS 6.
+      'android.permission.WAKE_LOCK',
+      'android.permission.VIBRATE',
+    ])
     expect(manifest).not.toMatch(/WearDevChannel|wearDev/)
     expect(manifest).toContain('android:usesCleartextTraffic="${usesCleartextTraffic}"')
     const gradle = file('app/build.gradle')

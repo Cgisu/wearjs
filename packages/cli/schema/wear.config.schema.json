@@ -133,10 +133,10 @@
         },
         "targetSdkVersion": {
           "type": "integer",
-          "description": "Android API level the app targets; the project also compiles against it. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`.",
+          "description": "Android API level the app targets; the project compiles against it or a higher level. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`. The phone module of phone-link targets at least API 36, the level Google Play requires for phone apps.",
           "minimum": 30,
-          "default": 35,
-          "examples": [35]
+          "default": 36,
+          "examples": [36]
         },
         "engine": {
           "type": "string",

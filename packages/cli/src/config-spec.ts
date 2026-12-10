@@ -209,11 +209,11 @@ export const CONFIG_SPEC = {
       },
       targetSdkVersion: {
         type: 'integer',
-        default: 35,
+        default: 36,
         description:
-          'Android API level the app targets; the project also compiles against it. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`.',
+          'Android API level the app targets; the project compiles against it or a higher level. Google Play requires API 35 or higher for Wear OS apps. It cannot be lower than `minSdkVersion`. The phone module of phone-link targets at least API 36, the level Google Play requires for phone apps.',
         minimum: 30,
-        example: 35,
+        example: 36,
       },
       engine: {
         type: 'string',

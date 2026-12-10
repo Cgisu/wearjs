@@ -233,8 +233,14 @@ off fails with the "disabled" message (`code` `DISABLED`) that names `capabiliti
 
 - `requestPermissions` → runtime permissions per metric: heart rate needs
   `BODY_SENSORS` (up to API 35) or `READ_HEART_RATE` (from API 36, for an app
-  that targets 36 or higher); steps and energy need `ACTIVITY_RECOGNITION`.
-  The manifest carries the set that fits `wearos.targetSdkVersion`.
+  that targets 36 or higher, the default); steps and energy need
+  `ACTIVITY_RECOGNITION`. The manifest carries the set that fits
+  `wearos.targetSdkVersion`: at 36 or higher `READ_HEART_RATE` and
+  `BODY_SENSORS` with `maxSdkVersion="35"`, at 35 or lower `BODY_SENSORS`
+  alone. An app that targets 35 asks for `BODY_SENSORS` on every watch; on
+  Wear OS 6 the system asks for `READ_HEART_RATE` on its behalf. No background health permission
+  is declared: the workout service starts while the app is in front, and the
+  daily totals are read only then.
 - `checkPermissions` → `checkSelfPermission` for each permission, without
   asking; `granted` when held, `denied` when asked for before and not held,
   `prompt` otherwise.

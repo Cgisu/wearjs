@@ -143,6 +143,19 @@ class WearLruCache<K, V>(val capacity: Int = __WEAR_TOKEN_IMAGE_CACHE_CAPACITY__
   }
 }
 
+/**
+ * Whether the activity observes ambient mode: with the always-on display
+ * (wear.config.json display.alwaysOn), and on a Wear OS 6 watch (API 36) for an
+ * app that targets API 36 or higher, which the system keeps visible and
+ * resumed while the screen is dimmed whether it observes ambient mode or not
+ * (developer.android.com/training/wearables/always-on). Observing it there
+ * tells the script that the screen dimmed (onDim, then "inactive"), draws the
+ * dimmed screen and holds renders until the system's update. On an earlier
+ * watch an observer would turn the always-on display on, so it stays off there.
+ */
+fun wearObservesAmbient(alwaysOn: Boolean, deviceSdk: Int, targetSdk: Int): Boolean =
+  alwaysOn || (deviceSdk >= 36 && targetSdk >= 36)
+
 /** What a resumed activity tells the script. */
 enum class WearResumeStep { ACTIVE, WAKE, STAY_DIMMED }
 

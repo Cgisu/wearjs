@@ -1,7 +1,9 @@
 package wearjs.shell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The always-on display on the JVM: the renders the model draws while dimmed, and what a resume tells the script. */
@@ -115,5 +117,19 @@ class WearDisplayTest {
     // Dimmed by the development channel: only the channel turns it on again.
     assertEquals(WearResumeStep.STAY_DIMMED, wearResumeStep(dimmed = true, systemDimmed = false, systemAmbient = false))
     assertEquals(WearResumeStep.STAY_DIMMED, wearResumeStep(dimmed = true, systemDimmed = false, systemAmbient = null))
+  }
+
+  @Test
+  fun observesAmbientModeWithTheAlwaysOnDisplayOrOnWearOs6AtTarget36() {
+    // display.alwaysOn on: on every watch and target level.
+    assertTrue(wearObservesAmbient(alwaysOn = true, deviceSdk = 30, targetSdk = 35))
+    assertTrue(wearObservesAmbient(alwaysOn = true, deviceSdk = 36, targetSdk = 35))
+    // Off: a Wear OS 6 watch keeps an app that targets API 36 visible while dimmed.
+    assertTrue(wearObservesAmbient(alwaysOn = false, deviceSdk = 36, targetSdk = 36))
+    assertTrue(wearObservesAmbient(alwaysOn = false, deviceSdk = 37, targetSdk = 37))
+    // Off on an earlier watch, or for an app that targets API 35: an observer would turn the always-on display on.
+    assertFalse(wearObservesAmbient(alwaysOn = false, deviceSdk = 35, targetSdk = 36))
+    assertFalse(wearObservesAmbient(alwaysOn = false, deviceSdk = 36, targetSdk = 35))
+    assertFalse(wearObservesAmbient(alwaysOn = false, deviceSdk = 30, targetSdk = 36))
   }
 }

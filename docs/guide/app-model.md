@@ -254,7 +254,7 @@ startTicker()
 // expect: Timer
 ```
 
-The `dimmed` hint on a node says how the renderers draw it while dimmed: the elapsed seconds above read `--` until the screen is on (see [The dimmed screen](screens.md#the-dimmed-screen)). The always-on display is on by default for watchOS and off for Wear OS; `display.alwaysOn` in [Configuration](configuration.md#keys) changes that. Without the always-on display, the screen turns off and the app gets `onPause`. The dev page's Dim button and `t.dim()` in a [scenario](testing.md#the-step-object) dim the screen without a watch.
+The `dimmed` hint on a node says how the renderers draw it while dimmed: the elapsed seconds above read `--` until the screen is on (see [The dimmed screen](screens.md#the-dimmed-screen)). The always-on display is on by default for watchOS and off for Wear OS; `display.alwaysOn` in [Configuration](configuration.md#keys) changes that. Wear OS 6 keeps an app that targets API 36 or higher, the default `wearos.targetSdkVersion`, visible while the screen is dimmed whether it asks for the always-on display or not ([Android: always-on apps](https://developer.android.com/training/wearables/always-on)); on such a watch the shell dims the screen, holds renders and runs `onDim` and `onWake` as with the always-on display on. Otherwise, without the always-on display, the screen turns off and the app gets `onPause`. The dev page's Dim button and `t.dim()` in a [scenario](testing.md#the-step-object) dim the screen without a watch.
 
 ### Restoring after a relaunch
 

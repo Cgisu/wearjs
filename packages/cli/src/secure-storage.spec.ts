@@ -243,6 +243,7 @@ describe('secureStorage capability', () => {
       )
       expect(permissions(lines(on.wearos, MANIFEST))).toEqual([
         'android.permission.INTERNET',
+        'android.permission.WAKE_LOCK',
         'android.permission.VIBRATE',
       ])
       expect(lines(on.wearos, 'app/build.gradle')).toBe(lines(off.wearos, 'app/build.gradle'))

@@ -16,6 +16,25 @@ const HEALTH_SERVICES = 'com.google.android.wearable.healthservices'
 
 const app = () => projects.probe.applicationId
 
+/**
+ * The heart rate permission of the probe app on this device: the probe
+ * targets API 36, so it holds READ_HEART_RATE on API 36 or higher and
+ * BODY_SENSORS (declared up to API 35) on an earlier image.
+ */
+const heartRatePermission = device =>
+  Number(device.shell('getprop ro.build.version.sdk').trim()) >= 36
+    ? 'android.permission.health.READ_HEART_RATE'
+    : 'android.permission.BODY_SENSORS'
+
+const grantHealth = device => {
+  for (const permission of [
+    heartRatePermission(device),
+    'android.permission.ACTIVITY_RECOGNITION',
+  ]) {
+    device.shell(`pm grant ${app()} ${permission}`)
+  }
+}
+
 export const PLUGIN_STEPS = [
   {
     name: '7 fetch under network.allow',
@@ -118,9 +137,7 @@ export const PLUGIN_STEPS = [
     needs,
     run: async context => {
       const { device, runner } = context
-      for (const permission of ['BODY_SENSORS', 'ACTIVITY_RECOGNITION']) {
-        device.shell(`pm grant ${app()} android.permission.${permission}`)
-      }
+      grantHealth(device)
       const broadcast = action =>
         device.shell(`am broadcast -a "${action}" ${HEALTH_SERVICES}`, { allowFail: true })
       broadcast('whs.USE_SYNTHETIC_PROVIDERS')
@@ -160,9 +177,7 @@ export const PLUGIN_STEPS = [
     needs,
     run: async context => {
       const { device, runner } = context
-      for (const permission of ['BODY_SENSORS', 'ACTIVITY_RECOGNITION']) {
-        device.shell(`pm grant ${app()} android.permission.${permission}`)
-      }
+      grantHealth(device)
       const broadcast = action =>
         device.shell(`am broadcast -a "${action}" ${HEALTH_SERVICES}`, { allowFail: true })
       broadcast('whs.USE_SYNTHETIC_PROVIDERS')

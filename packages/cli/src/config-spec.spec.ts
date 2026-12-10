@@ -607,8 +607,8 @@ describe('values written into generated build files', () => {
     const config = withValue('wearos.minSdkVersion', 34) as { wearos: Record<string, unknown> }
     config.wearos.targetSdkVersion = 33
     expect(() => validateConfig(config)).toThrow(/cannot be lower than/)
-    // The default target (35) is compared against an explicit minimum too.
-    expect(() => validateConfig(withValue('wearos.minSdkVersion', 36))).toThrow(
+    // The default target (36) is compared against an explicit minimum too.
+    expect(() => validateConfig(withValue('wearos.minSdkVersion', 37))).toThrow(
       /cannot be lower than/,
     )
   })

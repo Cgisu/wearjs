@@ -171,11 +171,13 @@ const CONFIGURATIONS: Configuration[] = [
     config: { ...base(), capabilities: { ...allOff, push: true, phoneLink: true } },
   },
   {
-    name: 'health-target-sdk-36',
+    // The target API level set back to 35: BODY_SENSORS without a maximum, no
+    // READ_HEART_RATE, and no WAKE_LOCK without the always-on display.
+    name: 'health-target-sdk-35',
     config: {
       ...base(),
       capabilities: { health: true },
-      wearos: { ...base().wearos, targetSdkVersion: 36 },
+      wearos: { ...base().wearos, targetSdkVersion: 35 },
     },
   },
   {

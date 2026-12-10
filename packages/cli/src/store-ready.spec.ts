@@ -273,12 +273,12 @@ describe('watchOS store readiness', () => {
 })
 
 describe('Wear OS store readiness', () => {
-  it('targets API 35 with AGP 9.5.3, Kotlin 2.5.0 and Gradle 9.8.1', () => {
+  it('targets API 36 with AGP 9.5.3, Kotlin 2.5.0 and Gradle 9.8.1', () => {
     const dir = makeProject()
     const gradle = text(dir, 'wearos', 'app/build.gradle')
-    // Compose for Wear OS 1.7.2 compiles against API 37; the target stays 35.
+    // Compose for Wear OS 1.7.2 compiles against API 37; the target is 36 (Wear OS 6).
     expect(gradle).toContain('compileSdk = 37')
-    expect(gradle).toContain('targetSdk = 35')
+    expect(gradle).toContain('targetSdk = 36')
     expect(gradle).toContain('versionCode = 1')
     expect(gradle).toContain("versionName = '1.0.0'")
     expect(gradle).toContain("androidx.core:core-splashscreen:1.2.0'")
@@ -300,11 +300,11 @@ describe('Wear OS store readiness', () => {
     const dir = makeProject(c => {
       c.version = '3.1'
       c.build = 9
-      c.wearos = { targetSdkVersion: 36, minSdkVersion: 33 }
+      c.wearos = { targetSdkVersion: 35, minSdkVersion: 33 }
     })
     const gradle = text(dir, 'wearos', 'app/build.gradle')
     expect(gradle).toContain('compileSdk = 37')
-    expect(gradle).toContain('targetSdk = 36')
+    expect(gradle).toContain('targetSdk = 35')
     expect(gradle).toContain('minSdk = 33')
     expect(gradle).toContain('versionCode = 9')
     expect(gradle).toContain("versionName = '3.1'")

@@ -44,6 +44,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `app.gradle` that adds Compose for Wear OS Material (2.5) components
   moves to their Material 3 counterparts
   ([migration guide](https://developer.android.com/training/wearables/compose/migrate-to-material3)).
+- Wear OS projects target API 36 (Android 16, Wear OS 6): `wearos.targetSdkVersion`
+  defaults to 36, where it was 35. The permission set changes:
+  - With `capabilities.health`, the manifest declares
+    `android.permission.health.READ_HEART_RATE` and keeps `BODY_SENSORS` with
+    `android:maxSdkVersion="35"`, as the Health Services migration shows
+    ([permissions](https://developer.android.com/health-and-fitness/guides/health-services/permissions)).
+    On a watch with API 36 or higher the plugin asks for and checks
+    `READ_HEART_RATE`, on an earlier one `BODY_SENSORS`. No background health
+    permission is declared.
+  - Every app declares `WAKE_LOCK`. Wear OS 6 keeps an app that targets 36
+    visible and resumed while the screen is dimmed
+    ([always-on apps](https://developer.android.com/training/wearables/always-on)),
+    so on such a watch the activity observes ambient mode even with
+    `display.alwaysOn` off: the script gets `onDim`, the phase `inactive`
+    and `onWake`, renders are held until the system's update, and nodes
+    follow their `dimmed` hint, as with the always-on display on. On an
+    earlier watch nothing changes.
+  - The phone module of `capabilities.phoneLink` targets at least 36, the
+    level Google Play requires for phone apps, also when the watch app
+    targets a lower level.
+
+  Migration: run `wear sync wearos`; the script calls `requestPermissions`
+  and `checkPermissions` as before, and the plugin uses the permission of the
+  watch's API level. An app that keeps `"targetSdkVersion": 35` keeps
+  `BODY_SENSORS`, no `WAKE_LOCK` without the always-on display, and the
+  earlier dimmed-screen behaviour; Google Play accepts 35 for Wear OS apps.
+
 - Five implementation details of the plugin packages are no longer exported:
   `BridgeHaptics` (`@wearjs/plugin-haptics`), `BridgeStorage`
   (`@wearjs/plugin-storage`), `checkDailyMetrics` (`@wearjs/plugin-health`),

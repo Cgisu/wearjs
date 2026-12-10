@@ -64,7 +64,8 @@ describe('a plugin package outside the built-in table', () => {
   })
 
   it('adds its Kotlin handler in its own package, its permission and its library on Wear OS', () => {
-    const files = generate('wearos', on)
+    // At target API 35 the shell itself declares no WAKE_LOCK, so the line is the plugin's.
+    const files = generate('wearos', { ...on, wearos: { targetSdkVersion: 35 } })
     expect(paths(files)).toContain('app/src/main/java/com/example/wearecho/EchoPlugin.kt')
     expect(text(files, 'app/src/main/java/wearjs/shell/WearPlugins.kt')).toContain(
       '  com.example.wearecho.EchoPlugin.register(runtime)\n',

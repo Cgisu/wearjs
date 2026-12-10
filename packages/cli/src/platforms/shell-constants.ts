@@ -276,7 +276,9 @@ object WearGenerated {
 
   /**
    * Whether the app is shown on the dimmed always-on screen (wear.config.json
-   * display.alwaysOn): MainActivity observes ambient mode only when it is.
+   * display.alwaysOn). MainActivity observes ambient mode when it is, and on a
+   * Wear OS 6 watch for an app that targets API 36 or higher
+   * (wearObservesAmbient in WearPolicy.kt).
    */
   const val ALWAYS_ON = ${constants.alwaysOn}
 

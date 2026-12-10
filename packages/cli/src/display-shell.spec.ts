@@ -34,11 +34,12 @@ afterAll(() => {
   for (const dir of projects) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-/** A generated file of a project whose wear.config.json has `display`. */
+/** A generated file of a project whose wear.config.json has `display` (and `wearos`). */
 const generated = (
   display: Record<string, unknown> | undefined,
   platform: 'watchos' | 'wearos',
   file: string,
+  wearos?: Record<string, unknown>,
 ): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wear-display-'))
   projects.push(dir)
@@ -46,6 +47,7 @@ const generated = (
   const configFile = path.join(dir, 'wear.config.json')
   const config = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>
   if (display !== undefined) config.display = display
+  if (wearos !== undefined) config.wearos = wearos
   fs.writeFileSync(configFile, JSON.stringify(config))
   const definition = getPlatformDefinition(platform)
   const found = definition.generate(platformContext(dir, definition)).find(f => f.path === file)
@@ -76,15 +78,36 @@ describe('the always-on setting', () => {
     const manifest = 'app/src/main/AndroidManifest.xml'
     const constants = (display?: Record<string, unknown>) =>
       generated(display, 'wearos', 'app/src/main/java/wearjs/shell/WearGenerated.kt')
-    expect(generated(undefined, 'wearos', manifest)).not.toContain('WAKE_LOCK')
-    expect(generated({ alwaysOn: false }, 'wearos', manifest)).not.toContain('WAKE_LOCK')
-    expect(generated({ alwaysOn: true }, 'wearos', manifest)).toContain(
+    const at35 = { targetSdkVersion: 35 }
+    expect(generated(undefined, 'wearos', manifest, at35)).not.toContain('WAKE_LOCK')
+    expect(generated({ alwaysOn: false }, 'wearos', manifest, at35)).not.toContain('WAKE_LOCK')
+    expect(generated({ alwaysOn: true }, 'wearos', manifest, at35)).toContain(
       '<uses-permission android:name="android.permission.WAKE_LOCK" />',
+    )
+    expect(generated({ alwaysOn: true }, 'wearos', manifest)).toContain(
+      'Always-on display (display.alwaysOn): the activity observes ambient mode.',
     )
     expect(constants()).toContain('const val ALWAYS_ON = false')
     expect(constants({ alwaysOn: true })).toContain('const val ALWAYS_ON = true')
     expect(generated(undefined, 'wearos', 'app/build.gradle')).toContain(
       "implementation 'androidx.wear:wear:1.4.0'",
+    )
+  })
+
+  it('declares WAKE_LOCK from target API 36 without display.alwaysOn, which Wear OS 6 keeps visible', () => {
+    const manifest = 'app/src/main/AndroidManifest.xml'
+    for (const display of [undefined, { alwaysOn: false }]) {
+      const text = generated(display, 'wearos', manifest)
+      expect(text).toContain('<uses-permission android:name="android.permission.WAKE_LOCK" />')
+      expect(text).toContain('from Wear OS 6, an app that targets API 36')
+      expect(text.match(/WAKE_LOCK/g)).toHaveLength(1)
+    }
+    expect(generated(undefined, 'wearos', manifest, { targetSdkVersion: 37 })).toContain(
+      'android.permission.WAKE_LOCK',
+    )
+    // The activity decides on the watch: the always-on display, or a Wear OS 6 watch at target 36.
+    expect(mainActivityKt('com.example.a')).toContain(
+      'if (wearObservesAmbient(WearGenerated.ALWAYS_ON, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)) {',
     )
   })
 })
@@ -163,9 +186,9 @@ describe('Wear OS', () => {
   const activity = mainActivityKt('com.example.a')
   const runtime = wearRuntimeKt('com.example.a')
 
-  it('observes ambient mode only when always-on is on, and stays inactive while dimmed', () => {
+  it('observes ambient mode when always-on is on or Wear OS 6 keeps the app visible, and stays inactive while dimmed', () => {
     expect(activity).toContain(
-      'if (WearGenerated.ALWAYS_ON) {\n' +
+      'if (wearObservesAmbient(WearGenerated.ALWAYS_ON, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)) {\n' +
         '      ambientObserver = AmbientLifecycleObserver(this, mainExecutor, ambientCallbacks).also {\n' +
         '        lifecycle.addObserver(it)',
     )

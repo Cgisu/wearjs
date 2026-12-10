@@ -361,8 +361,11 @@ describe('health capability on, Wear OS', () => {
   const gradle = text(files, GRADLE)
 
   it('declares the permissions for the default target API', () => {
-    expect(manifest).toContain('android.permission.BODY_SENSORS" />')
-    expect(manifest).not.toContain('READ_HEART_RATE')
+    // API 36: READ_HEART_RATE, and BODY_SENSORS for the watches up to API 35.
+    expect(manifest).toContain('android.permission.BODY_SENSORS" android:maxSdkVersion="35" />')
+    expect(manifest).toContain('android.permission.health.READ_HEART_RATE" />')
+    expect(manifest).not.toContain('BODY_SENSORS_BACKGROUND')
+    expect(manifest).not.toContain('READ_HEALTH_DATA_IN_BACKGROUND')
     for (const name of [
       'FOREGROUND_SERVICE',
       'FOREGROUND_SERVICE_HEALTH',
@@ -376,6 +379,8 @@ describe('health capability on, Wear OS', () => {
     const at = (targetSdkVersion: number) =>
       text(generate('wearos', { ...withHealth, wearos: { targetSdkVersion } }), MANIFEST)
     expect(at(35)).not.toContain('maxSdkVersion')
+    expect(at(35)).toContain('android.permission.BODY_SENSORS" />')
+    expect(at(35)).not.toContain('READ_HEART_RATE')
     expect(at(36)).toContain('android.permission.BODY_SENSORS" android:maxSdkVersion="35" />')
     expect(at(36)).toContain('android.permission.health.READ_HEART_RATE" />')
     const [health] = workspacePluginsOf('@wearjs/plugin-health')

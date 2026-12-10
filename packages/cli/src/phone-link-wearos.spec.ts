@@ -324,9 +324,19 @@ describe('phoneLink capability on, Wear OS phone module', () => {
     expect(gradle).not.toContain('kotlinOptions')
     const watch = text(files, 'app/build.gradle')
     expect(watch).toContain("applicationId = 'com.example.a'")
-    // The same targets as the watch module.
+    // The same targets as the watch module by default.
     expect(gradle.match(/compileSdk = \d+/)![0]).toBe(watch.match(/compileSdk = \d+/)![0])
     expect(gradle.match(/targetSdk = \d+/)![0]).toBe(watch.match(/targetSdk = \d+/)![0])
+    expect(gradle).toContain('targetSdk = 36\n')
+  })
+
+  it('targets at least API 36, the Play level for phone apps, when the watch targets lower', () => {
+    const at = (targetSdkVersion: number, file: string) =>
+      text(generate({ ...withPhone, wearos: { targetSdkVersion } }), file)
+    expect(at(35, 'app/build.gradle')).toContain('targetSdk = 35\n')
+    expect(at(35, 'phone/build.gradle')).toContain('targetSdk = 36\n')
+    expect(at(37, 'phone/build.gradle')).toContain('targetSdk = 37\n')
+    expect(at(37, 'phone/build.gradle')).toContain('compileSdk = 37\n')
   })
 
   it('signs a release with the same keystore.properties as the watch module', () => {

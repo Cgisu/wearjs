@@ -1,6 +1,7 @@
 package wearjs.shell
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -28,8 +29,10 @@ class MainActivity : ComponentActivity() {
   // the activity when the screen dims while it stays in front, at each update of
   // the dimmed screen, and when the screen is on again
   // (developer.android.com/training/wearables/always-on). The activity stays
-  // resumed meanwhile; the script sees the phase "inactive".
-  /** The ambient observer, when display.alwaysOn is on. */
+  // resumed meanwhile; the script sees the phase "inactive". On Wear OS 6 an
+  // app that targets API 36 stays visible while dimmed without the always-on
+  // display as well, so it observes ambient mode there (wearObservesAmbient).
+  /** The ambient observer, when the activity observes ambient mode. */
   private var ambientObserver: AmbientLifecycleObserver? = null
 
   private val ambientCallbacks = object : AmbientLifecycleObserver.AmbientLifecycleCallback {
@@ -78,7 +81,7 @@ class MainActivity : ComponentActivity() {
     // A debug build may find a development channel file the CLI wrote (WearDevChannel).
     runtime.start()
     // Registered while the device is dimmed, the observer calls onEnterAmbient at once.
-    if (WearGenerated.ALWAYS_ON) {
+    if (wearObservesAmbient(WearGenerated.ALWAYS_ON, Build.VERSION.SDK_INT, applicationInfo.targetSdkVersion)) {
       ambientObserver = AmbientLifecycleObserver(this, mainExecutor, ambientCallbacks).also {
         lifecycle.addObserver(it)
       }

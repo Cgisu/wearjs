@@ -8,6 +8,7 @@ import {
   suggestAndroidId,
   type WearConfig,
 } from '../config'
+import { CONFIG_SPEC } from '../config-spec'
 import { assetFiles } from '../assets'
 import { DEV_BUNDLE_MARKER, devBundleMessage, withGeneratedMarkers } from './marker'
 import type {
@@ -316,12 +317,44 @@ export const MIN_COMPILE_SDK = 37
 /** The API level a project compiles against for a target level. */
 export const compileSdkFor = (targetSdk: number): number => Math.max(MIN_COMPILE_SDK, targetSdk)
 
+/**
+ * The target API level of the watch app when wear.config.json sets none.
+ * Google Play requires API 35 or higher for Wear OS apps
+ * (developer.android.com/google/play/requirements/target-sdk); the default is
+ * the current level, Android 16 (Wear OS 6), whose behaviour the shell
+ * handles: the heart rate permission READ_HEART_RATE and an app kept visible
+ * while the screen is dimmed.
+ */
+export const DEFAULT_TARGET_SDK: number = CONFIG_SPEC.wearos.fields.targetSdkVersion.default
+
+/** The target API level of the watch app: wearos.targetSdkVersion, or the default. */
+export const targetSdkFor = (config: WearConfig): number =>
+  config.wearos?.targetSdkVersion ?? DEFAULT_TARGET_SDK
+
+/**
+ * The lowest target API level of the phone module: the one Google Play
+ * requires for phone apps (developer.android.com/google/play/requirements/target-sdk),
+ * which is above the Wear OS floor. A watch app that targets a lower level
+ * does not lower the phone app's.
+ */
+export const PHONE_MIN_TARGET_SDK = 36
+
+/**
+ * From this target API level, on a device of this API level or higher, Wear
+ * OS keeps an app visible and resumed while the screen is dimmed, whether it
+ * observes ambient mode or not (developer.android.com/training/wearables/always-on).
+ * MainActivity then observes ambient mode with display.alwaysOn off as well
+ * (wearObservesAmbient in WearPolicy.kt), and the manifest declares the
+ * permission the observer needs.
+ */
+export const AMBIENT_VISIBLE_SDK = 36
+
 /** What the descriptors' conditions read for this project. */
 const whenContext = (ctx: PlatformContext): WhenContext => ({
   capabilities: resolveCapabilities(ctx.config, ctx.plugins),
   config: ctx.config,
   plugins: ctx.plugins,
-  targetSdk: ctx.config.wearos?.targetSdkVersion ?? 35,
+  targetSdk: targetSdkFor(ctx.config),
 })
 
 type PermissionSpec = NonNullable<WearosContribution['permissions']>[number]
@@ -363,12 +396,28 @@ const ALWAYS_ON_PERMISSION: PermissionSpec = {
   comment: 'Always-on display (display.alwaysOn): the activity observes ambient mode.',
 }
 
-/** The shell's permissions, then the always-on display's, then the enabled plugins', each name once. */
+/** The same permission for an app that Wear OS 6 keeps visible while dimmed (target API 36 or higher). */
+const AMBIENT_VISIBLE_PERMISSION: PermissionSpec = {
+  name: 'android.permission.WAKE_LOCK',
+  comment:
+    'The activity observes ambient mode: from Wear OS 6, an app that targets API 36\nor higher stays visible while the screen is dimmed.',
+}
+
+/** The permission of ambient mode, when the activity may observe it: with display.alwaysOn, or from target API 36. */
+const ambientPermissions = (context: WhenContext): PermissionSpec[] => {
+  if (alwaysOnFor(context.config, 'wearos')) return [ALWAYS_ON_PERMISSION]
+  if (context.targetSdk !== undefined && context.targetSdk >= AMBIENT_VISIBLE_SDK) {
+    return [AMBIENT_VISIBLE_PERMISSION]
+  }
+  return []
+}
+
+/** The shell's permissions, then ambient mode's, then the enabled plugins', each name once. */
 const permissionLines = (context: WhenContext): string => {
   const written = new Set<string>()
   return [
     ...(SHELL_DESCRIPTOR.wearos.permissions as readonly PermissionSpec[]),
-    ...(alwaysOnFor(context.config, 'wearos') ? [ALWAYS_ON_PERMISSION] : []),
+    ...ambientPermissions(context),
     ...entries('wearosPermissions', context, descriptor => descriptor.wearos?.permissions),
   ]
     .filter(permission => {
@@ -781,9 +830,7 @@ const appBuildGradle = (ctx: PlatformContext): string => {
   const quickjs = wearosEngine(ctx.config) === 'quickjs'
   const applicationId = applicationIdFor(ctx)
   const minSdk = ctx.config.wearos?.minSdkVersion ?? 30
-  // Google Play requires Wear OS apps to target API 35 or higher:
-  // developer.android.com/google/play/requirements/target-sdk
-  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 35
+  const targetSdk = targetSdkFor(ctx.config)
   const versionCode = ctx.config.build ?? 1
   const versionName = ctx.config.version ?? '1.0.0'
   return `plugins {
@@ -858,7 +905,7 @@ dependencies {
   implementation 'androidx.wear.compose:compose-material3:${WEAR_COMPOSE_VERSION}'
   implementation 'androidx.wear.compose:compose-foundation:${WEAR_COMPOSE_VERSION}'
   // AmbientLifecycleObserver, which tells the activity when the screen dims
-  // and comes back on (display.alwaysOn):
+  // and comes back on (display.alwaysOn, and target API 36 on Wear OS 6):
   // developer.android.com/reference/androidx/wear/ambient/AmbientLifecycleObserver
   implementation 'androidx.wear:wear:1.4.0'
   // The glyphs of icon nodes. compose-material3 ${WEAR_COMPOSE_VERSION} pulls this artifact
@@ -962,7 +1009,7 @@ export const phoneVersionCode = (build: number): number => PHONE_VERSION_CODE_BA
 
 const phoneBuildGradle = (ctx: PlatformContext, plugin: ResolvedPlugin): string => {
   const applicationId = applicationIdFor(ctx)
-  const targetSdk = ctx.config.wearos?.targetSdkVersion ?? 35
+  const targetSdk = Math.max(PHONE_MIN_TARGET_SDK, targetSdkFor(ctx.config))
   const versionName = ctx.config.version ?? '1.0.0'
   return `plugins {
   id 'com.android.application'
