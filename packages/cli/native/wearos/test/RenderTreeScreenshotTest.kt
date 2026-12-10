@@ -1,17 +1,26 @@
 package wearjs.shell
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,10 +31,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.LocalReduceMotion
 import androidx.wear.compose.material3.TimeSource
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +55,10 @@ import org.robolectric.annotation.GraphicsMode
  * 226 dp round one; the dimmed screen, a scrolled and a restored list, a
  * right-to-left layout, a paragraph that reads against the layout direction
  * and a large font scale on the 192 dp round one. Each payload has one to four nodes, so that every node is on the
- * screen. A check of the
+ * screen. The round one also checks motion with the test clock held
+ * (developer.android.com/develop/ui/compose/animation/testing): which frames
+ * the renderer draws between two values, and that it draws none where the
+ * screen keeps still. A check of the
  * repository, never written to a project: packages/cli/scripts/screenshots-wearos.mjs
  * runs it in a scratch project, and records the images again with `--record`.
  */
@@ -185,6 +200,127 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   @Test
   fun dimmedStepper() =
     capture("dimmed-stepper", STEPPER) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
+  /** A card with a metric and a progress ring while dimmed: the ring is drawn still, its track not drawn. */
+  @Test
+  fun dimmedCard() =
+    capture("dimmed-card", CARD) { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) }
+
+  /** The view the screen is drawn in, once [showRing] has drawn it. */
+  private var screenView: View? = null
+
+  /** Where the ring is in [screenView], in pixels. */
+  private var ringBounds: android.graphics.Rect? = null
+
+  /** The ring before a change, a few frames after it, and at rest. */
+  private class RingFrames(val before: Bitmap, val soon: Bitmap, val rest: Bitmap)
+
+  /**
+   * Draws a progress ring at 0.1 with the reduce-motion setting read from
+   * [reduceMotion], and holds the test clock: from here it advances only
+   * when the test says so.
+   */
+  private fun showRing(reduceMotion: MutableState<Boolean>, prepare: (RenderModel) -> Unit): RenderModel {
+    val model = RenderModel()
+    model.update(RenderPayload.parse(ring(0.1))!!)
+    prepare(model)
+    compose.setContent {
+      screenView = LocalView.current
+      CompositionLocalProvider(LocalReduceMotion provides reduceMotion.value) {
+        Watch(1f, LayoutDirection.Ltr) { RenderTreeScreen(model) }
+      }
+    }
+    compose.waitForIdle()
+    val bounds = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+      .fetchSemanticsNode().boundsInRoot
+    ringBounds = android.graphics.Rect(
+      bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt(),
+    )
+    compose.mainClock.autoAdvance = false
+    return model
+  }
+
+  /** Runs [step] on the main thread and lets the change reach composition at the next frame. */
+  private fun onMainThread(step: () -> Unit) = compose.runOnUiThread {
+    step()
+    Snapshot.sendApplyNotifications()
+  }
+
+  /**
+   * Draws a ring at 0.1 ([showRing]), changes it to 0.9 with [change] on the
+   * main thread, and returns the ring before the change, three frames after
+   * it and once it has come to rest.
+   */
+  private fun ringChange(
+    reduceMotion: MutableState<Boolean> = mutableStateOf(false),
+    prepare: (RenderModel) -> Unit = {},
+    change: (RenderModel, RenderPayload) -> Unit = { model, next -> model.update(next) },
+  ): RingFrames {
+    val model = showRing(reduceMotion, prepare)
+    val before = ringImage()
+    onMainThread { change(model, RenderPayload.parse(ring(0.9))!!) }
+    compose.mainClock.advanceTimeByFrame()
+    compose.mainClock.advanceTimeBy(32)
+    val soon = ringImage()
+    compose.mainClock.advanceTimeBy(5_000)
+    return RingFrames(before, soon, ringImage())
+  }
+
+  /**
+   * The ring as it is drawn at this moment of the test clock: the view drawn
+   * into a bitmap, which runs each node's drawing with the values it has
+   * now, cut to the ring's bounds. (captureToImage waits for a frame of its
+   * own, which a held clock does not give.)
+   */
+  private fun ringImage(): Bitmap = compose.runOnUiThread {
+    val view = screenView!!
+    val screen = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    view.draw(Canvas(screen))
+    val ring = ringBounds!!
+    Bitmap.createBitmap(screen, ring.left, ring.top, ring.width(), ring.height())
+  }
+
+  // While the screen is on, the ring is the Material 3 indicator, whose
+  // animation these tests do not run: under Robolectric its frames keep the
+  // first value it drew. Each test below checks that the ring drew the new
+  // value at all (the ring at rest is not the ring before the change), so
+  // the indicator, which would keep the old one here, cannot pass it.
+
+  /** While dimmed, the ring draws a new value at once, at the ambient update that draws the held render. */
+  @Test
+  fun theRingDrawsANewValueAtOnceWhileDimmed() {
+    val ring = ringChange(
+      prepare = { it.dimmed.value = WearDimmed(burnIn = false, lowBit = false) },
+      change = { model, next ->
+        model.update(next)
+        model.drawHeld()
+      },
+    )
+    assertFalse(ring.rest.sameAs(ring.before))
+    assertTrue(ring.soon.sameAs(ring.rest))
+  }
+
+  /** With the reduce-motion setting on, the ring draws a new value at once. */
+  @Test
+  fun theRingDrawsANewValueAtOnceWithReduceMotion() {
+    val ring = ringChange(reduceMotion = mutableStateOf(true))
+    assertFalse(ring.rest.sameAs(ring.before))
+    assertTrue(ring.soon.sameAs(ring.rest))
+  }
+
+  /** The still ring is the indicator's own drawing: at the same value, the two images are the same. */
+  @Test
+  fun theStillRingLooksLikeTheIndicator() {
+    val reduceMotion = mutableStateOf(false)
+    showRing(reduceMotion) {}
+    val indicator = ringImage()
+    onMainThread { reduceMotion.value = true }
+    compose.mainClock.advanceTimeByFrame()
+    val still = ringImage()
+    assertTrue(still.sameAs(indicator))
+    // The ring drew something: not every pixel is the same.
+    assertFalse(still.sameAs(Bitmap.createBitmap(still.width, still.height, still.config!!)))
+  }
 
   /** The time scrolls away as the list's first item goes under it. */
   @Test
@@ -343,6 +479,10 @@ private object FixedTime : TimeSource {
 private fun screen(title: String?, body: String): String =
   """{"version": 1, "canGoBack": false, "renderId": 1, "depth": 0, "screen": {""" +
     (if (title == null) "" else "\"title\": \"$title\", ") + "\"body\": [$body]}}"
+
+/** A screen with a progress ring at [value] and nothing else. */
+private fun ring(value: Double): String =
+  screen(null, """{"type": "progressRing", "value": $value, "color": "positive"}""")
 
 /** The screen's title and texts in each role. */
 private val TEXT = screen(

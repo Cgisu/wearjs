@@ -2440,6 +2440,18 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: the Wear OS progress ring no longer animates a new value
+  while the screen is dimmed, where the always-on guidance asks to pause or
+  remove all animations, progress indicators included
+  ([always-on](https://developer.android.com/training/wearables/always-on)).
+  The Material 3 indicator animates every change of its value; while
+  dimmed, with the system's reduce-motion setting on, or with animators off
+  (the animator duration scale at 0, or Battery Saver), the renderer draws
+  the ring with the indicator's own non-animating drawing
+  ([`drawCircularProgressIndicator`](https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/package-summary)),
+  so the value is drawn at once. While the screen is on, the ring still
+  moves to a new value. JVM tests hold the test clock and compare the ring
+  a few frames after a change with the ring at rest.
 - `@wearjs/cli`: on a square Wear OS screen the scroll indicator of a list
   is a straight bar at the end of the screen, where it was the arc of a
   round screen. The `ScrollIndicator` reference says it draws a curve or a

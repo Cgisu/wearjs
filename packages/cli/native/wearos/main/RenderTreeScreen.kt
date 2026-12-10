@@ -1,5 +1,6 @@
 package wearjs.shell
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.RemoteInput
 import android.content.ActivityNotFoundException
@@ -130,6 +131,8 @@ import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.Typography
+import androidx.wear.compose.material3.drawCircularProgressIndicator
+import androidx.wear.compose.foundation.LocalReduceMotion
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListAnchorType
 import androidx.wear.compose.foundation.lazy.ScalingLazyListItemInfo
@@ -2334,7 +2337,35 @@ private fun MetricTile(node: BodyNode.Metric, theme: Map<String, String>, place:
   }
 }
 
-/** A progress ring with its label centered inside, matching the watchOS Gauge. */
+/**
+ * Whether the shell's own drawing keeps still: while the screen is dimmed,
+ * where the always-on guidance asks to "pause or remove all animations in
+ * ambient mode, including animated progress indicators"
+ * (developer.android.com/training/wearables/always-on), and when the system
+ * asks for no motion: the reduce-motion setting ([LocalReduceMotion], "turns
+ * off animations and screen movements") or animators turned off (the
+ * animator duration scale at 0, or Battery Saver,
+ * developer.android.com/reference/android/animation/ValueAnimator#areAnimatorsEnabled()).
+ */
+internal fun keepsStill(dimmed: Boolean, reduceMotion: Boolean, animatorsEnabled: Boolean): Boolean =
+  dimmed || reduceMotion || !animatorsEnabled
+
+/** [keepsStill] for the screen as it is drawn now. */
+@Composable
+private fun drawsStill(): Boolean =
+  keepsStill(LocalDimmed.current != null, LocalReduceMotion.current, ValueAnimator.areAnimatorsEnabled())
+
+/**
+ * A progress ring with its label centered inside, matching the watchOS Gauge.
+ * The Material 3 indicator animates every change of its value ("Progress
+ * changes are animated",
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/CircularProgressIndicator.composable);
+ * where the screen keeps still ([drawsStill]) the ring is drawn with the
+ * indicator's own drawing instead, which draws the value at once
+ * (drawCircularProgressIndicator: "Draw a simple non-animating circular
+ * progress indicator",
+ * developer.android.com/reference/kotlin/androidx/wear/compose/material3/package-summary).
+ */
 @Composable
 private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>) {
   Box(
@@ -2344,15 +2375,25 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
       progressBarRangeInfo = ProgressBarRangeInfo(node.value.toFloat().coerceIn(0f, 1f), 0f..1f)
     },
   ) {
-    CircularProgressIndicator(
-      progress = { node.value.toFloat() },
-      modifier = Modifier.fillMaxSize(),
-      colors = ProgressIndicatorDefaults.colors(
-        indicatorColor = glanceColor(node.color, theme),
-        trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
-      ),
-      strokeWidth = 6.dp,
+    val progress = node.value.toFloat()
+    val colors = ProgressIndicatorDefaults.colors(
+      indicatorColor = glanceColor(node.color, theme),
+      trackColor = if (LocalDimmed.current == null) Color(0x22FFFFFF) else Color.Transparent,
     )
+    if (drawsStill()) {
+      Spacer(
+        Modifier.fillMaxSize().drawBehind {
+          drawCircularProgressIndicator(progress = progress, colors = colors, strokeWidth = RingStroke)
+        },
+      )
+    } else {
+      CircularProgressIndicator(
+        progress = { progress },
+        modifier = Modifier.fillMaxSize(),
+        colors = colors,
+        strokeWidth = RingStroke,
+      )
+    }
     node.label?.let {
       Text(
         text = it,
@@ -2363,6 +2404,9 @@ private fun ProgressRing(node: BodyNode.ProgressRing, theme: Map<String, String>
     }
   }
 }
+
+/** The width of a progress ring's stroke. */
+private val RingStroke = 6.dp
 
 /**
  * A semantic colour. While dimmed the colours are toned down; the accent
