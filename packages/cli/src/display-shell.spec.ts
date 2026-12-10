@@ -266,4 +266,26 @@ describe('Wear OS', () => {
     expect(settle).toContain('listState.scrollBy(-above)\n      // The item')
     // What the time does on each screen is tested on the JVM (RenderTreeScreenshotTest.kt).
   })
+
+  it('draws the scroll indicator curved on a round screen and straight on a square one', () => {
+    const screen = renderTreeScreenKt('com.example.a')
+    // Material 3's ScrollIndicator draws an arc on every screen.
+    expect(screen.match(/\bScrollIndicator\(/g)).toHaveLength(1)
+    expect(screen).toContain('{ ScreenScrollIndicator(listState) }')
+    expect(between(screen, 'private fun ScreenScrollIndicator(', '\n}\n')).toContain(
+      'if (LocalConfiguration.current.isScreenRound) {\n    ScrollIndicator(state)\n  } else {\n    StraightScrollIndicator(state)\n  }',
+    )
+    const straight = between(screen, 'private fun StraightScrollIndicator(', '\n}\n')
+    // The thumb as the list gives it, in the curved indicator's colours and animation.
+    expect(straight).toContain('val colors = ScrollIndicatorDefaults.colors()')
+    expect(straight).toContain('thumb = scrollThumbSize(window).toFloat()')
+    expect(straight).toContain('val at = scrollThumbPosition(window).toFloat()')
+    expect(straight).toContain('ScrollIndicatorDefaults.PositionAnimationSpec')
+    expect(straight).toContain('straightBar(length.toDouble(), gap.toDouble()')
+    // At the end of the screen in each layout direction; the thumb starts at the top in both.
+    expect(straight).toContain(
+      'val onTheRight = LocalLayoutDirection.current == LayoutDirection.Ltr',
+    )
+    // The thumb's arithmetic is tested on the JVM (WearScrollIndicatorTest.kt).
+  })
 })

@@ -12,6 +12,7 @@ import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -37,8 +38,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.positionInWindow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -113,6 +117,7 @@ import androidx.wear.compose.material3.PickerState
 import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
+import androidx.wear.compose.material3.ScrollIndicatorDefaults
 import androidx.wear.compose.material3.Slider
 import androidx.wear.compose.material3.SliderColors
 import androidx.wear.compose.material3.SliderDefaults
@@ -126,6 +131,8 @@ import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.material3.Typography
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListAnchorType
+import androidx.wear.compose.foundation.lazy.ScalingLazyListItemInfo
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -733,13 +740,14 @@ private fun DimmableScreen(
         snapshotFlow { ScrollPosition(listState.centerItemIndex, listState.centerItemScrollOffset) }
           .collect { model.scroll.record(level, it) }
       }
-      // The screen scaffold of the level, with the list's scroll indicator,
-      // which it shows while the list scrolls; none while dimmed. Its time
+      // The screen scaffold of the level, with the list's scroll indicator
+      // ([ScreenScrollIndicator]), which it places at the end of the screen's
+      // middle and shows while the list scrolls; none while dimmed. Its time
       // is the app scaffold's, which is empty ([RenderTreeScreen]).
       ScreenScaffold(
         scrollState = listState,
         scrollIndicator = if (LocalDimmed.current == null) {
-          { ScrollIndicator(listState) }
+          { ScreenScrollIndicator(listState) }
         } else {
           null
         },
@@ -753,6 +761,145 @@ private fun DimmableScreen(
 
 /** The key of an open surface in the swipe box, apart from the depths that key the screens. */
 private data class SurfaceKey(val path: List<String>)
+
+/**
+ * The scroll indicator of a screen's list: curved along the edge on a round
+ * screen and straight on a square one. ScrollIndicator of Wear Material 3
+ * "detects if the screen is round or square and draws itself as a curve or
+ * line" by its reference
+ * (developer.android.com/reference/kotlin/androidx/wear/compose/material3/ScrollIndicator.composable),
+ * but 1.7.2 draws an arc on every screen, from the screen's width alone, so a
+ * square screen draws [StraightScrollIndicator].
+ */
+@Composable
+private fun ScreenScrollIndicator(state: ScalingLazyListState) {
+  if (LocalConfiguration.current.isScreenRound) {
+    ScrollIndicator(state)
+  } else {
+    StraightScrollIndicator(state)
+  }
+}
+
+/** The test tag of the straight scroll indicator. */
+internal const val STRAIGHT_SCROLL_TAG = "wear-straight-scroll"
+
+/**
+ * The length of the scroll indicator's track: "always 50 dp high (doesn't
+ * scale proportionally)" on every screen size
+ * (developer.android.com/design/ui/wear/guides/m2-5/components/position-indicator).
+ */
+private val ScrollTrackLength = 50.dp
+
+/** The space between the thumb and the track, this shell's value (the 3 dp of the curved indicator). */
+private val ScrollThumbGap = 3.dp
+
+/**
+ * The space between the scroll indicator and the screen's edge, this shell's
+ * value: the 2 dp the position indicator guidance allows "to match SysUI",
+ * which the curved indicator keeps as well.
+ */
+private val ScrollEdgePadding = 2.dp
+
+/** The width of the scroll indicator: this shell's values, the curved indicator's 5 dp, and 6 dp from 225 dp. */
+@Composable
+private fun scrollIndicatorWidth(): Dp =
+  if (LocalConfiguration.current.screenWidthDp >= LARGE_SCREEN_DP) 6.dp else 5.dp
+
+/** Where a Wear OS screen counts as large (developer.android.com/training/wearables/compose/screen-size). */
+private const val LARGE_SCREEN_DP = 225
+
+/**
+ * The scroll indicator as a straight bar at the end of the screen, the form
+ * the earlier Wear Material PositionIndicator draws on a square screen:
+ * a track of [ScrollTrackLength] and the thumb on it, [ScrollThumbGap] apart,
+ * in the colours of [ScrollIndicatorDefaults], [ScrollEdgePadding] from the
+ * edge, on the right in a left-to-right layout and on the left in a
+ * right-to-left one, the thumb at the top at the start of the list in both.
+ * The thumb's place and size are the ones the curved indicator takes from the
+ * list ([scrollThumbPosition], [scrollThumbSize], the size taken again when
+ * the number of items changes), and move with its animation; the first values
+ * are shown without one.
+ */
+@Composable
+private fun StraightScrollIndicator(state: ScalingLazyListState) {
+  val colors = ScrollIndicatorDefaults.colors()
+  val width = scrollIndicatorWidth()
+  val edge = ScrollEdgePadding
+  val onTheRight = LocalLayoutDirection.current == LayoutDirection.Ltr
+  val thumbAt = remember(state) { Animatable(0f) }
+  val thumbSize = remember(state) { Animatable(0f) }
+  LaunchedEffect(state) {
+    var first = true
+    var items = -1
+    var thumb = 0f
+    snapshotFlow { scrollWindowOf(state) }.filterNotNull().collect { window ->
+      if (window.totalItems != items) {
+        items = window.totalItems
+        thumb = scrollThumbSize(window).toFloat()
+      }
+      val at = scrollThumbPosition(window).toFloat()
+      if (first) {
+        thumbSize.snapTo(thumb)
+        thumbAt.snapTo(at)
+        first = false
+      } else {
+        launch { thumbSize.animateTo(thumb, ScrollIndicatorDefaults.PositionAnimationSpec) }
+        launch { thumbAt.animateTo(at, ScrollIndicatorDefaults.PositionAnimationSpec) }
+      }
+    }
+  }
+  Box(
+    Modifier.size(edge + width, ScrollTrackLength + width).testTag(STRAIGHT_SCROLL_TAG).drawBehind {
+      val stroke = width.toPx()
+      val gap = stroke + ScrollThumbGap.toPx()
+      // The parts give up half the gap at each end, and their round ends reach
+      // half the width beyond it: the bar fills the box's height.
+      val length = ScrollTrackLength.toPx() + gap
+      val top = (size.height - length) / 2
+      val x = if (onTheRight) size.width - edge.toPx() - stroke / 2 else edge.toPx() + stroke / 2
+      for (part in straightBar(length.toDouble(), gap.toDouble(), thumbAt.value.toDouble(), thumbSize.value.toDouble())) {
+        val colour = if (part.thumb) colors.indicatorColor else colors.trackColor
+        if (part.strength >= 1.0) {
+          drawLine(
+            colour,
+            Offset(x, top + part.from.toFloat()),
+            Offset(x, top + part.to.toFloat()),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+          )
+        } else if (part.strength > 0.0) {
+          drawCircle(
+            colour.copy(alpha = colour.alpha * part.strength.toFloat()),
+            radius = stroke / 2 * part.strength.toFloat(),
+            center = Offset(x, top + part.from.toFloat()),
+          )
+        }
+      }
+    },
+  )
+}
+
+/** The visible part of a list as [ScrollWindow] reads it; null before the list has placed an item. */
+private fun scrollWindowOf(state: ScalingLazyListState): ScrollWindow? {
+  val info = state.layoutInfo
+  val first = info.visibleItemsInfo.firstOrNull() ?: return null
+  val last = info.visibleItemsInfo.last()
+  // An item's offset is its centre or its top, as the list anchors its items.
+  val centred = info.anchorType == ScalingLazyListAnchorType.ItemCenter
+  val top = { item: ScalingLazyListItemInfo -> item.offset - if (centred) item.size / 2.0 else 0.0 }
+  return ScrollWindow(
+    totalItems = info.totalItemsCount,
+    viewportHeight = info.viewportSize.height.toDouble(),
+    firstIndex = first.index,
+    firstTop = top(first),
+    firstSize = first.size.toDouble(),
+    lastIndex = last.index,
+    lastTop = top(last),
+    lastSize = last.size.toDouble(),
+    beforePadding = (info.beforeContentPadding + info.beforeAutoCenteringPadding).toDouble(),
+    afterPadding = (info.afterContentPadding + info.afterAutoCenteringPadding).toDouble(),
+  )
+}
 
 /**
  * The identities from the screen's body down to the node being composed

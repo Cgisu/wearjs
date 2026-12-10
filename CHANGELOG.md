@@ -2422,6 +2422,16 @@ connectedDebugAndroidTest`). CI runs both, closing the gap where the
 
 ### Fixed
 
+- `@wearjs/cli`: on a square Wear OS screen the scroll indicator of a list
+  is a straight bar at the end of the screen, where it was the arc of a
+  round screen. The `ScrollIndicator` reference says it draws a curve or a
+  line by the screen's shape
+  ([ScrollIndicator](https://developer.android.com/reference/kotlin/androidx/wear/compose/material3/ScrollIndicator.composable)),
+  but Material 3 1.7.2 draws an arc on every screen, so the renderer draws
+  the bar itself there: the 50 dp track of the position indicator guidance,
+  the thumb placed and sized from the list as the curved indicator does, in
+  the colours and the position animation of `ScrollIndicatorDefaults`. A
+  round screen keeps the curved indicator.
 - `@wearjs/cli`: on a square Wear OS screen the time at the top of the
   screen is one straight line, as the time text guidance draws it on a
   rectangular screen

@@ -159,6 +159,13 @@ class RenderTreeScreenshotRoundTest : RenderTreeScreenshotTest("round") {
   fun dimmedLowBit() =
     capture("dimmed-low-bit", DIMMED) { it.dimmed.value = WearDimmed(burnIn = true, lowBit = true) }
 
+  /** On a round screen the scroll indicator is the curved one of Material 3. */
+  @Test
+  fun theScrollIndicatorIsCurvedOnARoundScreen() {
+    show(LIST)
+    compose.onNodeWithTag(STRAIGHT_SCROLL_TAG).assertDoesNotExist()
+  }
+
   /** The fields of a picker and of a picker group while dimmed: outlines on black, as buttons are. */
   @Test
   fun dimmedPickers() =
@@ -253,6 +260,13 @@ class RenderTreeScreenshotSquareTest : RenderTreeScreenshotTest("square") {
     show(TEXT)
     compose.onNodeWithTag(TIME_TAG).assertExists()
     compose.onNodeWithText("10:08").assertExists()
+  }
+
+  /** On a square screen the scroll indicator is a straight bar. */
+  @Test
+  fun theScrollIndicatorIsStraightOnASquareScreen() {
+    show(LIST)
+    compose.onNodeWithTag(STRAIGHT_SCROLL_TAG).assertExists()
   }
 }
 

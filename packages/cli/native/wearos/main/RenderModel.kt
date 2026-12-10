@@ -493,6 +493,102 @@ fun fitLine(pieces: List<RowSlot>, gap: Double, room: EdgeRoom): EdgeFit {
 }
 
 /**
+ * The visible part of a list as its scroll indicator reads it, in pixels: the
+ * number of items, the viewport's height, the first and the last visible item
+ * (index, top edge measured from the middle of the viewport, height), and the
+ * padding before the first and after the last item of the list.
+ */
+data class ScrollWindow(
+  val totalItems: Int,
+  val viewportHeight: Double,
+  val firstIndex: Int,
+  val firstTop: Double,
+  val firstSize: Double,
+  val lastIndex: Int,
+  val lastTop: Double,
+  val lastSize: Double,
+  val beforePadding: Double,
+  val afterPadding: Double,
+) {
+  /**
+   * The index of the first visible item and the share of it above the
+   * viewport: n when the whole of item n is visible, toward n + 1 as it
+   * scrolls out. The padding before the list counts as part of item 0.
+   */
+  val firstFraction: Double
+    get() {
+      val padding = if (firstIndex == 0) beforePadding else 0.0
+      val hidden = (-viewportHeight / 2 - (firstTop - padding)) / maxOf(1.0, firstSize + padding)
+      return firstIndex + maxOf(0.0, hidden)
+    }
+
+  /**
+   * The index of the last visible item and the share of it inside the
+   * viewport: n when only its top edge is visible, n + 1 when all of it is.
+   * The padding after the list counts as part of the last item.
+   */
+  val lastFraction: Double
+    get() {
+      val size = lastSize + if (lastIndex == totalItems - 1) afterPadding else 0.0
+      val shown = 1 - (lastTop + size - viewportHeight / 2) / maxOf(1.0, size)
+      return lastIndex + minOf(1.0, shown)
+    }
+}
+
+/** The least and the most of the track the thumb of a scroll indicator covers. */
+const val SCROLL_THUMB_MIN = 0.3
+const val SCROLL_THUMB_MAX = 0.7
+
+/**
+ * Where the thumb of a scroll indicator is, from 0 at the start of the list to
+ * 1 at its end: the items above the viewport against those above and below it.
+ */
+fun scrollThumbPosition(window: ScrollWindow): Double {
+  val above = window.firstFraction
+  val below = window.totalItems - window.lastFraction
+  return if (above + below == 0.0) 0.0 else above / (above + below)
+}
+
+/**
+ * How much of the track the thumb covers: the share of the items that is
+ * visible, from [SCROLL_THUMB_MIN] to [SCROLL_THUMB_MAX].
+ */
+fun scrollThumbSize(window: ScrollWindow): Double =
+  ((window.lastFraction - window.firstFraction) / window.totalItems.coerceAtLeast(1))
+    .coerceIn(SCROLL_THUMB_MIN, SCROLL_THUMB_MAX)
+
+/**
+ * One part of a straight scroll indicator, measured along its length: the
+ * track above the thumb, the thumb or the track below it. A part longer than
+ * the gap is a line from [from] to [to] with round ends; a shorter one is a
+ * dot at its middle ([from] equals [to]), drawn at [strength] of the line's
+ * width and opacity; at 0 it is not drawn.
+ */
+data class BarPart(val from: Double, val to: Double, val thumb: Boolean, val strength: Double)
+
+/**
+ * The parts of a straight scroll indicator of a length: the thumb covers
+ * `size` of it at `position` (0 at the top, 1 at the bottom), the tracks the
+ * rest, and `gap` is kept free between two parts (each part gives up half of
+ * it at each end).
+ */
+fun straightBar(length: Double, gap: Double, position: Double, size: Double): List<BarPart> {
+  val start = position * (1 - size)
+  val bounds = listOf(0.0, start * length, (start + size) * length, length)
+  return (0 until 3).map { index ->
+    val from = bounds[index]
+    val to = bounds[index + 1]
+    val span = maxOf(0.0, to - from)
+    if (span > gap) {
+      BarPart(from + gap / 2, to - gap / 2, index == 1, 1.0)
+    } else {
+      val middle = (from + to) / 2
+      BarPart(middle, middle, index == 1, if (gap > 0) span / gap else 0.0)
+    }
+  }
+}
+
+/**
  * Consecutive chips form one run, drawn as one wrapping row; every other node is a
  * run of its own. A run is identified by its first node.
  */

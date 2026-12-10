@@ -43,6 +43,10 @@ export const renderTreeParseTestKt = (packageName: string = SHELL_PACKAGE): stri
 export const wearRoundEdgeTestKt = (packageName: string = SHELL_PACKAGE): string =>
   withKotlinPackage(readNativeFile('wearos/test/WearRoundEdgeTest.kt'), packageName)
 
+/** The thumb and the parts of the straight scroll indicator of a square screen. */
+export const wearScrollIndicatorTestKt = (packageName: string = SHELL_PACKAGE): string =>
+  withKotlinPackage(readNativeFile('wearos/test/WearScrollIndicatorTest.kt'), packageName)
+
 /**
  * The payloads the parser tests read, `RenderTreeCases.kt` in the unit-test
  * source set: every case of render-tree-cases.ts as a constant, and the image
